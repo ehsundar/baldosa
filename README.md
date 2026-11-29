@@ -1,0 +1,82 @@
+# Baldosa
+
+> *baldosa* (Spanish): a floor tile.
+
+Baldosa is a small, invite-friendly **tile wall**: a two-dimensional grid of square tiles
+("baldosas") where each tile can be rented with an internal coin and filled with a picture,
+a short description, a link and contact details. Visitors pan and zoom around the wall; from
+far away they see a mosaic of accent colours, and up close they see the real pictures and can
+open any tile to read more.
+
+It is a hobby project for the author, friends, colleagues and family — not a commercial
+advertising platform (yet).
+
+- **Live (planned):** https://baldosa.ehsandar.dev
+- **Status:** design phase — documentation only, no code yet.
+
+```
+        x →
+  y   ┌────┬────┬────┬────┬────┐
+  ↓   │ 🟦 │ 🟨 │    │ 🟥 │    │      zoomed out: accent colours
+      ├────┼────┼────┼────┼────┤      zoomed in:  real pictures
+      │    │ 🟩 │(0,0)│   │ 🟪 │      tap a tile: details + contact
+      ├────┼────┼────┼────┼────┤
+      │ 🟧 │    │ 🟫 │    │ 🟦 │      edges wrap around (torus)
+      └────┴────┴────┴────┴────┘
+```
+
+## Key ideas
+
+| Idea | Summary | Read more |
+|---|---|---|
+| Finite world that wraps | A rectangle of tiles around `(0, 0)`; walking off one edge brings you back on the other. The admin grows each edge independently. | [Grid & rendering](docs/03-grid-and-rendering.md) |
+| Level of detail | Far away → one colour per tile; closer → thumbnails; closest → full pictures. | [Grid & rendering](docs/03-grid-and-rendering.md) |
+| Coins, not money | A closed-loop internal coin, gifted by the admin or via voucher codes. No real payments in v1. | [Coins & rentals](docs/05-coins-and-rentals.md) |
+| Rent a tile | Spend coins to rent a tile for a period; put up a picture, text, link and contact. | [Coins & rentals](docs/05-coins-and-rentals.md) |
+| Native clients | Web (TypeScript + Web Components + WebGL2) and iOS (Swift + SwiftUI + Metal), each built with its platform's own tools. | [ADR-0007](docs/adr/0007-native-clients.md) |
+| Server-driven UI | Every screen around the grid is described by the server (our own *Baldosa UI* protocol) and rendered natively by each client. | [Server-driven UI](docs/12-server-driven-ui.md) |
+| Rust backend | `axum` + PostgreSQL on a Hetzner VM, behind Cloudflare. | [Architecture](docs/02-architecture.md) |
+| Process on write, read from the bucket | Images, accent colours, chunks and tile details are computed once when they change and published to R2; browsing never hits the server. | [Published content](docs/13-published-content.md) |
+| Google login | Sign in with Google on both platforms; the server issues its own sessions. | [Auth](docs/07-auth.md) |
+
+## Tech stack (proposed)
+
+| Layer | Choice |
+|---|---|
+| Server | Rust, `axum`, `tokio`, `sqlx` (plain SQL, no ORM), `utoipa` (OpenAPI), `schemars` (BUI schema), `tracing` |
+| Database | PostgreSQL 17 |
+| Object storage | Cloudflare R2 (free tier) at `baldosa-cdn.ehsandar.dev`: images and published JSON documents |
+| Web client | TypeScript, Vite, Lit Web Components, hand-written WebGL2 grid renderer |
+| iOS client | Swift 6, SwiftUI (iOS 17+), Metal grid renderer |
+| UI delivery | Baldosa UI (BUI): server-driven JSON screens rendered natively; grid and platform features as native islands |
+| Hosting | Hetzner Cloud VM (Docker Compose), Cloudflare Tunnel, Cloudflare static hosting for the web build |
+| Auth | Google ID tokens verified by the server → server-side sessions |
+
+## Repository layout (planned)
+
+```
+baldosa/
+├── README.md              ← you are here
+├── docs/                  ← product, architecture, ADRs, runbooks
+├── server/                ← Rust workspace (API, domain logic, migrations)
+├── clients/
+│   ├── web/               ← TypeScript + Lit + WebGL2
+│   └── ios/               ← Swift + SwiftUI + Metal
+├── infra/                 ← docker-compose, cloudflared, backup scripts
+└── .github/workflows/     ← CI / CD
+```
+
+## Documentation
+
+Start at the [documentation index](docs/README.md). Suggested reading order:
+
+1. [Product definition](docs/01-product.md) — what Baldosa is and what v1 includes
+2. [Architecture](docs/02-architecture.md) — the big picture
+3. [Grid & rendering](docs/03-grid-and-rendering.md) — the heart of the project
+4. [Server-driven UI](docs/12-server-driven-ui.md) — how screens reach every native client
+5. [Published content](docs/13-published-content.md) — why reads come from the bucket
+6. [Roadmap](docs/11-roadmap.md) — what gets built in which order
+
+## Licence
+
+Private hobby project. Licence to be decided.

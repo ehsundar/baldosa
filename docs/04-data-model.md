@@ -1,0 +1,220 @@
+# 04 · Data model
+
+**Summary.** PostgreSQL holds everything except image bytes. Tiles are *not* stored as rows — a tile
+is just a coordinate; only rentals and listings are stored. Coins live in a double-entry ledger.
+Critical invariants (no negative balance, no double-rented tile, balanced transfers) are enforced by the
+database itself, not just by application code.
+
+---
+
+## 1. Entity-relationship diagram
+
+```mermaid
+erDiagram
+    users ||--o{ sessions : has
+    users ||--|| accounts : "owns (wallet)"
+    users ||--o{ rentals : rents
+    users ||--o{ images : uploads
+    users ||--o{ listings : authors
+    rentals }o--o| listings : shows
+    listings }o--o| images : "cover"
+    listings ||--o{ listing_images : gallery
+    listing_images }o--|| images : uses
+    transfers ||--|{ postings : "consists of"
+    accounts ||--o{ postings : "debited/credited"
+    vouchers ||--o{ voucher_redemptions : "redeemed as"
+    users ||--o{ voucher_redemptions : redeems
+    voucher_redemptions ||--|| transfers : creates
+    rentals ||--|| transfers : "paid by"
+    users ||--o{ reports : files
+    listings ||--o{ reports : "reported in"
+
+    users {
+        uuid id PK
+        text google_sub UK
+        text email
+        text display_name
+        text avatar_url
+        text role "member | admin"
+        text status "active | suspended"
+        timestamptz created_at
+    }
+    sessions {
+        uuid id PK
+        uuid user_id FK
+        bytea token_hash UK "sha256 of opaque token"
+        text client "web | ios"
+        timestamptz created_at
+        timestamptz expires_at
+        timestamptz last_seen_at
+    }
+    world {
+        int id PK "always 1"
+        int min_x
+        int max_x
+        int min_y
+        int max_y
+        bigint version
+        timestamptz updated_at
+    }
+    world_changes {
+        bigint id PK
+        uuid admin_id FK
+        jsonb before
+        jsonb after
+        timestamptz created_at
+    }
+    chunks {
+        int cx PK
+        int cy PK
+        bigint version
+    }
+    accounts {
+        uuid id PK
+        uuid user_id FK "null for system accounts"
+        text kind "member | mint | revenue"
+        bigint balance "CHECK >= 0 for member"
+    }
+    transfers {
+        uuid id PK
+        text kind "grant | voucher | welcome | rent | refund"
+        text idempotency_key UK
+        uuid created_by FK
+        text memo
+        timestamptz created_at
+    }
+    postings {
+        bigint id PK
+        uuid transfer_id FK
+        uuid account_id FK
+        bigint amount "signed; sum per transfer = 0"
+    }
+    vouchers {
+        uuid id PK
+        text code UK
+        bigint amount
+        int max_redemptions
+        int redeemed_count
+        timestamptz expires_at
+        uuid created_by FK
+    }
+    voucher_redemptions {
+        uuid voucher_id PK
+        uuid user_id PK
+        uuid transfer_id FK
+        timestamptz created_at
+    }
+    rentals {
+        uuid id PK
+        int x
+        int y
+        uuid renter_id FK
+        tstzrange period "paid period [start, end)"
+        tstzrange blocking_period "period + grace; EXCLUDE overlap per (x,y)"
+        text status "active | expired | cancelled"
+        uuid listing_id FK
+        uuid transfer_id FK
+        timestamptz created_at
+    }
+    listings {
+        uuid id PK
+        uuid owner_id FK
+        text title
+        text description
+        text link_url
+        text contact
+        uuid cover_image_id FK
+        text accent_color "#RRGGBB override, null = image's"
+        text moderation "visible | hidden"
+        int rev "bumped on every change; part of published key"
+        timestamptz updated_at
+    }
+    listing_images {
+        uuid listing_id PK
+        int position PK "0..3 gallery order"
+        uuid image_id FK
+    }
+    publish_jobs {
+        bigint id PK
+        text kind "world | chunk | listing | unpublish_listing"
+        text key
+        int attempts
+        text last_error
+        timestamptz created_at
+    }
+    images {
+        uuid id PK
+        uuid owner_id FK
+        bytea sha256 UK
+        int width
+        int height
+        text accent_color
+        timestamptz created_at
+    }
+    reports {
+        uuid id PK
+        uuid listing_id FK
+        uuid reporter_id FK
+        text reason
+        text status "open | resolved"
+        timestamptz created_at
+    }
+    audit_log {
+        bigint id PK
+        uuid actor_id FK
+        text action
+        jsonb details
+        timestamptz created_at
+    }
+```
+
+## 2. Key constraints
+
+```sql
+-- No two live rentals on the same tile overlap in time (including the renewal grace window).
+CREATE EXTENSION IF NOT EXISTS btree_gist;
+ALTER TABLE rentals ADD CONSTRAINT rentals_no_overlap
+  EXCLUDE USING gist (x WITH =, y WITH =, blocking_period WITH &&)
+  WHERE (status <> 'cancelled');
+
+-- Member wallets can never go negative.
+ALTER TABLE accounts ADD CONSTRAINT member_balance_non_negative
+  CHECK (kind <> 'member' OR balance >= 0);
+
+-- Every money movement is idempotent.
+ALTER TABLE transfers ADD CONSTRAINT transfers_idempotency UNIQUE (idempotency_key);
+
+-- One redemption per user per voucher (composite PK on voucher_redemptions).
+```
+
+**Balanced transfers.** A deferred constraint trigger checks `SUM(amount) = 0` for each `transfer_id`
+at commit time. The application also updates `accounts.balance` in the same transaction, so balance
+reads are O(1) while `postings` remains the audit trail. A nightly check recomputes balances from
+postings and alerts on mismatch.
+
+## 3. Design notes
+
+- **IDs** are UUIDv7 (time-ordered, index-friendly), generated in Rust.
+- **Timestamps** are `timestamptz`, always UTC.
+- **Coins are `bigint` integers.** No fractions, no floats.
+- **Tiles have no table.** "Is `(x, y)` free?" = "is there a non-cancelled rental whose period contains now?".
+  This keeps growing the world a metadata change only.
+- **Listings are separate from rentals** so a member can keep their listing when a rental expires and
+  attach it to a new rental later (product Q7).
+- **Images are deduplicated by SHA-256** of the original upload per owner.
+- **Coordinates in `rentals` are canonical** (inside world bounds at insert time). Since the world never
+  shrinks and growth does not move existing tiles, they stay valid.
+- **Published projection.** Public read data lives in the R2 bucket as immutable documents generated from these
+  tables. Any transaction that changes public content also inserts `publish_jobs` rows (transactional outbox);
+  the publisher turns them into bucket objects. See [Published content](13-published-content.md).
+- **Derived values are stored, never recomputed on read**: `images.accent_color`, dimensions, `listings.rev`.
+- **Chunk versions** are bumped in the same transaction as the change that affects the chunk
+  (`INSERT … ON CONFLICT (cx, cy) DO UPDATE SET version = chunks.version + 1`).
+- **Soft deletes only** for listings and users (status columns); hard deletion via an admin procedure
+  for privacy requests.
+
+## 4. Migrations
+
+- `sqlx migrate` with plain, forward-only SQL files in `server/migrations/`, named `NNNN_description.sql`.
+- Migrations run automatically at server start-up, inside a transaction, before the HTTP listener binds.
+- Never edit a migration that has reached production; add a new one.

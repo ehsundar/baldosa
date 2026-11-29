@@ -1,0 +1,24 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Rust
+server/target/
+
+# Node / Expo
+node_modules/
+app/.expo/
+app/dist/
+app/web-build/
+*.tsbuildinfo
+
+# iOS (Expo prebuild)
+app/ios/
+app/android/

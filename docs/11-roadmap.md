@@ -1,0 +1,98 @@
+# 11 · Roadmap
+
+**Summary.** Build the risky, fun part first (the grid on web), then the server-driven UI foundation,
+then accounts, coins and rentals — all delivered through BUI screens. The native iOS client follows and
+gets every non-grid screen for free by implementing the BUI renderer. Each milestone ends with something
+usable and deployed.
+
+---
+
+```mermaid
+gantt
+    dateFormat  YYYY-MM-DD
+    axisFormat  %b
+    title Baldosa milestones (indicative, hobby pace)
+    section Foundations
+    M0 Docs, repo, CI, skeletons         :m0, 2026-12-01, 14d
+    section Core (web first)
+    M1 Read-only wall + deploy           :m1, after m0, 28d
+    M2 BUI core + tile screen + sign-in  :m2, after m1, 21d
+    M3 Coins, vouchers, admin            :m3, after m2, 21d
+    M4 Rentals, listings, uploads        :m4, after m3, 28d
+    section Native iOS
+    M5 iOS: Metal grid + BUI renderer    :m5, after m4, 35d
+    section Later
+    M6 Polish & scale                    :m6, after m5, 28d
+```
+
+## M0 · Foundations
+
+- [x] Product definition, architecture, ADRs, runbooks
+- [x] Decide client strategy (native per platform) and SDUI approach (own protocol, BUI)
+- [ ] Git remote, `main` branch protection, GitHub Actions: `fmt` / `clippy` / `sqlx check` / `tsc` / lint
+- [ ] `server/` workspace skeleton: `baldosa-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
+- [ ] `contracts/` generation and CI diff check
+- [ ] `clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
+- [ ] `infra/docker-compose.dev.yml`, `justfile`
+- [ ] Answer the open questions in [Product §8](01-product.md#8-open-questions)
+
+**Done when:** `just dev` runs API + web locally and CI is green.
+
+## M1 · Read-only wall (web) + first deploy
+
+- [ ] `baldosa-core::grid` + `grid_vectors.json`; TS implementation passing the same vectors
+- [ ] `world`, `chunks`, `listings`, `images` tables; seed script
+- [ ] Publisher + `publish_jobs` outbox; `world.json` and chunk documents in `baldosa-public`; `baldosa admin publish --all`
+- [ ] WebGL2 renderer: camera, pan/pinch/wheel, inertia, zoom limits, wrapping, LOD L0–L3, texture atlases
+- [ ] Deep links `/@x,y`
+- [ ] Hetzner VM + Cloudflare Tunnel + static hosting + R2 ([server setup](runbooks/server-setup.md))
+- [ ] Nightly backups configured and **one restore rehearsed**
+
+**Done when:** `https://baldosa.ehsandar.dev` shows seeded tiles at 60 fps on the author's phone and laptop.
+
+## M2 · Server-driven UI core + sign-in
+
+- [ ] `baldosa-ui` crate: BUI 1.0 core components, actions, `ActionResult`, capabilities, schema export, fixtures
+- [ ] `/v1/ui/screens/*`, `/v1/ui/actions/*`, `/v1/ui/theme`
+- [ ] Web BUI renderer (Lit) + conformance tests + `/dev/gallery`
+- [ ] Web shell: side panel ≥ 900 px, bottom sheet below; History API routes
+- [ ] Tile detail: pre-built public BUI screen published to the bucket + `/tile/{x}/{y}/actions` from the API
+- [ ] Google sign-in (`sign_in` island), sessions, `/me` screen, admin role via `ADMIN_EMAILS`
+
+## M3 · Coins
+
+- [ ] Ledger tables, constraints, balance invariant check
+- [ ] Actions: `voucher.redeem`, `admin.grant`, `admin.voucher.*`; welcome bonus
+- [ ] Screens: `/wallet`, `/admin/users`, `/admin/vouchers`, `/admin/audit`
+- [ ] Admin CLI subcommands
+
+**Done when:** the author can hand out a voucher code and friends see coins in their wallet.
+
+## M4 · Rentals & listings
+
+- [ ] Rent / renew actions; overlap constraint; grace window; sweeper
+- [ ] Image upload pipeline (variants + accent colour computed once, at upload); gallery images; unpublish on moderation; `image_upload`, `colour_picker`, `tile_preview` islands (web)
+- [ ] Screens: `/rent/{x}/{y}`, `/listing/edit`, `/admin/reports`, `/admin/world`
+- [ ] Invalidation keys wired from actions to grid chunks
+
+**Done when:** ten friends have rented and filled tiles. 🎉 **v1 (web)**
+
+## M5 · Native iOS
+
+- [ ] Apple Developer account, bundle id, iOS Google client id, Universal Links (`apple-app-site-association`)
+- [ ] Swift packages: `BaldosaAPI` (generated), `BaldosaGrid` (Metal), `BaldosaBUI` (SwiftUI renderer)
+- [ ] Grid vectors + BUI fixtures passing on iOS
+- [ ] Metal renderer matching the WebGL2 design; gestures with UIKit recognisers
+- [ ] iOS islands: `sign_in` (GoogleSignIn-iOS), `image_upload` (PhotosPicker + ImageIO), `colour_picker`, `tile_preview`
+- [ ] Sign in with Apple (likely App Store requirement alongside Google sign-in)
+- [ ] TestFlight distribution to friends
+
+## M6 · Polish & scale (pick as needed)
+
+- Chunk atlases rendered on the server for zoomed-out views
+- Multi-tile listings
+- Expiry reminder emails
+- Live updates via SSE (invalidation keys pushed from the server)
+- Crop picker on upload
+- Monetisation, if wanted — options logged in [ADR-0010](adr/0010-future-monetisation-options.md): coin packages, Telegram Stars
+- Android client (Kotlin + Compose), reusing BUI

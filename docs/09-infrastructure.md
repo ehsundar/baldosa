@@ -1,0 +1,136 @@
+# 09 · Infrastructure
+
+**Summary.** A single Hetzner Cloud VM runs Docker Compose with three long-lived containers:
+`api`, `postgres`, `cloudflared` (plus a nightly backup job). The VM exposes **no** public HTTP ports;
+Cloudflare Tunnel connects outbound and Cloudflare terminates TLS. The web app is a static build on
+Cloudflare. Images and backups live in R2. CI builds a container image on every push to `main` and
+deploys it over SSH.
+
+---
+
+## 1. Hostnames
+
+| Hostname | Points to | Purpose |
+|---|---|---|
+| `baldosa.ehsandar.dev` | Cloudflare static hosting | Web app |
+| `baldosa-api.ehsandar.dev` | Cloudflare Tunnel → `api:8080` | API |
+| `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads: `world.json`, chunks, tile documents, images |
+
+> **Why `baldosa-api` and not `api.baldosa`?** Cloudflare's free Universal SSL certificate covers the
+> apex and **one** level of subdomain (`*.ehsandar.dev`). `api.baldosa.ehsandar.dev` is two levels deep
+> and would need Advanced Certificate Manager (paid). Flat names stay free. See
+> [ADR-0006](adr/0006-cloudflare-tunnel-and-flat-subdomains.md).
+
+## 2. Deployment topology
+
+```mermaid
+flowchart TB
+    subgraph gh[GitHub]
+        repo[repo] --> ci[Actions]
+        ci --> ghcr[(GHCR image)]
+    end
+
+    subgraph cfz[Cloudflare]
+        dns[DNS + TLS + WAF]
+        static[Static assets<br/>web build]
+        r2i[(R2 baldosa-public)]
+        r2b[(R2 baldosa-backups)]
+    end
+
+    subgraph vm[Hetzner VM · Ubuntu LTS · docker compose]
+        cfd[cloudflared]
+        api[api]
+        pg[(postgres<br/>volume pgdata)]
+        bk[backup<br/>cron container]
+    end
+
+    ci -- wrangler deploy --> static
+    ci -- ssh: compose pull && up -d --> vm
+    ghcr -. pull .-> api
+    dns --> static
+    dns <--> cfd
+    cfd --> api
+    api --> pg
+    api --> r2i
+    bk --> pg
+    bk --> r2b
+```
+
+## 3. Hetzner VM
+
+| Item | Choice |
+|---|---|
+| Type | CX22-class (2 vCPU, 4 GB RAM, 40 GB disk) — ample for a hobby workload |
+| OS | Ubuntu 24.04 LTS, unattended security upgrades |
+| Access | SSH key only, non-root `deploy` user, password login disabled |
+| Firewall | Hetzner Cloud Firewall: inbound **22/tcp only** (optionally restricted to own IPs); everything else closed |
+| Runtime | Docker Engine + Compose plugin |
+| Backups | Hetzner snapshots weekly (cheap extra safety) + application backups to R2 |
+
+## 4. Compose services
+
+| Service | Image | Notes |
+|---|---|---|
+| `postgres` | `postgres:17` | Volume `pgdata`; not published on any host port |
+| `api` | `ghcr.io/<owner>/baldosa-api:<sha>` | Reads config from `.env`; `depends_on: postgres (healthy)`; healthcheck `/readyz` |
+| `cloudflared` | `cloudflare/cloudflared` | `tunnel run` with token from `.env`; routes `baldosa-api.ehsandar.dev → http://api:8080` |
+| `backup` | small image with `pg_dump` + `rclone`/`aws` CLI | Nightly 03:00 UTC: `pg_dump -Fc` → `s3://baldosa-backups/pg/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
+
+The compose file and `cloudflared` config live in `infra/`. Secrets live only in `/opt/baldosa/.env` on the
+VM (mode 600) and in GitHub Actions secrets — never in Git.
+
+## 5. Configuration and secrets
+
+| Variable | Where | Secret? |
+|---|---|---|
+| `DATABASE_URL`, `POSTGRES_PASSWORD` | VM `.env` | yes |
+| `GOOGLE_CLIENT_IDS` | VM `.env` | no |
+| `ADMIN_EMAILS` | VM `.env` | no (private) |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BUCKET` | VM `.env` | yes |
+| `R2_BACKUP_*` (separate key, scoped to the backup bucket) | VM `.env` | yes |
+| `CLOUDFLARE_TUNNEL_TOKEN` | VM `.env` | yes |
+| `PUBLIC_CDN_BASE_URL` | VM `.env` | no |
+| `CLOUDFLARE_PURGE_TOKEN` (cache purge on the zone only, for unpublishing) | VM `.env` | yes |
+| `SSH_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` (static deploy) | GitHub secrets | yes |
+
+R2 API tokens are scoped per bucket with the least privilege: the API's token can only read/write the
+public bucket; the backup token can only write the backups bucket.
+
+## 6. CI/CD
+
+```mermaid
+flowchart LR
+    push[push / PR] --> chk[check<br/>fmt · clippy · tests · sqlx check<br/>tsc · lint · tests · schema diff]
+    chk -->|main only| img[build + push<br/>api image :sha]
+    chk -->|main only| webb[vite build<br/>clients/web]
+    img --> dep[ssh deploy<br/>compose pull + up -d]
+    webb --> wr[deploy static assets]
+    dep --> smoke[smoke test<br/>/readyz]
+```
+
+- **Server tests** run against a Postgres service container (`sqlx` needs a DB for compile-time query
+  checks, or use `SQLX_OFFLINE=true` with the checked-in `.sqlx/` cache).
+- **Deploy** is `docker compose pull api && docker compose up -d api`. Migrations run at start-up; the
+  old container keeps serving until the new one is healthy only if we add a blue/green step — for v1,
+  a few seconds of downtime are acceptable.
+- **Rollback**: redeploy the previous image tag (see [Deploy runbook](runbooks/deploy.md)).
+
+## 7. Observability
+
+| Need | v1 approach |
+|---|---|
+| Logs | `tracing` JSON to stdout → `docker logs`; Docker log rotation (`max-size 10m`, `max-file 5`) |
+| Uptime | Free external check (e.g. UptimeRobot / Better Stack) on `/healthz`, alerts by email |
+| Errors | Optional: Sentry free tier for both server and app |
+| Metrics | Later: Prometheus endpoint `/metrics` if needed |
+
+## 8. Cost estimate
+
+| Item | Monthly |
+|---|---|
+| Hetzner CX22-class VM | ≈ €4–5 |
+| Hetzner snapshots | < €1 |
+| Cloudflare DNS, TLS, Tunnel, static hosting | €0 |
+| R2 (≤ 10 GB, no egress fees) | €0 |
+| Domain | already owned |
+| **Total** | **≈ €5–6** |

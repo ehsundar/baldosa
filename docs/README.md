@@ -1,0 +1,62 @@
+# Baldosa documentation
+
+This folder is the source of truth for *what* Baldosa is and *why* it is built the way it is.
+Code comments explain *how*; these documents explain everything else.
+
+## Index
+
+| # | Document | What it answers |
+|---|---|---|
+| 01 | [Product definition](01-product.md) | What is Baldosa? Who is it for? What is in v1 and what is not? |
+| 02 | [Architecture](02-architecture.md) | Which components exist and how do they talk to each other? |
+| 03 | [Grid & rendering](03-grid-and-rendering.md) | Coordinates, wrapping, growing the world, chunks, zoom levels, rendering pipeline |
+| 04 | [Data model](04-data-model.md) | Database tables and their relationships |
+| 05 | [Coins & rentals](05-coins-and-rentals.md) | The internal coin, the ledger, vouchers, renting tiles, expiry |
+| 06 | [API](06-api.md) | HTTP endpoints (draft) |
+| 07 | [Auth](07-auth.md) | Google sign-in on web and iOS, sessions, roles |
+| 08 | [Media pipeline](08-media-pipeline.md) | Image upload, validation, variants, accent colour, R2 layout |
+| 09 | [Infrastructure](09-infrastructure.md) | Hetzner, Cloudflare, DNS, TLS, deployment, backups, secrets |
+| 10 | [Development](10-development.md) | Repo layout, tooling, conventions, local setup |
+| 11 | [Roadmap](11-roadmap.md) | Milestones in build order |
+| 12 | [Server-driven UI](12-server-driven-ui.md) | The Baldosa UI protocol: components, actions, versioning, native islands |
+| 13 | [Published content](13-published-content.md) | Process on write, read from the bucket: layout, documents, publisher, unpublishing |
+
+### Architecture Decision Records
+
+Short documents that capture a single decision, its context and its trade-offs.
+New decisions get a new number; superseded ones are marked, never deleted.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](adr/0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](adr/0002-rust-axum-postgres.md) | Rust + axum + PostgreSQL for the server | Accepted |
+| [0003](adr/0003-frontend-expo-skia.md) | Expo + React Native + Skia for web and iOS | Superseded by 0007 |
+| [0004](adr/0004-closed-loop-coins.md) | Closed-loop internal coins instead of real payments | Accepted |
+| [0005](adr/0005-wrapping-rectangular-world.md) | A wrapping rectangular world grown edge by edge | Accepted |
+| [0006](adr/0006-cloudflare-tunnel-and-flat-subdomains.md) | Cloudflare Tunnel and flat subdomains | Proposed |
+| [0007](adr/0007-native-clients.md) | Fully native client per platform | Accepted |
+| [0008](adr/0008-own-sdui-protocol.md) | Our own server-driven UI protocol (Baldosa UI) | Accepted |
+| [0009](adr/0009-sql-first-no-orm.md) | SQL first: no ORM, no query builder | Accepted |
+| [0010](adr/0010-future-monetisation-options.md) | Future monetisation options (coin packages, Telegram Stars) | Deferred |
+| [0011](adr/0011-bucket-first-public-reads.md) | Process on write, read from the bucket | Accepted |
+
+Template: [adr/template.md](adr/template.md).
+
+### Runbooks (procedures)
+
+Step-by-step procedures for operating the service.
+
+| Runbook | When to use it |
+|---|---|
+| [Local development](runbooks/local-development.md) | Setting up a machine to work on Baldosa |
+| [First-time server setup](runbooks/server-setup.md) | Provisioning the Hetzner VM and Cloudflare from scratch |
+| [Deploy](runbooks/deploy.md) | Shipping a new version |
+| [Backup & restore](runbooks/backup-restore.md) | Nightly backups; restoring after data loss |
+| [Admin operations](runbooks/admin-operations.md) | Granting coins, issuing vouchers, growing the world, hiding a tile |
+
+## Conventions for these documents
+
+- Diagrams are written in [Mermaid](https://mermaid.js.org/) so they live next to the text and render on GitHub.
+- British English.
+- Each document starts with a one-paragraph summary, so you can stop reading early.
+- Anything undecided is listed under **Open questions** at the end of the relevant document.

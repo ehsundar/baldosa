@@ -1,0 +1,248 @@
+# 02 · Architecture
+
+**Summary.** One Rust API server and one PostgreSQL database run in Docker on a Hetzner VM. The VM
+has no open inbound ports: Cloudflare Tunnel carries traffic to it. Pictures live in a Cloudflare
+R2 bucket and are served straight from Cloudflare's edge. Each client is native to its platform: a
+TypeScript + Web Components web app (static, on Cloudflare) and a Swift + SwiftUI iOS app. The grid is
+hand-drawn on the GPU (WebGL2 / Metal); every screen around it (sheets, forms, wallet, admin) is
+**server-driven**: the Rust server sends Baldosa UI (BUI) JSON documents that each client renders with
+its own native controls.
+
+---
+
+## 1. System context
+
+```mermaid
+flowchart LR
+    visitor([Visitor / Member<br/>web browser])
+    ios([Member<br/>iOS app])
+    admin([Admin])
+
+    subgraph cf[Cloudflare]
+        web[Static web app<br/>baldosa.ehsandar.dev]
+        edge[Edge proxy + cache<br/>baldosa-api.ehsandar.dev]
+        img[R2 public bucket<br/>baldosa-cdn.ehsandar.dev<br/>world · chunks · tiles · images]
+    end
+
+    subgraph hz[Hetzner VM]
+        tunnel[cloudflared]
+        api[baldosa-api<br/>Rust / axum]
+        db[(PostgreSQL)]
+        backup[backup job]
+    end
+
+    google[[Google Identity]]
+
+    visitor --> web
+    visitor --> edge
+    visitor --> img
+    ios --> edge
+    ios --> img
+    admin --> web
+
+    edge <-->|Cloudflare Tunnel| tunnel
+    tunnel --> api
+    api --> db
+    api -- S3 API --> img
+    backup -- pg_dump --> db
+    backup -- S3 API --> r2b[(R2 backup bucket<br/>private)]
+    api -- verify ID token<br/>(JWKS) --> google
+    web -. Sign in with Google .-> google
+    ios -. Sign in with Google .-> google
+```
+
+## 2. Components
+
+| Component | Responsibility | Tech |
+|---|---|---|
+| **Web client** (`clients/web/`) | Native shell, grid (WebGL2), BUI renderer, web islands | TypeScript, Vite, Lit |
+| **iOS client** (`clients/ios/`) | Native shell, grid (Metal), BUI renderer, iOS islands | Swift 6, SwiftUI, Metal |
+| **API server** (`server/`) | Data API, BUI screens and actions, auth, ledger, rentals, image processing (on upload), sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
+| **Database** | All state except image bytes | PostgreSQL 17 |
+| **Public bucket** | Published projection: `world.json`, chunk and tile documents, image variants. Serves all anonymous reads | Cloudflare R2 + custom domain `baldosa-cdn` |
+| **Backup bucket** | Nightly database dumps, private | Cloudflare R2 (separate bucket) |
+| **cloudflared** | Outbound-only tunnel from the VM to Cloudflare | Cloudflare Tunnel |
+| **Static hosting** | Serves the exported web build | Cloudflare Workers static assets (or Pages) |
+
+## 3. Server internals
+
+The server is a **modular monolith**: one binary, clearly separated modules. Split into crates only
+when compile times or reuse demand it.
+
+```mermaid
+flowchart TB
+    subgraph http[HTTP layer · axum routers]
+        r_data[data API<br/>world · chunks · tiles]
+        r_auth[auth]
+        r_media[media upload]
+        r_screens[BUI screens<br/>/v1/ui/screens/*]
+        r_actions[BUI actions<br/>/v1/ui/actions/*]
+    end
+
+    subgraph ui[baldosa-ui · protocol types + builders]
+        builders[Screen builders<br/>capability filtering]
+    end
+
+    subgraph domain[Domain modules · pure Rust, no I/O]
+        grid[grid<br/>coords, wrap, chunks]
+        ledger[ledger<br/>postings, invariants]
+        rental[rental<br/>pricing, lifecycle]
+    end
+
+    subgraph infra[Infrastructure]
+        repo[repositories · hand-written SQL]
+        store[object store · R2]
+        oidc[Google JWKS cache]
+        jobs[sweeper task]
+        pub[publisher task<br/>outbox → R2]
+    end
+
+    r_screens --> builders
+    r_actions --> builders
+    http --> domain
+    http --> infra
+    jobs --> repo
+    pub --> repo
+    pub --> store
+    domain -.-> repo
+```
+
+Rules of thumb:
+
+- **Domain modules contain no I/O.** Grid maths, pricing and ledger invariants are plain functions,
+  unit-tested exhaustively.
+- **Every money-like write is a single database transaction** (debit + rental insert + chunk version bump).
+- **The database enforces invariants** that must never break: non-negative balances, no overlapping
+  rentals on a tile, balanced ledger transfers. See [Data model](04-data-model.md).
+- **SQL only, no ORM.** Repositories hold hand-written, compile-time checked queries ([ADR-0009](adr/0009-sql-first-no-orm.md)).
+- **Screens and actions share the domain services** with the data API; business rules live in one place.
+- **Process on write, read from the bucket.** Derived data (image variants, accent colours, chunk and tile documents)
+  is computed when it changes and published to R2 through a transactional outbox ([Published content](13-published-content.md)).
+- **Two background tasks:** the *sweeper* (every minute: expires rentals, queues affected chunks) and the
+  *publisher* (drains `publish_jobs`, writes bucket objects).
+
+## 4. Client internals
+
+Each platform has its **own native client** ([ADR-0007](adr/0007-native-clients.md)). They share a
+design, a contract and test fixtures — not code. Every client has the same four parts:
+
+```mermaid
+flowchart TB
+    subgraph client[Native client · web or iOS]
+        shell[Native shell<br/>chrome, router, deep links, auth state]
+        subgraph gridview[Grid island]
+            gestures[Gestures<br/>Pointer Events · UIKit recognisers]
+            camera[Camera<br/>centre x,y + zoom]
+            lod[LOD selector]
+            renderer[GPU renderer<br/>WebGL2 · Metal<br/>colour layer + image layer]
+        end
+        chunkcache[Chunk cache<br/>LRU by cx,cy,version]
+        imgcache[Texture cache<br/>LRU, per-LOD atlases]
+        bui[BUI renderer<br/>Lit components · SwiftUI views]
+        islands[Other native islands<br/>sign-in, image upload,<br/>colour picker, tile preview]
+        net[API client<br/>generated types]
+    end
+
+    gestures --> camera --> lod --> renderer
+    camera --> chunkcache --> net
+    lod --> imgcache
+    renderer -- tap → tile coords --> shell
+    shell -- route /tile/x/y --> bui
+    bui --> net
+    bui --> islands
+    bui -- invalidate chunk keys --> chunkcache
+```
+
+| Part | Web | iOS |
+|---|---|---|
+| Native shell | TypeScript, Lit, History API | SwiftUI `App`, `NavigationStack`, Universal Links |
+| Grid island | WebGL2 instanced quads, Pointer Events | Metal (`MTKView`), UIKit gesture recognisers |
+| BUI renderer | One Lit Web Component per BUI component | One SwiftUI `View` per BUI component |
+| Other islands | Google Identity Services, `<input type=file>` + canvas | GoogleSignIn-iOS, PhotosPicker + ImageIO |
+
+- The **camera** updates on every gesture event and drives the renderer directly — never through the UI
+  framework's state/diffing — so panning stays at display refresh rate.
+- The **chunk cache** fetches chunk data for the visible area (plus a margin) and keeps a bounded LRU.
+- The **texture cache** uploads picture variants to the GPU, bounded by count and memory.
+- Everything **outside the grid** is server-driven: the client asks the server for a screen by route and
+  renders it natively. See [Server-driven UI](12-server-driven-ui.md).
+
+Details: [Grid & rendering](03-grid-and-rendering.md), [Server-driven UI](12-server-driven-ui.md), [ADR-0007](adr/0007-native-clients.md), [ADR-0008](adr/0008-own-sdui-protocol.md).
+
+## 5. Key flows
+
+### 5.1 Opening the wall
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant CF as Cloudflare cache<br/>baldosa-cdn
+    participant R2 as R2 baldosa-public
+
+    Note over C,R2: no API or database involved
+    C->>CF: GET world.json
+    CF->>R2: (miss, 10 s TTL)
+    R2-->>C: bounds + chunk versions
+    loop each visible chunk
+        C->>CF: GET c/{cx}_{cy}/v{version}.json
+        alt cached at edge
+            CF-->>C: chunk (immutable)
+        else miss
+            CF->>R2: fetch
+            R2-->>C: chunk JSON
+        end
+    end
+    Note over C: draw accent colours immediately
+    loop tiles large enough to show pictures
+        C->>CF: GET i/{image_id}/{size}.webp
+        CF-->>C: image (immutable)
+    end
+    C->>CF: tap → GET l/{listing}/r{rev}.bui-1.json
+    CF-->>C: public tile sheet
+```
+
+### 5.2 Renting a tile
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant A as API
+    participant DB as PostgreSQL
+
+    C->>A: GET /v1/ui/screens/rent/3/-4
+    A-->>C: BUI screen: price per duration, balance, "Rent" button
+    C->>A: POST /v1/ui/actions/rental.create {x, y, days} + Idempotency-Key
+    A->>A: canonicalise (x,y), compute price
+    A->>DB: BEGIN
+    A->>DB: insert ledger transfer (member → revenue)
+    Note over DB: CHECK balance >= 0 fails → error insufficient_funds
+    A->>DB: insert rental (EXCLUDE overlap fails → error tile_taken)
+    A->>DB: bump chunk version
+    A->>DB: COMMIT
+    A-->>C: ActionResult ok · invalidate [tile, chunk, wallet] · then navigate listing editor
+    C->>A: POST /v1/media (picture, from image_upload island)
+    A-->>C: image id + accent colour
+    C->>A: POST /v1/ui/actions/listing.save {title, …, image_id}
+    A->>DB: upsert listing, bump chunk version
+    A-->>C: ActionResult ok · invalidate [tile, chunk] · then grid_focus (x,y)
+```
+
+## 6. Quality attributes and how they are met
+
+| Attribute | Mechanism |
+|---|---|
+| Ship UI without releases | Server-driven screens (BUI) with capability negotiation and fallbacks |
+| Fast loading | Public reads served from the bucket via Cloudflare cache; immutable versioned keys cached forever |
+| Wall survives API outages | Bucket-first reads: browsing works read-only even if the VM is down ([ADR-0011](adr/0011-bucket-first-public-reads.md)) |
+| Smooth rendering | LOD (colours when far), UI-thread gestures, bounded caches, camera drives the GPU renderer directly (no UI-framework diffing per frame) |
+| Correct money | Double-entry ledger, DB-level constraints, idempotency keys, single transactions |
+| Small attack surface | No open inbound ports (tunnel), images re-encoded, server-issued sessions |
+| Recoverability | Nightly `pg_dump` to R2; images immutable in R2; infra in Git |
+| Cheap | One VM; Cloudflare free tier for CDN, TLS, R2 (10 GB), static hosting |
+
+## 7. Open questions
+
+- Should chunk payloads move from JSON to a compact binary format? Only if profiling shows JSON parsing is a cost. Start with JSON.
+- Server-side chunk **atlases** (one image containing all 32 × 32 thumbnails of a chunk) would cut requests drastically when zoomed out. Planned for v1.x; see [Grid & rendering §7](03-grid-and-rendering.md#7-future-optimisations).

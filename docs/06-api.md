@@ -1,0 +1,153 @@
+# 06 · API (draft)
+
+**Summary.** One versioned HTTP API at `https://baldosa-api.ehsandar.dev/v1` with two faces:
+
+1. **Data API** — small, JSON, OpenAPI-described (`utoipa`): auth, image upload, config and health.
+   **Public grid data is not served by the API at all**: clients read `world.json`, chunk and tile documents
+   and images directly from the bucket at `https://baldosa-cdn.ehsandar.dev`
+   ([Published content](13-published-content.md)).
+2. **UI API** — server-driven UI: `GET /v1/ui/screens/{route}` returns Baldosa UI screens and
+   `POST /v1/ui/actions/{action_id}` performs user intents. Its contract is `bui.schema.json`
+   (see [Server-driven UI](12-server-driven-ui.md)).
+
+Both faces call the same domain services. Admin work goes through admin screens/actions in the UI API,
+plus a server-side CLI for automation.
+
+---
+
+## 1. Conventions
+
+- JSON bodies, `snake_case` fields, UTF-8.
+- Coordinates in paths are integers and may be outside the world; the server canonicalises them.
+- Times are RFC 3339 UTC strings. Coin amounts are integers.
+- Auth: session cookie (web) or `Authorization: Bearer` (native). See [Auth](07-auth.md).
+- Anything that moves coins requires an `Idempotency-Key` header.
+- Every request sends `Baldosa-Client: <platform>/<version>`; UI API requests also send `Baldosa-UI` and
+  `Baldosa-Islands` (capability negotiation, [SDUI §9](12-server-driven-ui.md#9-versioning-and-capability-negotiation)).
+- Data API errors use one shape:
+
+```json
+{ "error": { "code": "out_of_bounds", "message": "…", "details": {} } }
+```
+
+UI API actions never return raw errors for business failures; they return an `ActionResult` with
+`status: invalid | error` that the client renders ([SDUI §4.4](12-server-driven-ui.md#44-action-results)).
+Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both faces.
+
+| HTTP | Typical `code`s |
+|---|---|
+| 400 | `invalid_request`, `out_of_bounds` |
+| 401 | `unauthenticated` |
+| 403 | `forbidden` |
+| 404 | `not_found` |
+| 413 / 415 | `file_too_large`, `unsupported_media_type` |
+| 426 | `client_update_required` |
+| 429 | `rate_limited` |
+| 503 | `read_only` (maintenance) |
+
+## 2. Data API
+
+### 2.1 Public
+
+| Method | Path | Description | Caching |
+|---|---|---|---|
+| GET | `/v1/config` | LOD thresholds, CDN base URL, min client versions | 5 min |
+| GET | `/healthz` | Liveness | none |
+| GET | `/readyz` | DB reachable, migrations applied | none |
+| GET | `/v1/openapi.json` | Data API contract | 5 min |
+
+### 2.2 Auth
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/v1/auth/google` | `{id_token, nonce?, client}` → user (+ cookie or `session_token`) |
+| POST | `/v1/auth/logout` | Ends current session |
+
+### 2.3 Media (signed in)
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/v1/media` | `multipart/form-data` image → `{image_id, accent_color, urls}`. Used by the `image_upload` island |
+
+## 3. UI API (server-driven UI)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/v1/ui/theme` | Brand tokens (accent, radius, coin symbol), versioned |
+| GET | `/v1/ui/screens/{route…}` | Screen document for a route; `ETag`-cached |
+| POST | `/v1/ui/actions/{action_id}` | Perform an action; body = form values / params; returns `ActionResult` |
+
+### 3.1 Screens (v1)
+
+The **public** tile sheet is not served here: it is pre-built and read from the bucket
+(`l/{listing}/r{rev}.bui-1.json`). The API only adds the viewer-specific buttons.
+
+| Route | Screen | Auth |
+|---|---|---|
+| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Rent, Renew, Edit, Report, admin Hide) | member |
+| `/rent/{x}/{y}` | Rent flow: durations, prices, balance | member |
+| `/listing/edit?rental={id}` | Listing editor | owner |
+| `/wallet` | Balance, history (paginated), redeem voucher | member |
+| `/me` | Profile, sessions, sign out | member |
+| `/sign-in` | Sign-in prompt (with `sign_in` island) | public |
+| `/admin` | Admin home | admin |
+| `/admin/users`, `/admin/users/{id}` | Users, grant coins, suspend | admin |
+| `/admin/vouchers`, `/admin/vouchers/new` | Vouchers | admin |
+| `/admin/world` | Bounds, grow world | admin |
+| `/admin/reports` | Report queue | admin |
+| `/admin/audit` | Audit log | admin |
+| `/dev/gallery` | All BUI components (dev/admin) | admin |
+
+### 3.2 Actions (v1)
+
+| Action id | Params | Effect | Coins? |
+|---|---|---|:-:|
+| `voucher.redeem` | `code` | Credits voucher amount | ✅ |
+| `rental.create` | `x, y, days, listing_id?` | Debits price, creates rental | ✅ |
+| `rental.renew` | `rental_id, days` | Debits price, extends rental | ✅ |
+| `listing.save` | `rental_id?, listing_id?, title, description, link_url, contact, cover_image_id, gallery_image_ids[≤4], accent_color?` | Creates/updates listing, attaches to rental, queues publish | |
+| `listing.report` | `listing_id, reason` | Files a report | |
+| `profile.update` | `display_name` | | |
+| `session.revoke` / `session.revoke_all` | `session_id?` | Ends sessions | |
+| `admin.grant` | `user_id, amount, memo` | Mint → member | ✅ |
+| `admin.voucher.create` / `admin.voucher.disable` | … | | |
+| `admin.world.grow` | `north, south, east, west` | Grows bounds | |
+| `admin.listing.hide` / `admin.listing.unhide` | `listing_id` | Moderation | |
+| `admin.rental.cancel` | `rental_id, refund, memo` | Cancels, optional refund | ✅ |
+| `admin.user.suspend` / `admin.user.reactivate` | `user_id` | | |
+
+### 3.3 Field limits (enforced server-side; mirrored as declarative rules in forms)
+
+| Field | Limit |
+|---|---|
+| `title` | 1–60 chars |
+| `description` | 0–500 chars, plain text |
+| `link_url` | `https://` only, ≤ 300 chars |
+| `contact` | ≤ 120 chars, free text (email, phone, handle) |
+| `accent_color` | `#RRGGBB` |
+
+## 4. Admin CLI
+
+For scripting and emergencies the server binary has subcommands that call the same services
+(run via `docker compose exec api baldosa …`):
+
+```
+baldosa admin grant --email ana@example.com --amount 200 --memo "Welcome"
+baldosa admin voucher create --amount 100 --max 20 --expires 2027-01-31
+baldosa admin world grow --east 8 --south 4
+baldosa admin listing hide <listing_id>
+baldosa admin publish --all          # rebuild every bucket object from the database
+baldosa admin check-ledger
+```
+
+## 5. Rate limits (initial)
+
+| Scope | Limit |
+|---|---|
+| Anonymous reads per IP | Generous; mostly absorbed by Cloudflare cache |
+| `POST /v1/auth/google` per IP | 20 / min |
+| `POST /v1/media` per user | 30 / hour |
+| `voucher.redeem` per user | 10 / hour |
+| UI actions per user (all) | 120 / min |
+
+Implemented in-process (`tower_governor`) keyed by `CF-Connecting-IP` or user id.
