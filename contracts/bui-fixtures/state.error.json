@@ -1,0 +1,30 @@
+{
+  "body": [
+    {
+      "button": {
+        "action": {
+          "keys": [
+            "wallet"
+          ],
+          "type": "refresh"
+        },
+        "label": "Try again",
+        "style": "secondary"
+      },
+      "text": "We could not load your wallet.",
+      "title": "Something went wrong",
+      "tone": "danger",
+      "type": "banner"
+    }
+  ],
+  "bui": "1.0",
+  "id": "state.error",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "wallet"
+    ]
+  },
+  "route": "/dev/gallery/state.error",
+  "title": "Wallet"
+}

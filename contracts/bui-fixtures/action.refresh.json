@@ -1,0 +1,27 @@
+{
+  "body": [
+    {
+      "action": {
+        "keys": [
+          "wallet",
+          "tile:3:-4"
+        ],
+        "type": "refresh"
+      },
+      "label": "Refresh",
+      "style": "secondary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.refresh",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "wallet",
+      "me"
+    ]
+  },
+  "route": "/dev/gallery/action.refresh",
+  "title": "refresh"
+}

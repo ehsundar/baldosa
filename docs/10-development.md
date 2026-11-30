@@ -68,7 +68,7 @@ baldosa/
 flowchart LR
     rust[Rust types<br/>baldosa-ui · baldosa-api] -- schemars --> bui[contracts/bui.schema.json]
     rust -- utoipa --> oas[contracts/openapi.json]
-    rust -- test export --> fx[contracts/bui-fixtures/]
+    rust -- gen-contracts --> fx[contracts/bui-fixtures/]
     core[baldosa-core::grid] -- gen-contracts --> gv[contracts/grid_vectors.json]
 
     bui -- quicktype --> ts[web: src/gen/*.ts]
@@ -88,10 +88,14 @@ change is always visible in review, and clients are rebuilt against it.
 
 The generator is a subcommand of the server binary: `baldosa gen-contracts [--check] [--out-dir DIR]`
 (`just gen` / `just gen-check`). It writes `openapi.json` (utoipa), `bui.schema.json` (schemars,
-JSON Schema 2020-12) and `grid_vectors.json` (cases computed by `baldosa-core::grid` from fixed inputs;
+JSON Schema 2020-12), the BUI conformance fixtures `bui-fixtures/*.json` + `index.json`
+([SDUI §14](12-server-driven-ui.md#14-tooling-and-testing)), `public/*.schema.json` and `grid_vectors.json`
+(cases computed by `baldosa-core::grid` from fixed inputs;
 format in [Grid §9](03-grid-and-rendering.md#9-shared-maths-and-conformance-vectors)) with object keys
 sorted recursively, two-space indentation and a trailing newline, so output is byte-for-byte
-deterministic. `baldosa-core/tests/grid_vectors.rs` also checks the committed vectors against the code.
+deterministic. Fixture files the code no longer produces are deleted by `gen` and reported by `gen-check`.
+`baldosa-core/tests/grid_vectors.rs` also checks the committed vectors against the code, and
+`baldosa-ui/tests/fixtures.rs` the committed BUI schema and fixtures.
 
 ## 3. Tooling
 

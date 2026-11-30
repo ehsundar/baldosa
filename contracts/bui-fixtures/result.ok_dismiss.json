@@ -1,0 +1,13 @@
+{
+  "invalidate": [
+    "me"
+  ],
+  "status": "ok",
+  "then": {
+    "type": "dismiss"
+  },
+  "toast": {
+    "text": "Saved",
+    "tone": "neutral"
+  }
+}

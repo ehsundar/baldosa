@@ -1,0 +1,24 @@
+{
+  "body": [
+    {
+      "button": {
+        "action": {
+          "trusted": true,
+          "type": "open_url",
+          "url": "https://baldosa.test/download"
+        },
+        "label": "Update",
+        "style": "primary"
+      },
+      "icon": "refresh",
+      "message": "This version of Baldosa is too old. Update to keep using it.",
+      "title": "Update required",
+      "type": "empty_state"
+    }
+  ],
+  "bui": "1.0",
+  "id": "update_required",
+  "presentation": "root",
+  "route": "/update-required",
+  "title": "Update required"
+}

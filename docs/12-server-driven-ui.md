@@ -95,7 +95,10 @@ sequenceDiagram
 
 Public, viewer-independent screens (the tile sheet) are **pre-built by the publisher and read from the
 bucket**; personalised screens and parts come from the API
-([Published content §4](13-published-content.md#4-server-driven-ui-on-static-files)).
+([Published content §4](13-published-content.md#4-server-driven-ui-on-static-files)). A *part* such as
+`/tile/{x}/{y}/actions` is an ordinary screen document: the client appends its `toolbar` items to the
+sheet's toolbar, replaces the sheet's `footer` with its `footer`, adds its `refresh.keys`, and ignores its
+`body` and presentation.
 
 Key principle: **a screen response contains both layout and data.** There is no separate "fetch the
 data, then render it" step on the client for SDUI screens. The server decides what to show.
@@ -129,78 +132,103 @@ data, then render it" step on the client for SDUI screens. The server decides wh
 | `route` | Canonical route; used for deep links, history, and re-fetching |
 | `presentation` | `push` · `sheet` · `full_screen` · `replace` · `root` |
 | `detents` | For sheets: `medium` / `large` (iOS detents; web uses side panel ≥ 900 px, bottom sheet below) |
+| `refresh.on_appear` | Re-fetch (stale-while-revalidate) every time the screen appears |
 | `refresh.keys` | Invalidation keys this screen depends on (see §8) |
 | `toolbar`, `body`, `footer` | Component trees |
+
+Only `bui`, `id`, `route` and `presentation` are required. Throughout BUI, optional props are omitted when
+unset, `false` booleans and empty lists are omitted, and enum props that have a default are always written.
+
+The same schema also defines the other top-level documents: `ActionResult` (§4.4) and `Theme` (§7). The
+schema's root is `BuiDocument = Screen | ActionResult | Theme`.
 
 ### 4.2 Components
 
 Every component is a JSON object with a `type` discriminator, an optional `id`, and type-specific props.
 Layout is **semantic** (stacks, sections, rows) — no absolute positions, no pixel sizes except where noted.
+The exact props of every component are in `contracts/bui.schema.json`; the tables below summarise them.
 
 #### Layout
 
 | Type | Purpose | iOS (SwiftUI) | Web |
 |---|---|---|---|
-| `vstack` / `hstack` | Stack children; `spacing`: `none·xs·s·m·l·xl`; `align` | `VStack` / `HStack` | flexbox |
-| `section` | Titled group with optional footer text | `Section` in `Form`/`List` | `<section>` with heading |
-| `list` | Vertical list of `row`s, optional pagination cursor | `List` / `LazyVStack` | `<ul>` + IntersectionObserver |
-| `row` | Leading icon/image, title, subtitle, trailing value/accessory, `action` | `LabeledContent` / `NavigationLink` | `<li>` with button semantics |
-| `spacer`, `divider` | | `Spacer`, `Divider` | |
-| `card` | Visually grouped content | rounded material background | `<article>` |
+| `vstack` / `hstack` | Stack children; `spacing`: `none·xs·s·m·l·xl` (default `m`); cross-axis `align`: `start·centre·end` (default `start`) | `VStack` / `HStack` | flexbox |
+| `section` | Optional `title`, `children`, optional `footer` text | `Section` in `Form`/`List` | `<section>` with heading |
+| `list` | `rows` (row objects **without** `type`), optional `next` page route, `placeholder_rows`, `empty` component | `List` / `LazyVStack` | `<ul>` + IntersectionObserver |
+| `row` | `leading` (`icon` · `image` · `avatar` · `colour`), `title`, `subtitle`, `trailing` (`text` · `value` · `badge`), `action`, `a11y_label`. A `navigate` action shows a chevron, `open_url` an external mark | `LabeledContent` / `NavigationLink` | `<li>` with button semantics |
+| `spacer`, `divider` | Flexible space along the stack's axis; thin rule | `Spacer`, `Divider` | |
+| `card` | `children`, optional `action` (whole card is one button) | rounded material background | `<article>` |
+
+**Pagination.** When a `list` has `next`, the client fetches `GET /v1/ui/screens{next}` as the end scrolls
+into view (showing `placeholder_rows` skeleton rows meanwhile); the response is a screen whose first `list`
+with the same `id` supplies the rows to append and the following `next`. A paginated list must have an `id`.
+`empty` is shown when there are no rows and no `next`.
 
 #### Content
 
 | Type | Purpose | Notes |
 |---|---|---|
 | `text` | Text with semantic `style`: `title·headline·body·callout·caption·mono` and `tone`: `default·secondary·positive·warning·danger` | Maps to Dynamic Type / CSS type scale |
-| `rich_text` | Restricted inline markup: **bold**, *italic*, links | A tiny tagged-span format, **not** HTML or Markdown parsing on clients |
-| `image` | URL, `aspect` (`square·wide·original`), `alt`, optional placeholder colour | Image cache + downsampling natively |
-| `badge` | Short label with tone | |
-| `avatar` | User image or initials | |
-| `key_value` | Label + value pairs (e.g. "Rented until · 24 Dec") | |
-| `coin_amount` | Amount formatted with the coin symbol | One place to format coins on all platforms |
-| `colour_swatch` | Shows a `#RRGGBB` colour | |
-| `empty_state` | Icon, title, message, optional action | |
-| `banner` | Info / warning / error notice with optional action | |
+| `rich_text` | Restricted inline markup: `spans[{text, bold, italic, link}]`, where `link` is a `navigate` or `open_url` action | A tiny tagged-span format, **not** HTML or Markdown parsing on clients |
+| `image` | URL, `aspect` (`square·wide·original`), `alt`, optional `placeholder` colour | Image cache + downsampling natively |
+| `badge` | Short `text` with `tone` | |
+| `avatar` | `name` (initials, accessible label), optional `url`, `size` (`small·medium·large`) | |
+| `key_value` | `items[{label, value}]` with typed values (§11) (e.g. "Rented until · 24 Dec") | |
+| `coin_amount` | Integer `amount` formatted with the coin symbol; `style`, `tone`, `signed` (always show + / −) | One place to format coins on all platforms |
+| `colour_swatch` | Shows a `#RRGGBB` `colour` with optional `label` (else the hex code) | |
+| `empty_state` | `icon`, `title`, `message`, optional `button` | |
+| `banner` | `tone`, optional `title`, `text`, optional `button` | |
+
+Tones of `badge`, `banner` and toasts are `neutral·info·positive·warning·danger`; text tones are those of `text`.
 
 #### Inputs (only inside a `form`)
 
 | Type | Props | Validation (declarative) |
 |---|---|---|
-| `text_field` | `name`, `label`, `placeholder`, `value`, `keyboard` (`text·email·url·number`), `autocapitalise` | `required`, `min_len`, `max_len`, `pattern` (simple anchored regex) |
+| `text_field` | `name`, `label`, `placeholder`, `value`, `help`, `keyboard` (`text·email·url·number`), `autocapitalise` (`none·words·sentences·characters`), `disabled` | `required`, `min_len`, `max_len`, `pattern` (simple anchored regex) + `pattern_message` |
 | `text_area` | as above + `lines` | same |
-| `choice` | `name`, `options[{value,label,detail}]`, `style`: `segmented·list·menu` | `required` |
-| `toggle` | `name`, `label`, `value` | — |
-| `stepper` | `name`, `min`, `max`, `step`, `value` | range |
-| `hidden` | `name`, `value` | — |
+| `choice` | `name`, `label`, `options[{value,label,detail}]`, `style`: `segmented·list·menu`, `value`, `disabled` | `required`; value must be an option |
+| `toggle` | `name`, `label`, `value`, `disabled` | — |
+| `stepper` | `name`, `label`, `min`, `max`, `step` (default 1), `value`, `disabled` | range, on a step from `min` |
+| `hidden` | `name`, `value` (string, integer, boolean or list of strings) | — |
 
 #### Interactive
 
 | Type | Purpose |
 |---|---|
-| `button` | `label`, `style` (`primary·secondary·destructive·plain`), `action`, `confirm` (optional confirmation dialog) |
-| `icon_button` | Toolbar-style button with SF Symbol / icon-font name from a shared icon set |
-| `link` | Inline navigation or external URL |
-| `form` | Groups inputs; `submit` action; `fields` keyed by `name` |
+| `button` | `label`, `style` (`primary·secondary·destructive·plain`, default `secondary`), `action`, `confirm` (optional dialog: `title`, `message`, `confirm_label`, `cancel_label`, `destructive`), `icon`, `disabled`, `a11y_label` |
+| `icon_button` | Toolbar-style button: `icon` from the shared icon set, `label` (accessible name; shown as text if the icon is unknown), `action`, `confirm`, `disabled` |
+| `link` | Inline `label` whose `action` is `navigate` or `open_url` |
+| `form` | Groups inputs. `id` is required (footer buttons submit it by id); optional `submit` action runs on implicit submission (Return). Values are keyed by input `name`, unique within the form |
 
 #### Native islands
 
 ```json
-{ "type": "native", "island": "image_upload", "props": { "name": "image_ids", "value": ["01JD…"], "max": 10 },
+{ "type": "native", "island": "image_upload", "props": { "name": "image_ids", "label": "Pictures", "value": ["01JD…"],
+    "min": 1, "max": 10, "min_crop_px": 256, "max_bytes": 26214400, "accepted_types": ["image/jpeg", "image/png", "image/webp"] },
   "fallback": { "type": "banner", "tone": "warning", "text": "Update the app to change the picture." } }
 ```
 
-| Island | Purpose |
-|---|---|
-| `tile_preview` | Renders a tile exactly as the grid does (same renderer), e.g. in the listing editor |
-| `image_upload` | Ordered image list: pick → **square crop** → direct upload to the private bucket → complete → wait for processing; reorder (first = tile). Writes `image_ids` into the enclosing form |
-| `colour_picker` | Native colour picker; writes `#RRGGBB` into the form |
-| `sign_in` | Platform sign-in buttons |
-| `grid_locator` | Mini-map with a "jump to tile" action |
-| `purchase` *(later)* | Native payment sheet for coin packages |
+| Island | Purpose | Props |
+|---|---|---|
+| `tile_preview` | Renders a tile exactly as the grid does (same renderer), e.g. in the listing editor | `accent_color`, `image_url?`, `alt`, `live` (follow the form's `image_upload` / `colour_picker` before saving) |
+| `image_upload` | Ordered image list: pick → **square crop** → direct upload to the private bucket → complete → wait for processing; reorder (first = tile). Writes `image_ids` into the enclosing form | `name`, `label`, `value` (ids; thumbnails from `GET /v1/media/images/{id}`), `min`, `max`, `min_crop_px`, `max_bytes`, `accepted_types` — all caps from `[limits.images]` |
+| `colour_picker` | Native colour picker; writes `#RRGGBB` into the form | `name`, `label`, `value?`, `required` |
+| `sign_in` | Platform sign-in buttons | `providers` (`google`), `then?` (action after success) |
+| `grid_locator` | Mini-map with a "jump to tile" action | `x`, `y` |
+| `purchase` *(later)* | Native payment sheet for coin packages | — (not in 1.0) |
 
 Islands are the escape hatch: anything that needs platform APIs or GPU rendering. Each island has a
-documented prop schema like any component. **Every island usage must declare a `fallback`.**
+documented prop schema like any component. **Every island usage must declare a `fallback`**, built only from
+core components (no nested `native`). Input islands (`image_upload`, `colour_picker`) must sit inside a form;
+their fallback may be a `hidden` input that keeps the current value.
+
+#### Icons
+
+`icon` values come from one shared set (§7): `add`, `admin`, `back`, `calendar`, `check`, `chevron_right`,
+`clock`, `close`, `coin`, `colour`, `copy`, `delete`, `edit`, `error`, `external`, `flag`, `gift`, `grid`,
+`hide`, `history`, `image`, `info`, `link`, `location`, `lock`, `mail`, `menu`, `phone`, `refresh`, `search`,
+`settings`, `share`, `show`, `sign_in`, `sign_out`, `ticket`, `user`, `wallet`, `warning`.
 
 ### 4.3 Actions
 
@@ -210,16 +238,18 @@ Actions are data describing what should happen; the client executes them.
 |---|---|---|
 | `navigate` | `route`, optional `presentation` | Fetch and show the screen for `route` |
 | `dismiss` | — | Close current sheet / pop |
-| `submit` | `action_id`, optional `extra` | POST the enclosing form's values to `/v1/ui/actions/{action_id}` |
+| `submit` | `action_id`, optional `extra`, optional `form` (form `id`) | POST the form's values (enclosing form, or the one named by `form`, e.g. from a footer button) merged with `extra` to `/v1/ui/actions/{action_id}` |
 | `call` | `action_id`, `params` | POST without a form (e.g. "Hide listing") |
-| `open_url` | `url` | Open externally (allow-listed schemes: `https`, `mailto`, `tel`) |
-| `share` | `url`, `text` | Native share sheet / Web Share API |
-| `copy` | `text` | Clipboard + toast |
+| `open_url` | `url`, `trusted` | Open externally (allow-listed schemes: `https`, `mailto`, `tel`). Unless `trusted` (set by the server for its own domains only), the client shows the destination and asks first |
+| `share` | `url` (`https`), optional `text` | Native share sheet / Web Share API |
+| `copy` | `text`, `toast` | Clipboard + toast |
 | `refresh` | `keys` | Re-fetch screens/data that depend on these keys |
-| `grid_focus` | `x`, `y`, optional `zoom` | Close sheets and fly the grid camera to a tile |
-| `sign_in` / `sign_out` | — | Hand over to the native auth flow |
+| `grid_focus` | `x`, `y`, optional `zoom` (`overview` = L0 colours · `medium` = the first-view scale · `close` = L3) | Close sheets and fly the grid camera to a tile; without `zoom`, keep the current zoom |
+| `sign_in` | optional `then` (action) | Hand over to the native auth flow; on success run `then` and re-fetch visible screens |
+| `sign_out` | — | Sign out natively and return to the grid |
 
 `call` and `submit` carry a client-generated **idempotency key** per user intent, so retries never double-charge.
+Action ids are dotted lower-case words (`rental.create`, `admin.voucher.create`).
 
 ### 4.4 Action results
 
@@ -247,16 +277,28 @@ or, on validation failure:
 
 | `status` | Meaning | Client behaviour |
 |---|---|---|
-| `ok` | Done | Toast, invalidate, run `then` |
-| `invalid` | Field errors | Show inline errors, keep form state |
-| `error` | Business error (`insufficient_funds`, `tile_taken`, …) | Show banner or `then` (e.g. navigate to wallet) |
-| `replace` | Server returns a whole new screen | Swap the current screen in place |
+| `ok` | Done; optional `toast`, `invalidate`, `published`, `then` | Toast, invalidate, run `then` |
+| `invalid` | `field_errors` (by input `name`), optional `banner` | Show inline errors, keep form state; errors for names not on screen go to the banner |
+| `error` | Business error: `code` (`insufficient_funds`, `tile_taken`, …; never shown), `banner`, optional `invalidate`, `then` | Show banner, keep the screen, invalidate, run `then` (e.g. navigate to wallet) |
+| `replace` | `screen`, optional `toast`, `invalidate` | Swap the current screen in place |
+
+`published` keys are `chunk:{cx},{cy}` (the `world.json` chunk key with a prefix) mapped to the chunk version
+just written, so the grid fetches it without waiting for `world.json`. A client that meets an unknown
+`status` treats it as `error`: shows `banner` if present (else a native generic message) and runs nothing else.
 
 ## 5. Forms and validation
 
 - **Client-side validation** uses only the declarative rules (`required`, lengths, `pattern`, ranges) for instant feedback.
-- **Server-side validation is authoritative**; the same rule set is applied in Rust, then domain rules on top.
-- Form values are sent as a flat JSON object keyed by input `name`.
+- **Server-side validation is authoritative**; the same rule set is applied in Rust (`Form::check` in
+  `baldosa-ui`), then domain rules on top.
+- Lengths (`min_len`, `max_len`) count **Unicode code points** on every platform (JS `[...s].length`, Swift
+  `s.unicodeScalars.count`, Rust `s.chars().count()`). Empty optional values are only checked by `required`.
+- `pattern` is anchored (`^…$`) and limited to the subset Rust `regex`, JavaScript and `NSRegularExpression`
+  agree on: literals, `.`, classes, `\d \w \s`, groups (`(…)`, `(?:…)`), `|`, `? * + {m,n}`. No flags,
+  look-around or back-references. On mismatch the client shows `pattern_message` (or a generic message).
+- Caps in rules (`max_len`, image counts, sizes) come from `[limits]` ([Limits](14-limits.md)), never from literals.
+- Form values are sent as a flat JSON object keyed by input `name`: text inputs, `choice` and `colour_picker` →
+  string; `toggle` → boolean; `stepper` → integer; `image_upload` → array of ids; `hidden` → its value.
 - While submitting, the client disables the submit button and shows progress; on `invalid`, focus moves
   to the first errored field (accessibility).
 
@@ -285,7 +327,9 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 - The server never sends colours, fonts or sizes for ordinary components — only **semantic tokens**
   (`style: headline`, `tone: danger`, `spacing: m`).
 - Each client maps tokens to native styling: Dynamic Type and system colours on iOS, CSS custom properties on web.
-- Brand tokens (accent colour, corner radius, coin symbol) come from `GET /v1/ui/theme`, cached, versioned.
+- Brand tokens (accent colour, corner radius, coin symbol) come from `GET /v1/ui/theme`, cached, versioned:
+  `{ "bui", "version", "accent", "accent_dark", "corner_radius_dp", "coin": { "symbol", "name_singular", "name_plural" } }`.
+  Clients re-fetch the theme when `version` changes.
 - Dark mode and accessibility settings are handled natively by each client from the same tokens.
 - Icons: a fixed shared icon set named by semantic keys (`share`, `wallet`, `coin`, …); iOS maps to SF Symbols,
   web to an inline SVG sprite.
@@ -301,7 +345,9 @@ Routes are path-like strings shared by every platform and by the web URL bar:
   - A screen declares the keys it depends on (`refresh.keys`).
   - An `ActionResult` lists the keys it affected (`invalidate`).
   - The client re-fetches visible screens whose keys intersect, and the grid refreshes affected chunks.
-- Loading states: the client shows a native skeleton; screens can include `placeholder` hints for long lists.
+  - Keys match by **exact string equality** (no prefixes or wildcards). Grammar: `:`-separated segments, the
+    first `[a-z_]+`, the rest `[a-z0-9_-]+` (`tile:3:-4`, `listing:<uuid>`).
+- Loading states: the client shows a native skeleton; long lists include `placeholder_rows` hints (§4.2).
 
 ## 9. Versioning and capability negotiation
 
@@ -318,19 +364,40 @@ Rules:
 1. **Additive within a major version.** New components, props, actions and enum values bump the minor
    version. Removing or changing meaning requires a new major version (avoid).
 2. The server **only emits what the client declares** it supports. Builders take a `Capabilities` value; a component
-   newer than the client is replaced with its `fallback` (every non-core component must provide one).
+   newer than the client is replaced with its `fallback` (every non-core component must provide one), and an
+   island missing from `Baldosa-Islands` is replaced with its fallback (`Screen::for_client`).
 3. Unknown fields are ignored by clients. Unknown `type`s render the `fallback`; if none, a small
-   "Update the app to see this" placeholder — never a crash.
+   "Update the app to see this" placeholder — never a crash. In detail:
+   - **Component** of unknown `type` (or `native` with an unknown `island`): render its `fallback` component, else
+     the native placeholder. Any component object may carry `fallback`; 1.0 only uses it on `native`.
+   - **Action** of unknown `type`: run its `fallback` action if present, else show the native "Update the app to
+     use this." message when triggered. No 1.0 action carries `fallback`; actions added in 1.x will.
+   - **Enum value** a client does not know (`style`, `tone`, `spacing`, `icon`…): use the prop's default (an
+     unknown `icon` renders no icon; an `icon_button` then shows its `label` as text).
+   - **`ActionResult.status`** unknown: treat as `error` (§4.4).
 4. The server keeps a **minimum supported client version** per platform; below it, every screen request returns
    the `update_required` screen.
-5. Core components (§4.2 Layout + Content + Inputs + `button`) are frozen at 1.0 and must be implemented by every client.
+5. Core components — every BUI 1.0 component except `native` islands (Layout, Content, Inputs and
+   Interactive: `button`, `icon_button`, `link`, `form`) — are frozen at 1.0 and must be implemented by every
+   client. Island fallbacks and the pre-built public screens use only core components.
+
+Header parsing (`baldosa_ui::Capabilities::from_headers`):
+
+| Header | Format | Missing | Malformed / out of range |
+|---|---|---|---|
+| `Baldosa-UI` | `major.minor` (decimal integers) | baseline `1.0` | 400; below `1.0` → 400. Above the server's version → capped to the server's |
+| `Baldosa-Client` | `platform/major.minor.patch[ (build N)]`, platform lower-case (`web`, `ios`, `android`; others kept) | unknown client | 400 |
+| `Baldosa-Islands` | comma-separated island names, spaces ignored | no islands | unknown names are skipped |
 
 ## 10. Security
 
 - **No executable code** is ever sent: no JavaScript, no expressions, no templates evaluated on clients.
   This keeps the iOS app within App Store rules on downloaded code and removes a whole class of injection bugs.
 - All text is rendered as text. `rich_text` is a structured list of spans, never parsed HTML.
-- URLs: only `https`, `mailto`, `tel`; `open_url` targets outside our domains show the destination first.
+- URLs: only `https`, `mailto`, `tel`; `open_url` targets outside our domains show the destination first
+  (the server marks its own URLs `trusted`). Media URLs are `https` (plain `http` only for local MinIO hosts
+  listed in the validation policy). `Screen::validate` enforces these allow-lists, plus routes, action ids,
+  colours, keys, form structure and the document size cap (`limits.api.bui_screen_bytes`).
 - Screens and actions use the same session authentication as the rest of the API. Authorisation is checked
   in action handlers — hiding a button is never the security boundary.
 - Admin screens are only built for admins; admin actions re-check the role.
@@ -342,17 +409,25 @@ Rules:
 - Server renders strings in the user's language (`Accept-Language`); v1 ships English only, but no string is
   hard-coded on clients except native-shell chrome and fallbacks.
 - Dates and coin amounts are sent as typed values (`{"type":"datetime","value":"…"}` inside `key_value`), so
-  each client formats them with native locale APIs.
+  each client formats them with native locale APIs. Typed values: `text`, `number` (integer), `coins`
+  (integer), `datetime` (RFC 3339 UTC instant, `style`: `date·date_time·relative`), `colour` (`#RRGGBB`).
 
 ## 12. Server implementation (Rust)
 
 ```
 server/crates/
 ├── baldosa-ui/              # BUI protocol: types, builders, capability filtering, JSON Schema export
+│   ├── src/screen.rs        # envelope, Screen::for_client
 │   ├── src/components.rs    # enums/structs with serde + schemars derives
+│   ├── src/islands.rs       # native islands and their props
 │   ├── src/actions.rs
-│   ├── src/builder.rs       # ergonomic builders: Screen::sheet("tile").title(..).body([...])
-│   └── src/capabilities.rs
+│   ├── src/result.rs        # ActionResult
+│   ├── src/theme.rs
+│   ├── src/values.rs        # Colour, Key, Icon, FormValue, DisplayValue
+│   ├── src/builder.rs       # ergonomic builders: Screen::sheet("tile", "/tile/3/-4").title(..).body(ui![...])
+│   ├── src/capabilities.rs  # header parsing
+│   ├── src/validate.rs      # document checks + authoritative form checks
+│   └── src/fixtures.rs      # conformance fixtures (written by gen-contracts)
 └── baldosa-api/
     └── src/ui/
         ├── screens/         # one module per screen: tile.rs, rent.rs, wallet.rs, admin/…
@@ -380,11 +455,23 @@ server/crates/
 | Tool | Purpose |
 |---|---|
 | `contracts/bui.schema.json` | Single contract; committed, diffed in PRs |
-| **Conformance fixtures** (`contracts/bui-fixtures/*.json`) | Every component and action in every state; each client has a test that decodes and renders all fixtures |
+| **Conformance fixtures** (`contracts/bui-fixtures/*.json`) | Every component and action in every state; each client has a test that decodes and renders all fixtures (format below) |
 | **Gallery screen** (`/dev/gallery`, admin/dev only) | All components on one screen — open on web and iOS side by side to compare |
 | Snapshot tests (Rust) | JSON of each production screen for representative inputs |
 | Snapshot tests (clients) | Rendered images of fixtures (iOS: swift-snapshot-testing; web: Playwright screenshots) |
 | `just ui-preview <route>` | Prints the JSON for a route against the local database |
+
+**Fixture format.** Fixtures are generated from Rust (`baldosa_ui::fixtures`) by `just gen` and checked by
+`just gen-check`. Each file holds one document (a screen, an `ActionResult` or the theme); `index.json` lists
+`{name, file, kind: screen|action_result|theme, conforms, description}` where `description` says what a
+renderer must show or do. Groups: `component.*` (one per component), `island.*` (one per island, with its
+fallback), `action.*` (one per action, as buttons), `result.*` (each `status`), `state.*` (empty, error,
+loading/pagination, disabled, long text, nested layout), `screen.*` (envelope, presentations,
+`update_required`, the pre-built public tile) and `theme`. `compat.*` fixtures have `conforms: false`: they
+simulate a newer server (unknown component, action, island, enum values, status) and test the §9 fallback
+rules. Media URLs use the reserved `.test` domain; renderer tests stub them. A Rust test validates every
+fixture against the schema, round-trips it through the types and checks that every component, action,
+island and status has a fixture.
 
 ## 15. Performance budgets
 

@@ -54,7 +54,7 @@ gantt
 
 ## M2 · Server-driven UI core + sign-in
 
-- [ ] `baldosa-ui` crate: BUI 1.0 core components, actions, `ActionResult`, capabilities, schema export, fixtures
+- [x] `baldosa-ui` crate: BUI 1.0 core components, actions, `ActionResult`, capabilities, schema export, fixtures
 - [ ] `/v1/ui/screens/*`, `/v1/ui/actions/*`, `/v1/ui/theme`
 - [ ] Web BUI renderer (Lit) + conformance tests + `/dev/gallery`
 - [ ] Web shell: side panel ≥ 900 px, bottom sheet below; History API routes

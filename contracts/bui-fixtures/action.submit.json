@@ -1,0 +1,48 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "autocapitalise": "characters",
+          "keyboard": "text",
+          "label": "Voucher code",
+          "min_len": 4,
+          "name": "code",
+          "required": true,
+          "type": "text_field"
+        },
+        {
+          "action": {
+            "action_id": "voucher.redeem",
+            "type": "submit"
+          },
+          "label": "Redeem",
+          "style": "primary",
+          "type": "button"
+        }
+      ],
+      "id": "redeem",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "footer": [
+    {
+      "action": {
+        "action_id": "voucher.redeem",
+        "extra": {
+          "source": "footer"
+        },
+        "form": "redeem",
+        "type": "submit"
+      },
+      "label": "Redeem (footer)",
+      "style": "primary",
+      "type": "button"
+    }
+  ],
+  "id": "action.submit",
+  "presentation": "push",
+  "route": "/dev/gallery/action.submit",
+  "title": "submit"
+}

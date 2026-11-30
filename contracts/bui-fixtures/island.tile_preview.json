@@ -1,0 +1,27 @@
+{
+  "body": [
+    {
+      "fallback": {
+        "alt": "Ehsan's bakery",
+        "aspect": "square",
+        "placeholder": "#E8590C",
+        "type": "image",
+        "url": "https://cdn.baldosa.test/l/00000000-0000-7000-8000-000000000001/i/1/256.webp"
+      },
+      "id": "preview",
+      "island": "tile_preview",
+      "props": {
+        "accent_color": "#E8590C",
+        "alt": "Ehsan's bakery",
+        "image_url": "https://cdn.baldosa.test/l/00000000-0000-7000-8000-000000000001/i/1/256.webp",
+        "live": true
+      },
+      "type": "native"
+    }
+  ],
+  "bui": "1.0",
+  "id": "island.tile_preview",
+  "presentation": "push",
+  "route": "/dev/gallery/island.tile_preview",
+  "title": "tile_preview"
+}

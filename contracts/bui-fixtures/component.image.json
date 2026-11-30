@@ -1,0 +1,28 @@
+{
+  "body": [
+    {
+      "alt": "Bakery storefront",
+      "aspect": "square",
+      "placeholder": "#E8590C",
+      "type": "image",
+      "url": "https://cdn.baldosa.test/l/00000000-0000-7000-8000-000000000001/i/1/256.webp"
+    },
+    {
+      "alt": "Street view",
+      "aspect": "wide",
+      "type": "image",
+      "url": "https://cdn.baldosa.test/l/00000000-0000-7000-8000-000000000002/i/1/1024.webp"
+    },
+    {
+      "alt": "",
+      "aspect": "original",
+      "type": "image",
+      "url": "https://cdn.baldosa.test/l/00000000-0000-7000-8000-000000000003/i/1/1024.webp"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.image",
+  "presentation": "push",
+  "route": "/dev/gallery/component.image",
+  "title": "image"
+}

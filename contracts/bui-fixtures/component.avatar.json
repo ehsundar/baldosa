@@ -1,0 +1,37 @@
+{
+  "body": [
+    {
+      "align": "start",
+      "children": [
+        {
+          "name": "Ana Pérez",
+          "size": "small",
+          "type": "avatar"
+        },
+        {
+          "name": "Ana Pérez",
+          "size": "medium",
+          "type": "avatar"
+        },
+        {
+          "name": "Ana Pérez",
+          "size": "large",
+          "type": "avatar"
+        },
+        {
+          "name": "Ehsan",
+          "size": "medium",
+          "type": "avatar",
+          "url": "https://cdn.baldosa.test/l/00000000-0000-7000-8000-000000000004/i/1/64.webp"
+        }
+      ],
+      "spacing": "m",
+      "type": "hstack"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.avatar",
+  "presentation": "push",
+  "route": "/dev/gallery/component.avatar",
+  "title": "avatar"
+}

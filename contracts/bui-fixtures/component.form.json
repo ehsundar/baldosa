@@ -1,0 +1,38 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "autocapitalise": "sentences",
+          "keyboard": "text",
+          "label": "Display name",
+          "max_len": 50,
+          "name": "display_name",
+          "required": true,
+          "type": "text_field",
+          "value": "Ana"
+        },
+        {
+          "action": {
+            "action_id": "profile.update",
+            "type": "submit"
+          },
+          "label": "Save",
+          "style": "primary",
+          "type": "button"
+        }
+      ],
+      "id": "profile",
+      "submit": {
+        "action_id": "profile.update",
+        "type": "submit"
+      },
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.form",
+  "presentation": "push",
+  "route": "/dev/gallery/component.form",
+  "title": "form"
+}

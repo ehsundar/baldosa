@@ -1,0 +1,47 @@
+{
+  "body": [
+    {
+      "spans": [
+        {
+          "text": "Read the "
+        },
+        {
+          "bold": true,
+          "text": "rules"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "italic": true,
+          "link": {
+            "type": "open_url",
+            "url": "https://example.org/privacy"
+          },
+          "text": "privacy notice"
+        },
+        {
+          "text": ". Questions? "
+        },
+        {
+          "link": {
+            "route": "/me",
+            "type": "navigate"
+          },
+          "text": "Contact us"
+        },
+        {
+          "text": " Literal <b>tags</b> and **stars**."
+        }
+      ],
+      "style": "body",
+      "tone": "default",
+      "type": "rich_text"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.rich_text",
+  "presentation": "push",
+  "route": "/dev/gallery/component.rich_text",
+  "title": "rich_text"
+}

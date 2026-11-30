@@ -1,0 +1,70 @@
+{
+  "body": [
+    {
+      "style": "title",
+      "text": "A headline long enough to wrap onto at least two lines on a phone in portrait",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins.",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "mono",
+      "text": "Supercalifragilisticexpialidocious_and_an_unbroken_identifier_0123456789_that_must_wrap_rather_than_overflow",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "rows": [
+        {
+          "subtitle": "And a subtitle that is even longer so it wraps as well, without pushing the trailing value off screen",
+          "title": "A row title that is long enough to wrap onto a second line on narrow screens",
+          "trailing": {
+            "type": "value",
+            "value": {
+              "type": "coins",
+              "value": 1000000000
+            }
+          }
+        }
+      ],
+      "type": "list"
+    },
+    {
+      "items": [
+        {
+          "label": "A long label that wraps",
+          "value": {
+            "type": "text",
+            "value": "A long value that also wraps instead of being cut off at the edge"
+          }
+        }
+      ],
+      "type": "key_value"
+    },
+    {
+      "text": "A rather long badge label",
+      "tone": "info",
+      "type": "badge"
+    }
+  ],
+  "bui": "1.0",
+  "footer": [
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "label": "A primary button with a label long enough to need two lines",
+      "style": "primary",
+      "type": "button"
+    }
+  ],
+  "id": "state.long_text",
+  "presentation": "push",
+  "route": "/dev/gallery/state.long_text",
+  "title": "A very long screen title that must wrap or truncate natively in the navigation bar …"
+}

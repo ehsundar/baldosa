@@ -1,0 +1,23 @@
+{
+  "body": [
+    {
+      "action": {
+        "type": "sign_out"
+      },
+      "confirm": {
+        "cancel_label": "Cancel",
+        "confirm_label": "Sign out",
+        "title": "Sign out?"
+      },
+      "icon": "sign_out",
+      "label": "Sign out",
+      "style": "destructive",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.sign_out",
+  "presentation": "push",
+  "route": "/dev/gallery/action.sign_out",
+  "title": "sign_out"
+}

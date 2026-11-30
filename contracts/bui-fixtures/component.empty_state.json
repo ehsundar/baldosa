@@ -1,0 +1,23 @@
+{
+  "body": [
+    {
+      "button": {
+        "action": {
+          "route": "/wallet/redeem",
+          "type": "navigate"
+        },
+        "label": "Redeem a voucher",
+        "style": "primary"
+      },
+      "icon": "wallet",
+      "message": "Redeem a voucher to get your first coins.",
+      "title": "No transactions yet",
+      "type": "empty_state"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.empty_state",
+  "presentation": "push",
+  "route": "/dev/gallery/component.empty_state",
+  "title": "empty_state"
+}

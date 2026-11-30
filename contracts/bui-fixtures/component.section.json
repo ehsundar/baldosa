@@ -1,0 +1,37 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "style": "body",
+          "text": "Ehsan's bakery",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "style": "caption",
+          "text": "Fresh bread daily",
+          "tone": "secondary",
+          "type": "text"
+        }
+      ],
+      "footer": "Shown on the tile sheet.",
+      "title": "Listing",
+      "type": "section"
+    },
+    {
+      "children": [
+        {
+          "title": "Untitled section row",
+          "type": "row"
+        }
+      ],
+      "type": "section"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.section",
+  "presentation": "push",
+  "route": "/dev/gallery/component.section",
+  "title": "section"
+}

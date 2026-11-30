@@ -1,0 +1,37 @@
+{
+  "body": [
+    {
+      "id": "history",
+      "next": "/wallet?cursor=c2",
+      "placeholder_rows": 3,
+      "rows": [
+        {
+          "title": "Voucher redeemed",
+          "trailing": {
+            "type": "value",
+            "value": {
+              "type": "coins",
+              "value": 300
+            }
+          }
+        },
+        {
+          "title": "Rented tile 3, -4",
+          "trailing": {
+            "type": "value",
+            "value": {
+              "type": "coins",
+              "value": -300
+            }
+          }
+        }
+      ],
+      "type": "list"
+    }
+  ],
+  "bui": "1.0",
+  "id": "state.loading",
+  "presentation": "push",
+  "route": "/dev/gallery/state.loading",
+  "title": "History"
+}

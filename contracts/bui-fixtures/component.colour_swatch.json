@@ -1,0 +1,18 @@
+{
+  "body": [
+    {
+      "colour": "#E8590C",
+      "label": "Accent",
+      "type": "colour_swatch"
+    },
+    {
+      "colour": "#1C7ED6",
+      "type": "colour_swatch"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.colour_swatch",
+  "presentation": "push",
+  "route": "/dev/gallery/component.colour_swatch",
+  "title": "colour_swatch"
+}

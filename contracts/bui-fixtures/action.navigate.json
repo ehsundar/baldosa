@@ -1,0 +1,28 @@
+{
+  "body": [
+    {
+      "action": {
+        "route": "/wallet",
+        "type": "navigate"
+      },
+      "label": "Open wallet",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "presentation": "sheet",
+        "route": "/listing/edit?rental=r-1",
+        "type": "navigate"
+      },
+      "label": "Edit as sheet",
+      "style": "secondary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.navigate",
+  "presentation": "push",
+  "route": "/dev/gallery/action.navigate",
+  "title": "navigate"
+}

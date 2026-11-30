@@ -1,0 +1,40 @@
+{
+  "body": [
+    {
+      "align": "baseline",
+      "children": [
+        {
+          "marquee": true,
+          "style": "display",
+          "text": "Unknown style and tone",
+          "tone": "neon",
+          "type": "text"
+        },
+        {
+          "action": {
+            "type": "dismiss"
+          },
+          "haptic": "light",
+          "label": "Still works",
+          "style": "glow",
+          "type": "button"
+        },
+        {
+          "action": {
+            "type": "dismiss"
+          },
+          "icon": "rocket",
+          "label": "Launch",
+          "type": "icon_button"
+        }
+      ],
+      "spacing": "xxl",
+      "type": "vstack"
+    }
+  ],
+  "bui": "1.1",
+  "id": "compat",
+  "presentation": "push",
+  "route": "/dev/gallery/compat",
+  "title": "Compatibility"
+}

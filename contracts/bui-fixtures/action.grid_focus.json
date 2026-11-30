@@ -1,0 +1,41 @@
+{
+  "body": [
+    {
+      "action": {
+        "type": "grid_focus",
+        "x": 3,
+        "y": -4
+      },
+      "label": "Show tile",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "grid_focus",
+        "x": 3,
+        "y": -4,
+        "zoom": "overview"
+      },
+      "label": "Overview",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "grid_focus",
+        "x": 3,
+        "y": -4,
+        "zoom": "close"
+      },
+      "label": "Close up",
+      "style": "secondary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.grid_focus",
+  "presentation": "push",
+  "route": "/dev/gallery/action.grid_focus",
+  "title": "grid_focus"
+}

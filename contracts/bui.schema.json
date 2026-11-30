@@ -1,21 +1,2200 @@
 {
   "$defs": {
-    "Component": {
-      "description": "A BUI component, discriminated by `type`.",
+    "Action": {
+      "description": "An action, discriminated by `type`.\n\nForward compatibility (§9): a client that meets an action `type` it does not know runs the action's\n`fallback` (an action) when present, otherwise shows its native \"Update the app to use this.\" message.\nNo 1.0 action carries `fallback`; actions added in 1.x will.",
       "oneOf": [
         {
-          "description": "Plain text with a semantic style and tone.",
+          "description": "Fetch and show the screen for `route` (`GET /v1/ui/screens{route}`).",
           "properties": {
-            "id": {
+            "presentation": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Presentation"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Overrides the screen's own `presentation`."
+            },
+            "route": {
+              "type": "string"
+            },
+            "type": {
+              "const": "navigate",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "route"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Close the current sheet, or pop the current pushed screen.",
+          "properties": {
+            "type": {
+              "const": "dismiss",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "POST the form's values (plus `extra`) to `/v1/ui/actions/{action_id}`.",
+          "properties": {
+            "action_id": {
+              "type": "string"
+            },
+            "extra": {
+              "additionalProperties": {
+                "$ref": "#/$defs/FormValue"
+              },
+              "description": "Values merged over the form's values (same names win for `extra`).",
+              "type": "object"
+            },
+            "form": {
+              "description": "`id` of the form to submit; absent = the enclosing form. Needed for footer buttons, which\nsit outside the body's form.",
               "type": [
                 "string",
                 "null"
               ]
             },
-            "style": {
-              "$ref": "#/$defs/TextStyle",
-              "default": "body"
+            "type": {
+              "const": "submit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action_id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "POST `params` to `/v1/ui/actions/{action_id}` without a form (e.g. \"Hide listing\").",
+          "properties": {
+            "action_id": {
+              "type": "string"
             },
+            "params": {
+              "additionalProperties": {
+                "$ref": "#/$defs/FormValue"
+              },
+              "type": "object"
+            },
+            "type": {
+              "const": "call",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action_id"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Open `url` outside the app. Schemes: `https`, `mailto`, `tel` only (§10). Unless `trusted`, the\nclient shows the destination and asks before leaving.",
+          "properties": {
+            "trusted": {
+              "description": "Set by the server for its own domains only.",
+              "type": "boolean"
+            },
+            "type": {
+              "const": "open_url",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Native share sheet / Web Share API (`https` URL).",
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "share",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "url"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Copy `text` to the clipboard and show `toast`.",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "toast": {
+              "type": "string"
+            },
+            "type": {
+              "const": "copy",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "text",
+            "toast"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Re-fetch screens and grid data that depend on these keys (§8).",
+          "properties": {
+            "keys": {
+              "items": {
+                "$ref": "#/$defs/Key"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "refresh",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "keys"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Close sheets and fly the grid camera to tile `(x, y)`.",
+          "properties": {
+            "type": {
+              "const": "grid_focus",
+              "type": "string"
+            },
+            "x": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "y": {
+              "format": "int32",
+              "type": "integer"
+            },
+            "zoom": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/GridZoom"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "x",
+            "y"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Hand over to the native sign-in flow; on success run `then` (if any) and refetch visible screens.",
+          "properties": {
+            "then": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Action"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "const": "sign_in",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Sign out natively (ends the session), then return to the grid.",
+          "properties": {
+            "type": {
+              "const": "sign_out",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "ActionResult": {
+      "description": "The outcome of an action, discriminated by `status`.\n\nForward compatibility: a client that meets an unknown `status` treats the result as `error`\n(shows `banner` if present, else its native generic error message) and runs nothing else.",
+      "oneOf": [
+        {
+          "description": "Done: show `toast`, invalidate `invalidate`, then run `then`.",
+          "properties": {
+            "invalidate": {
+              "items": {
+                "$ref": "#/$defs/Key"
+              },
+              "type": "array"
+            },
+            "published": {
+              "additionalProperties": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "description": "Versions just published to the bucket, so the grid fetches them at once instead of waiting\nfor `world.json`. Keys are `chunk:{cx},{cy}` (the `world.json` chunk key with a prefix);\nvalues are chunk versions.",
+              "type": "object"
+            },
+            "status": {
+              "const": "ok",
+              "type": "string"
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Action"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "toast": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Toast"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Field errors: show each message under the input with that `name`, keep form state, move focus\nto the first errored field. Errors for names not on screen go to the banner.",
+          "properties": {
+            "banner": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Banner"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "field_errors": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            "status": {
+              "const": "invalid",
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "field_errors"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Business error (`insufficient_funds`, `tile_taken`, …): show `banner`, keep the screen, run\n`then` if present (e.g. navigate to the wallet).",
+          "properties": {
+            "banner": {
+              "$ref": "#/$defs/Banner"
+            },
+            "code": {
+              "description": "Stable machine-readable code (analytics, tests); never shown.",
+              "type": "string"
+            },
+            "invalidate": {
+              "items": {
+                "$ref": "#/$defs/Key"
+              },
+              "type": "array"
+            },
+            "status": {
+              "const": "error",
+              "type": "string"
+            },
+            "then": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Action"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "code",
+            "banner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Swap the current screen in place for `screen` (dynamic forms: `call` → `replace`).",
+          "properties": {
+            "invalidate": {
+              "items": {
+                "$ref": "#/$defs/Key"
+              },
+              "type": "array"
+            },
+            "screen": {
+              "$ref": "#/$defs/Screen"
+            },
+            "status": {
+              "const": "replace",
+              "type": "string"
+            },
+            "toast": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Toast"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "status",
+            "screen"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Align": {
+      "description": "Cross-axis alignment of stack children.",
+      "enum": [
+        "start",
+        "centre",
+        "end"
+      ],
+      "type": "string"
+    },
+    "Aspect": {
+      "description": "Image aspect ratio box.",
+      "oneOf": [
+        {
+          "const": "square",
+          "description": "1 : 1, cropped to fill.",
+          "type": "string"
+        },
+        {
+          "const": "wide",
+          "description": "16 : 9, cropped to fill.",
+          "type": "string"
+        },
+        {
+          "const": "original",
+          "description": "The picture's own ratio, full width.",
+          "type": "string"
+        }
+      ]
+    },
+    "Autocapitalise": {
+      "description": "Automatic capitalisation.",
+      "enum": [
+        "none",
+        "words",
+        "sentences",
+        "characters"
+      ],
+      "type": "string"
+    },
+    "Avatar": {
+      "description": "`avatar`: `url` when present, else initials from `name`.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display name: accessible label and source of the initials.",
+          "type": "string"
+        },
+        "size": {
+          "$ref": "#/$defs/AvatarSize",
+          "default": "medium"
+        },
+        "url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "AvatarSize": {
+      "description": "Avatar size.",
+      "enum": [
+        "small",
+        "medium",
+        "large"
+      ],
+      "type": "string"
+    },
+    "Badge": {
+      "description": "`badge`.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone",
+          "default": "neutral"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "Banner": {
+      "description": "`banner`.",
+      "properties": {
+        "button": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Button"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone"
+        }
+      },
+      "required": [
+        "tone",
+        "text"
+      ],
+      "type": "object"
+    },
+    "Button": {
+      "description": "`button`. While its `submit` / `call` action is in flight the client disables it and shows progress.",
+      "properties": {
+        "a11y_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Icon"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shown before the label."
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/ButtonStyle",
+          "default": "secondary"
+        }
+      },
+      "required": [
+        "label",
+        "action"
+      ],
+      "type": "object"
+    },
+    "ButtonStyle": {
+      "description": "Button style.",
+      "enum": [
+        "primary",
+        "secondary",
+        "destructive",
+        "plain"
+      ],
+      "type": "string"
+    },
+    "Card": {
+      "description": "`card`. With an `action`, the whole card is one button.",
+      "properties": {
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "children": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Choice": {
+      "description": "`choice`.",
+      "properties": {
+        "disabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "options": {
+          "items": {
+            "$ref": "#/$defs/ChoiceOption"
+          },
+          "type": "array"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "style": {
+          "$ref": "#/$defs/ChoiceStyle",
+          "default": "list"
+        },
+        "value": {
+          "description": "Selected option `value`; none selected when absent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "options"
+      ],
+      "type": "object"
+    },
+    "ChoiceOption": {
+      "description": "One option of a `choice`.",
+      "properties": {
+        "detail": {
+          "description": "Secondary text, e.g. a price.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "type": "object"
+    },
+    "ChoiceStyle": {
+      "description": "How a `choice` is presented.",
+      "enum": [
+        "segmented",
+        "list",
+        "menu"
+      ],
+      "type": "string"
+    },
+    "CoinAmount": {
+      "description": "`coin_amount`.",
+      "properties": {
+        "amount": {
+          "description": "Whole coins (integers only, ADR-0004).",
+          "format": "int64",
+          "type": "integer"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "signed": {
+          "description": "Always show the sign (`+300`, `−300`), e.g. in ledger history.",
+          "type": "boolean"
+        },
+        "style": {
+          "$ref": "#/$defs/TextStyle",
+          "default": "body"
+        },
+        "tone": {
+          "$ref": "#/$defs/TextTone",
+          "default": "default"
+        }
+      },
+      "required": [
+        "amount"
+      ],
+      "type": "object"
+    },
+    "CoinTokens": {
+      "description": "Coin presentation tokens: the only place clients learn how to write an amount.",
+      "properties": {
+        "name_plural": {
+          "description": "Plural noun for accessibility (\"300 coins\").",
+          "type": "string"
+        },
+        "name_singular": {
+          "description": "Singular noun for accessibility (\"1 coin\").",
+          "type": "string"
+        },
+        "symbol": {
+          "description": "Symbol shown after the amount, e.g. `¢`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "symbol",
+        "name_singular",
+        "name_plural"
+      ],
+      "type": "object"
+    },
+    "Colour": {
+      "description": "A `#RRGGBB` colour. The only colours BUI carries are content (tile accents, swatches), never styling.",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "type": "string"
+    },
+    "ColourPickerProps": {
+      "description": "Props of `colour_picker`.",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "name": {
+          "description": "Form field the `#RRGGBB` value is written to.",
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Colour"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "label"
+      ],
+      "type": "object"
+    },
+    "ColourSwatch": {
+      "description": "`colour_swatch`.",
+      "properties": {
+        "colour": {
+          "$ref": "#/$defs/Colour"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "Shown beside the swatch; clients show the hex code when absent.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "colour"
+      ],
+      "type": "object"
+    },
+    "Component": {
+      "description": "A BUI component, discriminated by `type`.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Stack",
+          "description": "Children stacked vertically (`VStack` / flex column).",
+          "properties": {
+            "type": {
+              "const": "vstack",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Stack",
+          "description": "Children stacked horizontally (`HStack` / flex row); wraps to the next line on narrow screens\nonly if the client's native control does.",
+          "properties": {
+            "type": {
+              "const": "hstack",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Section",
+          "description": "Titled group with optional footer text (`Section` / `<section>`).",
+          "properties": {
+            "type": {
+              "const": "section",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/List",
+          "description": "Vertical list of rows with optional pagination.",
+          "properties": {
+            "type": {
+              "const": "list",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Row",
+          "description": "One row: leading visual, title, subtitle, trailing value, optional action.",
+          "properties": {
+            "type": {
+              "const": "row",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Spacer",
+          "description": "Flexible empty space along the enclosing stack's axis.",
+          "properties": {
+            "type": {
+              "const": "spacer",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Divider",
+          "description": "A thin separator.",
+          "properties": {
+            "type": {
+              "const": "divider",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Card",
+          "description": "Visually grouped content (rounded material background / `<article>`).",
+          "properties": {
+            "type": {
+              "const": "card",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Text",
+          "description": "Plain text with a semantic style and tone.",
+          "properties": {
+            "type": {
+              "const": "text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/RichText",
+          "description": "Inline spans with bold, italic and links: structured data, never parsed markup.",
+          "properties": {
+            "type": {
+              "const": "rich_text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Image",
+          "description": "A picture from a URL.",
+          "properties": {
+            "type": {
+              "const": "image",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Badge",
+          "description": "Short label with a tone.",
+          "properties": {
+            "type": {
+              "const": "badge",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Avatar",
+          "description": "User picture, or initials from `name`.",
+          "properties": {
+            "type": {
+              "const": "avatar",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/KeyValue",
+          "description": "Label + typed value pairs, e.g. \"Rented until · 24 Dec\".",
+          "properties": {
+            "type": {
+              "const": "key_value",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/CoinAmount",
+          "description": "An amount formatted with the theme's coin symbol: the one place coins are formatted.",
+          "properties": {
+            "type": {
+              "const": "coin_amount",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/ColourSwatch",
+          "description": "Shows a `#RRGGBB` colour.",
+          "properties": {
+            "type": {
+              "const": "colour_swatch",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/EmptyState",
+          "description": "Icon, title, message and optional button for \"nothing here\".",
+          "properties": {
+            "type": {
+              "const": "empty_state",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Banner",
+          "description": "Info / positive / warning / danger notice with optional button.",
+          "properties": {
+            "type": {
+              "const": "banner",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/TextField",
+          "description": "Single-line text input.",
+          "properties": {
+            "type": {
+              "const": "text_field",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/TextArea",
+          "description": "Multi-line text input.",
+          "properties": {
+            "type": {
+              "const": "text_area",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Choice",
+          "description": "One of several options.",
+          "properties": {
+            "type": {
+              "const": "choice",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Toggle",
+          "description": "On / off switch.",
+          "properties": {
+            "type": {
+              "const": "toggle",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Stepper",
+          "description": "Integer with − / + buttons.",
+          "properties": {
+            "type": {
+              "const": "stepper",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Hidden",
+          "description": "Value sent with the form but not shown.",
+          "properties": {
+            "type": {
+              "const": "hidden",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Button",
+          "description": "A button running an action, optionally after a confirmation dialog.",
+          "properties": {
+            "type": {
+              "const": "button",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/IconButton",
+          "description": "Toolbar-style button showing only an icon (its `label` is the accessible name).",
+          "properties": {
+            "type": {
+              "const": "icon_button",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Link",
+          "description": "Inline navigation or external link.",
+          "properties": {
+            "type": {
+              "const": "link",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Form",
+          "description": "Groups inputs; their values are submitted by `submit` actions targeting it.",
+          "properties": {
+            "type": {
+              "const": "form",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Native",
+          "description": "A hand-written native piece with a mandatory core fallback.",
+          "properties": {
+            "type": {
+              "const": "native",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Confirm": {
+      "description": "A confirmation dialog shown before the action runs.",
+      "properties": {
+        "cancel_label": {
+          "type": "string"
+        },
+        "confirm_label": {
+          "type": "string"
+        },
+        "destructive": {
+          "description": "Style the confirm button as destructive.",
+          "type": "boolean"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "confirm_label",
+        "cancel_label"
+      ],
+      "type": "object"
+    },
+    "DateStyle": {
+      "description": "How a `datetime` display value is formatted by the client's locale APIs.",
+      "oneOf": [
+        {
+          "const": "date",
+          "description": "Date only, e.g. \"24 Dec 2026\".",
+          "type": "string"
+        },
+        {
+          "const": "date_time",
+          "description": "Date and time, e.g. \"24 Dec 2026, 14:05\".",
+          "type": "string"
+        },
+        {
+          "const": "relative",
+          "description": "Relative to now, e.g. \"in 3 days\", \"2 hours ago\".",
+          "type": "string"
+        }
+      ]
+    },
+    "Detent": {
+      "description": "Sheet heights.",
+      "enum": [
+        "medium",
+        "large"
+      ],
+      "type": "string"
+    },
+    "DisplayValue": {
+      "description": "A typed value inside `key_value` (§11): each client formats it with native locale APIs.",
+      "oneOf": [
+        {
+          "description": "Plain text, shown as is.",
+          "properties": {
+            "type": {
+              "const": "text",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "An integer, formatted with locale grouping.",
+          "properties": {
+            "type": {
+              "const": "number",
+              "type": "string"
+            },
+            "value": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A coin amount, formatted like `coin_amount` (theme coin symbol).",
+          "properties": {
+            "type": {
+              "const": "coins",
+              "type": "string"
+            },
+            "value": {
+              "format": "int64",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "An instant, RFC 3339 in UTC (e.g. `2026-12-24T00:00:00Z`), shown in the device time zone.",
+          "properties": {
+            "style": {
+              "$ref": "#/$defs/DateStyle",
+              "default": "date_time"
+            },
+            "type": {
+              "const": "datetime",
+              "type": "string"
+            },
+            "value": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A `#RRGGBB` colour, shown as a small swatch with its hex code.",
+          "properties": {
+            "type": {
+              "const": "colour",
+              "type": "string"
+            },
+            "value": {
+              "$ref": "#/$defs/Colour"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Divider": {
+      "description": "`divider`.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "EmptyState": {
+      "description": "`empty_state`.",
+      "properties": {
+        "button": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Button"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Icon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "Form": {
+      "description": "`form`: groups inputs. Values are sent as a flat JSON object keyed by input `name` (§5).\n\nA `submit` action inside the form (or naming it via `form`) posts its values. `submit`, when set,\nis run on implicit submission (Return in a single-line field).",
+      "properties": {
+        "children": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Required: footer buttons address the form by id.",
+          "type": "string"
+        },
+        "submit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "FormValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "format": "int64",
+          "type": "integer"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      ],
+      "description": "A form value as sent to `/v1/ui/actions/{id}` (§5: a flat JSON object keyed by input `name`) and as\ncarried by `hidden` inputs, `submit.extra` and `call.params`.\n\nInputs produce: `text_field`, `text_area`, `choice`, `colour_picker` → string; `toggle` → boolean;\n`stepper` → integer; `image_upload` → array of strings; `hidden` → its value."
+    },
+    "GridLocatorProps": {
+      "description": "Props of `grid_locator`.",
+      "properties": {
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    },
+    "GridZoom": {
+      "description": "Target zoom for `grid_focus`, by level of detail (`docs/03-grid-and-rendering.md` §6).",
+      "oneOf": [
+        {
+          "const": "overview",
+          "description": "Colours only (L0): the tile in its surroundings.",
+          "type": "string"
+        },
+        {
+          "const": "medium",
+          "description": "Around the L1/L2 threshold: the default first view.",
+          "type": "string"
+        },
+        {
+          "const": "close",
+          "description": "Large picture (L3): the tile fills most of the viewport.",
+          "type": "string"
+        }
+      ]
+    },
+    "Hidden": {
+      "description": "`hidden`.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/FormValue"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Icon": {
+      "description": "The shared icon set, named by semantic keys (§7). iOS maps them to SF Symbols, web to an SVG sprite.\nAn icon name a client does not know renders as no icon (labels always stay visible or spoken).",
+      "enum": [
+        "add",
+        "admin",
+        "back",
+        "calendar",
+        "check",
+        "chevron_right",
+        "clock",
+        "close",
+        "coin",
+        "colour",
+        "copy",
+        "delete",
+        "edit",
+        "error",
+        "external",
+        "flag",
+        "gift",
+        "grid",
+        "hide",
+        "history",
+        "image",
+        "info",
+        "link",
+        "location",
+        "lock",
+        "mail",
+        "menu",
+        "phone",
+        "refresh",
+        "search",
+        "settings",
+        "share",
+        "show",
+        "sign_in",
+        "sign_out",
+        "ticket",
+        "user",
+        "wallet",
+        "warning"
+      ],
+      "type": "string"
+    },
+    "IconButton": {
+      "description": "`icon_button`.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "icon": {
+          "$ref": "#/$defs/Icon"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "Accessible name and tooltip; shown as text if the icon is unknown.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "icon",
+        "label",
+        "action"
+      ],
+      "type": "object"
+    },
+    "Image": {
+      "description": "`image`.",
+      "properties": {
+        "alt": {
+          "description": "Accessible description; empty for decorative pictures (§11).",
+          "type": "string"
+        },
+        "aspect": {
+          "$ref": "#/$defs/Aspect",
+          "default": "square"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placeholder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Colour"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Colour shown while loading or if loading fails."
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "alt"
+      ],
+      "type": "object"
+    },
+    "ImageUploadProps": {
+      "description": "Props of `image_upload`. Limits come from `[limits.images]`, never from client constants.",
+      "properties": {
+        "accepted_types": {
+          "description": "Accepted MIME types (`limits.images.accepted_content_types`).",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "label": {
+          "type": "string"
+        },
+        "max": {
+          "description": "Most images (`limits.images.per_listing`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "max_bytes": {
+          "description": "Largest accepted original file, in bytes (`limits.images.max_original_bytes`).",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min": {
+          "default": 0,
+          "description": "Fewest images the form accepts (a listing needs 1).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "min_crop_px": {
+          "description": "Smallest accepted square crop, in source pixels (`limits.images.min_crop_px`).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "name": {
+          "description": "Form field the ordered image ids are written to.",
+          "type": "string"
+        },
+        "value": {
+          "default": [],
+          "description": "Current image ids, in order (`[0]` = tile). Thumbnails come from `GET /v1/media/images/{id}`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "max",
+        "min_crop_px",
+        "max_bytes",
+        "accepted_types"
+      ],
+      "type": "object"
+    },
+    "Key": {
+      "description": "An invalidation key (§8) such as `wallet`, `me`, `tile:3:-4`, `chunk:0:-1`, `admin:vouchers`.\n\nGrammar: one or more `:`-separated segments; the first is `[a-z_]+`, the rest `[a-z0-9_-]+`\n(so negative coordinates and UUIDs fit). Keys match by exact string equality.",
+      "pattern": "^[a-z_]+(:[a-z0-9_-]+)*$",
+      "type": "string"
+    },
+    "KeyValue": {
+      "description": "`key_value`.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/KeyValueItem"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
+      "type": "object"
+    },
+    "KeyValueItem": {
+      "description": "One label + value pair.",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "#/$defs/DisplayValue"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Keyboard": {
+      "description": "On-screen keyboard and input semantics.",
+      "enum": [
+        "text",
+        "email",
+        "url",
+        "number"
+      ],
+      "type": "string"
+    },
+    "Link": {
+      "description": "`link`.",
+      "properties": {
+        "a11y_label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action": {
+          "$ref": "#/$defs/Action",
+          "description": "`navigate` or `open_url`."
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "action"
+      ],
+      "type": "object"
+    },
+    "List": {
+      "description": "`list`: vertical rows with optional pagination.\n\nPagination: when `next` is set, the client fetches `GET /v1/ui/screens{next}` as the user nears the\nend; the response is a screen whose first `list` with the same `id` supplies rows to append and the\nfollowing `next`. While loading, the client shows `placeholder_rows` skeleton rows.",
+      "properties": {
+        "empty": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Component"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Shown instead of the list when `rows` is empty and there is no `next`."
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "next": {
+          "description": "Route of the next page, if any.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placeholder_rows": {
+          "description": "Skeleton rows to show while the next page loads.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "rows": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Row"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "Native": {
+      "description": "`{\"type\": \"native\", \"island\": …, \"props\": {…}, \"fallback\": {…}}`.\n\nA client that does not implement `island` (or does not know it) renders `fallback`. The server also\nreplaces islands the client did not declare in `Baldosa-Islands` with their fallback before sending\n([`crate::Screen::for_client`]). A fallback must contain only core components (no `native`).",
+      "oneOf": [
+        {
+          "description": "Renders a tile exactly as the grid does (same renderer), e.g. in the listing editor.",
+          "properties": {
+            "island": {
+              "const": "tile_preview",
+              "type": "string"
+            },
+            "props": {
+              "$ref": "#/$defs/TilePreviewProps"
+            }
+          },
+          "required": [
+            "island",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Ordered image list: pick → square crop → direct upload → wait for processing; reorder\n(first = tile). Writes the ordered image ids into the enclosing form under `name`.",
+          "properties": {
+            "island": {
+              "const": "image_upload",
+              "type": "string"
+            },
+            "props": {
+              "$ref": "#/$defs/ImageUploadProps"
+            }
+          },
+          "required": [
+            "island",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Native colour picker; writes `#RRGGBB` into the enclosing form under `name`.",
+          "properties": {
+            "island": {
+              "const": "colour_picker",
+              "type": "string"
+            },
+            "props": {
+              "$ref": "#/$defs/ColourPickerProps"
+            }
+          },
+          "required": [
+            "island",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Platform sign-in buttons.",
+          "properties": {
+            "island": {
+              "const": "sign_in",
+              "type": "string"
+            },
+            "props": {
+              "$ref": "#/$defs/SignInProps"
+            }
+          },
+          "required": [
+            "island",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Mini-map centred on a tile with a \"jump to tile\" action (`grid_focus`).",
+          "properties": {
+            "island": {
+              "const": "grid_locator",
+              "type": "string"
+            },
+            "props": {
+              "$ref": "#/$defs/GridLocatorProps"
+            }
+          },
+          "required": [
+            "island",
+            "props"
+          ],
+          "type": "object"
+        }
+      ],
+      "properties": {
+        "fallback": {
+          "$ref": "#/$defs/Component"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "fallback"
+      ],
+      "type": "object"
+    },
+    "Presentation": {
+      "description": "How the client presents a screen.",
+      "oneOf": [
+        {
+          "enum": [
+            "push",
+            "sheet",
+            "full_screen"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "replace",
+          "description": "Replace the current screen in place (same navigation depth).",
+          "type": "string"
+        },
+        {
+          "const": "root",
+          "description": "Clear the stack and show this screen at its root.",
+          "type": "string"
+        }
+      ]
+    },
+    "Refresh": {
+      "description": "When the client refetches the screen (§8).",
+      "properties": {
+        "keys": {
+          "description": "Invalidation keys this screen depends on; an `ActionResult.invalidate` or `refresh` action\nnaming any of them refetches the screen if visible.",
+          "items": {
+            "$ref": "#/$defs/Key"
+          },
+          "type": "array"
+        },
+        "on_appear": {
+          "description": "Refetch (stale-while-revalidate) every time the screen appears.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "RichText": {
+      "description": "`rich_text`: a list of spans, concatenated without separators.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "spans": {
+          "items": {
+            "$ref": "#/$defs/Span"
+          },
+          "type": "array"
+        },
+        "style": {
+          "$ref": "#/$defs/TextStyle",
+          "default": "body"
+        },
+        "tone": {
+          "$ref": "#/$defs/TextTone",
+          "default": "default"
+        }
+      },
+      "required": [
+        "spans"
+      ],
+      "type": "object"
+    },
+    "Row": {
+      "description": "`row` (also the element type of `list.rows`, where it carries no `type`).\n\nA row with an action is a button for assistive technology; a `navigate` action shows a disclosure\nchevron, an `open_url` action an external-link mark.",
+      "properties": {
+        "a11y_label": {
+          "description": "Overrides the accessible label derived from title and subtitle.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "leading": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowLeading"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "subtitle": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": "string"
+        },
+        "trailing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RowTrailing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "type": "object"
+    },
+    "RowLeading": {
+      "description": "What a row shows before its title.",
+      "oneOf": [
+        {
+          "properties": {
+            "icon": {
+              "$ref": "#/$defs/Icon"
+            },
+            "type": {
+              "const": "icon",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "icon"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A small square picture.",
+          "properties": {
+            "alt": {
+              "type": "string"
+            },
+            "type": {
+              "const": "image",
+              "type": "string"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "url",
+            "alt"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "const": "avatar",
+              "type": "string"
+            },
+            "url": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "name"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "colour": {
+              "$ref": "#/$defs/Colour"
+            },
+            "type": {
+              "const": "colour",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "colour"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "RowTrailing": {
+      "description": "What a row shows after its title.",
+      "oneOf": [
+        {
+          "properties": {
             "text": {
               "type": "string"
             },
@@ -35,68 +2214,194 @@
           "type": "object"
         },
         {
-          "description": "Children stacked vertically.",
+          "description": "A typed value (coins, dates, numbers…) formatted natively.",
           "properties": {
-            "children": {
-              "items": {
-                "$ref": "#/$defs/Component"
-              },
-              "type": "array"
+            "type": {
+              "const": "value",
+              "type": "string"
             },
-            "id": {
-              "type": [
-                "string",
-                "null"
-              ]
+            "value": {
+              "$ref": "#/$defs/DisplayValue"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "text": {
+              "type": "string"
             },
-            "spacing": {
-              "$ref": "#/$defs/Spacing",
-              "default": "m"
+            "tone": {
+              "$ref": "#/$defs/Tone",
+              "default": "neutral"
             },
             "type": {
-              "const": "vstack",
+              "const": "badge",
               "type": "string"
             }
           },
           "required": [
             "type",
-            "children"
-          ],
-          "type": "object"
-        },
-        {
-          "description": "A thin separator.",
-          "properties": {
-            "id": {
-              "type": [
-                "string",
-                "null"
-              ]
-            },
-            "type": {
-              "const": "divider",
-              "type": "string"
-            }
-          },
-          "required": [
-            "type"
+            "text"
           ],
           "type": "object"
         }
       ]
     },
-    "Presentation": {
-      "description": "How the client presents a screen.",
+    "Screen": {
+      "description": "A BUI screen document: layout and data for one route.",
+      "properties": {
+        "body": {
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        "bui": {
+          "description": "Protocol version the document was built for, e.g. `\"1.0\"`.",
+          "type": "string"
+        },
+        "detents": {
+          "description": "For sheets: allowed heights. iOS detents; web uses a side panel ≥ 900 px, a bottom sheet below.",
+          "items": {
+            "$ref": "#/$defs/Detent"
+          },
+          "type": "array"
+        },
+        "footer": {
+          "description": "Sticky components below the body, e.g. a primary button.",
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Stable screen identifier (analytics, tests, client overrides).",
+          "type": "string"
+        },
+        "presentation": {
+          "$ref": "#/$defs/Presentation"
+        },
+        "refresh": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refresh"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "route": {
+          "description": "Canonical route; used for deep links, history and re-fetching.",
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "toolbar": {
+          "description": "Toolbar items (usually `icon_button`s).",
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "bui",
+        "id",
+        "route",
+        "presentation"
+      ],
+      "type": "object"
+    },
+    "Section": {
+      "description": "`section`.",
+      "properties": {
+        "children": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        "footer": {
+          "description": "Small explanatory text under the section.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "SignInProps": {
+      "description": "Props of `sign_in`.",
+      "properties": {
+        "providers": {
+          "description": "Providers to offer, in order. Unknown providers are skipped by clients.",
+          "items": {
+            "$ref": "#/$defs/SignInProvider"
+          },
+          "type": "array"
+        },
+        "then": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Run after a successful sign-in (e.g. `navigate` back to where the user was); visible screens are\nrefetched either way."
+        }
+      },
+      "required": [
+        "providers"
+      ],
+      "type": "object"
+    },
+    "SignInProvider": {
+      "description": "Sign-in providers the `sign_in` island may show.",
       "enum": [
-        "push",
-        "sheet",
-        "full_screen",
-        "replace",
-        "root"
+        "google"
       ],
       "type": "string"
     },
+    "Spacer": {
+      "description": "`spacer`.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Spacing": {
+      "description": "Spacing between stack children.",
       "enum": [
         "none",
         "xs",
@@ -107,7 +2412,313 @@
       ],
       "type": "string"
     },
+    "Span": {
+      "description": "A run of text inside `rich_text`.",
+      "properties": {
+        "bold": {
+          "type": "boolean"
+        },
+        "italic": {
+          "type": "boolean"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Makes the span a link: `navigate` or `open_url` only."
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "Stack": {
+      "description": "`vstack` / `hstack`.",
+      "properties": {
+        "align": {
+          "$ref": "#/$defs/Align",
+          "default": "start"
+        },
+        "children": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Component"
+          },
+          "type": "array"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "spacing": {
+          "$ref": "#/$defs/Spacing",
+          "default": "m"
+        }
+      },
+      "type": "object"
+    },
+    "Stepper": {
+      "description": "`stepper`: an integer in `min..=max`, moved by `step`.",
+      "properties": {
+        "disabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "max": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "min": {
+          "format": "int64",
+          "type": "integer"
+        },
+        "name": {
+          "type": "string"
+        },
+        "step": {
+          "default": 1,
+          "format": "int64",
+          "type": "integer"
+        },
+        "value": {
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "label",
+        "min",
+        "max",
+        "value"
+      ],
+      "type": "object"
+    },
+    "Text": {
+      "description": "`text`. Always rendered as text: never parsed as markup. Wraps; never truncated.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/TextStyle",
+          "default": "body"
+        },
+        "text": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/TextTone",
+          "default": "default"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "TextArea": {
+      "description": "`text_area`.",
+      "properties": {
+        "autocapitalise": {
+          "$ref": "#/$defs/Autocapitalise",
+          "default": "sentences"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "help": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "keyboard": {
+          "$ref": "#/$defs/Keyboard",
+          "default": "text"
+        },
+        "label": {
+          "type": "string"
+        },
+        "lines": {
+          "description": "Visible lines before scrolling (clients choose when absent).",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_len": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min_len": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "pattern": {
+          "description": "A simple regex anchored with `^…$`, in the subset shared by Rust `regex`, JavaScript and\n`NSRegularExpression`: literals, `.`, classes `[…]`, `\\d \\w \\s`, groups, `|`, `? * + {m,n}`.\nNo look-around or back-references. An empty value is only checked by `required`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pattern_message": {
+          "description": "Message shown when `pattern` does not match (otherwise a generic one).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "label"
+      ],
+      "type": "object"
+    },
+    "TextField": {
+      "description": "`text_field`.",
+      "properties": {
+        "autocapitalise": {
+          "$ref": "#/$defs/Autocapitalise",
+          "default": "sentences"
+        },
+        "disabled": {
+          "type": "boolean"
+        },
+        "help": {
+          "description": "Help text under the field, e.g. \"Up to 80 characters.\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "keyboard": {
+          "$ref": "#/$defs/Keyboard",
+          "default": "text"
+        },
+        "label": {
+          "type": "string"
+        },
+        "max_len": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "min_len": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "pattern": {
+          "description": "A simple regex anchored with `^…$`, in the subset shared by Rust `regex`, JavaScript and\n`NSRegularExpression`: literals, `.`, classes `[…]`, `\\d \\w \\s`, groups, `|`, `? * + {m,n}`.\nNo look-around or back-references. An empty value is only checked by `required`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pattern_message": {
+          "description": "Message shown when `pattern` does not match (otherwise a generic one).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "value": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "label"
+      ],
+      "type": "object"
+    },
     "TextStyle": {
+      "description": "Semantic text style; maps to Dynamic Type / the CSS type scale.",
       "enum": [
         "title",
         "headline",
@@ -119,6 +2730,7 @@
       "type": "string"
     },
     "TextTone": {
+      "description": "Text colour role.",
       "enum": [
         "default",
         "secondary",
@@ -127,52 +2739,147 @@
         "danger"
       ],
       "type": "string"
+    },
+    "Theme": {
+      "description": "The theme document.",
+      "properties": {
+        "accent": {
+          "$ref": "#/$defs/Colour",
+          "description": "Accent (tint) colour in light appearance."
+        },
+        "accent_dark": {
+          "$ref": "#/$defs/Colour",
+          "description": "Accent colour in dark appearance."
+        },
+        "bui": {
+          "description": "Protocol version, as in screens.",
+          "type": "string"
+        },
+        "coin": {
+          "$ref": "#/$defs/CoinTokens",
+          "description": "How coins are written."
+        },
+        "corner_radius_dp": {
+          "description": "Corner radius of cards, sheets and buttons, in density-independent points.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "version": {
+          "description": "Bumped whenever any token changes; clients cache the theme until it does.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bui",
+        "version",
+        "accent",
+        "accent_dark",
+        "corner_radius_dp",
+        "coin"
+      ],
+      "type": "object"
+    },
+    "TilePreviewProps": {
+      "description": "Props of `tile_preview`.",
+      "properties": {
+        "accent_color": {
+          "$ref": "#/$defs/Colour",
+          "description": "Accent colour, drawn when no image is loaded and at colour-only zoom."
+        },
+        "alt": {
+          "description": "Accessible description, e.g. the listing title.",
+          "type": "string"
+        },
+        "image_url": {
+          "description": "The tile picture (largest variant the client wants; it may pick smaller ones from the same\nlisting document).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "live": {
+          "description": "When `true` and inside a form that also has `image_upload` / `colour_picker`, the preview follows\ntheir current values (first image, chosen colour) before the form is saved.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "accent_color",
+        "alt"
+      ],
+      "type": "object"
+    },
+    "Toast": {
+      "description": "A short transient message.",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "tone": {
+          "$ref": "#/$defs/Tone",
+          "default": "neutral"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "type": "object"
+    },
+    "Toggle": {
+      "description": "`toggle`.",
+      "properties": {
+        "disabled": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "value": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "label"
+      ],
+      "type": "object"
+    },
+    "Tone": {
+      "description": "Tone of badges, banners and toasts.",
+      "enum": [
+        "neutral",
+        "info",
+        "positive",
+        "warning",
+        "danger"
+      ],
+      "type": "string"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "A BUI screen document: layout and data for one route.",
-  "properties": {
-    "body": {
-      "items": {
-        "$ref": "#/$defs/Component"
-      },
-      "type": "array"
+  "anyOf": [
+    {
+      "$ref": "#/$defs/Screen"
     },
-    "bui": {
-      "description": "Protocol version the document was built for, e.g. `\"1.0\"`.",
-      "type": "string"
+    {
+      "$ref": "#/$defs/ActionResult"
     },
-    "footer": {
-      "description": "Sticky components, e.g. a primary button.",
-      "items": {
-        "$ref": "#/$defs/Component"
-      },
-      "type": "array"
-    },
-    "id": {
-      "description": "Stable screen identifier (analytics, tests, client overrides).",
-      "type": "string"
-    },
-    "presentation": {
-      "$ref": "#/$defs/Presentation"
-    },
-    "route": {
-      "description": "Canonical route; used for deep links, history and re-fetching.",
-      "type": "string"
-    },
-    "title": {
-      "type": [
-        "string",
-        "null"
-      ]
+    {
+      "$ref": "#/$defs/Theme"
     }
-  },
-  "required": [
-    "bui",
-    "id",
-    "route",
-    "presentation"
   ],
-  "title": "Screen",
-  "type": "object"
+  "description": "Baldosa UI (BUI) 1.0 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.",
+  "title": "BuiDocument"
 }

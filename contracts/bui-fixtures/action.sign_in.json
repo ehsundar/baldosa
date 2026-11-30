@@ -1,0 +1,29 @@
+{
+  "body": [
+    {
+      "action": {
+        "then": {
+          "route": "/rent/3/-4",
+          "type": "navigate"
+        },
+        "type": "sign_in"
+      },
+      "label": "Sign in",
+      "style": "primary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "sign_in"
+      },
+      "label": "Sign in only",
+      "style": "secondary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.sign_in",
+  "presentation": "push",
+  "route": "/dev/gallery/action.sign_in",
+  "title": "sign_in"
+}

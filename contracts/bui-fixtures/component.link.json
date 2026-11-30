@@ -1,0 +1,33 @@
+{
+  "body": [
+    {
+      "align": "start",
+      "children": [
+        {
+          "action": {
+            "type": "open_url",
+            "url": "https://example.org/terms"
+          },
+          "label": "Terms",
+          "type": "link"
+        },
+        {
+          "action": {
+            "route": "/me",
+            "type": "navigate"
+          },
+          "id": "profile-link",
+          "label": "Your profile",
+          "type": "link"
+        }
+      ],
+      "spacing": "m",
+      "type": "hstack"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.link",
+  "presentation": "push",
+  "route": "/dev/gallery/component.link",
+  "title": "link"
+}

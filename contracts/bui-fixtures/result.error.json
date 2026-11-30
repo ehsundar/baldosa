@@ -1,0 +1,19 @@
+{
+  "banner": {
+    "button": {
+      "action": {
+        "route": "/wallet",
+        "type": "navigate"
+      },
+      "label": "Open wallet",
+      "style": "secondary"
+    },
+    "text": "You need 300 coins; you have 120.",
+    "tone": "danger"
+  },
+  "code": "insufficient_funds",
+  "invalidate": [
+    "wallet"
+  ],
+  "status": "error"
+}

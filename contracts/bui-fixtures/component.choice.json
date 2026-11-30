@@ -1,0 +1,76 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "label": "Duration",
+          "name": "days",
+          "options": [
+            {
+              "label": "7 days",
+              "value": "7"
+            },
+            {
+              "label": "30 days",
+              "value": "30"
+            },
+            {
+              "label": "90 days",
+              "value": "90"
+            }
+          ],
+          "required": true,
+          "style": "segmented",
+          "type": "choice",
+          "value": "30"
+        },
+        {
+          "label": "Plan",
+          "name": "plan",
+          "options": [
+            {
+              "detail": "70 ¢",
+              "label": "7 days",
+              "value": "7"
+            },
+            {
+              "detail": "300 ¢",
+              "label": "30 days",
+              "value": "30"
+            }
+          ],
+          "required": true,
+          "style": "list",
+          "type": "choice"
+        },
+        {
+          "label": "Reason",
+          "name": "reason",
+          "options": [
+            {
+              "label": "Spam",
+              "value": "spam"
+            },
+            {
+              "label": "Abuse",
+              "value": "abuse"
+            },
+            {
+              "label": "Other",
+              "value": "other"
+            }
+          ],
+          "style": "menu",
+          "type": "choice"
+        }
+      ],
+      "id": "f",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.choice",
+  "presentation": "push",
+  "route": "/dev/gallery/component.choice",
+  "title": "choice"
+}

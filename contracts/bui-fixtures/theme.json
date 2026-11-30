@@ -1,0 +1,12 @@
+{
+  "accent": "#E8590C",
+  "accent_dark": "#FF8A3D",
+  "bui": "1.0",
+  "coin": {
+    "name_plural": "coins",
+    "name_singular": "coin",
+    "symbol": "¢"
+  },
+  "corner_radius_dp": 12,
+  "version": 1
+}

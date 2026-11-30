@@ -1,0 +1,47 @@
+{
+  "body": [
+    {
+      "action": {
+        "action_id": "session.revoke",
+        "params": {
+          "session_id": "s-1"
+        },
+        "type": "call"
+      },
+      "confirm": {
+        "cancel_label": "Cancel",
+        "confirm_label": "End session",
+        "destructive": true,
+        "title": "End this session?"
+      },
+      "icon": "delete",
+      "label": "Delete",
+      "type": "icon_button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.icon_button",
+  "presentation": "push",
+  "route": "/dev/gallery/component.icon_button",
+  "title": "icon_button",
+  "toolbar": [
+    {
+      "action": {
+        "text": "My tile",
+        "type": "share",
+        "url": "https://baldosa.test/@3,-4"
+      },
+      "icon": "share",
+      "label": "Share",
+      "type": "icon_button"
+    },
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "icon": "close",
+      "label": "Close",
+      "type": "icon_button"
+    }
+  ]
+}

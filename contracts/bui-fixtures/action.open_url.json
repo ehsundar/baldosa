@@ -1,0 +1,46 @@
+{
+  "body": [
+    {
+      "action": {
+        "type": "open_url",
+        "url": "https://example.org/bakery"
+      },
+      "label": "Visit website",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "trusted": true,
+        "type": "open_url",
+        "url": "https://baldosa.test/help"
+      },
+      "label": "Help",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "open_url",
+        "url": "mailto:hello@example.org"
+      },
+      "label": "Email",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "open_url",
+        "url": "tel:+34600000000"
+      },
+      "label": "Call",
+      "style": "secondary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.open_url",
+  "presentation": "push",
+  "route": "/dev/gallery/action.open_url",
+  "title": "open_url"
+}

@@ -1,0 +1,19 @@
+{
+  "body": [
+    {
+      "action": {
+        "text": "Ehsan's bakery on Baldosa",
+        "type": "share",
+        "url": "https://baldosa.test/@3,-4"
+      },
+      "label": "Share",
+      "style": "secondary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.share",
+  "presentation": "push",
+  "route": "/dev/gallery/action.share",
+  "title": "share"
+}

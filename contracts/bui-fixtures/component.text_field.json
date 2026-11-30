@@ -1,0 +1,59 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "autocapitalise": "sentences",
+          "help": "Up to 80 characters.",
+          "keyboard": "text",
+          "label": "Title",
+          "max_len": 80,
+          "name": "title",
+          "required": true,
+          "type": "text_field",
+          "value": "Ehsan's bakery"
+        },
+        {
+          "autocapitalise": "none",
+          "keyboard": "email",
+          "label": "Email",
+          "name": "email",
+          "type": "text_field"
+        },
+        {
+          "autocapitalise": "none",
+          "keyboard": "url",
+          "label": "Link",
+          "max_len": 500,
+          "name": "link_url",
+          "pattern": "^https://.+$",
+          "pattern_message": "Links must start with https://.",
+          "placeholder": "https://",
+          "type": "text_field"
+        },
+        {
+          "autocapitalise": "sentences",
+          "keyboard": "number",
+          "label": "Count",
+          "name": "count",
+          "type": "text_field"
+        },
+        {
+          "autocapitalise": "characters",
+          "keyboard": "text",
+          "label": "Voucher code",
+          "min_len": 4,
+          "name": "code",
+          "type": "text_field"
+        }
+      ],
+      "id": "f",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.text_field",
+  "presentation": "push",
+  "route": "/dev/gallery/component.text_field",
+  "title": "text_field"
+}

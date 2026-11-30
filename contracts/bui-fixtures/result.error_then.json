@@ -1,0 +1,15 @@
+{
+  "banner": {
+    "text": "Someone rented this tile a moment ago.",
+    "tone": "danger"
+  },
+  "code": "tile_taken",
+  "invalidate": [
+    "tile:3:-4",
+    "chunk:0:-1"
+  ],
+  "status": "error",
+  "then": {
+    "type": "dismiss"
+  }
+}

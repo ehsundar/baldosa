@@ -1,0 +1,75 @@
+{
+  "body": [
+    {
+      "style": "title",
+      "text": "Title",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "headline",
+      "text": "Headline",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Body",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "callout",
+      "text": "Callout",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "caption",
+      "text": "Caption",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "mono",
+      "text": "Mono 0123456789",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Default tone",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Secondary tone",
+      "tone": "secondary",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Positive tone",
+      "tone": "positive",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Warning tone",
+      "tone": "warning",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Danger tone",
+      "tone": "danger",
+      "type": "text"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.text",
+  "presentation": "push",
+  "route": "/dev/gallery/component.text",
+  "title": "text"
+}

@@ -1,0 +1,55 @@
+{
+  "body": [
+    {
+      "id": "history",
+      "rows": [
+        {
+          "leading": {
+            "icon": "ticket",
+            "type": "icon"
+          },
+          "subtitle": "WELCOME-2026",
+          "title": "Voucher redeemed",
+          "trailing": {
+            "type": "value",
+            "value": {
+              "type": "coins",
+              "value": 300
+            }
+          }
+        },
+        {
+          "leading": {
+            "alt": "Bakery tile",
+            "type": "image",
+            "url": "https://cdn.baldosa.test/l/00000000-0000-7000-8000-000000000001/i/1/64.webp"
+          },
+          "subtitle": "Tile 3, -4",
+          "title": "Ehsan's bakery",
+          "trailing": {
+            "text": "Active",
+            "tone": "positive",
+            "type": "badge"
+          }
+        },
+        {
+          "action": {
+            "route": "/tile/3/-4",
+            "type": "navigate"
+          },
+          "leading": {
+            "colour": "#E8590C",
+            "type": "colour"
+          },
+          "title": "Tile 3, -4"
+        }
+      ],
+      "type": "list"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.list",
+  "presentation": "push",
+  "route": "/dev/gallery/component.list",
+  "title": "list"
+}

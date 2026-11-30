@@ -1,0 +1,24 @@
+{
+  "body": [
+    {
+      "style": "body",
+      "text": "Above",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "type": "divider"
+    },
+    {
+      "style": "body",
+      "text": "Below",
+      "tone": "default",
+      "type": "text"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.divider",
+  "presentation": "push",
+  "route": "/dev/gallery/component.divider",
+  "title": "divider"
+}

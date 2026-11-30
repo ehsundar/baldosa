@@ -1,0 +1,21 @@
+{
+  "body": [
+    {
+      "fallback": {
+        "text": "Update the app to buy coins.",
+        "tone": "warning",
+        "type": "banner"
+      },
+      "island": "purchase",
+      "props": {
+        "package": "p1"
+      },
+      "type": "native"
+    }
+  ],
+  "bui": "1.1",
+  "id": "compat",
+  "presentation": "push",
+  "route": "/dev/gallery/compat",
+  "title": "Compatibility"
+}
