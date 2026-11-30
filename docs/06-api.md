@@ -80,6 +80,10 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 
 `cdn_base_url` has no trailing slash; locally it is `http://localhost:9000/baldosa-public` (MinIO).
 
+From M3 a `pricing` object joins this response: coins per tile per day, the offered rental durations and the
+renewal grace days ([Coins and rentals](05-coins-and-rentals.md)), so clients can show prices without
+hard-coding them.
+
 ### 2.2 Auth
 
 | Method | Path | Description |

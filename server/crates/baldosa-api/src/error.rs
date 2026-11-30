@@ -22,9 +22,10 @@ pub enum ApiError {
     Forbidden,
     #[error("not found")]
     NotFound,
-    /// A dependency (e.g. the database) is not available or not ready.
+    /// A dependency (e.g. the database) is not available or not ready. The message is a fixed,
+    /// public sentence; the caller logs the cause, which never reaches the response body.
     #[error("{0}")]
-    Unavailable(String),
+    Unavailable(&'static str),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
     #[error(transparent)]
@@ -75,15 +76,14 @@ pub struct ErrorDetail {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = self.status();
-        // Never leak internals: 5xx bodies carry a generic message, the cause goes to the log.
-        let message = if status.is_server_error() && !matches!(self, Self::Unavailable(_)) {
-            tracing::error!(error = %self, "request failed");
-            "Something went wrong on our side.".to_owned()
-        } else {
-            if status.is_server_error() {
-                tracing::warn!(error = %self, "dependency unavailable");
+        // Never leak internals: 5xx bodies carry a fixed message, the cause goes to the log.
+        let message = match &self {
+            Self::Unavailable(public) => (*public).to_owned(),
+            _ if status.is_server_error() => {
+                tracing::error!(error = %self, "request failed");
+                "Something went wrong on our side.".to_owned()
             }
-            self.to_string()
+            _ => self.to_string(),
         };
         let body = ErrorBody {
             error: ErrorDetail {
@@ -123,5 +123,13 @@ mod tests {
         assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
         assert_eq!(body["error"]["code"], "internal");
         assert!(!body.to_string().contains("secret detail"));
+    }
+
+    #[tokio::test]
+    async fn unavailable_carries_only_its_fixed_message() {
+        let (status, body) = body_of(ApiError::Unavailable("Database unavailable.")).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(body["error"]["code"], "unavailable");
+        assert_eq!(body["error"]["message"], "Database unavailable.");
     }
 }

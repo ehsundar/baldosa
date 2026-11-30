@@ -32,7 +32,7 @@ erDiagram
 
     users {
         uuid id PK
-        text google_sub UK
+        text google_sub UK "nullable; unique when present"
         text email
         text display_name
         text avatar_url
@@ -211,6 +211,8 @@ postings and alerts on mismatch.
 ## 3. Design notes
 
 - **IDs** are UUIDv7 (time-ordered, index-friendly), generated in Rust.
+- **`users.google_sub` is nullable, unique when present** (a plain `UNIQUE` constraint, which ignores
+  `NULL`s): dev sign-in users and, later, Sign in with Apple users have no Google subject.
 - **Timestamps** are `timestamptz`, always UTC.
 - **Coins are `bigint` integers.** No fractions, no floats.
 - **Tiles have no table.** "Is `(x, y)` free?" = "is there a non-cancelled rental whose period contains now?".

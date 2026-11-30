@@ -72,8 +72,11 @@ jobs:
         id: sqlx-cache
         uses: actions/cache@v4
         with:
-          path: ~/.cargo/bin/sqlx
-          key: sqlx-cli-${{ env.SQLX_CLI_VERSION }}-${{ runner.os }}
+          # `cargo sqlx …` needs the `cargo-sqlx` binary as well as `sqlx`.
+          path: |
+            ~/.cargo/bin/sqlx
+            ~/.cargo/bin/cargo-sqlx
+          key: sqlx-cli-v2-${{ env.SQLX_CLI_VERSION }}-${{ runner.os }}
       - name: Install sqlx-cli
         if: steps.sqlx-cache.outputs.cache-hit != 'true'
         run: cargo install sqlx-cli --version "$SQLX_CLI_VERSION" --no-default-features --features postgres,rustls --locked

@@ -32,10 +32,10 @@ gantt
 - [ ] Git remote, `main` branch protection, GitHub Actions: `fmt` / `clippy` / `sqlx check` / `tsc` / lint
 - [x] `server/` workspace skeleton: `baldosa-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
 - [x] `contracts/` generation and CI diff check
-- [ ] `clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
+- [x] `clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
 - [x] `infra/docker-compose.dev.yml`, `justfile`
 - [x] `[limits]` config section and `/v1/config` limits ([Limits](14-limits.md))
-- [ ] Answer the open questions in [Product §8](01-product.md#8-open-questions)
+- [x] Answer the open questions in [Product §8](01-product.md#8-open-questions)
 
 **Done when:** `just dev` runs API + web locally and CI is green.
 
@@ -58,7 +58,7 @@ gantt
 - [ ] Web BUI renderer (Lit) + conformance tests + `/dev/gallery`
 - [ ] Web shell: side panel ≥ 900 px, bottom sheet below; History API routes
 - [ ] Tile detail: pre-built public BUI screen published to the bucket + `/tile/{x}/{y}/actions` from the API
-- [ ] Google sign-in (`sign_in` island), sessions, `/me` screen, admin role via `ADMIN_EMAILS`
+- [ ] Google sign-in (`sign_in` island), sessions, `/me` screen, admin role via `auth.admin_emails`
 
 ## M3 · Coins
 
