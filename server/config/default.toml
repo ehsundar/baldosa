@@ -23,6 +23,10 @@ cors_origins = ["http://localhost:5173"]
 cors_max_age_secs = 600
 # Cache-Control max-age for GET /v1/config and GET /v1/openapi.json (docs/06-api.md §2.1).
 config_cache_secs = 300
+# Take the client address for rate limits from Cloudflare's CF-Connecting-IP header instead of the
+# peer address. Only when every request comes through Cloudflare (production: the tunnel, no open
+# port; set in infra/docker-compose.yml); otherwise anyone could forge the header.
+trust_cf_connecting_ip = false
 
 [auth]
 # Sign-in, sessions and roles (docs/07-auth.md §4–6). In env vars, lists take a JSON array or a
@@ -246,5 +250,7 @@ search_query_max          = 100
 auth_google_per_ip      = { requests = 30,  per_secs = 60 }
 upload_slots_per_user   = { requests = 60,  per_secs = 3_600 }
 voucher_redeem_per_user = { requests = 20,  per_secs = 3_600 }
+# Per client address (IPv6 by /64), so many accounts from one place cannot multiply the per-user cap.
+voucher_redeem_per_ip   = { requests = 60,  per_secs = 3_600 }
 ui_actions_per_user     = { requests = 300, per_secs = 60 }
 screens_per_user        = { requests = 600, per_secs = 60 }

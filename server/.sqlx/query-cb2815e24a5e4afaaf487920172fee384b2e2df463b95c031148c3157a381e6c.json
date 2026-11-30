@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO vouchers (id, code, amount, max_redemptions, expires_at, note, created_by,\n                               idempotency_key)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n         ON CONFLICT (code) DO NOTHING\n         RETURNING id, code, amount, max_redemptions, redeemed_count, expires_at, disabled_at, note,\n                   created_at",
+  "query": "INSERT INTO vouchers (id, code, amount, max_redemptions, expires_at, note, created_by,\n                               idempotency_key, request_hash)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n         ON CONFLICT (code) DO NOTHING\n         RETURNING id, code, amount, max_redemptions, redeemed_count, expires_at, disabled_at, note,\n                   created_at",
   "describe": {
     "columns": [
       {
@@ -112,7 +112,8 @@
         "Timestamptz",
         "Text",
         "Uuid",
-        "Text"
+        "Text",
+        "Bytea"
       ]
     },
     "nullable": [
@@ -127,5 +128,5 @@
       false
     ]
   },
-  "hash": "9fee5dd7effd9fd699456887b2bfd316d8fd616f0c7af1dea7e4639d95beedbc"
+  "hash": "cb2815e24a5e4afaaf487920172fee384b2e2df463b95c031148c3157a381e6c"
 }

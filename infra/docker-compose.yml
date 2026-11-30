@@ -55,6 +55,8 @@ services:
       # Fixed here rather than in .env so they cannot be forgotten (docs/09-infrastructure.md §5).
       BALDOSA_ENVIRONMENT: production
       BALDOSA_LOG__FORMAT: json
+      # Every request comes through the Cloudflare Tunnel (no published port), so the header is genuine.
+      BALDOSA_SERVER__TRUST_CF_CONNECTING_IP: "true"
       # Built from POSTGRES_PASSWORD so the two can never drift; the password must be URL-safe.
       DATABASE_URL: postgres://baldosa:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/baldosa
       BALDOSA_SERVER__CORS_ORIGINS: ${BALDOSA_SERVER__CORS_ORIGINS:-["https://baldosa.ehsandar.dev"]}

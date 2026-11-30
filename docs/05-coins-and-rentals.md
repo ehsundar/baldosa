@@ -65,8 +65,21 @@ flowchart LR
   first request; a new attempt says "already redeemed".
 - Redemption is one transaction: lock voucher row → the member's earlier redemption → check disabled, expiry
   and count → transfer → insert redemption (a trigger increments the count; a `CHECK` caps it).
-- Rate-limited per member (`limits.rate.voucher_redeem_per_user`, 20 / hour) to prevent guessing; over the
-  limit the action answers `429 rate_limited` with `Retry-After`.
+- Guessing is slowed, not prevented: unknown, malformed, disabled, expired and used-up codes all get the same
+  answer ("That code is not valid or can no longer be redeemed."), the real reason is only logged; "already
+  redeemed" is shown only to the member who redeemed it. Attempts are rate-limited per member
+  (`limits.rate.voucher_redeem_per_user`, 20 / hour) **and** per client address
+  (`limits.rate.voucher_redeem_per_ip`, 60 / hour; IPv6 by `/64`), so extra accounts from one place do not buy
+  extra guesses; over a limit the action answers `429 rate_limited` with `Retry-After`. The client address is
+  `CF-Connecting-IP` only when `server.trust_cf_connecting_ip` is set (production, where every request comes
+  through the Cloudflare Tunnel), else the peer address. A retry answered from the stored action result
+  ([API §3](06-api.md#3-ui-api-server-driven-ui)) is not counted: it reveals nothing new. Generated codes
+  carry about 25 bits (64 × 64 words × 10 000), so a long-lived, many-use voucher should be disabled once it
+  has served its purpose.
+- Admin creation is idempotent per key and terms: a retry with the same `Idempotency-Key` and the same terms
+  returns the first voucher; the same key with other terms is refused (`idempotency_key_reused`). Generated
+  codes (`WORD-WORD-NNNN`, 10–18 characters) must fit `limits.coins.voucher_code_min..max`, which
+  `Config::validate` checks at start-up.
 
 ## 5. Pricing
 

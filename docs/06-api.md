@@ -207,7 +207,9 @@ Lists paginate with `?before={cursor}` routes (`/wallet?before=…`, `/admin/aud
 `(user, action, key)`: the result is stored, a retry with the same key and the same body gets the stored
 `ActionResult` again (e.g. a lost `session.revoke` response), the same key with a different body gets
 `status: error, code: idempotency_key_reused`, and a retry while the first request still runs gets
-`code: request_in_progress`. A transport failure (4xx/5xx) releases the key. Records are kept
+`code: request_in_progress`. A transport failure (4xx/5xx) releases the key. A claim left unfinished for
+`limits.api.idempotency_claim_secs` is taken over by the next retry; the abandoned request can then neither
+store its result nor release the key (claims are fenced by a per-claim id). Records are kept
 `limits.api.idempotency_ttl_secs` (1 day). Coin movements also carry their own unique ledger key
 ([Coins §3](05-coins-and-rentals.md#3-transfer-kinds)).
 
