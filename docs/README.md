@@ -42,7 +42,8 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0011](adr/0011-bucket-first-public-reads.md) | Process on write, read from the bucket | Accepted |
 | [0012](adr/0012-direct-private-uploads-and-async-processing.md) | Direct uploads to a private bucket, server-side processing, square images | Accepted |
 
-Template: [adr/template.md](adr/template.md).
+Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
+[decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
 
 ### Runbooks (procedures)
 

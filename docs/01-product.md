@@ -133,7 +133,9 @@ The audience in v1 is the author's friends, colleagues and family — tens to lo
 
 ## 8. Open questions
 
-| # | Question | Default until decided |
+All nine questions were settled on their defaults on 2026-11-30 — see the [decision log](decision-log.md).
+
+| # | Question | Decision |
 |---|---|---|
 | Q1 | Name of the coin? (*coin*, *teja*, *azulejo*, ⭐ *star*…) | "coin" |
 | Q2 | Rent price model: flat per tile per day, or more expensive near `(0, 0)`? | Flat, 10 coins / day |
