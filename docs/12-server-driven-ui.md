@@ -211,7 +211,7 @@ Tones of `badge`, `banner` and toasts are `neutral·info·positive·warning·dan
 
 | Island | Purpose | Props |
 |---|---|---|
-| `tile_preview` | Renders a tile exactly as the grid does (same renderer), e.g. in the listing editor | `accent_color`, `image_url?`, `alt`, `live` (follow the form's `image_upload` / `colour_picker` before saving) |
+| `tile_preview` | Renders a tile exactly as the grid does (same renderer), e.g. in the listing editor | `accent_color`, `image_url?`, `alt`, `live` (follow the form's `image_upload` / `colour_picker` — and its `title` input, shown as a caption — before saving) |
 | `image_upload` | Ordered image list: pick → **square crop** → direct upload to the private bucket → complete → wait for processing; reorder (first = tile). Writes `image_ids` into the enclosing form | `name`, `label`, `value` (ids; thumbnails from `GET /v1/media/images/{id}`), `min`, `max`, `min_crop_px`, `max_bytes`, `accepted_types` — all caps from `[limits.images]` |
 | `colour_picker` | Native colour picker; writes `#RRGGBB` into the form | `name`, `label`, `value?`, `required` |
 | `sign_in` | Platform sign-in buttons | `providers` (`google`), `then?` (action after success) |
@@ -461,7 +461,7 @@ server/crates/
 | Types | Generated from `bui.schema.json` (`json-schema-to-typescript` → `src/gen/bui.ts`) | Generated (`quicktype` → Swift `Codable`) |
 | Renderer | `<bui-screen>` and one Lit Web Component per BUI component | One SwiftUI `View` per component; `switch` over the enum |
 | Presentation | Side panel (≥ 900 px) or bottom sheet; History API | `NavigationStack`, `.sheet` with `presentationDetents` |
-| Islands | Registry `name → custom element`; 1.0 web declares `sign_in`, `tile_preview` (`image_upload`, `colour_picker` in M4) | Registry `name → View` |
+| Islands | Registry `name → custom element`; web declares `sign_in`, `tile_preview`, `image_upload`, `colour_picker` (from M4) | Registry `name → View` |
 | Networking/cache | `fetch` + Cache Storage / IndexedDB | `URLSession` + `URLCache` + disk cache |
 
 ## 14. Tooling and testing

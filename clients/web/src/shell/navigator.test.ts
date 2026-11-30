@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { applyResult } from '../bui/actions';
 import { ApiClient, type SessionUser } from '../bui/api';
 import type { Screen } from '../bui/types';
 import { AuthController } from './auth';
@@ -192,6 +193,34 @@ describe('Navigator', () => {
     nav.invalidate(['tile:3:-4']);
     await flush();
     expect(loadTile).toHaveBeenCalledTimes(2);
+  });
+
+  it('a tile sheet always follows its own tile key; tile keys refresh the wall', async () => {
+    const { nav, wall, loadTile } = setUp({});
+    nav.openTile({ x: 3, y: -4 });
+    await flush();
+    expect(loadTile).toHaveBeenCalledTimes(1);
+    nav.invalidate(['tile:3:-4']);
+    await flush();
+    expect(loadTile).toHaveBeenCalledTimes(2);
+    expect(wall.refreshChunks).toHaveBeenCalledTimes(1);
+    nav.invalidate(['wallet', 'listing:0193abcd']);
+    await flush();
+    expect(loadTile).toHaveBeenCalledTimes(2);
+    expect(wall.refreshChunks).toHaveBeenCalledTimes(1);
+  });
+
+  it('applies published chunk versions before re-fetching invalidated screens', async () => {
+    const { nav, wall } = setUp({});
+    const order: string[] = [];
+    vi.mocked(wall.published).mockImplementation(() => order.push('published'));
+    vi.mocked(wall.refreshChunks).mockImplementation(() => order.push('refresh'));
+    await applyResult(
+      { status: 'ok', invalidate: ['tile:3:-4', 'chunk:0:-1'], published: { 'chunk:0,-1': 43 } },
+      { host: nav, scope: null, form: null, source: {} },
+    );
+    expect(wall.published).toHaveBeenCalledWith({ 'chunk:0,-1': 43 });
+    expect(order).toEqual(['published', 'refresh']);
   });
 
   it('asks to sign in on 401, then runs the follow-up', async () => {
