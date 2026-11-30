@@ -634,8 +634,9 @@ fn components() -> Vec<Fixture> {
         ),
         fx(
             "component.form",
-            "A form with a title field and a primary \"Save\" button; Return in the field submits too (form.submit). \
-             Submitting POSTs {\"title\": …} to /v1/ui/actions/profile.update with an idempotency key.",
+            "A form with a required display name field (value \"Ana\") and a primary \"Save\" button; Return in the \
+             field submits too (form.submit). Submitting POSTs {\"display_name\": \"Ana\"} to \
+             /v1/ui/actions/profile.update with an idempotency key.",
             screen("component.form", "form").body(ui![form(
                 "profile",
                 ui![

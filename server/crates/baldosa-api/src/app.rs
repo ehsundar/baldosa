@@ -6,15 +6,21 @@ use axum::{
     Router,
     extract::DefaultBodyLimit,
     http::{HeaderName, HeaderValue, Method, header},
-    routing::get,
+    middleware,
+    routing::{get, post},
 };
 use sqlx::PgPool;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use crate::{
+    auth::{
+        google::{GoogleVerifier, HttpJwks, VerifierSettings},
+        session::{self, SessionStore},
+    },
     config::Config,
     error::ApiError,
-    routes::{config as config_route, health, openapi},
+    routes::{auth as auth_routes, config as config_route, health, openapi},
+    ui,
 };
 
 /// Shared, cheaply clonable state for handlers.
@@ -22,13 +28,29 @@ use crate::{
 pub struct AppState {
     pub db: PgPool,
     pub config: Arc<Config>,
+    /// Google ID token verification with a cached JWKS.
+    pub google: Arc<GoogleVerifier>,
+    /// Sessions and their in-process cache.
+    pub sessions: Arc<SessionStore>,
 }
 
 impl AppState {
+    /// State with the real Google JWKS source (fetched lazily on the first sign-in).
     pub fn new(db: PgPool, config: Config) -> Self {
+        let google = GoogleVerifier::new(
+            Arc::new(HttpJwks::new(&config.auth)),
+            VerifierSettings::from(&config.auth),
+        );
+        Self::with_google(db, config, google)
+    }
+
+    /// State with a given verifier (tests use a local key set).
+    pub fn with_google(db: PgPool, config: Config, google: GoogleVerifier) -> Self {
         Self {
+            sessions: Arc::new(SessionStore::new(&config)),
             db,
             config: Arc::new(config),
+            google: Arc::new(google),
         }
     }
 }
@@ -38,12 +60,28 @@ pub fn router(state: AppState) -> anyhow::Result<Router> {
     let cors = cors_layer(&state.config)?;
     let body_limit = state.config.limits.api.json_body_bytes;
 
-    Ok(Router::new()
+    let mut router = Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
         .route("/v1/config", get(config_route::get_config))
         .route("/v1/openapi.json", get(openapi::get_openapi))
+        .route("/v1/auth/google", post(auth_routes::post_google))
+        .route("/v1/auth/logout", post(auth_routes::post_logout))
+        .route("/v1/auth/sign-out", post(auth_routes::post_logout))
+        .route("/v1/auth/session", get(auth_routes::get_session))
+        .route("/v1/ui/theme", get(ui::get_theme))
+        .route("/v1/ui/screens/{*route}", get(ui::get_screen))
+        .route("/v1/ui/actions/{action_id}", post(ui::post_action));
+    // Dev sign-in exists only when enabled (production refuses dev_auth at start-up).
+    if state.config.dev_auth {
+        router = router.route("/v1/auth/dev", post(auth_routes::post_dev));
+    }
+    Ok(router
         .fallback(not_found)
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            session::middleware,
+        ))
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(cors)
         .layer(TraceLayer::new_for_http())

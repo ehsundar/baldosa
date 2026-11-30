@@ -97,6 +97,13 @@ async fn seed_and_publish_to_minio(pool: PgPool) {
                 json(&bucket, &format!("l/{}/r{}.json", tile.listing, tile.rev)).await;
             assert_eq!(detail.images[0], tile.image);
             assert_eq!((detail.tile.x, detail.tile.y), (tile.x, tile.y));
+            // The pre-built public tile sheet sits beside it (docs/13 §4).
+            let sheet_key = format!("l/{}/r{}.bui-1.json", tile.listing, tile.rev);
+            let m = meta(&bucket, &sheet_key).await;
+            assert_eq!(m.content_type.as_deref(), Some(JSON));
+            assert_eq!(m.cache_control.as_deref(), Some(CACHE_IMMUTABLE));
+            let sheet: baldosa_ui::Screen = json(&bucket, &sheet_key).await;
+            assert_eq!(sheet.route, format!("/tile/{}/{}", tile.x, tile.y));
         }
     }
     assert_eq!(tiles, 12);

@@ -59,13 +59,16 @@ services:
       DATABASE_URL: postgres://baldosa:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/baldosa
       BALDOSA_SERVER__CORS_ORIGINS: ${BALDOSA_SERVER__CORS_ORIGINS:-["https://baldosa.ehsandar.dev"]}
       BALDOSA_PUBLIC__CDN_BASE_URL: ${BALDOSA_PUBLIC__CDN_BASE_URL:-https://baldosa-cdn.ehsandar.dev}
+      BALDOSA_PUBLIC__WEB_BASE_URL: ${BALDOSA_PUBLIC__WEB_BASE_URL:-https://baldosa.ehsandar.dev}
       BALDOSA_STORAGE__ENDPOINT: ${BALDOSA_STORAGE__ENDPOINT:?set BALDOSA_STORAGE__ENDPOINT in .env}
       BALDOSA_STORAGE__ACCESS_KEY_ID: ${BALDOSA_STORAGE__ACCESS_KEY_ID:?set BALDOSA_STORAGE__ACCESS_KEY_ID in .env}
       BALDOSA_STORAGE__SECRET_ACCESS_KEY: ${BALDOSA_STORAGE__SECRET_ACCESS_KEY:?set BALDOSA_STORAGE__SECRET_ACCESS_KEY in .env}
       BALDOSA_STORAGE__PUBLIC_BUCKET: ${BALDOSA_STORAGE__PUBLIC_BUCKET:-baldosa-public}
       BALDOSA_STORAGE__PRIVATE_BUCKET: ${BALDOSA_STORAGE__PRIVATE_BUCKET:-baldosa-private}
-      # Empty until M2 (sign-in); comma-separated or a JSON array.
+      # Accepted Google audiences (iOS client id; the web one may go here or below); comma-separated or JSON.
       BALDOSA_AUTH__GOOGLE_CLIENT_IDS: ${BALDOSA_AUTH__GOOGLE_CLIENT_IDS:-}
+      # Web OAuth client id: published in /v1/config for the Google button. Empty = no Google sign-in on web.
+      BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID: ${BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID:-}
       BALDOSA_AUTH__ADMIN_EMAILS: ${BALDOSA_AUTH__ADMIN_EMAILS:-}
       # Empty = host-only session cookie on the API host (docs/07-auth.md).
       BALDOSA_AUTH__SESSION_COOKIE_DOMAIN: ${BALDOSA_AUTH__SESSION_COOKIE_DOMAIN:-}

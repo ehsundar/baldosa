@@ -27,6 +27,17 @@ pub fn listing_key(listing: Uuid, rev: i32) -> String {
     format!("{}r{rev}.json", listing_prefix(listing))
 }
 
+/// `l/{listing_id}/r{rev}.bui-{major}.json`: the pre-built public tile sheet (`docs/13-published-content.md`
+/// §4) for BUI major version `major` of [`baldosa_ui::BUI_VERSION`]. Clients derive `major` from
+/// `world.json`'s `bui_baseline` and `listing` + `rev` from the chunk tile.
+pub fn listing_sheet_key(listing: Uuid, rev: i32) -> String {
+    let major = baldosa_ui::BUI_VERSION
+        .split('.')
+        .next()
+        .unwrap_or(baldosa_ui::BUI_VERSION);
+    format!("{}r{rev}.bui-{major}.json", listing_prefix(listing))
+}
+
 /// Every object of a listing lives under `l/{listing_id}/`.
 pub fn listing_prefix(listing: Uuid) -> String {
     format!("l/{listing}/")

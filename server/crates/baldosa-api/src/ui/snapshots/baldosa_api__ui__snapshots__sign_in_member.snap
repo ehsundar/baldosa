@@ -1,0 +1,37 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(sign_in::screen(&ctx(Some(user(Role::Member))), None))"
+---
+{
+  "bui": "1.0",
+  "id": "sign_in",
+  "route": "/sign-in",
+  "title": "Sign in",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "me"
+    ]
+  },
+  "body": [
+    {
+      "type": "text",
+      "text": "You're signed in as Ana Pérez.",
+      "style": "body",
+      "tone": "default"
+    },
+    {
+      "type": "button",
+      "label": "Your profile",
+      "style": "primary",
+      "action": {
+        "type": "navigate",
+        "route": "/me"
+      }
+    }
+  ]
+}

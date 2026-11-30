@@ -30,16 +30,26 @@ sequenceDiagram
     A->>A: verify signature (cached JWKS), iss, aud, exp, nonce, email_verified
     A->>A: upsert user by google_sub
     A->>A: create session, token = 32 random bytes
-    A-->>B: 200 user + Set-Cookie: baldosa_session=…; HttpOnly; Secure; SameSite=Lax; Path=/
+    A-->>B: 200 user + Set-Cookie: baldosa_session=…; HttpOnly; SameSite=Lax; Path=/; Secure
     B->>A: subsequent requests (credentials: "include")
 ```
 
 - The web app (`baldosa.ehsandar.dev`) and API (`baldosa-api.ehsandar.dev`) are **same-site**
   (both under `ehsandar.dev`), so a `SameSite=Lax` cookie is sent on API calls.
 - CORS: `Access-Control-Allow-Origin: https://baldosa.ehsandar.dev`, `Allow-Credentials: true`.
-- **CSRF:** state-changing requests must carry a custom header (`X-Baldosa-Client: web`) and a JSON body;
-  the server rejects cookie-authenticated writes without it. Combined with strict CORS this blocks
-  cross-site form posts.
+- **CSRF:** every state-changing request (anything but `GET`/`HEAD`/`OPTIONS`) that does not carry
+  `Authorization: Bearer` must send a non-empty `X-Baldosa-Client` header (the web sends `X-Baldosa-Client: web`);
+  otherwise `403 forbidden`. This covers cookie-authenticated writes **and** sign-in itself (login CSRF). A
+  cross-site form cannot set the header, and a cross-site `fetch` that sets it fails the CORS preflight
+  (only `server.cors_origins` are allowed). The web also sends JSON bodies, as everywhere.
+- **Nonce:** the web passes a random nonce to Google Identity Services and sends it with the token; when
+  `nonce` is present the token's `nonce` claim must equal it.
+- **Cookie:** `baldosa_session`, `HttpOnly; SameSite=Lax; Path=/; Max-Age=<lifetime>`, `Domain` from
+  `auth.session_cookie_domain` when set, and `Secure` in production (local development runs over plain
+  `http://localhost`, where Safari drops `Secure` cookies). It is re-sent whenever the session slides, and
+  cleared (`Max-Age=0`) on sign-out or when a request presents a dead session.
+- **Who am I:** the web cannot read its `HttpOnly` cookie, so the shell calls `GET /v1/auth/session`
+  (`{user, expires_at}` or `401`).
 
 ## 3. iOS flow
 
@@ -71,9 +81,24 @@ appears; the platform SDK does the actual flow.
 | Property | Value |
 |---|---|
 | Token | 32 random bytes, base64url; only its SHA-256 is stored |
-| Lifetime | 30 days, sliding (extended on use, at most once per hour) |
-| Revocation | Delete row; "Sign out everywhere" deletes all rows for the user |
-| Lookup | `sessions.token_hash` unique index → user; cached in-process for 60 s |
+| Lifetime | 30 days (`limits.api.session_lifetime_days`), sliding: extended to a full lifetime on use, at most once per hour (`auth.session_renew_after_secs`) |
+| Cap | 20 per user (`limits.api.sessions_per_user`); signing in again evicts the oldest (and expired ones) |
+| Revocation | Delete row; "Sign out everywhere" (`session.revoke_all`) deletes all rows for the user; `session.revoke` one |
+| Lookup | `sessions.token_hash` unique index → user (active users only); cached in-process for 60 s (`auth.session_cache_secs`). Sign-out, revocation and profile edits evict the cache entry on that instance at once; other instances (none in v1) may lag up to 60 s |
+| Suspension | Suspended users cannot sign in (`403`) and their sessions stop resolving |
+
+**Google ID token checks:** RS256 signature with Google's JWKS (`auth.google_jwks_url`, cached for the
+response's `Cache-Control: max-age` minus `Age`, else `auth.jwks_fallback_cache_secs`; an unknown `kid`
+refetches at most every `auth.jwks_refetch_min_secs`; a failed refetch falls back to the stale set), `iss` ∈
+`auth.google_issuers`, `aud` ∈ `auth.google_client_ids` ∪ `auth.google_web_client_id`, `exp`/`iat` with
+`auth.token_leeway_secs` (60 s) of skew, `email_verified`, and `nonce` when sent. Users are found by Google
+subject, else a user with the same email and no subject yet (created by the dev sign-in) is linked, else a
+user is created with the Google name as display name. Email, avatar and role are refreshed on every sign-in;
+the display name belongs to the user.
+
+**Dev sign-in** (`dev_auth` only, never in production): `POST /v1/auth/dev {email, display_name?, admin?, client?}`
+signs in as the oldest user with that email or creates one; `admin: true` grants the admin role for that
+sign-in. With `dev_auth` off the route does not exist (404).
 
 ## 5. Roles and permissions
 
@@ -94,7 +119,11 @@ Server config keys (TOML in `server/config/default.toml`; environment overrides 
 
 | Key (env var) | Purpose |
 |---|---|
-| `auth.google_client_ids` (`BALDOSA_AUTH__GOOGLE_CLIENT_IDS`) | Accepted audiences (web client id, iOS client id) |
+| `auth.google_client_ids` (`BALDOSA_AUTH__GOOGLE_CLIENT_IDS`) | Accepted audiences (iOS client id; the web one may be listed here too) |
+| `auth.google_web_client_id` (`BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID`) | Web client id: published in `GET /v1/config` (`auth.google_web_client_id`) and accepted as an audience. Unset = no Google button on web |
+| `auth.google_jwks_url`, `auth.google_issuers`, `auth.token_leeway_secs`, `auth.jwks_*` | Token verification (defaults in `server/config/default.toml`) |
+| `auth.session_renew_after_secs`, `auth.session_cache_secs`, `auth.session_cache_max_entries` | Sliding renewal and the in-process session cache |
+| `public.web_base_url` (`BALDOSA_PUBLIC__WEB_BASE_URL`) | The web app's origin (share links, `update_required`); must be `https` in production |
 | `auth.admin_emails` (`BALDOSA_AUTH__ADMIN_EMAILS`) | Admin emails |
 | `auth.session_cookie_domain` (`BALDOSA_AUTH__SESSION_COOKIE_DOMAIN`) | Unset (host-only cookie on the API host) |
 | `server.cors_origins` (`BALDOSA_SERVER__CORS_ORIGINS`) | `["https://baldosa.ehsandar.dev"]` in production, `["http://localhost:5173"]` locally (CORS allow-list) |

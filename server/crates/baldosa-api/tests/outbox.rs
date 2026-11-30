@@ -230,7 +230,10 @@ async fn suspending_and_reinstating_a_user(pool: PgPool) {
     assert_eq!(w.tile_detail(w.bakery).unwrap().rev, 2);
     assert_eq!(
         w.listing_objects(w.bakery),
-        vec![format!("l/{}/r2.json", w.bakery)]
+        vec![
+            format!("l/{}/r2.bui-1.json", w.bakery),
+            format!("l/{}/r2.json", w.bakery)
+        ]
     );
 }
 

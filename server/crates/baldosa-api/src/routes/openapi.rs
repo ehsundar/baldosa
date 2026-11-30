@@ -22,11 +22,22 @@ use crate::{app::AppState, routes::config::cache_control};
         crate::routes::health::readyz,
         crate::routes::config::get_config,
         get_openapi,
+        crate::routes::auth::post_google,
+        crate::routes::auth::post_dev,
+        crate::routes::auth::post_logout,
+        crate::routes::auth::get_session,
     ),
-    components(schemas(crate::error::ErrorBody, crate::error::ErrorDetail)),
+    components(schemas(
+        crate::error::ErrorBody,
+        crate::error::ErrorDetail,
+        crate::auth::session::UserView,
+        crate::auth::session::ClientKind,
+    )),
     tags(
         (name = "health", description = "Liveness and readiness"),
         (name = "config", description = "Public configuration and limits"),
+        (name = "auth", description = "Sign-in and sessions (docs/07-auth.md). Cookie-authenticated and \
+                                         anonymous state-changing requests must send X-Baldosa-Client (CSRF)."),
     )
 )]
 pub struct ApiDoc;

@@ -98,8 +98,10 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | `BALDOSA_LOG__FORMAT=json` | api | compose file (fixed) | no |
 | `API_IMAGE`, `API_TAG`, `BACKUP_IMAGE`, `BACKUP_TAG` | compose | VM `.env` (tags pinned by the deploy workflow) | no |
 | `BALDOSA_SERVER__CORS_ORIGINS=["https://baldosa.ehsandar.dev"]` | api | VM `.env` | no |
-| `BALDOSA_AUTH__GOOGLE_CLIENT_IDS` (from M2) | api | VM `.env` | no |
-| `BALDOSA_AUTH__ADMIN_EMAILS` (from M2) | api | VM `.env` | no (private) |
+| `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID` (web OAuth client id, published in `/v1/config`) | api | VM `.env` | no |
+| `BALDOSA_AUTH__GOOGLE_CLIENT_IDS` (further audiences, e.g. iOS) | api | VM `.env` | no |
+| `BALDOSA_AUTH__ADMIN_EMAILS` | api | VM `.env` | no (private) |
+| `BALDOSA_PUBLIC__WEB_BASE_URL=https://baldosa.ehsandar.dev` (share links; must be `https`) | api | compose default / VM `.env` | no |
 | `BALDOSA_AUTH__SESSION_COOKIE_DOMAIN` (optional; unset or empty = host-only cookie) | api | VM `.env` | no |
 | `BALDOSA_STORAGE__ENDPOINT` (`https://<account_id>.r2.cloudflarestorage.com`), `BALDOSA_STORAGE__ACCESS_KEY_ID`, `BALDOSA_STORAGE__SECRET_ACCESS_KEY`, `BALDOSA_STORAGE__PUBLIC_BUCKET`, `BALDOSA_STORAGE__PRIVATE_BUCKET` | api | VM `.env` | yes |
 | `BALDOSA_PUBLIC__CDN_BASE_URL=https://baldosa-cdn.ehsandar.dev` | api | VM `.env` | no |

@@ -40,6 +40,7 @@ use crate::{
         world,
     },
     storage::{self, ObjectStore, StorageError},
+    ui::screens::tile::SheetUrls,
 };
 
 /// Postgres channel notified on every insert into `publish_jobs`.
@@ -72,6 +73,11 @@ pub enum PublishError {
         key: String,
         size: usize,
         max: usize,
+    },
+    #[error("tile sheet for listing {listing}: {source}")]
+    InvalidSheet {
+        listing: Uuid,
+        source: baldosa_ui::InvalidDocument,
     },
     #[error("invalid publish job: {0}")]
     InvalidJob(String),
@@ -126,6 +132,9 @@ pub struct Publisher<S> {
     store: S,
     config: PublisherConfig,
     chunk_document_max: usize,
+    /// URLs and validation policy of the pre-built tile sheets.
+    sheet_urls: SheetUrls,
+    sheet_policy: baldosa_ui::Policy,
 }
 
 impl<S: ObjectStore> Publisher<S> {
@@ -135,6 +144,8 @@ impl<S: ObjectStore> Publisher<S> {
             store,
             config: config.publisher,
             chunk_document_max: config.limits.api.chunk_document_bytes,
+            sheet_urls: SheetUrls::from(config),
+            sheet_policy: crate::ui::policy(config),
         }
     }
 
@@ -314,20 +325,49 @@ impl<S: ObjectStore> Publisher<S> {
         check: Check,
     ) -> Result<usize, PublishError> {
         let key = published::listing_key(tile.listing_id, tile.rev);
-        if tile.published_rev == Some(tile.rev) && self.present(&key, check).await? {
+        let sheet_key = published::listing_sheet_key(tile.listing_id, tile.rev);
+        let published = tile.published_rev == Some(tile.rev);
+        // Each object is written unless recorded (and, when checking, found) in the bucket, so an
+        // immutable key is never rewritten.
+        let write_doc = !(published && self.present(&key, check).await?);
+        let write_sheet = !(published && self.present(&sheet_key, check).await?);
+        if !write_doc && !write_sheet {
             return Ok(0);
         }
-        let doc = listing_document(tile);
-        self.store
-            .put(
-                &key,
-                serde_json::to_vec(&doc)?,
-                storage::JSON,
-                storage::CACHE_IMMUTABLE,
-            )
-            .await?;
+        let mut objects = 0;
+        if write_doc {
+            let doc = listing_document(tile);
+            self.store
+                .put(
+                    &key,
+                    serde_json::to_vec(&doc)?,
+                    storage::JSON,
+                    storage::CACHE_IMMUTABLE,
+                )
+                .await?;
+            objects += 1;
+        }
+        if write_sheet {
+            let sheet = self.tile_sheet(tile)?;
+            self.store
+                .put(&sheet_key, sheet, storage::JSON, storage::CACHE_IMMUTABLE)
+                .await?;
+            objects += 1;
+        }
         chunks::mark_listing_published(&self.pool, tile.listing_id, Some(tile.rev)).await?;
-        Ok(1)
+        Ok(objects)
+    }
+
+    /// The pre-built public tile sheet (`docs/13-published-content.md` §4), validated and serialised.
+    fn tile_sheet(&self, tile: &PublicTile) -> Result<Vec<u8>, PublishError> {
+        let sheet = crate::ui::screens::tile::public_sheet(tile, &self.sheet_urls);
+        sheet
+            .validate(&self.sheet_policy)
+            .map_err(|source| PublishError::InvalidSheet {
+                listing: tile.listing_id,
+                source,
+            })?;
+        Ok(serde_json::to_vec(&sheet)?)
     }
 
     /// Whether an object recorded as published is in the bucket.

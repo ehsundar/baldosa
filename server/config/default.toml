@@ -13,7 +13,7 @@
 # storage keys, http:// or loopback cdn_base_url / cors_origins, and pretty logs.
 environment = "development"
 
-# Dev-only sign-in (POST /v1/auth/dev, from M2). Must never be enabled in production.
+# Dev-only sign-in (POST /v1/auth/dev). Must never be enabled in production.
 dev_auth = false
 
 [server]
@@ -25,7 +25,7 @@ cors_max_age_secs = 600
 config_cache_secs = 300
 
 [auth]
-# Sign-in and roles (docs/07-auth.md §6), used from M2. In env vars, lists take a JSON array or a
+# Sign-in, sessions and roles (docs/07-auth.md §4–6). In env vars, lists take a JSON array or a
 # comma-separated string, e.g. BALDOSA_AUTH__ADMIN_EMAILS=a@example.com,b@example.com.
 # Accepted Google ID token audiences: the web and iOS OAuth client ids.
 google_client_ids = []
@@ -33,6 +33,25 @@ google_client_ids = []
 admin_emails = []
 # session_cookie_domain is unset by default: a host-only cookie on the API host
 # (BALDOSA_AUTH__SESSION_COOKIE_DOMAIN).
+# The web OAuth client id, published in GET /v1/config (auth.google_web_client_id) for the Google
+# button; also accepted as an audience. Unset: the web shows no Google button.
+# google_web_client_id = "1234-abc.apps.googleusercontent.com"
+# Google's signing keys (JWKS). Cached for the response's Cache-Control max-age.
+google_jwks_url = "https://www.googleapis.com/oauth2/v3/certs"
+# Accepted `iss` values of Google ID tokens.
+google_issuers = ["accounts.google.com", "https://accounts.google.com"]
+# Clock skew allowed on `exp` / `iat`.
+token_leeway_secs = 60
+# JWKS cache lifetime when Google sends no usable Cache-Control max-age.
+jwks_fallback_cache_secs = 3_600
+# An unknown `kid` refetches the JWKS at most this often (key rotation without a fetch storm).
+jwks_refetch_min_secs = 60
+jwks_timeout_secs = 10
+# Sliding sessions: extend expires_at (and re-send the cookie) at most this often (docs/07-auth.md §4).
+session_renew_after_secs = 3_600
+# Session look-ups are cached in-process this long (sign-out on this instance evicts at once).
+session_cache_secs = 60
+session_cache_max_entries = 10_000
 
 [log]
 # "pretty" for development, "json" in production. RUST_LOG, when set, overrides `filter`.
@@ -61,6 +80,11 @@ request_timeout_secs = 30
 [public]
 # Base URL of the public bucket (the CDN). Production: https://baldosa-cdn.ehsandar.dev
 cdn_base_url = "http://localhost:9000/baldosa-public"
+# The web app. Share links (`/@x,y`) are built from it and only offered when it is https.
+# Production: https://baldosa.ehsandar.dev
+web_base_url = "http://localhost:5173"
+# App Store page for the update_required screen on iOS; unset until the app ships.
+# ios_app_url = "https://apps.apple.com/app/id0000000000"
 
 # Below these versions every screen request returns `update_required` (docs/12-server-driven-ui.md §9).
 [public.min_client_versions]

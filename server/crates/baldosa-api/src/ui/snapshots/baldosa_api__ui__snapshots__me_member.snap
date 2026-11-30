@@ -1,0 +1,159 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(me::screen(&config(), &user(Role::Member), &sessions))"
+---
+{
+  "bui": "1.0",
+  "id": "me",
+  "route": "/me",
+  "title": "Your profile",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "me"
+    ]
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "Profile",
+      "children": [
+        {
+          "type": "row",
+          "title": "Ana Pérez",
+          "subtitle": "ana@example.com",
+          "leading": {
+            "type": "avatar",
+            "name": "Ana Pérez",
+            "url": "https://lh3.googleusercontent.com/a/ana"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Display name",
+      "children": [
+        {
+          "type": "form",
+          "id": "profile",
+          "children": [
+            {
+              "type": "text_field",
+              "name": "display_name",
+              "label": "Display name",
+              "value": "Ana Pérez",
+              "help": "Shown on your tiles.",
+              "keyboard": "text",
+              "autocapitalise": "words",
+              "required": true,
+              "min_len": 1,
+              "max_len": 50
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "profile.update"
+          }
+        },
+        {
+          "type": "button",
+          "label": "Save name",
+          "style": "secondary",
+          "action": {
+            "type": "submit",
+            "action_id": "profile.update",
+            "form": "profile"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Sessions",
+      "footer": "Sessions end after 30 days without use.",
+      "children": [
+        {
+          "type": "row",
+          "title": "Web browser",
+          "leading": {
+            "type": "icon",
+            "icon": "grid"
+          },
+          "trailing": {
+            "type": "badge",
+            "text": "This device",
+            "tone": "positive"
+          }
+        },
+        {
+          "type": "card",
+          "children": [
+            {
+              "type": "row",
+              "title": "iPhone or iPad",
+              "leading": {
+                "type": "icon",
+                "icon": "phone"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "datetime",
+                  "value": "2026-11-20T18:30:00Z",
+                  "style": "relative"
+                }
+              }
+            },
+            {
+              "type": "button",
+              "label": "Sign out this device",
+              "style": "destructive",
+              "action": {
+                "type": "call",
+                "action_id": "session.revoke",
+                "params": {
+                  "session_id": "01930000-0000-7000-8000-000000000065"
+                }
+              },
+              "confirm": {
+                "title": "Sign out this device?",
+                "message": "It will need to sign in again.",
+                "confirm_label": "Sign out",
+                "cancel_label": "Cancel",
+                "destructive": true
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Sign out",
+      "style": "secondary",
+      "action": {
+        "type": "sign_out"
+      },
+      "icon": "sign_out"
+    },
+    {
+      "type": "button",
+      "label": "Sign out everywhere",
+      "style": "destructive",
+      "action": {
+        "type": "call",
+        "action_id": "session.revoke_all"
+      },
+      "confirm": {
+        "title": "Sign out everywhere?",
+        "message": "Every device, including this one, will need to sign in again.",
+        "confirm_label": "Sign out everywhere",
+        "cancel_label": "Cancel",
+        "destructive": true
+      }
+    }
+  ]
+}

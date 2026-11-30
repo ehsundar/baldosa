@@ -68,8 +68,9 @@ supplies the local `DATABASE_URL` default to plain `cargo` commands.
 ## Google sign-in locally
 
 Add `http://localhost:5173` to the **Authorised JavaScript origins** of the web OAuth client and put the
-client id in `.env` (`BALDOSA_AUTH__GOOGLE_CLIENT_IDS`, from M2) and `clients/web/.env.local`
-(`VITE_GOOGLE_WEB_CLIENT_ID`). Without a Google client, use the dev sign-in (`BALDOSA_DEV_AUTH=1`; `just dev` and `just api` set it).
+client id in `.env` as `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID`; the API accepts it as an audience and publishes
+it to the web app in `GET /v1/config` (`auth.google_web_client_id`). Without a Google client, use the dev
+sign-in (`BALDOSA_DEV_AUTH=1`; `just dev` and `just api` set it): `POST /v1/auth/dev {"email": …, "admin": true}`.
 
 ## Everyday commands
 

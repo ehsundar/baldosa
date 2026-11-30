@@ -1,0 +1,16 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "theme::theme()"
+---
+{
+  "bui": "1.0",
+  "version": 1,
+  "accent": "#E8590C",
+  "accent_dark": "#FF8A3D",
+  "corner_radius_dp": 12,
+  "coin": {
+    "symbol": "¢",
+    "name_singular": "coin",
+    "name_plural": "coins"
+  }
+}

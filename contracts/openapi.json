@@ -1,9 +1,26 @@
 {
   "components": {
     "schemas": {
+      "AuthSettings": {
+        "description": "What clients need to show sign-in buttons.",
+        "properties": {
+          "google_web_client_id": {
+            "description": "Google OAuth client id for the web button (Google Identity Services); `null` = no Google button.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "ClientConfig": {
         "description": "Everything a client needs before it draws the wall or renders a form.",
         "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/AuthSettings",
+            "description": "Sign-in settings. Always sent by this server; optional in the contract so clients written\nagainst older servers (and their fixtures) stay valid: absent means no Google button."
+          },
           "bui_version": {
             "description": "Highest Baldosa UI protocol version the server builds documents for.",
             "type": "string"
@@ -94,6 +111,14 @@
         ],
         "type": "object"
       },
+      "ClientKind": {
+        "description": "Which client a session was issued to (`sessions.client`).",
+        "enum": [
+          "web",
+          "ios"
+        ],
+        "type": "string"
+      },
       "ClientLimits": {
         "description": "The client-relevant subset of the server's limits.",
         "properties": {
@@ -111,6 +136,41 @@
           "images",
           "text",
           "rentals"
+        ],
+        "type": "object"
+      },
+      "DevSignIn": {
+        "additionalProperties": false,
+        "description": "`POST /v1/auth/dev` body (local development only).",
+        "properties": {
+          "admin": {
+            "description": "Sign in as an admin (besides `auth.admin_emails`).",
+            "type": "boolean"
+          },
+          "client": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClientKind",
+                "description": "Defaults to `web`."
+              }
+            ]
+          },
+          "display_name": {
+            "description": "Used when the user is created.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
         ],
         "type": "object"
       },
@@ -157,6 +217,32 @@
         },
         "required": [
           "dev_auth"
+        ],
+        "type": "object"
+      },
+      "GoogleSignIn": {
+        "additionalProperties": false,
+        "description": "`POST /v1/auth/google` body.",
+        "properties": {
+          "client": {
+            "$ref": "#/components/schemas/ClientKind",
+            "description": "`web` → session cookie; `ios` → `session_token` in the body."
+          },
+          "id_token": {
+            "description": "The Google ID token (JWT) from Google Identity Services or GoogleSignIn-iOS.",
+            "type": "string"
+          },
+          "nonce": {
+            "description": "The nonce the client passed to Google; when sent, the token's `nonce` claim must equal it.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id_token",
+          "client"
         ],
         "type": "object"
       },
@@ -278,6 +364,48 @@
         ],
         "type": "object"
       },
+      "SessionResponse": {
+        "description": "The current session.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserView"
+          }
+        },
+        "required": [
+          "user",
+          "expires_at"
+        ],
+        "type": "object"
+      },
+      "SignInResponse": {
+        "description": "A successful sign-in.",
+        "properties": {
+          "expires_at": {
+            "description": "When the session expires unless it is used (sessions slide).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "session_token": {
+            "description": "Native clients only (`client: \"ios\"`): send as `Authorization: Bearer <token>`. Web clients get\nthe `baldosa_session` cookie instead and never see the token.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "user": {
+            "$ref": "#/components/schemas/UserView"
+          }
+        },
+        "required": [
+          "user",
+          "expires_at"
+        ],
+        "type": "object"
+      },
       "TextLimits": {
         "additionalProperties": false,
         "description": "Limits §3: listings and text (lengths in characters).",
@@ -338,6 +466,39 @@
           "display_name_min",
           "display_name_max",
           "report_reason_max"
+        ],
+        "type": "object"
+      },
+      "UserView": {
+        "description": "The public view of a user (`UserView` in the OpenAPI contract).",
+        "properties": {
+          "avatar_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "role": {
+            "description": "`member` or `admin`.",
+            "example": "member",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "display_name",
+          "role"
         ],
         "type": "object"
       }
@@ -416,6 +577,184 @@
         ]
       }
     },
+    "/v1/auth/dev": {
+      "post": {
+        "operationId": "post_dev",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DevSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResponse"
+                }
+              }
+            },
+            "description": "Signed in"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Malformed email"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "dev_auth is off"
+          }
+        },
+        "summary": "Dev-only sign-in by email (no password). Routed only when `dev_auth` is enabled, which production\nrefuses at start-up.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/google": {
+      "post": {
+        "operationId": "post_google",
+        "parameters": [
+          {
+            "description": "Required unless a bearer token is sent (CSRF)",
+            "in": "header",
+            "name": "X-Baldosa-Client",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleSignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResponse"
+                }
+              }
+            },
+            "description": "Signed in; web clients also get Set-Cookie: baldosa_session"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Malformed body"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid, expired or unverified ID token"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Suspended account or missing X-Baldosa-Client"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Google sign-in not configured or Google's keys unavailable"
+          }
+        },
+        "summary": "Sign in with a Google ID token.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/logout": {
+      "post": {
+        "operationId": "post_logout",
+        "responses": {
+          "204": {
+            "description": "Signed out (also when there was no session)"
+          }
+        },
+        "summary": "Ends the current session (cookie or bearer) and clears the cookie. Idempotent.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/session": {
+      "get": {
+        "operationId": "get_session",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            },
+            "description": "Signed in"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not signed in"
+          }
+        },
+        "summary": "Who is signed in. The web client cannot read its `HttpOnly` cookie, so the shell asks here.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
     "/v1/config": {
       "get": {
         "operationId": "get_config",
@@ -463,6 +802,10 @@
     {
       "description": "Public configuration and limits",
       "name": "config"
+    },
+    {
+      "description": "Sign-in and sessions (docs/07-auth.md). Cookie-authenticated and anonymous state-changing requests must send X-Baldosa-Client (CSRF).",
+      "name": "auth"
     }
   ]
 }
