@@ -85,7 +85,7 @@ appears; the platform SDK does the actual flow.
 | Grant coins, manage vouchers | | | ✅ |
 | Grow world, moderate, cancel rentals | | | ✅ |
 
-The admin role is assigned by setting `ADMIN_EMAILS` in server config; on sign-in, matching verified
+The admin role is assigned by setting `auth.admin_emails` (`BALDOSA_AUTH__ADMIN_EMAILS`) in server config; on sign-in, matching verified
 emails get `role = admin`. No UI can grant admin.
 
 ## 6. Configuration
@@ -98,7 +98,10 @@ Server config keys (TOML in `server/config/default.toml`; environment overrides 
 | `auth.admin_emails` (`BALDOSA_AUTH__ADMIN_EMAILS`) | Admin emails |
 | `auth.session_cookie_domain` (`BALDOSA_AUTH__SESSION_COOKIE_DOMAIN`) | Unset (host-only cookie on the API host) |
 | `server.cors_origins` (`BALDOSA_SERVER__CORS_ORIGINS`) | `["https://baldosa.ehsandar.dev"]` in production, `["http://localhost:5173"]` locally (CORS allow-list) |
-| `dev_auth` (`BALDOSA_DEV_AUTH`) | Local only: enables the dev sign-in endpoint. Never in production |
+| `dev_auth` (`BALDOSA_DEV_AUTH`) | Local only: enables the dev sign-in endpoint (`just dev` turns it on). Refused when `environment = "production"` |
+| `environment` (`BALDOSA_ENVIRONMENT`) | `development` (default) or `production`; production refuses dev-only settings ([Infrastructure §5](09-infrastructure.md#5-configuration-and-secrets)) |
+
+List values (`google_client_ids`, `admin_emails`) take a JSON array or a comma-separated string in env vars.
 
 Google Cloud Console setup: one project, an OAuth consent screen (external, "testing" mode is fine for
 ≤ 100 test users), a **Web** client id with authorised JavaScript origins

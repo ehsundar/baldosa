@@ -9,6 +9,10 @@
 #
 # Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
 
+# "development" or "production" (BALDOSA_ENVIRONMENT=production). Production refuses dev_auth, the dev
+# storage keys, http:// or loopback cdn_base_url / cors_origins, and pretty logs.
+environment = "development"
+
 # Dev-only sign-in (POST /v1/auth/dev, from M2). Must never be enabled in production.
 dev_auth = false
 
@@ -19,6 +23,16 @@ cors_origins = ["http://localhost:5173"]
 cors_max_age_secs = 600
 # Cache-Control max-age for GET /v1/config and GET /v1/openapi.json (docs/06-api.md §2.1).
 config_cache_secs = 300
+
+[auth]
+# Sign-in and roles (docs/07-auth.md §6), used from M2. In env vars, lists take a JSON array or a
+# comma-separated string, e.g. BALDOSA_AUTH__ADMIN_EMAILS=a@example.com,b@example.com.
+# Accepted Google ID token audiences: the web and iOS OAuth client ids.
+google_client_ids = []
+# Verified emails that get role = admin on sign-in.
+admin_emails = []
+# session_cookie_domain is unset by default: a host-only cookie on the API host
+# (BALDOSA_AUTH__SESSION_COOKIE_DOMAIN).
 
 [log]
 # "pretty" for development, "json" in production. RUST_LOG, when set, overrides `filter`.

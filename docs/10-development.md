@@ -138,12 +138,21 @@ real content.
 Layers, later wins:
 
 1. `server/config/default.toml`, compiled into the binary (so it is always complete). It holds every cap
-   from [Limits](14-limits.md) under `[limits.*]`, plus `[server]`, `[log]`, `[database]`, `[storage]`,
-   `[public]` and `[grid]`.
+   from [Limits](14-limits.md) under `[limits.*]`, plus the top-level `environment` and `dev_auth` keys
+   and `[server]`, `[auth]`, `[log]`, `[database]`, `[storage]`, `[public]` and `[grid]`.
 2. An optional TOML file: `baldosa --config FILE` or `BALDOSA_CONFIG=FILE`.
 3. Environment variables `BALDOSA_<SECTION>__<KEY>` (double underscore between levels), e.g.
    `BALDOSA_LOG__FORMAT=json`, `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`, `BALDOSA_DEV_AUTH=1`.
    `DATABASE_URL` is also read as-is (sqlx convention).
 
 Unknown keys are rejected at start-up (typos fail fast), and cross-field rules (e.g. LOD thresholds
-strictly increasing) are validated. Secrets are redacted from `Debug` output.
+strictly increasing, CORS origins being bare `http(s)://host[:port]` origins) are validated. Secrets are
+redacted from `Debug` output.
+
+`environment` is `"development"` (default) or `"production"` (`BALDOSA_ENVIRONMENT=production`, set on
+the VM). Production adds a guard that refuses `dev_auth = true`, the local storage keys, `http://` or
+`localhost` / `127.0.0.1` in `public.cdn_base_url` and `server.cors_origins`, and `log.format = "pretty"`
+([Infrastructure §5](09-infrastructure.md#5-configuration-and-secrets)).
+
+`dev_auth` is off by default; `just dev` and `just api` set `BALDOSA_DEV_AUTH=1` for the API process
+(override with `BALDOSA_DEV_AUTH=0 just dev`).

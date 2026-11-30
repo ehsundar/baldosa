@@ -14,11 +14,12 @@ default:
     @just --list
 
 # Run everything locally: infra, migrations, API on :8080 and (if present) the web client on :5173.
+# Enables the dev sign-in (BALDOSA_DEV_AUTH=1) for the API unless the environment already sets it.
 dev: infra-up migrate
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
-    (cd server && cargo run --bin baldosa -- serve) &
+    (cd server && BALDOSA_DEV_AUTH="${BALDOSA_DEV_AUTH:-1}" cargo run --bin baldosa -- serve) &
     if [ -f {{ web_pkg }} ]; then
         pnpm -C clients/web dev &
     else
@@ -26,9 +27,9 @@ dev: infra-up migrate
     fi
     wait
 
-# Run only the API (http://localhost:8080).
+# Run only the API (http://localhost:8080), with the dev sign-in enabled unless BALDOSA_DEV_AUTH is set.
 api:
-    cd server && cargo run --bin baldosa -- serve
+    cd server && BALDOSA_DEV_AUTH="${BALDOSA_DEV_AUTH:-1}" cargo run --bin baldosa -- serve
 
 # Run only the web client (http://localhost:5173).
 web:

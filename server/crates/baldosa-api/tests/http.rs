@@ -51,6 +51,38 @@ async fn healthz_is_unavailable_when_the_database_is_gone(pool: PgPool) {
     let (status, _, body) = send(app, get("/healthz")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["error"]["code"], "unavailable");
+    assert_eq!(body["error"]["message"], "Database unavailable.");
+    assert_no_internals(&body);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn readyz_is_unavailable_when_the_database_is_gone(pool: PgPool) {
+    let app = app(pool.clone());
+    pool.close().await;
+    let (status, _, body) = send(app, get("/readyz")).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(body["error"]["message"], "Database unavailable.");
+    assert_no_internals(&body);
+}
+
+/// 5xx bodies must not carry driver errors, SQL or migration versions.
+fn assert_no_internals(body: &Value) {
+    let text = body.to_string().to_lowercase();
+    for leak in [
+        "sqlx",
+        "pool",
+        "postgres",
+        "_sqlx_migrations",
+        "relation",
+        "version",
+    ] {
+        assert!(!text.contains(leak), "{leak:?} leaked in {body}");
+    }
+    let latest = baldosa_api::db::latest_embedded_migration().to_string();
+    assert!(
+        !text.contains(&latest),
+        "migration version leaked in {body}"
+    );
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -69,6 +101,8 @@ async fn readyz_is_unavailable_before_migrations(pool: PgPool) {
     let (status, _, body) = send(app(pool), get("/readyz")).await;
     assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(body["error"]["code"], "unavailable");
+    assert_eq!(body["error"]["message"], "Migrations pending.");
+    assert_no_internals(&body);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

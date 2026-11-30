@@ -90,10 +90,12 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | Variable | Read by | Where | Secret? |
 |---|---|---|---|
 | `DATABASE_URL`, `POSTGRES_PASSWORD` | api, postgres, backup | VM `.env` | yes |
+| `BALDOSA_ENVIRONMENT=production` | api | VM `.env` | no |
 | `BALDOSA_LOG__FORMAT=json` | api | VM `.env` | no |
 | `BALDOSA_SERVER__CORS_ORIGINS=["https://baldosa.ehsandar.dev"]` | api | VM `.env` | no |
 | `BALDOSA_AUTH__GOOGLE_CLIENT_IDS` (from M2) | api | VM `.env` | no |
 | `BALDOSA_AUTH__ADMIN_EMAILS` (from M2) | api | VM `.env` | no (private) |
+| `BALDOSA_AUTH__SESSION_COOKIE_DOMAIN` (optional; unset = host-only cookie) | api | VM `.env` | no |
 | `BALDOSA_STORAGE__ENDPOINT` (`https://<account_id>.r2.cloudflarestorage.com`), `BALDOSA_STORAGE__ACCESS_KEY_ID`, `BALDOSA_STORAGE__SECRET_ACCESS_KEY`, `BALDOSA_STORAGE__PUBLIC_BUCKET`, `BALDOSA_STORAGE__PRIVATE_BUCKET` | api | VM `.env` | yes |
 | `BALDOSA_PUBLIC__CDN_BASE_URL=https://baldosa-cdn.ehsandar.dev` | api | VM `.env` | no |
 | `BALDOSA_CLOUDFLARE__PURGE_TOKEN` (cache purge on the zone only, for unpublishing; from M4) | api | VM `.env` | yes |
@@ -101,7 +103,13 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | `CLOUDFLARE_TUNNEL_TOKEN` | cloudflared | VM `.env` | yes |
 | `SSH_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` (static deploy) | CI | GitHub secrets | yes |
 
-`BALDOSA_DEV_AUTH` must never be set in production.
+`BALDOSA_DEV_AUTH` must never be set in production. `BALDOSA_ENVIRONMENT=production` makes the API
+refuse to start when it is: in production, start-up fails if `dev_auth` is true, if the storage keys
+equal the compiled-in local defaults (or are empty), if `public.cdn_base_url` or any `server.cors_origins`
+entry is not `https://` or points at `localhost` / `127.0.0.1`, or if `log.format` is `pretty`. In every
+environment each `server.cors_origins` entry must be a bare `http(s)://host[:port]` origin (no path, no
+`*`). List values (`BALDOSA_AUTH__GOOGLE_CLIENT_IDS`, `BALDOSA_AUTH__ADMIN_EMAILS`) take a JSON array or
+a comma-separated string.
 
 R2 API tokens are scoped per bucket with the least privilege: the API's token can only read/write the
 public and private media buckets (and presign `PUT`s for the private one); the backup token can only write the backups bucket.

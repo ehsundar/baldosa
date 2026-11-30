@@ -5,6 +5,7 @@
 
 use std::path::Path;
 
+use axum::http::Uri;
 use figment::{
     Figment,
     providers::{Env, Format, Toml},
@@ -31,16 +32,55 @@ pub enum ConfigError {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    /// Deployment environment. `production` turns on the production guard in [`Config::validate`].
+    pub environment: Environment,
     /// Enables the dev-only sign-in endpoint. Never set in production.
     #[serde(deserialize_with = "lenient_bool")]
     pub dev_auth: bool,
     pub server: ServerConfig,
+    pub auth: AuthConfig,
     pub log: LogConfig,
     pub database: DatabaseConfig,
     pub storage: StorageConfig,
     pub public: PublicConfig,
     pub grid: GridConfig,
     pub limits: Limits,
+}
+
+/// Where the server runs (`BALDOSA_ENVIRONMENT`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Environment {
+    Development,
+    Production,
+}
+
+/// Sign-in and roles (`docs/07-auth.md` §6). Used from M2; present now so documented variables load.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuthConfig {
+    /// Accepted Google ID token audiences (web and iOS client ids).
+    #[serde(deserialize_with = "string_list")]
+    pub google_client_ids: Vec<String>,
+    /// Verified emails that get `role = admin` on sign-in.
+    #[serde(deserialize_with = "string_list")]
+    pub admin_emails: Vec<String>,
+    /// Session cookie `Domain`; unset means a host-only cookie on the API host.
+    #[serde(default)]
+    pub session_cookie_domain: Option<String>,
+}
+
+impl std::fmt::Debug for AuthConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AuthConfig")
+            .field("google_client_ids", &self.google_client_ids)
+            .field(
+                "admin_emails",
+                &format_args!("<{} redacted>", self.admin_emails.len()),
+            )
+            .field("session_cookie_domain", &self.session_cookie_domain)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -313,14 +353,86 @@ impl Config {
             }
         }
         for origin in &self.server.cors_origins {
-            if axum::http::HeaderValue::from_str(origin).is_err() {
+            if !is_origin(origin) {
                 return Err(ConfigError::Invalid(format!(
-                    "server.cors_origins contains an invalid origin: {origin}"
+                    "server.cors_origins entries must be absolute http(s) origins without a path \
+                     (no `*`), got {origin:?}"
                 )));
             }
         }
+        if self.environment == Environment::Production {
+            self.validate_production()?;
+        }
         Ok(())
     }
+
+    /// Refuses settings that are only safe on a developer machine (`docs/09-infrastructure.md` §5).
+    fn validate_production(&self) -> Result<(), ConfigError> {
+        let invalid = |msg: String| Err(ConfigError::Invalid(format!("production: {msg}")));
+
+        if self.dev_auth {
+            return invalid("dev_auth must be false".to_owned());
+        }
+        let dev = Self::defaults()?.storage;
+        let storage = &self.storage;
+        if storage.access_key_id.is_empty()
+            || storage.secret_access_key.is_empty()
+            || storage.access_key_id == dev.access_key_id
+            || storage.secret_access_key == dev.secret_access_key
+        {
+            return invalid(
+                "storage.access_key_id and storage.secret_access_key must be set and must not be \
+                 the local development defaults"
+                    .to_owned(),
+            );
+        }
+        if !is_public_https(&self.public.cdn_base_url) {
+            return invalid(format!(
+                "public.cdn_base_url must be an https URL on a public host, got {:?}",
+                self.public.cdn_base_url
+            ));
+        }
+        if let Some(origin) = self
+            .server
+            .cors_origins
+            .iter()
+            .find(|o| !is_public_https(o))
+        {
+            return invalid(format!(
+                "server.cors_origins entries must be https origins on a public host, got {origin:?}"
+            ));
+        }
+        if self.log.format == LogFormat::Pretty {
+            return invalid("log.format must be json".to_owned());
+        }
+        Ok(())
+    }
+}
+
+/// An absolute `http(s)://host[:port]` origin, exactly as browsers send it (no path, no trailing `/`).
+fn is_origin(value: &str) -> bool {
+    let Ok(uri) = value.parse::<Uri>() else {
+        return false;
+    };
+    let (Some(scheme), Some(authority)) = (uri.scheme_str(), uri.authority()) else {
+        return false;
+    };
+    matches!(scheme, "http" | "https")
+        && !authority.as_str().contains(['@', '*'])
+        && !authority.host().is_empty()
+        && value == format!("{scheme}://{authority}")
+}
+
+/// An `https` URL whose host is not a loopback name or address.
+fn is_public_https(value: &str) -> bool {
+    let Ok(uri) = value.parse::<Uri>() else {
+        return false;
+    };
+    let host = uri.host().unwrap_or_default().to_ascii_lowercase();
+    uri.scheme_str() == Some("https")
+        && !host.is_empty()
+        && !matches!(host.as_str(), "localhost" | "127.0.0.1" | "[::1]" | "::1")
+        && !host.ends_with(".localhost")
 }
 
 /// Accepts `true`/`false`, `1`/`0` and their string forms, so `BALDOSA_DEV_AUTH=1` works.
@@ -349,6 +461,26 @@ fn lenient_bool<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::E
     }
 }
 
+/// Accepts a list or a comma-separated string, so `BALDOSA_AUTH__ADMIN_EMAILS=a@x.dev,b@x.dev` works
+/// as well as `["a@x.dev", "b@x.dev"]`. Blank entries are dropped.
+fn string_list<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Flexible {
+        List(Vec<String>),
+        Str(String),
+    }
+    let items = match Flexible::deserialize(deserializer)? {
+        Flexible::List(items) => items,
+        Flexible::Str(s) => s.split(',').map(str::to_owned).collect(),
+    };
+    Ok(items
+        .into_iter()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+        .collect())
+}
+
 #[cfg(test)]
 // figment's `Jail` closures must return `figment::Error`, which is large; that is fine in tests.
 #[allow(clippy::result_large_err)]
@@ -364,6 +496,10 @@ mod tests {
     fn defaults_match_the_limits_doc() {
         let c = Config::defaults().unwrap();
         assert!(!c.dev_auth);
+        assert_eq!(c.environment, Environment::Development);
+        assert!(c.auth.google_client_ids.is_empty());
+        assert!(c.auth.admin_emails.is_empty());
+        assert_eq!(c.auth.session_cookie_domain, None);
         assert_eq!(c.limits.images.max_original_bytes, 25 * 1024 * 1024);
         assert_eq!(c.limits.images.per_listing, 10);
         assert_eq!(c.limits.images.min_crop_px, 256);
@@ -463,5 +599,149 @@ mod tests {
         let debug = format!("{c:?}");
         assert!(!debug.contains("baldosa-dev-secret"));
         assert!(!debug.contains("postgres://"));
+    }
+
+    fn invalid_message(c: &Config) -> String {
+        match c.validate() {
+            Err(ConfigError::Invalid(msg)) => msg,
+            other => panic!("expected an invalid configuration, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn auth_lists_accept_json_arrays_and_comma_separated_strings() {
+        Jail::expect_with(|jail| {
+            jail.set_env(
+                "BALDOSA_AUTH__GOOGLE_CLIENT_IDS",
+                r#"["web.apps.example", "ios.apps.example"]"#,
+            );
+            jail.set_env("BALDOSA_AUTH__ADMIN_EMAILS", "a@example.com, b@example.com");
+            jail.set_env("BALDOSA_AUTH__SESSION_COOKIE_DOMAIN", "api.example.com");
+            let c = load_in_jail()?;
+            assert_eq!(
+                c.auth.google_client_ids,
+                vec!["web.apps.example", "ios.apps.example"]
+            );
+            assert_eq!(c.auth.admin_emails, vec!["a@example.com", "b@example.com"]);
+            assert_eq!(
+                c.auth.session_cookie_domain.as_deref(),
+                Some("api.example.com")
+            );
+            assert!(!format!("{c:?}").contains("a@example.com"));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn cors_origins_must_be_bare_http_origins() {
+        for good in [
+            "http://localhost:5173",
+            "https://baldosa.example.com",
+            "https://baldosa.example.com:8443",
+        ] {
+            let mut c = Config::defaults().unwrap();
+            c.server.cors_origins = vec![good.to_owned()];
+            assert!(c.validate().is_ok(), "{good} should be accepted");
+        }
+        for bad in [
+            "*",
+            "",
+            "baldosa.example.com",
+            "ftp://baldosa.example.com",
+            "https://baldosa.example.com/",
+            "https://baldosa.example.com/app",
+            "https://baldosa.example.com?x=1",
+            "https://user@baldosa.example.com",
+            "https://*.example.com",
+        ] {
+            let mut c = Config::defaults().unwrap();
+            c.server.cors_origins = vec![bad.to_owned()];
+            assert!(
+                invalid_message(&c).contains("server.cors_origins"),
+                "{bad:?} should be rejected"
+            );
+        }
+    }
+
+    /// A production configuration that passes every guard; each test breaks exactly one rule.
+    fn production() -> Config {
+        let mut c = Config::defaults().unwrap();
+        c.environment = Environment::Production;
+        c.storage.access_key_id = "prod-key-id".to_owned();
+        c.storage.secret_access_key = "prod-secret".to_owned();
+        c.public.cdn_base_url = "https://cdn.example.com".to_owned();
+        c.server.cors_origins = vec!["https://baldosa.example.com".to_owned()];
+        c.log.format = LogFormat::Json;
+        c
+    }
+
+    #[test]
+    fn production_environment_comes_from_the_environment_variable() {
+        Jail::expect_with(|jail| {
+            jail.set_env("BALDOSA_ENVIRONMENT", "production");
+            let raw: Config = Config::figment(None).unwrap().extract()?;
+            assert_eq!(raw.environment, Environment::Production);
+            // The development defaults are refused as soon as the environment says production.
+            assert!(matches!(Config::load(None), Err(ConfigError::Invalid(_))));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn production_accepts_a_hardened_configuration() {
+        assert!(production().validate().is_ok());
+    }
+
+    #[test]
+    fn production_rejects_dev_auth() {
+        let mut c = production();
+        c.dev_auth = true;
+        assert!(invalid_message(&c).contains("dev_auth"));
+        c.environment = Environment::Development;
+        assert!(c.validate().is_ok());
+    }
+
+    #[test]
+    fn production_rejects_the_dev_storage_keys() {
+        let dev = Config::defaults().unwrap().storage;
+        let mut c = production();
+        c.storage.access_key_id = dev.access_key_id;
+        assert!(invalid_message(&c).contains("storage"));
+        let mut c = production();
+        c.storage.secret_access_key = dev.secret_access_key;
+        assert!(invalid_message(&c).contains("storage"));
+    }
+
+    #[test]
+    fn production_rejects_a_plain_http_or_loopback_cdn_base_url() {
+        for bad in [
+            "http://cdn.example.com",
+            "https://localhost:9000/baldosa-public",
+            "https://127.0.0.1:9000/baldosa-public",
+        ] {
+            let mut c = production();
+            c.public.cdn_base_url = bad.to_owned();
+            assert!(invalid_message(&c).contains("cdn_base_url"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn production_rejects_plain_http_or_loopback_cors_origins() {
+        for bad in [
+            "http://baldosa.example.com",
+            "https://localhost:5173",
+            "https://127.0.0.1",
+        ] {
+            let mut c = production();
+            c.server.cors_origins.push(bad.to_owned());
+            assert!(invalid_message(&c).contains("cors_origins"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn production_rejects_pretty_logs() {
+        let mut c = production();
+        c.log.format = LogFormat::Pretty;
+        assert!(invalid_message(&c).contains("log.format"));
     }
 }

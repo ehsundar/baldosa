@@ -6,6 +6,13 @@ use utoipa::ToSchema;
 
 use crate::{app::AppState, db, error::ApiError};
 
+/// Public 503 messages. Causes (sqlx errors, migration versions) are logged, never returned.
+pub const DATABASE_UNAVAILABLE: &str = "Database unavailable.";
+pub const MIGRATIONS_PENDING: &str = "Migrations pending.";
+
+/// PostgreSQL SQLSTATE `undefined_table`.
+const UNDEFINED_TABLE: &str = "42P01";
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Health {
     /// Always `"ok"` on success.
@@ -31,9 +38,10 @@ pub struct Readiness {
     )
 )]
 pub async fn healthz(State(state): State<AppState>) -> Result<Json<Health>, ApiError> {
-    db::ping(&state.db)
-        .await
-        .map_err(|e| ApiError::Unavailable(format!("database unreachable: {e}")))?;
+    db::ping(&state.db).await.map_err(|e| {
+        tracing::warn!(error = %e, "healthz: database unreachable");
+        ApiError::Unavailable(DATABASE_UNAVAILABLE)
+    })?;
     Ok(Json(Health {
         status: "ok".to_owned(),
     }))
@@ -50,14 +58,19 @@ pub async fn healthz(State(state): State<AppState>) -> Result<Json<Health>, ApiE
     )
 )]
 pub async fn readyz(State(state): State<AppState>) -> Result<Json<Readiness>, ApiError> {
-    let applied = db::latest_applied_migration(&state.db)
-        .await
-        .map_err(|e| ApiError::Unavailable(format!("database not ready: {e}")))?;
+    let applied = match db::latest_applied_migration(&state.db).await {
+        Ok(version) => version,
+        // No `_sqlx_migrations` table yet (undefined_table): nothing has been applied.
+        Err(sqlx::Error::Database(e)) if e.code().as_deref() == Some(UNDEFINED_TABLE) => 0,
+        Err(e) => {
+            tracing::warn!(error = %e, "readyz: database unreachable");
+            return Err(ApiError::Unavailable(DATABASE_UNAVAILABLE));
+        }
+    };
     let expected = db::latest_embedded_migration();
     if applied < expected {
-        return Err(ApiError::Unavailable(format!(
-            "migrations pending: database at {applied}, binary expects {expected}"
-        )));
+        tracing::warn!(applied, expected, "readyz: migrations pending");
+        return Err(ApiError::Unavailable(MIGRATIONS_PENDING));
     }
     Ok(Json(Readiness {
         status: "ready".to_owned(),
