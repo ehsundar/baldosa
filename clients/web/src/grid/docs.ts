@@ -2,46 +2,29 @@
  * Public bucket documents read by the wall (docs/13-published-content.md §3): `world.json` and chunk
  * documents `c/{cx}_{cy}/v{n}.json`.
  *
- * TODO(contracts): switch to the generated types in `src/gen/public/` once
- * `contracts/public/*.schema.json` lands (`pnpm gen` already picks them up). Until then these are
- * written by hand from docs/13 §3. The parsers below stay either way: bucket content is untrusted
- * input and is validated before it reaches the renderer.
+ * Shapes come from the generated types in `src/gen/public/` (from `contracts/public/*.schema.json`).
+ * The parsers below stay: bucket content is untrusted input and is validated before it reaches the
+ * renderer.
  */
+import type { ChunkDocument, ChunkTile as GeneratedChunkTile } from '../gen/public/chunk';
+import type { WorldDocument } from '../gen/public/world';
 import type { Bounds } from './math';
 import { parseChunkKey } from './math';
 
 /** Document schema version this client understands. */
 export const PUBLIC_DOC_SCHEMA = 1;
 
-export interface WorldDoc {
-  readonly schema: number;
-  readonly world_version: number;
-  readonly bounds: Bounds;
+/** A parsed `world.json`: chunk keys are validated, so every listed key has a version. */
+export type WorldDoc = Readonly<Omit<WorldDocument, 'chunks'>> & {
   /** Version of every non-empty chunk, keyed `"cx,cy"`. */
   readonly chunks: Readonly<Record<string, number>>;
-  readonly bui_baseline: string;
-  readonly published_at: string;
-}
+};
 
-export interface ChunkTile {
-  readonly x: number;
-  readonly y: number;
-  /** `#RRGGBB`. */
-  readonly accent: string;
-  /** Tile image id (`i/{image}/{64,256,1024}.webp`), or `null` while none is published. */
-  readonly image: string | null;
-  readonly title: string;
-  readonly listing: string;
-  readonly rev: number;
-}
+export type ChunkTile = Readonly<GeneratedChunkTile>;
 
-export interface ChunkDoc {
-  readonly schema: number;
-  readonly cx: number;
-  readonly cy: number;
-  readonly version: number;
+export type ChunkDoc = Readonly<Omit<ChunkDocument, 'tiles'>> & {
   readonly tiles: readonly ChunkTile[];
-}
+};
 
 export class DocError extends Error {
   constructor(message: string) {
@@ -121,7 +104,7 @@ export function parseChunkDoc(json: unknown): ChunkDoc {
       x: int(tile.x, 'tile.x'),
       y: int(tile.y, 'tile.y'),
       accent,
-      image: tile.image === null || tile.image === undefined ? null : str(tile.image, 'tile.image'),
+      image: str(tile.image, 'tile.image'),
       title: typeof tile.title === 'string' ? tile.title : '',
       listing: typeof tile.listing === 'string' ? tile.listing : '',
       rev: typeof tile.rev === 'number' ? tile.rev : 0,
@@ -136,12 +119,21 @@ export function parseChunkDoc(json: unknown): ChunkDoc {
   };
 }
 
-/** Image variant sizes in px, by LOD level 1..3 (docs/08-media-pipeline.md). Index 0 is unused. */
-export const IMAGE_VARIANT_PX = [0, 64, 256, 1024] as const;
+/**
+ * Edge in px of the image variant drawn at LOD `level` (1..n): `variantSizesPx[level - 1]`, where
+ * `variantSizesPx` is `limits.images.variant_sizes_px` from `/v1/config`.
+ */
+export function variantPx(variantSizesPx: readonly number[], level: number): number {
+  const px = level >= 1 ? variantSizesPx[level - 1] : undefined;
+  if (px === undefined) throw new DocError(`No image variant for LOD ${level}.`);
+  return px;
+}
 
-/** Bucket key of an image variant for LOD `level` (1..3). */
-export function imageObjectKey(imageId: string, level: number): string {
-  const px = IMAGE_VARIANT_PX[level];
-  if (px === undefined || px === 0) throw new DocError(`No image variant for LOD ${level}.`);
-  return `i/${encodeURIComponent(imageId)}/${px}.webp`;
+/** Bucket key of the image variant for LOD `level` (1..n). */
+export function imageObjectKey(
+  imageId: string,
+  level: number,
+  variantSizesPx: readonly number[],
+): string {
+  return `i/${encodeURIComponent(imageId)}/${variantPx(variantSizesPx, level)}.webp`;
 }

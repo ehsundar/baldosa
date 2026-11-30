@@ -60,4 +60,27 @@ describe('loadClientConfig', () => {
       }),
     ).toThrow(ConfigError);
   });
+
+  it('requires one increasing image variant size per LOD threshold', () => {
+    const withSizes = (variant_sizes_px: unknown): unknown => ({
+      ...FIXTURE_CONFIG,
+      limits: {
+        ...FIXTURE_CONFIG.limits,
+        images: { ...FIXTURE_CONFIG.limits.images, variant_sizes_px },
+      },
+    });
+    expect(checkClientConfig(withSizes([32, 128, 512])).limits.images.variant_sizes_px).toEqual([
+      32, 128, 512,
+    ]);
+    for (const bad of [
+      undefined,
+      [],
+      [64, 256],
+      [64, 256, 1024, 2048],
+      [256, 64, 1024],
+      [0, 1, 2],
+    ]) {
+      expect(() => checkClientConfig(withSizes(bad))).toThrow(ConfigError);
+    }
+  });
 });

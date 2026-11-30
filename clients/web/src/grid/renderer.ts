@@ -5,6 +5,7 @@
  * wall decides what is visible and when a frame is needed (render only when dirty).
  */
 import { SlotAllocator, atlasLayout, ATLAS_LAYER_PX, type AtlasLayout } from './atlas';
+import { variantPx } from './docs';
 import type { ChunkEntry } from './chunks';
 import { getUniform, getWebGl2Context, hexToRgbFloat, linkProgram } from './gl';
 import {
@@ -120,7 +121,15 @@ export class GridRenderer {
   /** Called after a context restore: everything derived (chunks, images) must be re-supplied. */
   onRestored: (() => void) | null = null;
 
-  static create(canvas: HTMLCanvasElement, chunkSize: number): CreateRendererResult {
+  /**
+   * `variantSizesPx` is `limits.images.variant_sizes_px` from `/v1/config`: the slot size of each
+   * image level's atlas (levels beyond `MAX_IMAGE_LEVEL` are not drawn).
+   */
+  static create(
+    canvas: HTMLCanvasElement,
+    chunkSize: number,
+    variantSizesPx: readonly number[],
+  ): CreateRendererResult {
     if (typeof WebGL2RenderingContext === 'undefined') {
       return { ok: false, reason: 'This browser does not support WebGL2.' };
     }
@@ -132,13 +141,18 @@ export class GridRenderer {
       };
     }
     try {
-      return { ok: true, renderer: new GridRenderer(canvas, gl, chunkSize) };
+      return { ok: true, renderer: new GridRenderer(canvas, gl, chunkSize, variantSizesPx) };
     } catch (err) {
       return { ok: false, reason: err instanceof Error ? err.message : String(err) };
     }
   }
 
-  private constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, chunkSize: number) {
+  private constructor(
+    canvas: HTMLCanvasElement,
+    gl: WebGL2RenderingContext,
+    chunkSize: number,
+    private readonly variantSizesPx: readonly number[],
+  ) {
     this.canvas = canvas;
     this.gl = gl;
     this.chunkSize = chunkSize;
@@ -485,8 +499,14 @@ export class GridRenderer {
     const gl = this.gl;
     const maxLayers = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) as number;
     const atlases: (Atlas | null)[] = [null];
-    for (let level = 1; level <= MAX_IMAGE_LEVEL; level++) {
-      const layout = atlasLayout(level, ATLAS_LAYER_PX, maxLayers);
+    const levels = Math.min(MAX_IMAGE_LEVEL, this.variantSizesPx.length);
+    for (let level = 1; level <= levels; level++) {
+      const layout = atlasLayout(
+        level,
+        variantPx(this.variantSizesPx, level),
+        ATLAS_LAYER_PX,
+        maxLayers,
+      );
       atlases.push({
         layout,
         slots: new SlotAllocator(layout.capacity),

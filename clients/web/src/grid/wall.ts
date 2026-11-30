@@ -10,7 +10,7 @@ import type { ClientConfig } from '../config';
 import { planImageLevels } from './atlas';
 import { CameraController } from './camera';
 import { ChunkStore, type ChunkEntry } from './chunks';
-import { IMAGE_VARIANT_PX, imageObjectKey, type ChunkTile, type WorldDoc } from './docs';
+import { imageObjectKey, variantPx, type ChunkTile, type WorldDoc } from './docs';
 import { ImageLoader, decodeImageBitmap, type ImageRequest } from './images';
 import { WallInput } from './input';
 import { LodSelector } from './lod';
@@ -83,7 +83,11 @@ export class Wall {
   private disposed = false;
 
   static create(opts: WallOptions): CreateWallResult {
-    const result = GridRenderer.create(opts.canvas, opts.config.grid.chunk_size);
+    const result = GridRenderer.create(
+      opts.canvas,
+      opts.config.grid.chunk_size,
+      opts.config.limits.images.variant_sizes_px,
+    );
     if (!result.ok) return result;
     return { ok: true, wall: new Wall(opts, result.renderer) };
   }
@@ -391,7 +395,6 @@ export class Wall {
       });
       if (lod === 0) continue;
       for (const tile of entry.byLocal.values()) {
-        if (tile.image === null) continue;
         if (
           tile.x < d.tiles.x0 ||
           tile.x > d.tiles.x1 ||
@@ -488,7 +491,6 @@ export class Wall {
       const entry = this.chunks.get(chunkKey(d.cx, d.cy));
       if (!entry) continue;
       for (const tile of entry.byLocal.values()) {
-        if (tile.image === null) continue;
         if (
           tile.x < d.tiles.x0 ||
           tile.x > d.tiles.x1 ||
@@ -505,6 +507,7 @@ export class Wall {
     candidates.sort((a, b) => a.dist - b.dist);
     const levels = planImageLevels(candidates.length, lod, this.renderer.capacities);
     const cdn = this.opts.config.cdn_base_url;
+    const sizes = this.opts.config.limits.images.variant_sizes_px;
     const requests: ImageRequest[] = [];
     candidates.forEach((c, i) => {
       const level = levels[i] ?? 0;
@@ -513,8 +516,8 @@ export class Wall {
       if (this.renderer.hasImage(level, key)) return;
       requests.push({
         key,
-        url: `${cdn}/${imageObjectKey(c.image, level)}`,
-        px: IMAGE_VARIANT_PX[level as 1 | 2 | 3],
+        url: `${cdn}/${imageObjectKey(c.image, level, sizes)}`,
+        px: variantPx(sizes, level),
       });
     });
     this.images.setWanted(requests);

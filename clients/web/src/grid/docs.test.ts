@@ -52,10 +52,13 @@ describe('public documents', () => {
   });
 
   it('builds image variant keys by LOD', () => {
-    expect(imageObjectKey('01JD8Q', 1)).toBe('i/01JD8Q/64.webp');
-    expect(imageObjectKey('01JD8Q', 2)).toBe('i/01JD8Q/256.webp');
-    expect(imageObjectKey('01JD8Q', 3)).toBe('i/01JD8Q/1024.webp');
-    expect(() => imageObjectKey('x', 0)).toThrow(DocError);
+    const sizes = [64, 256, 1024];
+    expect(imageObjectKey('01JD8Q', 1, sizes)).toBe('i/01JD8Q/64.webp');
+    expect(imageObjectKey('01JD8Q', 2, sizes)).toBe('i/01JD8Q/256.webp');
+    expect(imageObjectKey('01JD8Q', 3, sizes)).toBe('i/01JD8Q/1024.webp');
+    expect(imageObjectKey('01JD8Q', 2, [32, 128, 512])).toBe('i/01JD8Q/128.webp');
+    expect(() => imageObjectKey('x', 0, sizes)).toThrow(DocError);
+    expect(() => imageObjectKey('x', 4, sizes)).toThrow(DocError);
   });
 });
 
