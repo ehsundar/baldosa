@@ -1,0 +1,105 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(my_tiles::screen(&tiles, &archived, NOW))"
+---
+{
+  "bui": "1.0",
+  "id": "my_tiles",
+  "route": "/me/tiles",
+  "title": "My tiles",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "On the wall",
+      "children": [
+        {
+          "type": "list",
+          "rows": [
+            {
+              "title": "Ana's bakery",
+              "subtitle": "Tile 3, -4 · until 28 Dec 2026",
+              "leading": {
+                "type": "icon",
+                "icon": "grid"
+              },
+              "action": {
+                "type": "navigate",
+                "route": "/rent/3/-4"
+              }
+            },
+            {
+              "title": "No listing yet",
+              "subtitle": "Tile 0, 0 · ended, renew by 3 Dec 2026",
+              "leading": {
+                "type": "icon",
+                "icon": "grid"
+              },
+              "trailing": {
+                "type": "badge",
+                "text": "Expiring",
+                "tone": "warning"
+              },
+              "action": {
+                "type": "navigate",
+                "route": "/rent/0/0"
+              }
+            }
+          ],
+          "empty": {
+            "type": "empty_state",
+            "icon": "grid",
+            "title": "No tiles yet",
+            "message": "Pick an empty tile on the wall and rent it."
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Archived listings",
+      "children": [
+        {
+          "type": "list",
+          "rows": [
+            {
+              "title": "Old studio",
+              "subtitle": "Not on the wall: pick it when you rent a tile",
+              "leading": {
+                "type": "icon",
+                "icon": "image"
+              },
+              "action": {
+                "type": "navigate",
+                "route": "/listing/edit?listing=01930000-0000-7000-8000-0000000001f5"
+              }
+            }
+          ],
+          "empty": {
+            "type": "empty_state",
+            "icon": "image",
+            "title": "Nothing archived",
+            "message": "Listings of ended rentals wait here to be used again."
+          }
+        }
+      ]
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "New listing",
+      "style": "secondary",
+      "action": {
+        "type": "navigate",
+        "route": "/listing/edit"
+      },
+      "icon": "add"
+    }
+  ]
+}

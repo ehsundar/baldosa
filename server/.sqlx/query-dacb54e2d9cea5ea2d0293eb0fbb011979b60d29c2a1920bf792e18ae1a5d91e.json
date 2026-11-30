@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rentals SET period = tstzrange(lower(period) - make_interval(days => $1),\n                                             upper(period) - make_interval(days => $1)),\n                            blocking_period = tstzrange(lower(blocking_period) - make_interval(days => $1),\n                                                        upper(blocking_period) - make_interval(days => $1))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dacb54e2d9cea5ea2d0293eb0fbb011979b60d29c2a1920bf792e18ae1a5d91e"
+}

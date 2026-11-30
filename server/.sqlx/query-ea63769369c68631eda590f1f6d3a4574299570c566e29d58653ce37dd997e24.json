@@ -1,0 +1,91 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.id AS rental_id, r.x, r.y, upper(r.period) AS \"end!\",\n                  upper(r.blocking_period) AS \"blocked_until!\", r.listing_id,\n                  l.title AS \"title?\"\n           FROM rentals r LEFT JOIN listings l ON l.id = r.listing_id\n           WHERE r.renter_id = $1 AND r.status IN ('active', 'grace')\n             AND upper(r.blocking_period) > $2\n           ORDER BY upper(r.period), r.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rental_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "end!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "blocked_until!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "listing_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "listing_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "title?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      null,
+      true,
+      false
+    ]
+  },
+  "hash": "ea63769369c68631eda590f1f6d3a4574299570c566e29d58653ce37dd997e24"
+}

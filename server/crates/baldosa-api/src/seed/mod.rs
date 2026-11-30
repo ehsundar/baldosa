@@ -5,25 +5,40 @@
 //! `i/{image_id}/{size}.webp`; then a full publish is queued and drained so the bucket holds `world.json`,
 //! chunk and tile documents.
 //!
-//! Until rentals exist (M4), seeded listings occupy tiles through `seed_placements`, read only by the
-//! `public_tiles` view. Re-running is safe: an existing seed is left alone (and republished);
-//! `--reset` removes seed users and everything they own, then seeds again.
+//! Seeded listings occupy tiles through real rentals paid through the ledger: each member gets a
+//! `grant` from the mint and pays one `rent` transfer per tile. Re-running is safe: an existing seed is
+//! left alone (and republished); `--reset` removes the seed users' rentals, listings and images (users
+//! who hold coins are kept and reused, since ledger rows are never deleted), then seeds again.
 
 mod picture;
 
-use std::{collections::HashSet, num::NonZeroU32};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    num::NonZeroU32,
+};
 
 use anyhow::{Context, bail};
-use baldosa_core::grid::{ChunkCoord, GrowthLimits, WorldBounds, chunk_of};
+use baldosa_core::{
+    grid::{ChunkCoord, GrowthLimits, WorldBounds, chunk_of},
+    ledger::TransferKind,
+    pricing::rental_price,
+};
 use futures::{StreamExt, TryStreamExt, stream};
 use sqlx::PgPool;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
     config::{Config, Environment},
+    ledger::{self, MINT, REVENUE, TransferRequest},
     published,
     publisher::{self, Publisher},
-    repo::{chunks, publish_jobs, world},
+    rentals,
+    repo::{
+        chunks, ledger as repo_ledger, publish_jobs,
+        rentals::{self as repo_rentals, NewRental},
+        world,
+    },
     storage::{self, ObjectStore},
 };
 
@@ -123,18 +138,23 @@ pub async fn run<S: ObjectStore>(
         &limits,
     )?;
 
-    if opts.reset {
+    // A seed is "present" when seed users rent tiles. Seed users from before rentals (M1–M3) have
+    // listings but no rentals: they are cleaned up and seeded again.
+    let pattern = format!("%@{EMAIL_DOMAIN}");
+    let already = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM rentals r JOIN users u ON u.id = r.renter_id WHERE u.email LIKE $1
+           ) AS "exists!""#,
+        pattern
+    )
+    .fetch_one(pool)
+    .await?;
+    if opts.reset || !already {
         reset(pool, &store, config).await?;
     }
 
     let mut report = SeedReport::default();
-    let already = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM users WHERE email = $1) AS "exists!""#,
-        ADMIN_EMAIL
-    )
-    .fetch_one(pool)
-    .await?;
-    if !already {
+    if opts.reset || !already {
         report = create(pool, &store, config, opts, target).await?;
         report.created = true;
     } else {
@@ -155,10 +175,11 @@ pub async fn run<S: ObjectStore>(
     Ok(report)
 }
 
-/// Deletes seed users (cascading to their listings, images and placements), their bucket objects and
-/// pending jobs. The world row is kept (the world never shrinks; the new seed only grows it), and so
-/// are chunk rows, so chunk versions keep increasing and never reuse a key a browser may have cached
-/// as immutable.
+/// Deletes the seed users' rentals, listings and images, their bucket objects and pending jobs. Seed
+/// users who ever held coins keep their row and account (ledger rows are never deleted, so such users
+/// cannot be hard-deleted) and are reused by the next seed; the others are deleted. The world row is
+/// kept (the world never shrinks; the new seed only grows it), and so are chunk rows, so chunk versions
+/// keep increasing and never reuse a key a browser may have cached as immutable.
 async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> anyhow::Result<()> {
     let pattern = format!("%@{EMAIL_DOMAIN}");
     let images = sqlx::query_scalar!(
@@ -178,9 +199,31 @@ async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> any
     sqlx::query!("DELETE FROM publish_jobs")
         .execute(&mut *tx)
         .await?;
-    sqlx::query!("DELETE FROM users WHERE email LIKE $1", pattern)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query!(
+        "DELETE FROM rentals WHERE renter_id IN (SELECT id FROM users WHERE email LIKE $1)",
+        pattern
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM listings WHERE owner_id IN (SELECT id FROM users WHERE email LIKE $1)",
+        pattern
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM images WHERE owner_id IN (SELECT id FROM users WHERE email LIKE $1)",
+        pattern
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM users u WHERE u.email LIKE $1
+           AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id)",
+        pattern
+    )
+    .execute(&mut *tx)
+    .await?;
     // Their tiles changed, so (like any writer) bump every chunk: no key is ever rewritten.
     sqlx::query!("UPDATE chunks SET version = version + 1")
         .execute(&mut *tx)
@@ -228,6 +271,10 @@ struct PlannedListing {
     images: Vec<Uuid>,
     x: i32,
     y: i32,
+    /// Rental length, one of `pricing.durations_days`.
+    days: u32,
+    /// The rental started this many whole days ago (`< days`), so end dates vary.
+    started_days_ago: u32,
 }
 
 async fn create<S: ObjectStore>(
@@ -239,8 +286,21 @@ async fn create<S: ObjectStore>(
 ) -> anyhow::Result<SeedReport> {
     let mut rng = SplitMix64(opts.rng_seed);
 
+    // Seed users kept by an earlier reset (they hold coins) are reused by email.
+    let pattern = format!("%@{EMAIL_DOMAIN}");
+    let existing: HashMap<String, Uuid> = sqlx::query!(
+        "SELECT DISTINCT ON (email) email, id FROM users WHERE email LIKE $1 ORDER BY email, created_at",
+        pattern
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|r| (r.email, r.id))
+    .collect();
+    let id_for = |email: &str| existing.get(email).copied().unwrap_or_else(Uuid::now_v7);
+
     // Users: one admin and `members` members.
-    let admin = Uuid::now_v7();
+    let admin = id_for(ADMIN_EMAIL);
     let mut user_ids = vec![admin];
     let mut emails = vec![ADMIN_EMAIL.to_owned()];
     let mut names = vec!["Admin".to_owned()];
@@ -252,16 +312,17 @@ async fn create<S: ObjectStore>(
             0 => base.to_owned(),
             n => format!("{base} {}", n + 1),
         };
-        let id = Uuid::now_v7();
-        user_ids.push(id);
-        emails.push(format!(
+        let email = format!(
             "{}{}@{EMAIL_DOMAIN}",
             ascii_slug(base),
             match i / MEMBER_NAMES.len() {
                 0 => String::new(),
                 n => (n + 1).to_string(),
             }
-        ));
+        );
+        let id = id_for(&email);
+        user_ids.push(id);
+        emails.push(email);
         names.push(name.clone());
         roles.push("member".to_owned());
         members.push((id, name));
@@ -271,7 +332,19 @@ async fn create<S: ObjectStore>(
     }
 
     // Listings, their pictures and tiles.
-    let tiles = place(&mut rng, target, opts.listings as usize);
+    // Tiles held by real members are left alone.
+    let taken: HashSet<(i32, i32)> = sqlx::query!(
+        "SELECT x, y FROM rentals WHERE status <> 'cancelled' AND upper(blocking_period) > now()"
+    )
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .map(|r| (r.x, r.y))
+    .collect();
+    let tiles: Vec<(i32, i32)> = place(&mut rng, target, opts.listings as usize)
+        .into_iter()
+        .filter(|t| !taken.contains(t))
+        .collect();
     let max_images = config.limits.images.per_listing.clamp(1, 3);
     let mut images: Vec<PlannedImage> = Vec::new();
     let mut listings: Vec<PlannedListing> = Vec::new();
@@ -306,7 +379,14 @@ async fn create<S: ObjectStore>(
             listing_images.push(id);
         }
         let slug = ascii_slug(&title);
+        let durations = &config.pricing.durations_days;
+        let days = durations
+            .get(rng.below(durations.len()))
+            .copied()
+            .unwrap_or(1);
         listings.push(PlannedListing {
+            days,
+            started_days_ago: rng.below(days as usize) as u32,
             id: Uuid::now_v7(),
             owner,
             description: BLURBS[rng.below(BLURBS.len())].to_owned(),
@@ -355,7 +435,8 @@ async fn create<S: ObjectStore>(
 
     sqlx::query!(
         "INSERT INTO users (id, email, display_name, role)
-         SELECT * FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::text[])",
+         SELECT * FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::text[])
+         ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, role = EXCLUDED.role",
         &user_ids,
         &emails,
         &names,
@@ -424,17 +505,7 @@ async fn create<S: ObjectStore>(
     .execute(&mut *tx)
     .await?;
 
-    let xs: Vec<i32> = listings.iter().map(|l| l.x).collect();
-    let ys: Vec<i32> = listings.iter().map(|l| l.y).collect();
-    sqlx::query!(
-        "INSERT INTO seed_placements (x, y, listing_id)
-         SELECT * FROM UNNEST($1::int[], $2::int[], $3::uuid[])",
-        &xs,
-        &ys,
-        &l_ids
-    )
-    .execute(&mut *tx)
-    .await?;
+    pay_and_rent(&mut tx, config, &listings).await?;
 
     let coords: Vec<ChunkCoord> = listings
         .iter()
@@ -456,6 +527,89 @@ async fn create<S: ObjectStore>(
         image_objects,
         publish: publisher::Report::default(),
     })
+}
+
+/// Rents every planned tile the way members do, through the ledger: each owner gets a `grant` from
+/// the mint covering their rentals plus one longest rental to spare, then pays one `rent` transfer
+/// per tile. The rentals started up to a duration ago, so their end dates vary. Caps are not applied
+/// (the seed may give one member more tiles than `limits.rentals.active_per_user`).
+async fn pay_and_rent(
+    conn: &mut sqlx::PgConnection,
+    config: &Config,
+    listings: &[PlannedListing],
+) -> anyhow::Result<()> {
+    let run = Uuid::now_v7();
+    let pricing = rentals::pricing(config);
+    let now = rentals::truncate(OffsetDateTime::now_utc());
+    let spare = rental_price(
+        pricing.durations_days.iter().copied().max().unwrap_or(1),
+        pricing.coins_per_day,
+    )?;
+    let mut owed: BTreeMap<Uuid, i64> = BTreeMap::new();
+    for l in listings {
+        *owed.entry(l.owner).or_default() += rental_price(l.days, pricing.coins_per_day)?;
+    }
+    let max = config.limits.coins.member_balance_max;
+    let mut accounts = HashMap::new();
+    for (owner, total) in &owed {
+        let account = repo_ledger::ensure_member_account(&mut *conn, *owner).await?;
+        accounts.insert(*owner, account);
+        ledger::transfer(
+            &mut *conn,
+            &TransferRequest {
+                kind: TransferKind::Grant,
+                idempotency_key: format!("seed:{run}:grant:{owner}"),
+                created_by: None,
+                memo: Some("Seed coins"),
+                from: MINT,
+                to: account,
+                amount: total + spare,
+            },
+            max,
+        )
+        .await?;
+    }
+    for l in listings {
+        let price = rental_price(l.days, pricing.coins_per_day)?;
+        let account = accounts
+            .get(&l.owner)
+            .copied()
+            .context("seed owner without an account")?;
+        let memo = format!("Tile {}, {} · {} days", l.x, l.y, l.days);
+        let transfer = ledger::transfer(
+            &mut *conn,
+            &TransferRequest {
+                kind: TransferKind::Rent,
+                idempotency_key: format!("seed:{run}:rent:{}", l.id),
+                created_by: Some(l.owner),
+                memo: Some(&memo),
+                from: account,
+                to: REVENUE,
+                amount: price,
+            },
+            max,
+        )
+        .await?;
+        let start = now - Duration::days(i64::from(l.started_days_ago));
+        let end = start + Duration::days(i64::from(l.days));
+        repo_rentals::insert(
+            &mut *conn,
+            &NewRental {
+                id: Uuid::now_v7(),
+                x: l.x,
+                y: l.y,
+                renter_id: l.owner,
+                listing_id: Some(l.id),
+                start,
+                end,
+                blocked_until: end + Duration::days(i64::from(pricing.grace_days)),
+                price,
+                transfer_id: transfer.transfer().id,
+            },
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 /// Renders every variant of every picture off the async runtime and uploads it as WebP.

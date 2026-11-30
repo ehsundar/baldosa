@@ -146,34 +146,34 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 |---|---|---|
 | `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Rent, Renew, Edit, Report, admin Hide); visitors get "Sign in to rent" on empty tiles | public |
 | `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance | member |
-| `/listing/edit?rental={id}` · `?listing={id}` | Listing editor | owner |
+| `/listing/edit?rental={id}` · `?listing={id}` · no query | Listing editor (`image_upload`, `colour_picker`, `tile_preview` islands); `?rental=` shows the listing on that rental when saved, no query makes an unattached listing | owner |
 | `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
 | `/wallet` | Balance, history (paginated), redeem voucher | member |
-| `/me` | Profile, sessions, sign out | member |
+| `/me` | Profile, sessions, sign out; links to "My tiles" and the wallet | member |
+| `/me/tiles` | My tiles: live rentals (with grace warnings) and archived listings | member |
 | `/sign-in?then={route}` | Sign-in prompt (with `sign_in` island); after success navigates to `then` (an in-app route), else dismisses | public |
 | `/admin` | Admin home | admin |
 | `/admin/users?q=`, `/admin/users/{id}` | Users (search by email or name), details, grant coins, suspend / reactivate, history | admin |
 | `/admin/vouchers`, `/admin/vouchers/new`, `/admin/vouchers/{id}` | Vouchers: list, create, details, disable, redemptions | admin |
-| `/admin/world` | Bounds, grow world | admin |
-| `/admin/reports` | Report queue | admin |
+| `/admin/world` | Bounds, grow world (preview, then confirm) | admin |
+| `/admin/reports?after={id}`, `/admin/reports/{id}` | Open reports (oldest first), report details: hide / unhide the listing, resolve | admin |
 | `/admin/audit` | Audit log | admin |
 | `/dev/gallery`, `/dev/gallery/{fixture}` | Every conforming BUI screen fixture (`contracts/bui-fixtures/`) | admin, or anyone while `dev_auth` is on |
 
 Member screens answer `401` when signed out and admin screens `403` for members (transport-level, §1); the
 client then shows `/sign-in`. Screens carry a strong `ETag` and `Cache-Control: private, no-cache`
 (`If-None-Match` → `304`) and `Vary` on the session and capability headers. Actions answer `426
-client_update_required` below the minimum client version; an unknown action id is `404`. In M2 the API
-serves `/sign-in`, `/me`, `/tile/{x}/{y}/actions` and `/dev/gallery`; buttons to M3/M4 routes and actions
-(`/rent`, `/listing/edit`, `/report`, `admin.listing.hide`) answer `404` until those milestones.
+client_update_required` below the minimum client version; an unknown action id is `404`. Every route above
+is served from M4.
 
 ### 3.2 Actions (v1)
 
 | Action id | Params | Effect | Coins? |
 |---|---|---|:-:|
 | `voucher.redeem` | `code` | Credits voucher amount | ✅ |
-| `rental.create` | `x, y, days, listing_id?` | Debits price, creates rental | ✅ |
-| `rental.renew` | `rental_id, days` | Debits price, extends rental | ✅ |
-| `listing.save` | `rental_id?, listing_id?, title, description, link_url, contact, image_ids[] (ordered; [0] = tile), accent_color?` | Creates/updates listing, attaches to rental, queues publish | |
+| `rental.create` | `x, y, days, listing_id?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` an archived listing). Then `/listing/edit?rental=` when no listing | ✅ |
+| `rental.renew` | `rental_id, days` | Debits price, extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
+| `listing.save` | `rental_id?, listing_id?, title, description, link_url, contact, image_ids[] (ordered; [0] = tile), accent_color?` | Creates/updates listing, attaches to rental, queues publish. `link_url`: `https://` only; colour stored upper case; images must be the owner's and not failed | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `profile.update` | `display_name` | | |
 | `session.revoke` / `session.revoke_all` | `session_id?` | Ends sessions | |
@@ -181,10 +181,16 @@ serves `/sign-in`, `/me`, `/tile/{x}/{y}/actions` and `/dev/gallery`; buttons to
 | `admin.voucher.create` | `code?, amount, max_redemptions, expires_on? (YYYY-MM-DD, last valid day), note?` | Creates a voucher (code generated when empty) | |
 | `admin.voucher.disable` | `voucher_id` | Disables a voucher | |
 | `admin.user.search` | `q` | Opens `/admin/users?q=…` in place | |
-| `admin.world.grow` | `north, south, east, west` | Grows bounds | |
-| `admin.listing.hide` / `admin.listing.unhide` | `listing_id` | Moderation | |
-| `admin.rental.cancel` | `rental_id, refund, memo` | Cancels, optional refund | ✅ |
+| `admin.world.preview` | `north, south, east, west` | `replace` with the bounds after growth and a confirm button | |
+| `admin.world.grow` | `north, south, east, west` | Grows bounds (audited `world.grow`) | |
+| `admin.listing.hide` / `admin.listing.unhide` | `listing_id` | Moderation; hiding also resolves the listing's open reports | |
+| `admin.report.resolve` | `report_id` | Resolves a report without action | |
+| `admin.rental.cancel` | `rental_id, refund, memo` | Cancels, optional refund (not built yet) | ✅ |
 | `admin.user.suspend` / `admin.user.reactivate` | `user_id` | Suspend: sessions revoked, tiles off the wall, no sign-in. Admins cannot suspend themselves | |
+
+Rent, renew, save, hide and unhide return `invalidate` keys `tile:{x}:{y}`, `chunk:{cx}:{cy}`,
+`listing:{id}`, `wallet`, `my_tiles` as relevant, and `published` with the queued chunk versions
+(`chunk:{cx},{cy}` → version) so the grid fetches them at once ([Published content §5.3](13-published-content.md#53-read-your-own-writes)).
 
 Lists paginate with `?before={cursor}` routes (`/wallet?before=…`, `/admin/audit?before=…`), page size
 `limits.api.list_page_size`. Admin actions are recorded in `audit_log` in the same transaction.
@@ -214,7 +220,8 @@ baldosa admin voucher list
 baldosa admin voucher disable SOL-TEJA-4821
 baldosa admin user show|suspend|reactivate ana@example.com   # reinstate = reactivate
 baldosa admin world grow --east 8 --south 4
-baldosa admin listing hide <listing_id>
+baldosa admin listing hide|unhide <listing_id>
+baldosa admin sweep                 # one rental sweeper pass (serve runs it every sweeper.interval_secs)
 baldosa admin publish --all          # rebuild every bucket object from the database, under new keys
 baldosa admin publish --restore-missing  # bucket accident: write only the missing current objects
 baldosa admin check-ledger          # exit 1 on any violation of the balance invariant

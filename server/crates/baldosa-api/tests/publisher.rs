@@ -134,7 +134,8 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
     assert_eq!((detail.tile.x, detail.tile.y, detail.rev), (3, 1, 1));
     assert_eq!(detail.owner.display_name, "Ana");
     assert_eq!(detail.images.len(), 1);
-    assert_eq!(detail.rented_until, None);
+    // The end of the paid rental period (the fixture rents for 30 days).
+    assert!(detail.rented_until.is_some());
 
     // Headers per docs/13 §2.
     let w = store.object("world.json").unwrap();

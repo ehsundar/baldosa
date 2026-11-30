@@ -115,6 +115,31 @@ pub async fn image_failed(conn: &mut PgConnection, image: Uuid) -> Result<Queued
     republish_listings(conn, &ids).await
 }
 
+/// A rental started, was renewed, changed listing, ended or was cancelled (§5.1, M4): republish the
+/// listing it shows (the tile and `rented_until` are part of the tile detail; a listing now off the
+/// wall is also unpublished) and bump the chunks of `tiles` (the old and the new tile) whether or not
+/// the listing is still placed there. Use this, not a withdraw, when a rental ends: the listing is
+/// archived for re-use, not moderated.
+pub async fn rental_changed(
+    conn: &mut PgConnection,
+    listings: &[Uuid],
+    tiles: &[(i32, i32)],
+) -> Result<Queued, sqlx::Error> {
+    let mut queued = republish_listings(&mut *conn, listings).await?;
+    let extra: Vec<ChunkCoord> = tiles
+        .iter()
+        .map(|&(x, y)| chunk_of(x, y))
+        .filter(|c| !queued.chunks.contains_key(c))
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let bumped = chunks::bump(&mut *conn, &extra, 1).await?;
+    let keys: Vec<String> = bumped.iter().map(|(c, _)| c.key()).collect();
+    publish_jobs::enqueue_many(&mut *conn, JobKind::Chunk, &keys).await?;
+    queued.chunks.extend(bumped);
+    Ok(queued)
+}
+
 /// New revisions of `ids`, `listing` jobs, and bumped chunks with `chunk` jobs. Listings that are now
 /// off the wall but still published also get `unpublish_listing`.
 pub async fn republish_listings(

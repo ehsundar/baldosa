@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT (SELECT COUNT(*) FROM listings WHERE id = $1)\n                + (SELECT COUNT(*) FROM images)\n                + (SELECT COUNT(*) FROM seed_placements) AS \"n!\"",
+  "query": "SELECT COUNT(*) AS \"n!\" FROM listings WHERE owner_id = $1",
   "describe": {
     "columns": [
       {
@@ -19,5 +19,5 @@
       null
     ]
   },
-  "hash": "cf82012031a48f1983ddef73a8c4fdb6e7ae4dc5b36e4df2c2a7aeb2a5006043"
+  "hash": "b7e040786b1c9089dbef1f1863a95c8f10d6e9900ba730a9acb80faf7fd4f0cf"
 }

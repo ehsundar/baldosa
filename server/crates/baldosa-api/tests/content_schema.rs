@@ -246,7 +246,8 @@ async fn deleting_a_user_removes_their_content_but_tile_images_stay_required(poo
     let ana = user(&pool, "Ana").await;
     let tile = ready_image(&pool, ana, "#3B82F6").await;
     let detail = ready_image(&pool, ana, "#F59E0B").await;
-    let listing = placed_listing(&pool, ana, "Ana's bakery", &[tile, detail], (0, 0)).await;
+    // A listing on no tile: users who rented (paid) keep their ledger rows and cannot be deleted.
+    let listing = draft_listing(&pool, ana, "Ana's bakery", &[tile, detail]).await;
 
     // A detail image can go; the tile image cannot (the listing would have no position 0).
     sqlx::query!("DELETE FROM images WHERE id = $1", detail)
@@ -265,8 +266,7 @@ async fn deleting_a_user_removes_their_content_but_tile_images_stay_required(poo
         .unwrap();
     let left = sqlx::query_scalar!(
         r#"SELECT (SELECT COUNT(*) FROM listings WHERE id = $1)
-                + (SELECT COUNT(*) FROM images)
-                + (SELECT COUNT(*) FROM seed_placements) AS "n!""#,
+                + (SELECT COUNT(*) FROM images) AS "n!""#,
         listing
     )
     .fetch_one(&pool)
@@ -282,40 +282,19 @@ async fn a_tile_holds_one_listing_and_a_listing_one_tile(pool: PgPool) {
     let i1 = ready_image(&pool, ana, "#3B82F6").await;
     let i2 = ready_image(&pool, ana, "#F59E0B").await;
     let l1 = placed_listing(&pool, ana, "One", &[i1], (1, 1)).await;
+    let l2 = draft_listing(&pool, ana, "Two", &[i2]).await;
+    // The tile is taken (blocking periods overlap): exclusion violation.
     let mut tx = pool.begin().await.unwrap();
-    let l2 = Uuid::now_v7();
-    sqlx::query!(
-        "INSERT INTO listings (id, owner_id, title) VALUES ($1, $2, 'Two')",
-        l2,
-        ana
-    )
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    sqlx::query!(
-        "INSERT INTO listing_images (listing_id, position, image_id) VALUES ($1, 0, $2)",
-        l2,
-        i2
-    )
-    .execute(&mut *tx)
-    .await
-    .unwrap();
-    let same_tile = sqlx::query!(
-        "INSERT INTO seed_placements (x, y, listing_id) VALUES (1, 1, $1)",
-        l2
-    )
-    .execute(&mut *tx)
-    .await
-    .unwrap_err();
-    assert_eq!(sqlstate(&same_tile).as_deref(), Some(UNIQUE_VIOLATION));
+    let same_tile = try_rent_tile(&mut tx, ana, Some(l2), (1, 1), 7)
+        .await
+        .unwrap_err();
+    assert_eq!(sqlstate(&same_tile).as_deref(), Some(EXCLUSION_VIOLATION));
     drop(tx);
-    let same_listing = sqlx::query!(
-        "INSERT INTO seed_placements (x, y, listing_id) VALUES (2, 2, $1)",
-        l1
-    )
-    .execute(&pool)
-    .await
-    .unwrap_err();
+    // The listing is already on a live rental: unique violation.
+    let mut tx = pool.begin().await.unwrap();
+    let same_listing = try_rent_tile(&mut tx, ana, Some(l1), (2, 2), 7)
+        .await
+        .unwrap_err();
     assert_eq!(sqlstate(&same_listing).as_deref(), Some(UNIQUE_VIOLATION));
 }
 

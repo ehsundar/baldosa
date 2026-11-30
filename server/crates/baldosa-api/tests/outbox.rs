@@ -362,9 +362,14 @@ async fn deleting_a_user_removes_their_tiles(pool: PgPool) {
     let w = Wall::new(pool).await;
     let ana = w.ana;
     w.change(async |c| {
-        // Queue first (the cascade removes what the helper needs), then delete.
+        // Queue first (the cascade removes what the helper needs), then delete. Ana rented tiles, so
+        // her ledger rows keep the user row itself (accounts are ON DELETE RESTRICT); her listings
+        // and rentals go, as the user cascade would remove them.
         let q = outbox::user_deleting(&mut *c, ana).await?;
-        sqlx::query!("DELETE FROM users WHERE id = $1", ana)
+        sqlx::query!("DELETE FROM rentals WHERE renter_id = $1", ana)
+            .execute(&mut *c)
+            .await?;
+        sqlx::query!("DELETE FROM listings WHERE owner_id = $1", ana)
             .execute(&mut *c)
             .await?;
         Ok(q)

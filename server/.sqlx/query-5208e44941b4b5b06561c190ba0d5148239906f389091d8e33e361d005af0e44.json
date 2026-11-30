@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rentals\n         SET period = tstzrange(lower(period), $2), blocking_period = tstzrange(lower(period), $3),\n             status = 'active', price_paid = price_paid + $4, updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5208e44941b4b5b06561c190ba0d5148239906f389091d8e33e361d005af0e44"
+}

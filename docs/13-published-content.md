@@ -174,7 +174,7 @@ is placed in and queue `chunk(cx,cy)`.
 | User deleted | withdraw every listing of the user, **before** the cascading delete | `user_deleting` |
 | Image ready (worker) | republish every listing showing it (a tile may appear, a detail image is added) | `image_ready` |
 | Image failed (worker) | republish every listing showing it (a detail image drops out; a failed tile image takes the tile off the wall and its objects are removed) | `image_failed` |
-| Rental starts / renews / moves / expires / cancelled (M4) | republish the listing; bump and queue the old and the new tile's chunk | M4 |
+| Rental starts / renews / moves / expires / cancelled | republish the listing; bump and queue the old and the new tile's chunk (an ended rental's listing is archived, never withdrawn) | `rental_changed` |
 | World grown | `world` | `repo::world::grow` |
 
 ```sql
@@ -196,8 +196,8 @@ renews or moves a listing (M4) must also bump `listings.rev` and queue `listing(
 What is already in the bucket is recorded in the database — `chunks.published_version` /
 `published_tiles` and `listings.published_rev` — which makes publishing idempotent (a job whose version is
 already published writes nothing) and lets `world.json` reference only chunk versions that exist.
-Which tiles are occupied comes from one SQL view, `public_tiles` (seed placements in M1, active rentals
-from M4).
+Which tiles are occupied comes from one SQL view, `public_tiles`: active rentals whose paid period contains
+`now()` (seed placements until M4).
 
 ### 5.2 Loop
 

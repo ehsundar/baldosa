@@ -123,6 +123,13 @@ concurrency        = 8
 retry_base_secs    = 2
 retry_max_secs     = 300
 
+[sweeper]
+# Rental sweeper (docs/05-coins-and-rentals.md §6): every interval it moves rentals whose period ended
+# into their grace window (the tile leaves the wall: its chunk is republished) and rentals whose grace
+# window ended to expired. Visibility never depends on it; it keeps the published chunks fresh.
+enabled       = true
+interval_secs = 60
+
 [pricing]
 # Rental prices (docs/05-coins-and-rentals.md §5), published in GET /v1/config `pricing`.
 # Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1).

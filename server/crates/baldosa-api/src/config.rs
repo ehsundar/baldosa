@@ -49,6 +49,7 @@ pub struct Config {
     pub grid: GridConfig,
     pub world: WorldConfig,
     pub publisher: PublisherConfig,
+    pub sweeper: SweeperConfig,
     pub pricing: PricingConfig,
     pub coins: CoinsConfig,
     pub limits: Limits,
@@ -292,6 +293,17 @@ pub struct PublisherConfig {
     pub retry_max_secs: u64,
 }
 
+/// The rental sweeper inside `serve` (`docs/05-coins-and-rentals.md` §6): moves ended rentals to
+/// their grace window and then to expired, queueing the chunks they leave.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SweeperConfig {
+    /// Run the sweeper inside `serve` (`baldosa admin sweep` runs one pass by hand).
+    pub enabled: bool,
+    /// Seconds between passes.
+    pub interval_secs: u64,
+}
+
 /// Every cap in `docs/14-limits.md`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -481,6 +493,9 @@ impl Config {
         if p.idle_min_wait_ms == 0 || p.idle_min_wait_ms > p.poll_interval_secs.saturating_mul(1000)
         {
             return invalid("publisher.idle_min_wait_ms must be in 1..=poll_interval_secs × 1000");
+        }
+        if self.sweeper.interval_secs == 0 {
+            return invalid("sweeper.interval_secs must be positive");
         }
         let sizes = &self.limits.images.variant_sizes_px;
         if sizes.is_empty() || sizes[0] == 0 || sizes.windows(2).any(|w| w[0] >= w[1]) {
@@ -811,7 +826,9 @@ mod tests {
         assert_eq!(c.publisher.poll_interval_secs, 30);
         assert_eq!(c.storage.request_timeout_secs, 30);
         assert_eq!(c.publisher.idle_min_wait_ms, 1000);
-        let broken: [fn(&mut Config); 7] = [
+        assert_eq!(c.sweeper.interval_secs, 60);
+        let broken: [fn(&mut Config); 8] = [
+            |c| c.sweeper.interval_secs = 0,
             |c| c.world.initial_width = 0,
             |c| c.world.initial_height = c.limits.world.max_height + 1,
             |c| c.publisher.batch_size = 0,

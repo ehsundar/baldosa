@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO listings (id, owner_id, title) VALUES ($1, $2, 'Two')",
+  "query": "UPDATE rentals SET listing_id = $2, updated_at = now() WHERE id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -11,5 +11,5 @@
     },
     "nullable": []
   },
-  "hash": "413d95fcf08ab6aebf5b9154dbd2c2450ae13b3aa52145bcc9d8b49ee7868957"
+  "hash": "06b3a790367180b3a4069840e3b82d9a5d09ade5abe5974ac521111a894a92c4"
 }

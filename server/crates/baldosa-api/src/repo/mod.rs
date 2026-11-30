@@ -8,6 +8,8 @@ pub mod ledger;
 pub mod listings;
 pub mod nonces;
 pub mod publish_jobs;
+pub mod rentals;
+pub mod reports;
 pub mod sessions;
 pub mod tiles;
 pub mod users;

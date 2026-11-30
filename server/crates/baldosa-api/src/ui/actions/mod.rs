@@ -5,11 +5,13 @@
 //! (`Form::check`), then apply domain rules, and answer business failures with `invalid` / `error`.
 
 pub mod admin;
+pub mod listing;
 pub mod profile;
+pub mod rental;
 pub mod session;
 pub mod wallet;
 
-use baldosa_ui::{ActionResult, FormValue, Params};
+use baldosa_ui::{ActionResult, FormValue, Key, Params};
 use uuid::Uuid;
 
 use super::{Access, ActionRoute};
@@ -41,6 +43,27 @@ pub fn uuid(values: &Params, name: &str) -> Option<Uuid> {
     }
 }
 
+/// Adds what an outbox helper queued to an `ok` result (`docs/13-published-content.md` §5.3): the
+/// `chunk:{cx}:{cy}` and `listing:{id}` invalidation keys, and the new chunk versions in `published`
+/// so the grid fetches them at once.
+pub fn with_queued(mut result: ActionResult, queued: &crate::outbox::Queued) -> ActionResult {
+    result = result
+        .invalidate(queued.chunks.keys().map(|c| Key::chunk(c.cx, c.cy)))
+        .invalidate(
+            queued
+                .listings
+                .keys()
+                .chain(queued.unpublished.iter())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .map(Key::listing),
+        );
+    for (c, v) in &queued.chunks {
+        result = result.published_chunk(c.cx, c.cy, *v);
+    }
+    result
+}
+
 /// A ledger transfer refused a reused idempotency key with a different request.
 pub fn reused_key() -> ActionResult {
     ActionResult::error(
@@ -70,6 +93,51 @@ pub static ROUTES: &[ActionRoute] = &[
         id: "voucher.redeem",
         access: Access::Member,
         run: wallet::redeem,
+    },
+    ActionRoute {
+        id: "rental.create",
+        access: Access::Member,
+        run: rental::create,
+    },
+    ActionRoute {
+        id: "rental.renew",
+        access: Access::Member,
+        run: rental::renew,
+    },
+    ActionRoute {
+        id: "listing.save",
+        access: Access::Member,
+        run: listing::save,
+    },
+    ActionRoute {
+        id: "listing.report",
+        access: Access::Member,
+        run: listing::report,
+    },
+    ActionRoute {
+        id: "admin.listing.hide",
+        access: Access::Admin,
+        run: admin::listing_hide,
+    },
+    ActionRoute {
+        id: "admin.listing.unhide",
+        access: Access::Admin,
+        run: admin::listing_unhide,
+    },
+    ActionRoute {
+        id: "admin.report.resolve",
+        access: Access::Admin,
+        run: admin::report_resolve,
+    },
+    ActionRoute {
+        id: "admin.world.preview",
+        access: Access::Admin,
+        run: admin::world_preview,
+    },
+    ActionRoute {
+        id: "admin.world.grow",
+        access: Access::Admin,
+        run: admin::world_grow,
     },
     ActionRoute {
         id: "admin.grant",

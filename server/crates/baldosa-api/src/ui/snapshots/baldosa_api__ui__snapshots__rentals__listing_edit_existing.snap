@@ -1,0 +1,213 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(listing::screen(&config(), &EditorView\n{\n    listing: Some(listing_row(\"visible\")), images:\n    vec![ready(900), ListingImage\n    { image_id: id(901), status: \"processing\".into(), accent_color: None, },],\n    rental: Some(rental(true)), attach: false,\n}))"
+---
+{
+  "bui": "1.0",
+  "id": "listing_edit",
+  "route": "/listing/edit?listing=01930000-0000-7000-8000-0000000001f4",
+  "title": "Edit listing",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "my_tiles",
+      "listing:01930000-0000-7000-8000-0000000001f4",
+      "tile:3:-4"
+    ]
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "Tile",
+      "children": [
+        {
+          "type": "key_value",
+          "items": [
+            {
+              "label": "Tile",
+              "value": {
+                "type": "text",
+                "value": "3, -4"
+              }
+            },
+            {
+              "label": "Paid until",
+              "value": {
+                "type": "datetime",
+                "value": "2026-12-28T12:00:00Z",
+                "style": "date"
+              }
+            }
+          ]
+        },
+        {
+          "type": "row",
+          "title": "Renew",
+          "leading": {
+            "type": "icon",
+            "icon": "refresh"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/rent/3/-4"
+          }
+        }
+      ]
+    },
+    {
+      "type": "form",
+      "id": "listing",
+      "children": [
+        {
+          "type": "hidden",
+          "name": "listing_id",
+          "value": "01930000-0000-7000-8000-0000000001f4"
+        },
+        {
+          "type": "native",
+          "island": "tile_preview",
+          "props": {
+            "accent_color": "#3B82F6",
+            "image_url": "http://localhost:9000/baldosa-public/i/01930000-0000-7000-8000-000000000384/1024.webp",
+            "alt": "Ana's bakery",
+            "live": true
+          },
+          "fallback": {
+            "type": "colour_swatch",
+            "colour": "#3B82F6",
+            "label": "Tile colour"
+          }
+        },
+        {
+          "type": "native",
+          "island": "image_upload",
+          "props": {
+            "name": "image_ids",
+            "label": "Pictures",
+            "value": [
+              "01930000-0000-7000-8000-000000000384",
+              "01930000-0000-7000-8000-000000000385"
+            ],
+            "min": 1,
+            "max": 10,
+            "min_crop_px": 256,
+            "max_bytes": 26214400,
+            "accepted_types": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
+          },
+          "fallback": {
+            "type": "vstack",
+            "spacing": "m",
+            "align": "start",
+            "children": [
+              {
+                "type": "text",
+                "text": "Adding or reordering pictures needs an up-to-date app.",
+                "style": "caption",
+                "tone": "secondary"
+              },
+              {
+                "type": "hidden",
+                "name": "image_ids",
+                "value": [
+                  "01930000-0000-7000-8000-000000000384",
+                  "01930000-0000-7000-8000-000000000385"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "type": "text",
+          "text": "The first picture is your tile. Up to 10 pictures, cropped square.",
+          "style": "caption",
+          "tone": "secondary"
+        },
+        {
+          "type": "text_field",
+          "name": "title",
+          "label": "Title",
+          "value": "Ana's bakery",
+          "keyboard": "text",
+          "autocapitalise": "sentences",
+          "required": true,
+          "min_len": 1,
+          "max_len": 80
+        },
+        {
+          "type": "text_area",
+          "name": "description",
+          "label": "Description",
+          "value": "Sourdough every Saturday.",
+          "lines": 5,
+          "keyboard": "text",
+          "autocapitalise": "sentences",
+          "max_len": 2000
+        },
+        {
+          "type": "text_field",
+          "name": "link_url",
+          "label": "Link",
+          "placeholder": "https://example.org",
+          "value": "https://example.org/bakery",
+          "keyboard": "url",
+          "autocapitalise": "none",
+          "max_len": 500,
+          "pattern": "^(https://.+)?$",
+          "pattern_message": "Use a full https:// address."
+        },
+        {
+          "type": "text_field",
+          "name": "contact",
+          "label": "Contact",
+          "value": "hello@example.org",
+          "help": "An email address, a handle or a phone number, shown to everyone.",
+          "keyboard": "text",
+          "autocapitalise": "sentences",
+          "max_len": 200
+        },
+        {
+          "type": "native",
+          "island": "colour_picker",
+          "props": {
+            "name": "accent_color",
+            "label": "Tile colour",
+            "value": "#3B82F6"
+          },
+          "fallback": {
+            "type": "text_field",
+            "name": "accent_color",
+            "label": "Tile colour",
+            "placeholder": "#1A2B3C",
+            "value": "#3B82F6",
+            "help": "Leave empty to use your first picture's colour.",
+            "keyboard": "text",
+            "autocapitalise": "characters",
+            "pattern": "^(#[0-9A-Fa-f]{6})?$",
+            "pattern_message": "Use a colour like #1A2B3C, or leave it empty."
+          }
+        }
+      ],
+      "submit": {
+        "type": "submit",
+        "action_id": "listing.save"
+      }
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Save",
+      "style": "primary",
+      "action": {
+        "type": "submit",
+        "action_id": "listing.save",
+        "form": "listing"
+      },
+      "icon": "check"
+    }
+  ]
+}

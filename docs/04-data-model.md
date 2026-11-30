@@ -123,11 +123,13 @@ erDiagram
         int y
         uuid renter_id FK
         tstzrange period "paid period [start, end)"
-        tstzrange blocking_period "period + grace; EXCLUDE overlap per (x,y)"
-        text status "active | expired | cancelled"
-        uuid listing_id FK
-        uuid transfer_id FK
+        tstzrange blocking_period "[start, end + grace); EXCLUDE overlap per (x,y)"
+        text status "active | grace | expired | cancelled"
+        uuid listing_id FK "nullable: set up after renting; kept after expiry"
+        bigint price_paid "first payment + renewals"
+        uuid transfer_id FK "first payment (unique)"
         timestamptz created_at
+        timestamptz updated_at
     }
     listings {
         uuid id PK
@@ -189,11 +191,13 @@ erDiagram
         text reason
         text status "open | resolved"
         timestamptz created_at
+        timestamptz resolved_at
+        uuid resolved_by FK
     }
     audit_log {
         bigint id PK
         uuid actor_id FK "null for the CLI"
-        text action "grant | voucher.create | voucher.disable | user.suspend | user.reactivate"
+        text action "grant | voucher.* | user.suspend | user.reactivate | listing.hide | listing.unhide | report.resolve | world.grow"
         jsonb details
         timestamptz created_at
     }
@@ -263,12 +267,24 @@ rows are kept); deleting such a user needs an anonymisation procedure, not built
 - **Caps** (images per listing, uploads per user, …) come from config, see [Limits](14-limits.md).
 - **Coordinates in `rentals` are canonical** (inside world bounds at insert time). Since the world never
   shrinks and growth does not move existing tiles, they stay valid.
-- **Occupancy before rentals (M1).** Seed listings sit on tiles through `seed_placements (x, y, listing_id)`
-  (one listing per tile, one tile per listing), written only by `baldosa seed`. The publisher reads occupancy
-  only through the `public_tiles` view (visible listings of active owners, inside the world, with a ready tile
-  image). Writers find the tiles of a listing whatever its visibility (hidden, owner suspended, image not
-  ready) through the `listing_tiles (x, y, listing_id)` view. M4 redefines both views over active rentals
-  and drops `seed_placements`.
+- **Occupancy is rentals (M4, migration 0010).** The publisher reads occupancy only through the
+  `public_tiles` view: rentals with `status = 'active'` whose `period` contains `now()` (reads never wait
+  for the sweeper), visible listing, active owner, inside the world, ready tile image; `rented_until` is
+  the period's end. Writers find the tiles of a listing whatever its visibility through the
+  `listing_tiles (x, y, listing_id)` view: rentals in `active` or `grace` that show a listing. The M1
+  stand-in `seed_placements` is dropped; `baldosa seed` writes real rentals paid through the ledger.
+- **Rentals.** `period = [start, end)` is what was paid; `blocking_period = [start, end + grace)` is
+  written by the application with `pricing.grace_days` at rent/renew time (a generated column cannot use
+  `timestamptz + interval`, which is not immutable) and must cover `period` (`CHECK`). The `EXCLUDE`
+  above refuses overlapping blocking periods per tile (SQLSTATE `23P01` → `tile_taken`). Status:
+  `active` (paid; the sweeper flips it at `end`) → `grace` (off the wall, reserved for the renter, who may
+  renew) → `expired`; `cancelled` frees the tile at once. A listing is on at most one live rental (partial
+  unique index on `listing_id` where `status IN ('active','grace')`), and only on its owner's (trigger).
+  `listing_id` is null until the renter sets one up; after expiry it stays as history and the listing is
+  **archived** (no live rental), ready to be picked for a new rental. `price_paid` sums the first payment
+  (`transfer_id`, unique) and renewals (further `rent` transfers keyed `renew:{user}:{key}`).
+- **Reports.** `reports (listing_id, reporter_id, reason, status open|resolved, resolved_at, resolved_by)`;
+  one open report per member and listing (partial unique index). Hiding a listing resolves its open reports.
 - **Images and listings, structurally.** `listing_images.position ≥ 0`, an image appears at most once per
   listing, images must belong to the listing's owner (trigger), and deleting a user cascades to their listings
   and images. `images.upload_id` is null for generated (seed) images; its foreign key arrives with `uploads`
@@ -284,7 +300,7 @@ rows are kept); deleting such a user needs an anonymisation procedure, not built
   (`INSERT … ON CONFLICT (cx, cy) DO UPDATE SET version = chunks.version + 1`).
 - **No soft-delete columns.** Listings leave the wall reversibly with `listings.moderation = 'hidden'`, users
   with `users.status = 'suspended'`. Deleting a user (account deletion or a privacy request, admin
-  procedure) is a hard delete that cascades to their sessions, listings, images and placements; the same
+  procedure) is a hard delete that cascades to their sessions, listings, images and rentals; the same
   transaction first queues `unpublish_listing` for their listings (`outbox::user_deleting`,
   [Published content §5.1](13-published-content.md#51-outbox)). Ledger rows (M3) are never deleted, so the
   hard delete is refused for users with a coin account (see Accounts above).

@@ -40,6 +40,19 @@ expression: "checked(me::screen(&config(), &user(Role::Admin), &sessions))"
       "children": [
         {
           "type": "row",
+          "title": "My tiles",
+          "subtitle": "Your rentals and listings",
+          "leading": {
+            "type": "icon",
+            "icon": "grid"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/me/tiles"
+          }
+        },
+        {
+          "type": "row",
           "title": "Wallet",
           "subtitle": "Balance, history and vouchers",
           "leading": {
@@ -54,7 +67,7 @@ expression: "checked(me::screen(&config(), &user(Role::Admin), &sessions))"
         {
           "type": "row",
           "title": "Admin",
-          "subtitle": "Users, vouchers and the audit log",
+          "subtitle": "Users, vouchers, reports, world and the audit log",
           "leading": {
             "type": "icon",
             "icon": "admin"

@@ -50,6 +50,18 @@ pub fn entry_row(e: &Entry) -> Row {
         ),
         "user.suspend" => ("Suspended user", Icon::Lock, email.to_owned()),
         "user.reactivate" => ("Reactivated user", Icon::User, email.to_owned()),
+        "listing.hide" => (
+            "Hid listing",
+            Icon::Hide,
+            text_of(e, "title").unwrap_or_default().to_owned(),
+        ),
+        "listing.unhide" => (
+            "Unhid listing",
+            Icon::Show,
+            text_of(e, "title").unwrap_or_default().to_owned(),
+        ),
+        "report.resolve" => ("Resolved report", Icon::Flag, String::new()),
+        "world.grow" => ("Grew the world", Icon::Grid, String::new()),
         other => (other, Icon::Info, String::new()),
     };
     let who = e.actor_name.clone().unwrap_or_else(|| "CLI".to_owned());
@@ -60,6 +72,10 @@ pub fn entry_row(e: &Entry) -> Row {
     let r = row(title).icon(icon).subtitle(subtitle);
     if let Some(user) = id_of(e, "user_id") {
         r.action(Action::navigate(format!("/admin/users/{user}")))
+    } else if let Some(owner) = id_of(e, "owner_id") {
+        r.action(Action::navigate(format!("/admin/users/{owner}")))
+    } else if let Some(report) = id_of(e, "report_id") {
+        r.action(Action::navigate(format!("/admin/reports/{report}")))
     } else if let Some(v) = id_of(e, "voucher_id") {
         r.action(Action::navigate(format!("/admin/vouchers/{v}")))
     } else {

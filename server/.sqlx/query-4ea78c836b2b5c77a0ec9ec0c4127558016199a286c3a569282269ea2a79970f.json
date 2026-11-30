@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO users (id, email, display_name, role)\n         SELECT * FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::text[])\n         ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, role = EXCLUDED.role",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ea78c836b2b5c77a0ec9ec0c4127558016199a286c3a569282269ea2a79970f"
+}

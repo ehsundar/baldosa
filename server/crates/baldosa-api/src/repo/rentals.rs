@@ -1,0 +1,274 @@
+//! Rentals (migration 0010): which member holds which tile, for how long, showing which listing.
+//! Periods are `tstzrange`s; Rust sees their bounds (`start`, `end`, `blocked_until`).
+
+use sqlx::{PgConnection, PgExecutor};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+/// A rental row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rental {
+    pub id: Uuid,
+    pub x: i32,
+    pub y: i32,
+    pub renter_id: Uuid,
+    pub listing_id: Option<Uuid>,
+    /// Start of the paid period.
+    pub start: OffsetDateTime,
+    /// End of the paid period (exclusive).
+    pub end: OffsetDateTime,
+    /// End of the grace window (`end + grace`).
+    pub blocked_until: OffsetDateTime,
+    /// `active` · `grace` · `expired` · `cancelled`.
+    pub status: String,
+    pub price_paid: i64,
+    pub transfer_id: Uuid,
+}
+
+/// A rental to insert.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewRental {
+    pub id: Uuid,
+    pub x: i32,
+    pub y: i32,
+    pub renter_id: Uuid,
+    pub listing_id: Option<Uuid>,
+    pub start: OffsetDateTime,
+    pub end: OffsetDateTime,
+    pub blocked_until: OffsetDateTime,
+    pub price: i64,
+    pub transfer_id: Uuid,
+}
+
+/// Inserts a rental. The database refuses overlapping blocking periods (`rentals_no_overlap`,
+/// SQLSTATE 23P01) and a second live rental of the same listing (unique violation).
+pub async fn insert(db: impl PgExecutor<'_>, r: &NewRental) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO rentals (id, x, y, renter_id, listing_id, period, blocking_period, price_paid,
+                              transfer_id)
+         VALUES ($1, $2, $3, $4, $5, tstzrange($6, $7), tstzrange($6, $8), $9, $10)",
+        r.id,
+        r.x,
+        r.y,
+        r.renter_id,
+        r.listing_id,
+        r.start,
+        r.end,
+        r.blocked_until,
+        r.price,
+        r.transfer_id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The rental, locked for update.
+pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<Rental>, sqlx::Error> {
+    sqlx::query_as!(
+        Rental,
+        r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, transfer_id
+           FROM rentals WHERE id = $1 FOR UPDATE"#,
+        id
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Rental>, sqlx::Error> {
+    sqlx::query_as!(
+        Rental,
+        r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, transfer_id
+           FROM rentals WHERE id = $1"#,
+        id
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// The rental paid for by `transfer` (a replayed payment finds the rental it created).
+pub async fn by_transfer(
+    db: impl PgExecutor<'_>,
+    transfer: Uuid,
+) -> Result<Option<Rental>, sqlx::Error> {
+    sqlx::query_as!(
+        Rental,
+        r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, transfer_id
+           FROM rentals WHERE transfer_id = $1"#,
+        transfer
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// The non-cancelled rental of tile `(x, y)` whose blocking period has not ended at `now`.
+pub async fn blocking(
+    db: impl PgExecutor<'_>,
+    x: i32,
+    y: i32,
+    now: OffsetDateTime,
+) -> Result<Option<Rental>, sqlx::Error> {
+    sqlx::query_as!(
+        Rental,
+        r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, transfer_id
+           FROM rentals
+           WHERE x = $1 AND y = $2 AND status <> 'cancelled' AND upper(blocking_period) > $3
+           ORDER BY upper(blocking_period) DESC LIMIT 1"#,
+        x,
+        y,
+        now
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// How many of `user`'s rentals are paid and running at `now` (the `active_per_user` cap).
+pub async fn active_count(
+    db: impl PgExecutor<'_>,
+    user: Uuid,
+    now: OffsetDateTime,
+) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!" FROM rentals
+           WHERE renter_id = $1 AND status = 'active' AND upper(period) > $2"#,
+        user,
+        now
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// The live rental (`active` or `grace`) showing `listing`, locked for update.
+pub async fn lock_live_of_listing(
+    conn: &mut PgConnection,
+    listing: Uuid,
+) -> Result<Option<Rental>, sqlx::Error> {
+    sqlx::query_as!(
+        Rental,
+        r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, transfer_id
+           FROM rentals WHERE listing_id = $1 AND status IN ('active', 'grace') FOR UPDATE"#,
+        listing
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// Shows `listing` (or nothing) on the rental.
+pub async fn set_listing(
+    db: impl PgExecutor<'_>,
+    rental: Uuid,
+    listing: Option<Uuid>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE rentals SET listing_id = $2, updated_at = now() WHERE id = $1",
+        rental,
+        listing
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Extends a rental to `end` (blocking until `blocked_until`), back to `active`, adding `price`.
+pub async fn extend(
+    db: impl PgExecutor<'_>,
+    rental: Uuid,
+    end: OffsetDateTime,
+    blocked_until: OffsetDateTime,
+    price: i64,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE rentals
+         SET period = tstzrange(lower(period), $2), blocking_period = tstzrange(lower(period), $3),
+             status = 'active', price_paid = price_paid + $4, updated_at = now()
+         WHERE id = $1",
+        rental,
+        end,
+        blocked_until,
+        price
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// A rental moved by the sweeper.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Swept {
+    pub id: Uuid,
+    pub x: i32,
+    pub y: i32,
+    pub listing_id: Option<Uuid>,
+}
+
+/// `active` rentals whose paid period ended by `now` → `grace`.
+pub async fn start_grace(
+    db: impl PgExecutor<'_>,
+    now: OffsetDateTime,
+) -> Result<Vec<Swept>, sqlx::Error> {
+    sqlx::query_as!(
+        Swept,
+        "UPDATE rentals SET status = 'grace', updated_at = now()
+         WHERE status = 'active' AND upper(period) <= $1
+         RETURNING id, x, y, listing_id",
+        now
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// `grace` rentals whose blocking period ended by `now` → `expired`.
+pub async fn expire(
+    db: impl PgExecutor<'_>,
+    now: OffsetDateTime,
+) -> Result<Vec<Swept>, sqlx::Error> {
+    sqlx::query_as!(
+        Swept,
+        "UPDATE rentals SET status = 'expired', updated_at = now()
+         WHERE status = 'grace' AND upper(blocking_period) <= $1
+         RETURNING id, x, y, listing_id",
+        now
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// One of a member's tiles, for "My tiles".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MyTile {
+    pub rental_id: Uuid,
+    pub x: i32,
+    pub y: i32,
+    pub end: OffsetDateTime,
+    pub blocked_until: OffsetDateTime,
+    pub listing_id: Option<Uuid>,
+    pub title: Option<String>,
+}
+
+/// `user`'s live rentals (`active` or `grace`, blocking period not over at `now`), ending soonest
+/// first.
+pub async fn live_of(
+    db: impl PgExecutor<'_>,
+    user: Uuid,
+    now: OffsetDateTime,
+) -> Result<Vec<MyTile>, sqlx::Error> {
+    sqlx::query_as!(
+        MyTile,
+        r#"SELECT r.id AS rental_id, r.x, r.y, upper(r.period) AS "end!",
+                  upper(r.blocking_period) AS "blocked_until!", r.listing_id,
+                  l.title AS "title?"
+           FROM rentals r LEFT JOIN listings l ON l.id = r.listing_id
+           WHERE r.renter_id = $1 AND r.status IN ('active', 'grace')
+             AND upper(r.blocking_period) > $2
+           ORDER BY upper(r.period), r.id"#,
+        user,
+        now
+    )
+    .fetch_all(db)
+    .await
+}

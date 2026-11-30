@@ -41,6 +41,32 @@ expression: "checked(admin::home())"
         },
         {
           "type": "row",
+          "title": "Reports",
+          "subtitle": "Member reports: hide or unhide listings",
+          "leading": {
+            "type": "icon",
+            "icon": "flag"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/reports"
+          }
+        },
+        {
+          "type": "row",
+          "title": "World",
+          "subtitle": "Bounds and growth",
+          "leading": {
+            "type": "icon",
+            "icon": "grid"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/world"
+          }
+        },
+        {
+          "type": "row",
           "title": "Audit log",
           "subtitle": "Every admin action",
           "leading": {

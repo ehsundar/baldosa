@@ -130,3 +130,220 @@ pub async fn unmark_published(
     .await?;
     Ok(())
 }
+
+/// A listing's editable content and state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    pub id: Uuid,
+    pub owner_id: Uuid,
+    pub title: String,
+    pub description: String,
+    pub link_url: Option<String>,
+    pub contact: Option<String>,
+    pub accent_color: Option<String>,
+    /// `visible` · `hidden`.
+    pub moderation: String,
+    pub rev: i32,
+}
+
+pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Listing>, sqlx::Error> {
+    sqlx::query_as!(
+        Listing,
+        "SELECT id, owner_id, title, description, link_url, contact, accent_color, moderation, rev
+         FROM listings WHERE id = $1",
+        id
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// The listing, locked for update.
+pub async fn lock(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<Option<Listing>, sqlx::Error> {
+    sqlx::query_as!(
+        Listing,
+        "SELECT id, owner_id, title, description, link_url, contact, accent_color, moderation, rev
+         FROM listings WHERE id = $1 FOR UPDATE",
+        id
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// Text content of a listing, as saved by its owner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Content<'a> {
+    pub title: &'a str,
+    pub description: &'a str,
+    pub link_url: Option<&'a str>,
+    pub contact: Option<&'a str>,
+    /// `#RRGGBB` (upper case) override of the tile colour.
+    pub accent_color: Option<&'a str>,
+}
+
+/// Inserts a new listing (its images follow in the same transaction: the tile image is checked at
+/// commit).
+pub async fn insert(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    owner: Uuid,
+    c: &Content<'_>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO listings (id, owner_id, title, description, link_url, contact, accent_color)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        id,
+        owner,
+        c.title,
+        c.description,
+        c.link_url,
+        c.contact,
+        c.accent_color
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Replaces a listing's text content.
+pub async fn update(db: impl PgExecutor<'_>, id: Uuid, c: &Content<'_>) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE listings SET title = $2, description = $3, link_url = $4, contact = $5,
+                             accent_color = $6, updated_at = now()
+         WHERE id = $1",
+        id,
+        c.title,
+        c.description,
+        c.link_url,
+        c.contact,
+        c.accent_color
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Sets `moderation`; `false` when it already had that value.
+pub async fn set_moderation(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    visible: bool,
+) -> Result<bool, sqlx::Error> {
+    let value = if visible { "visible" } else { "hidden" };
+    Ok(sqlx::query!(
+        "UPDATE listings SET moderation = $2, updated_at = now() WHERE id = $1 AND moderation <> $2",
+        id,
+        value
+    )
+    .execute(db)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// How many listings `owner` has (the `listings_per_user` cap counts drafts too).
+pub async fn count_of_owner(db: impl PgExecutor<'_>, owner: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!" FROM listings WHERE owner_id = $1"#,
+        owner
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// One image of a listing, in position order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListingImage {
+    pub image_id: Uuid,
+    /// `processing` · `ready` · `failed`.
+    pub status: String,
+    pub accent_color: Option<String>,
+}
+
+pub async fn images_of(
+    db: impl PgExecutor<'_>,
+    listing: Uuid,
+) -> Result<Vec<ListingImage>, sqlx::Error> {
+    sqlx::query_as!(
+        ListingImage,
+        "SELECT li.image_id, i.status, i.accent_color
+         FROM listing_images li JOIN images i ON i.id = li.image_id
+         WHERE li.listing_id = $1 ORDER BY li.position",
+        listing
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Of `ids`, the images owned by `owner`, with their status.
+pub async fn owned_images(
+    db: impl PgExecutor<'_>,
+    owner: Uuid,
+    ids: &[Uuid],
+) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
+    Ok(sqlx::query!(
+        "SELECT id, status FROM images WHERE owner_id = $1 AND id = ANY($2)",
+        owner,
+        ids
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .map(|r| (r.id, r.status))
+    .collect())
+}
+
+/// Rewrites a listing's ordered images (`ids[0]` = tile). The deferred "has a tile image" check sees
+/// only the final state at commit.
+pub async fn replace_images(
+    conn: &mut sqlx::PgConnection,
+    listing: Uuid,
+    ids: &[Uuid],
+) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM listing_images WHERE listing_id = $1", listing)
+        .execute(&mut *conn)
+        .await?;
+    let positions: Vec<i32> = (0i32..).take(ids.len()).collect();
+    sqlx::query!(
+        "INSERT INTO listing_images (listing_id, position, image_id)
+         SELECT $1, * FROM UNNEST($2::int[], $3::uuid[])",
+        listing,
+        &positions,
+        ids
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
+}
+
+/// A listing of the owner's, for pickers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnListing {
+    pub id: Uuid,
+    pub title: String,
+    pub moderation: String,
+}
+
+/// `owner`'s archived listings: not shown by any live rental (`active` or `grace` with its paid
+/// period still running at `now`); most recently edited first, at most `limit`.
+pub async fn archived_of(
+    db: impl PgExecutor<'_>,
+    owner: Uuid,
+    now: time::OffsetDateTime,
+    limit: i64,
+) -> Result<Vec<OwnListing>, sqlx::Error> {
+    sqlx::query_as!(
+        OwnListing,
+        "SELECT l.id, l.title, l.moderation FROM listings l
+         WHERE l.owner_id = $1
+           AND NOT EXISTS (
+               SELECT 1 FROM rentals r
+               WHERE r.listing_id = l.id AND r.status IN ('active', 'grace') AND upper(r.period) > $2
+           )
+         ORDER BY l.updated_at DESC, l.id DESC LIMIT $3",
+        owner,
+        now,
+        limit
+    )
+    .fetch_all(db)
+    .await
+}

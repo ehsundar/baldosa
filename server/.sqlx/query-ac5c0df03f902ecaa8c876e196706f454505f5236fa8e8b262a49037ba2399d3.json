@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE listings SET moderation = $2, updated_at = now() WHERE id = $1 AND moderation <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac5c0df03f902ecaa8c876e196706f454505f5236fa8e8b262a49037ba2399d3"
+}
