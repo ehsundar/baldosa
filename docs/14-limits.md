@@ -58,6 +58,8 @@ can warn early. Changing a cap is a config change, not a code change. Defaults b
 | Voucher amount | ≤ **1 000 000** coins |
 | Voucher max redemptions | ≤ **10 000** |
 | Member balance | ≤ **10 000 000 000** coins (keeps arithmetic far from `i64` limits) |
+| Grant memo / voucher note | ≤ **200** chars |
+| Voucher code | **4–32** chars of `A-Z 0-9 -` after normalisation |
 
 ## 5. World and grid
 
@@ -77,6 +79,9 @@ can warn early. Changing a cap is a config change, not a code change. Defaults b
 | Session lifetime | 30 days sliding |
 | BUI screen document | < 100 KB (paginate lists beyond) |
 | List page size | 50 items |
+| `Idempotency-Key` | ≤ **200** bytes, visible ASCII |
+| Stored action results (idempotency) | **1 day**, swept hourly; an unfinished claim is released after **60 s** |
+| Admin user search query | ≤ **100** chars |
 | Published chunk document | < 256 KB (≈ 1 024 tiles × ~200 B) |
 
 ## 7. Rate limits
@@ -90,6 +95,8 @@ can warn early. Changing a cap is a config change, not a code change. Defaults b
 | Screens per user / IP | 600 / min |
 
 Rate limits are in-process (`tower_governor`) keyed by user id, or by `CF-Connecting-IP` when anonymous.
+`voucher.redeem` is enforced from M3 by a small in-process sliding window (`baldosa_api::ratelimit`): over the
+limit the action answers `429 rate_limited` with `Retry-After`. The others are not enforced yet (decision log).
 Anonymous browsing reads from the bucket and is not rate-limited by us (Cloudflare absorbs it).
 
 ## 8. Configuration

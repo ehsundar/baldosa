@@ -15,6 +15,7 @@ use sqlx::PgPool;
 pub use session::{Admin, MaybeUser, SessionUser, User};
 
 use crate::{
+    coins,
     config::Config,
     error::ApiError,
     outbox,
@@ -105,6 +106,7 @@ pub async fn sign_in_google(
         let name = initial_display_name(config, id.name.as_deref(), &id.email);
         match users::insert_google(&mut *tx, &id.sub, &id.email, &name, avatar, role).await? {
             Some(created) => {
+                welcome(&mut tx, config, created.id).await?;
                 tx.commit().await?;
                 return Ok(created);
             }
@@ -168,11 +170,24 @@ pub async fn sign_in_dev(
         Some(existing) => users::set_role(&mut *tx, existing.id, role).await?,
         None => {
             let name = initial_display_name(config, display_name, email);
-            users::insert(&mut *tx, None, email, &name, None, role).await?
+            let user = users::insert(&mut *tx, None, email, &name, None, role).await?;
+            welcome(&mut tx, config, user.id).await?;
+            user
         }
     };
     tx.commit().await?;
     Ok(user)
+}
+
+/// The welcome bonus for a user created in this transaction (`coins.welcome_bonus`, 0 = off).
+async fn welcome(
+    conn: &mut sqlx::PgConnection,
+    config: &Config,
+    user: uuid::Uuid,
+) -> Result<(), ApiError> {
+    coins::welcome(conn, config, user)
+        .await
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("welcome bonus: {e}")))
 }
 
 #[cfg(test)]

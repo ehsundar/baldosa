@@ -248,7 +248,12 @@ Actions are data describing what should happen; the client executes them.
 | `sign_in` | optional `then` (action) | Hand over to the native auth flow; on success run `then` and re-fetch visible screens |
 | `sign_out` | — | Sign out natively and return to the grid |
 
-`call` and `submit` carry a client-generated **idempotency key** per user intent, so retries never double-charge.
+`call` and `submit` carry a client-generated **idempotency key** per user intent (`Idempotency-Key` header), so
+retries never double-charge. The server stores each action's result per `(user, action, key)`: a retry with the
+same key and body replays the stored `ActionResult`, the same key with a different body is answered with
+`error` `idempotency_key_reused`, and a retry while the first request still runs with `request_in_progress`
+([API §3.2](06-api.md#32-actions-v1),
+[ADR-0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md)).
 Action ids are dotted lower-case words (`rental.create`, `admin.voucher.create`).
 
 ### 4.4 Action results

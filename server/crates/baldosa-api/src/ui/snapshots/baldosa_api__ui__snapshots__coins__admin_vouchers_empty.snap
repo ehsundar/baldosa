@@ -1,0 +1,50 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(vouchers::list_screen(None, &[], None, NOW))"
+---
+{
+  "bui": "1.0",
+  "id": "admin_vouchers",
+  "route": "/admin/vouchers",
+  "title": "Vouchers",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:vouchers"
+    ]
+  },
+  "toolbar": [
+    {
+      "type": "icon_button",
+      "icon": "add",
+      "label": "New voucher",
+      "action": {
+        "type": "navigate",
+        "route": "/admin/vouchers/new"
+      }
+    }
+  ],
+  "body": [
+    {
+      "type": "button",
+      "label": "New voucher",
+      "style": "primary",
+      "action": {
+        "type": "navigate",
+        "route": "/admin/vouchers/new"
+      },
+      "icon": "add"
+    },
+    {
+      "type": "list",
+      "id": "vouchers",
+      "rows": [],
+      "empty": {
+        "type": "empty_state",
+        "icon": "ticket",
+        "title": "No vouchers yet",
+        "message": "Create one and share its code with friends."
+      }
+    }
+  ]
+}

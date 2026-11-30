@@ -109,8 +109,24 @@ pub fn screen(config: &Config, user: &SessionUser, list: &[SessionSummary]) -> S
         }
     }
 
+    let mut places = vec![Component::from(
+        row("Wallet")
+            .icon(Icon::Wallet)
+            .subtitle("Balance, history and vouchers")
+            .action(Action::navigate("/wallet")),
+    )];
+    if user.is_admin() {
+        places.push(
+            row("Admin")
+                .icon(Icon::Admin)
+                .subtitle("Users, vouchers and the audit log")
+                .action(Action::navigate("/admin"))
+                .into(),
+        );
+    }
     let mut body = vec![
         section("Profile", profile).into(),
+        group(places).into(),
         section(
             "Display name",
             ui![

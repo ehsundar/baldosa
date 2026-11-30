@@ -4,10 +4,50 @@
 //! one [`ActionRoute`] line to [`ROUTES`]. Handlers validate with the same `Form` the screen renders
 //! (`Form::check`), then apply domain rules, and answer business failures with `invalid` / `error`.
 
+pub mod admin;
 pub mod profile;
 pub mod session;
+pub mod wallet;
+
+use baldosa_ui::{ActionResult, FormValue, Params};
+use uuid::Uuid;
 
 use super::{Access, ActionRoute};
+
+/// Banner of `invalid` results.
+pub const FIX_FIELDS: &str = "Please fix the highlighted fields.";
+
+/// A text value (empty when missing or not text).
+pub fn text(values: &Params, name: &str) -> String {
+    match values.get(name) {
+        Some(FormValue::Text(s)) => s.clone(),
+        _ => String::new(),
+    }
+}
+
+/// An integer value (steppers).
+pub fn integer(values: &Params, name: &str) -> Option<i64> {
+    match values.get(name) {
+        Some(FormValue::Integer(n)) => Some(*n),
+        _ => None,
+    }
+}
+
+/// A UUID sent as text (hidden inputs, `call` params).
+pub fn uuid(values: &Params, name: &str) -> Option<Uuid> {
+    match values.get(name) {
+        Some(FormValue::Text(s)) => s.parse().ok(),
+        _ => None,
+    }
+}
+
+/// A ledger transfer refused a reused idempotency key with a different request.
+pub fn reused_key() -> ActionResult {
+    ActionResult::error(
+        "idempotency_key_reused",
+        "This request was already sent with different values. Please try again.",
+    )
+}
 
 /// Every action the API runs.
 pub static ROUTES: &[ActionRoute] = &[
@@ -25,6 +65,41 @@ pub static ROUTES: &[ActionRoute] = &[
         id: "session.revoke_all",
         access: Access::Member,
         run: session::revoke_all,
+    },
+    ActionRoute {
+        id: "voucher.redeem",
+        access: Access::Member,
+        run: wallet::redeem,
+    },
+    ActionRoute {
+        id: "admin.grant",
+        access: Access::Admin,
+        run: admin::grant,
+    },
+    ActionRoute {
+        id: "admin.voucher.create",
+        access: Access::Admin,
+        run: admin::voucher_create,
+    },
+    ActionRoute {
+        id: "admin.voucher.disable",
+        access: Access::Admin,
+        run: admin::voucher_disable,
+    },
+    ActionRoute {
+        id: "admin.user.suspend",
+        access: Access::Admin,
+        run: admin::user_suspend,
+    },
+    ActionRoute {
+        id: "admin.user.reactivate",
+        access: Access::Admin,
+        run: admin::user_reactivate,
+    },
+    ActionRoute {
+        id: "admin.user.search",
+        access: Access::Admin,
+        run: admin::user_search,
     },
 ];
 

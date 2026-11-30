@@ -32,7 +32,7 @@ Invariant: `Σ balances over all accounts = 0`.
 
 | Kind | Postings | Trigger |
 |---|---|---|
-| `welcome` | mint −N, member +N | First sign-in (N configurable, default 0 — see product Q5) |
+| `welcome` | mint −N, member +N | First sign-in (`coins.welcome_bonus`, default 0 = off — see product Q5) |
 | `grant` | mint −N, member +N | Admin action, with memo |
 | `voucher` | mint −N, member +N | Member redeems a code |
 | `rent` | member −P, revenue +P | Rental created or renewed |
@@ -40,7 +40,11 @@ Invariant: `Σ balances over all accounts = 0`.
 | `purchase` *(later)* | mint −N, member +N | Verified Stripe / IAP payment |
 
 Each transfer carries an **idempotency key** from the client (or a deterministic one, e.g.
-`voucher:{voucher_id}:{user_id}`), so retries never double-credit or double-charge.
+`voucher:{voucher_id}:{user_id}`), so retries never double-credit or double-charge. Keys are namespaced
+(`grant:{admin}:{client key}`, `welcome:{user}`) and stored with a hash of the request: the same key with the
+same request returns the earlier transfer, with a different request it is refused. Every movement goes through
+one path (`baldosa_api::ledger::transfer`) that locks both accounts in id order and checks the balances with
+`baldosa_core::ledger`; see [ADR-0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).
 
 ```mermaid
 flowchart LR
@@ -51,26 +55,33 @@ flowchart LR
 
 ## 4. Vouchers
 
-- Created by the admin: `code`, `amount`, `max_redemptions`, optional `expires_at`.
-- Codes are human-friendly (`WORD-WORD-NNNN`), case-insensitive, compared after normalisation.
-- One redemption per member per voucher.
-- Redemption is one transaction: lock voucher row → check expiry and count → insert redemption →
-  transfer → increment count.
-- Rate-limited per user (e.g. 10 attempts / hour) to prevent guessing.
+- Created by the admin: `code` (typed or generated), `amount`, `max_redemptions`, optional last day
+  (the voucher works until the end of that day, UTC), optional admin-only note. Disabled at any time
+  (`disabled_at`); never deleted.
+- Codes are human-friendly (`WORD-WORD-NNNN`), case-insensitive, compared after normalisation (trim, upper
+  case, runs of spaces / underscores / hyphens become one hyphen: `sol teja 4821` = `SOL-TEJA-4821`); stored
+  normalised, `limits.coins.voucher_code_min..max` characters of `A-Z 0-9 -`.
+- One redemption per member per voucher (primary key). A retry with the same `Idempotency-Key` answers like the
+  first request; a new attempt says "already redeemed".
+- Redemption is one transaction: lock voucher row → the member's earlier redemption → check disabled, expiry
+  and count → transfer → insert redemption (a trigger increments the count; a `CHECK` caps it).
+- Rate-limited per member (`limits.rate.voucher_redeem_per_user`, 20 / hour) to prevent guessing; over the
+  limit the action answers `429 rate_limited` with `Retry-After`.
 
 ## 5. Pricing
 
 Configurable server-side (env/config file), returned by `GET /v1/config` so clients never hard-code it.
 
 ```
-price(days) = PRICE_PER_DAY × days × discount(days)
+price(days) = PRICE_PER_DAY × days            # v1: no discount(days) factor
 ```
 
 | Parameter | Default |
 |---|---|
-| `PRICE_PER_DAY` | 10 coins |
-| Durations offered | 7, 30, 90 days |
-| `discount` | 7 d → 1.0, 30 d → 0.9, 90 d → 0.8 (rounded up to whole coins) |
+| `PRICE_PER_DAY` (`pricing.coins_per_day`) | 10 coins |
+| Durations offered (`pricing.durations_days`) | 7, 30, 90 days |
+| `discount` | none in v1: flat rate (decision log, product Q2/Q3); the option stays open |
+| Renewal grace (`pricing.grace_days`) | 3 days |
 
 A distance-from-origin multiplier (`(0,0)` as "prime real estate") is a later option (product Q2).
 

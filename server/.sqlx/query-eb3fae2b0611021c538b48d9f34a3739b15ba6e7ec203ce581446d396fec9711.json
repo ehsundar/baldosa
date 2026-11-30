@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO postings (transfer_id, account_id, amount)\n         SELECT $1, a, n FROM UNNEST($2::uuid[], $3::bigint[]) AS t (a, n)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb3fae2b0611021c538b48d9f34a3739b15ba6e7ec203ce581446d396fec9711"
+}

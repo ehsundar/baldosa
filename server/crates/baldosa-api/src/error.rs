@@ -28,6 +28,9 @@ pub enum ApiError {
     Suspended,
     #[error("not found")]
     NotFound,
+    /// Too many attempts; retry after this many seconds (`docs/14-limits.md` §7).
+    #[error("Too many attempts. Try again later.")]
+    RateLimited { retry_after_secs: u64 },
     /// The client is below `public.min_client_versions` for its platform.
     #[error("This version of the app is too old. Update to continue.")]
     UpdateRequired,
@@ -49,6 +52,7 @@ impl ApiError {
             Self::Forbidden | Self::Csrf | Self::Suspended => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::UpdateRequired => StatusCode::UPGRADE_REQUIRED,
+            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -61,6 +65,7 @@ impl ApiError {
             Self::Forbidden | Self::Csrf | Self::Suspended => "forbidden",
             Self::NotFound => "not_found",
             Self::UpdateRequired => "client_update_required",
+            Self::RateLimited { .. } => "rate_limited",
             Self::Unavailable(_) => "unavailable",
             Self::Database(_) | Self::Internal(_) => "internal",
         }
@@ -117,7 +122,14 @@ impl IntoResponse for ApiError {
                 details: serde_json::Value::Object(serde_json::Map::new()),
             },
         };
-        (status, Json(body)).into_response()
+        let mut resp = (status, Json(body)).into_response();
+        if let Self::RateLimited { retry_after_secs } = self
+            && let Ok(v) = axum::http::HeaderValue::from_str(&retry_after_secs.to_string())
+        {
+            resp.headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, v);
+        }
+        resp
     }
 }
 

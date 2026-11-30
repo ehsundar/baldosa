@@ -41,6 +41,10 @@
           "min_client_versions": {
             "$ref": "#/components/schemas/MinClientVersions",
             "description": "Oldest supported client version per platform; older clients get `update_required`."
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/PricingConfig",
+            "description": "Rental prices: coins per tile per day, the offered durations and the renewal grace window.\nAlways sent by this server (from M3); optional in the contract so clients and fixtures written\nagainst older servers stay valid."
           }
         },
         "required": [
@@ -335,6 +339,38 @@
         "required": [
           "nonce",
           "expires_at"
+        ],
+        "type": "object"
+      },
+      "PricingConfig": {
+        "additionalProperties": false,
+        "description": "Rental pricing (`docs/05-coins-and-rentals.md` §5), published in `GET /v1/config`.",
+        "properties": {
+          "coins_per_day": {
+            "description": "Price of one tile for one day, in coins.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "durations_days": {
+            "description": "Rental durations offered, in days, ascending.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "grace_days": {
+            "description": "Days after a rental ends during which only the previous renter may renew.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "coins_per_day",
+          "durations_days",
+          "grace_days"
         ],
         "type": "object"
       },

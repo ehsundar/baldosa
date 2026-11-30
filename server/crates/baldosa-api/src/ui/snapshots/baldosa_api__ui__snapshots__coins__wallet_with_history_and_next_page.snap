@@ -1,0 +1,168 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(wallet::screen(&config(), \"/wallet\", 525, &history(),\nSome(\"/wallet?before=2\".into())))"
+---
+{
+  "bui": "1.0",
+  "id": "wallet",
+  "route": "/wallet",
+  "title": "Wallet",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "wallet"
+    ]
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "Balance",
+      "children": [
+        {
+          "type": "coin_amount",
+          "amount": 525,
+          "style": "title",
+          "tone": "default"
+        },
+        {
+          "type": "text",
+          "text": "Coins have no cash value. They can only be spent on renting tiles.",
+          "style": "caption",
+          "tone": "secondary"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Redeem a voucher",
+      "children": [
+        {
+          "type": "form",
+          "id": "redeem",
+          "children": [
+            {
+              "type": "text_field",
+              "name": "code",
+              "label": "Voucher code",
+              "placeholder": "SOL-TEJA-4821",
+              "keyboard": "text",
+              "autocapitalise": "characters",
+              "required": true,
+              "max_len": 32
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "voucher.redeem"
+          }
+        },
+        {
+          "type": "button",
+          "label": "Redeem",
+          "style": "primary",
+          "action": {
+            "type": "submit",
+            "action_id": "voucher.redeem",
+            "form": "redeem"
+          },
+          "icon": "ticket"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "History",
+      "children": [
+        {
+          "type": "list",
+          "id": "history",
+          "rows": [
+            {
+              "title": "Tile rental",
+              "subtitle": "30 Nov 2026",
+              "leading": {
+                "type": "icon",
+                "icon": "grid"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": -70
+                }
+              }
+            },
+            {
+              "title": "Voucher SOL-TEJA-4821",
+              "subtitle": "30 Nov 2026",
+              "leading": {
+                "type": "icon",
+                "icon": "ticket"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": 300
+                }
+              }
+            },
+            {
+              "title": "Gift",
+              "subtitle": "30 Nov 2026 · Welcome, Ana!",
+              "leading": {
+                "type": "icon",
+                "icon": "gift"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": 200
+                }
+              }
+            },
+            {
+              "title": "Welcome bonus",
+              "subtitle": "30 Nov 2026",
+              "leading": {
+                "type": "icon",
+                "icon": "gift"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": 25
+                }
+              }
+            },
+            {
+              "title": "Refund",
+              "subtitle": "30 Nov 2026 · Tile removed",
+              "leading": {
+                "type": "icon",
+                "icon": "refresh"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": 70
+                }
+              }
+            }
+          ],
+          "next": "/wallet?before=2",
+          "placeholder_rows": 3,
+          "empty": {
+            "type": "empty_state",
+            "icon": "coin",
+            "title": "No coins yet",
+            "message": "Redeem a voucher code to get your first coins."
+          }
+        }
+      ]
+    }
+  ]
+}

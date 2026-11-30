@@ -65,10 +65,11 @@ gantt
 
 ## M3 · Coins
 
-- [ ] Ledger tables, constraints, balance invariant check
-- [ ] Actions: `voucher.redeem`, `admin.grant`, `admin.voucher.*`; welcome bonus
-- [ ] Screens: `/wallet`, `/admin/users`, `/admin/vouchers`, `/admin/audit`
-- [ ] Admin CLI subcommands
+- [x] Ledger tables, constraints, balance invariant check
+- [x] Actions: `voucher.redeem`, `admin.grant`, `admin.voucher.*`; welcome bonus (config, off by default)
+- [x] Screens: `/wallet`, `/admin/users`, `/admin/vouchers`, `/admin/audit`
+- [x] Admin CLI subcommands
+- [x] Idempotent UI actions (stored results per `Idempotency-Key`); `pricing` in `/v1/config`
 
 **Done when:** the author can hand out a voucher code and friends see coins in their wallet.
 

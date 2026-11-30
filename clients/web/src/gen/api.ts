@@ -186,6 +186,12 @@ export interface components {
             limits: components["schemas"]["ClientLimits"];
             /** @description Oldest supported client version per platform; older clients get `update_required`. */
             min_client_versions: components["schemas"]["MinClientVersions"];
+            /**
+             * @description Rental prices: coins per tile per day, the offered durations and the renewal grace window.
+             *     Always sent by this server (from M3); optional in the contract so clients and fixtures written
+             *     against older servers stay valid.
+             */
+            pricing?: components["schemas"]["PricingConfig"];
         };
         ClientImageLimits: {
             /** @description MIME types accepted for upload. */
@@ -307,6 +313,21 @@ export interface components {
             expires_at: string;
             /** @description Pass to Google Identity Services (`nonce`), then send with the ID token. */
             nonce: string;
+        };
+        /** @description Rental pricing (`docs/05-coins-and-rentals.md` §5), published in `GET /v1/config`. */
+        PricingConfig: {
+            /**
+             * Format: int64
+             * @description Price of one tile for one day, in coins.
+             */
+            coins_per_day: number;
+            /** @description Rental durations offered, in days, ascending. */
+            durations_days: number[];
+            /**
+             * Format: int32
+             * @description Days after a rental ends during which only the previous renter may renew.
+             */
+            grace_days: number;
         };
         Readiness: {
             /**

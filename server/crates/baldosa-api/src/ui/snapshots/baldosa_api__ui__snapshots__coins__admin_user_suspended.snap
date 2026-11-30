@@ -1,0 +1,154 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(users::detail_screen(&config(), &ana(false), 0, &[], None, None,\nfalse))"
+---
+{
+  "bui": "1.0",
+  "id": "admin_user",
+  "route": "/admin/users/01930000-0000-7000-8000-000000000001",
+  "title": "Ana Pérez",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:users",
+      "admin:users:01930000-0000-7000-8000-000000000001"
+    ]
+  },
+  "body": [
+    {
+      "type": "key_value",
+      "items": [
+        {
+          "label": "Email",
+          "value": {
+            "type": "text",
+            "value": "ana@example.com"
+          }
+        },
+        {
+          "label": "Role",
+          "value": {
+            "type": "text",
+            "value": "Member"
+          }
+        },
+        {
+          "label": "Status",
+          "value": {
+            "type": "text",
+            "value": "Suspended"
+          }
+        },
+        {
+          "label": "Joined",
+          "value": {
+            "type": "datetime",
+            "value": "2026-11-01T09:00:00Z",
+            "style": "date"
+          }
+        },
+        {
+          "label": "Balance",
+          "value": {
+            "type": "coins",
+            "value": 0
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Grant coins",
+      "footer": "Up to 1000000 coins per grant. Coins come from the mint and have no cash value.",
+      "children": [
+        {
+          "type": "form",
+          "id": "grant",
+          "children": [
+            {
+              "type": "hidden",
+              "name": "user_id",
+              "value": "01930000-0000-7000-8000-000000000001"
+            },
+            {
+              "type": "stepper",
+              "name": "amount",
+              "label": "Coins",
+              "min": 1,
+              "max": 1000000,
+              "step": 1,
+              "value": 70
+            },
+            {
+              "type": "text_field",
+              "name": "memo",
+              "label": "Memo",
+              "placeholder": "Welcome, Ana!",
+              "help": "Shown in their wallet history.",
+              "keyboard": "text",
+              "autocapitalise": "sentences",
+              "required": true,
+              "max_len": 200
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "admin.grant"
+          }
+        },
+        {
+          "type": "button",
+          "label": "Grant",
+          "style": "primary",
+          "action": {
+            "type": "submit",
+            "action_id": "admin.grant",
+            "form": "grant"
+          },
+          "icon": "gift"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Account",
+      "children": [
+        {
+          "type": "button",
+          "label": "Reactivate",
+          "style": "secondary",
+          "action": {
+            "type": "call",
+            "action_id": "admin.user.reactivate",
+            "params": {
+              "user_id": "01930000-0000-7000-8000-000000000001"
+            }
+          },
+          "confirm": {
+            "title": "Reactivate Ana Pérez?",
+            "message": "They can sign in again and their tiles return to the wall.",
+            "confirm_label": "Reactivate",
+            "cancel_label": "Cancel"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "History",
+      "children": [
+        {
+          "type": "list",
+          "id": "history",
+          "rows": [],
+          "empty": {
+            "type": "empty_state",
+            "icon": "coin",
+            "title": "No coins yet",
+            "message": "No coin movements yet."
+          }
+        }
+      ]
+    }
+  ]
+}

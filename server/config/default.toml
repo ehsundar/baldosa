@@ -123,6 +123,20 @@ concurrency        = 8
 retry_base_secs    = 2
 retry_max_secs     = 300
 
+[pricing]
+# Rental prices (docs/05-coins-and-rentals.md §5), published in GET /v1/config `pricing`.
+# Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1).
+coins_per_day  = 10
+# Durations offered by the rent flow, ascending; each at most limits.rentals.max_days.
+durations_days = [7, 30, 90]
+# Renewal grace window after a rental ends: only the previous renter may renew.
+grace_days     = 3
+
+[coins]
+# Coins credited from the mint on a member's first sign-in (docs/05 §3). 0 = off: open sign-up with a
+# voucher-only welcome bonus (decision log, product Q5).
+welcome_bonus = 0
+
 # ---------------------------------------------------------------------------------------------------
 # Limits (docs/14-limits.md). Generous defaults; raise freely.
 # ---------------------------------------------------------------------------------------------------
@@ -166,6 +180,11 @@ admin_grant_max              = 1_000_000
 voucher_amount_max           = 1_000_000
 voucher_max_redemptions_max  = 10_000
 member_balance_max           = 10_000_000_000
+# Grant memos and voucher notes, in characters.
+memo_max                     = 200
+# Voucher codes (normalised: A-Z, 0-9, single hyphens), in characters.
+voucher_code_min             = 4
+voucher_code_max             = 32
 
 [limits.world]
 max_width          = 4_096
@@ -181,6 +200,16 @@ session_lifetime_days = 30
 bui_screen_bytes     = 102_400
 list_page_size       = 50
 chunk_document_bytes = 262_144
+# Idempotency-Key header (every UI action; required for anything that moves coins).
+idempotency_key_max_bytes = 200
+# Stored action results are replayed for retries this long, then swept.
+idempotency_ttl_secs      = 86_400
+# A first request that never finished (crash) releases its key after this long.
+idempotency_claim_secs    = 60
+# How often `serve` deletes expired idempotency records.
+idempotency_sweep_secs    = 3_600
+# Admin user search query, in characters.
+search_query_max          = 100
 
 [limits.rate]
 auth_google_per_ip      = { requests = 30,  per_secs = 60 }

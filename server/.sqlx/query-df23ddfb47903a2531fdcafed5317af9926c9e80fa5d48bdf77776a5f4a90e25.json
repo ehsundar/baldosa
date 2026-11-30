@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             COALESCE((SELECT -balance FROM accounts WHERE kind = 'mint'), 0) AS \"issued!\",\n             COALESCE((SELECT balance FROM accounts WHERE kind = 'revenue'), 0) AS \"spent!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issued!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "spent!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "df23ddfb47903a2531fdcafed5317af9926c9e80fa5d48bdf77776a5f4a90e25"
+}

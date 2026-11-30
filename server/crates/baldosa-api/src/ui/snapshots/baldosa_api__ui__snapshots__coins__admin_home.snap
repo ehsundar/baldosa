@@ -1,0 +1,64 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(admin::home())"
+---
+{
+  "bui": "1.0",
+  "id": "admin",
+  "route": "/admin",
+  "title": "Admin",
+  "presentation": "push",
+  "body": [
+    {
+      "type": "section",
+      "title": "Members and coins",
+      "children": [
+        {
+          "type": "row",
+          "title": "Users",
+          "subtitle": "Search, grant coins, suspend",
+          "leading": {
+            "type": "icon",
+            "icon": "user"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/users"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Vouchers",
+          "subtitle": "Create, share and disable codes",
+          "leading": {
+            "type": "icon",
+            "icon": "ticket"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/vouchers"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Audit log",
+          "subtitle": "Every admin action",
+          "leading": {
+            "type": "icon",
+            "icon": "history"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/audit"
+          }
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "text": "Coins have no cash value: they are issued only by grants and vouchers.",
+      "style": "caption",
+      "tone": "secondary"
+    }
+  ]
+}

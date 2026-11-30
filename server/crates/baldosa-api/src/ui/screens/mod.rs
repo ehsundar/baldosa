@@ -3,12 +3,16 @@
 //! To add a screen: write `fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, …>` in a
 //! module here and add one [`ScreenRoute`] line to [`ROUTES`].
 
+pub mod admin;
 pub mod gallery;
 pub mod me;
 pub mod sign_in;
 pub mod tile;
+pub mod wallet;
 
 use std::collections::BTreeMap;
+
+use time::{OffsetDateTime, format_description::well_known::Rfc3339, macros::format_description};
 
 use super::{Access, ScreenRoute, match_route};
 
@@ -23,6 +27,46 @@ pub static ROUTES: &[ScreenRoute] = &[
         pattern: "/me",
         access: Access::Member,
         build: me::build,
+    },
+    ScreenRoute {
+        pattern: "/wallet",
+        access: Access::Member,
+        build: wallet::build,
+    },
+    ScreenRoute {
+        pattern: "/admin",
+        access: Access::Admin,
+        build: admin::build_home,
+    },
+    ScreenRoute {
+        pattern: "/admin/users",
+        access: Access::Admin,
+        build: admin::users::build_list,
+    },
+    ScreenRoute {
+        pattern: "/admin/users/{id}",
+        access: Access::Admin,
+        build: admin::users::build_detail,
+    },
+    ScreenRoute {
+        pattern: "/admin/vouchers",
+        access: Access::Admin,
+        build: admin::vouchers::build_list,
+    },
+    ScreenRoute {
+        pattern: "/admin/vouchers/new",
+        access: Access::Admin,
+        build: admin::vouchers::build_new,
+    },
+    ScreenRoute {
+        pattern: "/admin/vouchers/{id}",
+        access: Access::Admin,
+        build: admin::vouchers::build_detail,
+    },
+    ScreenRoute {
+        pattern: "/admin/audit",
+        access: Access::Admin,
+        build: admin::audit::build,
     },
     ScreenRoute {
         pattern: "/tile/{x}/{y}/actions",
@@ -46,4 +90,38 @@ pub fn find(path: &str) -> Option<(&'static ScreenRoute, BTreeMap<String, String
     ROUTES
         .iter()
         .find_map(|r| match_route(r.pattern, path).map(|c| (r, c)))
+}
+
+/// An instant as a BUI `datetime` value (RFC 3339, UTC, whole seconds).
+pub fn rfc3339(t: OffsetDateTime) -> String {
+    t.to_offset(time::UtcOffset::UTC)
+        .replace_nanosecond(0)
+        .unwrap_or(t)
+        .format(&Rfc3339)
+        .unwrap_or_default()
+}
+
+/// A day for row subtitles, e.g. `30 Nov 2026` (UTC; v1 ships English only, docs/12 §11).
+pub fn short_date(t: OffsetDateTime) -> String {
+    t.to_offset(time::UtcOffset::UTC)
+        .format(format_description!(
+            "[day padding:none] [month repr:short] [year]"
+        ))
+        .unwrap_or_default()
+}
+
+/// `?before=` cursor of a paginated list; anything unparsable is a 404 (no such page).
+pub fn cursor<T: std::str::FromStr>(
+    p: &super::RouteParams,
+) -> Result<Option<T>, crate::error::ApiError> {
+    p.query("before")
+        .map(|v| v.parse().map_err(|_| crate::error::ApiError::NotFound))
+        .transpose()
+}
+
+/// One page of rows: the first `page` of `rows` (fetched with `page + 1`) and whether more follow.
+pub fn split_page<T>(mut rows: Vec<T>, page: usize) -> (Vec<T>, bool) {
+    let more = rows.len() > page;
+    rows.truncate(page);
+    (rows, more)
 }

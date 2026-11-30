@@ -1,0 +1,231 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(users::detail_screen(&config(), &ana(true), 525, &history(), None,\nNone, false))"
+---
+{
+  "bui": "1.0",
+  "id": "admin_user",
+  "route": "/admin/users/01930000-0000-7000-8000-000000000001",
+  "title": "Ana Pérez",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:users",
+      "admin:users:01930000-0000-7000-8000-000000000001"
+    ]
+  },
+  "body": [
+    {
+      "type": "key_value",
+      "items": [
+        {
+          "label": "Email",
+          "value": {
+            "type": "text",
+            "value": "ana@example.com"
+          }
+        },
+        {
+          "label": "Role",
+          "value": {
+            "type": "text",
+            "value": "Member"
+          }
+        },
+        {
+          "label": "Status",
+          "value": {
+            "type": "text",
+            "value": "Active"
+          }
+        },
+        {
+          "label": "Joined",
+          "value": {
+            "type": "datetime",
+            "value": "2026-11-01T09:00:00Z",
+            "style": "date"
+          }
+        },
+        {
+          "label": "Balance",
+          "value": {
+            "type": "coins",
+            "value": 525
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Grant coins",
+      "footer": "Up to 1000000 coins per grant. Coins come from the mint and have no cash value.",
+      "children": [
+        {
+          "type": "form",
+          "id": "grant",
+          "children": [
+            {
+              "type": "hidden",
+              "name": "user_id",
+              "value": "01930000-0000-7000-8000-000000000001"
+            },
+            {
+              "type": "stepper",
+              "name": "amount",
+              "label": "Coins",
+              "min": 1,
+              "max": 1000000,
+              "step": 1,
+              "value": 70
+            },
+            {
+              "type": "text_field",
+              "name": "memo",
+              "label": "Memo",
+              "placeholder": "Welcome, Ana!",
+              "help": "Shown in their wallet history.",
+              "keyboard": "text",
+              "autocapitalise": "sentences",
+              "required": true,
+              "max_len": 200
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "admin.grant"
+          }
+        },
+        {
+          "type": "button",
+          "label": "Grant",
+          "style": "primary",
+          "action": {
+            "type": "submit",
+            "action_id": "admin.grant",
+            "form": "grant"
+          },
+          "icon": "gift"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Account",
+      "children": [
+        {
+          "type": "button",
+          "label": "Suspend",
+          "style": "destructive",
+          "action": {
+            "type": "call",
+            "action_id": "admin.user.suspend",
+            "params": {
+              "user_id": "01930000-0000-7000-8000-000000000001"
+            }
+          },
+          "confirm": {
+            "title": "Suspend Ana Pérez?",
+            "message": "They are signed out everywhere, cannot sign in, and their tiles leave the wall.",
+            "confirm_label": "Suspend",
+            "cancel_label": "Cancel",
+            "destructive": true
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "History",
+      "children": [
+        {
+          "type": "list",
+          "id": "history",
+          "rows": [
+            {
+              "title": "Tile rental",
+              "subtitle": "30 Nov 2026",
+              "leading": {
+                "type": "icon",
+                "icon": "grid"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": -70
+                }
+              }
+            },
+            {
+              "title": "Voucher SOL-TEJA-4821",
+              "subtitle": "30 Nov 2026",
+              "leading": {
+                "type": "icon",
+                "icon": "ticket"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": 300
+                }
+              }
+            },
+            {
+              "title": "Gift",
+              "subtitle": "30 Nov 2026 · Welcome, Ana!",
+              "leading": {
+                "type": "icon",
+                "icon": "gift"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": 200
+                }
+              }
+            },
+            {
+              "title": "Welcome bonus",
+              "subtitle": "30 Nov 2026",
+              "leading": {
+                "type": "icon",
+                "icon": "gift"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": 25
+                }
+              }
+            },
+            {
+              "title": "Refund",
+              "subtitle": "30 Nov 2026 · Tile removed",
+              "leading": {
+                "type": "icon",
+                "icon": "refresh"
+              },
+              "trailing": {
+                "type": "value",
+                "value": {
+                  "type": "coins",
+                  "value": 70
+                }
+              }
+            }
+          ],
+          "empty": {
+            "type": "empty_state",
+            "icon": "coin",
+            "title": "No coins yet",
+            "message": "No coin movements yet."
+          }
+        }
+      ]
+    }
+  ]
+}
