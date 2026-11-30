@@ -1,0 +1,458 @@
+{
+  "components": {
+    "schemas": {
+      "ClientConfig": {
+        "description": "Everything a client needs before it draws the wall or renders a form.",
+        "properties": {
+          "bui_version": {
+            "description": "Highest Baldosa UI protocol version the server builds documents for.",
+            "type": "string"
+          },
+          "cdn_base_url": {
+            "description": "Base URL of the public bucket: `world.json`, chunks, tile documents and images.",
+            "type": "string"
+          },
+          "features": {
+            "$ref": "#/components/schemas/Features"
+          },
+          "grid": {
+            "$ref": "#/components/schemas/GridSettings"
+          },
+          "limits": {
+            "$ref": "#/components/schemas/ClientLimits"
+          },
+          "min_client_versions": {
+            "$ref": "#/components/schemas/MinClientVersions",
+            "description": "Oldest supported client version per platform; older clients get `update_required`."
+          }
+        },
+        "required": [
+          "bui_version",
+          "cdn_base_url",
+          "min_client_versions",
+          "features",
+          "grid",
+          "limits"
+        ],
+        "type": "object"
+      },
+      "ClientImageLimits": {
+        "properties": {
+          "accepted_content_types": {
+            "description": "MIME types accepted for upload.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "max_original_bytes": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_original_megapixels": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_original_side_px": {
+            "description": "Longest side of an original, in pixels.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "min_crop_px": {
+            "description": "Smallest allowed square crop, in pixels.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "per_listing": {
+            "description": "Images per listing; the first one is the tile.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted_content_types",
+          "max_original_bytes",
+          "max_original_side_px",
+          "max_original_megapixels",
+          "min_crop_px",
+          "per_listing"
+        ],
+        "type": "object"
+      },
+      "ClientLimits": {
+        "description": "The client-relevant subset of the server's limits.",
+        "properties": {
+          "images": {
+            "$ref": "#/components/schemas/ClientImageLimits"
+          },
+          "rentals": {
+            "$ref": "#/components/schemas/RentalLimits"
+          },
+          "text": {
+            "$ref": "#/components/schemas/TextLimits"
+          }
+        },
+        "required": [
+          "images",
+          "text",
+          "rentals"
+        ],
+        "type": "object"
+      },
+      "ErrorBody": {
+        "description": "Error response body of the data API.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "ErrorDetail": {
+        "properties": {
+          "code": {
+            "description": "Stable, machine-readable code, e.g. `not_found`.",
+            "type": "string"
+          },
+          "details": {
+            "description": "Code-specific extra data; an empty object when there is none.",
+            "type": "object"
+          },
+          "message": {
+            "description": "Human-readable message in British English.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "type": "object"
+      },
+      "Features": {
+        "properties": {
+          "dev_auth": {
+            "description": "The dev-only sign-in endpoint is enabled (local development only).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dev_auth"
+        ],
+        "type": "object"
+      },
+      "GridSettings": {
+        "description": "Rendering constants shared by every client (`docs/03-grid-and-rendering.md`).",
+        "properties": {
+          "chunk_size": {
+            "description": "Tiles per chunk edge.",
+            "format": "int32",
+            "type": "integer"
+          },
+          "lod_hysteresis_percent": {
+            "description": "Hysteresis around each LOD boundary, in percent.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "lod_thresholds_px": {
+            "description": "LOD boundaries on on-screen tile size in physical pixels: `[L0→L1, L1→L2, L2→L3]`.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "zoom_in_max_viewport_percent": {
+            "description": "One tile fills at most this share of the shorter viewport side, in percent.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "zoom_out_floor_dp": {
+            "description": "Never zoom out below this on-screen tile size, in dp.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "chunk_size",
+          "lod_thresholds_px",
+          "lod_hysteresis_percent",
+          "zoom_out_floor_dp",
+          "zoom_in_max_viewport_percent"
+        ],
+        "type": "object"
+      },
+      "Health": {
+        "properties": {
+          "status": {
+            "description": "Always `\"ok\"` on success.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
+      "MinClientVersions": {
+        "additionalProperties": false,
+        "properties": {
+          "ios": {
+            "type": "string"
+          },
+          "web": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "web",
+          "ios"
+        ],
+        "type": "object"
+      },
+      "Readiness": {
+        "properties": {
+          "migration": {
+            "description": "Newest migration version applied to the database.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "status": {
+            "description": "Always `\"ready\"` on success.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "migration"
+        ],
+        "type": "object"
+      },
+      "RentalLimits": {
+        "additionalProperties": false,
+        "description": "Limits §4: rentals.",
+        "properties": {
+          "active_per_user": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_days": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "max_paid_ahead_days": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "active_per_user",
+          "max_days",
+          "max_paid_ahead_days"
+        ],
+        "type": "object"
+      },
+      "TextLimits": {
+        "additionalProperties": false,
+        "description": "Limits §3: listings and text (lengths in characters).",
+        "properties": {
+          "contact_max": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "description_max": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "display_name_max": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "display_name_min": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "link_url_max": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "listings_per_user": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "report_reason_max": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title_max": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "title_min": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title_min",
+          "title_max",
+          "description_max",
+          "link_url_max",
+          "contact_max",
+          "listings_per_user",
+          "display_name_min",
+          "display_name_max",
+          "report_reason_max"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Auth, media uploads, configuration and health. Public grid data is read from the bucket, and screens come from the UI API (contract: bui.schema.json).",
+    "license": {
+      "identifier": "UNLICENSED",
+      "name": "UNLICENSED"
+    },
+    "title": "Baldosa data API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/healthz": {
+      "get": {
+        "operationId": "healthz",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            },
+            "description": "Healthy"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database unreachable"
+          }
+        },
+        "summary": "Health: the process is up and the database answers.",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/readyz": {
+      "get": {
+        "operationId": "readyz",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Readiness"
+                }
+              }
+            },
+            "description": "Ready to serve"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Database unreachable or migrations pending"
+          }
+        },
+        "summary": "Readiness: the database answers and every embedded migration has been applied.",
+        "tags": [
+          "health"
+        ]
+      }
+    },
+    "/v1/config": {
+      "get": {
+        "operationId": "get_config",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClientConfig"
+                }
+              }
+            },
+            "description": "Public configuration"
+          }
+        },
+        "summary": "Public configuration and client-relevant limits.",
+        "tags": [
+          "config"
+        ]
+      }
+    },
+    "/v1/openapi.json": {
+      "get": {
+        "operationId": "get_openapi",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {}
+            },
+            "description": "OpenAPI 3.1 document of the data API"
+          }
+        },
+        "summary": "This document.",
+        "tags": [
+          "config"
+        ]
+      }
+    }
+  },
+  "tags": [
+    {
+      "description": "Liveness and readiness",
+      "name": "health"
+    },
+    {
+      "description": "Public configuration and limits",
+      "name": "config"
+    }
+  ]
+}

@@ -30,11 +30,11 @@ gantt
 - [x] Product definition, architecture, ADRs, runbooks
 - [x] Decide client strategy (native per platform) and SDUI approach (own protocol, BUI)
 - [ ] Git remote, `main` branch protection, GitHub Actions: `fmt` / `clippy` / `sqlx check` / `tsc` / lint
-- [ ] `server/` workspace skeleton: `baldosa-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
-- [ ] `contracts/` generation and CI diff check
+- [x] `server/` workspace skeleton: `baldosa-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
+- [x] `contracts/` generation and CI diff check
 - [ ] `clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
-- [ ] `infra/docker-compose.dev.yml`, `justfile`
-- [ ] `[limits]` config section and `/v1/config` limits ([Limits](14-limits.md))
+- [x] `infra/docker-compose.dev.yml`, `justfile`
+- [x] `[limits]` config section and `/v1/config` limits ([Limits](14-limits.md))
 - [ ] Answer the open questions in [Product §8](01-product.md#8-open-questions)
 
 **Done when:** `just dev` runs API + web locally and CI is green.

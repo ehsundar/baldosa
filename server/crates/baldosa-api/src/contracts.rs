@@ -1,0 +1,138 @@
+//! Generates the committed contracts in `contracts/` (`docs/10-development.md` §2).
+//!
+//! Output is deterministic: object keys sorted recursively, two-space indentation, trailing newline.
+//! `baldosa gen-contracts` writes the files; `baldosa gen-contracts --check` fails if they differ.
+
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use anyhow::Context;
+use serde_json::{Map, Value};
+use utoipa::OpenApi;
+
+use crate::routes::openapi::ApiDoc;
+
+/// One generated contract file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contract {
+    pub file_name: &'static str,
+    pub contents: String,
+}
+
+/// The repository's `contracts/` directory, as seen from this crate's source tree.
+pub fn default_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contracts")
+}
+
+/// Every contract, rendered.
+pub fn generate() -> anyhow::Result<Vec<Contract>> {
+    let openapi = serde_json::to_value(ApiDoc::openapi()).context("serialising OpenAPI")?;
+    Ok(vec![
+        Contract {
+            file_name: "openapi.json",
+            contents: render(openapi)?,
+        },
+        Contract {
+            file_name: "bui.schema.json",
+            contents: render(baldosa_ui::json_schema())?,
+        },
+    ])
+}
+
+/// Writes every contract into `dir`, creating it if needed.
+pub fn write(dir: &Path) -> anyhow::Result<()> {
+    fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    for contract in generate()? {
+        let path = dir.join(contract.file_name);
+        fs::write(&path, contract.contents)
+            .with_context(|| format!("writing {}", path.display()))?;
+    }
+    Ok(())
+}
+
+/// Names of contracts in `dir` that are missing or differ from what the code generates.
+pub fn stale(dir: &Path) -> anyhow::Result<Vec<&'static str>> {
+    let mut out = Vec::new();
+    for contract in generate()? {
+        let current = fs::read_to_string(dir.join(contract.file_name)).ok();
+        if current.as_deref() != Some(contract.contents.as_str()) {
+            out.push(contract.file_name);
+        }
+    }
+    Ok(out)
+}
+
+fn render(value: Value) -> anyhow::Result<String> {
+    let mut text = serde_json::to_string_pretty(&sorted(value))?;
+    text.push('\n');
+    Ok(text)
+}
+
+/// Recursively sorts object keys, independent of serde_json's `preserve_order` feature.
+fn sorted(value: Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(k, v)| (k, sorted(v)))
+                    .collect::<Map<_, _>>(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(sorted).collect()),
+        other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn generation_is_deterministic() {
+        assert_eq!(generate().unwrap(), generate().unwrap());
+    }
+
+    #[test]
+    fn files_end_with_a_newline_and_parse() {
+        for c in generate().unwrap() {
+            assert!(c.contents.ends_with("}\n"), "{}", c.file_name);
+            let _: Value = serde_json::from_str(&c.contents).unwrap();
+        }
+    }
+
+    #[test]
+    fn keys_are_sorted_recursively() {
+        let text = render(json!({ "b": 1, "a": { "d": [ { "z": 0, "y": 0 } ], "c": 2 } })).unwrap();
+        assert_eq!(
+            text.split_whitespace().collect::<String>(),
+            r#"{"a":{"c":2,"d":[{"y":0,"z":0}]},"b":1}"#
+        );
+    }
+
+    #[test]
+    fn openapi_lists_the_m0_endpoints() {
+        let openapi = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        for path in ["/healthz", "/readyz", "/v1/config", "/v1/openapi.json"] {
+            assert!(openapi["paths"][path].is_object(), "{path}");
+        }
+        assert!(openapi["components"]["schemas"]["ClientConfig"].is_object());
+    }
+
+    #[test]
+    fn stale_reports_missing_files() {
+        let dir = std::env::temp_dir().join(format!("baldosa-contracts-{}", uuid::Uuid::now_v7()));
+        assert_eq!(
+            stale(&dir).unwrap(),
+            vec!["openapi.json", "bui.schema.json"]
+        );
+        write(&dir).unwrap();
+        assert!(stale(&dir).unwrap().is_empty());
+        fs::remove_dir_all(&dir).unwrap();
+    }
+}

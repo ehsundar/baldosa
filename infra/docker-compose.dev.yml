@@ -1,0 +1,64 @@
+# Local development infrastructure: PostgreSQL 17 and MinIO (the local stand-in for Cloudflare R2).
+#
+# The fixed project name means every git worktree shares the same containers and volumes.
+# Credentials here are for local development only; they are not secrets and are never used elsewhere.
+#
+#   docker compose -f infra/docker-compose.dev.yml up -d      (or: just infra-up)
+name: baldosa
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: baldosa
+      POSTGRES_PASSWORD: baldosa
+      POSTGRES_DB: baldosa
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U baldosa -d baldosa"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # MinIO no longer publishes images to Docker Hub (minio/minio) or anonymously to quay.io;
+  # pgsty/minio is a maintained community build of the same server and also ships `mc`.
+  minio:
+    image: pgsty/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: baldosa-dev
+      MINIO_ROOT_PASSWORD: baldosa-dev-secret
+      # Lets the Vite dev server PUT to presigned URLs and read public objects (MinIO applies CORS API-wide).
+      MINIO_API_CORS_ALLOW_ORIGIN: "http://localhost:5173"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # One-shot: creates the buckets and makes baldosa-public anonymously readable (the local CDN).
+  # `just infra-up` runs it explicitly (`up --wait` treats an exited one-shot container as a failure).
+  minio-init:
+    image: pgsty/minio:latest
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: baldosa-dev
+      MINIO_ROOT_PASSWORD: baldosa-dev-secret
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    volumes:
+      - ./minio/init.sh:/init/init.sh:ro
+    restart: "no"
+
+volumes:
+  pgdata:
+  miniodata:
