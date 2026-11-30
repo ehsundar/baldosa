@@ -5,7 +5,11 @@
 
 pub mod admin;
 pub mod gallery;
+pub mod listing;
 pub mod me;
+pub mod my_tiles;
+pub mod rent;
+pub mod report;
 pub mod sign_in;
 pub mod tile;
 pub mod wallet;
@@ -27,6 +31,26 @@ pub static ROUTES: &[ScreenRoute] = &[
         pattern: "/me",
         access: Access::Member,
         build: me::build,
+    },
+    ScreenRoute {
+        pattern: "/me/tiles",
+        access: Access::Member,
+        build: my_tiles::build,
+    },
+    ScreenRoute {
+        pattern: "/rent/{x}/{y}",
+        access: Access::Member,
+        build: rent::build,
+    },
+    ScreenRoute {
+        pattern: "/listing/edit",
+        access: Access::Member,
+        build: listing::build,
+    },
+    ScreenRoute {
+        pattern: "/report/{listing_id}",
+        access: Access::Member,
+        build: report::build,
     },
     ScreenRoute {
         pattern: "/wallet",
@@ -62,6 +86,21 @@ pub static ROUTES: &[ScreenRoute] = &[
         pattern: "/admin/vouchers/{id}",
         access: Access::Admin,
         build: admin::vouchers::build_detail,
+    },
+    ScreenRoute {
+        pattern: "/admin/reports",
+        access: Access::Admin,
+        build: admin::reports::build_list,
+    },
+    ScreenRoute {
+        pattern: "/admin/reports/{id}",
+        access: Access::Admin,
+        build: admin::reports::build_detail,
+    },
+    ScreenRoute {
+        pattern: "/admin/world",
+        access: Access::Admin,
+        build: admin::world::build,
     },
     ScreenRoute {
         pattern: "/admin/audit",

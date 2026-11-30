@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rentals SET status = 'expired', updated_at = now()\n         WHERE status = 'grace' AND upper(blocking_period) <= $1\n         RETURNING id, x, y, listing_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "listing_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "listing_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "5a60d4c1dff9edf44826b2ceba6094f2a38e1ad638e1f52ee2a8f1874752b0a3"
+}

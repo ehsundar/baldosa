@@ -46,7 +46,7 @@ Tip: one voucher per group ("family", "work") makes it easy to see who joined fr
 
 Notes: growth cannot be undone (the world never shrinks). Grow in modest steps — a fuller wall feels better than an empty one.
 
-From the CLI (available from M1; the in-app screen arrives with M4):
+From the CLI (the in-app screen previews the new bounds before you confirm):
 
 ```bash
 cd /opt/baldosa && docker compose exec api baldosa admin world            # show bounds and version
@@ -60,7 +60,26 @@ The change is recorded in `world_changes` and the running publisher republishes 
 
 1. Open the tile → **Admin: hide**, or Admin → Reports → open report → **Hide listing**.
 2. The listing's bucket objects are deleted and purged from Cloudflare's cache, and the chunk is republished. The tile shows as empty to everyone except the owner, who sees "Hidden by moderator".
-3. Optionally cancel the rental with refund (Admin → Rentals → **Cancel**).
+3. Hiding resolves the listing's open reports; **Unhide listing** on the report (or
+   `baldosa admin listing unhide <id>`) brings it back under a new revision. Reports that need no action:
+   **Resolve without action**.
+4. Cancelling a rental with refund is not built yet.
+
+From the CLI:
+
+```bash
+cd /opt/baldosa && docker compose exec api baldosa admin listing hide <listing_id>
+cd /opt/baldosa && docker compose exec api baldosa admin listing unhide <listing_id>
+```
+
+## Rentals that ended
+
+The sweeper inside `serve` moves rentals whose paid period ended into their grace window (the tile leaves
+the wall at once in any case) and expires them after `pricing.grace_days`. To run one pass by hand:
+
+```bash
+cd /opt/baldosa && docker compose exec api baldosa admin sweep
+```
 
 ## Suspend a user
 

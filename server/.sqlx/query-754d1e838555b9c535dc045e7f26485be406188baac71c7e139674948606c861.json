@@ -1,0 +1,135 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, x, y, renter_id, listing_id, lower(period) AS \"start!\", upper(period) AS \"end!\",\n                  upper(blocking_period) AS \"blocked_until!\", status, price_paid, transfer_id\n           FROM rentals\n           WHERE x = $1 AND y = $2 AND status <> 'cancelled' AND upper(blocking_period) > $3\n           ORDER BY upper(blocking_period) DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "renter_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "renter_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "listing_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "listing_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "start!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "end!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "blocked_until!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "price_paid",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "price_paid"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "transfer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "transfer_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      null,
+      null,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "754d1e838555b9c535dc045e7f26485be406188baac71c7e139674948606c861"
+}

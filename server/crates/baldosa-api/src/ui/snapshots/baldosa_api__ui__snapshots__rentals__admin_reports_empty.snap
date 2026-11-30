@@ -1,0 +1,29 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(reports::list_screen(\"/admin/reports\", &[], None))"
+---
+{
+  "bui": "1.0",
+  "id": "admin_reports",
+  "route": "/admin/reports",
+  "title": "Reports",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:reports"
+    ]
+  },
+  "body": [
+    {
+      "type": "list",
+      "id": "reports",
+      "rows": [],
+      "empty": {
+        "type": "empty_state",
+        "icon": "check",
+        "title": "No open reports",
+        "message": "Reports from members appear here."
+      }
+    }
+  ]
+}

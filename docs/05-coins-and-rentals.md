@@ -117,6 +117,30 @@ Implementation notes:
   rental are inserted in a single transaction. Constraint violations map to API errors:
   `insufficient_funds` (402) and `tile_taken` (409).
 
+**As built (M4).** `baldosa_api::rentals` (`create`, `renew`, `sweep`) over the pure rules in
+`baldosa_core::rentals`:
+
+- Rows carry `status` `active → grace → expired` (plus `cancelled`); the sweeper moves `active` to `grace`
+  when the paid period ends (republishing the listing so its chunk drops the tile and its objects are
+  unpublished: the listing is **archived**, not moderated) and `grace` to `expired` when the blocking
+  period ends. It runs in `serve` every `sweeper.interval_secs` (60) and by hand with
+  `baldosa admin sweep`.
+- Rent and renew lock the revenue and member accounts first (id order, like every transfer), so a member's
+  rentals serialise and the active-rentals cap holds; then they check the tile, the caps and the balance,
+  pay through `ledger::transfer` and write the rental. A concurrent rent of the same tile fails on the
+  `EXCLUDE` and rolls back with its payment: exactly one winner, the loser is not charged.
+- **Renewal** extends from the paid end while active; in the grace window it extends **from now**, so the
+  renter does not pay for days the tile was off the wall. The new end may lie at most
+  `limits.rentals.max_paid_ahead_days` after now; durations must be in `pricing.durations_days` and at most
+  `limits.rentals.max_days`. Only the renter may renew; an expired rental cannot be renewed.
+- A new rental may show an **archived** listing at once (`listing_id`); otherwise the renter sets one up
+  in `/listing/edit?rental={id}`. A listing still attached to a rental in its grace window moves to the new
+  tile.
+- In the UI, too little coin is an `invalid` result on the `days` field (with the shortfall in the
+  banner); a taken tile is `error` `tile_taken`. Retries with the same `Idempotency-Key` replay (action
+  record, and the ledger key `rent:{user}:{key}` / `renew:{user}:{key}`).
+- Admin cancellation with refund (`admin.rental.cancel`, `refund` transfers) is not built yet.
+
 ## 7. Admin powers
 
 - Grant coins to any member, with mandatory memo.

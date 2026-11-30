@@ -1,0 +1,137 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::Active), Some(rental(true)), 900)))"
+---
+{
+  "bui": "1.0",
+  "id": "rent",
+  "route": "/rent/3/-4",
+  "title": "Tile 3, -4",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "key_value",
+      "items": [
+        {
+          "label": "Tile",
+          "value": {
+            "type": "text",
+            "value": "3, -4"
+          }
+        },
+        {
+          "label": "Paid until",
+          "value": {
+            "type": "datetime",
+            "value": "2026-12-28T12:00:00Z",
+            "style": "date"
+          }
+        },
+        {
+          "label": "Listing",
+          "value": {
+            "type": "text",
+            "value": "Ana's bakery"
+          }
+        },
+        {
+          "label": "Your balance",
+          "value": {
+            "type": "coins",
+            "value": 900
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "children": [
+        {
+          "type": "row",
+          "title": "Edit listing",
+          "subtitle": "Title, pictures, link and colour",
+          "leading": {
+            "type": "icon",
+            "icon": "edit"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/listing/edit?rental=01930000-0000-7000-8000-0000000002bc"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Renew",
+      "children": [
+        {
+          "type": "form",
+          "id": "renew",
+          "children": [
+            {
+              "type": "choice",
+              "name": "days",
+              "label": "How long",
+              "options": [
+                {
+                  "value": "7",
+                  "label": "7 days",
+                  "detail": "70 coins"
+                },
+                {
+                  "value": "30",
+                  "label": "30 days",
+                  "detail": "300 coins"
+                },
+                {
+                  "value": "90",
+                  "label": "90 days",
+                  "detail": "900 coins"
+                }
+              ],
+              "style": "list",
+              "value": "7",
+              "required": true
+            },
+            {
+              "type": "hidden",
+              "name": "rental_id",
+              "value": "01930000-0000-7000-8000-0000000002bc"
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "rental.renew"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Renewing adds the days after the current end date.",
+          "style": "caption",
+          "tone": "secondary"
+        }
+      ]
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Renew",
+      "style": "primary",
+      "action": {
+        "type": "submit",
+        "action_id": "rental.renew",
+        "form": "renew"
+      },
+      "icon": "refresh"
+    }
+  ]
+}

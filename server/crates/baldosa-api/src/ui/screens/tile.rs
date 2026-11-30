@@ -12,7 +12,8 @@
 //! | Owner | — | toolbar: Edit → `/listing/edit?listing={id}`; footer: Renew → `/rent/{x}/{y}` |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
 //!
-//! Rent, report, edit and hide arrive in M4; until then those routes and actions answer 404.
+//! A member's own tile in its grace window is off the wall, so it looks empty here; its "Rent this
+//! tile" leads to `/rent/{x}/{y}`, which offers the renewal.
 
 use baldosa_core::grid::format_deep_link;
 use baldosa_ui::{

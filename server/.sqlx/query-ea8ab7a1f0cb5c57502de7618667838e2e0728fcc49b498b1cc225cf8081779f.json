@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO seed_placements (x, y, listing_id) VALUES (1, 1, $1)",
+  "query": "DELETE FROM listings WHERE owner_id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "8b500cd731c28076ffbfc145841e88cacf335206f560c38be5282f2cff05f057"
+  "hash": "ea8ab7a1f0cb5c57502de7618667838e2e0728fcc49b498b1cc225cf8081779f"
 }

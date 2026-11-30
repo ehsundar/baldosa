@@ -35,6 +35,19 @@ expression: "checked(me::screen(&config(), &user(Role::Member), &sessions))"
       "children": [
         {
           "type": "row",
+          "title": "My tiles",
+          "subtitle": "Your rentals and listings",
+          "leading": {
+            "type": "icon",
+            "icon": "grid"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/me/tiles"
+          }
+        },
+        {
+          "type": "row",
           "title": "Wallet",
           "subtitle": "Balance, history and vouchers",
           "leading": {

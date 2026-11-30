@@ -12,7 +12,8 @@
 //! baldosa admin user show|suspend|reactivate USER     users (email or id)
 //! baldosa admin media cleanup|process          media upkeep
 //! baldosa admin check-ledger             verify the balance invariant (exit 1 on violation)
-//! baldosa admin listing …                listing moderation (M4)
+//! baldosa admin listing hide|unhide ID   listing moderation
+//! baldosa admin sweep                    one rental sweeper pass
 //! ```
 
 mod cli_admin;
@@ -22,10 +23,12 @@ use std::{path::PathBuf, process::ExitCode};
 use anyhow::Context;
 use baldosa_api::{
     app, auth,
+    coins::Actor,
     config::Config,
     contracts, db,
     media::{cleanup::Cleanup, worker::Worker},
     publisher::{self, Publisher},
+    rentals,
     repo::{publish_jobs, world},
     seed::{self, SeedOptions},
     storage::Storage,
@@ -126,8 +129,14 @@ enum AdminCommand {
         #[command(subcommand)]
         command: Option<WorldCommand>,
     },
-    /// Hide or unhide a listing (M4).
-    Listing,
+    /// Hide or unhide a listing (moderation).
+    Listing {
+        #[command(subcommand)]
+        command: ListingCommand,
+    },
+    /// Run one rental sweeper pass: ended rentals enter their grace window (their tiles leave the
+    /// wall), rentals past it expire. `serve` runs it every `sweeper.interval_secs`.
+    Sweep,
     /// Media upkeep: run the cleanup now, or process queued images (`docs/08-media-pipeline.md`).
     Media {
         #[command(subcommand)]
@@ -194,6 +203,14 @@ enum UserCommand {
     /// Reactivate a suspended user.
     #[command(alias = "reinstate")]
     Reactivate { user: String },
+}
+
+#[derive(Debug, Subcommand)]
+enum ListingCommand {
+    /// Hide a listing: it leaves the wall and its open reports are resolved.
+    Hide { listing: uuid::Uuid },
+    /// Unhide a listing: it returns under a new revision.
+    Unhide { listing: uuid::Uuid },
 }
 
 #[derive(Debug, Subcommand)]
@@ -349,10 +366,8 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                     (Edge::East, east),
                     (Edge::West, west),
                 ];
-                let mut tx = pool.begin().await?;
                 let (before, after) =
-                    world::grow(&mut tx, &growth, &world::growth_limits(&config), None).await?;
-                tx.commit().await?;
+                    baldosa_api::admin::grow_world(&pool, &config, Actor::Cli, &growth).await?;
                 println!(
                     "grew the world from {} to {}; world.json is republished by the running \
                      publisher (or `baldosa admin publish`)",
@@ -397,10 +412,46 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             }
         }
         Command::Admin {
-            command: AdminCommand::Listing,
+            command: AdminCommand::Sweep,
         } => {
-            eprintln!("`baldosa admin listing` is not yet implemented (M4)");
-            return Ok(ExitCode::from(2));
+            let config = load_config(cli.config)?;
+            let pool = db::connect(&config.database)
+                .await
+                .context("connecting to the database")?;
+            let s = rentals::sweep(&pool, time::OffsetDateTime::now_utc()).await?;
+            println!(
+                "{} rental(s) entered their grace window, {} expired; {} chunk(s) queued",
+                s.ended,
+                s.expired,
+                s.queued.chunks.len()
+            );
+        }
+        Command::Admin {
+            command: AdminCommand::Listing { command },
+        } => {
+            let config = load_config(cli.config)?;
+            let pool = db::connect(&config.database)
+                .await
+                .context("connecting to the database")?;
+            let (listing, m) = match command {
+                ListingCommand::Hide { listing } => (
+                    listing,
+                    baldosa_api::admin::hide_listing(&pool, Actor::Cli, listing).await?,
+                ),
+                ListingCommand::Unhide { listing } => (
+                    listing,
+                    baldosa_api::admin::unhide_listing(&pool, Actor::Cli, listing).await?,
+                ),
+            };
+            if m.changed {
+                println!(
+                    "listing {listing} updated; {} chunk(s) queued, {} report(s) resolved",
+                    m.queued.chunks.len(),
+                    m.resolved_reports
+                );
+            } else {
+                println!("listing {listing} already had that visibility");
+            }
         }
         Command::Admin { command } => {
             let config = load_config(cli.config)?;
@@ -475,6 +526,13 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         let store = Storage::new(&config.storage).public();
         tokio::spawn(Publisher::new(pool.clone(), store, &config).run(shutdown))
     });
+    let rental_sweeper = config.sweeper.enabled.then(|| {
+        tokio::spawn(rentals::run_sweeper(
+            pool.clone(),
+            std::sync::Arc::new(config.clone()),
+            stop_publisher.subscribe(),
+        ))
+    });
     let sweeper = tokio::spawn(baldosa_api::ui::sweep_idempotency(
         pool.clone(),
         std::sync::Arc::new(config.clone()),
@@ -509,6 +567,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     let _ = stop_publisher.send(true);
     if let Err(err) = sweeper.await {
         tracing::error!(%err, "idempotency sweeper failed");
+    }
+    if let Some(task) = rental_sweeper
+        && let Err(err) = task.await
+    {
+        tracing::error!(%err, "rental sweeper failed");
     }
     if let Some(task) = publisher
         && let Err(err) = task.await

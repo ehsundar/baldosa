@@ -1,6 +1,8 @@
-//! Admin operations on users shared by the UI actions and the CLI: suspend and reactivate
-//! (`docs/runbooks/admin-operations.md`). Both are audited in the same transaction.
+//! Admin operations shared by the UI actions and the CLI (`docs/runbooks/admin-operations.md`): suspend
+//! and reactivate users, hide and unhide listings, resolve reports, grow the world. Each is audited in
+//! the same transaction as the change.
 
+use baldosa_core::grid::{Edge, WorldBounds};
 use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -8,7 +10,10 @@ use uuid::Uuid;
 use crate::{
     coins::Actor,
     outbox::{self, Queued},
-    repo::{audit, sessions, users},
+    repo::{
+        audit, listings, reports, sessions, users,
+        world::{self, WorldError},
+    },
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -42,6 +47,156 @@ pub async fn suspend(db: &PgPool, actor: Actor, user: Uuid) -> Result<StatusChan
 /// Reactivates `user`: sign-in works again and their tiles return (`outbox::user_reinstated`).
 pub async fn reactivate(db: &PgPool, actor: Actor, user: Uuid) -> Result<StatusChange, AdminError> {
     set_active(db, actor, user, true).await
+}
+
+/// What a moderation change did.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Moderated {
+    /// `false` when the listing already had that visibility (nothing was written).
+    pub changed: bool,
+    /// Open reports resolved by hiding the listing.
+    pub resolved_reports: u64,
+    /// The listing's owner.
+    pub owner: Option<Uuid>,
+    pub queued: Queued,
+}
+
+/// Hides a listing (`admin.listing.hide`, `baldosa admin listing hide`): it leaves the wall and its
+/// objects are removed (`outbox::listing_hidden`); open reports on it are resolved. Audited.
+pub async fn hide_listing(
+    db: &PgPool,
+    actor: Actor,
+    listing: Uuid,
+) -> Result<Moderated, ModerationError> {
+    set_visible(db, actor, listing, false).await
+}
+
+/// Unhides a listing (`admin.listing.unhide`): it returns under a new revision
+/// (`outbox::listing_unhidden`). Audited.
+pub async fn unhide_listing(
+    db: &PgPool,
+    actor: Actor,
+    listing: Uuid,
+) -> Result<Moderated, ModerationError> {
+    set_visible(db, actor, listing, true).await
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ModerationError {
+    #[error("no such listing")]
+    NoSuchListing,
+    #[error("no such report")]
+    NoSuchReport,
+    #[error(transparent)]
+    Database(#[from] sqlx::Error),
+}
+
+async fn set_visible(
+    db: &PgPool,
+    actor: Actor,
+    listing: Uuid,
+    visible: bool,
+) -> Result<Moderated, ModerationError> {
+    let mut tx = db.begin().await?;
+    let l = listings::lock(&mut tx, listing)
+        .await?
+        .ok_or(ModerationError::NoSuchListing)?;
+    if !listings::set_moderation(&mut *tx, listing, visible).await? {
+        return Ok(Moderated {
+            owner: Some(l.owner_id),
+            ..Moderated::default()
+        });
+    }
+    let (queued, resolved_reports) = if visible {
+        (outbox::listing_unhidden(&mut tx, listing).await?, 0)
+    } else {
+        let q = outbox::listing_hidden(&mut tx, listing).await?;
+        let n = reports::resolve_all_of_listing(&mut *tx, listing, actor.user_id()).await?;
+        (q, n)
+    };
+    audit::record(
+        &mut *tx,
+        actor.user_id(),
+        if visible {
+            "listing.unhide"
+        } else {
+            "listing.hide"
+        },
+        json!({
+            "listing_id": listing,
+            "title": l.title,
+            "owner_id": l.owner_id,
+            "resolved_reports": resolved_reports,
+            "via": via(actor),
+        }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok(Moderated {
+        changed: true,
+        resolved_reports,
+        owner: Some(l.owner_id),
+        queued,
+    })
+}
+
+/// Resolves a report without hiding anything (`admin.report.resolve`); `false` when it already was.
+/// Audited.
+pub async fn resolve_report(
+    db: &PgPool,
+    actor: Actor,
+    report: Uuid,
+) -> Result<bool, ModerationError> {
+    let mut tx = db.begin().await?;
+    let changed = reports::resolve(&mut tx, report, actor.user_id())
+        .await?
+        .ok_or(ModerationError::NoSuchReport)?;
+    if changed {
+        audit::record(
+            &mut *tx,
+            actor.user_id(),
+            "report.resolve",
+            json!({ "report_id": report, "via": via(actor) }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(changed)
+}
+
+/// Grows the world (`admin.world.grow`, `baldosa admin world grow`): bounds, `world_changes`, a
+/// `world` publish job and (for admins in the app) the audit log, in one transaction.
+pub async fn grow_world(
+    db: &PgPool,
+    config: &crate::config::Config,
+    actor: Actor,
+    growth: &[(Edge, u32)],
+) -> Result<(WorldBounds, WorldBounds), WorldError> {
+    let mut tx = db.begin().await?;
+    let (before, after) = world::grow(
+        &mut tx,
+        growth,
+        &world::growth_limits(config),
+        actor.user_id(),
+    )
+    .await?;
+    let b = |w: WorldBounds| json!([w.min_x(), w.max_x(), w.min_y(), w.max_y()]);
+    audit::record(
+        &mut *tx,
+        actor.user_id(),
+        "world.grow",
+        json!({ "before": b(before), "after": b(after), "via": via(actor) }),
+    )
+    .await?;
+    tx.commit().await?;
+    Ok((before, after))
+}
+
+fn via(actor: Actor) -> &'static str {
+    match actor {
+        Actor::Admin(_) => "ui",
+        Actor::Cli => "cli",
+    }
 }
 
 async fn set_active(

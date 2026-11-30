@@ -1,0 +1,123 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(rent::screen(&config(), &v))"
+---
+{
+  "bui": "1.0",
+  "id": "rent",
+  "route": "/rent/3/-4",
+  "title": "Tile 3, -4",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "key_value",
+      "items": [
+        {
+          "label": "Tile",
+          "value": {
+            "type": "text",
+            "value": "3, -4"
+          }
+        },
+        {
+          "label": "Your balance",
+          "value": {
+            "type": "coins",
+            "value": 20
+          }
+        }
+      ]
+    },
+    {
+      "type": "banner",
+      "tone": "warning",
+      "text": "You have 20 coins; the shortest rental costs 70. Redeem a voucher in your wallet to get more.",
+      "button": {
+        "label": "Open wallet",
+        "style": "secondary",
+        "action": {
+          "type": "navigate",
+          "route": "/wallet"
+        },
+        "icon": "wallet"
+      }
+    },
+    {
+      "type": "section",
+      "title": "Rent",
+      "children": [
+        {
+          "type": "form",
+          "id": "rent",
+          "children": [
+            {
+              "type": "choice",
+              "name": "days",
+              "label": "How long",
+              "options": [
+                {
+                  "value": "7",
+                  "label": "7 days",
+                  "detail": "70 coins"
+                },
+                {
+                  "value": "30",
+                  "label": "30 days",
+                  "detail": "300 coins"
+                },
+                {
+                  "value": "90",
+                  "label": "90 days",
+                  "detail": "900 coins"
+                }
+              ],
+              "style": "list",
+              "value": "7",
+              "required": true
+            },
+            {
+              "type": "hidden",
+              "name": "x",
+              "value": 3
+            },
+            {
+              "type": "hidden",
+              "name": "y",
+              "value": -4
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "rental.create"
+          }
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "text": "You pay now and the tile is yours at once. When the rental ends you have 3 days to renew before anyone else can rent the tile. Coins are not refunded.",
+      "style": "caption",
+      "tone": "secondary"
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Rent",
+      "style": "primary",
+      "action": {
+        "type": "submit",
+        "action_id": "rental.create",
+        "form": "rent"
+      },
+      "icon": "coin"
+    }
+  ]
+}

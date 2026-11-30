@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE listings SET title = $2, description = $3, link_url = $4, contact = $5,\n                             accent_color = $6, updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a98cd700d4ba8e9418c0b0452a1ab1c72459f2296140d4a50fe12ddcc67f5d56"
+}

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO seed_placements (x, y, listing_id) VALUES (2, 2, $1)",
+  "query": "DELETE FROM rentals WHERE renter_id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "a8410e00b92e9b46d62ee10b83822f565bcb3f8c6dbdc2c9f1f35ea8861c0ce5"
+  "hash": "16835d56a462d1c5a787af9820e574d9596ef888b714295808542da65b1bbe9e"
 }

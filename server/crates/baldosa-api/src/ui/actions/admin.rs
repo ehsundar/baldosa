@@ -3,24 +3,31 @@
 //! Access is checked by the registry (admin only); each handler validates with the form its screen
 //! renders, then calls the same services as the CLI (`coins`, `admin`), which write the audit log.
 
-use baldosa_core::{ledger::LedgerError, voucher::VoucherError};
+use baldosa_core::{
+    grid::{Edge, GridError},
+    ledger::LedgerError,
+    voucher::VoucherError,
+};
 use baldosa_ui::{Action, ActionResult, Key, Params, Presentation, Tone};
 use futures::future::BoxFuture;
 use time::{Date, macros::format_description};
 
 use crate::{
-    admin::{self, AdminError},
+    admin::{self, AdminError, ModerationError},
     coins::{self, Actor, CoinsError, VoucherInput},
     error::ApiError,
+    repo::world::{self as repo_world, WorldError},
     ui::{
         UiCtx,
-        actions::{FIX_FIELDS, integer, reused_key, text, uuid},
+        actions::{FIX_FIELDS, integer, reused_key, text, uuid, with_queued},
         screens::{
             admin::{
                 area_key, item_key,
                 users::{AMOUNT, MEMO, QUERY, USER_ID, grant_form, search_form},
                 vouchers::{CODE, EXPIRES_ON, MAX_REDEMPTIONS, NOTE, VOUCHER_ID, new_form},
+                world::{self, EDGES},
             },
+            my_tiles::my_tiles_key,
             sign_in::encode_query,
         },
     },
@@ -240,6 +247,185 @@ pub fn user_reactivate<'a>(
     values: Params,
 ) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
     Box::pin(set_status(ctx, values, true))
+}
+
+async fn moderate(ctx: &UiCtx, values: Params, visible: bool) -> Result<ActionResult, ApiError> {
+    let admin = ctx.user()?;
+    let Some(listing) = uuid(&values, "listing_id") else {
+        return Ok(not_found("listing"));
+    };
+    let actor = Actor::Admin(admin.user_id);
+    let outcome = if visible {
+        admin::unhide_listing(&ctx.state.db, actor, listing).await
+    } else {
+        admin::hide_listing(&ctx.state.db, actor, listing).await
+    };
+    let m = match outcome {
+        Ok(m) => m,
+        Err(ModerationError::NoSuchListing | ModerationError::NoSuchReport) => {
+            return Ok(not_found("listing"));
+        }
+        Err(ModerationError::Database(e)) => return Err(e.into()),
+    };
+    let toast = match (m.changed, visible) {
+        (true, false) => "Listing hidden.",
+        (true, true) => "Listing visible again.",
+        (false, false) => "Listing was already hidden.",
+        (false, true) => "Listing was already visible.",
+    };
+    let mut keys = vec![
+        Key::listing(listing),
+        area_key("reports"),
+        area_key("audit"),
+        my_tiles_key(),
+    ];
+    if let Some(owner) = m.owner {
+        keys.push(item_key("users", owner));
+    }
+    Ok(with_queued(
+        ActionResult::ok()
+            .toast(toast, Tone::Neutral)
+            .invalidate(keys),
+        &m.queued,
+    ))
+}
+
+/// `admin.listing.hide {listing_id}`.
+pub fn listing_hide<'a>(
+    ctx: &'a UiCtx,
+    values: Params,
+) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(moderate(ctx, values, false))
+}
+
+/// `admin.listing.unhide {listing_id}`.
+pub fn listing_unhide<'a>(
+    ctx: &'a UiCtx,
+    values: Params,
+) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(moderate(ctx, values, true))
+}
+
+/// `admin.report.resolve {report_id}`.
+pub fn report_resolve<'a>(
+    ctx: &'a UiCtx,
+    values: Params,
+) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(async move {
+        let admin = ctx.user()?;
+        let Some(report) = uuid(&values, "report_id") else {
+            return Ok(not_found("report"));
+        };
+        match admin::resolve_report(&ctx.state.db, Actor::Admin(admin.user_id), report).await {
+            Ok(changed) => Ok(ActionResult::ok()
+                .toast(
+                    if changed {
+                        "Report resolved."
+                    } else {
+                        "Report was already resolved."
+                    },
+                    Tone::Neutral,
+                )
+                .invalidate([
+                    area_key("reports"),
+                    item_key("reports", report),
+                    area_key("audit"),
+                ])),
+            Err(ModerationError::NoSuchReport | ModerationError::NoSuchListing) => {
+                Ok(not_found("report"))
+            }
+            Err(ModerationError::Database(e)) => Err(e.into()),
+        }
+    })
+}
+
+/// The growth in a world form submission (validated with [`grow_form`]).
+fn growth_of(values: &Params) -> [i64; 4] {
+    EDGES.map(|(name, _)| integer(values, name).unwrap_or_default())
+}
+
+fn edges(g: [i64; 4]) -> Vec<(Edge, u32)> {
+    [Edge::North, Edge::South, Edge::East, Edge::West]
+        .into_iter()
+        .zip(g)
+        .map(|(e, v)| (e, u32::try_from(v).unwrap_or(0)))
+        .collect()
+}
+
+fn world_refused(e: WorldError) -> Result<ActionResult, ApiError> {
+    match e {
+        WorldError::Grid(GridError::ZeroGrowth) => Ok(invalid(
+            world::NORTH,
+            "Grow at least one edge by one tile or more.",
+        )),
+        WorldError::Grid(g) => Ok(ActionResult::error("world_limit", format!("{g}."))),
+        WorldError::Missing => Err(ApiError::NotFound),
+        WorldError::Database(e) => Err(e.into()),
+    }
+}
+
+/// `admin.world.preview {north, south, east, west}`: replaces the screen with the bounds after growth.
+pub fn world_preview<'a>(
+    ctx: &'a UiCtx,
+    values: Params,
+) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(async move {
+        if let Some(r) = world::grow_form(ctx.config(), [0; 4]).invalid_result(&values, FIX_FIELDS)
+        {
+            return Ok(r);
+        }
+        let g = growth_of(&values);
+        let w = repo_world::get(&ctx.state.db)
+            .await
+            .map_err(|e| ApiError::Internal(e.into()))?
+            .ok_or(ApiError::NotFound)?;
+        let limits = repo_world::growth_limits(ctx.config());
+        let mut after = w.bounds;
+        for (edge, by) in edges(g).into_iter().filter(|(_, by)| *by > 0) {
+            match after.grow(edge, by, &limits) {
+                Ok(b) => after = b,
+                Err(e) => return world_refused(WorldError::Grid(e)),
+            }
+        }
+        if after == w.bounds {
+            return world_refused(WorldError::Grid(GridError::ZeroGrowth));
+        }
+        Ok(ActionResult::replace(world::preview_screen(
+            w.bounds, after, g,
+        )))
+    })
+}
+
+/// `admin.world.grow {north, south, east, west}`: grows the world (audited); `world.json` follows.
+pub fn world_grow<'a>(
+    ctx: &'a UiCtx,
+    values: Params,
+) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(async move {
+        let admin = ctx.user()?;
+        if let Some(r) = world::grow_form(ctx.config(), [0; 4]).invalid_result(&values, FIX_FIELDS)
+        {
+            return Ok(r);
+        }
+        let g = growth_of(&values);
+        match admin::grow_world(
+            &ctx.state.db,
+            ctx.config(),
+            Actor::Admin(admin.user_id),
+            &edges(g),
+        )
+        .await
+        {
+            Ok((_, after)) => Ok(ActionResult::ok()
+                .toast(
+                    format!("The world is now {}.", world::describe(after)),
+                    Tone::Positive,
+                )
+                .invalidate([area_key("world"), area_key("audit")])
+                .then(Action::navigate_as("/admin/world", Presentation::Replace))),
+            Err(e) => world_refused(e),
+        }
+    })
 }
 
 /// `admin.user.search {q}`: opens `/admin/users?q=…` in place.

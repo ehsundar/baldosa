@@ -406,12 +406,15 @@ async fn actions_check_access_and_existence(pool: PgPool) {
     .await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
     let (cookie, _) = sign_in(&app, "ana@example.com").await;
-    let r = action(&app, "rental.create", &cookie, json!({})).await;
+    let r = action(&app, "rental.nonexistent", &cookie, json!({})).await;
     assert_eq!(
         r.status,
         StatusCode::NOT_FOUND,
-        "M4 actions are not registered yet"
+        "unknown action ids are 404"
     );
+    // Admin actions are 403 for members.
+    let r = action(&app, "admin.listing.hide", &cookie, json!({})).await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
     let r = send(
         &app,
         Request::post("/v1/ui/actions/profile.update")

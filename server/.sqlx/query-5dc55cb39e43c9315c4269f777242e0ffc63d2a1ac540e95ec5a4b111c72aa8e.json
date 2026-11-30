@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE reports SET status = 'resolved', resolved_at = now(), resolved_by = $2\n         WHERE id = $1 AND status = 'open'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5dc55cb39e43c9315c4269f777242e0ffc63d2a1ac540e95ec5a4b111c72aa8e"
+}

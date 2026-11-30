@@ -526,3 +526,302 @@ mod coins {
         insta::assert_json_snapshot!(checked(audit::screen(None, &[], None)));
     }
 }
+
+// --- M4: rentals, listings, reports and the world ---------------------------------------------------
+
+mod rentals {
+    #![allow(clippy::unwrap_used)]
+
+    use baldosa_core::{
+        grid::WorldBounds,
+        rentals::{Availability, Phase},
+    };
+    use time::macros::datetime;
+
+    use super::{checked, config, id};
+    use crate::{
+        repo::{
+            listings::{Listing, ListingImage, OwnListing},
+            rentals::{MyTile, Rental},
+            reports::Report,
+        },
+        ui::screens::{
+            admin::{reports, world},
+            listing::{self, EditorView},
+            my_tiles, rent, report,
+        },
+    };
+
+    const NOW: time::OffsetDateTime = datetime!(2026-12-01 12:00 UTC);
+
+    fn rental(listing: bool) -> Rental {
+        Rental {
+            id: id(700),
+            x: 3,
+            y: -4,
+            renter_id: id(1),
+            listing_id: listing.then(|| id(500)),
+            start: datetime!(2026-11-01 12:00 UTC),
+            end: datetime!(2026-12-28 12:00 UTC),
+            blocked_until: datetime!(2026-12-31 12:00 UTC),
+            status: "active".into(),
+            price_paid: 570,
+            transfer_id: id(800),
+        }
+    }
+
+    fn view(availability: Availability, rental: Option<Rental>, balance: i64) -> rent::RentView {
+        rent::RentView {
+            x: 3,
+            y: -4,
+            availability,
+            rental,
+            listing_title: Some("Ana's bakery".into()),
+            balance,
+            archived: vec![
+                OwnListing {
+                    id: id(501),
+                    title: "Old studio".into(),
+                    moderation: "visible".into(),
+                },
+                OwnListing {
+                    id: id(502),
+                    title: "Choir".into(),
+                    moderation: "hidden".into(),
+                },
+            ],
+            now: NOW,
+        }
+    }
+
+    #[test]
+    fn rent_free_tile() {
+        insta::assert_json_snapshot!(checked(rent::screen(
+            &config(),
+            &view(Availability::Free, None, 1_200)
+        )));
+    }
+
+    #[test]
+    fn rent_free_tile_without_enough_coins() {
+        let mut v = view(Availability::Free, None, 20);
+        v.archived.clear();
+        insta::assert_json_snapshot!(checked(rent::screen(&config(), &v)));
+    }
+
+    #[test]
+    fn rent_own_tile_active() {
+        insta::assert_json_snapshot!(checked(rent::screen(
+            &config(),
+            &view(Availability::Yours(Phase::Active), Some(rental(true)), 900)
+        )));
+    }
+
+    #[test]
+    fn rent_own_tile_in_grace() {
+        let mut r = rental(false);
+        r.end = datetime!(2026-11-30 12:00 UTC);
+        r.blocked_until = datetime!(2026-12-03 12:00 UTC);
+        r.status = "grace".into();
+        let mut v = view(Availability::Yours(Phase::Grace), Some(r), 900);
+        v.listing_title = None;
+        insta::assert_json_snapshot!(checked(rent::screen(&config(), &v)));
+    }
+
+    #[test]
+    fn rent_taken_and_reserved() {
+        let until = datetime!(2026-12-28 12:00 UTC).unix_timestamp();
+        insta::assert_json_snapshot!(
+            "rent_taken",
+            checked(rent::screen(
+                &config(),
+                &view(Availability::Taken { until }, None, 0)
+            ))
+        );
+        insta::assert_json_snapshot!(
+            "rent_reserved",
+            checked(rent::screen(
+                &config(),
+                &view(Availability::Reserved { until }, None, 0)
+            ))
+        );
+    }
+
+    fn listing_row(moderation: &str) -> Listing {
+        Listing {
+            id: id(500),
+            owner_id: id(1),
+            title: "Ana's bakery".into(),
+            description: "Sourdough every Saturday.".into(),
+            link_url: Some("https://example.org/bakery".into()),
+            contact: Some("hello@example.org".into()),
+            accent_color: Some("#3B82F6".into()),
+            moderation: moderation.into(),
+            rev: 4,
+        }
+    }
+
+    fn ready(n: u128) -> ListingImage {
+        ListingImage {
+            image_id: id(n),
+            status: "ready".into(),
+            accent_color: Some("#F59E0B".into()),
+        }
+    }
+
+    #[test]
+    fn listing_edit_new_for_a_rental() {
+        insta::assert_json_snapshot!(checked(listing::screen(
+            &config(),
+            &EditorView {
+                listing: None,
+                images: Vec::new(),
+                rental: Some(rental(false)),
+                attach: true,
+            }
+        )));
+    }
+
+    #[test]
+    fn listing_edit_existing() {
+        insta::assert_json_snapshot!(checked(listing::screen(
+            &config(),
+            &EditorView {
+                listing: Some(listing_row("visible")),
+                images: vec![
+                    ready(900),
+                    ListingImage {
+                        image_id: id(901),
+                        status: "processing".into(),
+                        accent_color: None,
+                    },
+                ],
+                rental: Some(rental(true)),
+                attach: false,
+            }
+        )));
+    }
+
+    #[test]
+    fn listing_edit_hidden_archived() {
+        insta::assert_json_snapshot!(checked(listing::screen(
+            &config(),
+            &EditorView {
+                listing: Some(listing_row("hidden")),
+                images: vec![ready(900)],
+                rental: None,
+                attach: false,
+            }
+        )));
+    }
+
+    #[test]
+    fn listing_edit_baseline_client_gets_fallbacks() {
+        let s = listing::screen(
+            &config(),
+            &EditorView {
+                listing: Some(listing_row("visible")),
+                images: vec![ready(900)],
+                rental: None,
+                attach: false,
+            },
+        );
+        insta::assert_json_snapshot!(s.for_client(&baldosa_ui::Capabilities::baseline()));
+    }
+
+    #[test]
+    fn report_listing() {
+        insta::assert_json_snapshot!(checked(report::screen(&config(), id(500), "Ana's bakery")));
+    }
+
+    #[test]
+    fn my_tiles_with_rentals_and_archive() {
+        let tiles = vec![
+            MyTile {
+                rental_id: id(700),
+                x: 3,
+                y: -4,
+                end: datetime!(2026-12-28 12:00 UTC),
+                blocked_until: datetime!(2026-12-31 12:00 UTC),
+                listing_id: Some(id(500)),
+                title: Some("Ana's bakery".into()),
+            },
+            MyTile {
+                rental_id: id(701),
+                x: 0,
+                y: 0,
+                end: datetime!(2026-11-30 12:00 UTC),
+                blocked_until: datetime!(2026-12-03 12:00 UTC),
+                listing_id: None,
+                title: None,
+            },
+        ];
+        let archived = vec![OwnListing {
+            id: id(501),
+            title: "Old studio".into(),
+            moderation: "visible".into(),
+        }];
+        insta::assert_json_snapshot!(checked(my_tiles::screen(&tiles, &archived, NOW)));
+    }
+
+    #[test]
+    fn my_tiles_empty() {
+        insta::assert_json_snapshot!(checked(my_tiles::screen(&[], &[], NOW)));
+    }
+
+    fn report_row(status: &str, moderation: &str) -> Report {
+        Report {
+            id: id(600),
+            listing_id: id(500),
+            listing_title: "Ana's bakery".into(),
+            listing_moderation: moderation.into(),
+            owner_id: id(1),
+            owner_name: "Ana Pérez".into(),
+            reporter_id: id(2),
+            reporter_name: "Ben".into(),
+            reason: "The link goes to a spam site.".into(),
+            status: status.into(),
+            created_at: datetime!(2026-11-30 09:00 UTC),
+            resolved_at: None,
+        }
+    }
+
+    #[test]
+    fn admin_reports_queue() {
+        insta::assert_json_snapshot!(checked(reports::list_screen(
+            "/admin/reports",
+            &[report_row("open", "visible")],
+            Some(format!("/admin/reports?after={}", id(600)))
+        )));
+    }
+
+    #[test]
+    fn admin_reports_empty() {
+        insta::assert_json_snapshot!(checked(reports::list_screen("/admin/reports", &[], None)));
+    }
+
+    #[test]
+    fn admin_report_open() {
+        insta::assert_json_snapshot!(checked(reports::detail_screen(&report_row(
+            "open", "visible"
+        ))));
+    }
+
+    #[test]
+    fn admin_report_resolved_hidden() {
+        let mut r = report_row("resolved", "hidden");
+        r.resolved_at = Some(datetime!(2026-11-30 10:00 UTC));
+        insta::assert_json_snapshot!(checked(reports::detail_screen(&r)));
+    }
+
+    #[test]
+    fn admin_world_and_preview() {
+        let before = WorldBounds::new(-8, 7, -8, 7).unwrap();
+        let after = WorldBounds::new(-8, 15, -8, 11).unwrap();
+        insta::assert_json_snapshot!("admin_world", checked(world::screen(&config(), before, 3)));
+        insta::assert_json_snapshot!(
+            "admin_world_preview",
+            checked(world::preview_screen(before, after, [0, 4, 8, 0]))
+        );
+    }
+}

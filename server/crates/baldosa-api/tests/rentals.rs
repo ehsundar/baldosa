@@ -1,0 +1,749 @@
+//! M4 rentals, listings, reports and the admin world, through the services and the real router
+//! (`docs/05-coins-and-rentals.md` §5–6, `docs/06-api.md` §3).
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use baldosa_api::{
+    app::{AppState, router},
+    coins::{self, Actor},
+    config::Config,
+    db::MIGRATOR,
+    rentals::{self, RentError, RentRequest},
+    repo::{chunks, ledger as accounts, rentals as repo, world},
+};
+use common::*;
+use http_body_util::BodyExt;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use time::OffsetDateTime;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+fn config() -> Config {
+    let mut c = Config::defaults().unwrap();
+    c.dev_auth = true;
+    c.auth.admin_emails = vec!["boss@example.com".into()];
+    c
+}
+
+fn app(pool: &PgPool) -> Router {
+    router(AppState::new(pool.clone(), config())).unwrap()
+}
+
+struct Resp {
+    status: StatusCode,
+    body: Value,
+}
+
+async fn send(app: &Router, req: Request<Body>) -> (Resp, header::HeaderMap) {
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let headers = resp.headers().clone();
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let body = if bytes.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&bytes).unwrap()
+    };
+    (Resp { status, body }, headers)
+}
+
+async fn sign_in(app: &Router, email: &str) -> (String, Uuid) {
+    let (r, h) = send(
+        app,
+        Request::post("/v1/auth/dev")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-baldosa-client", "web")
+            .body(Body::from(json!({ "email": email }).to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let set = h.get(header::SET_COOKIE).unwrap().to_str().unwrap();
+    (
+        set.split(';').next().unwrap().to_owned(),
+        r.body["user"]["id"].as_str().unwrap().parse().unwrap(),
+    )
+}
+
+async fn screen(app: &Router, route: &str, cookie: Option<&str>) -> Resp {
+    let mut b = Request::get(format!("/v1/ui/screens{route}"))
+        .header("baldosa-ui", "1.0")
+        .header("baldosa-client", "web/0.1.0")
+        .header(
+            "baldosa-islands",
+            "image_upload,colour_picker,tile_preview,sign_in",
+        );
+    if let Some(c) = cookie {
+        b = b.header(header::COOKIE, c);
+    }
+    send(app, b.body(Body::empty()).unwrap()).await.0
+}
+
+async fn action_keyed(app: &Router, id: &str, cookie: &str, key: &str, body: Value) -> Resp {
+    send(
+        app,
+        Request::post(format!("/v1/ui/actions/{id}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-baldosa-client", "web")
+            .header("baldosa-ui", "1.0")
+            .header("baldosa-client", "web/0.1.0")
+            .header(header::COOKIE, cookie)
+            .header("idempotency-key", key)
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+    )
+    .await
+    .0
+}
+
+async fn action(app: &Router, id: &str, cookie: &str, body: Value) -> Resp {
+    action_keyed(app, id, cookie, &Uuid::now_v7().to_string(), body).await
+}
+
+async fn grant(pool: &PgPool, user: Uuid, amount: i64) {
+    coins::grant(
+        pool,
+        &config(),
+        Actor::Cli,
+        user,
+        amount,
+        "Test coins",
+        &Uuid::now_v7().to_string(),
+    )
+    .await
+    .unwrap();
+}
+
+async fn balance(pool: &PgPool, user: Uuid) -> i64 {
+    accounts::balance_of(pool, user).await.unwrap()
+}
+
+fn has_key(r: &Resp, key: &str) -> bool {
+    r.body["invalidate"]
+        .as_array()
+        .is_some_and(|a| a.contains(&json!(key)))
+}
+
+fn now() -> OffsetDateTime {
+    OffsetDateTime::now_utc()
+}
+
+async fn rent(
+    pool: &PgPool,
+    user: Uuid,
+    x: i64,
+    y: i64,
+    days: u32,
+) -> Result<rentals::Rented, RentError> {
+    rentals::create(
+        pool,
+        &config(),
+        user,
+        RentRequest {
+            x,
+            y,
+            days,
+            listing: None,
+        },
+        &Uuid::now_v7().to_string(),
+        now(),
+    )
+    .await
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
+    world(&pool).await;
+    let app = app(&pool);
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+    grant(&pool, ana_id, 1_000).await;
+
+    // A free tile: the rent screen offers the durations with prices.
+    let s = screen(&app, "/rent/3/-4", Some(&ana)).await;
+    assert_eq!(s.status, StatusCode::OK, "{}", s.body);
+    assert!(s.body.to_string().contains("300 coins"));
+
+    // Coordinates are canonicalised (19 wraps to 3 in a 16-wide world).
+    let key = Uuid::now_v7().to_string();
+    let body = json!({ "x": 19, "y": -4, "days": "30" });
+    let r = action_keyed(&app, "rental.create", &ana, &key, body.clone()).await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    assert!(has_key(&r, "tile:3:-4") && has_key(&r, "wallet") && has_key(&r, "chunk:0:-1"));
+    let route = r.body["then"]["route"].as_str().unwrap();
+    assert!(route.starts_with("/listing/edit?rental="), "{route}");
+    assert_eq!(balance(&pool, ana_id).await, 700);
+
+    // A retry with the same key replays the result; nothing is charged twice.
+    let again = action_keyed(&app, "rental.create", &ana, &key, body).await;
+    assert_eq!(again.body, r.body);
+    assert_eq!(balance(&pool, ana_id).await, 700);
+
+    // Set up the listing on the new rental: the tile goes on the wall.
+    let rental: Uuid = route
+        .trim_start_matches("/listing/edit?rental=")
+        .parse()
+        .unwrap();
+    let editor = screen(&app, route, Some(&ana)).await;
+    assert_eq!(editor.status, StatusCode::OK, "{}", editor.body);
+    let image = ready_image(&pool, ana_id, "#3B82F6").await;
+    let saved = action(
+        &app,
+        "listing.save",
+        &ana,
+        json!({
+            "rental_id": rental.to_string(), "title": "Ana's bakery", "description": "Bread",
+            "link_url": "https://example.org", "contact": "", "accent_color": "",
+            "image_ids": [image.to_string()]
+        }),
+    )
+    .await;
+    assert_eq!(saved.body["status"], "ok", "{}", saved.body);
+    assert!(saved.body["published"]["chunk:0,-1"].as_i64().unwrap() >= 1);
+    let tiles = chunks::tiles_in(&pool, (0, -32, 31, -1)).await.unwrap();
+    assert_eq!(tiles.len(), 1);
+    assert_eq!(
+        (tiles[0].x, tiles[0].y, tiles[0].title.as_str()),
+        (3, -4, "Ana's bakery")
+    );
+    assert!(tiles[0].rented_until.is_some());
+
+    // The owner's tile actions and "My tiles" show it.
+    let mine = screen(&app, "/me/tiles", Some(&ana)).await;
+    assert!(mine.body.to_string().contains("Ana's bakery"));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn insufficient_funds_are_a_field_error_and_charge_nothing(pool: PgPool) {
+    world(&pool).await;
+    let app = app(&pool);
+    let (ben, ben_id) = sign_in(&app, "ben@example.com").await;
+    grant(&pool, ben_id, 100).await;
+    let r = action(
+        &app,
+        "rental.create",
+        &ben,
+        json!({ "x": 0, "y": 0, "days": "30" }),
+    )
+    .await;
+    assert_eq!(r.body["status"], "invalid", "{}", r.body);
+    assert!(
+        r.body["field_errors"]["days"]
+            .as_str()
+            .unwrap()
+            .contains("300")
+    );
+    assert!(
+        r.body["banner"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("200 more")
+    );
+    assert_eq!(balance(&pool, ben_id).await, 100);
+    // Durations other than the offered ones are refused by the form.
+    let r = action(
+        &app,
+        "rental.create",
+        &ben,
+        json!({ "x": 0, "y": 0, "days": "8" }),
+    )
+    .await;
+    assert_eq!(r.body["status"], "invalid");
+    // Coin actions need an Idempotency-Key.
+    let (resp, _) = send(
+        &app,
+        Request::post("/v1/ui/actions/rental.create")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-baldosa-client", "web")
+            .header(header::COOKIE, &ben)
+            .body(Body::from(
+                json!({ "x": 0, "y": 0, "days": "7" }).to_string(),
+            ))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(resp.status, StatusCode::BAD_REQUEST);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_taken_tile_cannot_be_rented_and_the_grace_window_is_the_renters(pool: PgPool) {
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    let ben = user(&pool, "Ben").await;
+    grant(&pool, ana, 1_000).await;
+    grant(&pool, ben, 1_000).await;
+    let first = rent(&pool, ana, 1, 1, 7).await.unwrap();
+    assert!(matches!(
+        rent(&pool, ben, 1, 1, 7).await,
+        Err(RentError::TileTaken {
+            reserved: false,
+            ..
+        })
+    ));
+    assert!(matches!(
+        rent(&pool, ana, 1, 1, 7).await,
+        Err(RentError::AlreadyYours { .. })
+    ));
+    assert_eq!(balance(&pool, ben).await, 1_000);
+
+    // Eight days later the paid period is over: the tile is in Ana's grace window.
+    age_rentals(&pool, 8).await;
+    assert!(matches!(
+        rent(&pool, ben, 1, 1, 7).await,
+        Err(RentError::TileTaken { reserved: true, .. })
+    ));
+    // Ana renews from today (she does not pay for the days off the wall).
+    let renewed = rentals::renew(&pool, &config(), ana, first.rental.id, 7, "renew-1", now())
+        .await
+        .unwrap();
+    let days_left = (renewed.rental.end - now()).whole_days();
+    assert!((6..=7).contains(&days_left), "{days_left}");
+    assert_eq!(renewed.rental.status, "active");
+    assert_eq!(renewed.rental.price_paid, 140);
+
+    // After the grace window anyone may rent it; Ana can no longer renew.
+    age_rentals(&pool, 7 + 3).await;
+    assert!(matches!(
+        rentals::renew(&pool, &config(), ana, first.rental.id, 7, "renew-2", now()).await,
+        Err(RentError::Rule(_))
+    ));
+    rent(&pool, ben, 1, 1, 7).await.unwrap();
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn concurrent_rentals_of_one_tile_have_one_winner(pool: PgPool) {
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    let ben = user(&pool, "Ben").await;
+    grant(&pool, ana, 1_000).await;
+    grant(&pool, ben, 1_000).await;
+    let (a, b) = tokio::join!(rent(&pool, ana, 2, 2, 30), rent(&pool, ben, 2, 2, 30));
+    let wins = [a.is_ok(), b.is_ok()];
+    assert_eq!(wins.iter().filter(|w| **w).count(), 1, "{a:?} {b:?}");
+    let loser_err = if a.is_ok() {
+        b.unwrap_err()
+    } else {
+        a.unwrap_err()
+    };
+    assert!(
+        matches!(loser_err, RentError::TileTaken { .. }),
+        "{loser_err:?}"
+    );
+    let (wa, wb) = (balance(&pool, ana).await, balance(&pool, ben).await);
+    assert_eq!(wa + wb, 1_700, "only the winner paid");
+    let n = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!" FROM rentals"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn renewals_respect_the_paid_ahead_cap_and_the_active_cap(pool: PgPool) {
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    grant(&pool, ana, 100_000).await;
+    let r = rent(&pool, ana, 0, 0, 90).await.unwrap();
+    // 90 + 7 × 90 = 720 days ahead: fine; one more 90 would be 810 > 730.
+    for i in 0..7 {
+        rentals::renew(
+            &pool,
+            &config(),
+            ana,
+            r.rental.id,
+            90,
+            &format!("k{i}"),
+            now(),
+        )
+        .await
+        .unwrap();
+    }
+    let err = rentals::renew(&pool, &config(), ana, r.rental.id, 90, "k-over", now())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            RentError::Rule(baldosa_core::rentals::RentalError::PaidAheadTooFar { max_days: 730 })
+        ),
+        "{err:?}"
+    );
+    let before = balance(&pool, ana).await;
+    // The same key replays without charging.
+    rentals::renew(&pool, &config(), ana, r.rental.id, 90, "k0", now())
+        .await
+        .unwrap();
+    assert_eq!(balance(&pool, ana).await, before);
+
+    // The active-rentals cap.
+    let mut c = config();
+    c.limits.rentals.active_per_user = 1;
+    let err = rentals::create(
+        &pool,
+        &c,
+        ana,
+        RentRequest {
+            x: 1,
+            y: 0,
+            days: 7,
+            listing: None,
+        },
+        "cap",
+        now(),
+    )
+    .await
+    .unwrap_err();
+    assert!(matches!(
+        err,
+        RentError::Rule(baldosa_core::rentals::RentalError::TooManyActive { max: 1 })
+    ));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: PgPool) {
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    let image = ready_image(&pool, ana, "#3B82F6").await;
+    let listing = placed_listing(&pool, ana, "Bakery", &[image], (3, 1)).await;
+    sqlx::query!(
+        "UPDATE listings SET published_rev = rev WHERE id = $1",
+        listing
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!("DELETE FROM publish_jobs")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let chunk = baldosa_core::grid::chunk_of(3, 1);
+    let v0 = chunks::state(&pool, chunk).await.unwrap().unwrap().version;
+
+    // Nothing to do while the rental runs.
+    let s = rentals::sweep(&pool, now()).await.unwrap();
+    assert_eq!((s.ended, s.expired), (0, 0));
+
+    // The paid period ends: off the wall at once (reads never wait for the sweeper)…
+    age_rentals(&pool, 31).await;
+    assert!(
+        chunks::tiles_in(&pool, (0, 0, 31, 31))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    // …and the sweeper republishes the chunk and unpublishes the listing.
+    let s = rentals::sweep(&pool, now()).await.unwrap();
+    assert_eq!((s.ended, s.expired), (1, 0));
+    assert!(s.queued.chunks[&chunk] > v0);
+    assert!(s.queued.unpublished.contains(&listing));
+    let jobs: Vec<(String, String)> = sqlx::query!("SELECT kind, key FROM publish_jobs")
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|r| (r.kind, r.key))
+        .collect();
+    assert!(jobs.contains(&("chunk".into(), chunk.key())));
+    assert!(jobs.contains(&("unpublish_listing".into(), listing.to_string())));
+    let status = sqlx::query_scalar!("SELECT status FROM rentals")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "grace");
+
+    // After the grace window: expired; the listing is archived and can go on a new tile.
+    age_rentals(&pool, 3).await;
+    let s = rentals::sweep(&pool, now()).await.unwrap();
+    assert_eq!((s.ended, s.expired), (0, 1));
+    grant(&pool, ana, 1_000).await;
+    let again = rentals::create(
+        &pool,
+        &config(),
+        ana,
+        RentRequest {
+            x: 5,
+            y: 5,
+            days: 7,
+            listing: Some(listing),
+        },
+        "reuse",
+        now(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.rental.listing_id, Some(listing));
+    let tiles = chunks::tiles_in(&pool, (0, 0, 31, 31)).await.unwrap();
+    assert_eq!((tiles[0].x, tiles[0].y), (5, 5));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn members_cannot_touch_other_members_rentals_or_admin_actions(pool: PgPool) {
+    world(&pool).await;
+    let app = app(&pool);
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+    let (ben, _) = sign_in(&app, "ben@example.com").await;
+    grant(&pool, ana_id, 1_000).await;
+    let r = rent(&pool, ana_id, 0, 0, 7).await.unwrap();
+
+    let renew = action(
+        &app,
+        "rental.renew",
+        &ben,
+        json!({ "rental_id": r.rental.id.to_string(), "days": "7" }),
+    )
+    .await;
+    assert_eq!(renew.body["code"], "not_found", "{}", renew.body);
+    let edit = screen(
+        &app,
+        &format!("/listing/edit?rental={}", r.rental.id),
+        Some(&ben),
+    )
+    .await;
+    assert_eq!(edit.status, StatusCode::NOT_FOUND);
+    let hide = action(
+        &app,
+        "admin.listing.hide",
+        &ben,
+        json!({ "listing_id": Uuid::now_v7().to_string() }),
+    )
+    .await;
+    assert_eq!(hide.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        screen(&app, "/admin/reports", Some(&ben)).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        screen(&app, "/rent/0/0", None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    // Ben sees the tile as taken.
+    let s = screen(&app, "/rent/0/0", Some(&ben)).await;
+    assert!(
+        s.body.to_string().contains("This tile is taken"),
+        "{}",
+        s.body
+    );
+    // Ana sees her own tile with the renewal form.
+    let s = screen(&app, "/rent/0/0", Some(&ana)).await;
+    assert!(s.body.to_string().contains("rental.renew"), "{}", s.body);
+    // Ben cannot report a listing that does not exist, nor open a missing one.
+    assert_eq!(
+        screen(&app, &format!("/report/{}", Uuid::now_v7()), Some(&ben))
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn reports_and_moderation(pool: PgPool) {
+    world(&pool).await;
+    let app = app(&pool);
+    let (_, ana_id) = sign_in(&app, "ana@example.com").await;
+    let (ben, _) = sign_in(&app, "ben@example.com").await;
+    let (boss, _) = sign_in(&app, "boss@example.com").await;
+    let image = ready_image(&pool, ana_id, "#3B82F6").await;
+    let listing = placed_listing(&pool, ana_id, "Bakery", &[image], (3, 1)).await;
+
+    assert_eq!(
+        screen(&app, &format!("/report/{listing}"), Some(&ben))
+            .await
+            .status,
+        StatusCode::OK
+    );
+    let body = json!({ "listing_id": listing.to_string(), "reason": "Spam" });
+    let r = action(&app, "listing.report", &ben, body.clone()).await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    let r = action(&app, "listing.report", &ben, body).await;
+    assert!(
+        r.body["toast"]["text"]
+            .as_str()
+            .unwrap()
+            .contains("already")
+    );
+
+    let queue = screen(&app, "/admin/reports", Some(&boss)).await;
+    assert_eq!(queue.status, StatusCode::OK, "{}", queue.body);
+    let report: Uuid = sqlx::query_scalar!("SELECT id FROM reports")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let detail = screen(&app, &format!("/admin/reports/{report}"), Some(&boss)).await;
+    assert!(detail.body.to_string().contains("admin.listing.hide"));
+
+    let hide = action(
+        &app,
+        "admin.listing.hide",
+        &boss,
+        json!({ "listing_id": listing.to_string() }),
+    )
+    .await;
+    assert_eq!(hide.body["status"], "ok", "{}", hide.body);
+    assert!(hide.body["published"]["chunk:0,0"].as_i64().is_some());
+    assert!(
+        chunks::tiles_in(&pool, (0, 0, 31, 31))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let open = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!" FROM reports WHERE status = 'open'"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(open, 0);
+
+    let unhide = action(
+        &app,
+        "admin.listing.unhide",
+        &boss,
+        json!({ "listing_id": listing.to_string() }),
+    )
+    .await;
+    assert_eq!(unhide.body["status"], "ok");
+    assert_eq!(
+        chunks::tiles_in(&pool, (0, 0, 31, 31)).await.unwrap().len(),
+        1
+    );
+    let actions: Vec<String> = sqlx::query_scalar!("SELECT action FROM audit_log ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(actions, ["listing.hide", "listing.unhide"]);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn admins_grow_the_world_after_a_preview(pool: PgPool) {
+    world(&pool).await;
+    let app = app(&pool);
+    let (boss, _) = sign_in(&app, "boss@example.com").await;
+    assert_eq!(
+        screen(&app, "/admin/world", Some(&boss)).await.status,
+        StatusCode::OK
+    );
+    let body = json!({ "north": 0, "south": 4, "east": 8, "west": 0 });
+    let p = action(&app, "admin.world.preview", &boss, body.clone()).await;
+    assert_eq!(p.body["status"], "replace", "{}", p.body);
+    assert!(p.body.to_string().contains("24 × 20"));
+    let zero = action(
+        &app,
+        "admin.world.preview",
+        &boss,
+        json!({ "north": 0, "south": 0, "east": 0, "west": 0 }),
+    )
+    .await;
+    assert_eq!(zero.body["status"], "invalid");
+    let g = action(&app, "admin.world.grow", &boss, body).await;
+    assert_eq!(g.body["status"], "ok", "{}", g.body);
+    let w = world::get(&pool).await.unwrap().unwrap();
+    assert_eq!((w.bounds.max_x(), w.bounds.max_y()), (15, 11));
+    let audit: Vec<String> = sqlx::query_scalar!("SELECT action FROM audit_log")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(audit, ["world.grow"]);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn listings_are_checked_and_shown_on_one_tile(pool: PgPool) {
+    world(&pool).await;
+    let app = app(&pool);
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+    let ben = user(&pool, "Ben").await;
+    let theirs = ready_image(&pool, ben, "#222222").await;
+    let mine = ready_image(&pool, ana_id, "#3B82F6").await;
+    let base = |images: Vec<String>, link: &str| {
+        json!({ "title": "Studio", "description": "", "link_url": link, "contact": "",
+                "accent_color": "#aabbcc", "image_ids": images })
+    };
+    // Someone else's image, a non-https link, no images.
+    let r = action(
+        &app,
+        "listing.save",
+        &ana,
+        base(vec![theirs.to_string()], ""),
+    )
+    .await;
+    assert_eq!(r.body["status"], "invalid", "{}", r.body);
+    let r = action(
+        &app,
+        "listing.save",
+        &ana,
+        base(vec![mine.to_string()], "http://x.org"),
+    )
+    .await;
+    assert!(r.body["field_errors"]["link_url"].is_string(), "{}", r.body);
+    let r = action(&app, "listing.save", &ana, base(vec![], "")).await;
+    assert!(
+        r.body["field_errors"]["image_ids"].is_string(),
+        "{}",
+        r.body
+    );
+    // A draft (no tile): saved with the colour normalised.
+    let r = action(
+        &app,
+        "listing.save",
+        &ana,
+        base(vec![mine.to_string()], "https://x.org"),
+    )
+    .await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    let id: Uuid = r.body["then"]["route"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("/listing/edit?listing=")
+        .parse()
+        .unwrap();
+    let colour = sqlx::query_scalar!("SELECT accent_color FROM listings WHERE id = $1", id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(colour.as_deref(), Some("#AABBCC"));
+    let editor = screen(&app, &format!("/listing/edit?listing={id}"), Some(&ana)).await;
+    assert_eq!(editor.status, StatusCode::OK, "{}", editor.body);
+    assert!(editor.body.to_string().contains("image_upload"));
+
+    // Rent two tiles; the listing can be on only one of them while it is paid.
+    grant(&pool, ana_id, 1_000).await;
+    let one = rentals::create(
+        &pool,
+        &config(),
+        ana_id,
+        RentRequest {
+            x: 0,
+            y: 0,
+            days: 7,
+            listing: Some(id),
+        },
+        "one",
+        now(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(one.rental.listing_id, Some(id));
+    let two = rentals::create(
+        &pool,
+        &config(),
+        ana_id,
+        RentRequest {
+            x: 1,
+            y: 0,
+            days: 7,
+            listing: Some(id),
+        },
+        "two",
+        now(),
+    )
+    .await;
+    assert!(
+        matches!(two, Err(RentError::ListingInUse { x: 0, y: 0 })),
+        "{two:?}"
+    );
+    let rentals_n = repo::live_of(&pool, ana_id, now()).await.unwrap().len();
+    assert_eq!(rentals_n, 1);
+}

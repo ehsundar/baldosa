@@ -1,0 +1,62 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(my_tiles::screen(&[], &[], NOW))"
+---
+{
+  "bui": "1.0",
+  "id": "my_tiles",
+  "route": "/me/tiles",
+  "title": "My tiles",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "On the wall",
+      "children": [
+        {
+          "type": "list",
+          "rows": [],
+          "empty": {
+            "type": "empty_state",
+            "icon": "grid",
+            "title": "No tiles yet",
+            "message": "Pick an empty tile on the wall and rent it."
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Archived listings",
+      "children": [
+        {
+          "type": "list",
+          "rows": [],
+          "empty": {
+            "type": "empty_state",
+            "icon": "image",
+            "title": "Nothing archived",
+            "message": "Listings of ended rentals wait here to be used again."
+          }
+        }
+      ]
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "New listing",
+      "style": "secondary",
+      "action": {
+        "type": "navigate",
+        "route": "/listing/edit"
+      },
+      "icon": "add"
+    }
+  ]
+}

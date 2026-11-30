@@ -1,8 +1,10 @@
 //! The admin area (`docs/06-api.md` §3.1): admin only (403 for members), served to every platform.
 
 pub mod audit;
+pub mod reports;
 pub mod users;
 pub mod vouchers;
+pub mod world;
 
 use baldosa_ui::{Key, Screen, build::*};
 use futures::future::BoxFuture;
@@ -46,6 +48,14 @@ pub fn home() -> Screen {
                     .icon(Icon::Ticket)
                     .subtitle("Create, share and disable codes")
                     .action(Action::navigate("/admin/vouchers")),
+                row("Reports")
+                    .icon(Icon::Flag)
+                    .subtitle("Member reports: hide or unhide listings")
+                    .action(Action::navigate("/admin/reports")),
+                row("World")
+                    .icon(Icon::Grid)
+                    .subtitle("Bounds and growth")
+                    .action(Action::navigate("/admin/world")),
                 row("Audit log")
                     .icon(Icon::History)
                     .subtitle("Every admin action")
