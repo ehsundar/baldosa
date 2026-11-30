@@ -62,7 +62,7 @@ describe('<baldosa-app>', () => {
     const headers = theme?.init?.headers as Record<string, string>;
     expect(headers['Baldosa-UI']).toBe('1.0');
     expect(headers['Baldosa-Client']).toMatch(/^web\/\d+\.\d+\.\d+$/u);
-    expect(headers['Baldosa-Islands']).toBe('sign_in,tile_preview');
+    expect(headers['Baldosa-Islands']).toBe('sign_in,tile_preview,image_upload,colour_picker');
     expect(root?.querySelector('canvas')).not.toBeNull();
     // happy-dom has no WebGL2, so the shell must fall back gracefully.
     expect(root?.querySelector('[role="alert"]')?.textContent).toContain('WebGL2');

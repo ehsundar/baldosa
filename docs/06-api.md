@@ -127,7 +127,13 @@ an unknown / expired / already used nonce, `403` suspended account or missing
 | GET | `/v1/media/images/{id}` | `{status, failure_reason?, accent_color?, urls?}` — polled until `ready` |
 | POST | `/v1/media/images/{id}/recrop` | `{crop}` → new `image_id` from the same original |
 
-All used by the `image_upload` island; see [Media pipeline](08-media-pipeline.md).
+All used by the `image_upload` island; see [Media pipeline](08-media-pipeline.md). Shapes the clients rely on:
+`expires_at` is an RFC 3339 instant; `headers` is a flat `{name: value}` map the `PUT` must send exactly
+(browsers set `Content-Length` themselves); `crop` is `{x, y, size}` in integer pixels of the EXIF-oriented
+uploaded bytes; `urls` maps each variant edge to its URL (`{"64": "https://…/64.webp", "256": …, "1024": …}`;
+clients fall back to `{cdn_base_url}/i/{image_id}/{size}.webp` when it is absent); errors use the §1 shape,
+and clients show `error.message` for 4xx refusals (it names the cap). Re-crop answers like complete
+(`{image_id, status}`).
 
 ## 3. UI API (server-driven UI)
 

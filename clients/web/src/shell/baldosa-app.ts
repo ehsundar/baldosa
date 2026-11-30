@@ -18,6 +18,10 @@ import { formatDeepLink } from '../grid/deeplink';
 import type { Tile } from '../grid/math';
 import { drawingBufferSize } from '../grid/view';
 import { Wall, type TileSelection } from '../grid/wall';
+import { colourPickerIsland } from '../islands/colour-picker';
+import { imageUploadIsland } from '../islands/image-upload';
+import { httpMediaApi, type MediaApi } from '../islands/media/api';
+import { xhrPut, type PutFn } from '../islands/media/put';
 import { signInIsland } from '../islands/sign-in';
 import { tilePreviewIsland } from '../islands/tile-preview';
 import { AuthController } from './auth';
@@ -33,8 +37,13 @@ export type TileSelectEvent = CustomEvent<TileSelection | null>;
 /** How long the tile sheet waits for the tile's chunk before showing an error. */
 export const TILE_CHUNK_WAIT_MS = 8000;
 
-/** Islands this client implements, in `Baldosa-Islands` order. `image_upload` and `colour_picker` arrive in M4. */
-export const IMPLEMENTED_ISLANDS = ['sign_in', 'tile_preview'] as const;
+/** Islands this client implements, in `Baldosa-Islands` order. */
+export const IMPLEMENTED_ISLANDS = [
+  'sign_in',
+  'tile_preview',
+  'image_upload',
+  'colour_picker',
+] as const;
 
 /**
  * Application shell: loads `/v1/config`, hosts the full-viewport wall, the BUI screen stack
@@ -279,8 +288,10 @@ export class BaldosaApp extends LitElement {
     if (abort.signal.aborted) return;
 
     const local = import.meta.env.DEV ? (await import('../dev/gallery')).gallery : undefined;
+    // Fixture mode has no media endpoints or bucket: uploads go to an in-browser stand-in.
+    const fakeMedia = fixture ? new (await import('../dev/fake-media')).FakeMedia() : null;
     if (isAborted(abort)) return;
-    this.setUpScreens(config, fetchFn, apiBase, local);
+    this.setUpScreens(config, fetchFn, apiBase, local, fakeMedia);
 
     const result = Wall.create({
       canvas,
@@ -320,9 +331,11 @@ export class BaldosaApp extends LitElement {
     fetchFn: typeof fetch,
     apiBase: string,
     local: LocalScreens | undefined,
+    fakeMedia: { api: MediaApi; put: PutFn } | null,
   ): void {
     const api = new ApiClient({ apiBaseUrl: apiBase, fetchFn, islands: IMPLEMENTED_ISLANDS });
     const auth = new AuthController(api);
+    const images = config.limits.images;
     this.islands = new Map<string, IslandRenderer>([
       [
         'sign_in',
@@ -333,6 +346,18 @@ export class BaldosaApp extends LitElement {
         }),
       ],
       ['tile_preview', tilePreviewIsland],
+      [
+        'image_upload',
+        imageUploadIsland({
+          media: fakeMedia?.api ?? httpMediaApi(api),
+          put: fakeMedia?.put ?? xhrPut(),
+          cdnBaseUrl: config.cdn_base_url,
+          variantSizes: images.variant_sizes_px,
+          maxSidePx: images.max_original_side_px,
+          maxMegapixels: images.max_original_megapixels,
+        }),
+      ],
+      ['colour_picker', colourPickerIsland],
     ]);
     const navigator = new Navigator({
       api,

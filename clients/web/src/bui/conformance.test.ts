@@ -30,6 +30,9 @@ import {
   type ActionResult,
   type Screen,
 } from './types';
+import { colourPickerIsland } from '../islands/colour-picker';
+import { imageUploadIsland } from '../islands/image-upload';
+import type { MediaApi } from '../islands/media/api';
 import { signInIsland } from '../islands/sign-in';
 import { tilePreviewIsland } from '../islands/tile-preview';
 import type { AuthController } from '../shell/auth';
@@ -134,10 +137,37 @@ const fakeAuth = {
   signInDev: vi.fn(() => Promise.resolve({ id: 'u1' })),
 } as unknown as AuthController;
 
+/** Media endpoints answering every image as ready (fixture media URLs use the `.test` domain). */
+const fakeMedia: MediaApi = {
+  createUpload: () => Promise.reject(new Error('not in conformance tests')),
+  completeUpload: () => Promise.reject(new Error('not in conformance tests')),
+  recrop: () => Promise.reject(new Error('not in conformance tests')),
+  image: (id) =>
+    Promise.resolve({
+      id,
+      status: 'ready',
+      failureReason: null,
+      accent: id.endsWith('101') ? '#2F9E44' : '#1971C2',
+      urls: new Map([[256, `https://cdn.baldosa.test/i/${id}/256.webp`]]),
+    }),
+};
+
 function implementedIslands(): Map<string, IslandRenderer> {
   return new Map<string, IslandRenderer>([
     ['sign_in', signInIsland({ auth: fakeAuth, googleClientId: null, devAuth: true })],
     ['tile_preview', tilePreviewIsland],
+    [
+      'image_upload',
+      imageUploadIsland({
+        media: fakeMedia,
+        put: () => Promise.reject(new Error('not in conformance tests')),
+        cdnBaseUrl: 'https://cdn.baldosa.test',
+        variantSizes: [64, 256, 1024],
+        maxSidePx: 12000,
+        maxMegapixels: 60,
+      }),
+    ],
+    ['colour_picker', colourPickerIsland],
   ]);
 }
 
@@ -534,12 +564,58 @@ describe('islands', () => {
     expect(preview?.querySelector('img')).not.toBeNull();
   });
 
-  it('island.image_upload: keeps the current ids through the hidden fallback', async () => {
-    const { root } = await mount('island.image_upload', { islands: implementedIslands() });
+  it('island.image_upload: the native ordered list, first marked as the tile; submits ids in order', async () => {
+    const { root, host } = await mount('island.image_upload', { islands: implementedIslands() });
+    expect(root.querySelector('baldosa-image-upload')).not.toBeNull();
+    // The real island, not the fallback.
+    expect(textOf(root)).not.toContain('Update the app to change the pictures.');
+    const items = [...root.querySelectorAll('.iu-item')];
+    expect(items).toHaveLength(2);
+    expect(textOf(items[0] ?? root)).toContain('Tile');
+    expect(textOf(items[1] ?? root)).not.toContain('Tile');
+    expect(textOf(root)).toContain('2 of 10');
+    expect(textOf(root)).toContain('JPEG, PNG or WebP, up to 25 MB each, at least 256 px');
+    const imgs = [...root.querySelectorAll<HTMLImageElement>('.iu-thumb img')];
+    expect(imgs.map((i) => i.getAttribute('src'))).toEqual([
+      'https://cdn.baldosa.test/i/00000000-0000-7000-8000-000000000101/256.webp',
+      'https://cdn.baldosa.test/i/00000000-0000-7000-8000-000000000102/256.webp',
+    ]);
+    const ids = ['00000000-0000-7000-8000-000000000101', '00000000-0000-7000-8000-000000000102'];
+    expect(root.querySelector<BuiForm>('bui-form')?.values()).toEqual({ image_ids: ids });
+    // Reorder with the keyboard-accessible buttons: the second picture becomes the tile.
+    await click(root, 'Move picture 2 earlier');
+    expect(root.querySelector<BuiForm>('bui-form')?.values()).toEqual({
+      image_ids: [...ids].reverse(),
+    });
+    expect(root.querySelector('baldosa-image-upload [aria-live]')?.textContent).toContain(
+      'It is now the tile.',
+    );
+    await click(root, 'Save');
+    expect(host.called('postAction')[0]?.args.slice(0, 2)).toEqual([
+      'listing.save',
+      { image_ids: [...ids].reverse() },
+    ]);
+  });
+
+  it('island.colour_picker: shows #E8590C and writes #RRGGBB to accent_color', async () => {
+    const { root } = await mount('island.colour_picker', { islands: implementedIslands() });
+    expect(root.querySelector('baldosa-colour-picker')).not.toBeNull();
+    expect(textOf(root)).toContain('Accent colour');
+    const hex = root.querySelector<HTMLInputElement>('input.cp-hex');
+    expect(hex?.value).toBe('#E8590C');
     const form = root.querySelector<BuiForm>('bui-form');
-    const values = form?.values() ?? {};
-    expect(Object.values(values).some((v) => Array.isArray(v) && v.length === 2)).toBe(true);
-    expect(textOf(root)).toContain('Update the app to change the pictures.');
+    expect(form?.values()).toEqual({ accent_color: '#E8590C' });
+    if (!hex) throw new Error('no hex input');
+    hex.value = '1a2b3c';
+    hex.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(document.body);
+    expect(form?.values()).toEqual({ accent_color: '#1A2B3C' });
+    hex.value = 'nope';
+    hex.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle(document.body);
+    expect(form?.validate()).toBe(false);
+    await settle(document.body);
+    expect(textOf(root)).toContain('Use a colour like #1A2B3C.');
   });
 
   it('island.sign_in: dev sign-in posts, then runs `then` (navigate /me)', async () => {
