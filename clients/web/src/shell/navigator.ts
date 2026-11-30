@@ -93,6 +93,16 @@ interface HistoryState {
   depth?: number;
 }
 
+/** The invalidation key of a tile (`tile:3:-4`, docs/12 §8). */
+export function tileKey(tile: Tile): string {
+  return `tile:${tile.x}:${tile.y}`;
+}
+
+/** Whether an invalidation key concerns the wall's published data. */
+export function touchesWall(key: string): boolean {
+  return key.startsWith('chunk:') || key.startsWith('tile:');
+}
+
 /** Query parameters that belong to the shell (dev/profiling modes), never to a screen route. */
 export const SHELL_PARAMS: readonly string[] = ['fixture', 'bench'];
 
@@ -348,12 +358,19 @@ export class Navigator implements BuiHost {
     return this.deps.ui.confirm(confirm);
   }
 
+  /**
+   * Invalidation keys (docs/12 §8), exact match: cached screens depending on them are dropped and
+   * open ones re-fetched. A tile sheet always depends on its own `tile:{x}:{y}`. Keys that touch the
+   * wall (`chunk:…`, `tile:…`) also re-read `world.json`, so the grid picks up new chunk versions
+   * even when the result carried no `published` map.
+   */
   invalidate(keys: readonly string[]): void {
     const set = new Set(keys);
     this.cache.invalidate(set);
-    if (keys.some((k) => k.startsWith('chunk:'))) this.wall?.refreshChunks();
+    if (keys.some(touchesWall)) this.wall?.refreshChunks();
     for (const entry of this.entries) {
-      if (entry.screen && dependsOn(entry.screen, set)) void this.reload(entry);
+      const own = entry.kind === 'tile' && entry.tile ? set.has(tileKey(entry.tile)) : false;
+      if (own || (entry.screen && dependsOn(entry.screen, set))) void this.reload(entry);
     }
   }
 

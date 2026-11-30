@@ -77,6 +77,13 @@ export class ChunkStore {
     return this.versions[key];
   }
 
+  /** Whether the cached chunk is at (or past) its published version. */
+  isCurrent(key: string): boolean {
+    const version = this.versions[key];
+    const cached = this.cache.peek(key);
+    return version !== undefined && cached !== undefined && cached.doc.version >= version;
+  }
+
   /** The cached chunk (possibly an older version while the newer one loads), touching its recency. */
   get(key: string): ChunkEntry | undefined {
     return this.cache.get(key);

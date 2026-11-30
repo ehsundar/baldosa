@@ -98,6 +98,21 @@ describe('ChunkStore', () => {
     expect(m.calls.at(-1)).toBe(`${CDN}/c/0_0/v2.json`);
   });
 
+  it('isCurrent: false while a newer published version loads (ActionResult.published)', async () => {
+    const m = mockFetch();
+    const store = new ChunkStore({ fetchFn: m.fetchFn, cdnBaseUrl: CDN, chunkSize: 32 });
+    expect(store.isCurrent('0,0')).toBe(false);
+    store.setWorld(world({ '0,0': 1 }));
+    store.request(['0,0']);
+    await m.release();
+    expect(store.isCurrent('0,0')).toBe(true);
+    store.setWorld(world({ '0,0': 2 }));
+    expect(store.isCurrent('0,0')).toBe(false);
+    store.request(['0,0']);
+    await m.release();
+    expect(store.isCurrent('0,0')).toBe(true);
+  });
+
   it('drops chunks that became empty and reports the eviction', async () => {
     const m = mockFetch();
     const evicted: string[] = [];
