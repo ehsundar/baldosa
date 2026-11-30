@@ -461,7 +461,6 @@ describe('inputs and forms', () => {
     await settle(document.body);
     const post = host.called('postAction')[0];
     expect(post?.args[0]).toBe('profile.update');
-    // The fixture's field is `display_name` (its description still says `title`).
     expect(post?.args[1]).toEqual({ display_name: 'Ana' });
     expect(post?.args[2]).toMatch(/^[0-9a-f-]{36}$/u);
   });
