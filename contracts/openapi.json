@@ -233,7 +233,7 @@
             "type": "string"
           },
           "nonce": {
-            "description": "The nonce the client passed to Google; when sent, the token's `nonce` claim must equal it.",
+            "description": "A nonce from `POST /v1/auth/nonce` that the client passed to Google. Required for `web`;\noptional for `ios`. When sent, the token's `nonce` claim must equal it, and it is consumed:\nunknown, expired or already used nonces are refused (401).",
             "type": [
               "string",
               "null"
@@ -316,6 +316,25 @@
         "required": [
           "web",
           "ios"
+        ],
+        "type": "object"
+      },
+      "NonceResponse": {
+        "description": "A single-use sign-in nonce.",
+        "properties": {
+          "expires_at": {
+            "description": "The nonce is refused after this time.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "nonce": {
+            "description": "Pass to Google Identity Services (`nonce`), then send with the ID token.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nonce",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -671,7 +690,7 @@
                 }
               }
             },
-            "description": "Malformed body"
+            "description": "Malformed body, or a web sign-in without a nonce"
           },
           "401": {
             "content": {
@@ -681,7 +700,7 @@
                 }
               }
             },
-            "description": "Invalid, expired or unverified ID token"
+            "description": "Invalid, expired or unverified ID token; unknown, expired or reused nonce"
           },
           "403": {
             "content": {
@@ -719,6 +738,48 @@
           }
         },
         "summary": "Ends the current session (cookie or bearer) and clears the cookie. Idempotent.",
+        "tags": [
+          "auth"
+        ]
+      }
+    },
+    "/v1/auth/nonce": {
+      "post": {
+        "operationId": "post_nonce",
+        "parameters": [
+          {
+            "description": "Required unless a bearer token is sent (CSRF)",
+            "in": "header",
+            "name": "X-Baldosa-Client",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NonceResponse"
+                }
+              }
+            },
+            "description": "A fresh nonce"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Missing X-Baldosa-Client"
+          }
+        },
+        "summary": "Issues a short-lived, single-use nonce for Google sign-in (`docs/07-auth.md` §2). A `POST`, so the\nCSRF rule applies and nothing caches it.",
         "tags": [
           "auth"
         ]

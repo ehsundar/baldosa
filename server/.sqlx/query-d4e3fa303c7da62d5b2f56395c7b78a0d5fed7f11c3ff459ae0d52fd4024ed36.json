@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_error AS \"e!\" FROM publish_jobs WHERE last_error IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "publish_jobs",
+            "name": "last_error"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "d4e3fa303c7da62d5b2f56395c7b78a0d5fed7f11c3ff459ae0d52fd4024ed36"
+}

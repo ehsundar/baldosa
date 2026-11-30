@@ -3,7 +3,7 @@
  * shell asks `GET /v1/auth/session` at start-up and updates the state on sign-in and sign-out. Tokens
  * are never stored by the web client.
  */
-import type { ApiClient, SessionUser } from '../bui/api';
+import type { ApiClient, SessionUser, SignInNonce } from '../bui/api';
 
 /** `undefined` while the first session check is pending. */
 export type AuthState = SessionUser | null | undefined;
@@ -39,6 +39,11 @@ export class AuthController {
       console.warn('baldosa: session check failed', err);
       this.set(null);
     }
+  }
+
+  /** A fresh single-use nonce for Google sign-in. */
+  signInNonce(): Promise<SignInNonce> {
+    return this.api.signInNonce();
   }
 
   async signInWithGoogle(idToken: string, nonce: string): Promise<SessionUser> {
