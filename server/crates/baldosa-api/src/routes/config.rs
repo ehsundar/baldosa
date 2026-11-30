@@ -11,7 +11,7 @@ use utoipa::ToSchema;
 
 use crate::{
     app::AppState,
-    config::{Config, MinClientVersions, RentalLimits, TextLimits},
+    config::{Config, MinClientVersions, PricingConfig, RentalLimits, TextLimits},
 };
 
 /// Everything a client needs before it draws the wall or renders a form.
@@ -29,6 +29,8 @@ pub struct ClientConfig {
     #[schema(required = false)]
     pub auth: AuthSettings,
     pub grid: GridSettings,
+    /// Rental prices: coins per tile per day, the offered durations and the renewal grace window.
+    pub pricing: PricingConfig,
     pub limits: ClientLimits,
 }
 
@@ -106,6 +108,7 @@ impl From<&Config> for ClientConfig {
                 zoom_out_floor_dp: c.limits.world.zoom_out_floor_dp,
                 zoom_in_max_viewport_percent: c.grid.zoom_in_max_viewport_percent,
             },
+            pricing: c.pricing.clone(),
             limits: ClientLimits {
                 images: ClientImageLimits {
                     accepted_content_types: images.accepted_content_types.clone(),

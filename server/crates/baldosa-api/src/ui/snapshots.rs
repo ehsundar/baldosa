@@ -59,6 +59,7 @@ fn ctx(viewer: Option<SessionUser>) -> UiCtx {
         state: AppState::new(pool, config()),
         caps: Capabilities::full(),
         viewer,
+        idempotency_key: None,
     }
 }
 
@@ -261,4 +262,267 @@ fn gallery_index_lists_every_screen_fixture() {
 #[test]
 fn theme_document() {
     insta::assert_json_snapshot!(theme::theme());
+}
+
+// --- M3: wallet and admin screens -----------------------------------------------------------------
+
+mod coins {
+    #![allow(clippy::unwrap_used)]
+
+    use time::macros::datetime;
+
+    use super::{checked, config, id};
+    use crate::{
+        repo::{
+            audit::Entry,
+            ledger::HistoryRow,
+            users::{Role, UserSummary},
+            vouchers::{Redemption, Voucher},
+        },
+        ui::screens::{
+            admin::{self, audit, users, vouchers},
+            wallet,
+        },
+    };
+
+    fn history() -> Vec<HistoryRow> {
+        let row =
+            |posting_id, amount, kind: &str, memo: Option<&str>, code: Option<&str>| HistoryRow {
+                posting_id,
+                amount,
+                kind: kind.into(),
+                memo: memo.map(Into::into),
+                created_at: datetime!(2026-11-30 10:00 UTC),
+                voucher_code: code.map(Into::into),
+            };
+        vec![
+            row(9, -70, "rent", None, None),
+            row(7, 300, "voucher", None, Some("SOL-TEJA-4821")),
+            row(5, 200, "grant", Some("Welcome, Ana!"), None),
+            row(3, 25, "welcome", None, None),
+            row(2, 70, "refund", Some("Tile removed"), None),
+        ]
+    }
+
+    #[test]
+    fn wallet_empty() {
+        insta::assert_json_snapshot!(checked(wallet::screen(&config(), "/wallet", 0, &[], None)));
+    }
+
+    #[test]
+    fn wallet_with_history_and_next_page() {
+        insta::assert_json_snapshot!(checked(wallet::screen(
+            &config(),
+            "/wallet",
+            525,
+            &history(),
+            Some("/wallet?before=2".into())
+        )));
+    }
+
+    #[test]
+    fn admin_home() {
+        insta::assert_json_snapshot!(checked(admin::home()));
+    }
+
+    fn ana(active: bool) -> UserSummary {
+        UserSummary {
+            id: id(1),
+            email: "ana@example.com".into(),
+            display_name: "Ana Pérez".into(),
+            role: Role::Member,
+            active,
+            created_at: datetime!(2026-11-01 09:00 UTC),
+        }
+    }
+
+    #[test]
+    fn admin_users_search() {
+        let boss = UserSummary {
+            id: id(2),
+            email: "boss@example.com".into(),
+            display_name: "Boss".into(),
+            role: Role::Admin,
+            ..ana(true)
+        };
+        let rows = [ana(true), ana(false), boss];
+        insta::assert_json_snapshot!(checked(users::list_screen(
+            &config(),
+            "a p",
+            None,
+            &rows,
+            Some(format!("/admin/users?q=a%20p&before={}", id(2)))
+        )));
+    }
+
+    #[test]
+    fn admin_users_empty() {
+        insta::assert_json_snapshot!(checked(users::list_screen(&config(), "", None, &[], None)));
+    }
+
+    #[test]
+    fn admin_user_member() {
+        insta::assert_json_snapshot!(checked(users::detail_screen(
+            &config(),
+            &ana(true),
+            525,
+            &history(),
+            None,
+            None,
+            false
+        )));
+    }
+
+    #[test]
+    fn admin_user_suspended() {
+        insta::assert_json_snapshot!(checked(users::detail_screen(
+            &config(),
+            &ana(false),
+            0,
+            &[],
+            None,
+            None,
+            false
+        )));
+    }
+
+    #[test]
+    fn admin_user_self() {
+        let mut me = ana(true);
+        me.role = Role::Admin;
+        insta::assert_json_snapshot!(checked(users::detail_screen(
+            &config(),
+            &me,
+            0,
+            &[],
+            Some(5),
+            None,
+            true
+        )));
+    }
+
+    fn voucher(n: u128, disabled: bool, redeemed: i32) -> Voucher {
+        Voucher {
+            id: id(300 + n),
+            code: format!("SOL-TEJA-482{n}"),
+            amount: 300,
+            max_redemptions: 20,
+            redeemed_count: redeemed,
+            expires_at: Some(datetime!(2027-02-01 00:00 UTC)),
+            disabled_at: disabled.then_some(datetime!(2026-11-30 12:00 UTC)),
+            note: Some("Family".into()),
+            created_at: datetime!(2026-11-29 09:00 UTC),
+        }
+    }
+
+    const NOW: time::OffsetDateTime = datetime!(2026-11-30 12:00 UTC);
+
+    #[test]
+    fn admin_vouchers_list() {
+        let mut expired = voucher(3, false, 0);
+        expired.expires_at = Some(datetime!(2026-11-01 00:00 UTC));
+        expired.note = None;
+        let rows = [
+            voucher(1, false, 3),
+            voucher(2, true, 0),
+            expired,
+            voucher(4, false, 20),
+        ];
+        insta::assert_json_snapshot!(checked(vouchers::list_screen(
+            None,
+            &rows,
+            Some(format!("/admin/vouchers?before={}", id(304))),
+            NOW
+        )));
+    }
+
+    #[test]
+    fn admin_vouchers_empty() {
+        insta::assert_json_snapshot!(checked(vouchers::list_screen(None, &[], None, NOW)));
+    }
+
+    #[test]
+    fn admin_voucher_new() {
+        insta::assert_json_snapshot!(checked(vouchers::new_screen(&config())));
+    }
+
+    #[test]
+    fn admin_voucher_active_with_redemptions() {
+        let r = Redemption {
+            transfer_id: id(700),
+            user_id: id(1),
+            display_name: "Ana Pérez".into(),
+            email: "ana@example.com".into(),
+            created_at: datetime!(2026-11-30 10:00 UTC),
+        };
+        insta::assert_json_snapshot!(checked(vouchers::detail_screen(
+            &voucher(1, false, 1),
+            &[r],
+            None,
+            None,
+            NOW
+        )));
+    }
+
+    #[test]
+    fn admin_voucher_disabled_never_expiring() {
+        let mut v = voucher(2, true, 0);
+        v.expires_at = None;
+        v.note = None;
+        insta::assert_json_snapshot!(checked(vouchers::detail_screen(&v, &[], None, None, NOW)));
+    }
+
+    #[test]
+    fn admin_audit() {
+        let entry = |n: i64, actor: Option<&str>, action: &str, details: serde_json::Value| Entry {
+            id: n,
+            actor_id: actor.map(|_| id(2)),
+            actor_name: actor.map(Into::into),
+            action: action.into(),
+            details,
+            created_at: datetime!(2026-11-30 10:00 UTC),
+        };
+        let rows = [
+            entry(
+                5,
+                Some("Boss"),
+                "user.suspend",
+                serde_json::json!({ "user_id": id(1), "email": "ana@example.com" }),
+            ),
+            entry(
+                4,
+                None,
+                "voucher.disable",
+                serde_json::json!({ "voucher_id": id(301), "code": "SOL-TEJA-4821" }),
+            ),
+            entry(
+                3,
+                Some("Boss"),
+                "voucher.create",
+                serde_json::json!({ "voucher_id": id(301), "code": "SOL-TEJA-4821" }),
+            ),
+            entry(
+                2,
+                Some("Boss"),
+                "grant",
+                serde_json::json!({ "user_id": id(1), "email": "ana@example.com", "amount": 200, "memo": "Welcome, Ana!" }),
+            ),
+            entry(
+                1,
+                None,
+                "user.reactivate",
+                serde_json::json!({ "user_id": id(1), "email": "ana@example.com" }),
+            ),
+        ];
+        insta::assert_json_snapshot!(checked(audit::screen(
+            None,
+            &rows,
+            Some("/admin/audit?before=1".into())
+        )));
+    }
+
+    #[test]
+    fn admin_audit_empty() {
+        insta::assert_json_snapshot!(checked(audit::screen(None, &[], None)));
+    }
 }

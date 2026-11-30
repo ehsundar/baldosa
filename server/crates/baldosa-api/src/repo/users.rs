@@ -1,6 +1,7 @@
 //! Users (`docs/04-data-model.md`, `docs/07-auth.md`): sign-in upserts and profile edits.
 
 use sqlx::{PgConnection, PgExecutor};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// `users.role`.
@@ -197,4 +198,128 @@ pub async fn set_display_name(
     .execute(db)
     .await?;
     Ok(done.rows_affected() == 1)
+}
+
+/// A user as the admin screens list them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UserSummary {
+    pub id: Uuid,
+    pub email: String,
+    pub display_name: String,
+    pub role: Role,
+    pub active: bool,
+    pub created_at: OffsetDateTime,
+}
+
+struct SummaryRow {
+    id: Uuid,
+    email: String,
+    display_name: String,
+    role: String,
+    status: String,
+    created_at: OffsetDateTime,
+}
+
+impl From<SummaryRow> for UserSummary {
+    fn from(r: SummaryRow) -> Self {
+        Self {
+            id: r.id,
+            email: r.email,
+            display_name: r.display_name,
+            role: Role::parse(&r.role),
+            active: r.status == "active",
+            created_at: r.created_at,
+        }
+    }
+}
+
+/// Escapes `%`, `_` and `\` for a `LIKE … ESCAPE '\'` pattern.
+fn like_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// Users whose email or display name contains `query` (case-insensitive; empty = everyone), newest
+/// first, older than user `before` if given.
+pub async fn search(
+    db: impl PgExecutor<'_>,
+    query: &str,
+    before: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<UserSummary>, sqlx::Error> {
+    let pattern = format!("%{}%", like_escape(&query.to_lowercase()));
+    Ok(sqlx::query_as!(
+        SummaryRow,
+        r"SELECT id, email, display_name, role, status, created_at FROM users
+          WHERE (lower(email) LIKE $1 ESCAPE '\' OR lower(display_name) LIKE $1 ESCAPE '\')
+            AND ($2::uuid IS NULL OR id < $2)
+          ORDER BY id DESC LIMIT $3",
+        pattern,
+        before,
+        limit
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .map(UserSummary::from)
+    .collect())
+}
+
+pub async fn summary(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Option<UserSummary>, sqlx::Error> {
+    Ok(sqlx::query_as!(
+        SummaryRow,
+        "SELECT id, email, display_name, role, status, created_at FROM users WHERE id = $1",
+        id
+    )
+    .fetch_optional(db)
+    .await?
+    .map(UserSummary::from))
+}
+
+/// The oldest user with this email (case-insensitive), as the admin CLI addresses users.
+pub async fn by_email(
+    db: impl PgExecutor<'_>,
+    email: &str,
+) -> Result<Option<UserSummary>, sqlx::Error> {
+    Ok(sqlx::query_as!(
+        SummaryRow,
+        "SELECT id, email, display_name, role, status, created_at FROM users
+         WHERE lower(email) = lower($1) ORDER BY created_at, id LIMIT 1",
+        email.trim()
+    )
+    .fetch_optional(db)
+    .await?
+    .map(UserSummary::from))
+}
+
+/// Sets `users.status`; `None` if the user does not exist, else whether it changed.
+pub async fn set_active(
+    conn: &mut PgConnection,
+    id: Uuid,
+    active: bool,
+) -> Result<Option<bool>, sqlx::Error> {
+    let status = if active { "active" } else { "suspended" };
+    let Some(current) =
+        sqlx::query_scalar!("SELECT status FROM users WHERE id = $1 FOR UPDATE", id)
+            .fetch_optional(&mut *conn)
+            .await?
+    else {
+        return Ok(None);
+    };
+    if current == status {
+        return Ok(Some(false));
+    }
+    sqlx::query!("UPDATE users SET status = $2 WHERE id = $1", id, status)
+        .execute(&mut *conn)
+        .await?;
+    Ok(Some(true))
 }

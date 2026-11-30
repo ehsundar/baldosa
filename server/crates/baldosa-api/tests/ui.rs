@@ -455,3 +455,63 @@ async fn sessions_can_be_revoked_one_or_all(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
 }
+
+async fn action_with_key(app: &Router, id: &str, cookie: &str, key: &str, body: Value) -> Resp {
+    send(
+        app,
+        Request::post(format!("/v1/ui/actions/{id}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header("x-baldosa-client", "web")
+            .header("idempotency-key", key)
+            .header(header::COOKIE, cookie)
+            .body(Body::from(body.to_string()))
+            .unwrap(),
+    )
+    .await
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPool) {
+    let app = app(&pool);
+    let (laptop, _) = sign_in(&app, "ana@example.com").await;
+    sign_in(&app, "ana@example.com").await;
+    let phone: Uuid =
+        sqlx::query_scalar!("SELECT id FROM sessions ORDER BY created_at DESC LIMIT 1")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let body = json!({ "session_id": phone.to_string() });
+    let first = action_with_key(&app, "session.revoke", &laptop, "intent-1", body.clone()).await;
+    assert_eq!(first.body["status"], "ok", "{}", first.body);
+    // The retry would now say "already ended"; with the same key it gets the original answer.
+    let retry = action_with_key(&app, "session.revoke", &laptop, "intent-1", body.clone()).await;
+    assert_eq!(retry.status, StatusCode::OK);
+    assert_eq!(retry.body, first.body);
+    // A new intent (new key) runs again.
+    let fresh = action_with_key(&app, "session.revoke", &laptop, "intent-2", body).await;
+    assert_eq!(fresh.body["code"], "session_not_found");
+    // Reusing a key with a different body is refused.
+    let other = json!({ "session_id": Uuid::now_v7().to_string() });
+    let reused = action_with_key(&app, "session.revoke", &laptop, "intent-1", other).await;
+    assert_eq!(reused.body["status"], "error");
+    assert_eq!(reused.body["code"], "idempotency_key_reused");
+    // Keys are per action: the same key on another action is independent.
+    let r = action_with_key(
+        &app,
+        "profile.update",
+        &laptop,
+        "intent-1",
+        json!({ "display_name": "Ana" }),
+    )
+    .await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    // Records expire: the sweeper removes them after the TTL.
+    sqlx::query!("UPDATE action_idempotency SET created_at = now() - interval '2 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let swept = baldosa_api::repo::idempotency::sweep(&pool, 86_400)
+        .await
+        .unwrap();
+    assert_eq!(swept, 3);
+}

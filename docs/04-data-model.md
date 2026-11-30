@@ -81,8 +81,9 @@ erDiagram
     transfers {
         uuid id PK
         text kind "grant | voucher | welcome | rent | refund"
-        text idempotency_key UK
-        uuid created_by FK
+        text idempotency_key UK "namespaced: grant:{actor}:{key}, voucher:{voucher}:{user}, welcome:{user}"
+        bytea request_hash "sha256 of the canonical request"
+        uuid created_by FK "null for the CLI and the system"
         text memo
         timestamptz created_at
     }
@@ -94,17 +95,21 @@ erDiagram
     }
     vouchers {
         uuid id PK
-        text code UK
+        text code UK "normalised: A-Z 0-9 single hyphens"
         bigint amount
         int max_redemptions
-        int redeemed_count
+        int redeemed_count "maintained by trigger; CHECK <= max_redemptions"
         timestamptz expires_at
+        timestamptz disabled_at
+        text note "admin-only"
         uuid created_by FK
+        text idempotency_key UK "{actor}:{client key} of the create request"
     }
     voucher_redemptions {
         uuid voucher_id PK
         uuid user_id PK
         uuid transfer_id FK
+        text request_key "client Idempotency-Key"
         timestamptz created_at
     }
     rentals {
@@ -182,9 +187,17 @@ erDiagram
     }
     audit_log {
         bigint id PK
-        uuid actor_id FK
-        text action
+        uuid actor_id FK "null for the CLI"
+        text action "grant | voucher.create | voucher.disable | user.suspend | user.reactivate"
         jsonb details
+        timestamptz created_at
+    }
+    action_idempotency {
+        uuid user_id PK
+        text action_id PK
+        text key PK "Idempotency-Key"
+        bytea request_hash
+        jsonb result "ActionResult; null while running"
         timestamptz created_at
     }
 ```
@@ -208,10 +221,23 @@ ALTER TABLE transfers ADD CONSTRAINT transfers_idempotency UNIQUE (idempotency_k
 -- One redemption per user per voucher (composite PK on voucher_redemptions).
 ```
 
-**Balanced transfers.** A deferred constraint trigger checks `SUM(amount) = 0` for each `transfer_id`
-at commit time. The application also updates `accounts.balance` in the same transaction, so balance
-reads are O(1) while `postings` remains the audit trail. A nightly check recomputes balances from
-postings and alerts on mismatch.
+**Balanced transfers.** Deferred constraint triggers on `transfers` and `postings` check, at commit, that every
+transfer has at least two non-zero postings summing to zero. **Balances are maintained by the database**
+([ADR-0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md)): an `AFTER INSERT` trigger on
+`postings` adds each amount to its account, and a guard trigger refuses any other change to `accounts.balance`
+(accounts start at zero), so balance reads are O(1) while `postings` remains the audit trail. Transfers,
+postings, voucher redemptions and the audit log are append-only (triggers refuse `UPDATE`, `DELETE`,
+`TRUNCATE`). `vouchers.redeemed_count` is incremented by a trigger on `voucher_redemptions` and capped by a
+`CHECK`. `baldosa admin check-ledger` recomputes everything from postings on one snapshot and exits non-zero
+on any mismatch (run it nightly).
+
+**Accounts.** The `mint` and `revenue` accounts are created by the migration with fixed ids
+(`…0001`, `…0002`); a member's account is created on their first coin movement, so `/wallet` shows 0 without
+one. `accounts.user_id` is `ON DELETE RESTRICT`: a user who ever held coins cannot be hard-deleted (their ledger
+rows are kept); deleting such a user needs an anonymisation procedure, not built yet.
+
+**Idempotent actions.** `action_idempotency` stores the result of every UI action per
+`(user, action, Idempotency-Key)` for `limits.api.idempotency_ttl_secs` ([API §3](06-api.md#3-ui-api-server-driven-ui)).
 
 ## 3. Design notes
 
@@ -255,7 +281,8 @@ postings and alerts on mismatch.
   with `users.status = 'suspended'`. Deleting a user (account deletion or a privacy request, admin
   procedure) is a hard delete that cascades to their sessions, listings, images and placements; the same
   transaction first queues `unpublish_listing` for their listings (`outbox::user_deleting`,
-  [Published content §5.1](13-published-content.md#51-outbox)). Ledger rows (M3) are never deleted.
+  [Published content §5.1](13-published-content.md#51-outbox)). Ledger rows (M3) are never deleted, so the
+  hard delete is refused for users with a coin account (see Accounts above).
 
 ## 4. Migrations
 

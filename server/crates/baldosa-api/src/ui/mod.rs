@@ -38,6 +38,7 @@ use crate::{
     auth::{MaybeUser, SessionUser},
     config::Config,
     error::ApiError,
+    repo::idempotency::{self, Claim},
     routes::config::cache_control,
 };
 
@@ -46,9 +47,20 @@ pub struct UiCtx {
     pub state: AppState,
     pub caps: Capabilities,
     pub viewer: Option<SessionUser>,
+    /// The action request's `Idempotency-Key` (none for screens).
+    pub idempotency_key: Option<String>,
 }
 
 impl UiCtx {
+    /// The `Idempotency-Key`, required by anything that moves coins (`docs/06-api.md` §1): 400 without.
+    pub fn require_idempotency_key(&self) -> Result<&str, ApiError> {
+        self.idempotency_key.as_deref().ok_or_else(|| {
+            ApiError::InvalidRequest(
+                "Actions that move coins need an Idempotency-Key header.".to_owned(),
+            )
+        })
+    }
+
     pub fn config(&self) -> &Config {
         &self.state.config
     }
@@ -321,6 +333,7 @@ pub async fn get_screen(
             state: state.clone(),
             caps: caps.clone(),
             viewer,
+            idempotency_key: None,
         };
         let params = RouteParams {
             path: captures,
@@ -359,12 +372,14 @@ pub async fn post_action(
             ApiError::InvalidRequest(format!("the body must be a flat JSON object: {e}"))
         })?
     };
+    let key = idempotency_key(&headers, &state.config)?;
     let ctx = UiCtx {
         state: state.clone(),
         caps: caps.clone(),
         viewer,
+        idempotency_key: key,
     };
-    let mut result = (entry.run)(&ctx, params).await?;
+    let mut result = run_idempotent(&ctx, entry, params).await?;
     if let ActionResult::Replace { screen, .. } = &mut result {
         **screen = screen.as_ref().clone().for_client(&caps);
     }
@@ -374,6 +389,121 @@ pub async fn post_action(
         Json(result),
     )
         .into_response())
+}
+
+/// Header carrying the client's per-intent key (`docs/12-server-driven-ui.md` §4.3).
+pub const IDEMPOTENCY_KEY: &str = "idempotency-key";
+
+/// The `Idempotency-Key` header: visible ASCII, at most `limits.api.idempotency_key_max_bytes`
+/// (400 otherwise); absent or blank is `None`.
+fn idempotency_key(headers: &HeaderMap, config: &Config) -> Result<Option<String>, ApiError> {
+    let Some(v) = headers.get(IDEMPOTENCY_KEY) else {
+        return Ok(None);
+    };
+    let max = config.limits.api.idempotency_key_max_bytes;
+    let v = v
+        .to_str()
+        .ok()
+        .map(str::trim)
+        .filter(|k| k.len() <= max && k.bytes().all(|b| b.is_ascii_graphic()))
+        .ok_or_else(|| {
+            ApiError::InvalidRequest(format!(
+                "Idempotency-Key must be up to {max} visible ASCII characters"
+            ))
+        })?;
+    Ok((!v.is_empty()).then(|| v.to_owned()))
+}
+
+/// SHA-256 of the action id and the canonical body (`Params` is ordered, so equal bodies serialise
+/// identically).
+fn request_hash(action_id: &str, params: &Params) -> Result<Vec<u8>, ApiError> {
+    let body = serde_json::to_vec(params).map_err(|e| ApiError::Internal(e.into()))?;
+    let mut h = Sha256::new();
+    h.update(action_id.as_bytes());
+    h.update([0]);
+    h.update(&body);
+    Ok(h.finalize().to_vec())
+}
+
+/// Runs an action at most once per `(user, action, Idempotency-Key)`: a retry with the same key and
+/// body gets the stored result, a reuse with another body an `idempotency_key_reused` error, and a
+/// retry while the first request still runs a `request_in_progress` error. Transport failures release
+/// the key so the client's retry runs again. Anonymous requests and requests without a key run as is.
+async fn run_idempotent(
+    ctx: &UiCtx,
+    entry: &ActionRoute,
+    params: Params,
+) -> Result<ActionResult, ApiError> {
+    let (Some(user), Some(key)) = (ctx.viewer.as_ref(), ctx.idempotency_key.as_deref()) else {
+        return (entry.run)(ctx, params).await;
+    };
+    let api = &ctx.config().limits.api;
+    let secs = |s: u64| i64::try_from(s).unwrap_or(i64::MAX);
+    let hash = request_hash(entry.id, &params)?;
+    let db = &ctx.state.db;
+    match idempotency::claim(
+        db,
+        user.user_id,
+        entry.id,
+        key,
+        &hash,
+        secs(api.idempotency_ttl_secs),
+        secs(api.idempotency_claim_secs),
+    )
+    .await?
+    {
+        Claim::Claimed => {}
+        Claim::Done(stored) => {
+            return serde_json::from_value(stored).map_err(|e| ApiError::Internal(e.into()));
+        }
+        Claim::InProgress => {
+            return Ok(ActionResult::error(
+                "request_in_progress",
+                "This is still being processed. Try again in a moment.",
+            ));
+        }
+        Claim::Conflict => {
+            return Ok(ActionResult::error(
+                "idempotency_key_reused",
+                "This request was already sent with different values. Please try again.",
+            ));
+        }
+    }
+    match (entry.run)(ctx, params).await {
+        Ok(result) => {
+            let stored = serde_json::to_value(&result).map_err(|e| ApiError::Internal(e.into()))?;
+            idempotency::store(db, user.user_id, entry.id, key, &stored).await?;
+            Ok(result)
+        }
+        Err(err) => {
+            if let Err(e) = idempotency::release(db, user.user_id, entry.id, key).await {
+                tracing::warn!(error = %e, "cannot release an idempotency key");
+            }
+            Err(err)
+        }
+    }
+}
+
+/// Deletes expired idempotency records every `limits.api.idempotency_sweep_secs` until `shutdown`.
+pub async fn sweep_idempotency(
+    db: sqlx::PgPool,
+    config: std::sync::Arc<Config>,
+    mut shutdown: tokio::sync::watch::Receiver<bool>,
+) {
+    let api = &config.limits.api;
+    let ttl = i64::try_from(api.idempotency_ttl_secs).unwrap_or(i64::MAX);
+    let mut tick =
+        tokio::time::interval(std::time::Duration::from_secs(api.idempotency_sweep_secs));
+    loop {
+        tokio::select! {
+            _ = tick.tick() => match idempotency::sweep(&db, ttl).await {
+                Ok(0) => {}
+                Ok(n) => tracing::debug!(deleted = n, "swept idempotency records"),
+                Err(e) => tracing::warn!(error = %e, "idempotency sweep failed"),
+            },
+            _ = shutdown.changed() => return,
+        }
+    }
 }
 
 /// `GET /v1/ui/theme`.

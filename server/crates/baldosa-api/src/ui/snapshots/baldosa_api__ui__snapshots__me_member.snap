@@ -32,6 +32,24 @@ expression: "checked(me::screen(&config(), &user(Role::Member), &sessions))"
     },
     {
       "type": "section",
+      "children": [
+        {
+          "type": "row",
+          "title": "Wallet",
+          "subtitle": "Balance, history and vouchers",
+          "leading": {
+            "type": "icon",
+            "icon": "wallet"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/wallet"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
       "title": "Display name",
       "children": [
         {

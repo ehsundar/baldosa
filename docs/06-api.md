@@ -21,7 +21,8 @@ plus a server-side CLI for automation.
 - Coordinates in paths are integers and may be outside the world; the server canonicalises them.
 - Times are RFC 3339 UTC strings. Coin amounts are integers.
 - Auth: session cookie (web) or `Authorization: Bearer` (native). See [Auth](07-auth.md).
-- Anything that moves coins requires an `Idempotency-Key` header.
+- Every UI action (`call` / `submit`) sends an `Idempotency-Key` header (visible ASCII, at most
+  `limits.api.idempotency_key_max_bytes`); anything that moves coins requires it (400 without). See §3.
 - Every request sends `Baldosa-Client: <platform>/<version>`; UI API requests also send `Baldosa-UI` and
   `Baldosa-Islands` (capability negotiation, [SDUI §9](12-server-driven-ui.md#9-versioning-and-capability-negotiation)).
 - Data API errors use one shape:
@@ -76,7 +77,8 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
               "contact_max": 200, "listings_per_user": 100, "display_name_min": 1,
               "display_name_max": 50, "report_reason_max": 1000 },
     "rentals": { "active_per_user": 50, "max_days": 365, "max_paid_ahead_days": 730 }
-  }
+  },
+  "pricing": { "coins_per_day": 10, "durations_days": [7, 30, 90], "grace_days": 3 }
 }
 ```
 
@@ -87,9 +89,9 @@ web); `auth` is optional in the contract, and a client that does not get it show
 LOD level: `variant_sizes_px[k]` is drawn at L(k + 1), so it has as many entries as
 `grid.lod_thresholds_px` (the server refuses to start otherwise; clients check it too).
 
-From M3 a `pricing` object joins this response: coins per tile per day, the offered rental durations and the
-renewal grace days ([Coins and rentals](05-coins-and-rentals.md)), so clients can show prices without
-hard-coding them.
+`pricing` (from M3, `[pricing]` config) carries coins per tile per day, the offered rental durations and the
+renewal grace days ([Coins and rentals §5](05-coins-and-rentals.md#5-pricing)), so clients can show prices
+without hard-coding them; the price of `d` days is `coins_per_day × d`.
 
 ### 2.2 Auth
 
@@ -146,8 +148,8 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | `/me` | Profile, sessions, sign out | member |
 | `/sign-in?then={route}` | Sign-in prompt (with `sign_in` island); after success navigates to `then` (an in-app route), else dismisses | public |
 | `/admin` | Admin home | admin |
-| `/admin/users`, `/admin/users/{id}` | Users, grant coins, suspend | admin |
-| `/admin/vouchers`, `/admin/vouchers/new` | Vouchers | admin |
+| `/admin/users?q=`, `/admin/users/{id}` | Users (search by email or name), details, grant coins, suspend / reactivate, history | admin |
+| `/admin/vouchers`, `/admin/vouchers/new`, `/admin/vouchers/{id}` | Vouchers: list, create, details, disable, redemptions | admin |
 | `/admin/world` | Bounds, grow world | admin |
 | `/admin/reports` | Report queue | admin |
 | `/admin/audit` | Audit log | admin |
@@ -172,11 +174,24 @@ serves `/sign-in`, `/me`, `/tile/{x}/{y}/actions` and `/dev/gallery`; buttons to
 | `profile.update` | `display_name` | | |
 | `session.revoke` / `session.revoke_all` | `session_id?` | Ends sessions | |
 | `admin.grant` | `user_id, amount, memo` | Mint → member | ✅ |
-| `admin.voucher.create` / `admin.voucher.disable` | … | | |
+| `admin.voucher.create` | `code?, amount, max_redemptions, expires_on? (YYYY-MM-DD, last valid day), note?` | Creates a voucher (code generated when empty) | |
+| `admin.voucher.disable` | `voucher_id` | Disables a voucher | |
+| `admin.user.search` | `q` | Opens `/admin/users?q=…` in place | |
 | `admin.world.grow` | `north, south, east, west` | Grows bounds | |
 | `admin.listing.hide` / `admin.listing.unhide` | `listing_id` | Moderation | |
 | `admin.rental.cancel` | `rental_id, refund, memo` | Cancels, optional refund | ✅ |
-| `admin.user.suspend` / `admin.user.reactivate` | `user_id` | | |
+| `admin.user.suspend` / `admin.user.reactivate` | `user_id` | Suspend: sessions revoked, tiles off the wall, no sign-in. Admins cannot suspend themselves | |
+
+Lists paginate with `?before={cursor}` routes (`/wallet?before=…`, `/admin/audit?before=…`), page size
+`limits.api.list_page_size`. Admin actions are recorded in `audit_log` in the same transaction.
+
+**Idempotency.** Every action request with an `Idempotency-Key` from a signed-in user is run at most once per
+`(user, action, key)`: the result is stored, a retry with the same key and the same body gets the stored
+`ActionResult` again (e.g. a lost `session.revoke` response), the same key with a different body gets
+`status: error, code: idempotency_key_reused`, and a retry while the first request still runs gets
+`code: request_in_progress`. A transport failure (4xx/5xx) releases the key. Records are kept
+`limits.api.idempotency_ttl_secs` (1 day). Coin movements also carry their own unique ledger key
+([Coins §3](05-coins-and-rentals.md#3-transfer-kinds)).
 
 ### 3.3 Field limits
 
@@ -189,14 +204,19 @@ For scripting and emergencies the server binary has subcommands that call the sa
 (run via `docker compose exec api baldosa …`):
 
 ```
-baldosa admin grant --email ana@example.com --amount 200 --memo "Welcome"
-baldosa admin voucher create --amount 100 --max 20 --expires 2027-01-31
+baldosa admin grant --email ana@example.com --amount 200 --memo "Welcome" [--idempotency-key K]
+baldosa admin voucher create --amount 100 --max 20 --expires 2027-01-31 [--code SOL-TEJA-4821] [--note family]
+baldosa admin voucher list
+baldosa admin voucher disable SOL-TEJA-4821
+baldosa admin user show|suspend|reactivate ana@example.com   # reinstate = reactivate
 baldosa admin world grow --east 8 --south 4
 baldosa admin listing hide <listing_id>
 baldosa admin publish --all          # rebuild every bucket object from the database, under new keys
 baldosa admin publish --restore-missing  # bucket accident: write only the missing current objects
-baldosa admin check-ledger
+baldosa admin check-ledger          # exit 1 on any violation of the balance invariant
 ```
+
+There is no `user role` command: roles come only from `auth.admin_emails` on sign-in (decision log).
 
 ## 5. Rate limits
 

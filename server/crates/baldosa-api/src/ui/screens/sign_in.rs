@@ -52,7 +52,8 @@ pub fn screen(ctx: &UiCtx, then: Option<&str>) -> Screen {
 }
 
 /// Percent-encodes a route for use as a query value (only what routes may contain needs care).
-fn encode_query(s: &str) -> String {
+/// Percent-encodes a query value (unreserved characters and `/ , @` stay).
+pub fn encode_query(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for b in s.bytes() {
         match b {

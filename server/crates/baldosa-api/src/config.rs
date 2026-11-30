@@ -49,7 +49,29 @@ pub struct Config {
     pub grid: GridConfig,
     pub world: WorldConfig,
     pub publisher: PublisherConfig,
+    pub pricing: PricingConfig,
+    pub coins: CoinsConfig,
     pub limits: Limits,
+}
+
+/// Rental pricing (`docs/05-coins-and-rentals.md` §5), published in `GET /v1/config`.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PricingConfig {
+    /// Price of one tile for one day, in coins.
+    pub coins_per_day: i64,
+    /// Rental durations offered, in days, ascending.
+    pub durations_days: Vec<u32>,
+    /// Days after a rental ends during which only the previous renter may renew.
+    pub grace_days: u32,
+}
+
+/// Coin issuance settings.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CoinsConfig {
+    /// Coins from the mint on a member's first sign-in; 0 disables the welcome bonus.
+    pub welcome_bonus: i64,
 }
 
 /// Where the server runs (`BALDOSA_ENVIRONMENT`).
@@ -332,6 +354,10 @@ pub struct CoinLimits {
     pub voucher_amount_max: i64,
     pub voucher_max_redemptions_max: i32,
     pub member_balance_max: i64,
+    /// Grant memos and voucher notes, in characters.
+    pub memo_max: u32,
+    pub voucher_code_min: u32,
+    pub voucher_code_max: u32,
 }
 
 /// Limits §5: world and grid.
@@ -354,6 +380,11 @@ pub struct ApiLimits {
     pub bui_screen_bytes: usize,
     pub list_page_size: u32,
     pub chunk_document_bytes: usize,
+    pub idempotency_key_max_bytes: usize,
+    pub idempotency_ttl_secs: u64,
+    pub idempotency_claim_secs: u64,
+    pub idempotency_sweep_secs: u64,
+    pub search_query_max: u32,
 }
 
 /// Limits §7: rate limits.
@@ -470,6 +501,44 @@ impl Config {
         if self.limits.images.accepted_content_types.is_empty() {
             return invalid("limits.images.accepted_content_types must not be empty");
         }
+        let pricing = &self.pricing;
+        if pricing.coins_per_day < 1
+            || pricing.durations_days.is_empty()
+            || pricing.durations_days[0] == 0
+            || pricing.durations_days.windows(2).any(|w| w[0] >= w[1])
+            || pricing
+                .durations_days
+                .iter()
+                .any(|d| *d > self.limits.rentals.max_days)
+        {
+            return invalid(
+                "pricing: coins_per_day must be positive and durations_days non-empty, strictly \
+                 increasing and within 1..=limits.rentals.max_days",
+            );
+        }
+        let coins = &self.limits.coins;
+        if coins.admin_grant_max < 1
+            || coins.voucher_amount_max < 1
+            || coins.voucher_max_redemptions_max < 1
+            || coins.member_balance_max < coins.admin_grant_max.max(coins.voucher_amount_max)
+            || coins.voucher_code_min < 1
+            || coins.voucher_code_min > coins.voucher_code_max
+            || coins.memo_max < 1
+        {
+            return invalid(
+                "limits.coins: caps must be positive, voucher_code_min ≤ voucher_code_max, and \
+                 member_balance_max at least the largest grant or voucher",
+            );
+        }
+        if self.coins.welcome_bonus < 0 || self.coins.welcome_bonus > coins.member_balance_max {
+            return invalid("coins.welcome_bonus must be in 0..=limits.coins.member_balance_max");
+        }
+        if api_ok(&self.limits.api).is_err() {
+            return invalid(
+                "limits.api: idempotency_key_max_bytes, idempotency_ttl_secs, idempotency_claim_secs, \
+                 idempotency_sweep_secs and search_query_max must be positive",
+            );
+        }
         let rate = &self.limits.rate;
         for limit in [
             rate.auth_google_per_ip,
@@ -583,6 +652,19 @@ impl Config {
     }
 }
 
+fn api_ok(api: &ApiLimits) -> Result<(), ()> {
+    if api.idempotency_key_max_bytes == 0
+        || api.idempotency_ttl_secs == 0
+        || api.idempotency_claim_secs == 0
+        || api.idempotency_sweep_secs == 0
+        || api.search_query_max == 0
+    {
+        Err(())
+    } else {
+        Ok(())
+    }
+}
+
 /// An absolute `http(s)://host[:port]` origin, exactly as browsers send it (no path, no trailing `/`).
 fn is_origin(value: &str) -> bool {
     let Ok(uri) = value.parse::<Uri>() else {
@@ -673,6 +755,30 @@ mod tests {
 
     fn load_in_jail() -> Result<Config, figment::Error> {
         Config::load(None).map_err(|e| figment::Error::from(e.to_string()))
+    }
+
+    #[test]
+    fn pricing_and_coin_settings_are_validated() {
+        let c = Config::defaults().unwrap();
+        assert_eq!(c.pricing.coins_per_day, 10);
+        assert_eq!(c.pricing.durations_days, [7, 30, 90]);
+        assert_eq!(c.coins.welcome_bonus, 0);
+        let broken: [fn(&mut Config); 9] = [
+            |c| c.pricing.coins_per_day = 0,
+            |c| c.pricing.durations_days.clear(),
+            |c| c.pricing.durations_days = vec![30, 7],
+            |c| c.pricing.durations_days = vec![0, 7],
+            |c| c.pricing.durations_days = vec![c.limits.rentals.max_days + 1],
+            |c| c.coins.welcome_bonus = -1,
+            |c| c.limits.coins.voucher_code_min = c.limits.coins.voucher_code_max + 1,
+            |c| c.limits.coins.member_balance_max = c.limits.coins.admin_grant_max - 1,
+            |c| c.limits.api.idempotency_ttl_secs = 0,
+        ];
+        for (i, f) in broken.iter().enumerate() {
+            let mut c = Config::defaults().unwrap();
+            f(&mut c);
+            assert!(c.validate().is_err(), "case {i}");
+        }
     }
 
     #[test]

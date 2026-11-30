@@ -1,0 +1,92 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(audit::screen(None, &rows, Some(\"/admin/audit?before=1\".into())))"
+---
+{
+  "bui": "1.0",
+  "id": "admin_audit",
+  "route": "/admin/audit",
+  "title": "Audit log",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:audit"
+    ]
+  },
+  "body": [
+    {
+      "type": "list",
+      "id": "audit",
+      "rows": [
+        {
+          "title": "Suspended user",
+          "subtitle": "30 Nov 2026 · Boss · ana@example.com",
+          "leading": {
+            "type": "icon",
+            "icon": "lock"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/users/01930000-0000-7000-8000-000000000001"
+          }
+        },
+        {
+          "title": "Disabled voucher",
+          "subtitle": "30 Nov 2026 · CLI · SOL-TEJA-4821",
+          "leading": {
+            "type": "icon",
+            "icon": "ticket"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/vouchers/01930000-0000-7000-8000-00000000012d"
+          }
+        },
+        {
+          "title": "Created voucher",
+          "subtitle": "30 Nov 2026 · Boss · SOL-TEJA-4821",
+          "leading": {
+            "type": "icon",
+            "icon": "ticket"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/vouchers/01930000-0000-7000-8000-00000000012d"
+          }
+        },
+        {
+          "title": "Granted coins",
+          "subtitle": "30 Nov 2026 · Boss · 200 coins to ana@example.com · Welcome, Ana!",
+          "leading": {
+            "type": "icon",
+            "icon": "gift"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/users/01930000-0000-7000-8000-000000000001"
+          }
+        },
+        {
+          "title": "Reactivated user",
+          "subtitle": "30 Nov 2026 · CLI · ana@example.com",
+          "leading": {
+            "type": "icon",
+            "icon": "user"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/users/01930000-0000-7000-8000-000000000001"
+          }
+        }
+      ],
+      "next": "/admin/audit?before=1",
+      "placeholder_rows": 3,
+      "empty": {
+        "type": "empty_state",
+        "icon": "history",
+        "title": "Nothing yet",
+        "message": "Grants, vouchers and suspensions are recorded here."
+      }
+    }
+  ]
+}

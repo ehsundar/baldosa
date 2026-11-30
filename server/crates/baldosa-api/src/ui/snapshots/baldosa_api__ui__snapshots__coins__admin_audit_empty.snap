@@ -1,0 +1,29 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(audit::screen(None, &[], None))"
+---
+{
+  "bui": "1.0",
+  "id": "admin_audit",
+  "route": "/admin/audit",
+  "title": "Audit log",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:audit"
+    ]
+  },
+  "body": [
+    {
+      "type": "list",
+      "id": "audit",
+      "rows": [],
+      "empty": {
+        "type": "empty_state",
+        "icon": "history",
+        "title": "Nothing yet",
+        "message": "Grants, vouchers and suspensions are recorded here."
+      }
+    }
+  ]
+}

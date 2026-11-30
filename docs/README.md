@@ -41,6 +41,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0010](adr/0010-future-monetisation-options.md) | Future monetisation options (coin packages, Telegram Stars) | Deferred |
 | [0011](adr/0011-bucket-first-public-reads.md) | Process on write, read from the bucket | Accepted |
 | [0012](adr/0012-direct-private-uploads-and-async-processing.md) | Direct uploads to a private bucket, server-side processing, square images | Accepted |
+| [0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md) | Ledger invariants enforced by Postgres, and idempotent UI actions | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

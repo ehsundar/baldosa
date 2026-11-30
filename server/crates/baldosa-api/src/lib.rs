@@ -3,15 +3,19 @@
 //! The binary (`src/main.rs`, installed as `baldosa`) is a thin CLI over this library so integration
 //! tests can build the same router.
 
+pub mod admin;
 pub mod app;
 pub mod auth;
+pub mod coins;
 pub mod config;
 pub mod contracts;
 pub mod db;
 pub mod error;
+pub mod ledger;
 pub mod outbox;
 pub mod published;
 pub mod publisher;
+pub mod ratelimit;
 pub mod repo;
 pub mod routes;
 pub mod seed;

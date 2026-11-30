@@ -7,8 +7,14 @@
 //! baldosa seed [--reset]                 demo world for local development
 //! baldosa admin publish [--all|--restore-missing|--status]  publisher queue and rebuilds
 //! baldosa admin world [show|grow …]       world bounds
-//! baldosa admin …                        other admin operations (M3/M4)
+//! baldosa admin grant --email E --amount N --memo M   coins from the mint
+//! baldosa admin voucher create|list|disable           vouchers
+//! baldosa admin user show|suspend|reactivate USER     users (email or id)
+//! baldosa admin check-ledger             verify the balance invariant (exit 1 on violation)
+//! baldosa admin listing …                listing moderation (M4)
 //! ```
+
+mod cli_admin;
 
 use std::{path::PathBuf, process::ExitCode};
 
@@ -90,10 +96,29 @@ struct SeedArgs {
 
 #[derive(Debug, Subcommand)]
 enum AdminCommand {
-    /// Grant coins to a member (M3).
-    Grant,
-    /// Voucher management (M3).
-    Voucher,
+    /// Grant coins from the mint to a member, with a memo shown in their wallet.
+    Grant {
+        /// The member: email (oldest account with it) or user id.
+        #[arg(long, value_name = "EMAIL|ID")]
+        email: String,
+        #[arg(long)]
+        amount: i64,
+        #[arg(long)]
+        memo: String,
+        /// Makes a retried command a no-op (defaults to a fresh key, i.e. a new grant every run).
+        #[arg(long)]
+        idempotency_key: Option<String>,
+    },
+    /// Voucher management.
+    Voucher {
+        #[command(subcommand)]
+        command: VoucherCommand,
+    },
+    /// Show, suspend or reactivate a user.
+    User {
+        #[command(subcommand)]
+        command: UserCommand,
+    },
     /// Show or grow the world.
     World {
         #[command(subcommand)]
@@ -115,8 +140,45 @@ enum AdminCommand {
         #[arg(long)]
         status: bool,
     },
-    /// Recompute balances from postings and report mismatches (M3).
+    /// Verify the ledger: postings sum to zero, balances equal their postings, no negative member
+    /// balance, voucher counts match. Exits 1 on any violation.
     CheckLedger,
+}
+
+#[derive(Debug, Subcommand)]
+enum VoucherCommand {
+    /// Create a voucher; prints its code.
+    Create {
+        #[arg(long)]
+        amount: i64,
+        /// Maximum redemptions (one per member).
+        #[arg(long, default_value_t = 1)]
+        max: i32,
+        /// Last valid day, YYYY-MM-DD (UTC); no expiry when omitted.
+        #[arg(long, value_name = "YYYY-MM-DD")]
+        expires: Option<String>,
+        /// Use this code instead of a generated WORD-WORD-NNNN.
+        #[arg(long)]
+        code: Option<String>,
+        /// Admin-only note ("family", "work").
+        #[arg(long)]
+        note: Option<String>,
+    },
+    /// List vouchers, newest first.
+    List,
+    /// Disable a voucher (by code or id).
+    Disable { voucher: String },
+}
+
+#[derive(Debug, Subcommand)]
+enum UserCommand {
+    /// Show role, status and balance.
+    Show { user: String },
+    /// Suspend: sign out everywhere, block sign-in, take their tiles off the wall.
+    Suspend { user: String },
+    /// Reactivate a suspended user.
+    #[command(alias = "reinstate")]
+    Reactivate { user: String },
 }
 
 #[derive(Debug, Subcommand)]
@@ -134,27 +196,6 @@ enum WorldCommand {
         #[arg(long, default_value_t = 0)]
         west: u32,
     },
-}
-
-impl AdminCommand {
-    fn name(&self) -> &'static str {
-        match self {
-            Self::Grant => "grant",
-            Self::Voucher => "voucher",
-            Self::World { .. } => "world",
-            Self::Listing => "listing",
-            Self::Publish { .. } => "publish",
-            Self::CheckLedger => "check-ledger",
-        }
-    }
-
-    fn milestone(&self) -> &'static str {
-        match self {
-            Self::Publish { .. } | Self::World { .. } => "M1",
-            Self::Grant | Self::Voucher | Self::CheckLedger => "M3",
-            Self::Listing => "M4",
-        }
-    }
 }
 
 #[tokio::main]
@@ -315,13 +356,18 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 );
             }
         }
-        Command::Admin { command } => {
-            eprintln!(
-                "`baldosa admin {}` is not yet implemented ({})",
-                command.name(),
-                command.milestone()
-            );
+        Command::Admin {
+            command: AdminCommand::Listing,
+        } => {
+            eprintln!("`baldosa admin listing` is not yet implemented (M4)");
             return Ok(ExitCode::from(2));
+        }
+        Command::Admin { command } => {
+            let config = load_config(cli.config)?;
+            let pool = db::connect(&config.database)
+                .await
+                .context("connecting to the database")?;
+            return cli_admin::run(&pool, &config, command).await;
         }
     }
     Ok(ExitCode::SUCCESS)
@@ -385,6 +431,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         let store = Storage::new(&config.storage).public();
         tokio::spawn(Publisher::new(pool.clone(), store, &config).run(shutdown))
     });
+    let sweeper = tokio::spawn(baldosa_api::ui::sweep_idempotency(
+        pool.clone(),
+        std::sync::Arc::new(config.clone()),
+        stop_publisher.subscribe(),
+    ));
     let bind = config.server.bind.clone();
     if config.dev_auth {
         tracing::warn!("dev_auth is enabled: never do this in production");
@@ -399,6 +450,9 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         .await?;
     // The receiver may already be gone if the publisher task ended; nothing to stop then.
     let _ = stop_publisher.send(true);
+    if let Err(err) = sweeper.await {
+        tracing::error!(%err, "idempotency sweeper failed");
+    }
     if let Some(task) = publisher
         && let Err(err) = task.await
     {

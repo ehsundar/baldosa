@@ -19,6 +19,7 @@ use crate::{
     },
     config::Config,
     error::ApiError,
+    ratelimit::RateLimiter,
     routes::{auth as auth_routes, config as config_route, health, openapi},
     ui,
 };
@@ -32,6 +33,8 @@ pub struct AppState {
     pub google: Arc<GoogleVerifier>,
     /// Sessions and their in-process cache.
     pub sessions: Arc<SessionStore>,
+    /// `voucher.redeem` attempts per user (`limits.rate.voucher_redeem_per_user`).
+    pub voucher_redeem_limit: Arc<RateLimiter>,
 }
 
 impl AppState {
@@ -48,6 +51,9 @@ impl AppState {
     pub fn with_google(db: PgPool, config: Config, google: GoogleVerifier) -> Self {
         Self {
             sessions: Arc::new(SessionStore::new(&config)),
+            voucher_redeem_limit: Arc::new(RateLimiter::new(
+                config.limits.rate.voucher_redeem_per_user,
+            )),
             db,
             config: Arc::new(config),
             google: Arc::new(google),
