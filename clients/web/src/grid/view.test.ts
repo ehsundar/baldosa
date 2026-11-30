@@ -1,22 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  drawingBufferSize,
-  fitTileSize,
-  gridLineAlpha,
-  gridLineWidthPx,
-  summariseFrameTimes,
-} from './view';
-
-describe('fitTileSize', () => {
-  it('fits the whole world on the tighter axis', () => {
-    expect(fitTileSize(1280, 640, 64, 64)).toBe(10);
-    expect(fitTileSize(400, 800, 16, 16)).toBe(25);
-  });
-
-  it('returns 0 for an empty world', () => {
-    expect(fitTileSize(100, 100, 0, 10)).toBe(0);
-  });
-});
+import { drawingBufferSize, gridLineAlpha, gridLineWidthPx, summariseFrameTimes } from './view';
 
 describe('grid lines', () => {
   it('are invisible up to 12 physical pixels and fade in over the next 12', () => {
@@ -40,6 +23,13 @@ describe('drawingBufferSize', () => {
     expect(drawingBufferSize(100.5, 50, 2, { width: 201, height: 100 })).toEqual({
       width: 201,
       height: 100,
+    });
+  });
+
+  it('ignores a device-pixel box that disagrees with CSS × dpr (emulated dpr)', () => {
+    expect(drawingBufferSize(1440, 900, 2, { width: 1440, height: 900 })).toEqual({
+      width: 2880,
+      height: 1800,
     });
   });
 

@@ -1,25 +1,22 @@
 import { LitElement, css, html, nothing } from 'lit';
-import {
-  buildTestPattern,
-  centredWorld,
-  worldHeight,
-  worldWidth,
-  type WorldBounds,
-} from '../grid/instances';
-import { GridRenderer } from '../grid/renderer';
-import { drawingBufferSize, fitTileSize } from '../grid/view';
+import { env, loadClientConfig, type ClientConfig } from '../config';
+import { FIXTURE_API_BASE, FIXTURE_MAX_SIZE, FixtureWorld } from '../grid/fixture';
+import { formatDeepLink } from '../grid/deeplink';
+import { drawingBufferSize } from '../grid/view';
+import { Wall, type TileSelection } from '../grid/wall';
+import { Router } from './router';
 
-/** M0 test world: 64 × 64 tiles centred on the origin, matching the local seed size. */
-export const TEST_WORLD_SIZE = 64;
-/** Upper bound for the `?world=N` profiling override (N × N instances). */
-export const MAX_TEST_WORLD_SIZE = 1024;
+/** Event fired on `<baldosa-app>` when the selected tile changes (the tile sheet arrives in M2). */
+export type TileSelectEvent = CustomEvent<TileSelection | null>;
 
 /**
- * Application shell. For M0 it hosts the full-viewport grid canvas with a test pattern; routing,
- * the side panel / bottom sheet and BUI screens arrive in M2.
+ * Application shell: loads `/v1/config`, hosts the full-viewport wall and keeps the URL in step
+ * with it (`/@x,y` deep links). The side panel / bottom sheet and BUI screens arrive in M2.
  *
- * Profiling: `?bench=N` renders N frames back to back once the canvas is sized and logs the
- * timings (also exposed as `window.__baldosaBench`); `?world=N` swaps in an N × N test world.
+ * Development and profiling:
+ * - `?fixture=N` swaps the server for a synthetic N × N world (no API or bucket needed).
+ * - `?bench=N` runs a scripted pan-and-zoom over N frames once the wall has loaded and logs the
+ *   timings (also `window.__baldosaBench`).
  */
 export class BaldosaApp extends LitElement {
   static override styles = css`
@@ -35,66 +32,184 @@ export class BaldosaApp extends LitElement {
       width: 100%;
       height: 100%;
       touch-action: none;
+      outline: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
     }
     .message {
       position: absolute;
       inset: 0;
       display: grid;
       place-items: center;
+      margin: 0;
       padding: 2rem;
       color: #e6e8ee;
       font:
         1rem/1.5 system-ui,
         sans-serif;
       text-align: center;
+      pointer-events: none;
+    }
+    .message button {
+      pointer-events: auto;
+      margin-top: 1rem;
+      font: inherit;
     }
   `;
 
-  private renderer: GridRenderer | null = null;
+  private wall: Wall | null = null;
+  private router: Router | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private dprQuery: MediaQueryList | null = null;
   private cssSize = { width: 0, height: 0 };
   private devicePixels: { width: number; height: number } | undefined;
   private errorMessage: string | null = null;
-  private world: WorldBounds = centredWorld(TEST_WORLD_SIZE, TEST_WORLD_SIZE);
+  private canRetry = false;
   private benchFrames = 0;
+  private abort: AbortController | null = null;
 
   override render() {
     return html`
-      <canvas aria-label="Baldosa wall"></canvas>
+      <canvas aria-label="Baldosa wall" tabindex="0"></canvas>
       ${
         this.errorMessage === null
           ? nothing
-          : html`<p class="message" role="alert">${this.errorMessage}</p>`
+          : html`<div class="message" role="alert">
+              <div>
+                <p>${this.errorMessage}</p>
+                ${
+                  this.canRetry
+                    ? html`<button type="button" @click=${() => void this.boot()}>
+                        Try again
+                      </button>`
+                    : nothing
+                }
+              </div>
+            </div>`
       }
     `;
   }
 
   override firstUpdated(): void {
-    const canvas = this.renderRoot.querySelector('canvas');
-    if (!canvas) return;
-    const result = GridRenderer.create(canvas);
-    if (!result.ok) {
-      this.showError(`The wall needs WebGL2 to draw. ${result.reason}`);
-      return;
-    }
-    this.renderer = result.renderer;
-    this.readProfilingParams();
-    const { data, count } = buildTestPattern(this.world);
-    this.renderer.setInstances(data, count);
-    this.observeSize(canvas);
-    this.watchDevicePixelRatio();
+    void this.boot();
   }
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.teardown();
+  }
+
+  private teardown(): void {
+    this.abort?.abort();
+    this.abort = null;
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.dprQuery?.removeEventListener('change', this.handleDprChange);
     this.dprQuery = null;
-    this.renderer?.dispose();
-    this.renderer = null;
+    window.removeEventListener('popstate', this.handlePopState);
+    this.router?.dispose();
+    this.router = null;
+    this.wall?.dispose();
+    this.wall = null;
   }
+
+  private async boot(): Promise<void> {
+    this.teardown();
+    this.showError(null);
+    const canvas = this.renderRoot.querySelector('canvas');
+    if (!canvas) return;
+    const params = new URLSearchParams(location.search);
+    const frames = Math.floor(Number(params.get('bench') ?? '0'));
+    this.benchFrames = Number.isFinite(frames) && frames > 0 ? frames : 0;
+
+    // Fixture mode serves a synthetic world through a fake fetch; otherwise the real network.
+    const fixtureSize = Math.floor(Number(params.get('fixture') ?? '0'));
+    const fixture =
+      Number.isFinite(fixtureSize) && fixtureSize >= 1
+        ? new FixtureWorld(Math.min(fixtureSize, FIXTURE_MAX_SIZE))
+        : null;
+    const fetchFn: typeof fetch = fixture ? fixture.fetch() : window.fetch.bind(window);
+    const apiBase = fixture ? FIXTURE_API_BASE : env.apiBaseUrl;
+
+    const abort = new AbortController();
+    this.abort = abort;
+    let config: ClientConfig;
+    try {
+      config = await loadClientConfig(fetchFn, apiBase, abort.signal);
+    } catch (err) {
+      if (abort.signal.aborted) return;
+      console.warn('baldosa: /v1/config failed', err);
+      this.showError(
+        'Baldosa could not reach its server. Check your connection and try again.',
+        true,
+      );
+      return;
+    }
+    if (abort.signal.aborted) return;
+
+    const result = Wall.create({
+      canvas,
+      config,
+      fetchFn,
+      onSelect: (selection, byUser) => {
+        this.handleSelect(selection, byUser);
+      },
+      onViewChange: (centre) => {
+        if (!this.wall?.selection) this.router?.viewChanged(centre);
+      },
+      onStatus: (message) => {
+        this.showError(message);
+      },
+    });
+    if (!result.ok) {
+      this.showError(`The wall needs WebGL2 to draw. ${result.reason}`);
+      return;
+    }
+    const wall = result.wall;
+    this.wall = wall;
+    this.router = new Router({ location, history });
+    this.applyRoute();
+    window.addEventListener('popstate', this.handlePopState);
+    this.observeSize(canvas);
+    this.watchDevicePixelRatio();
+    await wall.start();
+    if (this.benchFrames > 0) void this.runBenchmark();
+  }
+
+  private applyRoute(): void {
+    const route = this.router?.current();
+    const wall = this.wall;
+    if (!wall) return;
+    if (route) {
+      wall.goTo(route.tile, route.kind === 'tile', this.cssSize.width > 0 && wall.bounds !== null);
+      if (route.kind === 'view') wall.select(null, false);
+    } else {
+      wall.select(null, false);
+    }
+  }
+
+  private handleSelect(selection: TileSelection | null, byUser: boolean): void {
+    this.dispatchEvent(
+      new CustomEvent<TileSelection | null>('tile-select', {
+        detail: selection,
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    if (!byUser || !this.router) return;
+    if (selection) {
+      this.router.selectTile(selection);
+    } else {
+      const centre = this.router.current()?.tile;
+      if (centre) this.router.clearSelection(centre);
+    }
+  }
+
+  private readonly handlePopState = (): void => {
+    this.applyRoute();
+  };
 
   private observeSize(canvas: HTMLCanvasElement): void {
     this.resizeObserver = new ResizeObserver((entries) => {
@@ -133,55 +248,31 @@ export class BaldosaApp extends LitElement {
   };
 
   private applySize(): void {
-    const renderer = this.renderer;
-    if (!renderer) return;
+    const wall = this.wall;
+    if (!wall) return;
     const dpr = window.devicePixelRatio || 1;
     const { width, height } = this.cssSize;
+    if (!(width > 0 && height > 0)) return;
     const buffer = drawingBufferSize(width, height, dpr, this.devicePixels);
-    renderer.camera.x = (this.world.minX + this.world.maxX + 1) / 2;
-    renderer.camera.y = (this.world.minY + this.world.maxY + 1) / 2;
-    renderer.camera.tileSize = fitTileSize(
-      width,
-      height,
-      worldWidth(this.world),
-      worldHeight(this.world),
-    );
-    renderer.resize(buffer.width, buffer.height, dpr);
-    if (this.benchFrames > 0 && width > 0 && height > 0) this.runBenchmark();
+    wall.setSize(width, height, dpr, buffer.width, buffer.height);
   }
 
-  private readProfilingParams(): void {
-    const params = new URLSearchParams(location.search);
-    const size = Math.floor(Number(params.get('world') ?? TEST_WORLD_SIZE));
-    if (Number.isFinite(size) && size >= 1) {
-      const n = Math.min(size, MAX_TEST_WORLD_SIZE);
-      this.world = centredWorld(n, n);
-    }
-    const frames = Math.floor(Number(params.get('bench') ?? '0'));
-    this.benchFrames = Number.isFinite(frames) && frames > 0 ? frames : 0;
-  }
-
-  private runBenchmark(): void {
+  private async runBenchmark(): Promise<void> {
+    const wall = this.wall;
     const frames = this.benchFrames;
     this.benchFrames = 0;
-    // Run after the pending on-demand frame so the drawing buffer has its real size.
-    requestAnimationFrame(() => {
-      const renderer = this.renderer;
-      if (!renderer) return;
-      const summary = renderer.benchmark(frames);
-      const report = {
-        ...summary,
-        tiles: worldWidth(this.world) * worldHeight(this.world),
-        buffer: `${renderer.bufferWidth}x${renderer.bufferHeight}`,
-        dpr: window.devicePixelRatio,
-      };
-      (window as unknown as { __baldosaBench?: unknown }).__baldosaBench = report;
-      console.info('baldosa bench', JSON.stringify(report));
-    });
+    if (!wall) return;
+    // Let the first view load so the run starts from a realistic, populated state.
+    await wall.idle(10_000);
+    const summary = await wall.benchmark(frames);
+    const report = { ...summary, path: location.pathname, fixture: location.search };
+    (window as unknown as { __baldosaBench?: unknown }).__baldosaBench = report;
+    console.info('baldosa bench', JSON.stringify(report));
   }
 
-  private showError(message: string): void {
+  private showError(message: string | null, canRetry = false): void {
     this.errorMessage = message;
+    this.canRetry = canRetry;
     this.requestUpdate();
   }
 }
@@ -194,4 +285,12 @@ declare global {
   interface HTMLElementTagNameMap {
     'baldosa-app': BaldosaApp;
   }
+  interface HTMLElementEventMap {
+    'tile-select': TileSelectEvent;
+  }
+}
+
+/** Shareable URL of a tile (used by the tile sheet in M2). */
+export function tileUrl(origin: string, x: number, y: number): string {
+  return `${origin}${formatDeepLink(x, y)}`;
 }

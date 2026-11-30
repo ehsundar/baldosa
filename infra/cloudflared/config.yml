@@ -1,0 +1,32 @@
+# Cloudflare Tunnel ingress for Baldosa (ADR-0006, docs/09-infrastructure.md §1). TEMPLATE.
+#
+# Production runs the tunnel in *remotely managed* (token) mode: infra/docker-compose.yml starts
+# `cloudflared tunnel run` with TUNNEL_TOKEN from /opt/baldosa/.env and the ingress below is entered once
+# in the Cloudflare dashboard (Zero Trust → Networks → Tunnels → baldosa-hetzner → Public hostnames).
+# This file is the reviewed, version-controlled record of that ingress and is NOT mounted by default.
+#
+# Locally managed alternative (ingress from this file instead of the dashboard), done by a human:
+#   1. cloudflared tunnel login && cloudflared tunnel create baldosa-hetzner
+#   2. replace TUNNEL_ID below; copy the credentials JSON to /opt/baldosa/cloudflared/credentials.json (mode 600)
+#   3. cloudflared tunnel route dns baldosa-hetzner baldosa-api.ehsandar.dev
+#   4. in docker-compose.yml, mount ./cloudflared:/etc/cloudflared:ro, drop TUNNEL_TOKEN and run
+#      `tunnel --no-autoupdate --config /etc/cloudflared/config.yml run`
+#
+# Hostnames are flat (one level under ehsandar.dev) so the free Universal SSL certificate covers them.
+# Only the API goes through the tunnel:
+#   baldosa.ehsandar.dev      → Cloudflare static hosting (Workers static assets), not the tunnel
+#   baldosa-cdn.ehsandar.dev  → R2 bucket baldosa-public custom domain, not the tunnel
+
+tunnel: TUNNEL_ID
+credentials-file: /etc/cloudflared/credentials.json
+
+# The API is reached over the compose network; TLS terminates at Cloudflare.
+ingress:
+  - hostname: baldosa-api.ehsandar.dev
+    service: http://api:8080
+    originRequest:
+      connectTimeout: 10s
+      # Image bytes go straight to R2 via presigned PUTs; only JSON passes through the tunnel.
+      keepAliveTimeout: 90s
+  # Anything else that reaches the tunnel is refused.
+  - service: http_status:404

@@ -1,0 +1,135 @@
+# Baldosa production stack (docs/09-infrastructure.md §4). Runs on the Hetzner VM from /opt/baldosa:
+#
+#   /opt/baldosa/docker-compose.yml   this file (copied by the deploy workflow)
+#   /opt/baldosa/.env                 real values, mode 600; template: infra/.env.production.example
+#
+#   cd /opt/baldosa && docker compose pull && docker compose up -d
+#
+# Nothing is published on a host port: cloudflared dials out to Cloudflare and forwards
+# baldosa-api.ehsandar.dev to http://api:8080 on the internal network (ADR-0006).
+# Validate locally: just prod-config (docker compose config with the example env file).
+name: baldosa-production
+
+x-logging: &logging
+  # docs/09-infrastructure.md §7: JSON logs to stdout, rotated by Docker.
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-hardening: &hardening
+  security_opt:
+    - "no-new-privileges:true"
+  cap_drop:
+    - ALL
+
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: baldosa
+      POSTGRES_DB: baldosa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    shm_size: 256mb
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U baldosa -d baldosa"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 30s
+    logging: *logging
+
+  api:
+    image: ${API_IMAGE:?set API_IMAGE in .env, e.g. ghcr.io/OWNER/baldosa-api}:${API_TAG:-latest}
+    command: ["serve"]
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      # Fixed here rather than in .env so they cannot be forgotten (docs/09-infrastructure.md §5).
+      BALDOSA_ENVIRONMENT: production
+      BALDOSA_LOG__FORMAT: json
+      # Built from POSTGRES_PASSWORD so the two can never drift; the password must be URL-safe.
+      DATABASE_URL: postgres://baldosa:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/baldosa
+      BALDOSA_SERVER__CORS_ORIGINS: ${BALDOSA_SERVER__CORS_ORIGINS:-["https://baldosa.ehsandar.dev"]}
+      BALDOSA_PUBLIC__CDN_BASE_URL: ${BALDOSA_PUBLIC__CDN_BASE_URL:-https://baldosa-cdn.ehsandar.dev}
+      BALDOSA_STORAGE__ENDPOINT: ${BALDOSA_STORAGE__ENDPOINT:?set BALDOSA_STORAGE__ENDPOINT in .env}
+      BALDOSA_STORAGE__ACCESS_KEY_ID: ${BALDOSA_STORAGE__ACCESS_KEY_ID:?set BALDOSA_STORAGE__ACCESS_KEY_ID in .env}
+      BALDOSA_STORAGE__SECRET_ACCESS_KEY: ${BALDOSA_STORAGE__SECRET_ACCESS_KEY:?set BALDOSA_STORAGE__SECRET_ACCESS_KEY in .env}
+      BALDOSA_STORAGE__PUBLIC_BUCKET: ${BALDOSA_STORAGE__PUBLIC_BUCKET:-baldosa-public}
+      BALDOSA_STORAGE__PRIVATE_BUCKET: ${BALDOSA_STORAGE__PRIVATE_BUCKET:-baldosa-private}
+      # Empty until M2 (sign-in); comma-separated or a JSON array.
+      BALDOSA_AUTH__GOOGLE_CLIENT_IDS: ${BALDOSA_AUTH__GOOGLE_CLIENT_IDS:-}
+      BALDOSA_AUTH__ADMIN_EMAILS: ${BALDOSA_AUTH__ADMIN_EMAILS:-}
+    read_only: true
+    tmpfs:
+      - /tmp
+    <<: *hardening
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+    logging: *logging
+
+  cloudflared:
+    # Pinned; bump deliberately (docs/runbooks/server-setup.md §6).
+    image: cloudflare/cloudflared:2026.11.2
+    # Remotely managed tunnel: the token carries the credentials, the public hostname
+    # baldosa-api.ehsandar.dev → http://api:8080 is set in the Cloudflare dashboard
+    # (mirrored in infra/cloudflared/config.yml).
+    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_started
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    read_only: true
+    <<: *hardening
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  backup:
+    image: ${BACKUP_IMAGE:?set BACKUP_IMAGE in .env, e.g. ghcr.io/OWNER/baldosa-backup}:${BACKUP_TAG:-latest}
+    command: ["schedule"]
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGUSER: baldosa
+      PGDATABASE: baldosa
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      R2_BACKUP_ENDPOINT: ${R2_BACKUP_ENDPOINT:?set R2_BACKUP_ENDPOINT in .env}
+      R2_BACKUP_ACCESS_KEY_ID: ${R2_BACKUP_ACCESS_KEY_ID:?set R2_BACKUP_ACCESS_KEY_ID in .env}
+      R2_BACKUP_SECRET_ACCESS_KEY: ${R2_BACKUP_SECRET_ACCESS_KEY:?set R2_BACKUP_SECRET_ACCESS_KEY in .env}
+      R2_BACKUP_BUCKET: ${R2_BACKUP_BUCKET:-baldosa-backups}
+      BACKUP_TIME_UTC: ${BACKUP_TIME_UTC:-03:00}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-30}
+      BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-12}
+    volumes:
+      - backups:/backups
+    read_only: true
+    tmpfs:
+      - /tmp
+    <<: *hardening
+    logging: *logging
+
+volumes:
+  pgdata:
+  backups:

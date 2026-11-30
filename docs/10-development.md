@@ -47,14 +47,18 @@ baldosa/
 │       ├── Baldosa/                 # App, Shell, Grid (Metal), BUI, Islands
 │       └── Packages/                # local SPM packages: BaldosaGrid, BaldosaBUI, BaldosaAPI
 ├── infra/
-│   ├── docker-compose.yml           # production
+│   ├── docker-compose.yml           # production: postgres, api, cloudflared, backup (project `baldosa-production`)
+│   ├── .env.production.example      # template for /opt/baldosa/.env on the VM (placeholders only)
 │   ├── docker-compose.dev.yml       # local: postgres + minio (+ one-shot bucket init), project name `baldosa`
 │   ├── minio/init.sh                # creates baldosa-public (anonymous read) and baldosa-private
-│   ├── cloudflared/
-│   └── backup/
+│   ├── cloudflared/config.yml       # tunnel ingress (record of the dashboard config; template)
+│   ├── backup/                      # backup image: nightly pg_dump → R2, retention, restore, local rehearsal
+│   └── web/wrangler.jsonc           # Cloudflare static hosting for clients/web/dist
 └── .github/workflows/
     ├── server.yml
     ├── web.yml
+    ├── deploy.yml                   # manual / v* tag: images → GHCR, ssh deploy, /readyz smoke test
+    ├── web-deploy.yml               # manual / v* tag: vite build → wrangler deploy
     └── ios.yml                      # build + tests on macOS runner (M5)
 ```
 
@@ -70,6 +74,7 @@ flowchart LR
     bui -- quicktype --> ts[web: src/gen/*.ts]
     bui -- quicktype --> sw[ios: BaldosaBUI/Generated/*.swift]
     oas -- openapi-typescript --> ts
+    pub[contracts/public/*.schema.json] -- json-schema-to-typescript --> ts
     oas -- swift-openapi-generator --> sw
 
     fx --> wt[web conformance tests]

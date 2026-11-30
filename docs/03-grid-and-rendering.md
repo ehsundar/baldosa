@@ -280,12 +280,21 @@ allowed) whose value fits in `i32`. No `+`, spaces, trailing slash or percent-en
 fragment are ignored. Coordinates are kept as written and canonicalised with the current bounds, so
 `/@1000,3` is valid. Formatting always writes plain decimal: `/@{x},{y}`.
 
+On the web, opening a deep link centres the camera on the tile and selects it; selecting a tile pushes
+its link; panning with nothing selected rewrites the URL to the centre tile (`replaceState`, throttled)
+marked as a plain view, so a reload does not select anything. The static host must answer `/@…` paths
+with `index.html`.
+
 ### 7.3 Memory budget (client)
 
 | Cache | Bound |
 |---|---|
 | Chunk data | 256 chunks (LRU) |
 | Decoded images | ~150 MB of pixels, LRU by last draw time; L3 images evicted first |
+
+On the web the image budget is split into fixed per-LOD texture-array atlases (L1 64 MB, L2 32 MB,
+L3 48 MB); when more tiles are visible than a level's atlas holds, the farthest from the centre are
+requested at the next lower level instead ([decision log](decision-log.md)).
 
 ## 8. Future optimisations
 

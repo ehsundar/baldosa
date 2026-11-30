@@ -1,37 +1,84 @@
 /**
- * Runtime configuration, resolved once from Vite's `import.meta.env` at build time.
+ * Runtime configuration.
  *
- * - `apiBaseUrl` — the Baldosa API (BUI screens, actions, sign-in). Never used for public reads.
- * - `cdnBaseUrl` — the public bucket: `world.json`, chunk and tile documents, images
- *   (process on write, read from the bucket — ADR-0011).
+ * The only build-time setting is `VITE_API_BASE_URL`. Everything else — the CDN base URL, grid
+ * constants and limits — comes from `GET {api}/v1/config` at start-up (docs/06-api.md §2.1), so the
+ * server stays the single source of truth.
  */
-export interface Config {
+import type { components } from './gen/api';
+
+export type ClientConfig = components['schemas']['ClientConfig'];
+export type GridSettings = components['schemas']['GridSettings'];
+
+export interface Env {
   readonly apiBaseUrl: string;
-  readonly cdnBaseUrl: string;
 }
 
-/** Local development defaults, matching `docs/10-development.md` §5. */
+/** Local development default, matching `docs/10-development.md` §5. */
 export const DEFAULT_API_BASE_URL = 'http://localhost:8080';
-export const DEFAULT_CDN_BASE_URL = 'http://localhost:9000/baldosa-public';
 
 /** The subset of `import.meta.env` this module reads. */
 export interface ConfigEnv {
   readonly VITE_API_BASE_URL?: string | undefined;
-  readonly VITE_CDN_BASE_URL?: string | undefined;
 }
 
 /** Pure resolver so defaults and normalisation can be unit tested. */
-export function resolveConfig(env: ConfigEnv): Config {
-  return {
-    apiBaseUrl: normaliseBaseUrl(env.VITE_API_BASE_URL, DEFAULT_API_BASE_URL),
-    cdnBaseUrl: normaliseBaseUrl(env.VITE_CDN_BASE_URL, DEFAULT_CDN_BASE_URL),
-  };
+export function resolveEnv(env: ConfigEnv): Env {
+  return { apiBaseUrl: normaliseBaseUrl(env.VITE_API_BASE_URL, DEFAULT_API_BASE_URL) };
 }
 
 /** Trims whitespace and trailing slashes; empty or missing values fall back to the default. */
-function normaliseBaseUrl(value: string | undefined, fallback: string): string {
+export function normaliseBaseUrl(value: string | undefined, fallback: string): string {
   const trimmed = (value ?? '').trim().replace(/\/+$/, '');
   return trimmed === '' ? fallback : trimmed;
 }
 
-export const config: Config = resolveConfig(import.meta.env);
+export const env: Env = resolveEnv(import.meta.env);
+
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
+/** Fetches and checks `/v1/config`. `cdn_base_url` is normalised (no trailing slash). */
+export async function loadClientConfig(
+  fetchFn: typeof fetch,
+  apiBaseUrl: string,
+  signal?: AbortSignal,
+): Promise<ClientConfig> {
+  const res = await fetchFn(`${apiBaseUrl}/v1/config`, {
+    headers: { Accept: 'application/json' },
+    ...(signal ? { signal } : {}),
+  });
+  if (!res.ok) throw new ConfigError(`GET /v1/config failed with ${res.status}.`);
+  return checkClientConfig(await res.json());
+}
+
+/** Minimal structural check of the fields the wall depends on. */
+export function checkClientConfig(json: unknown): ClientConfig {
+  if (typeof json !== 'object' || json === null) throw new ConfigError('Config is not an object.');
+  const c = json as Partial<ClientConfig>;
+  if (typeof c.cdn_base_url !== 'string' || c.cdn_base_url.trim() === '') {
+    throw new ConfigError('Config has no cdn_base_url.');
+  }
+  const g = c.grid;
+  const positiveInt = (v: unknown): boolean => Number.isInteger(v) && (v as number) > 0;
+  const nonNegativeInt = (v: unknown): boolean => Number.isInteger(v) && (v as number) >= 0;
+  if (
+    !g ||
+    !positiveInt(g.chunk_size) ||
+    !Array.isArray(g.lod_thresholds_px) ||
+    g.lod_thresholds_px.length === 0 ||
+    !g.lod_thresholds_px.every(positiveInt) ||
+    !nonNegativeInt(g.lod_hysteresis_percent) ||
+    g.lod_hysteresis_percent >= 100 ||
+    !positiveInt(g.zoom_out_floor_dp) ||
+    !positiveInt(g.zoom_in_max_viewport_percent)
+  ) {
+    throw new ConfigError('Config grid settings are missing or invalid.');
+  }
+  if (typeof c.limits !== 'object') throw new ConfigError('Config has no limits.');
+  return { ...(c as ClientConfig), cdn_base_url: normaliseBaseUrl(c.cdn_base_url, '') };
+}

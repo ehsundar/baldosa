@@ -45,6 +45,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Generated types are up to date
+        run: pnpm gen:check
+
       - name: Typecheck
         run: pnpm typecheck
 

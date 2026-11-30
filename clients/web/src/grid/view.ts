@@ -1,6 +1,6 @@
 /**
- * Pure view maths for the renderer. The full camera (pan, zoom limits, wrapping, LOD) arrives in
- * M1 and will be verified against `contracts/grid_vectors.json`; M0 only needs a static fit.
+ * Small pure helpers for the renderer: grid-line fade, drawing-buffer size, frame-time statistics.
+ * The shared camera / wrapping / LOD maths lives in `math.ts` and `lod.ts`.
  */
 
 /** Grid lines start to fade in once the on-screen tile is this many physical pixels (§6). */
@@ -9,17 +9,6 @@ export const GRID_LINES_FROM_PX = 12;
 export const GRID_LINES_FADE_PX = 12;
 /** Grid-line width in CSS pixels; drawn as a whole number of physical pixels. */
 export const GRID_LINE_WIDTH_CSS_PX = 1;
-
-/** Largest CSS tile size that shows the whole `cols × rows` world inside the viewport. */
-export function fitTileSize(
-  viewportCssWidth: number,
-  viewportCssHeight: number,
-  cols: number,
-  rows: number,
-): number {
-  if (cols <= 0 || rows <= 0) return 0;
-  return Math.max(0, Math.min(viewportCssWidth / cols, viewportCssHeight / rows));
-}
 
 /** Grid-line opacity in [0, 1] for a tile of `tilePx` physical pixels. */
 export function gridLineAlpha(tilePx: number): number {
@@ -37,7 +26,9 @@ export function gridLineWidthPx(dpr: number): number {
 
 /**
  * Drawing-buffer size for a CSS box. Prefers the exact device-pixel size reported by
- * `ResizeObserver` (`devicePixelContentBoxSize`) and otherwise rounds CSS × dpr.
+ * `ResizeObserver` (`devicePixelContentBoxSize`) when it agrees with CSS × dpr to within a pixel or
+ * so (snapping), and otherwise rounds CSS × dpr. Emulated device scale factors (headless Chrome,
+ * devtools) report a device-pixel box at dpr 1, which would render at half resolution.
  */
 export function drawingBufferSize(
   cssWidth: number,
@@ -45,7 +36,12 @@ export function drawingBufferSize(
   dpr: number,
   devicePixels?: { width: number; height: number },
 ): { width: number; height: number } {
-  if (devicePixels) {
+  const agrees = (dp: number, css: number): boolean => Math.abs(dp - css * dpr) <= dpr + 1;
+  if (
+    devicePixels &&
+    agrees(devicePixels.width, cssWidth) &&
+    agrees(devicePixels.height, cssHeight)
+  ) {
     return { width: Math.max(1, devicePixels.width), height: Math.max(1, devicePixels.height) };
   }
   return {

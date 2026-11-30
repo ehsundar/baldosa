@@ -1,26 +1,35 @@
 /**
- * Per-instance data for the colour layer (docs/03-grid-and-rendering.md §6.2).
+ * Per-instance data (docs/03-grid-and-rendering.md §6.2).
  *
- * One unit quad is shared by every tile; each tile is an instance carrying its integer tile
- * coordinates and an RGBA8 colour. Layout of one instance (little-endian, 8 bytes):
+ * Colour layer, one buffer per chunk, rebuilt only when the chunk version changes (8 bytes,
+ * little-endian):
  *
- * | offset | type      | attribute  |
- * |--------|-----------|------------|
- * | 0      | int16     | tile x     |
- * | 2      | int16     | tile y     |
- * | 4      | uint8 × 4 | rgba (normalised in the shader) |
+ * | offset | type      | attribute                         |
+ * |--------|-----------|-----------------------------------|
+ * | 0      | int16 × 2 | tile position inside the chunk    |
+ * | 4      | uint8 × 4 | rgba (normalised in the shader)   |
  *
- * Tile coordinates are chunk-relative in M1; for the M0 test pattern they are absolute, which int16
- * covers comfortably.
+ * Image layer, rebuilt per frame for the visible tiles (12 bytes):
+ *
+ * | offset | type        | attribute                                   |
+ * |--------|-------------|---------------------------------------------|
+ * | 0      | float32 × 2 | tile top-left relative to the camera (world) |
+ * | 8      | uint16 × 2  | atlas layer, slot                           |
  */
+import type { ChunkTile } from './docs';
+
 export const INSTANCE_STRIDE_BYTES = 8;
 export const INSTANCE_OFFSET_TILE = 0;
 export const INSTANCE_OFFSET_COLOUR = 4;
 
+export const IMAGE_INSTANCE_STRIDE_BYTES = 12;
+export const IMAGE_INSTANCE_OFFSET_POS = 0;
+export const IMAGE_INSTANCE_OFFSET_SLOT = 8;
+
 /** An RGBA colour with 8-bit channels. */
 export type Rgba8 = readonly [r: number, g: number, b: number, a: number];
 
-/** Writes one instance at index `i`. */
+/** Writes one colour instance at index `i`. */
 export function writeInstance(view: DataView, i: number, x: number, y: number, rgba: Rgba8): void {
   const base = i * INSTANCE_STRIDE_BYTES;
   view.setInt16(base + INSTANCE_OFFSET_TILE, x, true);
@@ -31,7 +40,7 @@ export function writeInstance(view: DataView, i: number, x: number, y: number, r
   view.setUint8(base + INSTANCE_OFFSET_COLOUR + 3, rgba[3]);
 }
 
-/** Reads one instance back (used by tests and debugging). */
+/** Reads one colour instance back (tests and debugging). */
 export function readInstance(
   view: DataView,
   i: number,
@@ -49,65 +58,64 @@ export function readInstance(
   };
 }
 
-/** Inclusive world bounds, as in `world.json`. */
-export interface WorldBounds {
-  readonly minX: number;
-  readonly maxX: number;
-  readonly minY: number;
-  readonly maxY: number;
+/** `#RRGGBB` → opaque RGBA8 (the chunk parser has already validated the format). */
+export function accentToRgba8(hex: string): Rgba8 {
+  const n = parseInt(hex.slice(1, 7), 16);
+  if (!Number.isFinite(n)) return [0, 0, 0, 255];
+  return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff, 255];
 }
 
-/** A `cols × rows` world whose centre is the origin (for even sizes, (0, 0) is just below-right of it). */
-export function centredWorld(cols: number, rows: number): WorldBounds {
-  const minX = -Math.floor(cols / 2);
-  const minY = -Math.floor(rows / 2);
-  return { minX, maxX: minX + cols - 1, minY, maxY: minY + rows - 1 };
-}
-
-export function worldWidth(b: WorldBounds): number {
-  return b.maxX - b.minX + 1;
-}
-
-export function worldHeight(b: WorldBounds): number {
-  return b.maxY - b.minY + 1;
-}
-
-/**
- * Builds the M0 test pattern: every tile in the bounds, coloured by a hue sweep across x and a
- * light/dark checker, with the origin tile picked out in white so orientation (y grows downwards)
- * is visible at a glance.
- */
-export function buildTestPattern(bounds: WorldBounds): { data: ArrayBuffer; count: number } {
-  const w = worldWidth(bounds);
-  const h = worldHeight(bounds);
-  const count = w * h;
+/** Colour-layer instances for one chunk: one per occupied tile, at its chunk-local position. */
+export function buildChunkInstances(
+  byLocal: ReadonlyMap<number, ChunkTile>,
+  chunkSize: number,
+): { data: ArrayBuffer; count: number } {
+  const count = byLocal.size;
   const data = new ArrayBuffer(count * INSTANCE_STRIDE_BYTES);
   const view = new DataView(data);
   let i = 0;
-  for (let y = bounds.minY; y <= bounds.maxY; y++) {
-    for (let x = bounds.minX; x <= bounds.maxX; x++) {
-      writeInstance(view, i++, x, y, testPatternColour(bounds, x, y));
-    }
+  for (const [local, tile] of byLocal) {
+    writeInstance(
+      view,
+      i++,
+      local % chunkSize,
+      Math.floor(local / chunkSize),
+      accentToRgba8(tile.accent),
+    );
   }
   return { data, count };
 }
 
-export function testPatternColour(bounds: WorldBounds, x: number, y: number): Rgba8 {
-  if (x === 0 && y === 0) return [255, 255, 255, 255];
-  const hue = (x - bounds.minX) / worldWidth(bounds);
-  const shade = (y - bounds.minY) / worldHeight(bounds);
-  const checker = (x + y) % 2 === 0;
-  const lightness = (checker ? 0.55 : 0.4) - shade * 0.15;
-  return hslToRgba8(hue, 0.65, lightness);
-}
+/** Growable per-frame buffer of image instances for one atlas. */
+export class ImageInstances {
+  private buffer = new ArrayBuffer(IMAGE_INSTANCE_STRIDE_BYTES * 256);
+  private f32 = new Float32Array(this.buffer);
+  private u16 = new Uint16Array(this.buffer);
+  count = 0;
 
-/** HSL in [0, 1] to opaque RGBA8. */
-export function hslToRgba8(h: number, s: number, l: number): Rgba8 {
-  const a = s * Math.min(l, 1 - l);
-  const channel = (n: number): number => {
-    const k = (n + h * 12) % 12;
-    const v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
-    return Math.round(v * 255);
-  };
-  return [channel(0), channel(8), channel(4), 255];
+  reset(): void {
+    this.count = 0;
+  }
+
+  push(relX: number, relY: number, layer: number, slot: number): void {
+    if ((this.count + 1) * IMAGE_INSTANCE_STRIDE_BYTES > this.buffer.byteLength) {
+      const next = new ArrayBuffer(this.buffer.byteLength * 2);
+      new Uint8Array(next).set(new Uint8Array(this.buffer));
+      this.buffer = next;
+      this.f32 = new Float32Array(next);
+      this.u16 = new Uint16Array(next);
+    }
+    const f = (this.count * IMAGE_INSTANCE_STRIDE_BYTES) / 4;
+    this.f32[f] = relX;
+    this.f32[f + 1] = relY;
+    const u = (this.count * IMAGE_INSTANCE_STRIDE_BYTES + IMAGE_INSTANCE_OFFSET_SLOT) / 2;
+    this.u16[u] = layer;
+    this.u16[u + 1] = slot;
+    this.count += 1;
+  }
+
+  /** The filled part, ready for `bufferData`. */
+  view(): Uint8Array {
+    return new Uint8Array(this.buffer, 0, this.count * IMAGE_INSTANCE_STRIDE_BYTES);
+  }
 }
