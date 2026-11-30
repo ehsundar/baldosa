@@ -49,6 +49,10 @@ nothing to invalidate except `world.json`, which expires in seconds.
 
 ## 3. Documents
 
+Document shapes are generated from the server as JSON Schemas in `contracts/public/`
+(`world.schema.json`, `chunk.schema.json`, `listing.schema.json`). Ids are UUIDs in their standard
+hyphenated form (the shortened `01JD8Q…` below is illustrative). Accent colours are upper-case `#RRGGBB`.
+
 ### 3.1 `world.json`
 
 ```json
@@ -61,6 +65,8 @@ nothing to invalidate except `world.json`, which expires in seconds.
   "published_at": "2026-12-03T10:15:22Z"
 }
 ```
+
+`chunks` lists only chunks with at least one occupied tile; a chunk missing from it is empty.
 
 ### 3.2 Chunk `c/0_-1/v42.json`
 
@@ -93,7 +99,8 @@ Everything the renderer needs for every zoom level, so no further request is nee
 }
 ```
 
-`images[0]` is the tile image; the rest are detail images. `accent`, image ids and variants are all computed
+`images[0]` is the tile image; the rest are detail images. `link_url`, `contact`, `owner.avatar` and
+`rented_until` may be `null` (`rented_until` is `null` for seed data, which has no rental). `accent`, image ids and variants are all computed
 when the image is processed ([Media pipeline](08-media-pipeline.md));
 readers only ever fetch results.
 
@@ -146,22 +153,41 @@ Every write that changes public content inserts jobs **in the same transaction**
 CREATE TABLE publish_jobs (
   id          bigserial PRIMARY KEY,
   kind        text NOT NULL,          -- world | chunk | listing | unpublish_listing
-  key         text NOT NULL,          -- e.g. '0,-1' or listing uuid
+  key         text NOT NULL,          -- '' (world), '0,-1' (chunk) or listing uuid
   created_at  timestamptz NOT NULL DEFAULT now(),
   attempts    int NOT NULL DEFAULT 0,
-  last_error  text
+  last_error  text,
+  run_after   timestamptz NOT NULL DEFAULT now()  -- retry back-off
 );
 ```
 
+`world.json` lists chunk versions, so the publisher rewrites it after **any** chunk change, not only on
+`world` jobs. Because `tile` and `rented_until` are part of `l/{id}/r{rev}.json`, a rental that starts,
+renews or moves a listing (M4) must also bump `listings.rev` and queue `listing(id)`.
+
+What is already in the bucket is recorded in the database — `chunks.published_version` /
+`published_tiles` and `listings.published_rev` — which makes publishing idempotent (a job whose version is
+already published writes nothing) and lets `world.json` reference only chunk versions that exist.
+Which tiles are occupied comes from one SQL view, `public_tiles` (seed placements in M1, active rentals
+from M4).
+
 ### 5.2 Loop
 
-1. Claim pending jobs (`SELECT … FOR UPDATE SKIP LOCKED`), **coalescing** duplicates (ten edits in one chunk → one chunk publish).
-2. Build documents from the database (plain SQL), serialise, `PUT` to R2 with the right `Content-Type` and `Cache-Control`.
-3. Order matters: **listing files → chunk files → `world.json` last.** A reader can never follow a reference to a missing object.
-4. Delete the jobs; on failure increment `attempts`, back off, record `last_error`.
+1. Claim due jobs (`SELECT … WHERE run_after <= now() … FOR UPDATE SKIP LOCKED`), **coalescing** duplicates (ten edits in one chunk → one chunk publish).
+2. Build documents from the database (plain SQL; a chunk's version and tiles come from one repeatable-read
+   snapshot), serialise, `PUT` to R2 with `Content-Type: application/json` and the `Cache-Control` from §2.
+3. Order matters: **unpublished listings removed → listing files → chunk files → `world.json` last.** A chunk
+   also writes any listing file it references that is not yet published. A reader can never follow a
+   reference to a missing object.
+4. Delete the jobs; on failure increment `attempts`, record `last_error` and back off
+   (`run_after = now() + min(retry_base_secs × 2^(attempts − 1), retry_max_secs)`, `[publisher]` config).
+   If `world.json` fails, the batch's chunk jobs are kept too, so it is retried.
 5. Old versions are deleted after a grace period (24 h) so clients holding an older `world.json` still resolve.
+   *(Not implemented yet: arrives with the daily cleanup job, M4.)*
 
-Wake-up: `LISTEN/NOTIFY` on insert for low latency, plus a 30 s poll as a safety net. Typical publish delay: < 2 s.
+Wake-up: `LISTEN/NOTIFY` on insert (channel `publish_jobs`) for low latency, plus a 30 s poll as a safety
+net and a wake-up when the next back-off expires. Typical publish delay: < 2 s. The publisher runs inside
+`baldosa serve` (`[publisher] enabled`); several instances may run at once (`SKIP LOCKED`).
 
 ### 5.3 Read-your-own-writes
 
@@ -176,14 +202,19 @@ The person who just rented or edited a tile should see the change at once, not a
 
 Immutable URLs stay valid in caches, so hiding must actively remove content:
 
-1. Delete `l/{listing}/…` objects (and images no other listing uses).
-2. Purge those URLs from Cloudflare's cache (Cloudflare API, purge by URL).
+1. Delete `l/{listing}/…` objects (and images no other listing uses). *(M1 deletes the `l/{listing}/`
+   objects; image deletion comes with moderation in M4.)*
+2. Purge those URLs from Cloudflare's cache (Cloudflare API, purge by URL). *(M4, with production
+   moderation.)*
 3. Republish the chunk and `world.json` so the tile no longer references the listing.
 
 ### 5.5 Rebuild
 
-`baldosa admin publish --all` regenerates every object from the database. Used after a bucket accident,
-a schema change of the published documents (bump `schema`), or a new BUI major version.
+`baldosa admin publish --all` regenerates every object from the database (it forgets what was published,
+queues every chunk that ever held content plus `world`, and drains the queue with the same code as the
+running publisher). Used after a bucket accident, a schema change of the published documents (bump
+`schema`), or a new BUI major version. Image variants are not regenerated (they come from originals, M4).
+`baldosa admin publish` alone drains the queue; `--status` shows its depth, failures and last error.
 
 ## 6. Bucket settings
 

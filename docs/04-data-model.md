@@ -69,6 +69,8 @@ erDiagram
         int cx PK
         int cy PK
         bigint version
+        bigint published_version "written by the publisher"
+        int published_tiles "tiles in the published document"
     }
     accounts {
         uuid id PK
@@ -127,6 +129,8 @@ erDiagram
         text accent_color "#RRGGBB override, null = image's"
         text moderation "visible | hidden"
         int rev "bumped on every change; part of published key"
+        int published_rev "written by the publisher"
+        timestamptz created_at
         timestamptz updated_at
     }
     listing_images {
@@ -141,6 +145,7 @@ erDiagram
         int attempts
         text last_error
         timestamptz created_at
+        timestamptz run_after "retry back-off"
     }
     uploads {
         uuid id PK
@@ -227,6 +232,17 @@ postings and alerts on mismatch.
 - **Caps** (images per listing, uploads per user, …) come from config, see [Limits](14-limits.md).
 - **Coordinates in `rentals` are canonical** (inside world bounds at insert time). Since the world never
   shrinks and growth does not move existing tiles, they stay valid.
+- **Occupancy before rentals (M1).** Seed listings sit on tiles through `seed_placements (x, y, listing_id)`
+  (one listing per tile, one tile per listing), written only by `baldosa seed`. The publisher reads occupancy
+  only through the `public_tiles` view (visible listings of active owners, inside the world, with a ready tile
+  image); M4 redefines the view over active rentals and drops `seed_placements`.
+- **Images and listings, structurally.** `listing_images.position ≥ 0`, an image appears at most once per
+  listing, images must belong to the listing's owner (trigger), and deleting a user cascades to their listings
+  and images. `images.upload_id` is null for generated (seed) images; its foreign key arrives with `uploads`
+  in M4. Ready images always have an accent colour; failed ones a reason.
+- **The world** is one row (`id = 1`) whose bounds contain the origin and never shrink (trigger). It is
+  created on first start-up from `[world]` config and grown with `baldosa admin world grow`;
+  `world_changes.admin_id` is null for CLI growth.
 - **Published projection.** Public read data lives in the R2 bucket as immutable documents generated from these
   tables. Any transaction that changes public content also inserts `publish_jobs` rows (transactional outbox);
   the publisher turns them into bucket objects. See [Published content](13-published-content.md).

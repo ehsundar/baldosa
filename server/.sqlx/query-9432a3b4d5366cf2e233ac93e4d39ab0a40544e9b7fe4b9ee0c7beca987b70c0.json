@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE chunks SET published_version = 99 WHERE cx = 0 AND cy = -1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9432a3b4d5366cf2e233ac93e4d39ab0a40544e9b7fe4b9ee0c7beca987b70c0"
+}

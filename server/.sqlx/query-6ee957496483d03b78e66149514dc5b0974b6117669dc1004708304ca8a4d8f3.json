@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE world SET max_x = 9",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "6ee957496483d03b78e66149514dc5b0974b6117669dc1004708304ca8a4d8f3"
+}

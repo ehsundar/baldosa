@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO world (id, min_x, max_x, min_y, max_y) VALUES (1, $1, $2, $3, $4)\n         ON CONFLICT (id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c5962626c13492ec60e12133dea7e0f37350078c7e85849e1fb027c7aeff68c8"
+}

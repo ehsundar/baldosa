@@ -1,0 +1,116 @@
+{
+  "$defs": {
+    "Owner": {
+      "additionalProperties": false,
+      "properties": {
+        "avatar": {
+          "description": "Avatar URL, if the owner has one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "display_name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "display_name"
+      ],
+      "type": "object"
+    },
+    "TilePosition": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`l/{listing}/r{rev}.json`: public tile detail. Immutable.",
+  "properties": {
+    "accent": {
+      "pattern": "^#[0-9A-F]{6}$",
+      "type": "string"
+    },
+    "contact": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "description": {
+      "type": "string"
+    },
+    "images": {
+      "description": "Image ids in order; `images[0]` is the tile image, the rest are detail images.",
+      "items": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "link_url": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "listing": {
+      "format": "uuid",
+      "type": "string"
+    },
+    "owner": {
+      "$ref": "#/$defs/Owner"
+    },
+    "rented_until": {
+      "description": "End of the paid rental period; `null` while no rental backs the tile (seed data before M4).",
+      "format": "date-time",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "rev": {
+      "format": "int32",
+      "type": "integer"
+    },
+    "schema": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "tile": {
+      "$ref": "#/$defs/TilePosition"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema",
+    "listing",
+    "rev",
+    "tile",
+    "title",
+    "description",
+    "accent",
+    "images",
+    "owner"
+  ],
+  "title": "ListingDocument",
+  "type": "object"
+}

@@ -57,9 +57,10 @@ db-reset:
     cd server && sqlx database reset -y
     just seed
 
-# Seed the local database with a demo world.
-seed:
-    @echo "just seed: not yet implemented (M1)"
+# Seed a demo world (64 × 64, ~300 listings) and publish it to MinIO; `just seed --reset` recreates it.
+# Needs `just infra-up`. Flags: --width --height --members --listings --rng-seed (see docs/10-development.md §6).
+seed *args:
+    cd server && cargo run -q --bin baldosa -- seed {{ args }}
 
 # Regenerate contracts/ from the server (and client types, once clients/web exists).
 gen:

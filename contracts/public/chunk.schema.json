@@ -1,0 +1,89 @@
+{
+  "$defs": {
+    "ChunkTile": {
+      "additionalProperties": false,
+      "description": "One occupied tile: everything the renderer needs at every zoom level.",
+      "properties": {
+        "accent": {
+          "description": "Tile colour `#RRGGBB` (upper-case hex), drawn at L0.",
+          "pattern": "^#[0-9A-F]{6}$",
+          "type": "string"
+        },
+        "image": {
+          "description": "Tile image id: variants at `i/{image}/{64,256,1024}.webp`.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "listing": {
+          "description": "Listing id; with `rev`, the tile detail at `l/{listing}/r{rev}.json`.",
+          "format": "uuid",
+          "type": "string"
+        },
+        "rev": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "title": {
+          "type": "string"
+        },
+        "x": {
+          "description": "Canonical tile coordinates (absolute, inside the world bounds).",
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "accent",
+        "image",
+        "title",
+        "listing",
+        "rev"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`c/{cx}_{cy}/v{version}.json`: the occupied tiles of one 32 × 32 chunk. Immutable.",
+  "properties": {
+    "cx": {
+      "format": "int32",
+      "type": "integer"
+    },
+    "cy": {
+      "format": "int32",
+      "type": "integer"
+    },
+    "schema": {
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "tiles": {
+      "description": "Occupied tiles only, ordered by `y` then `x`. Every other tile in the chunk is empty.",
+      "items": {
+        "$ref": "#/$defs/ChunkTile"
+      },
+      "type": "array"
+    },
+    "version": {
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema",
+    "cx",
+    "cy",
+    "version",
+    "tiles"
+  ],
+  "title": "ChunkDocument",
+  "type": "object"
+}

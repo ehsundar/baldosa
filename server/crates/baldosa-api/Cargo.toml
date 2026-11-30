@@ -15,9 +15,13 @@ baldosa-core.workspace = true
 baldosa-ui.workspace = true
 
 anyhow.workspace = true
+aws-sdk-s3.workspace = true
 axum.workspace = true
 clap.workspace = true
 figment.workspace = true
+futures.workspace = true
+image.workspace = true
+schemars = { workspace = true, features = ["uuid1"] }
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

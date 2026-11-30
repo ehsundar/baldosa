@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cx, cy FROM chunks ORDER BY cy, cx",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cx",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "chunks",
+            "name": "cx"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cy",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "chunks",
+            "name": "cy"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "58ef30346042014bf69975fc729d90c684d1dda50103869d86d9504589553c6b"
+}

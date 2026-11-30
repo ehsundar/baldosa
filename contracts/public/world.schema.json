@@ -1,0 +1,79 @@
+{
+  "$defs": {
+    "Bounds": {
+      "additionalProperties": false,
+      "description": "Inclusive world bounds; always contain `(0, 0)`.",
+      "properties": {
+        "max_x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "max_y": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "min_x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "min_y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "min_x",
+        "max_x",
+        "min_y",
+        "max_y"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "`world.json`: world outline, versions of every non-empty chunk, BUI baseline and publish time.",
+  "properties": {
+    "bounds": {
+      "$ref": "#/$defs/Bounds"
+    },
+    "bui_baseline": {
+      "description": "BUI version of the pre-built public screens (`docs/13-published-content.md` §4).",
+      "type": "string"
+    },
+    "chunks": {
+      "additionalProperties": {
+        "format": "int64",
+        "type": "integer"
+      },
+      "description": "Published version of every chunk with at least one occupied tile, keyed `\"{cx},{cy}\"`.\nChunks not listed are empty. Fetch `c/{cx}_{cy}/v{version}.json`.",
+      "type": "object"
+    },
+    "published_at": {
+      "description": "When this manifest was written (RFC 3339, UTC, whole seconds).",
+      "format": "date-time",
+      "type": "string"
+    },
+    "schema": {
+      "description": "Document schema version (currently 1).",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "world_version": {
+      "description": "Bumped whenever the bounds change (world growth).",
+      "format": "int64",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema",
+    "world_version",
+    "bounds",
+    "chunks",
+    "bui_baseline",
+    "published_at"
+  ],
+  "title": "WorldDocument",
+  "type": "object"
+}

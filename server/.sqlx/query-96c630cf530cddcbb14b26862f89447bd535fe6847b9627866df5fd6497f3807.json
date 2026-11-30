@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE world SET min_x = $1, max_x = $2, min_y = $3, max_y = $4,\n                          version = version + 1, updated_at = now()\n         WHERE id = 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96c630cf530cddcbb14b26862f89447bd535fe6847b9627866df5fd6497f3807"
+}

@@ -31,7 +31,7 @@ pub fn default_dir() -> PathBuf {
 /// Every contract, rendered.
 pub fn generate() -> anyhow::Result<Vec<Contract>> {
     let openapi = serde_json::to_value(ApiDoc::openapi()).context("serialising OpenAPI")?;
-    Ok(vec![
+    let mut contracts = vec![
         Contract {
             file_name: "openapi.json",
             contents: render(openapi)?,
@@ -44,7 +44,23 @@ pub fn generate() -> anyhow::Result<Vec<Contract>> {
             file_name: "grid_vectors.json",
             contents: render(grid_vectors::generate()?)?,
         },
-    ])
+    ];
+    contracts.extend(public_contracts()?);
+    Ok(contracts)
+}
+
+/// JSON Schemas of the documents in the public bucket (`contracts/public/*.schema.json`), so clients
+/// can generate types for `world.json`, chunk and tile-detail documents.
+pub fn public_contracts() -> anyhow::Result<Vec<Contract>> {
+    crate::published::json_schemas()
+        .into_iter()
+        .map(|(file_name, schema)| {
+            Ok(Contract {
+                file_name,
+                contents: render(schema)?,
+            })
+        })
+        .collect()
 }
 
 /// Writes every contract into `dir`, creating it if needed.
@@ -52,6 +68,9 @@ pub fn write(dir: &Path) -> anyhow::Result<()> {
     fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     for contract in generate()? {
         let path = dir.join(contract.file_name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).with_context(|| format!("creating {}", parent.display()))?;
+        }
         fs::write(&path, contract.contents)
             .with_context(|| format!("writing {}", path.display()))?;
     }
@@ -135,7 +154,14 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("baldosa-contracts-{}", uuid::Uuid::now_v7()));
         assert_eq!(
             stale(&dir).unwrap(),
-            vec!["openapi.json", "bui.schema.json", "grid_vectors.json"]
+            vec![
+                "openapi.json",
+                "bui.schema.json",
+                "grid_vectors.json",
+                "public/world.schema.json",
+                "public/chunk.schema.json",
+                "public/listing.schema.json",
+            ]
         );
         write(&dir).unwrap();
         assert!(stale(&dir).unwrap().is_empty());

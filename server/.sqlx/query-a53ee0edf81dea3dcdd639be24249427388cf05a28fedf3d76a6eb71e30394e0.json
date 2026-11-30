@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM publish_jobs WHERE kind = 'listing'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "a53ee0edf81dea3dcdd639be24249427388cf05a28fedf3d76a6eb71e30394e0"
+}

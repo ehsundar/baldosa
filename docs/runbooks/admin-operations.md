@@ -26,6 +26,16 @@ Tip: one voucher per group ("family", "work") makes it easy to see who joined fr
 
 Notes: growth cannot be undone (the world never shrinks). Grow in modest steps — a fuller wall feels better than an empty one.
 
+From the CLI (available from M1; the in-app screen arrives with M4):
+
+```bash
+cd /opt/baldosa && docker compose exec api baldosa admin world            # show bounds and version
+cd /opt/baldosa && docker compose exec api baldosa admin world grow --east 8 --south 4
+```
+
+Each edge grows by at most `limits.world.grow_per_edge_max` tiles, up to `limits.world.max_width/height`.
+The change is recorded in `world_changes` and the running publisher republishes `world.json`.
+
 ## Hide a listing (moderation)
 
 1. Open the tile → **Admin: hide**, or Admin → Reports → open report → **Hide listing**.
