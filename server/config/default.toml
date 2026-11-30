@@ -123,6 +123,30 @@ concurrency        = 8
 retry_base_secs    = 2
 retry_max_secs     = 300
 
+[media]
+# Image worker (docs/08-media-pipeline.md §2.2): concurrency and timeout are in [limits.images].
+worker_enabled      = true
+# Safety-net poll; LISTEN image_jobs wakes the worker immediately after an upload completes.
+poll_interval_secs  = 10
+# A claimed image is retried after this if its worker vanished. Must exceed processing_timeout_secs.
+lease_secs          = 180
+# Storage failures are retried (back-off retry_base_secs × 2^(attempts − 1), at most retry_max_secs);
+# after max_attempts the image fails. Invalid pictures fail at once.
+max_attempts        = 5
+retry_base_secs     = 2
+retry_max_secs      = 300
+# WebP lossy quality of the variants; the smallest (64 px) variant uses webp_quality_small.
+webp_quality        = 80
+webp_quality_small  = 85
+# Daily cleanup (docs/08-media-pipeline.md §6, docs/13-published-content.md §5.2).
+cleanup_enabled     = true
+cleanup_interval_secs = 86_400
+failed_retention_days = 7
+unreferenced_retention_days = 30
+abandoned_upload_retention_days = 1
+# Superseded chunk / tile documents are kept this long after their successor was written.
+superseded_grace_secs = 86_400
+
 [pricing]
 # Rental prices (docs/05-coins-and-rentals.md §5), published in GET /v1/config `pricing`.
 # Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1).

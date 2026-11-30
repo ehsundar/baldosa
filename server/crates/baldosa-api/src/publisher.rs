@@ -35,7 +35,7 @@ use crate::{
     },
     repo::{
         chunks::{self, PublicTile},
-        listings,
+        images, listings,
         publish_jobs::{self, Job, JobKind},
         world,
     },
@@ -86,6 +86,7 @@ pub enum PublishError {
 /// What a group of coalesced jobs publishes. The derived order is the publish order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Target {
+    PurgeImage(Uuid),
     Unpublish(Uuid),
     Listing(Uuid),
     Chunk(ChunkCoord),
@@ -101,6 +102,7 @@ impl Target {
             JobKind::Chunk => Self::Chunk(ChunkCoord::parse_key(&job.key).map_err(|_| invalid())?),
             JobKind::Listing => Self::Listing(job.key.parse().map_err(|_| invalid())?),
             JobKind::UnpublishListing => Self::Unpublish(job.key.parse().map_err(|_| invalid())?),
+            JobKind::PurgeImage => Self::PurgeImage(job.key.parse().map_err(|_| invalid())?),
         })
     }
 }
@@ -194,7 +196,7 @@ impl<S: ObjectStore> Publisher<S> {
         let mut stages: [Vec<Target>; 3] = Default::default();
         for &t in &targets {
             match t {
-                Target::Unpublish(_) => stages[0].push(t),
+                Target::PurgeImage(_) | Target::Unpublish(_) => stages[0].push(t),
                 Target::Listing(_) => stages[1].push(t),
                 Target::Chunk(_) => stages[2].push(t),
                 Target::World => {}
@@ -271,6 +273,7 @@ impl<S: ObjectStore> Publisher<S> {
 
     async fn publish(&self, target: Target) -> Result<usize, PublishError> {
         match target {
+            Target::PurgeImage(id) => self.purge_image(id).await,
             Target::Unpublish(id) => self.unpublish_listing(id).await,
             Target::Listing(id) => self.publish_listing(id).await,
             Target::Chunk(coord) => self.publish_chunk(coord, Check::Record).await,
@@ -309,6 +312,28 @@ impl<S: ObjectStore> Publisher<S> {
             listings::unmark_published(&self.pool, id, s.rev).await?;
         }
         Ok(doomed.len())
+    }
+
+    /// Deletes the public variants `i/{id}/` of a withdrawn or deleted image
+    /// (`docs/13-published-content.md` §5.4). The image row stays locked while the objects are deleted,
+    /// so a listing that comes back meanwhile waits and then queues the image for regeneration; an
+    /// image that came back before this job ran (`live` again) is left alone.
+    async fn purge_image(&self, id: Uuid) -> Result<usize, PublishError> {
+        let mut tx = self.pool.begin().await?;
+        let state = images::lock_variants(&mut tx, id).await?;
+        if matches!(state.as_deref(), Some("live" | "purged")) {
+            tx.commit().await?;
+            return Ok(0);
+        }
+        let deleted = self
+            .store
+            .delete_prefix(&format!("{}/", published::image_prefix(id)))
+            .await?;
+        if state.is_some() {
+            images::set_variants(&mut *tx, id, "purged").await?;
+        }
+        tx.commit().await?;
+        Ok(deleted)
     }
 
     /// Writes `l/{id}/r{rev}.json` if the listing is on the wall and that revision is not published.

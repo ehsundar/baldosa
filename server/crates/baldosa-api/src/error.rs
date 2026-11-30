@@ -28,6 +28,23 @@ pub enum ApiError {
     Suspended,
     #[error("not found")]
     NotFound,
+    /// An upload is larger than `limits.images.max_original_bytes` (`413 file_too_large`).
+    #[error("{0}")]
+    FileTooLarge(String),
+    /// An upload is not an accepted image type, or its bytes are not what it claimed (`415`).
+    #[error("{0}")]
+    UnsupportedMediaType(String),
+    /// A per-user cap from `docs/14-limits.md` is reached (`409 limit_reached`); `details` names the
+    /// cap (`limit`, the config key under `limits.images`) and its `value`.
+    #[error("{message}")]
+    LimitReached {
+        message: String,
+        limit: &'static str,
+        value: u64,
+    },
+    /// The request conflicts with the state of the resource (`409`), e.g. `upload_not_received`.
+    #[error("{message}")]
+    Conflict { code: &'static str, message: String },
     /// Too many attempts; retry after this many seconds (`docs/14-limits.md` §7).
     #[error("Too many attempts. Try again later.")]
     RateLimited { retry_after_secs: u64 },
@@ -51,6 +68,9 @@ impl ApiError {
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::Csrf | Self::Suspended => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::FileTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
+            Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            Self::LimitReached { .. } | Self::Conflict { .. } => StatusCode::CONFLICT,
             Self::UpdateRequired => StatusCode::UPGRADE_REQUIRED,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
@@ -64,6 +84,10 @@ impl ApiError {
             Self::Unauthenticated => "unauthenticated",
             Self::Forbidden | Self::Csrf | Self::Suspended => "forbidden",
             Self::NotFound => "not_found",
+            Self::FileTooLarge(_) => "file_too_large",
+            Self::UnsupportedMediaType(_) => "unsupported_media_type",
+            Self::LimitReached { .. } => "limit_reached",
+            Self::Conflict { code, .. } => code,
             Self::UpdateRequired => "client_update_required",
             Self::RateLimited { .. } => "rate_limited",
             Self::Unavailable(_) => "unavailable",
@@ -119,7 +143,12 @@ impl IntoResponse for ApiError {
             error: ErrorDetail {
                 code: self.code().to_owned(),
                 message,
-                details: serde_json::Value::Object(serde_json::Map::new()),
+                details: match &self {
+                    Self::LimitReached { limit, value, .. } => {
+                        serde_json::json!({ "limit": limit, "value": value })
+                    }
+                    _ => serde_json::Value::Object(serde_json::Map::new()),
+                },
             },
         };
         let mut resp = (status, Json(body)).into_response();

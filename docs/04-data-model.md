@@ -150,7 +150,7 @@ erDiagram
     }
     publish_jobs {
         bigint id PK
-        text kind "world | chunk | listing | unpublish_listing"
+        text kind "world | chunk | listing | unpublish_listing | purge_image"
         text key
         int attempts
         text last_error
@@ -164,9 +164,10 @@ erDiagram
         text content_type
         bigint declared_bytes
         bigint actual_bytes "from HEAD on complete"
-        text status "pending | completed | expired"
+        text status "pending | completed | expired (rejected or abandoned; bytes deleted)"
         timestamptz expires_at "slot expiry"
         timestamptz created_at
+        timestamptz completed_at
     }
     images {
         uuid id PK
@@ -181,6 +182,11 @@ erDiagram
         text accent_color
         timestamptz created_at
         timestamptz ready_at
+        int attempts "worker claims so far"
+        timestamptz run_after "worker lease / retry back-off"
+        text last_error "internal; not shown to users"
+        text variants "live | withdrawn | purged (moderation)"
+        timestamptz unreferenced_since "null while a listing uses it"
     }
     reports {
         uuid id PK
@@ -271,8 +277,10 @@ rows are kept); deleting such a user needs an anonymisation procedure, not built
   and drops `seed_placements`.
 - **Images and listings, structurally.** `listing_images.position ≥ 0`, an image appears at most once per
   listing, images must belong to the listing's owner (trigger), and deleting a user cascades to their listings
-  and images. `images.upload_id` is null for generated (seed) images; its foreign key arrives with `uploads`
-  in M4. Ready images always have an accent colour; failed ones a reason.
+  and images. `images.upload_id` is null for generated (seed) images and references `uploads` otherwise
+  (migration 0011). Ready images always have an accent colour; failed ones a reason. `images.unreferenced_since`
+  is maintained by a trigger on `listing_images` (cleanup after 30 days); `images.variants` records whether the
+  public variants were withdrawn or purged by moderation ([Media §6.1](08-media-pipeline.md#61-moderation)).
 - **The world** is one row (`id = 1`) whose bounds contain the origin and never shrink (trigger). It is
   created on first start-up from `[world]` config and grown with `baldosa admin world grow`;
   `world_changes.admin_id` is null for CLI growth.

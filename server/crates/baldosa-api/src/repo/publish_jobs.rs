@@ -12,6 +12,8 @@ pub enum JobKind {
     Chunk,
     Listing,
     UnpublishListing,
+    /// Delete `i/{image}/` from the public bucket (moderation, user deletion).
+    PurgeImage,
 }
 
 impl JobKind {
@@ -21,6 +23,7 @@ impl JobKind {
             Self::Chunk => "chunk",
             Self::Listing => "listing",
             Self::UnpublishListing => "unpublish_listing",
+            Self::PurgeImage => "purge_image",
         }
     }
 }
@@ -39,6 +42,7 @@ impl FromStr for JobKind {
             "chunk" => Ok(Self::Chunk),
             "listing" => Ok(Self::Listing),
             "unpublish_listing" => Ok(Self::UnpublishListing),
+            "purge_image" => Ok(Self::PurgeImage),
             other => Err(format!("unknown publish job kind {other:?}")),
         }
     }

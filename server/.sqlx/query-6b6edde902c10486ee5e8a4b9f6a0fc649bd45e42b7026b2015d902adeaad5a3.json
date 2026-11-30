@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE images SET status = 'ready', accent_color = $2, original_width = $3,\n                original_height = $4, sha256 = $5, crop = $6, variants = $7, ready_at = now(),\n                failure_reason = NULL, last_error = NULL\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Int4",
+        "Bytea",
+        "Jsonb",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b6edde902c10486ee5e8a4b9f6a0fc649bd45e42b7026b2015d902adeaad5a3"
+}

@@ -199,7 +199,10 @@ pub async fn run(
                 return Ok(ExitCode::FAILURE);
             }
         }
-        AdminCommand::World { .. } | AdminCommand::Publish { .. } | AdminCommand::Listing => {
+        AdminCommand::World { .. }
+        | AdminCommand::Publish { .. }
+        | AdminCommand::Media { .. }
+        | AdminCommand::Listing => {
             bail!("handled by main")
         }
     }

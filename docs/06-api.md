@@ -41,6 +41,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 | 401 | `unauthenticated` |
 | 403 | `forbidden` |
 | 404 | `not_found` |
+| 409 | `limit_reached` (`details: {limit, value}`), `upload_not_received`, `upload_expired`, `original_unavailable` |
 | 413 / 415 | `file_too_large`, `unsupported_media_type` |
 | 426 | `client_update_required` |
 | 429 | `rate_limited` |
@@ -122,12 +123,13 @@ an unknown / expired / already used nonce, `403` suspended account or missing
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/v1/media/uploads` | `{content_type, size_bytes}` → `{upload_id, put_url, headers, expires_at}` — presigned `PUT` to the private bucket |
-| POST | `/v1/media/uploads/{id}/complete` | `{crop: {x, y, size}}` → `202 {image_id, status: "processing"}` |
-| GET | `/v1/media/images/{id}` | `{status, failure_reason?, accent_color?, urls?}` — polled until `ready` |
+| POST | `/v1/media/uploads` | `{content_type, size_bytes}` → `201 {upload_id, put_url, method, headers, expires_at}` — presigned `PUT` to the private bucket |
+| POST | `/v1/media/uploads/{id}/complete` | `{crop?: {x, y, size}}` → `202 {image_id, status: "processing"}` |
+| GET | `/v1/media/images/{id}` | `{image_id, status, failure_reason?, accent_color?, urls?, crop?, original_width?, original_height?, original_url?}` — polled until `ready` |
 | POST | `/v1/media/images/{id}/recrop` | `{crop}` → new `image_id` from the same original |
 
-All used by the `image_upload` island; see [Media pipeline](08-media-pipeline.md). Shapes the clients rely on:
+All used by the `image_upload` island; exact contract and errors in
+[Media pipeline §2.3](08-media-pipeline.md#23-the-contract-for-the-image_upload-island). Shapes the clients rely on:
 `expires_at` is an RFC 3339 instant; `headers` is a flat `{name: value}` map the `PUT` must send exactly
 (browsers set `Content-Length` themselves); `crop` is `{x, y, size}` in integer pixels of the EXIF-oriented
 uploaded bytes; `urls` maps each variant edge to its URL (`{"64": "https://…/64.webp", "256": …, "1024": …}`;
