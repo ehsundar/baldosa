@@ -17,7 +17,9 @@ other `call` / `submit` that [SDUI §4.3](../12-server-driven-ui.md#43-actions) 
    account's balance; a guard trigger refuses any other change to `accounts.balance` (and to an account's
    kind or owner); accounts start at zero. Transfers need ≥ 2 non-zero postings summing to zero (deferred
    constraint triggers), member balances are `CHECK (balance >= 0)`, and transfers, postings, redemptions and
-   the audit log are append-only (no `UPDATE`, `DELETE` or `TRUNCATE`).
+   the audit log are append-only (no `UPDATE`, `DELETE` or `TRUNCATE`). Postings can only be inserted in the
+   transaction that created their transfer (its `created_at` must equal `now()`; migration 0012), so a
+   committed transfer cannot gain a balanced pair of postings later.
 2. **One transfer path.** Application code moves coins only through `baldosa_api::ledger::transfer`, which
    locks both accounts `FOR UPDATE` in id order, checks the flow and the new balances with the pure rules in
    `baldosa_core::ledger` (no overdraft, `limits.coins.member_balance_max`, checked arithmetic), and inserts the
@@ -29,7 +31,9 @@ other `call` / `submit` that [SDUI §4.3](../12-server-driven-ui.md#43-actions) 
 4. **Every UI action is idempotent.** `action_idempotency (user_id, action_id, key)` stores the request hash
    and the `ActionResult`. The first request claims the key, runs, and stores its result; a retry with the
    same body replays it; a different body gets `idempotency_key_reused`; a retry while the first still runs
-   gets `request_in_progress`. Transport failures release the claim. Records live
+   gets `request_in_progress`. Transport failures release the claim. Each claim carries a fresh `claim_id`
+   (also on takeover of a claim abandoned for `limits.api.idempotency_claim_secs`), and storing or releasing
+   only touches the row while it still holds that id, so a stalled first request cannot clobber its successor. Records live
    `limits.api.idempotency_ttl_secs` and are swept by `serve`. Coin movements additionally need the header
    (400 without it), and keep the ledger's own key as defence in depth.
 

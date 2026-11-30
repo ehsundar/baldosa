@@ -109,6 +109,7 @@ erDiagram
         text note "admin-only"
         uuid created_by FK
         text idempotency_key UK "{actor}:{client key} of the create request"
+        bytea request_hash "sha256 of the create request's terms (with idempotency_key)"
     }
     voucher_redemptions {
         uuid voucher_id PK
@@ -213,6 +214,7 @@ erDiagram
         text key PK "Idempotency-Key"
         bytea request_hash
         jsonb result "ActionResult; null while running"
+        uuid claim_id "fresh per claim and takeover; store/release must match it"
         timestamptz created_at
     }
 ```
@@ -242,7 +244,9 @@ transfer has at least two non-zero postings summing to zero. **Balances are main
 `postings` adds each amount to its account, and a guard trigger refuses any other change to `accounts.balance`
 (accounts start at zero), so balance reads are O(1) while `postings` remains the audit trail. Transfers,
 postings, voucher redemptions and the audit log are append-only (triggers refuse `UPDATE`, `DELETE`,
-`TRUNCATE`). `vouchers.redeemed_count` is incremented by a trigger on `voucher_redemptions` and capped by a
+`TRUNCATE`); a posting may only be added in the transaction that created its transfer (a `BEFORE INSERT`
+trigger compares the transfer's `created_at` with `now()`, and transfers must be stamped with `now()`), so a
+committed transfer can never gain a balanced pair of postings later. `vouchers.redeemed_count` is incremented by a trigger on `voucher_redemptions` and capped by a
 `CHECK`. `baldosa admin check-ledger` recomputes everything from postings on one snapshot and exits non-zero
 on any mismatch (run it nightly).
 
@@ -253,6 +257,9 @@ rows are kept); deleting such a user needs an anonymisation procedure, not built
 
 **Idempotent actions.** `action_idempotency` stores the result of every UI action per
 `(user, action, Idempotency-Key)` for `limits.api.idempotency_ttl_secs` ([API §3](06-api.md#3-ui-api-server-driven-ui)).
+Each claim (and each takeover of a claim abandoned for `limits.api.idempotency_claim_secs`) gets a fresh
+`claim_id`; storing the result and releasing the key both match it, so a slow first request whose claim was
+taken over can neither overwrite nor delete the newer claim.
 
 ## 3. Design notes
 

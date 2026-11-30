@@ -139,6 +139,7 @@ pub fn voucher_create<'a>(
                 format!("A code has {min} to {max} letters, digits and hyphens."),
             )),
             Err(CoinsError::CodeTaken) => Ok(invalid(CODE, "That code is already in use.")),
+            Err(CoinsError::IdempotencyConflict) => Ok(reused_key()),
             Err(CoinsError::Voucher(VoucherError::BadAmount { max })) => Ok(invalid(
                 AMOUNT,
                 format!("Coins must be between 1 and {max}."),

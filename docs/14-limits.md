@@ -63,7 +63,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Voucher max redemptions | ≤ **10 000** |
 | Member balance | ≤ **10 000 000 000** coins (keeps arithmetic far from `i64` limits) |
 | Grant memo / voucher note | ≤ **200** chars |
-| Voucher code | **4–32** chars of `A-Z 0-9 -` after normalisation |
+| Voucher code | **4–32** chars of `A-Z 0-9 -` after normalisation; must include the generated 10–18 (checked at start-up) |
 
 ## 5. World and grid
 
@@ -85,7 +85,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | List page size | 50 items |
 | `Idempotency-Key` | ≤ **200** bytes, visible ASCII |
 | Stored action results (idempotency) | **1 day**, swept hourly; an unfinished claim is released after **60 s** |
-| Admin user search query | ≤ **100** chars |
+| Admin user search query | ≤ **100** chars (a longer `?q=` is a 404) |
 | Published chunk document | < 256 KB (≈ 1 024 tiles × ~200 B) |
 
 ## 7. Rate limits
@@ -95,12 +95,16 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | `POST /v1/auth/google` per IP | 30 / min |
 | Upload slot requests per user | 60 / hour |
 | `voucher.redeem` per user | 20 / hour |
+| `voucher.redeem` per client address (IPv6 by `/64`) | 60 / hour |
 | UI actions per user (all) | 300 / min |
 | Screens per user / IP | 600 / min |
 
 Rate limits are in-process (`tower_governor`) keyed by user id, or by `CF-Connecting-IP` when anonymous.
-`voucher.redeem` is enforced from M3 by a small in-process sliding window (`baldosa_api::ratelimit`): over the
-limit the action answers `429 rate_limited` with `Retry-After`. The others are not enforced yet (decision log).
+`voucher.redeem` is enforced from M3 by a small in-process sliding window (`baldosa_api::ratelimit`), per user
+and per client address: over either limit the action answers `429 rate_limited` with `Retry-After`. The client
+address is the `CF-Connecting-IP` header only when `server.trust_cf_connecting_ip = true` (production: the API
+is reachable only through the Cloudflare Tunnel, so the header cannot be forged); otherwise it is the peer
+address. The others are not enforced yet (decision log).
 Anonymous browsing reads from the bucket and is not rate-limited by us (Cloudflare absorbs it).
 
 ## 8. Configuration

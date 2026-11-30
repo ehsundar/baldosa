@@ -60,6 +60,7 @@ fn ctx(viewer: Option<SessionUser>) -> UiCtx {
         caps: Capabilities::full(),
         viewer,
         idempotency_key: None,
+        client_ip: None,
     }
 }
 

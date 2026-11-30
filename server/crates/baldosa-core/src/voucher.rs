@@ -68,13 +68,43 @@ const WORDS: [&str; 64] = [
     "JARDIN", "HUERTO", "CASA", "MESA", "SILLA", "LIBRO", "PAPEL", "LAPIZ", "TINTA", "VELA",
 ];
 
+/// Digits at the end of a generated code.
+const CODE_DIGITS: usize = 4;
+/// Exclusive upper bound of the digits part (`10^CODE_DIGITS`).
+const CODE_DIGITS_RANGE: u64 = 10_000;
+
+/// Shortest (`false`) or longest (`true`) word in [`WORDS`].
+const fn word_len(longest: bool) -> usize {
+    let mut best = WORDS[0].len();
+    let mut i = 1;
+    while i < WORDS.len() {
+        let l = WORDS[i].len();
+        if (longest && l > best) || (!longest && l < best) {
+            best = l;
+        }
+        i += 1;
+    }
+    best
+}
+
+/// Length of a generated code whose two words are `word` characters long each: two words, two
+/// hyphens and the digits.
+const fn generated_len(word: usize) -> u32 {
+    (2 * word + 2 + CODE_DIGITS) as u32
+}
+
+/// The shortest code [`generate_code`] can produce. `limits.coins.voucher_code_min` must not exceed it.
+pub const GENERATED_CODE_MIN_LEN: u32 = generated_len(word_len(false));
+/// The longest code [`generate_code`] can produce. `limits.coins.voucher_code_max` must be at least it.
+pub const GENERATED_CODE_MAX_LEN: u32 = generated_len(word_len(true));
+
 /// A human-friendly code `WORD-WORD-NNNN` from 64 bits of entropy (the caller supplies randomness).
 pub fn generate_code(entropy: u64) -> String {
     let words = WORDS.len() as u64;
     let first = WORDS[(entropy % words) as usize];
     let second = WORDS[((entropy / words) % words) as usize];
-    let digits = (entropy / (words * words)) % 10_000;
-    format!("{first}-{second}-{digits:04}")
+    let digits = (entropy / (words * words)) % CODE_DIGITS_RANGE;
+    format!("{first}-{second}-{digits:0width$}", width = CODE_DIGITS)
 }
 
 /// Caps on new vouchers (`limits.coins`).
@@ -190,6 +220,27 @@ mod tests {
         assert_eq!(seen.len(), 8);
         assert_eq!(generate_code(0), "SOL-SOL-0000");
         assert_eq!(generate_code(2), "TEJA-SOL-0000");
+    }
+
+    #[test]
+    fn generated_code_lengths_are_bounded() {
+        assert_eq!(GENERATED_CODE_MIN_LEN, 10, "TE-TE-NNNN");
+        assert_eq!(GENERATED_CODE_MAX_LEN, 18, "LLUVIA-PUERTO-NNNN");
+        assert_eq!(generate_code(25 * 65).len(), 10, "TE-TE-0000");
+        let long = WORDS.iter().position(|w| w.len() == 6).unwrap() as u64;
+        assert_eq!(generate_code(long * 65 + 9_999 * 64 * 64).len(), 18);
+        for e in (0..200_000u64).map(|i| i.wrapping_mul(0x9E37_79B9_7F4A_7C15)) {
+            let len = generate_code(e).len() as u32;
+            assert!((GENERATED_CODE_MIN_LEN..=GENERATED_CODE_MAX_LEN).contains(&len));
+        }
+        assert_eq!(
+            check_code(
+                &generate_code(long * 65),
+                GENERATED_CODE_MIN_LEN,
+                GENERATED_CODE_MAX_LEN
+            ),
+            Ok(())
+        );
     }
 
     #[test]

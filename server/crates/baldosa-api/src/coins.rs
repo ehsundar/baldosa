@@ -8,6 +8,7 @@ use baldosa_core::{
     voucher::{self, VoucherCaps, VoucherError, VoucherState},
 };
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::{PgConnection, PgPool};
 use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
@@ -297,8 +298,39 @@ fn is_unique_violation(e: &sqlx::Error) -> bool {
         .is_some_and(|c| c == UNIQUE_VIOLATION)
 }
 
-/// Creates a voucher. With an idempotency `key`, a retry returns the voucher the first request made
-/// (`true` = replayed).
+/// SHA-256 of a voucher creation's terms as the admin sent them (code normalised, note trimmed).
+fn voucher_request_hash(input: &VoucherInput) -> Result<Vec<u8>, CoinsError> {
+    let canonical = json!({
+        "code": input
+            .code
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty())
+            .map(voucher::normalise_code),
+        "amount": input.amount,
+        "max_redemptions": input.max_redemptions,
+        "expires_on": input.expires_on.map(|d| d.to_string()),
+        "note": input.note.as_deref().map(str::trim).filter(|n| !n.is_empty()),
+    });
+    let bytes = serde_json::to_vec(&canonical).map_err(anyhow::Error::from)?;
+    Ok(Sha256::digest(&bytes).to_vec())
+}
+
+/// What an existing voucher under the same idempotency key means for this request: a replay when the
+/// same terms created it (or it predates stored request hashes), a conflict otherwise.
+fn replay(
+    (v, stored): (Voucher, Option<Vec<u8>>),
+    hash: &[u8],
+) -> Result<(Voucher, bool), CoinsError> {
+    match stored {
+        Some(stored) if stored != hash => Err(CoinsError::IdempotencyConflict),
+        _ => Ok((v, true)),
+    }
+}
+
+/// Creates a voucher. With an idempotency `key`, a retry with the same terms returns the voucher the
+/// first request made (`true` = replayed); the same key with other terms is
+/// [`CoinsError::IdempotencyConflict`].
 pub async fn create_voucher(
     db: &PgPool,
     config: &Config,
@@ -308,10 +340,11 @@ pub async fn create_voucher(
 ) -> Result<(Voucher, bool), CoinsError> {
     let caps = &config.limits.coins;
     let key = key.map(|k| format!("{}:{k}", actor.namespace()));
+    let hash = voucher_request_hash(input)?;
     if let Some(k) = &key
         && let Some(existing) = vouchers::by_idempotency_key(db, k).await?
     {
-        return Ok((existing, true));
+        return replay(existing, &hash);
     }
     let given = match &input.code {
         Some(raw) if !raw.trim().is_empty() => {
@@ -336,7 +369,13 @@ pub async fn create_voucher(
     for _ in 0..GENERATE_ATTEMPTS {
         let code = match &given {
             Some(c) => c.clone(),
-            None => voucher::generate_code(random_u64()?),
+            None => {
+                let code = voucher::generate_code(random_u64()?);
+                // `Config::validate` keeps the caps around the generated lengths; check anyway so a
+                // generated code is always one members can type in.
+                voucher::check_code(&code, caps.voucher_code_min, caps.voucher_code_max)?;
+                code
+            }
         };
         let mut tx = db.begin().await?;
         let inserted = vouchers::insert(
@@ -349,20 +388,32 @@ pub async fn create_voucher(
                 note: note.as_deref(),
                 created_by: actor.user_id(),
                 idempotency_key: key.as_deref(),
+                request_hash: key.is_some().then_some(hash.as_slice()),
             },
         )
         .await;
         let v = match inserted {
             Ok(Some(v)) => v,
-            Ok(None) if given.is_some() => return Err(CoinsError::CodeTaken),
-            Ok(None) => continue,
+            Ok(None) => {
+                drop(tx);
+                // The code is taken, perhaps by a concurrent request with our key and the same code.
+                if let Some(k) = &key
+                    && let Some(existing) = vouchers::by_idempotency_key(db, k).await?
+                {
+                    return replay(existing, &hash);
+                }
+                if given.is_some() {
+                    return Err(CoinsError::CodeTaken);
+                }
+                continue;
+            }
             Err(e) if is_unique_violation(&e) => {
                 // A concurrent request with the same idempotency key won.
                 drop(tx);
                 if let Some(k) = &key
                     && let Some(existing) = vouchers::by_idempotency_key(db, k).await?
                 {
-                    return Ok((existing, true));
+                    return replay(existing, &hash);
                 }
                 return Err(e.into());
             }
