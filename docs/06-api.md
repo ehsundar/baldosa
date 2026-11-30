@@ -64,6 +64,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
   "cdn_base_url": "https://baldosa-cdn.ehsandar.dev",
   "min_client_versions": { "web": "0.0.0", "ios": "0.0.0" },
   "features": { "dev_auth": false },
+  "auth": { "google_web_client_id": null },
   "grid": { "chunk_size": 32, "lod_thresholds_px": [24, 96, 384], "lod_hysteresis_percent": 10,
             "zoom_out_floor_dp": 4, "zoom_in_max_viewport_percent": 90 },
   "limits": {
@@ -80,6 +81,8 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 ```
 
 `cdn_base_url` has no trailing slash; locally it is `http://localhost:9000/baldosa-public` (MinIO).
+`auth.google_web_client_id` is the web OAuth client id for the Google button (`null` = no Google sign-in on
+web); `auth` is optional in the contract, and a client that does not get it shows no Google button.
 `limits.images.variant_sizes_px` lists the published image variants `i/{image}/{size}.webp`, one per image
 LOD level: `variant_sizes_px[k]` is drawn at L(k + 1), so it has as many entries as
 `grid.lod_thresholds_px` (the server refuses to start otherwise; clients check it too).
@@ -92,8 +95,22 @@ hard-coding them.
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/v1/auth/google` | `{id_token, nonce?, client}` → user (+ cookie or `session_token`) |
-| POST | `/v1/auth/logout` | Ends current session |
+| POST | `/v1/auth/google` | `{id_token, nonce?, client: "web"\|"ios"}` → `SignInResponse` (+ cookie on web, `session_token` on iOS) |
+| POST | `/v1/auth/dev` | `{email, display_name?, admin?, client?}` → `SignInResponse`. Only routed when `dev_auth` is on (404 otherwise) |
+| POST | `/v1/auth/logout` | Ends the current session, clears the cookie; `204`, idempotent. Alias: `/v1/auth/sign-out` |
+| GET | `/v1/auth/session` | `{user, expires_at}` when signed in, else `401` — the web cannot read its `HttpOnly` cookie |
+
+```json
+{
+  "user": { "id": "0193…", "email": "ana@example.com", "display_name": "Ana", "avatar_url": null, "role": "member" },
+  "expires_at": "2026-12-30T10:00:00Z",
+  "session_token": "…"
+}
+```
+
+`session_token` is only present for `client: "ios"`; web clients get `Set-Cookie: baldosa_session=…` instead.
+Errors: `400` malformed body, `401` invalid / expired / unverified ID token, `403` suspended account or missing
+`X-Baldosa-Client`, `503` Google sign-in not configured or Google's keys unreachable. See [Auth](07-auth.md).
 
 ### 2.3 Media (signed in)
 
@@ -121,19 +138,27 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 
 | Route | Screen | Auth |
 |---|---|---|
-| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Rent, Renew, Edit, Report, admin Hide) | member |
-| `/rent/{x}/{y}` | Rent flow: durations, prices, balance | member |
-| `/listing/edit?rental={id}` | Listing editor | owner |
+| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Rent, Renew, Edit, Report, admin Hide); visitors get "Sign in to rent" on empty tiles | public |
+| `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance | member |
+| `/listing/edit?rental={id}` · `?listing={id}` | Listing editor | owner |
+| `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
 | `/wallet` | Balance, history (paginated), redeem voucher | member |
 | `/me` | Profile, sessions, sign out | member |
-| `/sign-in` | Sign-in prompt (with `sign_in` island) | public |
+| `/sign-in?then={route}` | Sign-in prompt (with `sign_in` island); after success navigates to `then` (an in-app route), else dismisses | public |
 | `/admin` | Admin home | admin |
 | `/admin/users`, `/admin/users/{id}` | Users, grant coins, suspend | admin |
 | `/admin/vouchers`, `/admin/vouchers/new` | Vouchers | admin |
 | `/admin/world` | Bounds, grow world | admin |
 | `/admin/reports` | Report queue | admin |
 | `/admin/audit` | Audit log | admin |
-| `/dev/gallery` | All BUI components (dev/admin) | admin |
+| `/dev/gallery`, `/dev/gallery/{fixture}` | Every conforming BUI screen fixture (`contracts/bui-fixtures/`) | admin, or anyone while `dev_auth` is on |
+
+Member screens answer `401` when signed out and admin screens `403` for members (transport-level, §1); the
+client then shows `/sign-in`. Screens carry a strong `ETag` and `Cache-Control: private, no-cache`
+(`If-None-Match` → `304`) and `Vary` on the session and capability headers. Actions answer `426
+client_update_required` below the minimum client version; an unknown action id is `404`. In M2 the API
+serves `/sign-in`, `/me`, `/tile/{x}/{y}/actions` and `/dev/gallery`; buttons to M3/M4 routes and actions
+(`/rent`, `/listing/edit`, `/report`, `admin.listing.hide`) answer `404` until those milestones.
 
 ### 3.2 Actions (v1)
 

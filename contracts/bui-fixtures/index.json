@@ -192,7 +192,7 @@
     },
     {
       "conforms": true,
-      "description": "A form with a title field and a primary \"Save\" button; Return in the field submits too (form.submit). Submitting POSTs {\"title\": …} to /v1/ui/actions/profile.update with an idempotency key.",
+      "description": "A form with a required display name field (value \"Ana\") and a primary \"Save\" button; Return in the field submits too (form.submit). Submitting POSTs {\"display_name\": \"Ana\"} to /v1/ui/actions/profile.update with an idempotency key.",
       "file": "component.form.json",
       "kind": "screen",
       "name": "component.form"

@@ -6,10 +6,11 @@
 
 use axum::{
     Json,
+    extract::{FromRequest, Request},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use serde::Serialize;
+use serde::{Serialize, de::DeserializeOwned};
 use utoipa::ToSchema;
 
 #[derive(Debug, thiserror::Error)]
@@ -20,8 +21,16 @@ pub enum ApiError {
     Unauthenticated,
     #[error("not allowed")]
     Forbidden,
+    /// A state-changing request without a bearer token lacked the CSRF header (`docs/07-auth.md` §2).
+    #[error("State-changing requests must send the X-Baldosa-Client header.")]
+    Csrf,
+    #[error("This account is suspended.")]
+    Suspended,
     #[error("not found")]
     NotFound,
+    /// The client is below `public.min_client_versions` for its platform.
+    #[error("This version of the app is too old. Update to continue.")]
+    UpdateRequired,
     /// A dependency (e.g. the database) is not available or not ready. The message is a fixed,
     /// public sentence; the caller logs the cause, which never reaches the response body.
     #[error("{0}")]
@@ -37,8 +46,9 @@ impl ApiError {
         match self {
             Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::Csrf | Self::Suspended => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::UpdateRequired => StatusCode::UPGRADE_REQUIRED,
             Self::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Database(_) | Self::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
@@ -48,10 +58,25 @@ impl ApiError {
         match self {
             Self::InvalidRequest(_) => "invalid_request",
             Self::Unauthenticated => "unauthenticated",
-            Self::Forbidden => "forbidden",
+            Self::Forbidden | Self::Csrf | Self::Suspended => "forbidden",
             Self::NotFound => "not_found",
+            Self::UpdateRequired => "client_update_required",
             Self::Unavailable(_) => "unavailable",
             Self::Database(_) | Self::Internal(_) => "internal",
+        }
+    }
+}
+
+/// `Json<T>` whose rejections (malformed JSON, wrong content type) use the data API's error shape.
+pub struct ApiJson<T>(pub T);
+
+impl<S: Send + Sync, T: DeserializeOwned> FromRequest<S> for ApiJson<T> {
+    type Rejection = ApiError;
+
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        match Json::<T>::from_request(req, state).await {
+            Ok(Json(v)) => Ok(Self(v)),
+            Err(rejection) => Err(ApiError::InvalidRequest(rejection.body_text())),
         }
     }
 }

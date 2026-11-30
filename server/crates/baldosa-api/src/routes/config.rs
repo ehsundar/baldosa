@@ -24,6 +24,10 @@ pub struct ClientConfig {
     /// Oldest supported client version per platform; older clients get `update_required`.
     pub min_client_versions: MinClientVersions,
     pub features: Features,
+    /// Sign-in settings. Always sent by this server; optional in the contract so clients written
+    /// against older servers (and their fixtures) stay valid: absent means no Google button.
+    #[schema(required = false)]
+    pub auth: AuthSettings,
     pub grid: GridSettings,
     pub limits: ClientLimits,
 }
@@ -32,6 +36,13 @@ pub struct ClientConfig {
 pub struct Features {
     /// The dev-only sign-in endpoint is enabled (local development only).
     pub dev_auth: bool,
+}
+
+/// What clients need to show sign-in buttons.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AuthSettings {
+    /// Google OAuth client id for the web button (Google Identity Services); `null` = no Google button.
+    pub google_web_client_id: Option<String>,
 }
 
 /// Rendering constants shared by every client (`docs/03-grid-and-rendering.md`).
@@ -84,6 +95,9 @@ impl From<&Config> for ClientConfig {
             min_client_versions: c.public.min_client_versions.clone(),
             features: Features {
                 dev_auth: c.dev_auth,
+            },
+            auth: AuthSettings {
+                google_web_client_id: c.auth.google_web_client_id.clone(),
             },
             grid: GridSettings {
                 chunk_size: baldosa_core::grid::CHUNK_SIZE,

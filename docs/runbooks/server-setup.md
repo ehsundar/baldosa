@@ -52,7 +52,8 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
 2. OAuth consent screen: External, app name *Baldosa*, mode *Testing*, add test users (friends' emails) — or publish
    when ready (basic scopes `openid email profile` need no verification).
 3. Credentials → OAuth client id → **Web**: authorised JavaScript origins `https://baldosa.ehsandar.dev`,
-   `http://localhost:5173` → `BALDOSA_AUTH__GOOGLE_CLIENT_IDS`.
+   `http://localhost:5173` → `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID` (the iOS client id, later, goes in
+   `BALDOSA_AUTH__GOOGLE_CLIENT_IDS`).
 
 ## 3. Hetzner VM [human]
 

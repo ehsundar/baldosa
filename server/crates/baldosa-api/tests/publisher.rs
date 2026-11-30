@@ -87,7 +87,8 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
     assert_eq!(pending_jobs(&pool).await, 0);
 
     let puts = store.puts();
-    assert_eq!(puts.len(), 3 + 2 + 1, "{puts:?}");
+    // Per listing: the tile detail and its pre-built BUI sheet; then 2 chunks and world.json.
+    assert_eq!(puts.len(), 3 * 2 + 2 + 1, "{puts:?}");
     assert_eq!(puts.last().unwrap(), "world.json");
     let first_chunk = puts.iter().position(|k| k.starts_with("c/")).unwrap();
     assert!(
@@ -96,7 +97,21 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
     );
     for id in [a, b, c] {
         assert!(puts.contains(&format!("l/{id}/r1.json")));
+        assert!(puts.contains(&format!("l/{id}/r1.bui-1.json")));
     }
+    // The sheet is a baseline BUI screen for the tile (docs/13 §4).
+    let sheet: baldosa_ui::Screen = json(&store, &format!("l/{a}/r1.bui-1.json"));
+    assert_eq!(
+        (sheet.id.as_str(), sheet.route.as_str()),
+        ("tile", "/tile/3/1")
+    );
+    assert_eq!(sheet.title.as_deref(), Some("Ana's bakery"));
+    assert_eq!(
+        sheet
+            .clone()
+            .for_client(&baldosa_ui::Capabilities::baseline()),
+        sheet
+    );
 
     let world = world_doc(&store);
     assert_eq!(world.schema, 1);
@@ -185,6 +200,7 @@ async fn edits_publish_new_versions_and_keep_old_ones(pool: PgPool) {
         store.puts(),
         vec![
             format!("l/{a}/r11.json"),
+            format!("l/{a}/r11.bui-1.json"),
             "c/0_0/v12.json".to_owned(),
             "world.json".to_owned()
         ]
@@ -326,6 +342,9 @@ async fn full_rebuild_rewrites_every_object_under_new_keys(pool: PgPool) {
         format!("l/{a}/r2.json"),
         format!("l/{b}/r2.json"),
         format!("l/{c}/r2.json"),
+        format!("l/{a}/r2.bui-1.json"),
+        format!("l/{b}/r2.bui-1.json"),
+        format!("l/{c}/r2.bui-1.json"),
         "c/-1_-1/v3.json".to_owned(),
         "c/0_0/v3.json".to_owned(),
         "world.json".to_owned(),
@@ -413,6 +432,15 @@ async fn restore_missing_writes_only_absent_keys(pool: PgPool) {
     store.clear_puts();
     p.restore_missing().await.unwrap();
     assert_eq!(store.puts(), vec!["world.json"]);
+
+    // Only the tile sheet lost: only it is rewritten, the tile detail is left alone.
+    store.lose(&format!("l/{b}/r1.bui-1.json"));
+    store.clear_puts();
+    p.restore_missing().await.unwrap();
+    assert_eq!(
+        store.puts(),
+        vec![format!("l/{b}/r1.bui-1.json"), "world.json".to_owned()]
+    );
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -486,6 +514,7 @@ async fn unpublish_then_chunk_then_world_across_batches(pool: PgPool) {
     assert_eq!(
         store.ops(),
         vec![
+            format!("delete l/{c}/r1.bui-1.json"),
             format!("delete l/{c}/r1.json"),
             "put world.json".to_owned(),
             "put c/-1_-1/v2.json".to_owned(),

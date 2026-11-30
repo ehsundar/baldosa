@@ -16,6 +16,9 @@ use utoipa::ToSchema;
 /// The defaults, compiled in so the binary always has a complete configuration.
 pub const DEFAULT_TOML: &str = include_str!("../../../config/default.toml");
 
+/// Seconds in a day (unit conversion for `*_days` settings).
+pub const SECS_PER_DAY: u64 = 86_400;
+
 /// Prefix of configuration environment variables; levels are separated by `__`.
 pub const ENV_PREFIX: &str = "BALDOSA_";
 
@@ -57,7 +60,7 @@ pub enum Environment {
     Production,
 }
 
-/// Sign-in and roles (`docs/07-auth.md` §6). Used from M2; present now so documented variables load.
+/// Sign-in, sessions and roles (`docs/07-auth.md` §4–6).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthConfig {
@@ -71,6 +74,48 @@ pub struct AuthConfig {
     /// passes an empty value when the VM `.env` does not set it).
     #[serde(default, deserialize_with = "optional_non_empty")]
     pub session_cookie_domain: Option<String>,
+    /// The web OAuth client id: shown to the web client (`/v1/config`) and accepted as an audience.
+    #[serde(default, deserialize_with = "optional_non_empty")]
+    pub google_web_client_id: Option<String>,
+    /// Google's JWKS endpoint.
+    pub google_jwks_url: String,
+    /// Accepted `iss` values.
+    #[serde(deserialize_with = "string_list")]
+    pub google_issuers: Vec<String>,
+    /// Allowed clock skew on `exp` and `iat`, in seconds.
+    pub token_leeway_secs: u64,
+    /// JWKS cache lifetime when the response has no usable `Cache-Control: max-age`.
+    pub jwks_fallback_cache_secs: u64,
+    /// Minimum interval between JWKS refetches triggered by an unknown `kid`.
+    pub jwks_refetch_min_secs: u64,
+    /// Timeout of one JWKS request.
+    pub jwks_timeout_secs: u64,
+    /// Sliding renewal: a session is extended at most this often.
+    pub session_renew_after_secs: u64,
+    /// In-process session cache lifetime.
+    pub session_cache_secs: u64,
+    /// In-process session cache size.
+    pub session_cache_max_entries: usize,
+}
+
+impl AuthConfig {
+    /// Every accepted Google ID token audience: `google_client_ids` plus `google_web_client_id`.
+    pub fn google_audiences(&self) -> Vec<String> {
+        let mut out = self.google_client_ids.clone();
+        if let Some(web) = &self.google_web_client_id
+            && !out.contains(web)
+        {
+            out.push(web.clone());
+        }
+        out
+    }
+
+    /// `true` when `email` is listed in `admin_emails` (case-insensitive).
+    pub fn is_admin_email(&self, email: &str) -> bool {
+        self.admin_emails
+            .iter()
+            .any(|a| a.trim().eq_ignore_ascii_case(email.trim()))
+    }
 }
 
 impl std::fmt::Debug for AuthConfig {
@@ -82,6 +127,16 @@ impl std::fmt::Debug for AuthConfig {
                 &format_args!("<{} redacted>", self.admin_emails.len()),
             )
             .field("session_cookie_domain", &self.session_cookie_domain)
+            .field("google_web_client_id", &self.google_web_client_id)
+            .field("google_jwks_url", &self.google_jwks_url)
+            .field("google_issuers", &self.google_issuers)
+            .field("token_leeway_secs", &self.token_leeway_secs)
+            .field("jwks_fallback_cache_secs", &self.jwks_fallback_cache_secs)
+            .field("jwks_refetch_min_secs", &self.jwks_refetch_min_secs)
+            .field("jwks_timeout_secs", &self.jwks_timeout_secs)
+            .field("session_renew_after_secs", &self.session_renew_after_secs)
+            .field("session_cache_secs", &self.session_cache_secs)
+            .field("session_cache_max_entries", &self.session_cache_max_entries)
             .finish()
     }
 }
@@ -162,6 +217,11 @@ impl std::fmt::Debug for StorageConfig {
 #[serde(deny_unknown_fields)]
 pub struct PublicConfig {
     pub cdn_base_url: String,
+    /// The web app's origin; share links (`/@x,y`) are built from it when it is `https`.
+    pub web_base_url: String,
+    /// App Store page offered by the `update_required` screen on iOS.
+    #[serde(default, deserialize_with = "optional_non_empty")]
+    pub ios_app_url: Option<String>,
     pub min_client_versions: MinClientVersions,
 }
 
@@ -422,6 +482,44 @@ impl Config {
                 return invalid("limits.rate entries need positive requests and per_secs");
             }
         }
+        let auth = &self.auth;
+        if auth.google_issuers.is_empty()
+            || auth.jwks_timeout_secs == 0
+            || auth.jwks_fallback_cache_secs == 0
+            || auth.session_cache_max_entries == 0
+        {
+            return invalid(
+                "auth: google_issuers must not be empty; jwks_timeout_secs, jwks_fallback_cache_secs \
+                 and session_cache_max_entries must be positive",
+            );
+        }
+        let api = &self.limits.api;
+        if api.sessions_per_user == 0 || api.session_lifetime_days == 0 {
+            return invalid(
+                "limits.api.sessions_per_user and session_lifetime_days must be positive",
+            );
+        }
+        if auth.session_renew_after_secs >= u64::from(api.session_lifetime_days) * SECS_PER_DAY {
+            return invalid(
+                "auth.session_renew_after_secs must be shorter than the session lifetime",
+            );
+        }
+        for v in [
+            &self.public.min_client_versions.web,
+            &self.public.min_client_versions.ios,
+        ] {
+            if v.parse::<baldosa_ui::AppVersion>().is_err() {
+                return Err(ConfigError::Invalid(format!(
+                    "public.min_client_versions entries must be `major.minor.patch`, got {v:?}"
+                )));
+            }
+        }
+        if !is_origin(&self.public.web_base_url) {
+            return Err(ConfigError::Invalid(format!(
+                "public.web_base_url must be an http(s) origin without a path, got {:?}",
+                self.public.web_base_url
+            )));
+        }
         for origin in &self.server.cors_origins {
             if !is_origin(origin) {
                 return Err(ConfigError::Invalid(format!(
@@ -470,6 +568,12 @@ impl Config {
         {
             return invalid(format!(
                 "server.cors_origins entries must be https origins on a public host, got {origin:?}"
+            ));
+        }
+        if !is_public_https(&self.public.web_base_url) {
+            return invalid(format!(
+                "public.web_base_url must be an https URL on a public host, got {:?}",
+                self.public.web_base_url
             ));
         }
         if self.log.format == LogFormat::Pretty {
@@ -809,6 +913,7 @@ mod tests {
         c.storage.access_key_id = "prod-key-id".to_owned();
         c.storage.secret_access_key = "prod-secret".to_owned();
         c.public.cdn_base_url = "https://cdn.example.com".to_owned();
+        c.public.web_base_url = "https://baldosa.example.com".to_owned();
         c.server.cors_origins = vec!["https://baldosa.example.com".to_owned()];
         c.log.format = LogFormat::Json;
         c
@@ -875,6 +980,28 @@ mod tests {
             c.server.cors_origins.push(bad.to_owned());
             assert!(invalid_message(&c).contains("cors_origins"), "{bad}");
         }
+    }
+
+    #[test]
+    fn production_rejects_a_plain_http_web_app() {
+        let mut c = production();
+        c.public.web_base_url = "http://localhost:5173".to_owned();
+        assert!(invalid_message(&c).contains("web_base_url"));
+    }
+
+    #[test]
+    fn min_client_versions_must_parse() {
+        let mut c = Config::defaults().unwrap();
+        c.public.min_client_versions.ios = "1.0".to_owned();
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn web_client_id_is_an_accepted_audience() {
+        let mut c = Config::defaults().unwrap();
+        c.auth.google_client_ids = vec!["ios-id".into()];
+        c.auth.google_web_client_id = Some("web-id".into());
+        assert_eq!(c.auth.google_audiences(), vec!["ios-id", "web-id"]);
     }
 
     #[test]
