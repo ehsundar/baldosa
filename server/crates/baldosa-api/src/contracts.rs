@@ -14,6 +14,8 @@ use utoipa::OpenApi;
 
 use crate::routes::openapi::ApiDoc;
 
+pub mod grid_vectors;
+
 /// One generated contract file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Contract {
@@ -37,6 +39,10 @@ pub fn generate() -> anyhow::Result<Vec<Contract>> {
         Contract {
             file_name: "bui.schema.json",
             contents: render(baldosa_ui::json_schema())?,
+        },
+        Contract {
+            file_name: "grid_vectors.json",
+            contents: render(grid_vectors::generate()?)?,
         },
     ])
 }
@@ -129,7 +135,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("baldosa-contracts-{}", uuid::Uuid::now_v7()));
         assert_eq!(
             stale(&dir).unwrap(),
-            vec!["openapi.json", "bui.schema.json"]
+            vec!["openapi.json", "bui.schema.json", "grid_vectors.json"]
         );
         write(&dir).unwrap();
         assert!(stale(&dir).unwrap().is_empty());

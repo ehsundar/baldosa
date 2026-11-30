@@ -65,7 +65,7 @@ flowchart LR
     rust[Rust types<br/>baldosa-ui · baldosa-api] -- schemars --> bui[contracts/bui.schema.json]
     rust -- utoipa --> oas[contracts/openapi.json]
     rust -- test export --> fx[contracts/bui-fixtures/]
-    core[baldosa-core tests] --> gv[contracts/grid_vectors.json]
+    core[baldosa-core::grid] -- gen-contracts --> gv[contracts/grid_vectors.json]
 
     bui -- quicktype --> ts[web: src/gen/*.ts]
     bui -- quicktype --> sw[ios: BaldosaBUI/Generated/*.swift]
@@ -82,9 +82,11 @@ CI regenerates `contracts/` from the server and **fails if the committed files d
 change is always visible in review, and clients are rebuilt against it.
 
 The generator is a subcommand of the server binary: `baldosa gen-contracts [--check] [--out-dir DIR]`
-(`just gen` / `just gen-check`). It writes `openapi.json` (utoipa) and `bui.schema.json` (schemars,
-JSON Schema 2020-12) with object keys sorted recursively, two-space indentation and a trailing newline,
-so output is byte-for-byte deterministic.
+(`just gen` / `just gen-check`). It writes `openapi.json` (utoipa), `bui.schema.json` (schemars,
+JSON Schema 2020-12) and `grid_vectors.json` (cases computed by `baldosa-core::grid` from fixed inputs;
+format in [Grid §9](03-grid-and-rendering.md#9-shared-maths-and-conformance-vectors)) with object keys
+sorted recursively, two-space indentation and a trailing newline, so output is byte-for-byte
+deterministic. `baldosa-core/tests/grid_vectors.rs` also checks the committed vectors against the code.
 
 ## 3. Tooling
 

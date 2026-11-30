@@ -249,4 +249,4 @@ sequenceDiagram
 ## 7. Open questions
 
 - Should chunk payloads move from JSON to a compact binary format? Only if profiling shows JSON parsing is a cost. Start with JSON.
-- Server-side chunk **atlases** (one image containing all 32 × 32 thumbnails of a chunk) would cut requests drastically when zoomed out. Planned for v1.x; see [Grid & rendering §7](03-grid-and-rendering.md#7-future-optimisations).
+- Server-side chunk **atlases** (one image containing all 32 × 32 thumbnails of a chunk) would cut requests drastically when zoomed out. Planned for v1.x; see [Grid & rendering §8](03-grid-and-rendering.md#8-future-optimisations).

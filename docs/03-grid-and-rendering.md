@@ -53,6 +53,9 @@ Rules:
    any active rental lies outside the new bounds.)
 3. Growing bumps the world `version` and republishes `world.json`, which clients see on their next fetch of it.
 4. Initial world proposal: `[-8..7] × [-8..7]` (16 × 16 = 256 tiles).
+5. "North" is `min_y` and "west" is `min_x` (y grows downwards). Growing by `n` requires
+   `1 ≤ n ≤ limits.world.grow_per_edge_max` and a result with `W ≤ max_width`, `H ≤ max_height`
+   ([Limits §5](14-limits.md#5-world-and-grid)); bounds always contain `(0, 0)`.
 
 ## 3. Wrapping (torus topology)
 
@@ -69,12 +72,14 @@ Consequences:
 
 - The **camera is unbounded**. It may sit at `x = 10 000`; we only canonicalise when looking up a tile.
   To avoid float precision drift over a very long session, the client re-centres the camera by
-  whole multiples of `W` / `H` whenever it strays more than one world-width from the origin (invisible to the user).
+  whole multiples of `W` / `H` whenever it strays more than one world size from the origin
+  (`|x| > W` or `|y| > H`), invisible to the user:
+  `x' = x − floor((x − min_x) / W) × W` (likewise `y`), which lands in `[min_x, max_x + 1]`.
 - The **server always stores canonical coordinates.** Endpoints accept any integer and canonicalise,
   so links like `/@1000,3` still work.
 - **Growing the world changes the wrap period.** A camera at `x = 20` showed tile `wrap(20, …)` before
   growth and may show a different tile after. Clients therefore canonicalise their camera into the bounds
-  when they receive a new world version.
+  (same formula) when they receive a new world version.
 - **Neighbourhood across the seam is real.** Tile `(max_x, y)` is visually adjacent to `(min_x, y)`.
   Multi-tile listings (v1.x) must be allowed to straddle the seam, or explicitly forbidden — decide then.
 
@@ -82,7 +87,9 @@ Consequences:
 
 If the world is smaller than the viewport, the same tile would appear several times on screen. We
 avoid that with the zoom-out limit (next section), so on screen **each tile appears at most once**.
-That keeps hit-testing and "you are here" unambiguous.
+That keeps hit-testing and "you are here" unambiguous. (Exactly at the limit with a fractional camera
+position, one column or row can be partly visible at both edges, one world size apart; a screen point
+still maps to exactly one tile.)
 
 ## 4. Zoom limits
 
@@ -90,14 +97,18 @@ Let `s` be the on-screen size of one tile in **device-independent pixels** (dp /
 Viewport size is `Vw × Vh` dp.
 
 ```
-s_min = max( S_FLOOR, Vw / W, Vh / H )      // can't see more than the whole world on either axis
-s_max = min(Vw, Vh) × 0.9                   // one tile nearly fills the screen
+s_min = max( max(S_FLOOR, Vw / W), Vh / H )   // can't see more than the whole world on either axis
+s_max = (min(Vw, Vh) × P) / 100               // one tile nearly fills the screen (P = 90)
+if s_max < s_min: s_max = s_min               // tiny worlds: "at most one world" wins
 ```
 
-| Constant | Proposed | Why |
-|---|---|---|
-| `S_FLOOR` | 4 dp | Even with a big world, never zoom out to sub-pixel tiles (the brief: "I don't want people to zoom out too much"). |
-| `s_max` factor | 0.9 | Leaves a margin of neighbouring tiles visible so the user keeps context. |
+| Constant | Proposed | `/v1/config` → `grid` | Why |
+|---|---|---|---|
+| `S_FLOOR` | 4 dp | `zoom_out_floor_dp` | Even with a big world, never zoom out to sub-pixel tiles (the brief: "I don't want people to zoom out too much"). |
+| `P` | 90 % | `zoom_in_max_viewport_percent` | Leaves a margin of neighbouring tiles visible so the user keeps context. |
+
+The last rule only matters for very small worlds: in a 1-wide world `Vw / W = Vw` exceeds 90 % of the
+viewport, so the zoom range collapses to the one scale that shows exactly one world.
 
 With a 16 × 16 world on a 400 dp-wide phone, `s_min = 25 dp` — the whole wall fits on screen once.
 With a 256 × 256 world on a 1440 px laptop, `s_min ≈ 5.6 px`.
@@ -172,6 +183,13 @@ stateDiagram-v2
 ```
 
 - **Hysteresis** of ±10 % around each threshold avoids flicker when the user hovers at a boundary.
+  Thresholds `t_i` and the percentage `h` come from `/v1/config` (`grid.lod_thresholds_px`,
+  `grid.lod_hysteresis_percent`). Exactly:
+  - `up_px[i] = (t_i × (100 + h)) / 100` and `down_px[i] = (t_i × (100 − h)) / 100`: integer product,
+    then one double division (L0 → L1 at `p ≥ 26.4`, L1 → L0 at `p < 21.6`, and so on).
+  - First frame (no current level): the number of `t_i` with `p ≥ t_i` (plain thresholds).
+  - Afterwards, from the current level: step up while `p ≥ up_px[level]`, then step down while
+    `p < down_px[level − 1]`. A fast zoom may change several levels in one frame.
 - **Progressive fallback:** while a higher variant loads, draw the best one already in cache; while
   nothing is cached, draw the accent colour. The colour layer is always drawn underneath, so there is
   never a blank tile.
@@ -227,6 +245,19 @@ tiled with copies of the world rectangle, copy `(i, j)` shifted by `(i·W, j·H)
 
 Chunks stay aligned to the absolute grid (§5), the seam needs no special case, and no tile is ever drawn twice.
 
+Exactly (groups `visible_tiles` and `visible_chunks` in §9):
+
+```
+half_w = Vw / (2 × s)            half_h = Vh / (2 × s)
+left = x − half_w,  right = x + half_w,  top = y − half_h,  bottom = y + half_h
+visible tiles (inclusive, unwrapped): x0 = floor(left), x1 = ceil(right) − 1,
+                                      y0 = floor(top),  y1 = ceil(bottom) − 1
+per axis:  copies i = floor((x0 − min_x) / W) ..= floor((x1 − min_x) / W),  offset = i × W
+           span     = [x0 − offset, x1 − offset] ∩ [min_x, max_x]
+           chunks   = floor(span.lo / 32) ..= floor(span.hi / 32),  tiles = span ∩ chunk
+draw list = y-spans × x-spans, ordered by (copy_y, cy, copy_x, cx)
+```
+
 ### 7.1 Hit testing
 
 ```
@@ -237,7 +268,19 @@ tile    = canonical( floor(world_x), floor(world_y) )
 
 A tap selects that tile and opens the detail sheet. A drag beyond a few dp is a pan, never a tap.
 
-### 7.2 Memory budget (client)
+Zooming to `s'` around a focal point `(fx, fy)` keeps the world point under it fixed: compute `world_x`
+as above with the old `s`, then `camera.x' = world_x − (fx − Vw/2) / s'` (likewise `y`). `s'` is clamped
+to `[s_min, s_max]` first.
+
+### 7.2 Deep links
+
+A tile is shared as `https://baldosa.ehsandar.dev/@{x},{y}` (e.g. `/@12,-4`). The path is exactly `/@`,
+an integer, `,`, an integer; each integer is an optional `-` and one or more ASCII digits (leading zeros
+allowed) whose value fits in `i32`. No `+`, spaces, trailing slash or percent-encoding; the query and
+fragment are ignored. Coordinates are kept as written and canonicalised with the current bounds, so
+`/@1000,3` is valid. Formatting always writes plain decimal: `/@{x},{y}`.
+
+### 7.3 Memory budget (client)
 
 | Cache | Bound |
 |---|---|
@@ -252,7 +295,59 @@ A tap selects that tile and opens the detail sheet. A drag beyond a few dp is a 
 2. **Binary chunk format** if JSON parsing shows up in profiles.
 3. **Live updates** via Server-Sent Events carrying `{cx, cy, version}` so open clients refresh changed chunks.
 
-## 9. Open questions
+## 9. Shared maths and conformance vectors
+
+Everything a client must compute identically lives in `baldosa-core::grid` (Rust) and is mirrored in
+TypeScript and Swift. `contracts/grid_vectors.json` is generated from the Rust code by
+`baldosa gen-contracts` (`just gen`; CI runs `just gen-check`), and a Rust test re-checks the committed
+file against the implementation. Each client runs every case in its own test suite.
+
+**Floats.** Camera, zoom and LOD maths use IEEE-754 binary64 (`number` / `Double`). Implement each
+formula with exactly the operations shown in this document, in that order: no fused multiply-add, no
+rearranging (`Vw / (2 × s)`, not `Vw / 2 / s`). Every float in the vectors must then match **bit for
+bit**: compare with `===` / `==`, not a tolerance. Everything else is integers. Integer inputs never
+exceed `2^52 − 1` in magnitude, so JavaScript can implement `wrap` on plain numbers as
+`min + (((v − min) % size) + size) % size`.
+
+**File format** (`schema: 1`):
+
+```json
+{
+  "schema": 1,
+  "description": "…",
+  "params": { "chunk_size": 32, "lod_thresholds_px": [24, 96, 384], "lod_hysteresis_percent": 10,
+              "zoom_out_floor_dp": 4, "zoom_in_max_viewport_percent": 90 },
+  "descriptions": { "wrap": "…" },
+  "cases": { "wrap": [ { "input": { "v": -9, "min": -8, "size": 16 }, "expected": 7 } ] }
+}
+```
+
+`params` are the server defaults, for reference; cases that depend on parameters carry their own in
+`input.params`. Shared shapes: `bounds = {min_x, max_x, min_y, max_y}` (inclusive),
+`camera = {x, y, scale}` (`scale` = `s`, dp per tile), `viewport = {width, height}` (dp),
+`tiles = {x0, y0, x1, y1}` (inclusive). An `expected` of `null` means "invalid input". Keys are sorted
+alphabetically in the file; order carries no meaning except inside arrays.
+
+| Group | `input` | `expected` |
+|---|---|---|
+| `wrap` | `v, min, size` | `wrap(v, min, size)` (§3) |
+| `canonical` | `bounds, x, y` | `{x, y}`: the canonical tile |
+| `chunk_of` | `x, y` | `{cx, cy, local_x, local_y, key}`: chunk, position inside it (`0..32`), `world.json` key `"cx,cy"` |
+| `chunk_key` | `cx, cy, version` | `{key, object_key, tiles}`: `"cx,cy"`, `"c/{cx}_{cy}/v{version}.json"`, tiles covered |
+| `chunk_key_parse` | `key` | `{cx, cy}` or `null` (same integer rules as deep links) |
+| `visible_tiles` | `camera, viewport` | `{rect: {left, top, right, bottom}, tiles}` (§7) |
+| `visible_chunks` | `bounds, tiles` | ordered list of `{copy_x, copy_y, offset_x, offset_y, cx, cy, tiles}`, `tiles` canonical (§7) |
+| `hit_test` | `bounds, camera, viewport, screen_x, screen_y` | `{world_x, world_y, x, y}` (§7.1) |
+| `zoom_at` | `camera, viewport, focal_x, focal_y, scale` | the new `camera` (§7.1) |
+| `zoom_limits` | `bounds, viewport, params {zoom_out_floor_dp, zoom_in_max_viewport_percent}, scales[]` | `{min, max, clamped[]}` with `clamped[i] = min(max(scales[i], min), max)` (§4) |
+| `camera_recentre` | `bounds, camera` | `{needs_recentre, camera}` (§3) |
+| `lod_thresholds` | `params {thresholds_px, hysteresis_percent}` | `{up_px[], down_px[]}` (§6) |
+| `lod` | `params, p, current` (`null` = first frame; above the top level = clamp) | level `0..=n` (§6) |
+| `lod_sequence` | `params, p[]` | level after each frame, each result fed back as `current` |
+| `deep_link_parse` | `path` | `{x, y}` or `null` (§7.2) |
+| `deep_link_format` | `x, y` | `"/@x,y"` (§7.2) |
+
+## 10. Open questions
 
 - Is `y` growing downwards acceptable for user-facing coordinates (e.g. in share links)? Alternative: show
   maths-style coordinates (y up) in the UI while storing screen-style. Default: y down everywhere, simplest.

@@ -1,24 +1,82 @@
-//! Grid maths: chunks (and, from M1, wrapping, canonical coordinates and zoom limits).
+//! Grid maths shared by the server and every client: world bounds and growth, wrapping (torus),
+//! chunks, the chunks to draw for a viewport, camera maths, zoom limits, level of detail and deep links.
 //!
-//! See `docs/03-grid-and-rendering.md`. Chunks are aligned to the absolute grid, so growing the world
-//! never re-shuffles existing chunks.
+//! The spec is `docs/03-grid-and-rendering.md`. Clients re-implement this module and must agree with
+//! it exactly; `contracts/grid_vectors.json` (generated from this code) is the conformance suite.
+//!
+//! Integers are used wherever possible. Where floats are unavoidable (camera, zoom, LOD) each function
+//! documents the exact IEEE-754 double operations, in order, so TypeScript and Swift produce
+//! bit-identical results.
 
-/// Tiles per chunk edge. Fixed by design (`docs/14-limits.md` §5), deliberately not configurable.
-pub const CHUNK_SIZE: i32 = 32;
+mod bounds;
+mod camera;
+mod chunk;
+mod deep_link;
+mod lod;
 
-/// Chunk coordinates `(cx, cy)` of a chunk of [`CHUNK_SIZE`] × [`CHUNK_SIZE`] tiles.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct ChunkCoord {
-    pub cx: i32,
-    pub cy: i32,
+pub use bounds::{Edge, GrowthLimits, WorldBounds, wrap};
+pub use camera::{
+    Camera, Viewport, WorldRect, ZoomLimits, ZoomParams, canonical_camera, hit_test,
+    needs_recentre, visible_tile_range, visible_world_rect, zoom_at, zoom_limits,
+};
+pub use chunk::{
+    CHUNK_SIZE, ChunkCoord, ChunkDraw, TileRange, chunk_of, tile_in_chunk, visible_chunks,
+};
+pub use deep_link::{DeepLinkError, format_deep_link, parse_deep_link};
+pub use lod::{LodParams, select_lod};
+
+use thiserror::Error;
+
+/// Errors from grid operations. Every variant is a caller error or an out-of-range input.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum GridError {
+    #[error("world bounds are inverted (min greater than max)")]
+    InvertedBounds,
+    #[error("world bounds must contain the origin (0, 0)")]
+    OriginOutside,
+    #[error("world is wider or taller than {} tiles", u32::MAX)]
+    TooLarge,
+    #[error("growth must be at least one tile")]
+    ZeroGrowth,
+    #[error("growth of {by} tiles exceeds the per-edge maximum of {max}")]
+    GrowthTooLarge { by: u32, max: u32 },
+    #[error("grown world would be {width} × {height}, beyond the {max_width} × {max_height} limit")]
+    WorldTooLarge {
+        width: u64,
+        height: u64,
+        max_width: u32,
+        max_height: u32,
+    },
+    #[error("coordinate arithmetic overflowed")]
+    Overflow,
+    #[error("LOD thresholds must be non-empty, positive and strictly increasing")]
+    InvalidLodThresholds,
+    #[error("LOD hysteresis must be below 100 %")]
+    InvalidLodHysteresis,
+    #[error("zoom-in limit must be in 1..=100 % of the shorter viewport side")]
+    InvalidZoomPercent,
+    #[error("invalid chunk key {0:?}")]
+    InvalidChunkKey(String),
 }
 
-/// The chunk containing tile `(x, y)`, using floor division so negative coordinates work.
-pub fn chunk_of(x: i32, y: i32) -> ChunkCoord {
-    ChunkCoord {
-        cx: x.div_euclid(CHUNK_SIZE),
-        cy: y.div_euclid(CHUNK_SIZE),
+/// Parses one signed decimal integer as used in deep links and chunk keys: an optional `-`, then one
+/// or more ASCII digits (leading zeros allowed, `-0` is 0), and the value must fit in `i32`.
+pub(crate) fn parse_i32(text: &str) -> Option<i32> {
+    let (negative, digits) = match text.strip_prefix('-') {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
     }
+    let mut value: i64 = 0;
+    for b in digits.bytes() {
+        value = value.checked_mul(10)?.checked_add(i64::from(b - b'0'))?;
+        if value > i64::from(i32::MAX) + 1 {
+            return None;
+        }
+    }
+    i32::try_from(if negative { -value } else { value }).ok()
 }
 
 #[cfg(test)]
@@ -26,27 +84,34 @@ mod tests {
     use super::*;
 
     #[test]
-    fn origin_is_in_chunk_zero() {
-        assert_eq!(chunk_of(0, 0), ChunkCoord { cx: 0, cy: 0 });
+    fn parse_i32_accepts_plain_integers() {
+        assert_eq!(parse_i32("0"), Some(0));
+        assert_eq!(parse_i32("-0"), Some(0));
+        assert_eq!(parse_i32("007"), Some(7));
+        assert_eq!(parse_i32("-12"), Some(-12));
+        assert_eq!(parse_i32("2147483647"), Some(i32::MAX));
+        assert_eq!(parse_i32("-2147483648"), Some(i32::MIN));
+        assert_eq!(parse_i32("0000000000000000000000001"), Some(1));
     }
 
     #[test]
-    fn chunk_edges_positive() {
-        assert_eq!(chunk_of(31, 31), ChunkCoord { cx: 0, cy: 0 });
-        assert_eq!(chunk_of(32, 63), ChunkCoord { cx: 1, cy: 1 });
-        assert_eq!(chunk_of(64, 0), ChunkCoord { cx: 2, cy: 0 });
-    }
-
-    #[test]
-    fn negative_coordinates_floor() {
-        assert_eq!(chunk_of(-1, -1), ChunkCoord { cx: -1, cy: -1 });
-        assert_eq!(chunk_of(-32, -33), ChunkCoord { cx: -1, cy: -2 });
-        assert_eq!(chunk_of(3, -30), ChunkCoord { cx: 0, cy: -1 });
-    }
-
-    #[test]
-    fn extremes_do_not_overflow() {
-        assert_eq!(chunk_of(i32::MIN, i32::MAX).cx, i32::MIN / CHUNK_SIZE);
-        assert_eq!(chunk_of(i32::MIN, i32::MAX).cy, i32::MAX / CHUNK_SIZE);
+    fn parse_i32_rejects_everything_else() {
+        for bad in [
+            "",
+            "-",
+            "+1",
+            " 1",
+            "1 ",
+            "1.0",
+            "1e3",
+            "--1",
+            "0x10",
+            "2147483648",
+            "-2147483649",
+            "99999999999999999999999",
+            "١٢",
+        ] {
+            assert_eq!(parse_i32(bad), None, "{bad:?}");
+        }
     }
 }

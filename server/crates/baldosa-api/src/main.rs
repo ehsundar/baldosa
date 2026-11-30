@@ -35,7 +35,7 @@ enum Command {
     Serve,
     /// Apply pending database migrations and exit.
     Migrate,
-    /// Regenerate contracts/openapi.json and contracts/bui.schema.json.
+    /// Regenerate contracts/openapi.json, contracts/bui.schema.json and contracts/grid_vectors.json.
     GenContracts {
         /// Output directory (defaults to the repository's contracts/).
         #[arg(long, value_name = "DIR")]
