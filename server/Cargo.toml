@@ -53,3 +53,10 @@ expect_used = "deny"
 opt-level = 3
 [profile.dev.package.rsa]
 opt-level = 3
+
+# Debug info dominates target/ size (aws-sdk, sqlx…); keep backtraces for our crates only.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
