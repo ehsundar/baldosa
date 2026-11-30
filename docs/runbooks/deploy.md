@@ -10,10 +10,11 @@ are in [server setup](server-setup.md); until they exist both workflows fail at 
 Deploys are **not** automatic on `main` yet (see [Infrastructure §6](../09-infrastructure.md#6-cicd)).
 From a `main` commit whose `server` and `web` checks are green, either push a tag
 (`git tag v0.1.0 && git push origin v0.1.0`, which runs both workflows) or press *Run workflow* on
-**deploy** and/or **web-deploy** in GitHub Actions. Then:
+**deploy** and/or **web-deploy** in GitHub Actions (on `main`; any other branch is refused). Then:
 
-1. **deploy** builds `ghcr.io/<owner>/baldosa-api` and `ghcr.io/<owner>/baldosa-backup` for `linux/amd64`
-   and pushes `:<git-sha>` and `:latest`. (Untick *deploy* in a manual run to only build and push.)
+1. **deploy** runs the server checks (`server.yml`), then builds `ghcr.io/<owner>/baldosa-api` and
+   `ghcr.io/<owner>/baldosa-backup` for `linux/amd64` and pushes `:<git-sha>`. (Untick *deploy* in a
+   manual run to only build and push.)
 2. It copies `infra/docker-compose.yml` to `/opt/baldosa/` and, over SSH (host key pinned by
    `SSH_KNOWN_HOSTS`), runs:
    ```bash
@@ -21,8 +22,10 @@ From a `main` commit whose `server` and `web` checks are green, either push a ta
      && docker compose pull api backup && docker compose up -d --remove-orphans && docker image prune -f
    ```
 3. It polls `https://baldosa-api.ehsandar.dev/readyz` for up to 60 s and fails the job if it is not ready.
-4. **web-deploy** runs the web tests, builds `clients/web` with the production `VITE_API_BASE_URL` /
-   `VITE_CDN_BASE_URL` and uploads `dist/` with `wrangler deploy --config infra/web/wrangler.jsonc`.
+   Only when that succeeds does it point `:latest` at the deployed `:<git-sha>` (no rebuild).
+4. **web-deploy** runs the web tests, builds `clients/web` with the production `VITE_API_BASE_URL` and
+   uploads `dist/` with the pinned wrangler:
+   `pnpm -C clients/web exec wrangler deploy --config ../../infra/web/wrangler.jsonc`.
 
 Migrations run automatically when the new API container starts.
 
@@ -34,7 +37,7 @@ ssh deploy@<server> 'cd /opt/baldosa && API_TAG=<git-sha> docker compose up -d a
 
 (`docker-compose.yml` uses `image: ${API_IMAGE}:${API_TAG:-latest}`, with `API_IMAGE=ghcr.io/<owner>/baldosa-api`
 in `.env`.) A later bare `docker compose up -d` goes back to `:latest`, which is the last image the deploy
-workflow pushed.
+workflow deployed successfully (it is never moved to an image that failed its smoke test).
 
 ## Rollback
 

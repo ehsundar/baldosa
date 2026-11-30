@@ -12,9 +12,13 @@ on:
       - "server/**"
       - "contracts/**"
       - ".github/workflows/server.yml"
+  # deploy.yml runs these checks before it pushes any image.
+  workflow_call:
 
 concurrency:
-  group: server-${{ github.ref }}
+  # `github.workflow` is the caller's name when called, so a deploy's checks never cancel (or get
+  # cancelled by) a push run on the same ref.
+  group: server-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:

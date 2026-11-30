@@ -67,8 +67,9 @@ pub struct AuthConfig {
     /// Verified emails that get `role = admin` on sign-in.
     #[serde(deserialize_with = "string_list")]
     pub admin_emails: Vec<String>,
-    /// Session cookie `Domain`; unset means a host-only cookie on the API host.
-    #[serde(default)]
+    /// Session cookie `Domain`; unset or empty means a host-only cookie on the API host (compose
+    /// passes an empty value when the VM `.env` does not set it).
+    #[serde(default, deserialize_with = "optional_non_empty")]
     pub session_cookie_domain: Option<String>,
 }
 
@@ -530,6 +531,15 @@ fn lenient_bool<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::E
     }
 }
 
+/// An optional string where blank means unset.
+fn optional_non_empty<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<String>, D::Error> {
+    Ok(Option::<String>::deserialize(deserializer)?
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty()))
+}
+
 /// Accepts a list or a comma-separated string, so `BALDOSA_AUTH__ADMIN_EMAILS=a@x.dev,b@x.dev` works
 /// as well as `["a@x.dev", "b@x.dev"]`. Blank entries are dropped.
 fn string_list<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
@@ -743,6 +753,20 @@ mod tests {
                 Some("api.example.com")
             );
             assert!(!format!("{c:?}").contains("a@example.com"));
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn an_empty_cookie_domain_means_host_only() {
+        Jail::expect_with(|jail| {
+            jail.set_env("BALDOSA_AUTH__SESSION_COOKIE_DOMAIN", "");
+            assert_eq!(load_in_jail()?.auth.session_cookie_domain, None);
+            jail.set_env("BALDOSA_AUTH__SESSION_COOKIE_DOMAIN", " ehsandar.dev ");
+            assert_eq!(
+                load_in_jail()?.auth.session_cookie_domain.as_deref(),
+                Some("ehsandar.dev")
+            );
             Ok(())
         });
     }

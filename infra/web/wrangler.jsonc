@@ -1,7 +1,9 @@
 // Static hosting for the web app on Cloudflare Workers static assets (docs/09-infrastructure.md §1).
 // Assets only: no Worker script. Deployed by .github/workflows/web-deploy.yml:
 //
-//   pnpm -C clients/web build && npx wrangler deploy --config infra/web/wrangler.jsonc
+//   pnpm -C clients/web build && pnpm -C clients/web exec wrangler deploy --config ../../infra/web/wrangler.jsonc
+//
+// (wrangler is a pinned devDependency of clients/web.)
 //
 // The account comes from CLOUDFLARE_ACCOUNT_ID; the custom domain must be on the ehsandar.dev zone.
 {
