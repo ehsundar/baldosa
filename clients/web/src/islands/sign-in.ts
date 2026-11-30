@@ -1,0 +1,226 @@
+/**
+ * `sign_in` island (docs/12-server-driven-ui.md §4.2, docs/07-auth.md §2): the Google Identity
+ * Services button, posting the ID token (with a fresh nonce) to `POST /v1/auth/google`. When the
+ * server enables dev auth (`/v1/config` `features.dev_auth`), a dev sign-in form posting to
+ * `POST /v1/auth/dev` is shown as well. On success the island runs its `then` action; the shell
+ * re-fetches visible screens when the auth state changes.
+ */
+import { LitElement, html, nothing } from 'lit';
+import { randomId } from '../bui/api';
+import { emitAction } from '../bui/base';
+import type { IslandRenderer } from '../bui/host';
+import { isObject, type ComponentOf } from '../bui/types';
+import type { AuthController } from '../shell/auth';
+
+/** Google Identity Services client library. */
+export const GIS_SCRIPT_URL = 'https://accounts.google.com/gsi/client';
+
+interface GisCredentialResponse {
+  readonly credential?: string;
+}
+
+interface GisId {
+  initialize(options: {
+    client_id: string;
+    callback: (response: GisCredentialResponse) => void;
+    nonce: string;
+    ux_mode: 'popup';
+    use_fedcm_for_button?: boolean;
+  }): void;
+  renderButton(parent: HTMLElement, options: Record<string, string | number>): void;
+}
+
+interface GisWindow {
+  google?: { accounts?: { id?: GisId } };
+}
+
+let gisLoading: Promise<GisId> | null = null;
+
+/** Loads the GIS script once (a `<script src>`; never inline code). */
+export function loadGis(doc: Document = document): Promise<GisId> {
+  const ready = (): GisId | undefined => (window as GisWindow).google?.accounts?.id;
+  const existing = ready();
+  if (existing) return Promise.resolve(existing);
+  gisLoading ??= new Promise<GisId>((resolve, reject) => {
+    const script = doc.createElement('script');
+    script.src = GIS_SCRIPT_URL;
+    script.async = true;
+    script.onload = () => {
+      const id = ready();
+      if (id) resolve(id);
+      else reject(new Error('Google Identity Services did not initialise.'));
+    };
+    script.onerror = () => {
+      gisLoading = null;
+      reject(new Error('Google Identity Services could not be loaded.'));
+    };
+    doc.head.append(script);
+  });
+  return gisLoading;
+}
+
+export interface SignInServices {
+  readonly auth: AuthController;
+  /** Web OAuth client id (`/v1/config` `auth.google_web_client_id`); `null` hides the Google button. */
+  readonly googleClientId: string | null;
+  /** `/v1/config` `features.dev_auth`. */
+  readonly devAuth: boolean;
+  /** Loads GIS (injected for tests). */
+  readonly loadGis?: () => Promise<GisId>;
+}
+
+type SignInNode = Extract<ComponentOf<'native'>, { island: 'sign_in' }>;
+
+export class BaldosaSignIn extends LitElement {
+  static override properties = {
+    node: { attribute: false },
+    services: { attribute: false },
+    status: { state: true },
+    busy: { state: true },
+  };
+
+  declare node: SignInNode;
+  declare services: SignInServices;
+  declare status: string | null;
+  declare busy: boolean;
+  private signInNonce = randomId();
+  private rendered = false;
+
+  constructor() {
+    super();
+    this.status = null;
+    this.busy = false;
+  }
+
+  /** Light DOM, styled by the enclosing `<bui-screen>`, so actions reach it. */
+  protected override createRenderRoot(): HTMLElement {
+    return this;
+  }
+
+  private get providers(): string[] {
+    const p: unknown = this.node.props.providers;
+    return Array.isArray(p) ? p.filter((x): x is string => typeof x === 'string') : [];
+  }
+
+  protected override firstUpdated(): void {
+    if (this.providers.includes('google') && this.services.googleClientId) void this.mountGoogle();
+  }
+
+  private async mountGoogle(): Promise<void> {
+    const clientId = this.services.googleClientId;
+    const target = this.querySelector<HTMLElement>('.gis-button');
+    if (!clientId || !target || this.rendered) return;
+    try {
+      const gis = await (this.services.loadGis ?? loadGis)();
+      this.signInNonce = randomId();
+      gis.initialize({
+        client_id: clientId,
+        nonce: this.signInNonce,
+        ux_mode: 'popup',
+        use_fedcm_for_button: true,
+        callback: (response) => {
+          if (response.credential)
+            void this.complete(() =>
+              this.services.auth.signInWithGoogle(response.credential ?? '', this.signInNonce),
+            );
+        },
+      });
+      gis.renderButton(target, {
+        type: 'standard',
+        theme: 'outline',
+        size: 'large',
+        text: 'signin_with',
+        shape: 'pill',
+      });
+      this.rendered = true;
+    } catch (err) {
+      console.warn('baldosa: Google sign-in unavailable', err);
+      this.status = 'Google sign-in could not be loaded. Check your connection and try again.';
+    }
+  }
+
+  private async complete(signIn: () => Promise<unknown>): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.status = null;
+    try {
+      await signIn();
+    } catch (err) {
+      console.warn('baldosa: sign-in failed', err);
+      this.status = 'Signing in did not work. Please try again.';
+      return;
+    } finally {
+      this.busy = false;
+    }
+    const then: unknown = this.node.props.then;
+    if (isObject(then)) await emitAction(this, then);
+  }
+
+  private readonly onDevSubmit = (e: SubmitEvent): void => {
+    e.preventDefault();
+    const form = e.currentTarget as HTMLFormElement;
+    const data = new FormData(form);
+    const field = (name: string): string => {
+      const v = data.get(name);
+      return typeof v === 'string' ? v.trim() : '';
+    };
+    const email = field('email');
+    const name = field('display_name');
+    if (email === '') {
+      this.status = 'Email is required.';
+      return;
+    }
+    void this.complete(() => this.services.auth.signInDev(email, name));
+  };
+
+  override render() {
+    const google = this.providers.includes('google');
+    return html`<div class="sign-in stack v gap-m">
+      ${
+        google && this.services.googleClientId
+          ? html`<div class="gis-button" aria-busy=${this.busy ? 'true' : 'false'}></div>`
+          : google && !this.services.devAuth
+            ? html`<p class="text tone-secondary">
+                Google sign-in is not configured on this server.
+              </p>`
+            : nothing
+      }
+      ${
+        this.services.devAuth
+          ? html`<form
+              class="form dev-sign-in"
+              @submit=${this.onDevSubmit}
+              aria-label="Developer sign-in"
+            >
+              <p class="text style-caption tone-warning">
+                Development only: sign in without Google.
+              </p>
+              <div class="field">
+                <label for="dev-email">Email</label>
+                <input id="dev-email" name="email" type="email" autocomplete="email" required />
+              </div>
+              <div class="field">
+                <label for="dev-name">Display name</label>
+                <input id="dev-name" name="display_name" type="text" autocomplete="name" />
+              </div>
+              <button type="submit" class="btn primary" ?disabled=${this.busy}>
+                ${this.busy ? html`<span class="spinner" aria-hidden="true"></span>` : nothing}
+                <span class="btn-label">Sign in (dev)</span>
+              </button>
+            </form>`
+          : nothing
+      }
+      ${this.status ? html`<p class="field-error" role="alert">${this.status}</p>` : nothing}
+    </div>`;
+  }
+}
+
+if (!customElements.get('baldosa-sign-in')) customElements.define('baldosa-sign-in', BaldosaSignIn);
+
+/** Island renderer for the registry. */
+export function signInIsland(services: SignInServices): IslandRenderer {
+  return (node) =>
+    node.island === 'sign_in'
+      ? html`<baldosa-sign-in .node=${node} .services=${services}></baldosa-sign-in>`
+      : null;
+}

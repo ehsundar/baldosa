@@ -21,6 +21,11 @@ export default tseslint.config(
     },
   },
   {
+    // `expect(mock.method).toHaveBeenCalled()` is the normal Vitest idiom.
+    files: ['**/*.test.ts'],
+    rules: { '@typescript-eslint/unbound-method': 'off' },
+  },
+  {
     files: ['**/*.js', '**/*.mjs'],
     languageOptions: { globals: globals.node },
   },

@@ -7,3 +7,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv;
 }
+
+/** `package.json` version, injected by Vite (`Baldosa-Client: web/<version>`). */
+declare const __BALDOSA_VERSION__: string;

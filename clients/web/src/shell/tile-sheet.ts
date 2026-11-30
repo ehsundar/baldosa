@@ -1,0 +1,110 @@
+/**
+ * The tile sheet (docs/12-server-driven-ui.md §3, docs/13-published-content.md §4):
+ *
+ * - Occupied tile: the pre-built public screen `l/{listing}/r{rev}.bui-{major}.json` from the bucket
+ *   (`listing` and `rev` from the chunk tile, `major` from `world.json` `bui_baseline`), plus — when
+ *   signed in — the viewer-specific part `GET /v1/ui/screens/tile/{x}/{y}/actions`.
+ * - Empty tile: a native "empty tile" body plus the actions part (which offers "Rent this tile", or
+ *   sign-in for visitors).
+ *
+ * A part is an ordinary screen: its `toolbar` items are appended to the sheet's, its `footer` replaces
+ * the sheet's, its `refresh.keys` are added, and its body and presentation are ignored.
+ */
+import { fetchPublicScreen, type ApiClient } from '../bui/api';
+import { BUI_MAJOR, BUI_VERSION, type Component, type Screen } from '../bui/types';
+import type { ChunkTile } from '../grid/docs';
+
+export interface TileRef {
+  readonly x: number;
+  readonly y: number;
+  /** The chunk's tile, or `null` when the tile is empty. */
+  readonly tile: ChunkTile | null;
+}
+
+export function tileRoute(x: number, y: number): string {
+  return `/tile/${x}/${y}`;
+}
+
+const TILE_ROUTE = /^\/tile\/(-?\d+)\/(-?\d+)$/u;
+
+/** `/tile/{x}/{y}` → coordinates, else `null`. */
+export function parseTileRoute(path: string): { x: number; y: number } | null {
+  const m = TILE_ROUTE.exec(path);
+  if (!m) return null;
+  const x = Number(m[1]);
+  const y = Number(m[2]);
+  return Number.isSafeInteger(x) && Number.isSafeInteger(y) ? { x, y } : null;
+}
+
+/** BUI major version from `world.json` `bui_baseline` (`"1.0"` → 1). */
+export function buiMajor(baseline: string | null | undefined): number {
+  const m = /^(\d+)\./u.exec(baseline ?? '');
+  const n = m ? Number(m[1]) : NaN;
+  return Number.isSafeInteger(n) && n > 0 ? n : BUI_MAJOR;
+}
+
+export function publicTileUrl(cdnBaseUrl: string, tile: ChunkTile, major: number): string {
+  return `${cdnBaseUrl}/l/${encodeURIComponent(tile.listing)}/r${tile.rev}.bui-${major}.json`;
+}
+
+/** Merges a viewer-specific part into a sheet (toolbar appended, footer replaced, keys added). */
+export function mergePart(sheet: Screen, part: Screen | null): Screen {
+  if (!part) return sheet;
+  const keys = [...(sheet.refresh?.keys ?? [])];
+  for (const k of part.refresh?.keys ?? []) if (!keys.includes(k)) keys.push(k);
+  const toolbar: Component[] = [...(sheet.toolbar ?? []), ...(part.toolbar ?? [])];
+  const merged: Screen = { ...sheet, toolbar, footer: part.footer ?? [] };
+  if (keys.length > 0 || sheet.refresh) {
+    merged.refresh = { ...(sheet.refresh ?? {}), keys };
+  }
+  return merged;
+}
+
+/** The native body of an empty tile; the actions part adds the buttons. */
+export function emptyTileSheet(x: number, y: number): Screen {
+  return {
+    bui: BUI_VERSION,
+    id: 'tile',
+    route: tileRoute(x, y),
+    presentation: 'sheet',
+    title: `Tile ${x}, ${y}`,
+    detents: ['medium', 'large'],
+    refresh: { keys: [`tile:${x}:${y}`] },
+    body: [
+      {
+        type: 'empty_state',
+        icon: 'grid',
+        title: 'This tile is free',
+        message: `Nobody has rented tile ${x}, ${y} yet.`,
+      },
+    ],
+  };
+}
+
+export interface TileSheetDeps {
+  readonly api: ApiClient;
+  readonly fetchFn: typeof fetch;
+  readonly cdnBaseUrl: string;
+  readonly major: number;
+  readonly signedIn: boolean;
+}
+
+/** Loads (and merges) the sheet for a tile. The public part failing is an error; the API part is optional. */
+export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<Screen> {
+  const actionsRoute = `${tileRoute(ref.x, ref.y)}/actions`;
+  const part = async (): Promise<Screen | null> => {
+    try {
+      const res = await deps.api.screen(actionsRoute);
+      return res.kind === 'screen' ? res.screen : null;
+    } catch (err) {
+      console.warn('baldosa: tile actions failed', err);
+      return null;
+    }
+  };
+  if (!ref.tile) return mergePart(emptyTileSheet(ref.x, ref.y), await part());
+  const [sheet, actions] = await Promise.all([
+    fetchPublicScreen(deps.fetchFn, publicTileUrl(deps.cdnBaseUrl, ref.tile, deps.major)),
+    deps.signedIn ? part() : Promise.resolve(null),
+  ]);
+  return mergePart(sheet, actions);
+}

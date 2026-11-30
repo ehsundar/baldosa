@@ -155,7 +155,7 @@ The exact props of every component are in `contracts/bui.schema.json`; the table
 | `vstack` / `hstack` | Stack children; `spacing`: `none·xs·s·m·l·xl` (default `m`); cross-axis `align`: `start·centre·end` (default `start`) | `VStack` / `HStack` | flexbox |
 | `section` | Optional `title`, `children`, optional `footer` text | `Section` in `Form`/`List` | `<section>` with heading |
 | `list` | `rows` (row objects **without** `type`), optional `next` page route, `placeholder_rows`, `empty` component | `List` / `LazyVStack` | `<ul>` + IntersectionObserver |
-| `row` | `leading` (`icon` · `image` · `avatar` · `colour`), `title`, `subtitle`, `trailing` (`text` · `value` · `badge`), `action`, `a11y_label`. A `navigate` action shows a chevron, `open_url` an external mark | `LabeledContent` / `NavigationLink` | `<li>` with button semantics |
+| `row` | `leading` (`icon` · `image` · `avatar` · `colour`), `title`, `subtitle`, `trailing` (`text` · `value` · `badge`), `action`, `a11y_label`. A `navigate` action shows a chevron, `open_url` an external mark. Coin amounts in a trailing `value` are shown signed (`+300 ¢`, `−120 ¢`), as in a history | `LabeledContent` / `NavigationLink` | `<li>` with button semantics |
 | `spacer`, `divider` | Flexible space along the stack's axis; thin rule | `Spacer`, `Divider` | |
 | `card` | `children`, optional `action` (whole card is one button) | rounded material background | `<article>` |
 
@@ -318,7 +318,11 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 | `/announcement/{id}` | Announcement | sheet |
 
 - **Web**: routes are real URLs (`https://baldosa.ehsandar.dev/tile/3/-4`). The History API drives navigation;
-  reloading a deep URL renders the grid underneath and opens the sheet.
+  reloading a deep URL renders the grid underneath and opens the sheet. The tile sheet follows the wall's
+  selection, so selecting a tile keeps the `/@x,y` URL of [Grid §7.2](03-grid-and-rendering.md#72-deep-links)
+  and `/tile/x/y` focuses and selects the tile; every other screen is pushed with its route (Back pops it,
+  Escape or the close button dismisses it). Shell-only query parameters (`?fixture=`, `?bench=`) are never
+  part of a route.
 - **iOS**: Universal Links for `baldosa.ehsandar.dev` map to the same routes; `NavigationStack` path holds routes.
 - `GET /v1/ui/screens{route}` resolves any route (e.g. `/v1/ui/screens/tile/3/-4`).
 
@@ -339,7 +343,8 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 - **Client-local state is limited to** form inputs, scroll position, expanded/collapsed sections.
   No client-side business logic.
 - Screens are fetched with `ETag`; the client keeps an in-memory + on-disk cache and renders the cached
-  version instantly while revalidating (stale-while-revalidate).
+  version instantly while revalidating (stale-while-revalidate). The web client keeps an in-memory cache
+  only until M6 (an on-disk Cache Storage copy is polish, not correctness).
 - **Invalidation keys** (`wallet`, `tile:3:-4`, `chunk:0:-1`, `me`, `admin:vouchers`…) connect actions to
   screens and to the native grid:
   - A screen declares the keys it depends on (`refresh.keys`).
@@ -444,10 +449,10 @@ server/crates/
 
 | Concern | Web | iOS |
 |---|---|---|
-| Types | Generated from `bui.schema.json` (`quicktype` → TS) | Generated (`quicktype` → Swift `Codable`) |
+| Types | Generated from `bui.schema.json` (`json-schema-to-typescript` → `src/gen/bui.ts`) | Generated (`quicktype` → Swift `Codable`) |
 | Renderer | `<bui-screen>` and one Lit Web Component per BUI component | One SwiftUI `View` per component; `switch` over the enum |
 | Presentation | Side panel (≥ 900 px) or bottom sheet; History API | `NavigationStack`, `.sheet` with `presentationDetents` |
-| Islands | Registry `name → custom element` | Registry `name → View` |
+| Islands | Registry `name → custom element`; 1.0 web declares `sign_in`, `tile_preview` (`image_upload`, `colour_picker` in M4) | Registry `name → View` |
 | Networking/cache | `fetch` + Cache Storage / IndexedDB | `URLSession` + `URLCache` + disk cache |
 
 ## 14. Tooling and testing
@@ -456,7 +461,7 @@ server/crates/
 |---|---|
 | `contracts/bui.schema.json` | Single contract; committed, diffed in PRs |
 | **Conformance fixtures** (`contracts/bui-fixtures/*.json`) | Every component and action in every state; each client has a test that decodes and renders all fixtures (format below) |
-| **Gallery screen** (`/dev/gallery`, admin/dev only) | All components on one screen — open on web and iOS side by side to compare |
+| **Gallery screen** (`/dev/gallery`, admin/dev only) | All components on one screen — open on web and iOS side by side to compare. The web development build also answers `/dev/gallery` locally from the fixtures (every fixture as a screen; actions answer with a toast instead of reaching the API) |
 | Snapshot tests (Rust) | JSON of each production screen for representative inputs |
 | Snapshot tests (clients) | Rendered images of fixtures (iOS: swift-snapshot-testing; web: Playwright screenshots) |
 | `just ui-preview <route>` | Prints the JSON for a route against the local database |

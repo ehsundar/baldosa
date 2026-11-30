@@ -58,8 +58,8 @@ gantt
 
 - [x] `baldosa-ui` crate: BUI 1.0 core components, actions, `ActionResult`, capabilities, schema export, fixtures
 - [ ] `/v1/ui/screens/*`, `/v1/ui/actions/*`, `/v1/ui/theme`
-- [ ] Web BUI renderer (Lit) + conformance tests + `/dev/gallery`
-- [ ] Web shell: side panel ≥ 900 px, bottom sheet below; History API routes
+- [x] Web BUI renderer (Lit) + conformance tests + `/dev/gallery`
+- [x] Web shell: side panel ≥ 900 px, bottom sheet below; History API routes
 - [ ] Tile detail: pre-built public BUI screen published to the bucket + `/tile/{x}/{y}/actions` from the API
 - [ ] Google sign-in (`sign_in` island), sessions, `/me` screen, admin role via `auth.admin_emails`
 
