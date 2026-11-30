@@ -55,6 +55,8 @@ secret_access_key = "baldosa-dev-secret"
 public_bucket = "baldosa-public"
 private_bucket = "baldosa-private"
 force_path_style = true
+# Upper bound on one storage request (including SDK retries).
+request_timeout_secs = 30
 
 [public]
 # Base URL of the public bucket (the CDN). Production: https://baldosa-cdn.ehsandar.dev
@@ -72,6 +74,24 @@ lod_thresholds_px = [24, 96, 384]
 lod_hysteresis_percent = 10
 # Zoom-in limit: one tile fills at most this share of the shorter viewport side (§4).
 zoom_in_max_viewport_percent = 90
+
+[world]
+# Size of the world created on first start-up when none exists (decision log: 16 × 16 in production).
+# `baldosa seed` creates its own 64 × 64 world locally. Grow later with `baldosa admin world grow`.
+initial_width  = 16
+initial_height = 16
+
+[publisher]
+# Drains publish_jobs into the public bucket (docs/13-published-content.md §5).
+enabled            = true
+# Safety-net poll; LISTEN/NOTIFY wakes the publisher immediately after a write.
+poll_interval_secs = 30
+batch_size         = 200
+# Parallel bucket writes.
+concurrency        = 8
+# Failed jobs retry after retry_base_secs × 2^(attempts − 1), at most retry_max_secs.
+retry_base_secs    = 2
+retry_max_secs     = 300
 
 # ---------------------------------------------------------------------------------------------------
 # Limits (docs/14-limits.md). Generous defaults; raise freely.

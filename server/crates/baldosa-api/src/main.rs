@@ -4,15 +4,28 @@
 //! baldosa [--config FILE] [serve]        run the API (default)
 //! baldosa migrate                        apply pending migrations and exit
 //! baldosa gen-contracts [--check]        write (or verify) contracts/
-//! baldosa admin …                        admin operations (from M1/M3)
+//! baldosa seed [--reset]                 demo world for local development
+//! baldosa admin publish [--all|--status]  publisher queue and full rebuild
+//! baldosa admin world [show|grow …]       world bounds
+//! baldosa admin …                        other admin operations (M3/M4)
 //! ```
 
 use std::{path::PathBuf, process::ExitCode};
 
 use anyhow::Context;
-use baldosa_api::{app, config::Config, contracts, db, telemetry};
-use clap::{Parser, Subcommand};
-use tokio::net::TcpListener;
+use baldosa_api::{
+    app,
+    config::Config,
+    contracts, db,
+    publisher::{self, Publisher},
+    repo::{publish_jobs, world},
+    seed::{self, SeedOptions},
+    storage::Storage,
+    telemetry,
+};
+use baldosa_core::grid::Edge;
+use clap::{Args, Parser, Subcommand};
+use tokio::{net::TcpListener, sync::watch};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -44,11 +57,35 @@ enum Command {
         #[arg(long)]
         check: bool,
     },
+    /// Seed a demo world for local development (refuses to run in production).
+    Seed(SeedArgs),
     /// Admin operations for scripting and emergencies (docs/06-api.md §4).
     Admin {
         #[command(subcommand)]
         command: AdminCommand,
     },
+}
+
+#[derive(Debug, Args)]
+struct SeedArgs {
+    /// Remove existing seed users (and everything they own) first.
+    #[arg(long)]
+    reset: bool,
+    /// World width in tiles (docs/10-development.md §6).
+    #[arg(long, default_value_t = 64)]
+    width: u32,
+    /// World height in tiles.
+    #[arg(long, default_value_t = 64)]
+    height: u32,
+    /// Members besides the admin.
+    #[arg(long, default_value_t = 8)]
+    members: u32,
+    /// Listings to place on the wall.
+    #[arg(long, default_value_t = 300)]
+    listings: u32,
+    /// Seed of the deterministic generator (titles, colours, placements).
+    #[arg(long, default_value_t = 1)]
+    rng_seed: u64,
 }
 
 #[derive(Debug, Subcommand)]
@@ -57,14 +94,41 @@ enum AdminCommand {
     Grant,
     /// Voucher management (M3).
     Voucher,
-    /// Grow the world (M4).
-    World,
+    /// Show or grow the world.
+    World {
+        #[command(subcommand)]
+        command: Option<WorldCommand>,
+    },
     /// Hide or unhide a listing (M4).
     Listing,
-    /// Rebuild bucket objects from the database (M1).
-    Publish,
+    /// Drain the publisher queue; `--all` rebuilds every bucket object from the database.
+    Publish {
+        /// Republish everything (after a bucket accident or a document schema change).
+        #[arg(long, conflicts_with = "status")]
+        all: bool,
+        /// Show the queue (pending, failing, oldest job, last error) and exit.
+        #[arg(long)]
+        status: bool,
+    },
     /// Recompute balances from postings and report mismatches (M3).
     CheckLedger,
+}
+
+#[derive(Debug, Subcommand)]
+enum WorldCommand {
+    /// Print the bounds and version (the default).
+    Show,
+    /// Grow edges outwards by a number of tiles; the world never shrinks.
+    Grow {
+        #[arg(long, default_value_t = 0)]
+        north: u32,
+        #[arg(long, default_value_t = 0)]
+        south: u32,
+        #[arg(long, default_value_t = 0)]
+        east: u32,
+        #[arg(long, default_value_t = 0)]
+        west: u32,
+    },
 }
 
 impl AdminCommand {
@@ -72,18 +136,18 @@ impl AdminCommand {
         match self {
             Self::Grant => "grant",
             Self::Voucher => "voucher",
-            Self::World => "world",
+            Self::World { .. } => "world",
             Self::Listing => "listing",
-            Self::Publish => "publish",
+            Self::Publish { .. } => "publish",
             Self::CheckLedger => "check-ledger",
         }
     }
 
     fn milestone(&self) -> &'static str {
         match self {
-            Self::Publish => "M1",
+            Self::Publish { .. } | Self::World { .. } => "M1",
             Self::Grant | Self::Voucher | Self::CheckLedger => "M3",
-            Self::World | Self::Listing => "M4",
+            Self::Listing => "M4",
         }
     }
 }
@@ -134,6 +198,105 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 println!("contracts written to {}", dir.display());
             }
         }
+        Command::Seed(args) => {
+            let config = load_config(cli.config)?;
+            let pool = connect_and_migrate(&config).await?;
+            let store = Storage::new(&config.storage).public();
+            let options = SeedOptions {
+                width: args.width,
+                height: args.height,
+                members: args.members,
+                listings: args.listings,
+                reset: args.reset,
+                rng_seed: args.rng_seed,
+            };
+            let report = seed::run(&pool, store, &config, options).await?;
+            if report.created {
+                println!(
+                    "seeded {} users, {} listings, {} images ({} image objects)",
+                    report.users, report.listings, report.images, report.image_objects
+                );
+            } else {
+                println!("seed already present (use --reset to recreate)");
+            }
+            println!(
+                "published {} objects from {} jobs: {}/{}",
+                report.publish.objects,
+                report.publish.claimed,
+                config.public.cdn_base_url.trim_end_matches('/'),
+                baldosa_api::published::WORLD_KEY
+            );
+        }
+        Command::Admin {
+            command: AdminCommand::Publish { all, status },
+        } => {
+            let config = load_config(cli.config)?;
+            let pool = db::connect(&config.database)
+                .await
+                .context("connecting to the database")?;
+            if status {
+                print_queue_status(&pool).await?;
+                return Ok(ExitCode::SUCCESS);
+            }
+            world::ensure_from_config(&pool, &config).await?;
+            if all {
+                let queued = publisher::enqueue_full_rebuild(&pool).await?;
+                println!("queued {queued} jobs for a full rebuild");
+            }
+            let store = Storage::new(&config.storage).public();
+            let report = Publisher::new(pool.clone(), store, &config).drain().await?;
+            println!(
+                "published {} objects; {} jobs completed, {} failed",
+                report.objects, report.completed, report.failed
+            );
+            if publish_jobs::status(&pool).await?.failing > 0 {
+                print_queue_status(&pool).await?;
+                return Ok(ExitCode::FAILURE);
+            }
+        }
+        Command::Admin {
+            command: AdminCommand::World { command },
+        } => {
+            let config = load_config(cli.config)?;
+            let pool = db::connect(&config.database)
+                .await
+                .context("connecting to the database")?;
+            world::ensure_from_config(&pool, &config).await?;
+            if let Some(WorldCommand::Grow {
+                north,
+                south,
+                east,
+                west,
+            }) = command
+            {
+                let growth = [
+                    (Edge::North, north),
+                    (Edge::South, south),
+                    (Edge::East, east),
+                    (Edge::West, west),
+                ];
+                let mut tx = pool.begin().await?;
+                let (before, after) =
+                    world::grow(&mut tx, &growth, &world::growth_limits(&config), None).await?;
+                tx.commit().await?;
+                println!(
+                    "grew the world from {} to {}; world.json is republished by the running \
+                     publisher (or `baldosa admin publish`)",
+                    describe(before),
+                    describe(after)
+                );
+            } else {
+                let w = world::get(&pool)
+                    .await?
+                    .context("the world does not exist")?;
+                println!(
+                    "world {} (version {}, updated {})",
+                    describe(w.bounds),
+                    w.version,
+                    w.updated_at
+                );
+            }
+        }
         Command::Admin { command } => {
             eprintln!(
                 "`baldosa admin {}` is not yet implemented ({})",
@@ -144,6 +307,39 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         }
     }
     Ok(ExitCode::SUCCESS)
+}
+
+async fn connect_and_migrate(config: &Config) -> anyhow::Result<sqlx::PgPool> {
+    let pool = db::connect(&config.database)
+        .await
+        .context("connecting to the database")?;
+    db::migrate(&pool).await.context("running migrations")?;
+    Ok(pool)
+}
+
+fn describe(b: baldosa_core::grid::WorldBounds) -> String {
+    format!(
+        "x {}..={}, y {}..={} ({} × {})",
+        b.min_x(),
+        b.max_x(),
+        b.min_y(),
+        b.max_y(),
+        b.width(),
+        b.height()
+    )
+}
+
+async fn print_queue_status(pool: &sqlx::PgPool) -> anyhow::Result<()> {
+    let s = publish_jobs::status(pool).await?;
+    let oldest = s.oldest.map_or_else(|| "-".to_owned(), |t| t.to_string());
+    println!(
+        "publish queue: {} pending, {} failing (max attempts {}), oldest {oldest}",
+        s.pending, s.failing, s.max_attempts
+    );
+    if let Some(err) = s.last_error {
+        println!("last error: {err}");
+    }
+    Ok(())
 }
 
 fn load_config(file: Option<PathBuf>) -> anyhow::Result<Config> {
@@ -163,6 +359,14 @@ async fn serve(config: Config) -> anyhow::Result<()> {
             "migrations applied"
         );
     }
+    if world::ensure_from_config(&pool, &config).await? {
+        tracing::info!("created the initial world");
+    }
+    let (stop_publisher, shutdown) = watch::channel(false);
+    let publisher = config.publisher.enabled.then(|| {
+        let store = Storage::new(&config.storage).public();
+        tokio::spawn(Publisher::new(pool.clone(), store, &config).run(shutdown))
+    });
     let bind = config.server.bind.clone();
     if config.dev_auth {
         tracing::warn!("dev_auth is enabled: never do this in production");
@@ -175,6 +379,13 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     axum::serve(listener, router)
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+    // The receiver may already be gone if the publisher task ended; nothing to stop then.
+    let _ = stop_publisher.send(true);
+    if let Some(task) = publisher
+        && let Err(err) = task.await
+    {
+        tracing::error!(%err, "publisher task failed");
+    }
     tracing::info!("shut down");
     Ok(())
 }

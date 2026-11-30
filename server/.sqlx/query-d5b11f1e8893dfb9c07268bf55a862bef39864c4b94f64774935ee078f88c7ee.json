@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listing_images (listing_id, position, image_id) VALUES ($1, 1, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d5b11f1e8893dfb9c07268bf55a862bef39864c4b94f64774935ee078f88c7ee"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO world (id, min_x, max_x, min_y, max_y) VALUES (1, -8, 7, -8, 7)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d40a4cefc92e6c8eab2861ce886ad33050d86d70c631c7ac93d11b97af915c8e"
+}

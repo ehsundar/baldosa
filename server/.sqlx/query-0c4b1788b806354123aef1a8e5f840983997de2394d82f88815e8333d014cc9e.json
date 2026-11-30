@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO publish_jobs (kind, key) SELECT $1, k FROM UNNEST($2::text[]) AS k",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0c4b1788b806354123aef1a8e5f840983997de2394d82f88815e8333d014cc9e"
+}

@@ -43,8 +43,8 @@ gantt
 ## M1 · Read-only wall (web) + first deploy
 
 - [ ] `baldosa-core::grid` + `grid_vectors.json`; TS implementation passing the same vectors
-- [ ] `world`, `chunks`, `listings`, `images` tables; seed script
-- [ ] Publisher + `publish_jobs` outbox; `world.json` and chunk documents in `baldosa-public`; `baldosa admin publish --all`
+- [x] `world`, `chunks`, `listings`, `images` tables; seed script
+- [x] Publisher + `publish_jobs` outbox; `world.json` and chunk documents in `baldosa-public`; `baldosa admin publish --all`
 - [ ] WebGL2 renderer: camera, pan/pinch/wheel, inertia, zoom limits, wrapping, LOD L0–L3, texture atlases
 - [ ] Deep links `/@x,y`
 - [ ] Hetzner VM + Cloudflare Tunnel + static hosting + R2 ([server setup](runbooks/server-setup.md))

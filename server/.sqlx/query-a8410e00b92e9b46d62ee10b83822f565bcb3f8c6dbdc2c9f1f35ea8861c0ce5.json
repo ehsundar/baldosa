@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO seed_placements (x, y, listing_id) VALUES (2, 2, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8410e00b92e9b46d62ee10b83822f565bcb3f8c6dbdc2c9f1f35ea8861c0ce5"
+}

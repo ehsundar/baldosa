@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM world_changes",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "26a3ce60ba4199967ac5e87b033caf6648a5f340cfa9ab1124ee26f59c54e728"
+}

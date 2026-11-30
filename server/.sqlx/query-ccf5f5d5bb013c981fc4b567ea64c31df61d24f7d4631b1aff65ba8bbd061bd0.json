@@ -1,0 +1,196 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x AS \"x!\", y AS \"y!\", listing_id AS \"listing_id!\", rev AS \"rev!\", published_rev,\n                  title AS \"title!\", description AS \"description!\", link_url, contact,\n                  accent AS \"accent!\", tile_image_id AS \"tile_image_id!\", image_ids AS \"image_ids!\",\n                  owner_display_name AS \"owner_display_name!\", owner_avatar_url, rented_until\n           FROM public_tiles\n           WHERE listing_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "y!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "listing_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "listing_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rev!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "rev"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "published_rev",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "published_rev"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "description!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "link_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "link_url"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "contact",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "contact"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "accent!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "accent"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "tile_image_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "tile_image_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "image_ids!",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "image_ids"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "owner_display_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "owner_display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "owner_avatar_url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "owner_avatar_url"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "rented_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "public_tiles",
+            "name": "rented_until"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "ccf5f5d5bb013c981fc4b567ea64c31df61d24f7d4631b1aff65ba8bbd061bd0"
+}

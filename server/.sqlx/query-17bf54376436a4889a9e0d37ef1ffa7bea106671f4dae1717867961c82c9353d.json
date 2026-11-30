@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE chunks SET version = version + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "17bf54376436a4889a9e0d37ef1ffa7bea106671f4dae1717867961c82c9353d"
+}

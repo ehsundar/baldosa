@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT min_x, max_x, min_y, max_y, version, updated_at FROM world WHERE id = 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "min_x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "min_x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "max_x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "max_x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "min_y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "min_y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "max_y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "max_y"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "837332e7f332112a8c34a05c259d4841d5cc0581e56d6359388337f46153af16"
+}

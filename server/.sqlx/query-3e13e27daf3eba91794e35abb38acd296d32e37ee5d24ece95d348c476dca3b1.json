@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO images (id, owner_id, accent_color) VALUES ($1, $2, '#3b82f6')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e13e27daf3eba91794e35abb38acd296d32e37ee5d24ece95d348c476dca3b1"
+}

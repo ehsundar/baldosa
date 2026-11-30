@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT min_x, max_x, min_y, max_y FROM world WHERE id = 1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "min_x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "min_x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "max_x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "max_x"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "min_y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "min_y"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "max_y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "world",
+            "name": "max_y"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "3497ec1157611c96b503589798d2110f08a412b971676f36e3f42f7baf01500c"
+}

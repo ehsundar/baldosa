@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT after AS \"after!\" FROM world_changes",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "after!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "world_changes",
+            "name": "after"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b48aa17666db1c7f756dfb8aa6e9b6b1af6dff4a891fa1e96205e8ad576f535d"
+}

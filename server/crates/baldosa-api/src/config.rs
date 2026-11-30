@@ -44,6 +44,8 @@ pub struct Config {
     pub storage: StorageConfig,
     pub public: PublicConfig,
     pub grid: GridConfig,
+    pub world: WorldConfig,
+    pub publisher: PublisherConfig,
     pub limits: Limits,
 }
 
@@ -136,6 +138,8 @@ pub struct StorageConfig {
     pub public_bucket: String,
     pub private_bucket: String,
     pub force_path_style: bool,
+    /// Upper bound on one storage operation, retries included.
+    pub request_timeout_secs: u64,
 }
 
 impl std::fmt::Debug for StorageConfig {
@@ -148,6 +152,7 @@ impl std::fmt::Debug for StorageConfig {
             .field("public_bucket", &self.public_bucket)
             .field("private_bucket", &self.private_bucket)
             .field("force_path_style", &self.force_path_style)
+            .field("request_timeout_secs", &self.request_timeout_secs)
             .finish()
     }
 }
@@ -172,6 +177,31 @@ pub struct GridConfig {
     pub lod_thresholds_px: Vec<u32>,
     pub lod_hysteresis_percent: u32,
     pub zoom_in_max_viewport_percent: u32,
+}
+
+/// The world created on first start-up when the `world` table is empty (`docs/03-grid-and-rendering.md` §2).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldConfig {
+    pub initial_width: u32,
+    pub initial_height: u32,
+}
+
+/// The publisher task that drains `publish_jobs` into the public bucket (`docs/13-published-content.md` §5).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublisherConfig {
+    /// Run the publisher inside `serve`.
+    pub enabled: bool,
+    /// Safety-net poll interval; `LISTEN publish_jobs` wakes the publisher sooner.
+    pub poll_interval_secs: u64,
+    /// Jobs claimed per batch (duplicates are coalesced).
+    pub batch_size: u32,
+    /// Bucket writes in flight at once.
+    pub concurrency: u32,
+    /// Retry back-off: `retry_base_secs × 2^(attempts − 1)`, capped at `retry_max_secs`.
+    pub retry_base_secs: u64,
+    pub retry_max_secs: u64,
 }
 
 /// Every cap in `docs/14-limits.md`.
@@ -329,6 +359,27 @@ impl Config {
             || self.grid.zoom_in_max_viewport_percent > 100
         {
             return invalid("grid.zoom_in_max_viewport_percent must be in 1..=100");
+        }
+        if self.world.initial_width == 0
+            || self.world.initial_height == 0
+            || self.world.initial_width > self.limits.world.max_width
+            || self.world.initial_height > self.limits.world.max_height
+        {
+            return invalid(
+                "world.initial_width/height must be in 1..=limits.world.max_width/height",
+            );
+        }
+        let p = &self.publisher;
+        if p.poll_interval_secs == 0
+            || p.batch_size == 0
+            || p.concurrency == 0
+            || p.retry_base_secs == 0
+            || p.retry_max_secs < p.retry_base_secs
+        {
+            return invalid(
+                "publisher: poll_interval_secs, batch_size, concurrency and retry_base_secs must be \
+                 positive, and retry_max_secs ≥ retry_base_secs",
+            );
         }
         let text = &self.limits.text;
         if text.title_min > text.title_max || text.display_name_min > text.display_name_max {
@@ -490,6 +541,27 @@ mod tests {
 
     fn load_in_jail() -> Result<Config, figment::Error> {
         Config::load(None).map_err(|e| figment::Error::from(e.to_string()))
+    }
+
+    #[test]
+    fn world_and_publisher_settings_are_validated() {
+        let c = Config::defaults().unwrap();
+        assert_eq!((c.world.initial_width, c.world.initial_height), (16, 16));
+        assert!(c.publisher.enabled);
+        assert_eq!(c.publisher.poll_interval_secs, 30);
+        assert_eq!(c.storage.request_timeout_secs, 30);
+        let broken: [fn(&mut Config); 5] = [
+            |c| c.world.initial_width = 0,
+            |c| c.world.initial_height = c.limits.world.max_height + 1,
+            |c| c.publisher.batch_size = 0,
+            |c| c.publisher.concurrency = 0,
+            |c| c.publisher.retry_max_secs = c.publisher.retry_base_secs - 1,
+        ];
+        for (i, f) in broken.iter().enumerate() {
+            let mut c = Config::defaults().unwrap();
+            f(&mut c);
+            assert!(c.validate().is_err(), "case {i}");
+        }
     }
 
     #[test]

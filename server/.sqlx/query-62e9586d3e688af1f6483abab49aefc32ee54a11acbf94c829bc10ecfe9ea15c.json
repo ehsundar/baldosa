@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE publish_jobs\n         SET attempts = attempts + 1,\n             last_error = $2,\n             run_after = now() + make_interval(secs => LEAST($4::float8, $3::float8 * power(2, LEAST(attempts, 62))))\n         WHERE id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array",
+        "Text",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "62e9586d3e688af1f6483abab49aefc32ee54a11acbf94c829bc10ecfe9ea15c"
+}

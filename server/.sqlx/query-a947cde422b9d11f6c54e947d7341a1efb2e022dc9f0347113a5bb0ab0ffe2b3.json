@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE chunks SET published_version = $3, published_tiles = $4\n         WHERE cx = $1 AND cy = $2 AND (published_version IS NULL OR published_version <= $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a947cde422b9d11f6c54e947d7341a1efb2e022dc9f0347113a5bb0ab0ffe2b3"
+}

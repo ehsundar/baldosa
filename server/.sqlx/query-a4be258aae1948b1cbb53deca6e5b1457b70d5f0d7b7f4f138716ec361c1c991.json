@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE publish_jobs SET run_after = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "a4be258aae1948b1cbb53deca6e5b1457b70d5f0d7b7f4f138716ec361c1c991"
+}

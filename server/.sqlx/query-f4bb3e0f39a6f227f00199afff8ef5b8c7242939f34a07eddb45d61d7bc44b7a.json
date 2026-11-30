@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT cx, cy, published_version AS \"version!\" FROM chunks\n           WHERE published_version IS NOT NULL AND published_tiles > 0\n           ORDER BY cy, cx",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cx",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "chunks",
+            "name": "cx"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cy",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "chunks",
+            "name": "cy"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "version!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "chunks",
+            "name": "published_version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "f4bb3e0f39a6f227f00199afff8ef5b8c7242939f34a07eddb45d61d7bc44b7a"
+}
