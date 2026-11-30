@@ -101,7 +101,8 @@ All requests are JSON, signed in (cookie + `X-Baldosa-Client`, or bearer). Error
    `409 original_unavailable` when the original is gone.
 6. **Attach** by saving the listing: `listing.save` with `image_ids` (ordered; `[0]` = tile). The server accepts
    1 to `per_listing` distinct images of the user that have not failed (processing ones are fine: they appear
-   when ready), through `baldosa_api::repo::listing_images::replace`.
+   when ready), through `baldosa_api::media::set_listing_images` (checks, rewrites `listing_images`, then
+   `outbox::listing_edited`) or `repo::listing_images::replace` when the caller republishes itself.
 
 ### 2.4 Worker behaviour
 

@@ -143,6 +143,73 @@
         ],
         "type": "object"
       },
+      "CompleteUpload": {
+        "additionalProperties": false,
+        "description": "`POST /v1/media/uploads/{id}/complete` body.",
+        "properties": {
+          "crop": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CropBody",
+                "description": "The square the user chose; omitted → the centred square."
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "CreateUpload": {
+        "additionalProperties": false,
+        "description": "`POST /v1/media/uploads` body.",
+        "properties": {
+          "content_type": {
+            "description": "One of `limits.images.accepted_content_types` (`image/jpeg`, `image/png`, `image/webp`).",
+            "type": "string"
+          },
+          "size_bytes": {
+            "description": "Exact size of the file in bytes, at most `limits.images.max_original_bytes`. The `PUT` body\nmust be exactly this long (the signature covers `Content-Length`).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "content_type",
+          "size_bytes"
+        ],
+        "type": "object"
+      },
+      "CropBody": {
+        "additionalProperties": false,
+        "description": "A square crop `{x, y, size}` in the pixel space of the EXIF-oriented original, integers.",
+        "properties": {
+          "size": {
+            "description": "Side of the square, at least `limits.images.min_crop_px`.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "x": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "y": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "size"
+        ],
+        "type": "object"
+      },
       "DevSignIn": {
         "additionalProperties": false,
         "description": "`POST /v1/auth/dev` body (local development only).",
@@ -307,6 +374,102 @@
         ],
         "type": "object"
       },
+      "ImageAccepted": {
+        "description": "An image queued for processing.",
+        "properties": {
+          "image_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status": {
+            "description": "`processing` (or the current status when a completed upload is completed again).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image_id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ImageView": {
+        "description": "An image as its owner sees it.",
+        "properties": {
+          "accent_color": {
+            "description": "`#RRGGBB` (only when `ready`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "crop": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CropBody",
+                "description": "The crop applied (known once processed, or when the client sent one)."
+              }
+            ]
+          },
+          "failure_reason": {
+            "description": "Why processing failed, a sentence for the editor (only when `failed`).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "image_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "original_height": {
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "original_url": {
+            "description": "Short-lived presigned `GET` of the private original, for the re-crop UI (when it exists).",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "original_width": {
+            "description": "Oriented size of the original (once processed).",
+            "format": "int32",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "`processing` | `ready` | `failed`.",
+            "type": "string"
+          },
+          "urls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Public variant URLs keyed by nominal size (`\"64\"`, `\"256\"`, `\"1024\"`; only when `ready`).",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "image_id",
+          "status"
+        ],
+        "type": "object"
+      },
       "MinClientVersions": {
         "additionalProperties": false,
         "properties": {
@@ -389,6 +552,19 @@
         "required": [
           "status",
           "migration"
+        ],
+        "type": "object"
+      },
+      "Recrop": {
+        "additionalProperties": false,
+        "description": "`POST /v1/media/images/{id}/recrop` body.",
+        "properties": {
+          "crop": {
+            "$ref": "#/components/schemas/CropBody"
+          }
+        },
+        "required": [
+          "crop"
         ],
         "type": "object"
       },
@@ -521,6 +697,45 @@
           "display_name_min",
           "display_name_max",
           "report_reason_max"
+        ],
+        "type": "object"
+      },
+      "UploadSlot": {
+        "description": "A presigned upload slot.",
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "headers": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Headers the `PUT` must carry, exactly (currently `content-type`). `Content-Length` is set by\nthe HTTP client from the body and must equal `size_bytes`.",
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "method": {
+            "description": "Always `PUT`.",
+            "type": "string"
+          },
+          "put_url": {
+            "description": "Send the original's bytes here with `PUT` before `expires_at`.",
+            "type": "string"
+          },
+          "upload_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "upload_id",
+          "put_url",
+          "method",
+          "headers",
+          "expires_at"
         ],
         "type": "object"
       },
@@ -873,6 +1088,296 @@
         ]
       }
     },
+    "/v1/media/images/{id}": {
+      "get": {
+        "operationId": "get_image",
+        "parameters": [
+          {
+            "description": "Image id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageView"
+                }
+              }
+            },
+            "description": "The image"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such image of yours"
+          }
+        },
+        "summary": "An image of the signed-in user: status, accent colour and variant URLs once ready.",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/images/{id}/recrop": {
+      "post": {
+        "operationId": "post_recrop",
+        "parameters": [
+          {
+            "description": "Image to re-crop",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Recrop"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageAccepted"
+                }
+              }
+            },
+            "description": "New image queued"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`invalid_request`: bad crop"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such image of yours"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`original_unavailable` or `limit_reached` (processing_per_user)"
+          }
+        },
+        "summary": "A new image from the same original with another crop. The old image and its variants are left\nalone (published URLs are immutable); unused images are cleaned up later.",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/uploads": {
+      "post": {
+        "operationId": "post_upload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadSlot"
+                }
+              }
+            },
+            "description": "Upload slot"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not signed in"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`limit_reached`: too many pending slots, uploads today or stored bytes"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`file_too_large`"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`unsupported_media_type`"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`rate_limited` (`limits.rate.upload_slots_per_user`)"
+          }
+        },
+        "summary": "Requests an upload slot: checks the declared type and size and the per-user caps, records the\nupload and returns a presigned `PUT` for `baldosa-private/incoming/{upload_id}`.",
+        "tags": [
+          "media"
+        ]
+      }
+    },
+    "/v1/media/uploads/{id}/complete": {
+      "post": {
+        "operationId": "post_complete",
+        "parameters": [
+          {
+            "description": "Upload id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteUpload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageAccepted"
+                }
+              }
+            },
+            "description": "Image queued (or, for an upload completed before, its first image)"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`invalid_request`: bad crop"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "No such upload of yours"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`upload_not_received` (PUT first), `upload_expired`, or `limit_reached` (processing_per_user)"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`file_too_large`: the stored object exceeds the cap (it is deleted)"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "`unsupported_media_type`: the bytes are not the declared type (deleted)"
+          }
+        },
+        "summary": "Completes an upload: checks that the original arrived (`HEAD`: size within the cap, magic bytes\nof the declared type) and queues an image with the crop for the worker.",
+        "tags": [
+          "media"
+        ]
+      }
+    },
     "/v1/openapi.json": {
       "get": {
         "operationId": "get_openapi",
@@ -903,6 +1408,10 @@
     {
       "description": "Sign-in and sessions (docs/07-auth.md). Cookie-authenticated and anonymous state-changing requests must send X-Baldosa-Client (CSRF).",
       "name": "auth"
+    },
+    {
+      "description": "Direct uploads to the private bucket, completion with a square crop, image status (docs/08-media-pipeline.md). Signed in only.",
+      "name": "media"
     }
   ]
 }
