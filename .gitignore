@@ -4,7 +4,7 @@
 .vscode/*
 !.vscode/extensions.json
 
-# Secrets
+# Secrets and local environment
 .env
 .env.*
 !.env.example
@@ -12,13 +12,7 @@
 # Rust
 server/target/
 
-# Node / Expo
+# Node / web client
 node_modules/
-app/.expo/
-app/dist/
-app/web-build/
+clients/web/dist/
 *.tsbuildinfo
-
-# iOS (Expo prebuild)
-app/ios/
-app/android/

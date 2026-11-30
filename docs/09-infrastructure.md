@@ -83,17 +83,25 @@ VM (mode 600) and in GitHub Actions secrets — never in Git.
 
 ## 5. Configuration and secrets
 
-| Variable | Where | Secret? |
-|---|---|---|
-| `DATABASE_URL`, `POSTGRES_PASSWORD` | VM `.env` | yes |
-| `GOOGLE_CLIENT_IDS` | VM `.env` | no |
-| `ADMIN_EMAILS` | VM `.env` | no (private) |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BUCKET`, `R2_PRIVATE_BUCKET` | VM `.env` | yes |
-| `R2_BACKUP_*` (separate key, scoped to the backup bucket) | VM `.env` | yes |
-| `CLOUDFLARE_TUNNEL_TOKEN` | VM `.env` | yes |
-| `PUBLIC_CDN_BASE_URL` | VM `.env` | no |
-| `CLOUDFLARE_PURGE_TOKEN` (cache purge on the zone only, for unpublishing) | VM `.env` | yes |
-| `SSH_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` (static deploy) | GitHub secrets | yes |
+The API reads its configuration from `server/config/default.toml` (compiled in) overridden by environment
+variables named `BALDOSA_<SECTION>__<KEY>` (double underscore between levels), plus `DATABASE_URL` as-is;
+see [Development §7](10-development.md#7-server-configuration). Other containers keep their own variable names.
+
+| Variable | Read by | Where | Secret? |
+|---|---|---|---|
+| `DATABASE_URL`, `POSTGRES_PASSWORD` | api, postgres, backup | VM `.env` | yes |
+| `BALDOSA_LOG__FORMAT=json` | api | VM `.env` | no |
+| `BALDOSA_SERVER__CORS_ORIGINS=["https://baldosa.ehsandar.dev"]` | api | VM `.env` | no |
+| `BALDOSA_AUTH__GOOGLE_CLIENT_IDS` (from M2) | api | VM `.env` | no |
+| `BALDOSA_AUTH__ADMIN_EMAILS` (from M2) | api | VM `.env` | no (private) |
+| `BALDOSA_STORAGE__ENDPOINT` (`https://<account_id>.r2.cloudflarestorage.com`), `BALDOSA_STORAGE__ACCESS_KEY_ID`, `BALDOSA_STORAGE__SECRET_ACCESS_KEY`, `BALDOSA_STORAGE__PUBLIC_BUCKET`, `BALDOSA_STORAGE__PRIVATE_BUCKET` | api | VM `.env` | yes |
+| `BALDOSA_PUBLIC__CDN_BASE_URL=https://baldosa-cdn.ehsandar.dev` | api | VM `.env` | no |
+| `BALDOSA_CLOUDFLARE__PURGE_TOKEN` (cache purge on the zone only, for unpublishing; from M4) | api | VM `.env` | yes |
+| `R2_BACKUP_*` (separate key, scoped to the backup bucket) | backup | VM `.env` | yes |
+| `CLOUDFLARE_TUNNEL_TOKEN` | cloudflared | VM `.env` | yes |
+| `SSH_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` (static deploy) | CI | GitHub secrets | yes |
+
+`BALDOSA_DEV_AUTH` must never be set in production.
 
 R2 API tokens are scoped per bucket with the least privilege: the API's token can only read/write the
 public and private media buckets (and presign `PUT`s for the private one); the backup token can only write the backups bucket.

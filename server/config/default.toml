@@ -1,0 +1,125 @@
+# Baldosa server configuration: defaults for local development.
+#
+# Layers, later wins:
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. an optional TOML file named by `--config <path>` or BALDOSA_CONFIG
+#   3. environment variables: BALDOSA_<SECTION>__<KEY> (double underscore between levels),
+#      e.g. BALDOSA_LOG__FORMAT=json, BALDOSA_LIMITS__IMAGES__PER_LISTING=12, BALDOSA_DEV_AUTH=true.
+#      DATABASE_URL is also read as-is (sqlx convention) and overrides database.url.
+#
+# Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
+
+# Dev-only sign-in (POST /v1/auth/dev, from M2). Must never be enabled in production.
+dev_auth = false
+
+[server]
+bind = "0.0.0.0:8080"
+# Browser origins allowed by CORS (with credentials). Production: ["https://baldosa.ehsandar.dev"].
+cors_origins = ["http://localhost:5173"]
+cors_max_age_secs = 600
+# Cache-Control max-age for GET /v1/config and GET /v1/openapi.json (docs/06-api.md §2.1).
+config_cache_secs = 300
+
+[log]
+# "pretty" for development, "json" in production. RUST_LOG, when set, overrides `filter`.
+format = "pretty"
+filter = "info,baldosa_api=debug,tower_http=info,sqlx=warn"
+
+[database]
+url = "postgres://baldosa:baldosa@localhost:5432/baldosa"
+max_connections = 10
+acquire_timeout_secs = 5
+# Apply pending migrations on `serve` before the listener binds (docs/04-data-model.md §4).
+migrate_on_start = true
+
+[storage]
+# S3-compatible object storage: MinIO locally, Cloudflare R2 in production.
+endpoint = "http://localhost:9000"
+region = "auto"
+access_key_id = "baldosa-dev"
+secret_access_key = "baldosa-dev-secret"
+public_bucket = "baldosa-public"
+private_bucket = "baldosa-private"
+force_path_style = true
+
+[public]
+# Base URL of the public bucket (the CDN). Production: https://baldosa-cdn.ehsandar.dev
+cdn_base_url = "http://localhost:9000/baldosa-public"
+
+# Below these versions every screen request returns `update_required` (docs/12-server-driven-ui.md §9).
+[public.min_client_versions]
+web = "0.0.0"
+ios = "0.0.0"
+
+[grid]
+# Level-of-detail thresholds on on-screen tile size in physical pixels (docs/03-grid-and-rendering.md §6):
+# L0 colour < 24 ≤ L1 thumb < 96 ≤ L2 medium < 384 ≤ L3 large.
+lod_thresholds_px = [24, 96, 384]
+lod_hysteresis_percent = 10
+# Zoom-in limit: one tile fills at most this share of the shorter viewport side (§4).
+zoom_in_max_viewport_percent = 90
+
+# ---------------------------------------------------------------------------------------------------
+# Limits (docs/14-limits.md). Generous defaults; raise freely.
+# ---------------------------------------------------------------------------------------------------
+
+[limits.images]
+accepted_content_types   = ["image/jpeg", "image/png", "image/webp"]
+max_original_bytes       = 26_214_400
+max_original_side_px     = 12_000
+max_original_megapixels  = 60
+min_crop_px              = 256
+variant_sizes_px         = [64, 256, 1024]
+per_listing              = 10
+pending_slots_per_user   = 20
+upload_slot_lifetime_secs = 900
+uploads_per_user_day     = 200
+processing_per_user      = 10
+originals_bytes_per_user = 2_147_483_648
+worker_concurrency       = 2
+processing_timeout_secs  = 60
+
+[limits.text]
+title_min          = 1
+title_max          = 80
+description_max    = 2_000
+link_url_max       = 500
+contact_max        = 200
+listings_per_user  = 100
+display_name_min   = 1
+display_name_max   = 50
+report_reason_max  = 1_000
+
+[limits.rentals]
+active_per_user     = 50
+max_days            = 365
+# "Max total paid-up period ahead of now": 2 years.
+max_paid_ahead_days = 730
+
+[limits.coins]
+admin_grant_max              = 1_000_000
+voucher_amount_max           = 1_000_000
+voucher_max_redemptions_max  = 10_000
+member_balance_max           = 10_000_000_000
+
+[limits.world]
+max_width          = 4_096
+max_height         = 4_096
+grow_per_edge_max  = 256
+# Never zoom out below this on-screen tile size, in dp (docs/03-grid-and-rendering.md §4, S_FLOOR).
+zoom_out_floor_dp  = 4
+
+[limits.api]
+json_body_bytes      = 262_144
+sessions_per_user    = 20
+session_lifetime_days = 30
+bui_screen_bytes     = 102_400
+list_page_size       = 50
+chunk_document_bytes = 262_144
+
+[limits.rate]
+auth_google_per_ip      = { requests = 30,  per_secs = 60 }
+upload_slots_per_user   = { requests = 60,  per_secs = 3_600 }
+voucher_redeem_per_user = { requests = 20,  per_secs = 3_600 }
+ui_actions_per_user     = { requests = 300, per_secs = 60 }
+screens_per_user        = { requests = 600, per_secs = 60 }

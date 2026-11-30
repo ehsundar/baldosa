@@ -1,0 +1,15 @@
+[package]
+name = "baldosa-ui"
+description = "Baldosa UI (BUI) protocol types, builders and JSON Schema export."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

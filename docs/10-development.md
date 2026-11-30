@@ -14,6 +14,7 @@ at the root wraps common commands.
 baldosa/
 ├── README.md
 ├── justfile                         # task runner: just dev, just test, just gen …
+├── .env.example                     # local env (cp to .env, git-ignored)
 ├── docs/
 ├── contracts/                       # generated, committed, diffed in PRs
 │   ├── openapi.json                 # data API
@@ -22,10 +23,13 @@ baldosa/
 │   └── grid_vectors.json            # wrap / chunk / LOD / zoom-limit test vectors
 ├── server/
 │   ├── Cargo.toml                   # workspace
+│   ├── rust-toolchain.toml          # stable channel + rustfmt, clippy
+│   ├── .cargo/config.toml           # local DATABASE_URL default for cargo / sqlx macros
+│   ├── config/default.toml          # server config defaults incl. [limits] (compiled in)
 │   ├── crates/
 │   │   ├── baldosa-core/            # pure domain: grid maths, pricing, ledger rules (no I/O)
 │   │   ├── baldosa-ui/              # BUI protocol types, builders, capabilities, schema export
-│   │   └── baldosa-api/             # axum app, screens, actions, repositories, R2, jobs, CLI
+│   │   └── baldosa-api/             # axum app, screens, actions, repositories, R2, jobs, CLI (binary `baldosa`)
 │   │       └── src/db/queries/      # hand-written .sql files
 │   ├── migrations/                  # sqlx SQL migrations
 │   ├── .sqlx/                       # sqlx offline query cache (checked in)
@@ -44,7 +48,8 @@ baldosa/
 │       └── Packages/                # local SPM packages: BaldosaGrid, BaldosaBUI, BaldosaAPI
 ├── infra/
 │   ├── docker-compose.yml           # production
-│   ├── docker-compose.dev.yml       # local: postgres + minio
+│   ├── docker-compose.dev.yml       # local: postgres + minio (+ one-shot bucket init), project name `baldosa`
+│   ├── minio/init.sh                # creates baldosa-public (anonymous read) and baldosa-private
 │   ├── cloudflared/
 │   └── backup/
 └── .github/workflows/
@@ -76,6 +81,11 @@ flowchart LR
 CI regenerates `contracts/` from the server and **fails if the committed files differ**, so a contract
 change is always visible in review, and clients are rebuilt against it.
 
+The generator is a subcommand of the server binary: `baldosa gen-contracts [--check] [--out-dir DIR]`
+(`just gen` / `just gen-check`). It writes `openapi.json` (utoipa) and `bui.schema.json` (schemars,
+JSON Schema 2020-12) with object keys sorted recursively, two-space indentation and a trailing newline,
+so output is byte-for-byte deterministic.
+
 ## 3. Tooling
 
 | Area | Tool |
@@ -86,7 +96,9 @@ change is always visible in review, and clients are rebuilt against it.
 | iOS | Xcode (latest stable), Swift 6 strict concurrency, SwiftLint, XCTest / Swift Testing, swift-snapshot-testing |
 | Codegen | `quicktype` (BUI → TS/Swift), `openapi-typescript`, `swift-openapi-generator` |
 | Tasks | `just` |
-| Containers | Docker Desktop / OrbStack |
+| Containers | Docker Desktop / OrbStack; MinIO image `pgsty/minio` (MinIO no longer publishes `minio/minio`) |
+| Server config | `figment`: TOML + `BALDOSA_*` env vars (§7) |
+| Server CLI | `clap`: `baldosa [serve] · migrate · gen-contracts · admin …` |
 
 ## 4. Conventions
 
@@ -120,3 +132,18 @@ See the [local development runbook](runbooks/local-development.md).
 `just seed` creates a 64 × 64 world, an admin user, a handful of members and a few hundred listings with
 generated pictures (solid colours + initials), so the renderers can be developed and profiled without
 real content.
+
+## 7. Server configuration
+
+Layers, later wins:
+
+1. `server/config/default.toml`, compiled into the binary (so it is always complete). It holds every cap
+   from [Limits](14-limits.md) under `[limits.*]`, plus `[server]`, `[log]`, `[database]`, `[storage]`,
+   `[public]` and `[grid]`.
+2. An optional TOML file: `baldosa --config FILE` or `BALDOSA_CONFIG=FILE`.
+3. Environment variables `BALDOSA_<SECTION>__<KEY>` (double underscore between levels), e.g.
+   `BALDOSA_LOG__FORMAT=json`, `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`, `BALDOSA_DEV_AUTH=1`.
+   `DATABASE_URL` is also read as-is (sqlx convention).
+
+Unknown keys are rejected at start-up (typos fail fast), and cross-field rules (e.g. LOD thresholds
+strictly increasing) are validated. Secrets are redacted from `Debug` output.

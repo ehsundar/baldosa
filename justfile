@@ -1,0 +1,91 @@
+# Baldosa task runner. `just` lists recipes; see docs/10-development.md and docs/runbooks/local-development.md.
+
+set dotenv-load := true
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Local default, overridden by the environment or .env (cp .env.example .env).
+export DATABASE_URL := env("DATABASE_URL", "postgres://baldosa:baldosa@localhost:5432/baldosa")
+
+compose := "docker compose -f infra/docker-compose.dev.yml"
+web_pkg := "clients/web/package.json"
+
+# List recipes.
+default:
+    @just --list
+
+# Run everything locally: infra, migrations, API on :8080 and (if present) the web client on :5173.
+dev: infra-up migrate
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
+    (cd server && cargo run --bin baldosa -- serve) &
+    if [ -f {{ web_pkg }} ]; then
+        pnpm -C clients/web dev &
+    else
+        echo "clients/web not found: running the API only"
+    fi
+    wait
+
+# Run only the API (http://localhost:8080).
+api:
+    cd server && cargo run --bin baldosa -- serve
+
+# Run only the web client (http://localhost:5173).
+web:
+    @if [ -f {{ web_pkg }} ]; then pnpm -C clients/web dev; else echo "clients/web does not exist yet"; exit 1; fi
+
+# Start Postgres and MinIO (shared by every worktree: compose project `baldosa`) and create the buckets.
+infra-up:
+    {{ compose }} up -d --wait postgres minio
+    {{ compose }} run --rm minio-init
+
+# Stop the local infrastructure (data volumes are kept).
+infra-down:
+    {{ compose }} down
+
+# Apply pending database migrations.
+migrate:
+    cd server && cargo run -q --bin baldosa -- migrate
+
+# New sequential SQL migration: just migration-add create_rentals
+migration-add name:
+    cd server && sqlx migrate add --sequential {{ name }}
+
+# Drop, recreate and migrate the local database, then seed it.
+db-reset:
+    cd server && sqlx database reset -y
+    just seed
+
+# Seed the local database with a demo world.
+seed:
+    @echo "just seed: not yet implemented (M1)"
+
+# Regenerate contracts/ from the server (and client types, once clients/web exists).
+gen:
+    cd server && cargo run -q --bin baldosa -- gen-contracts --out-dir ../contracts
+    @if [ -f {{ web_pkg }} ]; then pnpm -C clients/web gen; fi
+
+# Fail if the committed contracts differ from what the server generates.
+gen-check:
+    cd server && cargo run -q --bin baldosa -- gen-contracts --check --out-dir ../contracts
+
+# Refresh the sqlx offline query cache in server/.sqlx (commit the result).
+sqlx-prepare:
+    cd server && cargo sqlx prepare --workspace -- --all-targets
+
+# Everything CI checks: formatting, lints, sqlx cache, contracts, and web typecheck + lint.
+check:
+    cd server && cargo fmt --all --check
+    cd server && cargo clippy --all-targets -- -D warnings
+    cd server && cargo sqlx prepare --workspace --check -- --all-targets
+    just gen-check
+    @if [ -f {{ web_pkg }} ]; then pnpm -C clients/web typecheck && pnpm -C clients/web lint; else echo "clients/web not found: skipping web checks"; fi
+
+# All tests: Rust (unit + integration against local Postgres) and, if present, web.
+test:
+    cd server && cargo test
+    @if [ -f {{ web_pkg }} ]; then pnpm -C clients/web test; else echo "clients/web not found: skipping web tests"; fi
+
+# Format Rust code.
+fmt:
+    cd server && cargo fmt --all

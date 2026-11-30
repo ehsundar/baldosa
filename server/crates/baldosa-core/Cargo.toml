@@ -1,0 +1,13 @@
+[package]
+name = "baldosa-core"
+description = "Baldosa's pure domain: grid maths, pricing and ledger rules. No I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+
+[lints]
+workspace = true

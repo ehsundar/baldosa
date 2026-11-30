@@ -52,9 +52,33 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 | Method | Path | Description | Caching |
 |---|---|---|---|
 | GET | `/v1/config` | LOD thresholds, CDN base URL, min client versions, client-relevant [limits](14-limits.md) | 5 min |
-| GET | `/healthz` | Liveness | none |
+| GET | `/healthz` | Health: process up and database reachable (`503` otherwise) | none |
 | GET | `/readyz` | DB reachable, migrations applied | none |
 | GET | `/v1/openapi.json` | Data API contract | 5 min |
+
+`GET /v1/config` (schema `ClientConfig` in `contracts/openapi.json`; values are the defaults):
+
+```json
+{
+  "bui_version": "1.0",
+  "cdn_base_url": "https://baldosa-cdn.ehsandar.dev",
+  "min_client_versions": { "web": "0.0.0", "ios": "0.0.0" },
+  "features": { "dev_auth": false },
+  "grid": { "chunk_size": 32, "lod_thresholds_px": [24, 96, 384], "lod_hysteresis_percent": 10,
+            "zoom_out_floor_dp": 4, "zoom_in_max_viewport_percent": 90 },
+  "limits": {
+    "images": { "accepted_content_types": ["image/jpeg", "image/png", "image/webp"],
+                "max_original_bytes": 26214400, "max_original_side_px": 12000,
+                "max_original_megapixels": 60, "min_crop_px": 256, "per_listing": 10 },
+    "text": { "title_min": 1, "title_max": 80, "description_max": 2000, "link_url_max": 500,
+              "contact_max": 200, "listings_per_user": 100, "display_name_min": 1,
+              "display_name_max": 50, "report_reason_max": 1000 },
+    "rentals": { "active_per_user": 50, "max_days": 365, "max_paid_ahead_days": 730 }
+  }
+}
+```
+
+`cdn_base_url` has no trailing slash; locally it is `http://localhost:9000/baldosa-public` (MinIO).
 
 ### 2.2 Auth
 

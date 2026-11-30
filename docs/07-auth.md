@@ -90,12 +90,15 @@ emails get `role = admin`. No UI can grant admin.
 
 ## 6. Configuration
 
-| Variable | Purpose |
+Server config keys (TOML in `server/config/default.toml`; environment overrides `BALDOSA_<SECTION>__<KEY>`):
+
+| Key (env var) | Purpose |
 |---|---|
-| `GOOGLE_CLIENT_IDS` | Comma-separated accepted audiences (web client id, iOS client id) |
-| `ADMIN_EMAILS` | Comma-separated admin emails |
-| `SESSION_COOKIE_DOMAIN` | Unset (host-only cookie on the API host) |
-| `WEB_ORIGIN` | `https://baldosa.ehsandar.dev` (CORS allow-list) |
+| `auth.google_client_ids` (`BALDOSA_AUTH__GOOGLE_CLIENT_IDS`) | Accepted audiences (web client id, iOS client id) |
+| `auth.admin_emails` (`BALDOSA_AUTH__ADMIN_EMAILS`) | Admin emails |
+| `auth.session_cookie_domain` (`BALDOSA_AUTH__SESSION_COOKIE_DOMAIN`) | Unset (host-only cookie on the API host) |
+| `server.cors_origins` (`BALDOSA_SERVER__CORS_ORIGINS`) | `["https://baldosa.ehsandar.dev"]` in production, `["http://localhost:5173"]` locally (CORS allow-list) |
+| `dev_auth` (`BALDOSA_DEV_AUTH`) | Local only: enables the dev sign-in endpoint. Never in production |
 
 Google Cloud Console setup: one project, an OAuth consent screen (external, "testing" mode is fine for
 ≤ 100 test users), a **Web** client id with authorised JavaScript origins

@@ -1,0 +1,178 @@
+{
+  "$defs": {
+    "Component": {
+      "description": "A BUI component, discriminated by `type`.",
+      "oneOf": [
+        {
+          "description": "Plain text with a semantic style and tone.",
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "style": {
+              "$ref": "#/$defs/TextStyle",
+              "default": "body"
+            },
+            "text": {
+              "type": "string"
+            },
+            "tone": {
+              "$ref": "#/$defs/TextTone",
+              "default": "default"
+            },
+            "type": {
+              "const": "text",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Children stacked vertically.",
+          "properties": {
+            "children": {
+              "items": {
+                "$ref": "#/$defs/Component"
+              },
+              "type": "array"
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "spacing": {
+              "$ref": "#/$defs/Spacing",
+              "default": "m"
+            },
+            "type": {
+              "const": "vstack",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "children"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A thin separator.",
+          "properties": {
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "divider",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "Presentation": {
+      "description": "How the client presents a screen.",
+      "enum": [
+        "push",
+        "sheet",
+        "full_screen",
+        "replace",
+        "root"
+      ],
+      "type": "string"
+    },
+    "Spacing": {
+      "enum": [
+        "none",
+        "xs",
+        "s",
+        "m",
+        "l",
+        "xl"
+      ],
+      "type": "string"
+    },
+    "TextStyle": {
+      "enum": [
+        "title",
+        "headline",
+        "body",
+        "callout",
+        "caption",
+        "mono"
+      ],
+      "type": "string"
+    },
+    "TextTone": {
+      "enum": [
+        "default",
+        "secondary",
+        "positive",
+        "warning",
+        "danger"
+      ],
+      "type": "string"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "A BUI screen document: layout and data for one route.",
+  "properties": {
+    "body": {
+      "items": {
+        "$ref": "#/$defs/Component"
+      },
+      "type": "array"
+    },
+    "bui": {
+      "description": "Protocol version the document was built for, e.g. `\"1.0\"`.",
+      "type": "string"
+    },
+    "footer": {
+      "description": "Sticky components, e.g. a primary button.",
+      "items": {
+        "$ref": "#/$defs/Component"
+      },
+      "type": "array"
+    },
+    "id": {
+      "description": "Stable screen identifier (analytics, tests, client overrides).",
+      "type": "string"
+    },
+    "presentation": {
+      "$ref": "#/$defs/Presentation"
+    },
+    "route": {
+      "description": "Canonical route; used for deep links, history and re-fetching.",
+      "type": "string"
+    },
+    "title": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "bui",
+    "id",
+    "route",
+    "presentation"
+  ],
+  "title": "Screen",
+  "type": "object"
+}

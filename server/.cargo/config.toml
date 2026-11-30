@@ -1,0 +1,5 @@
+# Local default so `cargo build`, `cargo test` and the sqlx macros work against the dev Postgres from
+# infra/docker-compose.dev.yml without extra setup. An exported DATABASE_URL (CI, .env via just) wins.
+# Development credentials only; not a secret.
+[env]
+DATABASE_URL = { value = "postgres://baldosa:baldosa@localhost:5432/baldosa", force = false }
