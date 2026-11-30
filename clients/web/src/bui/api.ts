@@ -26,6 +26,8 @@ export class HttpError extends Error {
     readonly status: number,
     readonly code: string | null,
     message: string,
+    /** The data API's human-readable `error.message`, when the server sent one. */
+    readonly serverMessage: string | null = null,
   ) {
     super(message);
     this.name = 'HttpError';
@@ -59,14 +61,21 @@ export type ScreenResponse =
   | { readonly kind: 'screen'; readonly screen: Screen; readonly etag: string | null }
   | { readonly kind: 'not_modified' };
 
-async function errorCode(res: Response): Promise<string | null> {
+async function errorBody(res: Response): Promise<{ code: string | null; message: string | null }> {
   try {
     const body: unknown = await res.json();
-    const err = (body as { error?: { code?: unknown } } | null)?.error;
-    return typeof err?.code === 'string' ? err.code : null;
+    const err = (body as { error?: { code?: unknown; message?: unknown } } | null)?.error;
+    return {
+      code: typeof err?.code === 'string' ? err.code : null,
+      message: typeof err?.message === 'string' && err.message !== '' ? err.message : null,
+    };
   } catch {
-    return null;
+    return { code: null, message: null };
   }
+}
+
+async function errorCode(res: Response): Promise<string | null> {
+  return (await errorBody(res)).code;
 }
 
 /** A random UUID (v4) for idempotency keys. */
@@ -170,6 +179,20 @@ export class ApiClient {
     if (!isActionResult(doc))
       throw new DocumentError(`${actionId} did not return an ActionResult.`);
     return doc;
+  }
+
+  /**
+   * A data-API call (docs/06-api.md §2): JSON in, JSON out. Errors use the one error shape and throw
+   * `HttpError` carrying its `code` and `message`.
+   */
+  async data(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {
+    const res = await this.request(path, { method, ...(method === 'POST' ? { body } : {}) });
+    if (!res.ok) {
+      const err = await errorBody(res);
+      throw new HttpError(res.status, err.code, `${method} ${path}: ${res.status}`, err.message);
+    }
+    if (res.status === 204) return null;
+    return res.json();
   }
 
   async theme(): Promise<Theme> {

@@ -66,7 +66,17 @@ pub fn listing_rev_of_key(key: &str) -> Option<i32> {
 
 /// `i/{image_id}/{size}.webp`.
 pub fn image_key(image: Uuid, size_px: u32) -> String {
-    format!("i/{image}/{size_px}.webp")
+    format!("{}/{size_px}.webp", image_prefix(image))
+}
+
+/// `i/{image_id}`: every variant of an image lives under `i/{image_id}/`.
+pub fn image_prefix(image: Uuid) -> String {
+    format!("i/{image}")
+}
+
+/// The image id of a key under `i/`; `None` for any other key.
+pub fn image_of_key(key: &str) -> Option<Uuid> {
+    key.strip_prefix("i/")?.split_once('/')?.0.parse().ok()
 }
 
 /// `world.json`: world outline, versions of every non-empty chunk, BUI baseline and publish time.

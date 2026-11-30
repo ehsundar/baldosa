@@ -274,47 +274,6 @@ pub async fn images_of(
     .await
 }
 
-/// Of `ids`, the images owned by `owner`, with their status.
-pub async fn owned_images(
-    db: impl PgExecutor<'_>,
-    owner: Uuid,
-    ids: &[Uuid],
-) -> Result<Vec<(Uuid, String)>, sqlx::Error> {
-    Ok(sqlx::query!(
-        "SELECT id, status FROM images WHERE owner_id = $1 AND id = ANY($2)",
-        owner,
-        ids
-    )
-    .fetch_all(db)
-    .await?
-    .into_iter()
-    .map(|r| (r.id, r.status))
-    .collect())
-}
-
-/// Rewrites a listing's ordered images (`ids[0]` = tile). The deferred "has a tile image" check sees
-/// only the final state at commit.
-pub async fn replace_images(
-    conn: &mut sqlx::PgConnection,
-    listing: Uuid,
-    ids: &[Uuid],
-) -> Result<(), sqlx::Error> {
-    sqlx::query!("DELETE FROM listing_images WHERE listing_id = $1", listing)
-        .execute(&mut *conn)
-        .await?;
-    let positions: Vec<i32> = (0i32..).take(ids.len()).collect();
-    sqlx::query!(
-        "INSERT INTO listing_images (listing_id, position, image_id)
-         SELECT $1, * FROM UNNEST($2::int[], $3::uuid[])",
-        listing,
-        &positions,
-        ids
-    )
-    .execute(&mut *conn)
-    .await?;
-    Ok(())
-}
-
 /// A listing of the owner's, for pickers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OwnListing {
@@ -346,4 +305,14 @@ pub async fn archived_of(
     )
     .fetch_all(db)
     .await
+}
+
+/// `(id, published_rev)` of every listing (cleanup of superseded tile documents).
+pub async fn published_revs(
+    db: impl PgExecutor<'_>,
+) -> Result<Vec<(Uuid, Option<i32>)>, sqlx::Error> {
+    let rows = sqlx::query!("SELECT id, published_rev FROM listings")
+        .fetch_all(db)
+        .await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.published_rev)).collect())
 }

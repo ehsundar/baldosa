@@ -173,6 +173,7 @@ is placed in and queue `chunk(cx,cy)`.
 | User reinstated | republish every listing of the user | `user_reinstated` |
 | User deleted | withdraw every listing of the user, **before** the cascading delete | `user_deleting` |
 | Image ready (worker) | republish every listing showing it (a tile may appear, a detail image is added) | `image_ready` |
+| Picture withdrawn (moderation, user deletion) | delete `i/{image}/` from the bucket | `purge_image` job, queued by `listing_hidden`, `user_suspended`, `user_deleting` |
 | Image failed (worker) | republish every listing showing it (a detail image drops out; a failed tile image takes the tile off the wall and its objects are removed) | `image_failed` |
 | Rental starts / renews / moves / expires / cancelled | republish the listing; bump and queue the old and the new tile's chunk (an ended rental's listing is archived, never withdrawn) | `rental_changed` |
 | World grown | `world` | `repo::world::grow` |
@@ -214,7 +215,10 @@ Which tiles are occupied comes from one SQL view, `public_tiles`: active rentals
    (`run_after = now() + min(retry_base_secs × 2^(attempts − 1), retry_max_secs)`, `[publisher]` config).
    If `world.json` fails, the batch's chunk jobs are kept too, so it is retried.
 5. Old versions are deleted after a grace period (24 h) so clients holding an older `world.json` still resolve.
-   *(Not implemented yet: arrives with the daily cleanup job, M4.)*
+   The daily media cleanup ([Media §6](08-media-pipeline.md#6-cleanup)) deletes a chunk version or tile document
+   revision once its successor was written more than `[media] superseded_grace_secs` ago. It never deletes the
+   chunk versions the current `world.json` lists or a listing's `published_rev`, and leaves chunks alone when it
+   cannot read `world.json`.
 
 Wake-up: `LISTEN/NOTIFY` on insert (channel `publish_jobs`) for low latency, plus a 30 s poll as a safety
 net and a wake-up when the next back-off expires. After a drain that claimed no job, the publisher sleeps
@@ -237,8 +241,8 @@ The person who just rented or edited a tile should see the change at once, not a
 
 Immutable URLs stay valid in caches, so hiding must actively remove content:
 
-1. Delete `l/{listing}/…` objects (and images no other listing uses). *(M1 deletes the `l/{listing}/`
-   objects; image deletion comes with moderation in M4.)* An `unpublish_listing` job can run after the
+1. Delete `l/{listing}/…` objects, and the images no listing on the wall still shows (`purge_image` jobs,
+   [Media §6.1](08-media-pipeline.md#61-moderation)). An `unpublish_listing` job can run after the
    listing came back (hide → failed unpublish → unhide → retry). The publisher therefore checks whether
    the listing is on the wall now: if it is, it deletes only revisions other than the current `rev` and
    `published_rev` and leaves `published_rev` alone; if not, it deletes revisions up to the current `rev`

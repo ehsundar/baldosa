@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listing_images (listing_id, position, image_id)\n         SELECT $1, (t.ord - 1)::int, t.id FROM UNNEST($2::uuid[]) WITH ORDINALITY AS t (id, ord)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ed5f51a5c34a078163b45ffccd55b8229f5be5a7e13327d93e438ea50836efa0"
+}

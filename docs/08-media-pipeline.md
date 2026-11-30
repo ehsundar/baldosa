@@ -73,6 +73,56 @@ sequenceDiagram
 
 Failures are shown to the user in the editor ("This file isn't a supported image", "Crop is too small").
 
+### 2.3 The contract for the `image_upload` island
+
+All requests are JSON, signed in (cookie + `X-Baldosa-Client`, or bearer). Errors use the data API shape
+(`{error: {code, message, details}}`); `message` is a sentence to show as is.
+
+1. **Slot** `POST /v1/media/uploads {content_type, size_bytes}` → `201`
+   `{upload_id, put_url, method: "PUT", headers: {"content-type": "<type>"}, expires_at}`.
+   `size_bytes` must be the exact file size: the signature covers `Content-Length`, so the bucket refuses a body
+   of another length (403). Errors: `415 unsupported_media_type`, `413 file_too_large`, `400` empty file,
+   `409 limit_reached` (`details: {limit, value}`: `pending_slots_per_user`, `uploads_per_user_day`,
+   `originals_bytes_per_user`), `429 rate_limited` (`limits.rate.upload_slots_per_user`, `Retry-After`).
+2. **PUT** the bytes to `put_url` with exactly `headers` (no credentials; the browser adds `Content-Length`).
+   The private bucket allows `PUT` from the web origin (CORS preflight on `content-type`).
+3. **Complete** `POST /v1/media/uploads/{id}/complete {crop?: {x, y, size}}` → `202 {image_id, status}`.
+   Unknown fields (e.g. `width`/`height`) are refused (400): crops are square by construction. Checks: crop
+   `size ≥ min_crop_px` and within `max_original_side_px` (400); the object exists (`409 upload_not_received`:
+   PUT, then retry); its size (`HEAD`) is within the cap (`413`, object deleted) and its magic bytes match the
+   declared type (`415`, object deleted; the slot then answers `409 upload_expired`); `processing_per_user`
+   (`409 limit_reached`). Completing a completed upload again answers `202` with its first image (lost
+   responses). A slot can be completed until twice its lifetime after it was issued.
+4. **Poll** `GET /v1/media/images/{id}` → `{image_id, status: processing|ready|failed, failure_reason?,
+   accent_color?, urls?: {"64": …, "256": …, "1024": …}, crop?, original_width?, original_height?,
+   original_url?}`. `original_url` is a short-lived presigned `GET` of the private original for the re-crop UI.
+   Other people's images answer `404`.
+5. **Re-crop** `POST /v1/media/images/{id}/recrop {crop}` → `202 {image_id, status: "processing"}` (a new id);
+   `409 original_unavailable` when the original is gone.
+6. **Attach** by saving the listing: `listing.save` with `image_ids` (ordered; `[0]` = tile). The server accepts
+   1 to `per_listing` distinct images of the user that have not failed (processing ones are fine: they appear
+   when ready), through `baldosa_api::media::set_listing_images` (checks, rewrites `listing_images`, then
+   `outbox::listing_edited`) or `repo::listing_images::replace` when the caller republishes itself.
+
+### 2.4 Worker behaviour
+
+- Runs inside `baldosa serve` (`[media] worker_enabled`), woken by `NOTIFY image_jobs` whenever an image is
+  queued, and polls every `poll_interval_secs`. Claims up to `limits.images.worker_concurrency` images
+  (`FOR UPDATE SKIP LOCKED`), bumping `attempts` and leasing them for `lease_secs`; decoding runs in
+  `spawn_blocking` under `processing_timeout_secs`.
+- Validation and crop errors fail the image at once with a sentence (`failure_reason`). Storage errors are
+  retried (`retry_base_secs × 2^(attempts − 1)`, at most `retry_max_secs`) and fail after `max_attempts`.
+- Decoder: dimensions are checked from the header before any pixel is decoded (side and megapixel caps), plus an
+  allocation cap; EXIF orientation is applied, metadata dropped.
+- Variants are `i/{image_id}/{nominal}.webp` for each `limits.images.variant_sizes_px`, lossy WebP
+  (`[media] webp_quality`; `webp_quality_small` for the smallest), with
+  `Cache-Control: public, max-age=31536000, immutable`.
+- Finishing takes the image row lock and re-checks the claim (`attempts`), so a worker whose lease expired cannot
+  overwrite a newer result. `ready` with its derived values and `outbox::image_ready` (or `failed` with
+  `outbox::image_failed`) commit together. The original is copied to `originals/` before; `incoming/` is deleted
+  after.
+- `baldosa admin media process` drains the queue by hand.
+
 ## 3. Listing images
 
 - A listing has an **ordered list of images**: **position 0 = tile image**, positions 1…N = detail images
@@ -106,13 +156,28 @@ The listing's tile colour = the renter's override if set, else the accent colour
 
 ## 6. Cleanup
 
-A daily job:
+A daily job inside `baldosa serve` (`[media] cleanup_*`; by hand: `baldosa admin media cleanup`):
 
-- deletes `failed` images and their objects after 7 days;
-- deletes variants and originals of images not referenced by any listing for 30 days;
-- deletes `uploads` rows that never completed (the bucket lifecycle rule has already removed the bytes).
+- deletes `failed` images that no listing uses, and their objects, after 7 days (`failed_retention_days`);
+- deletes images that no listing has referenced for 30 days (`unreferenced_retention_days`, tracked in
+  `images.unreferenced_since`) with their variants, then the originals no image is made from any more;
+- deletes `uploads` slots that never completed a day after they expired, with any bytes left
+  (`abandoned_upload_retention_days`);
+- sweeps orphans older than a day: `i/{id}/` objects without an image row, and private objects that are not
+  their upload's current key;
+- deletes superseded published documents ([Published content §5.2](13-published-content.md#52-loop), step 5).
 
-Moderation and user deletion remove objects immediately and purge the CDN cache
+Rows are deleted before objects, so a row never points at a deleted object; the sweep catches leftovers.
+
+### 6.1 Moderation
+
+Withdrawing listings (`outbox::listing_hidden`, `user_suspended`, `user_deleting`) marks the pictures that no
+listing on the wall still shows as `variants = withdrawn` and queues `purge_image(id)`. The publisher deletes
+`i/{id}/` under the image's row lock and marks the image `purged`. Republishing a listing that is back on the wall
+(`listing_unhidden`, `user_reinstated`, or any republish) makes its withdrawn pictures `live` again and re-queues
+purged ones for the worker, which regenerates the same keys from the original. User deletion purges every picture
+of the user. Generated pictures without an original (seed data) are never purged. CDN purge by URL arrives with
+production moderation. A rental that ends is not moderation: it republishes and keeps the pictures
 ([Published content §5.4](13-published-content.md#54-unpublishing-moderation-deletion)).
 
 ## 7. Safety

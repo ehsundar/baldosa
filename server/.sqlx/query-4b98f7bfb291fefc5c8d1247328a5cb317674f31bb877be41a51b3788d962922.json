@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM uploads u WHERE u.id = ANY($1)\n           AND NOT EXISTS (SELECT 1 FROM images i WHERE i.upload_id = u.id)\n         RETURNING u.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "uploads",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4b98f7bfb291fefc5c8d1247328a5cb317674f31bb877be41a51b3788d962922"
+}

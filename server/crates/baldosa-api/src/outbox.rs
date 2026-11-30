@@ -10,7 +10,8 @@
 //!   every chunk the listings are placed in (chunk entries carry the `rev`). Listings that end up off
 //!   the wall but still have published objects also get `unpublish_listing`.
 //! - [`withdraw_listings`]: `unpublish_listing` jobs and a bump + `chunk` job for every chunk the
-//!   listings are placed in.
+//!   listings are placed in; pictures no listing on the wall shows any more are withdrawn
+//!   (`purge_image`). Use it for moderation and deletion only: a rental that ends republishes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,7 +20,7 @@ use sqlx::PgConnection;
 use uuid::Uuid;
 
 use crate::repo::{
-    chunks, listings,
+    chunks, images, listings,
     publish_jobs::{self, JobKind},
 };
 
@@ -99,7 +100,12 @@ pub async fn user_reinstated(conn: &mut PgConnection, user: Uuid) -> Result<Queu
 /// and placements this needs to find).
 pub async fn user_deleting(conn: &mut PgConnection, user: Uuid) -> Result<Queued, sqlx::Error> {
     let ids = listings::of_owner(&mut *conn, user).await?;
-    withdraw_listings(conn, &ids).await
+    let queued = withdraw_listings(&mut *conn, &ids).await?;
+    // Every picture of the user goes with them (the rows go with the cascade).
+    let images = images::of_owner(&mut *conn, user).await?;
+    let keys: Vec<String> = images.iter().map(Uuid::to_string).collect();
+    publish_jobs::enqueue_many(&mut *conn, JobKind::PurgeImage, &keys).await?;
+    Ok(queued)
 }
 
 /// The image worker finished an image: it may put a tile on the wall (tile image) or add a detail image.
@@ -150,6 +156,8 @@ pub async fn republish_listings(
     if ids.is_empty() {
         return Ok(queued);
     }
+    // Pictures withdrawn by moderation come back with the listing (purged ones are regenerated).
+    images::restore_for(&mut *conn, ids).await?;
     queued.listings = listings::bump_revs(&mut *conn, ids)
         .await?
         .into_iter()
@@ -176,6 +184,11 @@ pub async fn withdraw_listings(
     let keys: Vec<String> = ids.iter().map(Uuid::to_string).collect();
     publish_jobs::enqueue_many(&mut *conn, JobKind::UnpublishListing, &keys).await?;
     queued.unpublished = ids.iter().copied().collect();
+    // Hidden content must go at once: pictures no listing on the wall still shows are purged from
+    // the bucket (`docs/13-published-content.md` §5.4).
+    let withdrawn = images::withdraw_unshown(&mut *conn, ids).await?;
+    let image_keys: Vec<String> = withdrawn.iter().map(Uuid::to_string).collect();
+    publish_jobs::enqueue_many(&mut *conn, JobKind::PurgeImage, &image_keys).await?;
     queued.chunks = bump_chunks_of(conn, ids).await?;
     Ok(queued)
 }

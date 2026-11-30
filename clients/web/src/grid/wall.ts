@@ -208,6 +208,8 @@ export class Wall {
       const key = chunkKey(pos.cx, pos.cy);
       this.published.set(key, Math.max(v, this.published.get(key) ?? v));
     }
+    // Re-read `world.json` too: an action may also have changed bounds or emptied other chunks.
+    void this.worldSource.refresh();
     if (!this.world) return;
     this.chunks.setWorld(this.withPublished(this.world));
     this.scheduleWanted();
@@ -225,7 +227,12 @@ export class Wall {
         const c = canonical(world.bounds, tile.x, tile.y);
         const key = chunkOf(c.x, c.y, this.chunks.chunkSize).key;
         if (this.chunks.versionOf(key) === undefined) return null;
-        if (this.chunks.get(key)) return this.chunks.tileAt(c.x, c.y) ?? null;
+        // Wait for the published version (e.g. just announced by `ActionResult.published`), so a
+        // freshly rented or edited tile is not shown from the older chunk.
+        if (this.chunks.isCurrent(key)) return this.chunks.tileAt(c.x, c.y) ?? null;
+        if (performance.now() > end && this.chunks.get(key)) {
+          return this.chunks.tileAt(c.x, c.y) ?? null;
+        }
       }
       if (this.disposed || performance.now() > end) return undefined;
       await new Promise((resolve) => setTimeout(resolve, TILE_POLL_MS));

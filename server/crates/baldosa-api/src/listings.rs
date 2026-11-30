@@ -16,6 +16,7 @@ use crate::{
     config::Config,
     outbox::{self, Queued},
     repo::{
+        listing_images::{self, ListingImagesError},
         listings::{self as repo, Content},
         rentals, reports,
     },
@@ -62,6 +63,14 @@ fn field(field: &'static str, message: impl Into<String>) -> ListingError {
     ListingError::Field {
         field,
         message: message.into(),
+    }
+}
+
+/// The media pipeline's image-list errors on the `image_ids` field.
+fn images_error(e: ListingImagesError) -> ListingError {
+    match e {
+        ListingImagesError::Database(d) => ListingError::Database(d),
+        other => field(fields::IMAGES, other.to_string()),
     }
 }
 
@@ -261,24 +270,10 @@ pub async fn save(
         }
     };
 
-    let owned = repo::owned_images(&mut *tx, owner, &c.image_ids).await?;
-    for img in &c.image_ids {
-        match owned.iter().find(|(id, _)| id == img) {
-            None => {
-                return Err(field(
-                    fields::IMAGES,
-                    "One of the pictures does not exist or is not yours.",
-                ));
-            }
-            Some((_, status)) if status == "failed" => {
-                return Err(field(
-                    fields::IMAGES,
-                    "One of the pictures could not be processed: remove it and upload it again.",
-                ));
-            }
-            Some(_) => {}
-        }
-    }
+    let per_listing = config.limits.images.per_listing;
+    listing_images::check(&mut tx, owner, &c.image_ids, per_listing)
+        .await
+        .map_err(images_error)?;
 
     let content = Content {
         title: &c.title,
@@ -292,7 +287,10 @@ pub async fn save(
     } else {
         repo::update(&mut *tx, id, &content).await?;
     }
-    repo::replace_images(&mut tx, id, &c.image_ids).await?;
+    // The media pipeline's rules: 1..=per_listing distinct images, owned, not failed.
+    listing_images::replace(&mut tx, owner, id, &c.image_ids, per_listing)
+        .await
+        .map_err(images_error)?;
 
     // Placement: show it on the given rental.
     let mut republish = vec![id];
