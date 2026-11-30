@@ -46,7 +46,8 @@ infra-down:
 
 # Apply pending database migrations.
 migrate:
-    cd server && cargo run -q --bin baldosa -- migrate
+    # Offline build: the query cache must not depend on the migrations this recipe is about to apply.
+    cd server && SQLX_OFFLINE=true cargo run -q --bin baldosa -- migrate
 
 # New sequential SQL migration: just migration-add create_rentals
 migration-add name:
