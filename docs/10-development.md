@@ -152,8 +152,9 @@ It runs `baldosa seed` (migrating first), which:
    chunk, tile-detail and image URL it leads to resolve.
 
 Re-running is safe: an existing seed is kept and only republished. `just seed --reset` deletes the seed
-users (and everything they own, including their bucket objects) and seeds again; chunk versions keep
-increasing so no immutable key is ever rewritten. Other flags: `--width`, `--height`, `--members`,
+users (and everything they own, including their bucket objects) and seeds again; the world row is kept
+(the world only grows), and chunk versions keep increasing — on a fresh database they start above the
+highest `c/…/v{n}.json` already in the bucket — so no immutable key is ever rewritten. Other flags: `--width`, `--height`, `--members`,
 `--listings`, `--rng-seed` (`cargo run --bin baldosa -- seed --help`). A fresh seed takes about a minute in a
 debug build (WebP encoding of the 1024 px variants); re-runs take seconds. `seed` refuses to run when
 `environment = "production"`.
@@ -165,8 +166,8 @@ Layers, later wins:
 1. `server/config/default.toml`, compiled into the binary (so it is always complete). It holds every cap
    from [Limits](14-limits.md) under `[limits.*]`, plus the top-level `environment` and `dev_auth` keys
    and `[server]`, `[auth]`, `[log]`, `[database]`, `[storage]`, `[public]`, `[grid]`, `[world]` (size of the
-   world created on first start-up) and `[publisher]` (poll interval, batch size, concurrency, retry
-   back-off).
+   world created on first start-up) and `[publisher]` (poll interval, minimum idle wait, batch size,
+   concurrency, retry back-off).
 2. An optional TOML file: `baldosa --config FILE` or `BALDOSA_CONFIG=FILE`.
 3. Environment variables `BALDOSA_<SECTION>__<KEY>` (double underscore between levels), e.g.
    `BALDOSA_LOG__FORMAT=json`, `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`, `BALDOSA_DEV_AUTH=1`.

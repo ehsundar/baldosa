@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE images SET status = 'failed', failure_reason = 'test' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d1e96336e6190fa7fe260bdf868e88ac8fccf5905551cc76a5c9f612ef04e67d"
+}

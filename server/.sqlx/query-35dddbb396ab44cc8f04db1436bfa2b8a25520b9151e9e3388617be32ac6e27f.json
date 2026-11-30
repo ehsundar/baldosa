@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id FROM listings l\n         WHERE l.id = ANY($1) AND l.published_rev IS NOT NULL\n           AND NOT EXISTS (SELECT 1 FROM public_tiles t WHERE t.listing_id = l.id)\n         ORDER BY l.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "35dddbb396ab44cc8f04db1436bfa2b8a25520b9151e9e3388617be32ac6e27f"
+}

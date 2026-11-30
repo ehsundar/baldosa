@@ -21,7 +21,7 @@ use uuid::Uuid;
 
 use crate::{
     config::{Config, Environment},
-    published::{self, WorldDocument},
+    published,
     publisher::{self, Publisher},
     repo::{chunks, publish_jobs, world},
     storage::{self, ObjectStore},
@@ -139,7 +139,7 @@ pub async fn run<S: ObjectStore>(
         report.created = true;
     } else {
         tracing::info!("seed data already present; republishing (use --reset to recreate)");
-        publisher::enqueue_full_rebuild(pool).await?;
+        publisher::enqueue_full_rebuild(pool, &store).await?;
     }
 
     let publisher = Publisher::new(pool.clone(), store, config);
@@ -155,9 +155,10 @@ pub async fn run<S: ObjectStore>(
     Ok(report)
 }
 
-/// Deletes seed users (cascading to their listings, images and placements), their bucket objects,
-/// the world and pending jobs. Chunk rows are kept so chunk versions keep increasing and never reuse
-/// a key a browser may have cached as immutable.
+/// Deletes seed users (cascading to their listings, images and placements), their bucket objects and
+/// pending jobs. The world row is kept (the world never shrinks; the new seed only grows it), and so
+/// are chunk rows, so chunk versions keep increasing and never reuse a key a browser may have cached
+/// as immutable.
 async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> anyhow::Result<()> {
     let pattern = format!("%@{EMAIL_DOMAIN}");
     let images = sqlx::query_scalar!(
@@ -180,10 +181,6 @@ async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> any
     sqlx::query!("DELETE FROM users WHERE email LIKE $1", pattern)
         .execute(&mut *tx)
         .await?;
-    sqlx::query!("DELETE FROM world_changes")
-        .execute(&mut *tx)
-        .await?;
-    sqlx::query!("DELETE FROM world").execute(&mut *tx).await?;
     // Their tiles changed, so (like any writer) bump every chunk: no key is ever rewritten.
     sqlx::query!("UPDATE chunks SET version = version + 1")
         .execute(&mut *tx)
@@ -325,9 +322,9 @@ async fn create<S: ObjectStore>(
     // Pictures first, so every document that references them can resolve.
     let image_objects = upload_pictures(store, config, &images).await?;
 
-    // Chunk versions continue above whatever world.json in the bucket already lists, so a fresh
-    // database never rewrites an immutable key with different content.
-    let floor = bucket_chunk_version_floor(store).await;
+    // Chunk versions continue above every chunk document already in the bucket, so a fresh database
+    // never rewrites an immutable key with different content.
+    let floor = bucket_chunk_version_floor(store).await?;
 
     let mut tx = pool.begin().await?;
     match world::get(&mut *tx).await? {
@@ -449,7 +446,7 @@ async fn create<S: ObjectStore>(
     tx.commit().await?;
 
     // A full rebuild also refreshes chunks from an earlier seed that are now empty.
-    publisher::enqueue_full_rebuild(pool).await?;
+    publisher::enqueue_full_rebuild(pool, store).await?;
 
     Ok(SeedReport {
         created: true,
@@ -502,15 +499,16 @@ async fn upload_pictures<S: ObjectStore>(
     Ok(counts.into_iter().sum())
 }
 
-/// One more than the highest chunk version in the bucket's current `world.json` (1 if none).
-async fn bucket_chunk_version_floor<S: ObjectStore>(store: &S) -> i64 {
-    let Ok(Some(bytes)) = store.get(published::WORLD_KEY).await else {
-        return 1;
-    };
-    serde_json::from_slice::<WorldDocument>(&bytes)
-        .ok()
-        .and_then(|w| w.chunks.values().copied().max())
-        .map_or(1, |v| v.saturating_add(1))
+/// One more than the highest chunk version of any `c/{cx}_{cy}/v{n}.json` in the bucket (1 if none).
+/// Listing every chunk key (not only those in `world.json`) also covers empty chunks and versions
+/// written after the last `world.json`.
+async fn bucket_chunk_version_floor<S: ObjectStore>(store: &S) -> anyhow::Result<i64> {
+    let keys = store.list("c/").await?;
+    Ok(keys
+        .iter()
+        .filter_map(|k| published::chunk_version_of_key(k))
+        .max()
+        .map_or(1, |v| v.saturating_add(1)))
 }
 
 /// Picks `count` distinct tiles inside `bounds`, denser towards the origin (weighted sampling without
@@ -642,6 +640,20 @@ mod tests {
             .filter(|(x, y)| x.abs() < 16 && y.abs() < 16)
             .count();
         assert!(near > a.len() / 2, "{near}");
+    }
+
+    #[tokio::test]
+    async fn the_version_floor_covers_every_chunk_key_in_the_bucket() {
+        let store = crate::storage::MemoryStore::new();
+        assert_eq!(bucket_chunk_version_floor(&store).await.unwrap(), 1);
+        for key in ["c/0_0/v3.json", "c/-1_0/v17.json", "l/x/r40.json"] {
+            store
+                .put(key, b"{}".to_vec(), storage::JSON, storage::CACHE_IMMUTABLE)
+                .await
+                .unwrap();
+        }
+        // world.json (absent here) would not list an empty chunk or a version newer than itself.
+        assert_eq!(bucket_chunk_version_floor(&store).await.unwrap(), 18);
     }
 
     #[test]

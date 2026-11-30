@@ -8,6 +8,7 @@ pub mod config;
 pub mod contracts;
 pub mod db;
 pub mod error;
+pub mod outbox;
 pub mod published;
 pub mod publisher;
 pub mod repo;

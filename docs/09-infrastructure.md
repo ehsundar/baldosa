@@ -120,7 +120,13 @@ environment each `server.cors_origins` entry must be a bare `http(s)://host[:por
 a comma-separated string.
 
 R2 API tokens are scoped per bucket with the least privilege: the API's token can only read/write the
-public and private media buckets (and presign `PUT`s for the private one); the backup token can only write the backups bucket.
+public and private media buckets (and presign `PUT`s for the private one). The backup token is an
+"Object Read & Write" token scoped to `baldosa-backups` only: the container lists and reads dumps (restore,
+`--prune`), writes new ones and deletes pruned ones, so it needs read, write and delete there and nothing
+elsewhere. Because that token can delete backups, also add an R2 **bucket lock** (retention rule) on
+`baldosa-backups`, prefix `pg/`, for slightly less than the daily window (e.g. 28 days with
+`BACKUP_KEEP_DAILY=30`; longer would make pruning fail), so a leaked token or a pruning bug cannot
+destroy recent dumps; the lifecycle rule (delete after 400 days) stays as the upper bound.
 
 ## 6. CI/CD
 

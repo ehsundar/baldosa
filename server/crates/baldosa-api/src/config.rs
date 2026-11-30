@@ -195,6 +195,8 @@ pub struct PublisherConfig {
     pub enabled: bool,
     /// Safety-net poll interval; `LISTEN publish_jobs` wakes the publisher sooner.
     pub poll_interval_secs: u64,
+    /// Minimum sleep after a drain that claimed no job (due jobs may be locked by another publisher).
+    pub idle_min_wait_ms: u64,
     /// Jobs claimed per batch (duplicates are coalesced).
     pub batch_size: u32,
     /// Bucket writes in flight at once.
@@ -381,6 +383,22 @@ impl Config {
                  positive, and retry_max_secs ≥ retry_base_secs",
             );
         }
+        if p.idle_min_wait_ms == 0 || p.idle_min_wait_ms > p.poll_interval_secs.saturating_mul(1000)
+        {
+            return invalid("publisher.idle_min_wait_ms must be in 1..=poll_interval_secs × 1000");
+        }
+        let sizes = &self.limits.images.variant_sizes_px;
+        if sizes.is_empty() || sizes[0] == 0 || sizes.windows(2).any(|w| w[0] >= w[1]) {
+            return invalid(
+                "limits.images.variant_sizes_px must be non-empty, positive and strictly increasing",
+            );
+        }
+        if sizes.len() != lod.len() {
+            return invalid(
+                "limits.images.variant_sizes_px needs one size per image LOD level: as many entries \
+                 as grid.lod_thresholds_px",
+            );
+        }
         let text = &self.limits.text;
         if text.title_min > text.title_max || text.display_name_min > text.display_name_max {
             return invalid("limits.text minimums must not exceed maximums");
@@ -550,12 +568,15 @@ mod tests {
         assert!(c.publisher.enabled);
         assert_eq!(c.publisher.poll_interval_secs, 30);
         assert_eq!(c.storage.request_timeout_secs, 30);
-        let broken: [fn(&mut Config); 5] = [
+        assert_eq!(c.publisher.idle_min_wait_ms, 1000);
+        let broken: [fn(&mut Config); 7] = [
             |c| c.world.initial_width = 0,
             |c| c.world.initial_height = c.limits.world.max_height + 1,
             |c| c.publisher.batch_size = 0,
             |c| c.publisher.concurrency = 0,
             |c| c.publisher.retry_max_secs = c.publisher.retry_base_secs - 1,
+            |c| c.publisher.idle_min_wait_ms = 0,
+            |c| c.publisher.idle_min_wait_ms = c.publisher.poll_interval_secs * 1000 + 1,
         ];
         for (i, f) in broken.iter().enumerate() {
             let mut c = Config::defaults().unwrap();
@@ -656,6 +677,28 @@ mod tests {
             assert!(Config::load(None).is_err());
             Ok(())
         });
+    }
+
+    #[test]
+    fn image_variants_match_the_lod_levels() {
+        for bad in [
+            vec![],
+            vec![0, 256, 1024],
+            vec![256, 64, 1024],
+            vec![64, 256],
+        ] {
+            let mut c = Config::defaults().unwrap();
+            c.limits.images.variant_sizes_px = bad.clone();
+            assert!(
+                invalid_message(&c).contains("variant_sizes_px"),
+                "{bad:?} should be rejected"
+            );
+        }
+        let mut c = Config::defaults().unwrap();
+        c.grid.lod_thresholds_px = vec![24, 96];
+        assert!(invalid_message(&c).contains("lod_thresholds_px"));
+        c.limits.images.variant_sizes_px = vec![64, 256];
+        assert!(c.validate().is_ok());
     }
 
     #[test]

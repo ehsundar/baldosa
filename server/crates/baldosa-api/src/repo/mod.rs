@@ -2,5 +2,6 @@
 //! what the database enforces; callers own transactions.
 
 pub mod chunks;
+pub mod listings;
 pub mod publish_jobs;
 pub mod world;

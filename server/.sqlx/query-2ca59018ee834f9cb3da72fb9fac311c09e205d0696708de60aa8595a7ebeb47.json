@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE listings SET published_rev = NULL WHERE id = $1 AND published_rev <= $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2ca59018ee834f9cb3da72fb9fac311c09e205d0696708de60aa8595a7ebeb47"
+}

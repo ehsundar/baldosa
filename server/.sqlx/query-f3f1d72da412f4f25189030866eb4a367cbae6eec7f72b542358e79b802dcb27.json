@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT x AS \"x!\", y AS \"y!\" FROM listing_tiles WHERE listing_id = ANY($1) ORDER BY y, x",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listing_tiles",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "y!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listing_tiles",
+            "name": "y"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      true,
+      true
+    ]
+  },
+  "hash": "f3f1d72da412f4f25189030866eb4a367cbae6eec7f72b542358e79b802dcb27"
+}

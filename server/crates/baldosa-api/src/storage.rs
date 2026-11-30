@@ -363,8 +363,14 @@ struct MemoryState {
     objects: BTreeMap<String, StoredObject>,
     /// Every successful `put`, in order.
     puts: Vec<String>,
+    /// Every successful `put` (`"put {key}"`) and deleted key (`"delete {key}"`), in order.
+    ops: Vec<String>,
     /// `put`s of keys containing any of these substrings fail.
     fail_puts_matching: Vec<String>,
+    /// `delete`s of keys containing any of these substrings fail.
+    fail_deletes_matching: Vec<String>,
+    /// Immutable keys that were overwritten with a different body (an immutability violation).
+    rewritten_immutable: Vec<String>,
 }
 
 /// An in-memory [`ObjectStore`] for tests: records the order of writes and can inject failures.
@@ -393,7 +399,21 @@ impl MemoryStore {
     }
 
     pub fn clear_puts(&self) {
-        self.with(|s| s.puts.clear());
+        self.with(|s| {
+            s.puts.clear();
+            s.ops.clear();
+        });
+    }
+
+    /// Puts and deletes in the order they happened: `"put {key}"` / `"delete {key}"`.
+    pub fn ops(&self) -> Vec<String> {
+        self.with(|s| s.ops.clone())
+    }
+
+    /// Keys stored with [`CACHE_IMMUTABLE`] that were later written with a different body. Must
+    /// always be empty: an immutable URL never changes content (`docs/13-published-content.md` §2).
+    pub fn rewritten_immutable(&self) -> Vec<String> {
+        self.with(|s| s.rewritten_immutable.clone())
     }
 
     pub fn object(&self, key: &str) -> Option<StoredObject> {
@@ -409,8 +429,21 @@ impl MemoryStore {
         self.with(|s| s.fail_puts_matching.push(pattern.to_owned()));
     }
 
+    /// Makes every later `delete` of a key containing `pattern` fail (until [`Self::heal`]).
+    pub fn fail_deletes_matching(&self, pattern: &str) {
+        self.with(|s| s.fail_deletes_matching.push(pattern.to_owned()));
+    }
+
+    /// Removes an object behind the publisher's back (a bucket accident), without logging it.
+    pub fn lose(&self, key: &str) {
+        self.with(|s| s.objects.remove(key));
+    }
+
     pub fn heal(&self) {
-        self.with(|s| s.fail_puts_matching.clear());
+        self.with(|s| {
+            s.fail_puts_matching.clear();
+            s.fail_deletes_matching.clear();
+        });
     }
 }
 
@@ -429,6 +462,12 @@ impl ObjectStore for MemoryStore {
             {
                 return Err(StorageError::Request(format!("injected failure for {key}")));
             }
+            if let Some(old) = s.objects.get(key)
+                && old.cache_control == CACHE_IMMUTABLE
+                && old.body != body
+            {
+                s.rewritten_immutable.push(key.to_owned());
+            }
             s.objects.insert(
                 key.to_owned(),
                 StoredObject {
@@ -438,6 +477,7 @@ impl ObjectStore for MemoryStore {
                 },
             );
             s.puts.push(key.to_owned());
+            s.ops.push(format!("put {key}"));
             Ok(())
         })
     }
@@ -456,11 +496,20 @@ impl ObjectStore for MemoryStore {
 
     async fn delete(&self, keys: &[String]) -> Result<(), StorageError> {
         self.with(|s| {
-            for key in keys {
-                s.objects.remove(key);
+            if let Some(key) = keys.iter().find(|k| {
+                s.fail_deletes_matching
+                    .iter()
+                    .any(|p| k.contains(p.as_str()))
+            }) {
+                return Err(StorageError::Request(format!("injected failure for {key}")));
             }
-        });
-        Ok(())
+            for key in keys {
+                if s.objects.remove(key).is_some() {
+                    s.ops.push(format!("delete {key}"));
+                }
+            }
+            Ok(())
+        })
     }
 
     async fn list(&self, prefix: &str) -> Result<Vec<String>, StorageError> {

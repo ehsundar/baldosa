@@ -86,6 +86,9 @@ initial_height = 16
 enabled            = true
 # Safety-net poll; LISTEN/NOTIFY wakes the publisher immediately after a write.
 poll_interval_secs = 30
+# After a drain that claimed no job, wait at least this long before draining again (due jobs may be
+# held by another publisher), so the loop never spins. At most poll_interval_secs.
+idle_min_wait_ms   = 1000
 batch_size         = 200
 # Parallel bucket writes.
 concurrency        = 8
@@ -103,6 +106,7 @@ max_original_bytes       = 26_214_400
 max_original_side_px     = 12_000
 max_original_megapixels  = 60
 min_crop_px              = 256
+# One WebP variant per image LOD level (L1, L2, L3), ascending; same length as grid.lod_thresholds_px.
 variant_sizes_px         = [64, 256, 1024]
 per_listing              = 10
 pending_slots_per_user   = 20

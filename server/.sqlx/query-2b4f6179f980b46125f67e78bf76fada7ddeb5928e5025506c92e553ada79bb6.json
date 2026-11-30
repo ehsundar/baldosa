@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE chunks SET version = GREATEST(version + 1, $1) RETURNING cx, cy",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "cx",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "chunks",
+            "name": "cx"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "cy",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "chunks",
+            "name": "cy"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "2b4f6179f980b46125f67e78bf76fada7ddeb5928e5025506c92e553ada79bb6"
+}
