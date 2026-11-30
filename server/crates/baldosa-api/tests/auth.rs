@@ -373,3 +373,48 @@ async fn config_publishes_the_web_client_id(pool: PgPool) {
         "web-id.apps.googleusercontent.com"
     );
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_first_live_session_cookie_wins(pool: PgPool) {
+    let app = app(&pool, config(true));
+    let signed = dev_sign_in(&app, json!({ "email": "ana@example.com" })).await;
+    let cookie = session_cookie(&signed);
+    // A tossed (unknown) cookie of the same name first, the real one second.
+    let both = format!("baldosa_session=tossed; {cookie}");
+    let me = send(&app, get_with_cookie("/v1/auth/session", &both)).await;
+    assert_eq!(me.status, StatusCode::OK);
+    assert_eq!(me.body["user"]["email"], "ana@example.com");
+    assert!(
+        me.headers.get(header::SET_COOKIE).is_none(),
+        "a live session is not cleared"
+    );
+    // Only dead ones: anonymous, and the cookie is cleared.
+    let me = send(
+        &app,
+        get_with_cookie("/v1/auth/session", "baldosa_session=a; baldosa_session=b"),
+    )
+    .await;
+    assert_eq!(me.status, StatusCode::UNAUTHORIZED);
+    assert!(me.headers.get(header::SET_COOKIE).is_some());
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn production_host_only_sessions_use_the_host_prefixed_cookie(pool: PgPool) {
+    // The router does not re-validate config, so the dev endpoint can mint a session here.
+    let mut c = config(true);
+    c.environment = baldosa_api::config::Environment::Production;
+    let app = app(&pool, c);
+    let r = dev_sign_in(&app, json!({ "email": "ana@example.com" })).await;
+    let set = r.headers.get(header::SET_COOKIE).unwrap().to_str().unwrap();
+    assert!(set.starts_with("__Host-baldosa_session="), "{set}");
+    assert!(set.contains("; Secure") && set.contains("Path=/") && !set.contains("Domain="));
+    let cookie = session_cookie(&r);
+    let token = cookie.trim_start_matches("__Host-baldosa_session=");
+    let me = send(&app, get_with_cookie("/v1/auth/session", &cookie)).await;
+    assert_eq!(me.status, StatusCode::OK);
+    // A plain-named cookie (which a sibling subdomain could set) is ignored.
+    let plain = format!("baldosa_session={token}");
+    let me = send(&app, get_with_cookie("/v1/auth/session", &plain)).await;
+    assert_eq!(me.status, StatusCode::UNAUTHORIZED);
+    assert!(me.headers.get(header::SET_COOKIE).is_none());
+}

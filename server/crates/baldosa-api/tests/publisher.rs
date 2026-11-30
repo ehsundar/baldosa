@@ -644,3 +644,55 @@ async fn invalid_jobs_fail_without_blocking_others(pool: PgPool) {
     assert_eq!((r.completed, r.failed), (1, 0));
     assert_eq!(store.puts(), vec!["world.json"]);
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn an_invalid_tile_sheet_blocks_only_its_chunk_and_retries(pool: PgPool) {
+    let (a, _b, c) = three_listings(&pool).await;
+    // Listing c's sheet exceeds the BUI document cap: the publisher refuses to write it
+    // (`PublishError::InvalidSheet`), so its chunk (-1,-1) cannot reference it.
+    sqlx::query!(
+        "UPDATE listings SET description = repeat('x', 20000) WHERE id = $1",
+        c
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut config = Config::defaults().unwrap();
+    config.limits.api.bui_screen_bytes = 8_000;
+    let store = MemoryStore::new();
+    let capped = Publisher::new(pool.clone(), store.clone(), &config);
+    let r = capped.drain().await.unwrap();
+    assert!(r.failed >= 1, "{r:?}");
+
+    // Chunk (0,0) and its listings are out; (-1,-1) is not, and world.json does not reference it.
+    assert_eq!(
+        world_doc(&store).chunks.keys().collect::<Vec<_>>(),
+        vec!["0,0"]
+    );
+    assert!(store.object(&format!("l/{a}/r1.bui-1.json")).is_some());
+    assert!(store.object(&format!("l/{c}/r1.bui-1.json")).is_none());
+    let errors: Vec<String> = sqlx::query_scalar!(
+        r#"SELECT last_error AS "e!" FROM publish_jobs WHERE last_error IS NOT NULL"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(
+        errors.iter().any(|e| e.contains("tile sheet")),
+        "{errors:?}"
+    );
+    let waiting: Vec<String> = sqlx::query_scalar!("SELECT key FROM publish_jobs ORDER BY key")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert!(waiting.contains(&"-1,-1".to_owned()), "{waiting:?}");
+    assert!(!waiting.contains(&"0,0".to_owned()), "{waiting:?}");
+
+    // Once the sheet fits (here: a higher cap), the retried jobs publish the chunk.
+    make_jobs_due(&pool).await;
+    let r = publisher(&pool, &store).drain().await.unwrap();
+    assert_eq!(r.failed, 0, "{r:?}");
+    assert_eq!(pending_jobs(&pool).await, 0);
+    assert_eq!(world_doc(&store).chunks.len(), 2);
+    assert!(store.object(&format!("l/{c}/r1.bui-1.json")).is_some());
+}

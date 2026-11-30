@@ -231,6 +231,21 @@ async fn sign_in_screen_keeps_a_safe_then_route(pool: PgPool) {
     // Not a route (external URL): dismiss instead.
     let r = get_screen(&app, "/sign-in?then=https://evil.example", None).await;
     assert_eq!(r.body["body"][2]["props"]["then"]["type"], "dismiss");
+    // Protocol-relative and backslash routes (open redirects in browsers): dismiss as well.
+    for then in [
+        "//evil.example",
+        "/%5Cevil",
+        "%2F%2Fevil.example",
+        "/%09/evil.example",
+    ] {
+        let r = get_screen(&app, &format!("/sign-in?then={then}"), None).await;
+        assert_eq!(r.status, StatusCode::OK, "{then}");
+        assert_eq!(r.body["route"], "/sign-in", "{then}");
+        assert_eq!(
+            r.body["body"][2]["props"]["then"]["type"], "dismiss",
+            "{then}"
+        );
+    }
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -453,5 +468,39 @@ async fn sessions_can_be_revoked_one_or_all(pool: PgPool) {
     assert_eq!(
         get_screen(&app, "/me", Some(&laptop)).await.status,
         StatusCode::UNAUTHORIZED
+    );
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn revoking_another_users_session_is_not_found(pool: PgPool) {
+    let app = app(&pool);
+    let (ana, _) = sign_in(&app, "ana@example.com").await;
+    let (bo, bo_id) = sign_in(&app, "bo@example.com").await;
+    let bo_session: Uuid = sqlx::query_scalar!("SELECT id FROM sessions WHERE user_id = $1", bo_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let r = action(
+        &app,
+        "session.revoke",
+        &ana,
+        json!({ "session_id": bo_session.to_string() }),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.body["status"], "error");
+    assert_eq!(r.body["code"], "session_not_found");
+    // Bo is still signed in.
+    let still: i64 = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!" FROM sessions WHERE id = $1"#,
+        bo_session
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(still, 1);
+    assert_eq!(
+        get_screen(&app, "/me", Some(&bo)).await.status,
+        StatusCode::OK
     );
 }

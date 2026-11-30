@@ -22,6 +22,7 @@ use crate::{app::AppState, routes::config::cache_control};
         crate::routes::health::readyz,
         crate::routes::config::get_config,
         get_openapi,
+        crate::routes::auth::post_nonce,
         crate::routes::auth::post_google,
         crate::routes::auth::post_dev,
         crate::routes::auth::post_logout,
