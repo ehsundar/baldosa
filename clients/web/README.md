@@ -11,6 +11,7 @@ pnpm test       # vitest run (includes every case of contracts/grid_vectors.json
 pnpm build      # tsc + vite build → dist/
 pnpm gen        # regenerate src/gen/ from ../../contracts (gen:check verifies, as CI does)
 pnpm bench      # frame times in headless Chrome on a fixture world (--size 256 --frames 600 --dpr 2)
+pnpm bench --live  # same, against the seeded world via the running API and MinIO (`just api` + `just seed`)
 ```
 
 Configuration: the only build-time setting is `VITE_API_BASE_URL` (copy `.env.example` to

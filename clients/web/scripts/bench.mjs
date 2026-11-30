@@ -1,4 +1,5 @@
-// Frame-time benchmark in headless Chrome against the fixture world (no server needed).
+// Frame-time benchmark in headless Chrome against the fixture world (no server needed), or with
+// `--live` against the running API and local CDN (`just api` + `just seed`).
 //
 //   pnpm bench [--size 256] [--frames 600] [--width 1440] [--height 900] [--dpr 2] [--screenshot out.png]
 //
@@ -16,6 +17,8 @@ import { createServer } from 'vite';
 const { values } = parseArgs({
   options: {
     size: { type: 'string', default: '256' },
+    // --live: use the real API (/v1/config) and the local CDN (MinIO) instead of the fixture world.
+    live: { type: 'boolean', default: false },
     frames: { type: 'string', default: '600' },
     width: { type: 'string', default: '1440' },
     height: { type: 'string', default: '900' },
@@ -38,11 +41,26 @@ if (!executablePath) {
 }
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const server = await createServer({ root, server: { port: 0 }, logLevel: 'error' });
-await server.listen();
-const address = server.httpServer?.address();
-const port = typeof address === 'object' && address ? address.port : 5173;
-const url = `http://localhost:${port}${values.path}?fixture=${values.size}&bench=${values.frames}`;
+// Live mode must run on the dev origin (http://localhost:5173), the only origin the API allows via
+// CORS; reuse a running `pnpm dev` if there is one. Fixture mode needs no API, so any port will do.
+const LIVE_PORT = 5173;
+const devRunning =
+  values.live &&
+  (await fetch(`http://localhost:${LIVE_PORT}/`).then(
+    (r) => r.ok,
+    () => false,
+  ));
+const server = devRunning
+  ? null
+  : await createServer({
+      root,
+      server: values.live ? { port: LIVE_PORT, strictPort: true } : { port: 0 },
+      logLevel: 'error',
+    });
+await server?.listen();
+const address = server?.httpServer?.address();
+const port = typeof address === 'object' && address ? address.port : LIVE_PORT;
+const url = `http://localhost:${port}${values.path}?${values.live ? '' : `fixture=${values.size}&`}bench=${values.frames}`;
 
 const browser = await chromium.launch({
   executablePath,
@@ -83,6 +101,6 @@ try {
   }
 } finally {
   await browser.close();
-  await server.close();
+  await server?.close();
 }
 process.exit(exitCode);
