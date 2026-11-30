@@ -1,0 +1,9 @@
+# Build contexts:
+#   - API image: the repository root (`docker build -f server/Dockerfile .`); it only needs server/.
+#   - Backup image: infra/backup/ (its own context; this file does not apply there).
+# Allow-list the Rust workspace and keep everything else (clients, docs, worktrees, secrets) out.
+*
+!server/
+server/target/
+**/.env
+**/.env.*

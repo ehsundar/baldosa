@@ -90,3 +90,20 @@ test:
 # Format Rust code.
 fmt:
     cd server && cargo fmt --all
+
+# --- Production preparation (docs/09-infrastructure.md, docs/runbooks/) ------------------------------
+
+# Build the production API image locally (same Dockerfile CI pushes to GHCR).
+docker-build tag="baldosa-api:local":
+    docker build -f server/Dockerfile -t {{ tag }} .
+
+# Validate the production compose file with the placeholder env file.
+prod-config:
+    docker compose -f infra/docker-compose.yml --env-file infra/.env.production.example config --quiet
+    @echo "infra/docker-compose.yml: OK"
+
+# Backup + restore rehearsal against the dev stack (needs `just infra-up`): dump the dev database to
+# MinIO, restore into a throwaway postgres:17, compare row counts. `just backup-rehearse pg/2026/12/24.dump`
+# restores an existing object instead (R2_BACKUP_* from the environment, default local MinIO).
+backup-rehearse key="":
+    @if [ -n "{{ key }}" ]; then infra/backup/rehearse.sh --from-key "{{ key }}"; else infra/backup/rehearse.sh; fi

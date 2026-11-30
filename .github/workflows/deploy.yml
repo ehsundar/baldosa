@@ -1,0 +1,132 @@
+# Production deploy of the API (docs/09-infrastructure.md §6, docs/runbooks/deploy.md).
+#
+# Manual (Actions → deploy → Run workflow) or on a `v*` tag. Builds and pushes the API and backup
+# images to GHCR (:<sha> and :latest), copies infra/docker-compose.yml to the VM, pulls and restarts
+# the stack over SSH, then polls /readyz.
+#
+# Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
+#   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
+#   vars (optional): API_BASE_URL (default https://baldosa-api.ehsandar.dev)
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: "Deploy to the VM after pushing the images (untick to only build and push)"
+        type: boolean
+        default: true
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  images:
+    name: build + push ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: baldosa-api
+            context: .
+            file: server/Dockerfile
+          - name: baldosa-backup
+            context: infra/backup
+            file: infra/backup/Dockerfile
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Image name (GHCR needs a lower-case owner)
+        id: img
+        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          # The VM is x86_64 (Hetzner CX-class).
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.img.outputs.ref }}:${{ github.sha }}
+            ${{ steps.img.outputs.ref }}:latest
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    name: ssh deploy + smoke test
+    needs: images
+    if: github.event_name == 'push' || inputs.deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      API_BASE_URL: ${{ vars.API_BASE_URL || 'https://baldosa-api.ehsandar.dev' }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: SSH key and pinned host key
+        env:
+          SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$SSH_DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copy the compose file
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            infra/docker-compose.yml "$SSH_USER@$SSH_HOST:/opt/baldosa/docker-compose.yml"
+
+      - name: Pull and restart
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            "cd /opt/baldosa \
+             && export API_TAG=${GITHUB_SHA} BACKUP_TAG=${GITHUB_SHA} \
+             && docker compose pull api backup \
+             && docker compose up -d --remove-orphans \
+             && docker image prune -f"
+
+      - name: Smoke test (/readyz, up to 60 s)
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null "$API_BASE_URL/readyz"; then
+              echo "ready after ~$((i * 2)) s"; exit 0
+            fi
+            sleep 2
+          done
+          echo "::error::$API_BASE_URL/readyz did not return 200 within 60 s"
+          exit 1
+
+      - name: Remove the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key
