@@ -2,6 +2,7 @@
 //
 // - contracts/openapi.json           → src/gen/api.ts          (openapi-typescript)
 // - contracts/public/*.schema.json   → src/gen/public/<name>.ts (json-schema-to-typescript), if present
+// - contracts/bui.schema.json        → src/gen/bui.ts          (json-schema-to-typescript)
 //
 // Output is deterministic and committed; CI re-runs `pnpm gen` and fails on a diff. `--check` does the
 // same locally without writing. Never edit src/gen/ by hand.
@@ -48,6 +49,52 @@ if (existsSync(publicDir)) {
     });
     files.set(`public/${stem}.ts`, HEADER + ts);
   }
+}
+
+/**
+ * JSON Schema 2020-12 allows keywords next to `$ref` (the BUI schema uses `{ $ref: Stack, properties:
+ * { type } }` for tagged unions), but json-schema-to-typescript drops them. Rewrites such nodes, and
+ * `oneOf`/`anyOf` with sibling `properties`, into an equivalent `allOf` so every prop is kept.
+ */
+function normaliseRefSiblings(node) {
+  if (Array.isArray(node)) return node.map(normaliseRefSiblings);
+  if (typeof node !== 'object' || node === null) return node;
+  const out = {};
+  for (const [k, v] of Object.entries(node)) out[k] = normaliseRefSiblings(v);
+  const meta = new Set(['description', 'title', 'default', '$schema', '$defs']);
+  if (typeof out.$ref === 'string') {
+    const rest = Object.fromEntries(
+      Object.entries(out).filter(([k]) => k !== '$ref' && !meta.has(k)),
+    );
+    if (Object.keys(rest).length === 0) return out;
+    const kept = Object.fromEntries(Object.entries(out).filter(([k]) => meta.has(k)));
+    return { ...kept, allOf: [{ $ref: out.$ref }, rest] };
+  }
+  for (const union of ['oneOf', 'anyOf']) {
+    if (Array.isArray(out[union]) && out.properties) {
+      const { [union]: alts, ...rest } = out;
+      const kept = Object.fromEntries(Object.entries(rest).filter(([k]) => meta.has(k)));
+      const shape = Object.fromEntries(Object.entries(rest).filter(([k]) => !meta.has(k)));
+      return { ...kept, allOf: [shape, { [union]: alts }] };
+    }
+  }
+  return out;
+}
+
+const buiPath = resolve(contracts, 'bui.schema.json');
+if (existsSync(buiPath)) {
+  const schema = normaliseRefSiblings(JSON.parse(readFileSync(buiPath, 'utf8')));
+  const ts = await compile(schema, 'BuiDocument', {
+    bannerComment: '',
+    additionalProperties: false,
+    cwd: contracts,
+    format: false,
+    strictIndexSignatures: true,
+    unreachableDefinitions: true,
+  });
+  files.set('bui.ts', HEADER + ts);
+} else {
+  console.log(`gen: ${buiPath} not found; skipping BUI types.`);
 }
 
 if (check) {

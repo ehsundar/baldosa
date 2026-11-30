@@ -17,7 +17,9 @@ import { LodSelector } from './lod';
 import {
   canonical,
   chunkKey,
+  chunkOf,
   hitTest,
+  parseChunkKey,
   visibleChunks,
   visibleTiles,
   worldHeight,
@@ -33,6 +35,15 @@ import { WorldSource } from './world-source';
 
 /** How often (at most) the wanted chunk / image sets are recomputed while the camera moves. */
 export const WANTED_THROTTLE_MS = 100;
+/** Duration of a `grid_focus` flight. */
+export const FOCUS_FLIGHT_MS = 450;
+/** `grid_focus` `overview`: this fraction of the L1 threshold, so only colours (L0) are drawn. */
+export const OVERVIEW_THRESHOLD_FRACTION = 0.5;
+/** How often `tileAt` polls while the tile's chunk loads. */
+const TILE_POLL_MS = 50;
+
+/** `grid_focus` zoom levels (docs/12-server-driven-ui.md §4.3). */
+export type FocusZoom = 'overview' | 'medium' | 'close';
 
 export interface TileSelection {
   /** Canonical tile coordinates. */
@@ -81,6 +92,8 @@ export class Wall {
   private lastStats: FrameStats = { lod: null, chunksDrawn: 0, imagesDrawn: 0 };
   private initialScaleApplied = false;
   private disposed = false;
+  /** Chunk versions announced by `ActionResult.published`, ahead of `world.json` (`"cx,cy"` → version). */
+  private readonly published = new Map<string, number>();
 
   static create(opts: WallOptions): CreateWallResult {
     const result = GridRenderer.create(
@@ -176,6 +189,72 @@ export class Wall {
   /** Re-reads `world.json` now. */
   refreshWorld(): Promise<void> {
     return this.worldSource.refresh();
+  }
+
+  /** `world.json` `bui_baseline` (the BUI version of pre-built public screens), once loaded. */
+  get buiBaseline(): string | null {
+    return this.world?.bui_baseline ?? null;
+  }
+
+  /**
+   * Chunk versions just published (`ActionResult.published`, keys `chunk:{cx},{cy}`): fetched at once
+   * instead of waiting for `world.json`, which may lag by its cache lifetime.
+   */
+  applyPublished(versions: Readonly<Record<string, number>>): void {
+    for (const [k, v] of Object.entries(versions)) {
+      if (!k.startsWith('chunk:') || !Number.isSafeInteger(v)) continue;
+      const pos = parseChunkKey(k.slice('chunk:'.length));
+      if (!pos) continue;
+      const key = chunkKey(pos.cx, pos.cy);
+      this.published.set(key, Math.max(v, this.published.get(key) ?? v));
+    }
+    if (!this.world) return;
+    this.chunks.setWorld(this.withPublished(this.world));
+    this.scheduleWanted();
+  }
+
+  /**
+   * The published tile at `tile` once its chunk has loaded: `null` for an empty tile, `undefined` if
+   * the world or chunk did not load within `timeoutMs`.
+   */
+  async tileAt(tile: Tile, timeoutMs: number): Promise<ChunkTile | null | undefined> {
+    const end = performance.now() + timeoutMs;
+    for (;;) {
+      const world = this.world;
+      if (world) {
+        const c = canonical(world.bounds, tile.x, tile.y);
+        const key = chunkOf(c.x, c.y, this.chunks.chunkSize).key;
+        if (this.chunks.versionOf(key) === undefined) return null;
+        if (this.chunks.get(key)) return this.chunks.tileAt(c.x, c.y) ?? null;
+      }
+      if (this.disposed || performance.now() > end) return undefined;
+      await new Promise((resolve) => setTimeout(resolve, TILE_POLL_MS));
+    }
+  }
+
+  /**
+   * Flies the camera to a tile (`grid_focus`): `overview` shows colours only, `medium` the first-view
+   * scale, `close` the largest picture level; without `zoom` the current zoom is kept.
+   */
+  focus(tile: Tile, zoom: FocusZoom | null): void {
+    const world = this.world;
+    if (!world) {
+      this.pendingTarget = { tile, select: false };
+      return;
+    }
+    const c = canonical(world.bounds, tile.x, tile.y);
+    const t = this.opts.config.grid.lod_thresholds_px;
+    let scale = this.camera.target.scale;
+    if (zoom === 'overview') scale = ((t[0] ?? 1) * OVERVIEW_THRESHOLD_FRACTION) / this.dpr;
+    else if (zoom === 'medium') scale = (t[Math.min(1, t.length - 1)] ?? 1) / this.dpr;
+    else if (zoom === 'close') scale = this.camera.zoomRange.max;
+    this.camera.animateTo(
+      { x: c.x + 0.5, y: c.y + 0.5, scale },
+      performance.now(),
+      FOCUS_FLIGHT_MS,
+    );
+    this.requestFrame();
+    this.scheduleWanted();
   }
 
   dispose(): void {
@@ -318,7 +397,7 @@ export class Wall {
     const first = this.world === null;
     this.world = doc;
     this.opts.onStatus?.(null);
-    this.chunks.setWorld(doc);
+    this.chunks.setWorld(this.withPublished(doc));
     this.camera.setBounds(doc.bounds);
     if (first) {
       this.camera.jumpTo({ x: 0.5, y: 0.5, scale: this.camera.camera.scale });
@@ -331,6 +410,17 @@ export class Wall {
     }
     this.requestFrame();
     this.scheduleWanted();
+  }
+
+  /** `doc` with newer published chunk versions applied; overrides `world.json` has caught up with are dropped. */
+  private withPublished(doc: WorldDoc): WorldDoc {
+    if (this.published.size === 0) return doc;
+    const chunks: Record<string, number> = { ...doc.chunks };
+    for (const [key, version] of [...this.published]) {
+      if ((doc.chunks[key] ?? Number.NEGATIVE_INFINITY) >= version) this.published.delete(key);
+      else chunks[key] = version;
+    }
+    return { ...doc, chunks };
   }
 
   /** First view: a mid zoom (L1/L2 boundary, decision log) once both world and size are known. */

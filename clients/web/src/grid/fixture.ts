@@ -1,9 +1,12 @@
 /**
  * A synthetic world served through a fake `fetch`, for development and benchmarks without a server
  * (`?fixture=N` → an N × N world centred on the origin). It answers exactly the requests the client
- * makes in production — `/v1/config`, `world.json`, chunk documents and image variants — so the whole
- * read path is exercised. Deterministic: the same N always yields the same world.
+ * makes in production — `/v1/config`, `world.json`, chunk documents, image variants and the pre-built
+ * public tile sheets (`l/{listing}/r{rev}.bui-1.json`) — so the whole read path is exercised. The API
+ * side is a visitor's: `/v1/auth/session` answers 401 and an empty tile's actions part offers sign-in.
+ * Deterministic: the same N always yields the same world.
  */
+import type { Screen } from '../bui/types';
 import type { ClientConfig } from '../config';
 import type { ChunkDoc, ChunkTile, WorldDoc } from './docs';
 import { chunkKey, chunkOf, type Bounds } from './math';
@@ -153,6 +156,15 @@ export class FixtureWorld {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (init?.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
       if (url === `${FIXTURE_API_BASE}/v1/config`) return json(FIXTURE_CONFIG);
+      if (url === `${FIXTURE_API_BASE}/v1/auth/session`) {
+        return new Response(JSON.stringify({ error: { code: 'unauthenticated' } }), {
+          status: 401,
+        });
+      }
+      const actions = /\/v1\/ui\/screens\/tile\/(-?\d+)\/(-?\d+)\/actions$/.exec(url);
+      if (actions && url.startsWith(`${FIXTURE_API_BASE}/`)) {
+        return json(this.tileActions(Number(actions[1]), Number(actions[2])));
+      }
       if (!url.startsWith(`${FIXTURE_CDN_BASE}/`)) return notFound();
       const key = url.slice(FIXTURE_CDN_BASE.length + 1);
       if (key === 'world.json') return json(this.world());
@@ -160,6 +172,11 @@ export class FixtureWorld {
       if (chunk) {
         const doc = this.chunk(Number(chunk[1]), Number(chunk[2]));
         return doc?.version === Number(chunk[3]) ? json(doc) : notFound();
+      }
+      const sheet = /^l\/fx-listing-(-?\d+)-(-?\d+)\/r1\.bui-1\.json$/.exec(key);
+      if (sheet) {
+        const doc = this.tileSheet(Number(sheet[1]), Number(sheet[2]));
+        return doc ? json(doc) : notFound();
       }
       const image = /^i\/fx_(-?\d+)_(-?\d+)\/(\d+)\.webp$/.exec(key);
       if (image) {
@@ -169,6 +186,77 @@ export class FixtureWorld {
         return new Response(blob, { headers: { 'Content-Type': blob.type } });
       }
       return notFound();
+    };
+  }
+
+  /** The pre-built public tile sheet, shaped like the publisher's (core components only). */
+  tileSheet(x: number, y: number): Screen | undefined {
+    const tile = this.tile(x, y);
+    if (!tile) return undefined;
+    return {
+      bui: '1.0',
+      id: 'tile',
+      route: `/tile/${x}/${y}`,
+      presentation: 'sheet',
+      title: tile.title,
+      detents: ['medium', 'large'],
+      refresh: { keys: [`tile:${x}:${y}`] },
+      toolbar: [
+        {
+          type: 'icon_button',
+          icon: 'share',
+          label: 'Share',
+          action: {
+            type: 'share',
+            url: `https://baldosa.ehsandar.dev/@${x},${y}`,
+            text: tile.title,
+          },
+        },
+      ],
+      body: [
+        {
+          type: 'image',
+          url: `${FIXTURE_CDN_BASE}/i/${tile.image}/1024.webp`,
+          alt: tile.title,
+          aspect: 'square',
+          placeholder: tile.accent,
+        },
+        { type: 'text', text: tile.title, style: 'title' },
+        { type: 'text', text: 'A synthetic tile from the fixture world.', tone: 'secondary' },
+        {
+          type: 'section',
+          children: [
+            {
+              type: 'row',
+              title: 'Fixture owner',
+              subtitle: 'Owner',
+              leading: { type: 'avatar', name: 'Fixture owner' },
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  /** A visitor's actions part for a tile: empty tiles offer "Rent this tile" behind sign-in. */
+  tileActions(x: number, y: number): Screen {
+    const rent = { type: 'navigate' as const, route: `/rent/${x}/${y}` };
+    return {
+      bui: '1.0',
+      id: 'tile.actions',
+      route: `/tile/${x}/${y}/actions`,
+      presentation: 'sheet',
+      refresh: { keys: [`tile:${x}:${y}`] },
+      footer: this.tile(x, y)
+        ? []
+        : [
+            {
+              type: 'button',
+              label: 'Rent this tile',
+              style: 'primary',
+              action: { type: 'sign_in', then: rent },
+            },
+          ],
     };
   }
 

@@ -100,3 +100,26 @@ export function checkClientConfig(json: unknown): ClientConfig {
   }
   return { ...(c as ClientConfig), cdn_base_url: normaliseBaseUrl(c.cdn_base_url, '') };
 }
+
+/**
+ * The web OAuth client id for Google sign-in (`auth.google_web_client_id`, docs/06-api.md §2.1), or
+ * `null` when the server has none configured. Read defensively: older servers omit the block.
+ */
+export function googleWebClientId(config: ClientConfig): string | null {
+  const auth: unknown = (config as { auth?: unknown }).auth;
+  const id: unknown =
+    typeof auth === 'object' && auth !== null
+      ? (auth as { google_web_client_id?: unknown }).google_web_client_id
+      : null;
+  return typeof id === 'string' && id.trim() !== '' ? id.trim() : null;
+}
+
+/** Whether the server offers dev sign-in (`features.dev_auth`; local development only). */
+export function devAuthEnabled(config: ClientConfig): boolean {
+  const features: unknown = (config as { features?: unknown }).features;
+  return (
+    typeof features === 'object' &&
+    features !== null &&
+    (features as { dev_auth?: unknown }).dev_auth === true
+  );
+}
