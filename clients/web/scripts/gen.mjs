@@ -56,7 +56,9 @@ if (check) {
     return !existsSync(path) || readFileSync(path, 'utf8') !== content;
   });
   if (stale.length > 0) {
-    console.error(`gen: stale generated files: ${stale.map(([rel]) => rel).join(', ')}. Run pnpm gen.`);
+    console.error(
+      `gen: stale generated files: ${stale.map(([rel]) => rel).join(', ')}. Run pnpm gen.`,
+    );
     process.exit(1);
   }
   console.log(`gen: ${files.size} generated file(s) up to date.`);

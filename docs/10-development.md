@@ -70,6 +70,7 @@ flowchart LR
     bui -- quicktype --> ts[web: src/gen/*.ts]
     bui -- quicktype --> sw[ios: BaldosaBUI/Generated/*.swift]
     oas -- openapi-typescript --> ts
+    pub[contracts/public/*.schema.json] -- json-schema-to-typescript --> ts
     oas -- swift-openapi-generator --> sw
 
     fx --> wt[web conformance tests]

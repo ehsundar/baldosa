@@ -1,0 +1,530 @@
+/**
+ * The read-only wall: ties together the camera, input, `world.json` polling, the chunk cache, the
+ * image loader and the WebGL2 renderer (docs/03-grid-and-rendering.md §6, §7). Renders only when
+ * dirty — a gesture, inertia or animation, a new chunk, a new image, a resize.
+ *
+ * All public data comes from `config.cdn_base_url` (ADR-0011); the API is only asked for
+ * `/v1/config`, by the shell, before the wall is created.
+ */
+import type { ClientConfig } from '../config';
+import { planImageLevels } from './atlas';
+import { CameraController } from './camera';
+import { ChunkStore, type ChunkEntry } from './chunks';
+import { IMAGE_VARIANT_PX, imageObjectKey, type ChunkTile, type WorldDoc } from './docs';
+import { ImageLoader, decodeImageBitmap, type ImageRequest } from './images';
+import { WallInput } from './input';
+import { LodSelector } from './lod';
+import {
+  canonical,
+  chunkKey,
+  hitTest,
+  visibleChunks,
+  visibleTiles,
+  worldHeight,
+  worldWidth,
+  type Bounds,
+  type Camera,
+  type ChunkDraw,
+  type Tile,
+} from './math';
+import { GridRenderer, MAX_IMAGE_LEVEL, type ColourDraw } from './renderer';
+import { summariseFrameTimes } from './view';
+import { WorldSource } from './world-source';
+
+/** How often (at most) the wanted chunk / image sets are recomputed while the camera moves. */
+export const WANTED_THROTTLE_MS = 100;
+
+export interface TileSelection {
+  /** Canonical tile coordinates. */
+  readonly x: number;
+  readonly y: number;
+  /** The published tile, or `null` for an empty tile (or one whose chunk is not loaded yet). */
+  readonly tile: ChunkTile | null;
+}
+
+export interface WallOptions {
+  readonly canvas: HTMLCanvasElement;
+  readonly config: ClientConfig;
+  readonly fetchFn: typeof fetch;
+  /** The selected tile changed (tap, deep link, Escape). `byUser` is false for programmatic changes. */
+  readonly onSelect?: (selection: TileSelection | null, byUser: boolean) => void;
+  /** The canonical tile under the viewport centre changed. */
+  readonly onViewChange?: (centre: Tile) => void;
+  /** A user-facing status line (e.g. the wall could not be loaded), or `null` when all is well. */
+  readonly onStatus?: (message: string | null) => void;
+}
+
+export interface FrameStats {
+  readonly lod: number | null;
+  readonly chunksDrawn: number;
+  readonly imagesDrawn: number;
+}
+
+export type CreateWallResult = { ok: true; wall: Wall } | { ok: false; reason: string };
+
+export class Wall {
+  readonly camera: CameraController;
+  private readonly lod: LodSelector;
+  private readonly chunks: ChunkStore;
+  private readonly images: ImageLoader<ImageBitmap>;
+  private readonly worldSource: WorldSource;
+  private readonly input: WallInput;
+  private world: WorldDoc | null = null;
+  private cssSize = { width: 0, height: 0 };
+  private dpr = 1;
+  private frameHandle: number | null = null;
+  private wantedTimer: ReturnType<typeof setTimeout> | null = null;
+  private selected: Tile | null = null;
+  /** A deep link waiting for the first `world.json`. */
+  private pendingTarget: { tile: Tile; select: boolean } | null = null;
+  private lastCentre: Tile | null = null;
+  private lastStats: FrameStats = { lod: null, chunksDrawn: 0, imagesDrawn: 0 };
+  private initialScaleApplied = false;
+  private disposed = false;
+
+  static create(opts: WallOptions): CreateWallResult {
+    const result = GridRenderer.create(opts.canvas, opts.config.grid.chunk_size);
+    if (!result.ok) return result;
+    return { ok: true, wall: new Wall(opts, result.renderer) };
+  }
+
+  private constructor(
+    private readonly opts: WallOptions,
+    readonly renderer: GridRenderer,
+  ) {
+    const grid = opts.config.grid;
+    const cdn = opts.config.cdn_base_url;
+    this.camera = new CameraController(grid);
+    this.lod = new LodSelector({
+      thresholds_px: grid.lod_thresholds_px.slice(0, MAX_IMAGE_LEVEL),
+      hysteresis_percent: grid.lod_hysteresis_percent,
+    });
+    this.chunks = new ChunkStore({
+      fetchFn: opts.fetchFn,
+      cdnBaseUrl: cdn,
+      chunkSize: grid.chunk_size,
+      onLoaded: () => {
+        this.requestFrame();
+        this.scheduleWanted();
+      },
+      onEvict: (entry: ChunkEntry) => {
+        renderer.releaseChunk(entry.key);
+      },
+      onError: (key, err) => {
+        console.warn(`baldosa: chunk ${key} failed to load`, err);
+      },
+    });
+    this.images = new ImageLoader<ImageBitmap>({
+      fetchFn: opts.fetchFn,
+      decode: decodeImageBitmap,
+      isCached: (key) => renderer.hasImage(levelOfKey(key), key),
+      onLoaded: (key, bitmap) => {
+        renderer.queueUpload(levelOfKey(key), key, bitmap);
+        this.requestFrame();
+      },
+    });
+    this.worldSource = new WorldSource({
+      fetchFn: opts.fetchFn,
+      cdnBaseUrl: cdn,
+      onWorld: (doc) => {
+        this.setWorld(doc);
+      },
+      onError: (err) => {
+        console.warn('baldosa: world.json failed to load', err);
+        if (!this.world) this.opts.onStatus?.('The wall could not be loaded. Retrying shortly…');
+      },
+    });
+    this.input = new WallInput(opts.canvas, this.camera, {
+      onChange: () => {
+        this.requestFrame();
+      },
+      onTap: (x, y) => {
+        this.handleTap(x, y);
+      },
+      onEscape: () => {
+        this.select(null, true);
+      },
+    });
+    renderer.onRestored = () => {
+      this.images.cancelAll();
+      this.requestFrame();
+      this.scheduleWanted();
+    };
+  }
+
+  get bounds(): Bounds | null {
+    return this.world?.bounds ?? null;
+  }
+
+  get stats(): FrameStats {
+    return this.lastStats;
+  }
+
+  get selection(): Tile | null {
+    return this.selected;
+  }
+
+  /** Starts reading `world.json` (now, on focus, and periodically). */
+  start(): Promise<void> {
+    return this.worldSource.start();
+  }
+
+  /** Re-reads `world.json` now. */
+  refreshWorld(): Promise<void> {
+    return this.worldSource.refresh();
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    if (this.frameHandle !== null) cancelAnimationFrame(this.frameHandle);
+    this.frameHandle = null;
+    if (this.wantedTimer !== null) clearTimeout(this.wantedTimer);
+    this.worldSource.stop();
+    this.images.cancelAll();
+    this.input.dispose();
+    this.renderer.dispose();
+  }
+
+  /** Sizes the canvas: CSS size in dp, device pixel ratio and the exact drawing-buffer size. */
+  setSize(
+    cssWidth: number,
+    cssHeight: number,
+    dpr: number,
+    bufferWidth: number,
+    bufferHeight: number,
+  ): void {
+    this.cssSize = { width: cssWidth, height: cssHeight };
+    this.dpr = dpr > 0 ? dpr : 1;
+    this.renderer.resize(bufferWidth, bufferHeight);
+    this.camera.setViewport(this.cssSize);
+    this.applyInitialScale();
+    this.requestFrame();
+    this.scheduleWanted();
+  }
+
+  /** Centres the camera on a tile (as written; canonicalised with the bounds) and optionally selects it. */
+  goTo(tile: Tile, select: boolean, animate = false): void {
+    if (!this.world) {
+      this.pendingTarget = { tile, select };
+      return;
+    }
+    const c = canonical(this.world.bounds, tile.x, tile.y);
+    const target: Camera = { x: c.x + 0.5, y: c.y + 0.5, scale: this.camera.camera.scale };
+    if (animate) this.camera.animateTo(target, performance.now());
+    else this.camera.jumpTo(target);
+    if (select) this.select(c, false);
+    this.requestFrame();
+    this.scheduleWanted();
+  }
+
+  /** Selects a tile (canonicalised) or clears the selection. */
+  select(tile: Tile | null, byUser: boolean): void {
+    const bounds = this.world?.bounds;
+    const next = tile && bounds ? canonical(bounds, tile.x, tile.y) : tile;
+    const same =
+      next === this.selected ||
+      (next !== null &&
+        this.selected !== null &&
+        next.x === this.selected.x &&
+        next.y === this.selected.y);
+    if (same) return;
+    this.selected = next;
+    this.requestFrame();
+    this.opts.onSelect?.(
+      next ? { ...next, tile: this.chunks.tileAt(next.x, next.y) ?? null } : null,
+      byUser,
+    );
+  }
+
+  /** Schedules one frame (at most one is ever pending). */
+  requestFrame(): void {
+    if (this.frameHandle !== null || this.disposed) return;
+    this.frameHandle = requestAnimationFrame((now) => {
+      this.frameHandle = null;
+      this.frame(now);
+    });
+  }
+
+  /**
+   * Draws `frames` frames back to back along a scripted pan-and-zoom path (from the whole world to
+   * deep zoom and back), waiting for the GPU after each. Profiling only (`?bench=N`).
+   */
+  async benchmark(
+    frames: number,
+  ): Promise<ReturnType<typeof summariseFrameTimes> & Record<string, unknown>> {
+    const bounds = this.world?.bounds;
+    if (!bounds) throw new Error('No world loaded.');
+    const { min, max } = this.camera.zoomRange;
+    const samples: number[] = [];
+    const intervals: number[] = [];
+    const lods = new Set<number>();
+    let maxImages = 0;
+    let prev = 0;
+    for (let i = 0; i < frames; i++) {
+      const now = await new Promise<number>((resolve) => requestAnimationFrame(resolve));
+      if (i > 0) intervals.push(now - prev);
+      prev = now;
+      const t = i / Math.max(1, frames - 1);
+      // Zoom in over the first half and back out over the second; pan along a circle throughout.
+      const zoomT = t < 0.5 ? t * 2 : (1 - t) * 2;
+      const scale = min * Math.pow(max / min, zoomT);
+      const angle = t * Math.PI * 4;
+      const radius = worldWidth(bounds) / 3;
+      this.camera.jumpTo({ x: Math.cos(angle) * radius, y: Math.sin(angle) * radius, scale });
+      const start = performance.now();
+      this.frame(now);
+      this.renderer.syncGpu();
+      samples.push(performance.now() - start);
+      if (this.lastStats.lod !== null) lods.add(this.lastStats.lod);
+      maxImages = Math.max(maxImages, this.lastStats.imagesDrawn);
+      // Keep data flowing as a real session would.
+      this.updateWanted();
+    }
+    const raf = summariseFrameTimes(intervals);
+    return {
+      ...summariseFrameTimes(samples),
+      rafMeanMs: raf.meanMs,
+      rafP95Ms: raf.p95Ms,
+      lods: [...lods].sort(),
+      maxImagesDrawn: maxImages,
+      chunksCached: this.chunks.cachedCount,
+      tiles: worldWidth(bounds) * worldHeight(bounds),
+      buffer: `${this.renderer.bufferWidth}x${this.renderer.bufferHeight}`,
+      dpr: this.dpr,
+    };
+  }
+
+  /** Resolves once no chunk or image is loading or waiting for upload (benchmarks and tests). */
+  async idle(timeoutMs: number): Promise<boolean> {
+    const end = performance.now() + timeoutMs;
+    for (;;) {
+      this.updateWanted();
+      const busy =
+        this.chunks.pendingCount > 0 ||
+        this.images.activeCount > 0 ||
+        this.images.queuedCount > 0 ||
+        this.renderer.pendingUploads > 0;
+      if (!busy) return true;
+      if (performance.now() > end) return false;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
+
+  private setWorld(doc: WorldDoc): void {
+    const first = this.world === null;
+    this.world = doc;
+    this.opts.onStatus?.(null);
+    this.chunks.setWorld(doc);
+    this.camera.setBounds(doc.bounds);
+    if (first) {
+      this.camera.jumpTo({ x: 0.5, y: 0.5, scale: this.camera.camera.scale });
+      this.applyInitialScale();
+      const target = this.pendingTarget;
+      this.pendingTarget = null;
+      if (target) this.goTo(target.tile, target.select);
+    } else if (this.selected) {
+      this.selected = canonical(doc.bounds, this.selected.x, this.selected.y);
+    }
+    this.requestFrame();
+    this.scheduleWanted();
+  }
+
+  /** First view: a mid zoom (L1/L2 boundary, decision log) once both world and size are known. */
+  private applyInitialScale(): void {
+    if (this.initialScaleApplied || !this.world || !(this.cssSize.width > 0)) return;
+    this.initialScaleApplied = true;
+    const t = this.opts.config.grid.lod_thresholds_px;
+    const midPx = t[Math.min(1, t.length - 1)] ?? 1;
+    const cam = this.camera.camera;
+    this.camera.jumpTo({ x: cam.x, y: cam.y, scale: midPx / this.dpr });
+  }
+
+  private handleTap(x: number, y: number): void {
+    const bounds = this.world?.bounds;
+    if (!bounds) return;
+    const hit = hitTest(bounds, this.camera.camera, this.cssSize, x, y);
+    const tile = { x: hit.x, y: hit.y };
+    if (this.selected?.x === tile.x && this.selected.y === tile.y) {
+      this.select(null, true);
+    } else {
+      this.select(tile, true);
+    }
+  }
+
+  private visible(): { draws: ChunkDraw[]; camera: Camera } | null {
+    const world = this.world;
+    if (!world || !(this.cssSize.width > 0) || !(this.cssSize.height > 0)) return null;
+    const camera = this.camera.camera;
+    const tiles = visibleTiles(camera, this.cssSize).tiles;
+    return { draws: visibleChunks(world.bounds, tiles, this.chunks.chunkSize), camera };
+  }
+
+  private frame(now: number): void {
+    this.camera.tick(now);
+    const vis = this.visible();
+    const world = this.world;
+    if (!vis || !world) {
+      this.renderer.draw({
+        tilePx: 0,
+        dpr: this.dpr,
+        camFracX: 0,
+        camFracY: 0,
+        colour: [],
+        selection: null,
+      });
+      return;
+    }
+    const { camera, draws } = vis;
+    const tilePx = camera.scale * this.dpr;
+    const lod = this.lod.update(tilePx);
+    const size = this.chunks.chunkSize;
+    const colour: ColourDraw[] = [];
+    let imagesDrawn = 0;
+    this.renderer.beginImages();
+    for (const d of draws) {
+      const entry = this.chunks.get(chunkKey(d.cx, d.cy));
+      if (!entry) continue;
+      colour.push({
+        entry,
+        originX: d.cx * size + d.offset_x - camera.x,
+        originY: d.cy * size + d.offset_y - camera.y,
+      });
+      if (lod === 0) continue;
+      for (const tile of entry.byLocal.values()) {
+        if (tile.image === null) continue;
+        if (
+          tile.x < d.tiles.x0 ||
+          tile.x > d.tiles.x1 ||
+          tile.y < d.tiles.y0 ||
+          tile.y > d.tiles.y1
+        ) {
+          continue;
+        }
+        const relX = tile.x + d.offset_x - camera.x;
+        const relY = tile.y + d.offset_y - camera.y;
+        if (this.drawBestImage(tile.image, lod, relX, relY)) imagesDrawn += 1;
+      }
+    }
+    const selection = this.selectionRel(world.bounds, camera);
+    const morePending = this.renderer.draw({
+      tilePx,
+      dpr: this.dpr,
+      camFracX: camera.x - Math.floor(camera.x),
+      camFracY: camera.y - Math.floor(camera.y),
+      colour,
+      selection,
+    });
+    this.lastStats = { lod, chunksDrawn: colour.length, imagesDrawn };
+
+    // Chunks are cheap to ask for every frame; images are planned on a throttle.
+    this.chunks.request(this.wantedChunkKeys(draws, camera));
+    this.scheduleWanted();
+    this.reportCentre(world.bounds, camera);
+    if (this.camera.moving || morePending) this.requestFrame();
+  }
+
+  /** Draws the target level if cached, else the nearest lower one, else a higher one. */
+  private drawBestImage(imageId: string, lod: number, relX: number, relY: number): boolean {
+    for (let level = lod; level >= 1; level--) {
+      if (this.renderer.addImage(level, imageKey(imageId, level), relX, relY)) return true;
+    }
+    for (let level = lod + 1; level <= MAX_IMAGE_LEVEL; level++) {
+      if (this.renderer.addImage(level, imageKey(imageId, level), relX, relY)) return true;
+    }
+    return false;
+  }
+
+  private selectionRel(bounds: Bounds, camera: Camera): { x: number; y: number } | null {
+    const s = this.selected;
+    if (!s) return null;
+    // The copy of the selected tile nearest the camera.
+    const w = worldWidth(bounds);
+    const h = worldHeight(bounds);
+    const kx = Math.round((camera.x - (s.x + 0.5)) / w);
+    const ky = Math.round((camera.y - (s.y + 0.5)) / h);
+    return { x: s.x + kx * w - camera.x, y: s.y + ky * h - camera.y };
+  }
+
+  private reportCentre(bounds: Bounds, camera: Camera): void {
+    const c = canonical(bounds, Math.floor(camera.x), Math.floor(camera.y));
+    if (this.lastCentre?.x === c.x && this.lastCentre.y === c.y) return;
+    this.lastCentre = c;
+    this.opts.onViewChange?.(c);
+  }
+
+  private wantedChunkKeys(draws: readonly ChunkDraw[], camera: Camera): string[] {
+    const size = this.chunks.chunkSize;
+    return draws
+      .map((d) => {
+        const cxMid = d.cx * size + d.offset_x + size / 2 - camera.x;
+        const cyMid = d.cy * size + d.offset_y + size / 2 - camera.y;
+        return { key: chunkKey(d.cx, d.cy), dist: cxMid * cxMid + cyMid * cyMid };
+      })
+      .sort((a, b) => a.dist - b.dist)
+      .map((d) => d.key);
+  }
+
+  private scheduleWanted(): void {
+    if (this.wantedTimer !== null || this.disposed) return;
+    this.wantedTimer = setTimeout(() => {
+      this.wantedTimer = null;
+      this.updateWanted();
+    }, WANTED_THROTTLE_MS);
+  }
+
+  /** Plans image requests: nearest the centre first, degrading levels past atlas capacity. */
+  private updateWanted(): void {
+    const vis = this.visible();
+    const lod = this.lod.level;
+    if (!vis || lod === null) return;
+    const { camera, draws } = vis;
+    this.chunks.request(this.wantedChunkKeys(draws, camera));
+    if (lod === 0) {
+      this.images.setWanted([]);
+      return;
+    }
+    const candidates: { image: string; dist: number }[] = [];
+    for (const d of draws) {
+      const entry = this.chunks.get(chunkKey(d.cx, d.cy));
+      if (!entry) continue;
+      for (const tile of entry.byLocal.values()) {
+        if (tile.image === null) continue;
+        if (
+          tile.x < d.tiles.x0 ||
+          tile.x > d.tiles.x1 ||
+          tile.y < d.tiles.y0 ||
+          tile.y > d.tiles.y1
+        ) {
+          continue;
+        }
+        const dx = tile.x + d.offset_x + 0.5 - camera.x;
+        const dy = tile.y + d.offset_y + 0.5 - camera.y;
+        candidates.push({ image: tile.image, dist: dx * dx + dy * dy });
+      }
+    }
+    candidates.sort((a, b) => a.dist - b.dist);
+    const levels = planImageLevels(candidates.length, lod, this.renderer.capacities);
+    const cdn = this.opts.config.cdn_base_url;
+    const requests: ImageRequest[] = [];
+    candidates.forEach((c, i) => {
+      const level = levels[i] ?? 0;
+      if (level === 0) return;
+      const key = imageKey(c.image, level);
+      if (this.renderer.hasImage(level, key)) return;
+      requests.push({
+        key,
+        url: `${cdn}/${imageObjectKey(c.image, level)}`,
+        px: IMAGE_VARIANT_PX[level as 1 | 2 | 3],
+      });
+    });
+    this.images.setWanted(requests);
+  }
+}
+
+function imageKey(imageId: string, level: number): string {
+  return `${imageId}/${level}`;
+}
+
+function levelOfKey(key: string): number {
+  return Number(key.slice(key.lastIndexOf('/') + 1));
+}

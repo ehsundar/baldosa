@@ -53,7 +53,9 @@ function bitEqual(actual: unknown, expected: unknown, path = '$'): string | null
       : `${path}: expected ${String(expected)}, got ${String(actual)}`;
   }
   if (expected === null || typeof expected !== 'object') {
-    return actual === expected ? null : `${path}: expected ${String(expected)}, got ${String(actual)}`;
+    return actual === expected
+      ? null
+      : `${path}: expected ${String(expected)}, got ${String(actual)}`;
   }
   if (Array.isArray(expected)) {
     if (!Array.isArray(actual) || actual.length !== expected.length) {

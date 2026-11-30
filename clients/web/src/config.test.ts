@@ -1,28 +1,63 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_API_BASE_URL, DEFAULT_CDN_BASE_URL, resolveConfig } from './config';
+import {
+  ConfigError,
+  DEFAULT_API_BASE_URL,
+  checkClientConfig,
+  loadClientConfig,
+  resolveEnv,
+} from './config';
+import { FIXTURE_CONFIG } from './grid/fixture';
 
-describe('resolveConfig', () => {
-  it('falls back to local development defaults', () => {
-    expect(resolveConfig({})).toEqual({
-      apiBaseUrl: 'http://localhost:8080',
-      cdnBaseUrl: 'http://localhost:9000/baldosa-public',
-    });
+describe('resolveEnv', () => {
+  it('falls back to the local API', () => {
+    expect(resolveEnv({})).toEqual({ apiBaseUrl: 'http://localhost:8080' });
   });
 
   it('treats blank values as missing', () => {
-    const cfg = resolveConfig({ VITE_API_BASE_URL: '  ', VITE_CDN_BASE_URL: '' });
-    expect(cfg.apiBaseUrl).toBe(DEFAULT_API_BASE_URL);
-    expect(cfg.cdnBaseUrl).toBe(DEFAULT_CDN_BASE_URL);
+    expect(resolveEnv({ VITE_API_BASE_URL: '  ' }).apiBaseUrl).toBe(DEFAULT_API_BASE_URL);
   });
 
-  it('uses provided values without trailing slashes', () => {
-    const cfg = resolveConfig({
-      VITE_API_BASE_URL: 'https://api.example.test/',
-      VITE_CDN_BASE_URL: 'https://cdn.example.test//',
-    });
-    expect(cfg).toEqual({
-      apiBaseUrl: 'https://api.example.test',
-      cdnBaseUrl: 'https://cdn.example.test',
-    });
+  it('strips trailing slashes', () => {
+    expect(resolveEnv({ VITE_API_BASE_URL: 'https://api.example.test//' }).apiBaseUrl).toBe(
+      'https://api.example.test',
+    );
+  });
+});
+
+describe('loadClientConfig', () => {
+  it('reads /v1/config from the API and normalises cdn_base_url', async () => {
+    const seen: string[] = [];
+    const fetchFn = ((url: string) => {
+      seen.push(url);
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ ...FIXTURE_CONFIG, cdn_base_url: 'https://cdn.example.test/' }),
+        ),
+      );
+    }) as typeof fetch;
+    const cfg = await loadClientConfig(fetchFn, 'https://api.example.test');
+    expect(seen).toEqual(['https://api.example.test/v1/config']);
+    expect(cfg.cdn_base_url).toBe('https://cdn.example.test');
+    expect(cfg.grid.lod_thresholds_px).toEqual([24, 96, 384]);
+  });
+
+  it('fails on HTTP errors', async () => {
+    const fetchFn = (() => Promise.resolve(new Response('nope', { status: 503 }))) as typeof fetch;
+    await expect(loadClientConfig(fetchFn, 'https://api.example.test')).rejects.toBeInstanceOf(
+      ConfigError,
+    );
+  });
+
+  it('rejects configs without a CDN or with broken grid settings', () => {
+    expect(() => checkClientConfig({ ...FIXTURE_CONFIG, cdn_base_url: '' })).toThrow(ConfigError);
+    expect(() =>
+      checkClientConfig({ ...FIXTURE_CONFIG, grid: { ...FIXTURE_CONFIG.grid, chunk_size: 0 } }),
+    ).toThrow(ConfigError);
+    expect(() =>
+      checkClientConfig({
+        ...FIXTURE_CONFIG,
+        grid: { ...FIXTURE_CONFIG.grid, lod_hysteresis_percent: 100 },
+      }),
+    ).toThrow(ConfigError);
   });
 });

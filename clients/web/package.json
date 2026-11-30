@@ -16,7 +16,9 @@
     "test": "vitest run",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --port 4173 --strictPort",
-    "gen": "node scripts/gen.mjs"
+    "gen": "node scripts/gen.mjs",
+    "gen:check": "node scripts/gen.mjs --check",
+    "bench": "node scripts/bench.mjs"
   },
   "dependencies": {
     "lit": "3.3.3"
@@ -29,6 +31,7 @@
     "happy-dom": "21.0.4",
     "json-schema-to-typescript": "16.0.0",
     "openapi-typescript": "7.13.0",
+    "playwright-core": "1.65.1",
     "prettier": "3.10.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.74.0",

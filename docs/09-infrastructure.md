@@ -12,7 +12,7 @@ deploys it over SSH.
 
 | Hostname | Points to | Purpose |
 |---|---|---|
-| `baldosa.ehsandar.dev` | Cloudflare static hosting | Web app |
+| `baldosa.ehsandar.dev` | Cloudflare static hosting (SPA: unknown paths such as `/@12,-4` serve `index.html`) | Web app |
 | `baldosa-api.ehsandar.dev` | Cloudflare Tunnel → `api:8080` | API |
 | `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads: `world.json`, chunks, tile documents, images |
 
