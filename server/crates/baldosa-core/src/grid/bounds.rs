@@ -61,6 +61,28 @@ impl WorldBounds {
         })
     }
 
+    /// A `width × height` world centred on the origin, within `limits.max_width/max_height`.
+    /// For even sizes the extra tile is on the negative side: `16 × 16` is `[-8, 7]²`
+    /// (`docs/13-published-content.md` §3.1); odd sizes are symmetric (`3 × 3` is `[-1, 1]²`).
+    pub fn centred(
+        width: NonZeroU32,
+        height: NonZeroU32,
+        limits: &GrowthLimits,
+    ) -> Result<Self, GridError> {
+        let (w, h) = (width.get(), height.get());
+        if w > limits.max_width || h > limits.max_height {
+            return Err(GridError::WorldTooLarge {
+                width: w.into(),
+                height: h.into(),
+                max_width: limits.max_width,
+                max_height: limits.max_height,
+            });
+        }
+        let (min_x, max_x) = centred_span(w)?;
+        let (min_y, max_y) = centred_span(h)?;
+        Self::new(min_x, max_x, min_y, max_y)
+    }
+
     pub fn min_x(&self) -> i32 {
         self.min_x
     }
@@ -140,6 +162,16 @@ impl WorldBounds {
             });
         }
         Self::new(next.min_x, next.max_x, next.min_y, next.max_y)
+    }
+}
+
+/// `(min, max)` of `len ≥ 1` tiles around 0: `min = −⌊len / 2⌋`, `max = min + len − 1`.
+fn centred_span(len: u32) -> Result<(i32, i32), GridError> {
+    let min = -i64::from(len / 2);
+    let max = min + i64::from(len) - 1;
+    match (i32::try_from(min), i32::try_from(max)) {
+        (Ok(min), Ok(max)) => Ok((min, max)),
+        _ => Err(GridError::TooLarge),
     }
 }
 
@@ -274,6 +306,38 @@ mod tests {
             let r = (i128::from(i64::MAX) - i128::from(i32::MIN + 1)) % i128::from(u32::MAX);
             (i128::from(i32::MIN + 1) + r) as i32
         });
+    }
+
+    #[test]
+    fn centred_worlds() {
+        let c = |w, h| WorldBounds::centred(nz(w), nz(h), &LIMITS);
+        assert_eq!(c(16, 16), Ok(b(-8, 7, -8, 7)));
+        assert_eq!(c(64, 64), Ok(b(-32, 31, -32, 31)));
+        assert_eq!(c(1, 1), Ok(b(0, 0, 0, 0)));
+        assert_eq!(c(3, 2), Ok(b(-1, 1, -1, 0)));
+        assert_eq!(c(4096, 4096).map(|w| w.area()), Ok(4096 * 4096));
+        for w in 1..=64 {
+            let bounds = c(w, 65 - w).unwrap();
+            assert_eq!(bounds.width().get(), w);
+            assert_eq!(bounds.height().get(), 65 - w);
+        }
+        assert!(matches!(
+            c(4097, 1),
+            Err(GridError::WorldTooLarge { width: 4097, .. })
+        ));
+        assert!(matches!(
+            c(1, 4097),
+            Err(GridError::WorldTooLarge { height: 4097, .. })
+        ));
+        let unlimited = GrowthLimits {
+            max_width: u32::MAX,
+            max_height: u32::MAX,
+            grow_per_edge_max: u32::MAX,
+        };
+        assert_eq!(
+            WorldBounds::centred(nz(u32::MAX), nz(1), &unlimited),
+            Ok(b(i32::MIN + 1, i32::MAX, 0, 0))
+        );
     }
 
     #[test]
