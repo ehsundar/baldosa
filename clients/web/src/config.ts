@@ -79,6 +79,24 @@ export function checkClientConfig(json: unknown): ClientConfig {
   ) {
     throw new ConfigError('Config grid settings are missing or invalid.');
   }
-  if (typeof c.limits !== 'object') throw new ConfigError('Config has no limits.');
+  // The response is untrusted JSON: read nested fields as `unknown` until checked.
+  const limits: unknown = c.limits;
+  if (typeof limits !== 'object' || limits === null) throw new ConfigError('Config has no limits.');
+  const images: unknown = (limits as { images?: unknown }).images;
+  // One image variant per image LOD level: variant_sizes_px[k] is drawn at L(k + 1) (docs/06-api.md §2.1).
+  const sizes: unknown =
+    typeof images === 'object' && images !== null
+      ? (images as { variant_sizes_px?: unknown }).variant_sizes_px
+      : undefined;
+  if (
+    !Array.isArray(sizes) ||
+    sizes.length !== g.lod_thresholds_px.length ||
+    !sizes.every(positiveInt) ||
+    sizes.some((px, i) => i > 0 && (px as number) <= (sizes[i - 1] as number))
+  ) {
+    throw new ConfigError(
+      'Config limits.images.variant_sizes_px must be increasing and match grid.lod_thresholds_px.',
+    );
+  }
   return { ...(c as ClientConfig), cdn_base_url: normaliseBaseUrl(c.cdn_base_url, '') };
 }

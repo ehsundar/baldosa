@@ -72,6 +72,15 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "variant_sizes_px": {
+            "description": "Edge in pixels of each published image variant (`i/{image}/{size}.webp`), one per image LOD\nlevel in ascending order: `variant_sizes_px[k]` is drawn at L(k + 1). Same length as\n`grid.lod_thresholds_px`.",
+            "items": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -80,6 +89,7 @@
           "max_original_side_px",
           "max_original_megapixels",
           "min_crop_px",
+          "variant_sizes_px",
           "per_listing"
         ],
         "type": "object"

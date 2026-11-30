@@ -117,7 +117,7 @@ The full section lives in `server/config/default.toml`: `[limits.images]`, `[lim
 Override any value with `BALDOSA_LIMITS__<GROUP>__<KEY>`, e.g. `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`.
 
 `GET /v1/config` includes a `limits` object with the client-relevant subset: `images` (accepted types, file
-size, dimensions, min crop, images per listing), `text` (all text caps) and `rentals` (active rentals,
+size, dimensions, min crop, variant sizes, images per listing), `text` (all text caps) and `rentals` (active rentals,
 max days, max paid-ahead days). See [API §2.1](06-api.md#21-public).
 
 ## 9. Open questions

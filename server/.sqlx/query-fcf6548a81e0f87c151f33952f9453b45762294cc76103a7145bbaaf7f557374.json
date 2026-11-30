@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE images SET status = 'ready', accent_color = '#22C55E', ready_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fcf6548a81e0f87c151f33952f9453b45762294cc76103a7145bbaaf7f557374"
+}

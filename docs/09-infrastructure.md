@@ -100,7 +100,7 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | `BALDOSA_SERVER__CORS_ORIGINS=["https://baldosa.ehsandar.dev"]` | api | VM `.env` | no |
 | `BALDOSA_AUTH__GOOGLE_CLIENT_IDS` (from M2) | api | VM `.env` | no |
 | `BALDOSA_AUTH__ADMIN_EMAILS` (from M2) | api | VM `.env` | no (private) |
-| `BALDOSA_AUTH__SESSION_COOKIE_DOMAIN` (optional; unset = host-only cookie) | api | VM `.env` | no |
+| `BALDOSA_AUTH__SESSION_COOKIE_DOMAIN` (optional; unset or empty = host-only cookie) | api | VM `.env` | no |
 | `BALDOSA_STORAGE__ENDPOINT` (`https://<account_id>.r2.cloudflarestorage.com`), `BALDOSA_STORAGE__ACCESS_KEY_ID`, `BALDOSA_STORAGE__SECRET_ACCESS_KEY`, `BALDOSA_STORAGE__PUBLIC_BUCKET`, `BALDOSA_STORAGE__PRIVATE_BUCKET` | api | VM `.env` | yes |
 | `BALDOSA_PUBLIC__CDN_BASE_URL=https://baldosa-cdn.ehsandar.dev` | api | VM `.env` | no |
 | `BALDOSA_CLOUDFLARE__PURGE_TOKEN` (cache purge on the zone only, for unpublishing; from M4) | api | VM `.env` | yes |
@@ -120,18 +120,26 @@ environment each `server.cors_origins` entry must be a bare `http(s)://host[:por
 a comma-separated string.
 
 R2 API tokens are scoped per bucket with the least privilege: the API's token can only read/write the
-public and private media buckets (and presign `PUT`s for the private one); the backup token can only write the backups bucket.
+public and private media buckets (and presign `PUT`s for the private one). The backup token is an
+"Object Read & Write" token scoped to `baldosa-backups` only: the container lists and reads dumps (restore,
+`--prune`), writes new ones and deletes pruned ones, so it needs read, write and delete there and nothing
+elsewhere. Because that token can delete backups, also add an R2 **bucket lock** (retention rule) on
+`baldosa-backups`, prefix `pg/`, for slightly less than the daily window (e.g. 28 days with
+`BACKUP_KEEP_DAILY=30`; longer would make pruning fail), so a leaked token or a pruning bug cannot
+destroy recent dumps; the lifecycle rule (delete after 400 days) stays as the upper bound.
 
 ## 6. CI/CD
 
 ```mermaid
 flowchart LR
     push[push / PR] --> chk[server.yml · web.yml<br/>fmt · clippy · tests · sqlx check<br/>tsc · lint · tests · schema diff]
-    trig[manual run or v* tag] --> img[deploy.yml: build + push<br/>baldosa-api + baldosa-backup :sha, :latest]
-    trig --> webb[web-deploy.yml: vite build<br/>clients/web]
+    trig[manual run or v* tag<br/>main or v* only] --> dchk[deploy.yml: server checks<br/>server.yml]
+    dchk --> img[build + push<br/>baldosa-api + baldosa-backup :sha]
+    trig --> webb[web-deploy.yml: tests · vite build<br/>clients/web]
     img --> dep[ssh deploy<br/>copy compose · pull · up -d]
     webb --> wr[wrangler deploy<br/>static assets]
     dep --> smoke[smoke test<br/>/readyz]
+    smoke --> latest[tag :latest<br/>= deployed :sha]
 ```
 
 - **Checks** (`server.yml`, `web.yml`) run on every push and PR. **Server tests** run against a Postgres
@@ -140,14 +148,16 @@ flowchart LR
 - **Deploys are manual or tag-triggered** ([`deploy.yml`](../.github/workflows/deploy.yml),
   [`web-deploy.yml`](../.github/workflows/web-deploy.yml), both in the GitHub `production` environment)
   until production has run for a while; switching them to every push to `main` is a one-line trigger
-  change. Push a `v*` tag (or press *Run workflow*) only from a `main` commit whose checks are green.
+  change. Both refuse any ref other than `main` or a `v*` tag. `deploy.yml` runs the full server checks
+  (`server.yml`, as a reusable workflow) before it pushes any image; images are pushed as `:<sha>` only,
+  and `:latest` is moved to that digest only after the deploy and the `/readyz` smoke test succeed.
 - **Deploy** copies `infra/docker-compose.yml` to the VM, then runs
   `API_TAG=<sha> BACKUP_TAG=<sha> docker compose pull api backup && docker compose up -d`. Migrations run
   at start-up; the old container keeps serving until the new one is healthy only if we add a blue/green
   step — for v1, a few seconds of downtime are acceptable.
 - **Web** is uploaded to Cloudflare Workers static assets (assets only, SPA fallback) with
   [`infra/web/wrangler.jsonc`](../infra/web/wrangler.jsonc), built with the production
-  `VITE_API_BASE_URL` / `VITE_CDN_BASE_URL`.
+  `VITE_API_BASE_URL`, using the `wrangler` version pinned in `clients/web/package.json` (lockfile).
 - **Rollback**: redeploy the previous image tag (see [Deploy runbook](runbooks/deploy.md)).
 
 ## 7. Observability

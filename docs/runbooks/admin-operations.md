@@ -59,11 +59,21 @@ All mutations return `503 read_only`; browsing keeps working.
 
 ## The bucket looks wrong or stale
 
-Check the publisher queue, then rebuild if needed (safe to run at any time; it only writes objects derived from the database):
+Check the publisher queue, then restore or rebuild if needed (both are safe to run at any time; they only
+write objects derived from the database and never rewrite an existing immutable key):
 
 ```bash
 cd /opt/baldosa && docker compose exec api baldosa admin publish --status
 ```
+
+Objects missing from the bucket (deleted by accident): write back only what is missing.
+
+```bash
+cd /opt/baldosa && docker compose exec api baldosa admin publish --restore-missing
+```
+
+Everything must be regenerated (document schema change, new BUI major version, database restore):
+every chunk and tile detail is republished under a new version.
 
 ```bash
 cd /opt/baldosa && docker compose exec api baldosa admin publish --all

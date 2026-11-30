@@ -32,6 +32,27 @@ pub fn listing_prefix(listing: Uuid) -> String {
     format!("l/{listing}/")
 }
 
+/// `n` of `c/{cx}_{cy}/v{n}.json`; any other key gives `None`.
+pub fn chunk_version_of_key(key: &str) -> Option<i64> {
+    let name = key.strip_prefix("c/")?.split_once('/')?.1;
+    let digits = name.strip_prefix('v')?.strip_suffix(".json")?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// The revision of an object under `l/{listing_id}/`: `r{rev}.json` and `r{rev}.bui-{major}.json`
+/// give `Some(rev)`; any other key gives `None`.
+pub fn listing_rev_of_key(key: &str) -> Option<i32> {
+    let name = key.strip_prefix("l/")?.split_once('/')?.1;
+    let (rev, rest) = name.strip_prefix('r')?.split_once('.')?;
+    let well_formed = !rev.is_empty()
+        && rev.bytes().all(|b| b.is_ascii_digit())
+        && (rest == "json" || (rest.starts_with("bui-") && rest.ends_with(".json")));
+    if well_formed { rev.parse().ok() } else { None }
+}
+
 /// `i/{image_id}/{size}.webp`.
 pub fn image_key(image: Uuid, size_px: u32) -> String {
     format!("i/{image}/{size_px}.webp")
@@ -188,6 +209,43 @@ mod tests {
             image_key(id, 64),
             "i/00000000-0000-0000-0000-000000000000/64.webp"
         );
+    }
+
+    #[test]
+    fn chunk_versions_are_read_back_from_keys() {
+        assert_eq!(chunk_version_of_key("c/0_-1/v42.json"), Some(42));
+        assert_eq!(
+            chunk_version_of_key(&chunk_key(ChunkCoord { cx: -3, cy: 7 }, 1)),
+            Some(1)
+        );
+        for other in [
+            "c/0_0/v.json",
+            "c/0_0/vx.json",
+            "c/0_0/v1.webp",
+            "l/x/r1.json",
+            "c/v1.json",
+        ] {
+            assert_eq!(chunk_version_of_key(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn listing_revisions_are_read_back_from_keys() {
+        let id = Uuid::nil();
+        assert_eq!(listing_rev_of_key(&listing_key(id, 5)), Some(5));
+        assert_eq!(
+            listing_rev_of_key(&format!("l/{id}/r12.bui-1.json")),
+            Some(12)
+        );
+        for other in [
+            format!("l/{id}/notes.txt"),
+            format!("l/{id}/r.json"),
+            format!("l/{id}/rx.json"),
+            format!("l/{id}/r5.webp"),
+            "c/0_0/v1.json".to_owned(),
+        ] {
+            assert_eq!(listing_rev_of_key(&other), None, "{other}");
+        }
     }
 
     #[test]

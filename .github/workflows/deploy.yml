@@ -1,8 +1,9 @@
 # Production deploy of the API (docs/09-infrastructure.md §6, docs/runbooks/deploy.md).
 #
-# Manual (Actions → deploy → Run workflow) or on a `v*` tag. Builds and pushes the API and backup
-# images to GHCR (:<sha> and :latest), copies infra/docker-compose.yml to the VM, pulls and restarts
-# the stack over SSH, then polls /readyz.
+# Manual (Actions → deploy → Run workflow) or on a `v*` tag; only from `main` or a `v*` tag (any other
+# ref is refused). Runs the server checks (server.yml), builds and pushes the API and backup images to
+# GHCR as :<sha>, copies infra/docker-compose.yml to the VM, pulls and restarts the stack over SSH,
+# polls /readyz, and only then moves :latest to the deployed :<sha>.
 #
 # Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
@@ -27,8 +28,25 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  ref-guard:
+    name: main or v* tag only
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse other refs
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/tags/v*) echo "deploying $GITHUB_REF" ;;
+            *) echo "::error::deploy runs only from main or a v* tag, not $GITHUB_REF"; exit 1 ;;
+          esac
+
+  checks:
+    name: server checks
+    needs: ref-guard
+    uses: ./.github/workflows/server.yml
+
   images:
     name: build + push ${{ matrix.name }}
+    needs: [ref-guard, checks]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -65,9 +83,9 @@ jobs:
           # The VM is x86_64 (Hetzner CX-class).
           platforms: linux/amd64
           push: true
+          # :latest moves only after a successful deploy and smoke test (job `latest`).
           tags: |
             ${{ steps.img.outputs.ref }}:${{ github.sha }}
-            ${{ steps.img.outputs.ref }}:latest
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -130,3 +148,33 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -f ~/.ssh/deploy_key
+
+  latest:
+    name: tag ${{ matrix.name }}:latest
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        name: [baldosa-api, baldosa-backup]
+    steps:
+      - name: Image name (GHCR needs a lower-case owner)
+        id: img
+        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point :latest at the deployed image (no rebuild)
+        run: |
+          docker buildx imagetools create \
+            --tag "${{ steps.img.outputs.ref }}:latest" \
+            "${{ steps.img.outputs.ref }}:${GITHUB_SHA}"

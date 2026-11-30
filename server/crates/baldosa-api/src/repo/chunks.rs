@@ -1,7 +1,7 @@
 //! Chunk versions (`chunks`) and the occupied tiles the publisher reads (`public_tiles` view).
 
 use baldosa_core::grid::ChunkCoord;
-use sqlx::{PgConnection, PgExecutor};
+use sqlx::PgExecutor;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -13,29 +13,51 @@ pub struct ChunkState {
 }
 
 /// Bumps the version of every given chunk (creating rows at `min_version`), in the caller's
-/// transaction. New versions are at least `min_version`, so a fresh database can continue numbering
-/// above versions already in the bucket (seed). Pass `1` normally.
+/// transaction, and returns the new versions. New versions are at least `min_version`, so a fresh
+/// database can continue numbering above versions already in the bucket (seed). Pass `1` normally.
 pub async fn bump(
     db: impl PgExecutor<'_>,
     coords: &[ChunkCoord],
     min_version: i64,
-) -> Result<(), sqlx::Error> {
+) -> Result<Vec<(ChunkCoord, i64)>, sqlx::Error> {
     if coords.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let cxs: Vec<i32> = coords.iter().map(|c| c.cx).collect();
     let cys: Vec<i32> = coords.iter().map(|c| c.cy).collect();
-    sqlx::query!(
+    let rows = sqlx::query!(
         "INSERT INTO chunks (cx, cy, version)
          SELECT DISTINCT cx, cy, GREATEST($3::bigint, 1) FROM UNNEST($1::int[], $2::int[]) AS t (cx, cy)
-         ON CONFLICT (cx, cy) DO UPDATE SET version = GREATEST(chunks.version + 1, $3::bigint)",
+         ON CONFLICT (cx, cy) DO UPDATE SET version = GREATEST(chunks.version + 1, $3::bigint)
+         RETURNING cx, cy, version",
         &cxs,
         &cys,
         min_version
     )
-    .execute(db)
+    .fetch_all(db)
     .await?;
-    Ok(())
+    Ok(rows
+        .into_iter()
+        .map(|r| (ChunkCoord { cx: r.cx, cy: r.cy }, r.version))
+        .collect())
+}
+
+/// Bumps every chunk's version to at least `min_version` (full rebuild: every chunk document gets a
+/// key never used before, even one above the database's versions after a restore). Returns every chunk.
+pub async fn bump_all(
+    db: impl PgExecutor<'_>,
+    min_version: i64,
+) -> Result<Vec<ChunkCoord>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "UPDATE chunks SET version = GREATEST(version + 1, $1) RETURNING cx, cy",
+        min_version
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| ChunkCoord { cx: r.cx, cy: r.cy })
+        .collect())
 }
 
 pub async fn state(
@@ -99,17 +121,6 @@ pub async fn all(db: impl PgExecutor<'_>) -> Result<Vec<ChunkCoord>, sqlx::Error
         .into_iter()
         .map(|r| ChunkCoord { cx: r.cx, cy: r.cy })
         .collect())
-}
-
-/// Forgets what was published, so the next publish rewrites every object (`admin publish --all`).
-pub async fn forget_published(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
-    sqlx::query!("UPDATE chunks SET published_version = NULL, published_tiles = 0")
-        .execute(&mut *conn)
-        .await?;
-    sqlx::query!("UPDATE listings SET published_rev = NULL")
-        .execute(&mut *conn)
-        .await?;
-    Ok(())
 }
 
 /// One occupied tile with everything its chunk entry and tile-detail document need.

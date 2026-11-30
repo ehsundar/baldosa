@@ -11,7 +11,12 @@
 //!
 //! Idempotent: what is in the bucket is recorded (`chunks.published_version`, `listings.published_rev`),
 //! so a job whose version is already published writes nothing, and `world.json` only references
-//! versions recorded as published.
+//! versions recorded as published. An immutable key is never written with different content: every
+//! content change (including a full rebuild) bumps the version or revision first.
+//!
+//! Several publishers may run at once: jobs are claimed with `SKIP LOCKED`, and `world.json` is built
+//! and written under a transaction-scoped advisory lock, so a slower publisher can never overwrite a
+//! newer manifest with an older one.
 
 use std::{collections::BTreeMap, time::Duration};
 
@@ -30,6 +35,7 @@ use crate::{
     },
     repo::{
         chunks::{self, PublicTile},
+        listings,
         publish_jobs::{self, Job, JobKind},
         world,
     },
@@ -38,6 +44,18 @@ use crate::{
 
 /// Postgres channel notified on every insert into `publish_jobs`.
 pub const CHANNEL: &str = "publish_jobs";
+
+/// Advisory lock id serialising `world.json` builds across publishers (ASCII "baldwrld").
+const WORLD_JSON_LOCK: i64 = 0x6261_6c64_7772_6c64;
+
+/// Whether an object recorded as published is trusted to be in the bucket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Check {
+    /// Trust the database record (normal publishing).
+    Record,
+    /// `HEAD` the key and write it only if it is missing (`admin publish --restore-missing`).
+    Bucket,
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum PublishError {
@@ -244,38 +262,65 @@ impl<S: ObjectStore> Publisher<S> {
         match target {
             Target::Unpublish(id) => self.unpublish_listing(id).await,
             Target::Listing(id) => self.publish_listing(id).await,
-            Target::Chunk(coord) => self.publish_chunk(coord).await,
+            Target::Chunk(coord) => self.publish_chunk(coord, Check::Record).await,
             Target::World => self.publish_world().await,
         }
     }
 
-    /// Removes every object of a hidden or deleted listing (`docs/13-published-content.md` §5.4).
+    /// Removes the objects of a hidden or deleted listing (`docs/13-published-content.md` §5.4).
     /// CDN purge is added with production moderation (M4); locally there is no cache to purge.
+    ///
+    /// The job may run after the listing came back (hide → failed unpublish → unhide → retry). Then the
+    /// listing is on the wall again and only revisions other than the current and the published one are
+    /// deleted; `published_rev` is kept. Otherwise every revision up to the current `rev` is deleted
+    /// (a revision written after this job read `rev` belongs to a listing that came back).
     async fn unpublish_listing(&self, id: Uuid) -> Result<usize, PublishError> {
-        let deleted = self
-            .store
-            .delete_prefix(&published::listing_prefix(id))
-            .await?;
-        chunks::mark_listing_published(&self.pool, id, None).await?;
-        Ok(deleted)
+        let state = listings::publish_state(&self.pool, id).await?;
+        let keys = self.store.list(&published::listing_prefix(id)).await?;
+        let doomed: Vec<String> = keys
+            .into_iter()
+            .filter(|key| {
+                let rev = published::listing_rev_of_key(key);
+                match state {
+                    // Deleted with its owner: everything goes.
+                    None => true,
+                    Some(s) if s.on_wall => {
+                        rev.is_none_or(|r| r != s.rev && Some(r) != s.published_rev)
+                    }
+                    Some(s) => rev.is_none_or(|r| r <= s.rev),
+                }
+            })
+            .collect();
+        self.store.delete(&doomed).await?;
+        if let Some(s) = state
+            && !s.on_wall
+        {
+            listings::unmark_published(&self.pool, id, s.rev).await?;
+        }
+        Ok(doomed.len())
     }
 
     /// Writes `l/{id}/r{rev}.json` if the listing is on the wall and that revision is not published.
     async fn publish_listing(&self, id: Uuid) -> Result<usize, PublishError> {
         match chunks::tile_of_listing(&self.pool, id).await? {
-            Some(tile) => self.ensure_listing_document(&tile).await,
+            Some(tile) => self.ensure_listing_document(&tile, Check::Record).await,
             None => Ok(0),
         }
     }
 
-    async fn ensure_listing_document(&self, tile: &PublicTile) -> Result<usize, PublishError> {
-        if tile.published_rev == Some(tile.rev) {
+    async fn ensure_listing_document(
+        &self,
+        tile: &PublicTile,
+        check: Check,
+    ) -> Result<usize, PublishError> {
+        let key = published::listing_key(tile.listing_id, tile.rev);
+        if tile.published_rev == Some(tile.rev) && self.present(&key, check).await? {
             return Ok(0);
         }
         let doc = listing_document(tile);
         self.store
             .put(
-                &published::listing_key(tile.listing_id, tile.rev),
+                &key,
                 serde_json::to_vec(&doc)?,
                 storage::JSON,
                 storage::CACHE_IMMUTABLE,
@@ -285,9 +330,17 @@ impl<S: ObjectStore> Publisher<S> {
         Ok(1)
     }
 
+    /// Whether an object recorded as published is in the bucket.
+    async fn present(&self, key: &str, check: Check) -> Result<bool, PublishError> {
+        Ok(match check {
+            Check::Record => true,
+            Check::Bucket => self.store.head(key).await?.is_some(),
+        })
+    }
+
     /// Writes `c/{cx}_{cy}/v{version}.json` for the chunk's current version, after the listing
     /// documents it references.
-    async fn publish_chunk(&self, coord: ChunkCoord) -> Result<usize, PublishError> {
+    async fn publish_chunk(&self, coord: ChunkCoord, check: Check) -> Result<usize, PublishError> {
         // Version and tiles from one snapshot, so the document matches the version in its key.
         let mut snapshot = self.pool.begin().await?;
         sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -297,7 +350,8 @@ impl<S: ObjectStore> Publisher<S> {
             snapshot.commit().await?;
             return Ok(0);
         };
-        if state.published_version == Some(state.version) {
+        let recorded = state.published_version == Some(state.version);
+        if recorded && check == Check::Record {
             snapshot.commit().await?;
             return Ok(0);
         }
@@ -306,7 +360,7 @@ impl<S: ObjectStore> Publisher<S> {
 
         let mut objects = 0;
         for tile in &tiles {
-            objects += self.ensure_listing_document(tile).await?;
+            objects += self.ensure_listing_document(tile, check).await?;
         }
         let doc = ChunkDocument {
             schema: SCHEMA_VERSION,
@@ -316,6 +370,9 @@ impl<S: ObjectStore> Publisher<S> {
             tiles: tiles.iter().map(chunk_tile).collect(),
         };
         let key = published::chunk_key(coord, state.version);
+        if recorded && self.present(&key, check).await? {
+            return Ok(objects);
+        }
         let body = serde_json::to_vec(&doc)?;
         if body.len() > self.chunk_document_max {
             return Err(PublishError::TooLarge {
@@ -333,8 +390,19 @@ impl<S: ObjectStore> Publisher<S> {
     }
 
     /// Writes `world.json` from the world row and the chunk versions recorded as published.
+    ///
+    /// Built and written while holding a transaction-scoped advisory lock, and built only after the
+    /// lock is taken: with several publishers, the last writer always saw every version recorded
+    /// before it, so `world.json` never goes back to older chunk versions.
     async fn publish_world(&self) -> Result<usize, PublishError> {
-        let doc = self.world_document().await?;
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!(
+            "SELECT 1 AS locked FROM pg_advisory_xact_lock($1)",
+            WORLD_JSON_LOCK
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        let doc = world_document(&mut tx).await?;
         self.store
             .put(
                 published::WORLD_KEY,
@@ -343,29 +411,32 @@ impl<S: ObjectStore> Publisher<S> {
                 storage::CACHE_MUTABLE,
             )
             .await?;
+        tx.commit().await?;
         Ok(1)
     }
 
-    async fn world_document(&self) -> Result<WorldDocument, PublishError> {
-        let world = world::get(&self.pool)
-            .await?
-            .ok_or(world::WorldError::Missing)?;
-        let chunks = chunks::published_non_empty(&self.pool).await?;
-        let now = OffsetDateTime::now_utc();
-        Ok(WorldDocument {
-            schema: SCHEMA_VERSION,
-            world_version: world.version,
-            bounds: world.bounds.into(),
-            chunks: chunks.into_iter().map(|(c, v)| (c.key(), v)).collect(),
-            bui_baseline: baldosa_ui::BUI_VERSION.to_owned(),
-            published_at: now.replace_nanosecond(0).unwrap_or(now),
+    /// `baldosa admin publish --restore-missing`: after a bucket accident, writes the current chunk and
+    /// tile-detail documents whose keys are missing (`HEAD` before `PUT`), then `world.json`. Keys that
+    /// exist are never rewritten, and no version is bumped. Image variants are not restored (M4).
+    pub async fn restore_missing(&self) -> Result<Report, PublishError> {
+        let coords = chunks::all(&self.pool).await?;
+        let written: Vec<usize> = stream::iter(coords)
+            .map(|c| self.publish_chunk(c, Check::Bucket))
+            .buffer_unordered(self.concurrency())
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<_, _>>()?;
+        let objects = written.iter().sum::<usize>() + self.publish_world().await?;
+        Ok(Report {
+            objects,
+            ..Report::default()
         })
     }
 
     /// Runs until `shutdown` turns `true`: drains on every `NOTIFY publish_jobs`, when the next
     /// back-off expires, and at least every `poll_interval_secs`.
     pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
-        let poll = Duration::from_secs(self.config.poll_interval_secs);
         let mut listener = match PgListener::connect_with(&self.pool).await {
             Ok(mut l) => match l.listen(CHANNEL).await {
                 Ok(()) => Some(l),
@@ -381,18 +452,25 @@ impl<S: ObjectStore> Publisher<S> {
         };
         tracing::info!("publisher started");
         loop {
-            match self.drain().await {
-                Ok(r) if r.claimed > 0 => tracing::info!(
-                    claimed = r.claimed,
-                    completed = r.completed,
-                    failed = r.failed,
-                    objects = r.objects,
-                    "published"
-                ),
-                Ok(_) => {}
-                Err(err) => tracing::error!(%err, "publisher batch failed"),
-            }
-            let wait = self.next_wait(poll).await;
+            let claimed = match self.drain().await {
+                Ok(r) => {
+                    if r.claimed > 0 {
+                        tracing::info!(
+                            claimed = r.claimed,
+                            completed = r.completed,
+                            failed = r.failed,
+                            objects = r.objects,
+                            "published"
+                        );
+                    }
+                    r.claimed
+                }
+                Err(err) => {
+                    tracing::error!(%err, "publisher batch failed");
+                    0
+                }
+            };
+            let wait = self.next_wait(claimed).await;
             tokio::select! {
                 _ = shutdown.changed() => break,
                 () = tokio::time::sleep(wait) => {}
@@ -410,17 +488,43 @@ impl<S: ObjectStore> Publisher<S> {
         tracing::info!("publisher stopped");
     }
 
-    /// Until the next back-off expires, at most `poll`.
-    async fn next_wait(&self, poll: Duration) -> Duration {
-        match publish_jobs::next_due(&self.pool).await {
+    /// How long to sleep after a drain that claimed `claimed` jobs: until the next job is due, at most
+    /// `poll_interval_secs`. After a drain that claimed nothing, at least `idle_min_wait_ms`: due jobs
+    /// may be held by another publisher (or the database may be failing), and retrying at once would
+    /// spin.
+    pub async fn next_wait(&self, claimed: usize) -> Duration {
+        let poll = Duration::from_secs(self.config.poll_interval_secs);
+        let until_due = match publish_jobs::next_due(&self.pool).await {
             Ok(Some(due)) => {
-                let until = due - OffsetDateTime::now_utc();
-                Duration::try_from(until)
-                    .unwrap_or(Duration::ZERO)
-                    .min(poll)
+                Duration::try_from(due - OffsetDateTime::now_utc()).unwrap_or(Duration::ZERO)
             }
-            _ => poll,
-        }
+            Ok(None) => poll,
+            Err(err) => {
+                tracing::warn!(%err, "cannot read the next publish job; polling");
+                poll
+            }
+        };
+        wait_after_drain(
+            until_due,
+            poll,
+            Duration::from_millis(self.config.idle_min_wait_ms),
+            claimed,
+        )
+    }
+}
+
+/// See [`Publisher::next_wait`].
+fn wait_after_drain(
+    until_due: Duration,
+    poll: Duration,
+    idle_min: Duration,
+    claimed: usize,
+) -> Duration {
+    let wait = until_due.min(poll);
+    if claimed == 0 {
+        wait.max(idle_min)
+    } else {
+        wait
     }
 }
 
@@ -431,13 +535,35 @@ async fn recv(listener: &mut Option<PgListener>) -> Result<(), sqlx::Error> {
     }
 }
 
-/// Queues a rebuild of every bucket object (`baldosa admin publish --all`): forgets what was published,
-/// then queues every chunk that ever held content and the world. Chunks write the listing documents
-/// they reference.
-pub async fn enqueue_full_rebuild(pool: &PgPool) -> Result<usize, sqlx::Error> {
+/// Queues a rebuild of every bucket object (`baldosa admin publish --all`). In one transaction it bumps
+/// every chunk version and every listing revision, so each rebuilt document gets a key that has never
+/// been used (immutable keys never change content, even if the code that renders them did), then
+/// queues every chunk that ever held content and the world. Chunks write the listing documents they
+/// reference; `world.json` keeps referencing the previous versions until the new ones are written.
+///
+/// New numbers are also above every chunk version and listing revision found in `store`, so a
+/// database restored from an older dump never reuses a key written after that dump.
+pub async fn enqueue_full_rebuild<S: ObjectStore>(
+    pool: &PgPool,
+    store: &S,
+) -> Result<usize, PublishError> {
+    let chunk_floor = store
+        .list("c/")
+        .await?
+        .iter()
+        .filter_map(|k| published::chunk_version_of_key(k))
+        .max()
+        .unwrap_or(0);
+    let rev_floor = store
+        .list("l/")
+        .await?
+        .iter()
+        .filter_map(|k| published::listing_rev_of_key(k))
+        .max()
+        .unwrap_or(0);
     let mut tx = pool.begin().await?;
-    chunks::forget_published(&mut tx).await?;
-    let keys: Vec<String> = chunks::all(&mut *tx)
+    listings::bump_all_revs(&mut *tx, rev_floor.saturating_add(1)).await?;
+    let keys: Vec<String> = chunks::bump_all(&mut *tx, chunk_floor.saturating_add(1))
         .await?
         .iter()
         .map(ChunkCoord::key)
@@ -446,6 +572,23 @@ pub async fn enqueue_full_rebuild(pool: &PgPool) -> Result<usize, sqlx::Error> {
     publish_jobs::enqueue(&mut *tx, JobKind::World, "").await?;
     tx.commit().await?;
     Ok(keys.len() + 1)
+}
+
+/// `world.json` from the world row and the chunk versions recorded as published.
+async fn world_document(conn: &mut sqlx::PgConnection) -> Result<WorldDocument, PublishError> {
+    let world = world::get(&mut *conn)
+        .await?
+        .ok_or(world::WorldError::Missing)?;
+    let chunks = chunks::published_non_empty(&mut *conn).await?;
+    let now = OffsetDateTime::now_utc();
+    Ok(WorldDocument {
+        schema: SCHEMA_VERSION,
+        world_version: world.version,
+        bounds: world.bounds.into(),
+        chunks: chunks.into_iter().map(|(c, v)| (c.key(), v)).collect(),
+        bui_baseline: baldosa_ui::BUI_VERSION.to_owned(),
+        published_at: now.replace_nanosecond(0).unwrap_or(now),
+    })
 }
 
 fn range_i32(r: TileRange) -> (i32, i32, i32, i32) {
@@ -508,6 +651,26 @@ mod tests {
                 Target::World
             ]
         ));
+    }
+
+    #[test]
+    fn idle_drains_wait_at_least_the_floor() {
+        let ms = Duration::from_millis;
+        let (poll, floor) = (Duration::from_secs(30), ms(1000));
+        // Due jobs held by another publisher: next_due is in the past.
+        assert_eq!(wait_after_drain(Duration::ZERO, poll, floor, 0), floor);
+        // Progress was made: drain again at once.
+        assert_eq!(
+            wait_after_drain(Duration::ZERO, poll, floor, 5),
+            Duration::ZERO
+        );
+        // A back-off expiring soon, but after the floor.
+        assert_eq!(wait_after_drain(ms(2500), poll, floor, 0), ms(2500));
+        // Never longer than the poll interval.
+        assert_eq!(
+            wait_after_drain(Duration::from_secs(600), poll, floor, 0),
+            poll
+        );
     }
 
     #[test]

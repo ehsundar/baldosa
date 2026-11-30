@@ -35,16 +35,27 @@ describe('LodSelector', () => {
 
 describe('atlas layout', () => {
   it('fits the §7.3 pixel budget and uses whole slots per layer', () => {
+    const sizes = [64, 256, 1024];
     const bytes = [1, 2, 3]
-      .map((level) => atlasLayout(level).layers * ATLAS_LAYER_PX * ATLAS_LAYER_PX * 4)
+      .map(
+        (level) =>
+          atlasLayout(level, sizes[level - 1] ?? 0).layers * ATLAS_LAYER_PX * ATLAS_LAYER_PX * 4,
+      )
       .reduce((a, b) => a + b, 0);
     expect(bytes).toBeLessThanOrEqual(150 * 1024 * 1024);
-    expect(atlasLayout(1)).toMatchObject({ slotPx: 64, slotsPerRow: 32, slotsPerLayer: 1024 });
-    expect(atlasLayout(3)).toMatchObject({ slotPx: 1024, slotsPerRow: 2, slotsPerLayer: 4 });
+    expect(atlasLayout(1, 64)).toMatchObject({ slotPx: 64, slotsPerRow: 32, slotsPerLayer: 1024 });
+    expect(atlasLayout(3, 1024)).toMatchObject({ slotPx: 1024, slotsPerRow: 2, slotsPerLayer: 4 });
+  });
+
+  it('takes slot sizes from the configured variants', () => {
+    expect(atlasLayout(2, 128)).toMatchObject({ slotPx: 128, slotsPerRow: 16 });
+    expect(() => atlasLayout(1, 0)).toThrow(RangeError);
+    expect(() => atlasLayout(3, ATLAS_LAYER_PX * 2)).toThrow(RangeError);
+    expect(() => atlasLayout(4, 64)).toThrow(RangeError);
   });
 
   it('respects the GPU layer limit', () => {
-    expect(atlasLayout(1, ATLAS_LAYER_PX, 1).capacity).toBe(1024);
+    expect(atlasLayout(1, 64, ATLAS_LAYER_PX, 1).capacity).toBe(1024);
   });
 });
 

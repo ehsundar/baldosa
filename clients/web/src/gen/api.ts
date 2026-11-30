@@ -108,6 +108,12 @@ export interface components {
              * @description Images per listing; the first one is the tile.
              */
             per_listing: number;
+            /**
+             * @description Edge in pixels of each published image variant (`i/{image}/{size}.webp`), one per image LOD
+             *     level in ascending order: `variant_sizes_px[k]` is drawn at L(k + 1). Same length as
+             *     `grid.lod_thresholds_px`.
+             */
+            variant_sizes_px: number[];
         };
         /** @description The client-relevant subset of the server's limits. */
         ClientLimits: {

@@ -1,13 +1,12 @@
 /**
  * Image atlases (docs/03-grid-and-rendering.md §6.2, §7.3): one `TEXTURE_2D_ARRAY` per LOD with
- * fixed-size slots (64 / 256 / 1024 px), slots evicted least-recently-drawn first.
+ * fixed-size slots (the level's variant size from `limits.images.variant_sizes_px`, by default
+ * 64 / 256 / 1024 px), slots evicted least-recently-drawn first.
  *
  * Budget: §7.3 allows ~150 MB of decoded pixels. Each layer is `ATLAS_LAYER_PX`² RGBA8 (16 MB), and
  * `ATLAS_LAYERS` splits 9 layers (144 MB) across the levels. Tiles beyond a level's capacity fall back
  * to the next lower level, nearest the centre first (`planImageLevels`).
  */
-import { IMAGE_VARIANT_PX } from './docs';
-
 /** Edge of one atlas layer in px. WebGL2 guarantees `MAX_TEXTURE_SIZE ≥ 2048`. */
 export const ATLAS_LAYER_PX = 2048;
 /** Layers per LOD level 1..3 (index 0 unused): 64 + 32 + 48 MB = 144 MB ≤ the §7.3 budget. */
@@ -22,9 +21,17 @@ export interface AtlasLayout {
   readonly capacity: number;
 }
 
-export function atlasLayout(level: number, layerPx = ATLAS_LAYER_PX, maxLayers = 256): AtlasLayout {
-  const slotPx = IMAGE_VARIANT_PX[level] ?? 0;
-  if (slotPx <= 0) throw new RangeError(`No atlas for LOD ${level}.`);
+/** Layout of the atlas for LOD `level` (1..3) whose slots hold `slotPx`-sized variants. */
+export function atlasLayout(
+  level: number,
+  slotPx: number,
+  layerPx = ATLAS_LAYER_PX,
+  maxLayers = 256,
+): AtlasLayout {
+  if (level < 1 || level >= ATLAS_LAYERS.length) throw new RangeError(`No atlas for LOD ${level}.`);
+  if (!Number.isInteger(slotPx) || slotPx <= 0 || slotPx > layerPx) {
+    throw new RangeError(`Image variant of ${slotPx} px does not fit a ${layerPx} px atlas layer.`);
+  }
   const slotsPerRow = Math.max(1, Math.floor(layerPx / slotPx));
   const slotsPerLayer = slotsPerRow * slotsPerRow;
   const layers = Math.min(ATLAS_LAYERS[level as 1 | 2 | 3], maxLayers);

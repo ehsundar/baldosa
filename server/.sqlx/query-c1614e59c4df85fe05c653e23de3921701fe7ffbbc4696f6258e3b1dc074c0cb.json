@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rev, published_rev,\n                  EXISTS (SELECT 1 FROM public_tiles t WHERE t.listing_id = l.id) AS \"on_wall!\"\n           FROM listings l WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rev",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "rev"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "published_rev",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "published_rev"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "on_wall!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "c1614e59c4df85fe05c653e23de3921701fe7ffbbc4696f6258e3b1dc074c0cb"
+}

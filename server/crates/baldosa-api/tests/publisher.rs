@@ -7,6 +7,7 @@ mod common;
 use baldosa_api::{
     config::Config,
     db::MIGRATOR,
+    outbox,
     published::{ChunkDocument, ListingDocument, WorldDocument},
     publisher::{self, Publisher},
     repo::publish_jobs::{self, JobKind},
@@ -19,6 +20,38 @@ use uuid::Uuid;
 
 fn publisher(pool: &PgPool, store: &MemoryStore) -> Publisher<MemoryStore> {
     Publisher::new(pool.clone(), store.clone(), &Config::defaults().unwrap())
+}
+
+/// A publisher that claims `batch_size` jobs per batch.
+fn small_batches(pool: &PgPool, store: &MemoryStore, batch_size: u32) -> Publisher<MemoryStore> {
+    let mut config = Config::defaults().unwrap();
+    config.publisher.batch_size = batch_size;
+    Publisher::new(pool.clone(), store.clone(), &config)
+}
+
+async fn chunk_version(pool: &PgPool, (cx, cy): (i32, i32)) -> i64 {
+    sqlx::query_scalar!(
+        "SELECT version FROM chunks WHERE cx = $1 AND cy = $2",
+        cx,
+        cy
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Hides a listing the way moderation will (M4), through the outbox helper.
+async fn hide(pool: &PgPool, listing: Uuid) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query!(
+        "UPDATE listings SET moderation = 'hidden' WHERE id = $1",
+        listing
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    outbox::listing_hidden(&mut tx, listing).await.unwrap();
+    tx.commit().await.unwrap();
 }
 
 fn json<T: serde::de::DeserializeOwned>(store: &MemoryStore, key: &str) -> T {
@@ -252,22 +285,7 @@ async fn unpublishing_removes_listing_objects_and_the_tile(pool: PgPool) {
     assert!(store.object(&format!("l/{c}/r1.json")).is_some());
 
     // Hide (as moderation will in M4): hidden, chunk bumped, unpublish + chunk queued.
-    let coord = chunk_of(-2, -3);
-    let mut tx = pool.begin().await.unwrap();
-    sqlx::query!("UPDATE listings SET moderation = 'hidden' WHERE id = $1", c)
-        .execute(&mut *tx)
-        .await
-        .unwrap();
-    baldosa_api::repo::chunks::bump(&mut *tx, &[coord], 1)
-        .await
-        .unwrap();
-    publish_jobs::enqueue(&mut *tx, JobKind::UnpublishListing, &c.to_string())
-        .await
-        .unwrap();
-    publish_jobs::enqueue(&mut *tx, JobKind::Chunk, &coord.key())
-        .await
-        .unwrap();
-    tx.commit().await.unwrap();
+    hide(&pool, c).await;
 
     p.drain().await.unwrap();
     assert!(
@@ -287,21 +305,280 @@ async fn unpublishing_removes_listing_objects_and_the_tile(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn full_rebuild_rewrites_every_object(pool: PgPool) {
-    three_listings(&pool).await;
+async fn full_rebuild_rewrites_every_object_under_new_keys(pool: PgPool) {
+    let (a, b, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
     p.drain().await.unwrap();
     let before = store.keys();
+    let old_bodies: Vec<_> = before.iter().map(|k| store.object(k).unwrap()).collect();
+    store.clear_puts();
 
-    // A bucket accident: everything is gone.
-    let fresh = MemoryStore::new();
-    let queued = publisher::enqueue_full_rebuild(&pool).await.unwrap();
+    let queued = publisher::enqueue_full_rebuild(&pool, &store)
+        .await
+        .unwrap();
     assert_eq!(queued, 3); // two chunks + world
-    let r = publisher(&pool, &fresh).drain().await.unwrap();
+    let r = p.drain().await.unwrap();
     assert_eq!(r.failed, 0);
-    assert_eq!(fresh.keys(), before);
-    assert_eq!(fresh.puts().last().unwrap(), "world.json");
+
+    // Every chunk and listing document was written under a key never used before.
+    let mut expected = vec![
+        format!("l/{a}/r2.json"),
+        format!("l/{b}/r2.json"),
+        format!("l/{c}/r2.json"),
+        "c/-1_-1/v3.json".to_owned(),
+        "c/0_0/v3.json".to_owned(),
+        "world.json".to_owned(),
+    ];
+    let mut puts = store.puts();
+    assert_eq!(puts.last().unwrap(), "world.json");
+    puts.sort();
+    expected.sort();
+    assert_eq!(puts, expected);
+    // Old immutable objects are untouched; nothing immutable was rewritten.
+    for (key, body) in before.iter().zip(&old_bodies) {
+        if key != "world.json" {
+            assert_eq!(&store.object(key).unwrap(), body, "{key}");
+        }
+    }
+    assert!(store.rewritten_immutable().is_empty());
+
+    // world.json references the new versions, and the chunks reference the new revisions.
+    let world = world_doc(&store);
+    assert_eq!(world.chunks["0,0"], 3);
+    assert_eq!(world.chunks["-1,-1"], 3); // above every version in the bucket (v2)
+    let chunk: ChunkDocument = json(&store, "c/0_0/v3.json");
+    assert!(chunk.tiles.iter().all(|t| t.rev == 2));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn full_rebuild_after_a_database_restore_skips_keys_already_in_the_bucket(pool: PgPool) {
+    let (a, _, _) = three_listings(&pool).await;
+    // The bucket holds versions written after the dump the database was restored from.
+    let store = MemoryStore::new();
+    for key in ["c/0_0/v9.json".to_owned(), format!("l/{a}/r7.json")] {
+        baldosa_api::storage::ObjectStore::put(&store, &key, b"{}".to_vec(), JSON, CACHE_IMMUTABLE)
+            .await
+            .unwrap();
+    }
+    publisher::enqueue_full_rebuild(&pool, &store)
+        .await
+        .unwrap();
+    let r = publisher(&pool, &store).drain().await.unwrap();
+    assert_eq!(r.failed, 0);
+    assert!(store.rewritten_immutable().is_empty());
+    let world = world_doc(&store);
+    assert_eq!((world.chunks["0,0"], world.chunks["-1,-1"]), (10, 10));
+    let chunk: ChunkDocument = json(&store, "c/0_0/v10.json");
+    assert!(chunk.tiles.iter().all(|t| t.rev == 8), "{chunk:?}");
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn restore_missing_writes_only_absent_keys(pool: PgPool) {
+    let (a, b, _) = three_listings(&pool).await;
+    let store = MemoryStore::new();
+    let p = publisher(&pool, &store);
+    p.drain().await.unwrap();
+    let complete: Vec<_> = store
+        .keys()
+        .into_iter()
+        .filter(|k| k != "world.json")
+        .map(|k| (k.clone(), store.object(&k).unwrap()))
+        .collect();
+
+    // A bucket accident loses one chunk and one tile detail.
+    store.lose("c/0_0/v2.json");
+    store.lose(&format!("l/{a}/r1.json"));
+    store.clear_puts();
+    let r = p.restore_missing().await.unwrap();
+    let mut puts = store.puts();
+    puts.sort();
+    let mut expected = vec![
+        format!("l/{a}/r1.json"),
+        "c/0_0/v2.json".to_owned(),
+        "world.json".to_owned(),
+    ];
+    expected.sort();
+    assert_eq!(puts, expected);
+    assert_eq!(r.objects, 3);
+    // Restored with exactly the content they had; no version moved.
+    for (key, object) in &complete {
+        assert_eq!(&store.object(key).unwrap(), object, "{key}");
+    }
+    assert!(store.object(&format!("l/{b}/r1.json")).is_some());
+    assert_eq!(world_doc(&store).chunks["0,0"], 2);
+    assert_eq!(chunk_version(&pool, (0, 0)).await, 2);
+
+    // Nothing missing: only world.json is written.
+    store.clear_puts();
+    p.restore_missing().await.unwrap();
+    assert_eq!(store.puts(), vec!["world.json"]);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_retried_unpublish_keeps_a_listing_that_is_back_on_the_wall(pool: PgPool) {
+    let (_, _, c) = three_listings(&pool).await;
+    let store = MemoryStore::new();
+    let p = publisher(&pool, &store);
+    p.drain().await.unwrap();
+    let current = format!("l/{c}/r1.json");
+
+    // Hide; the unpublish fails, the chunk without the tile is published.
+    hide(&pool, c).await;
+    store.fail_deletes_matching(&format!("l/{c}/"));
+    let r = p.drain().await.unwrap();
+    assert_eq!(r.failed, 1);
+    assert!(store.object(&current).is_some());
+    assert!(
+        json::<ChunkDocument>(&store, "c/-1_-1/v2.json")
+            .tiles
+            .is_empty()
+    );
+
+    // Unhide with the most minimal writer possible (no new rev), then publish the chunk again: it
+    // references r1, which is recorded as published and still in the bucket.
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query!(
+        "UPDATE listings SET moderation = 'visible' WHERE id = $1",
+        c
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    baldosa_api::repo::chunks::bump(&mut *tx, &[chunk_of(-2, -3)], 1)
+        .await
+        .unwrap();
+    publish_jobs::enqueue(&mut *tx, JobKind::Chunk, "-1,-1")
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let r = p.drain().await.unwrap();
+    assert_eq!((r.completed, r.failed), (1, 0)); // the chunk job (the unpublish backs off)
+
+    // The unpublish retry must not delete what the wall references now.
+    store.heal();
+    make_jobs_due(&pool).await;
+    let r = p.drain().await.unwrap();
+    assert_eq!((r.completed, r.failed), (1, 0));
+    assert!(store.object(&current).is_some());
+    let world = world_doc(&store);
+    let chunk: ChunkDocument = json(&store, &format!("c/-1_-1/v{}.json", world.chunks["-1,-1"]));
+    let tile = chunk.tiles.iter().find(|t| t.listing == c).unwrap();
+    assert!(store.object(&format!("l/{c}/r{}.json", tile.rev)).is_some());
+    let published_rev = sqlx::query_scalar!("SELECT published_rev FROM listings WHERE id = $1", c)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(published_rev, Some(1));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn unpublish_then_chunk_then_world_across_batches(pool: PgPool) {
+    let (_, _, c) = three_listings(&pool).await;
+    let store = MemoryStore::new();
+    publisher(&pool, &store).drain().await.unwrap();
+    store.clear_puts();
+
+    // One job per batch: the unpublish, then the chunk, each followed by world.json.
+    hide(&pool, c).await;
+    let r = small_batches(&pool, &store, 1).drain().await.unwrap();
+    assert_eq!((r.claimed, r.completed, r.failed), (2, 2, 0));
+    assert_eq!(
+        store.ops(),
+        vec![
+            format!("delete l/{c}/r1.json"),
+            "put world.json".to_owned(),
+            "put c/-1_-1/v2.json".to_owned(),
+            "put world.json".to_owned(),
+        ]
+    );
+    assert!(!world_doc(&store).chunks.contains_key("-1,-1"));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn concurrent_publishers_never_rewrite_or_regress(pool: PgPool) {
+    let (a, b, _) = three_listings(&pool).await;
+    for i in 0..12 {
+        let listing = if i % 2 == 0 { a } else { b };
+        retitle(
+            &pool,
+            listing,
+            &format!("Edit {i}"),
+            ChunkCoord { cx: 0, cy: 0 },
+        )
+        .await;
+    }
+    let store = MemoryStore::new();
+    let (p1, p2) = (
+        small_batches(&pool, &store, 2),
+        small_batches(&pool, &store, 2),
+    );
+    let (r1, r2) = tokio::join!(
+        async {
+            let mut total = 0;
+            while p1.run_batch().await.unwrap().claimed > 0 {
+                total += 1;
+            }
+            total
+        },
+        async {
+            let mut total = 0;
+            while p2.run_batch().await.unwrap().claimed > 0 {
+                total += 1;
+            }
+            total
+        }
+    );
+    assert!(r1 + r2 > 0);
+    assert_eq!(pending_jobs(&pool).await, 0);
+
+    // No immutable key was ever written with different content.
+    assert!(
+        store.rewritten_immutable().is_empty(),
+        "{:?}",
+        store.rewritten_immutable()
+    );
+    // Every chunk document's body matches its key.
+    for key in store.keys().iter().filter(|k| k.starts_with("c/0_0/")) {
+        let doc: ChunkDocument = json(&store, key);
+        assert_eq!(key, &format!("c/0_0/v{}.json", doc.version));
+    }
+    // The final world.json lists the latest version of every chunk, and what it references exists.
+    let world = world_doc(&store);
+    assert_eq!(world.chunks["0,0"], chunk_version(&pool, (0, 0)).await);
+    assert_eq!(world.chunks["-1,-1"], chunk_version(&pool, (-1, -1)).await);
+    for (key, v) in &world.chunks {
+        let coord = ChunkCoord::parse_key(key).unwrap();
+        let chunk: ChunkDocument = json(&store, &coord.object_key(v.unsigned_abs()));
+        for t in &chunk.tiles {
+            assert!(
+                store
+                    .object(&format!("l/{}/r{}.json", t.listing, t.rev))
+                    .is_some()
+            );
+        }
+    }
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn an_idle_publisher_waits_at_least_the_floor(pool: PgPool) {
+    three_listings(&pool).await;
+    let store = MemoryStore::new();
+    let p = publisher(&pool, &store);
+    let floor =
+        std::time::Duration::from_millis(Config::defaults().unwrap().publisher.idle_min_wait_ms);
+
+    // Another publisher holds every due job.
+    let mut other = pool.begin().await.unwrap();
+    let held = publish_jobs::claim(&mut other, 100).await.unwrap();
+    assert_eq!(held.len(), 6);
+    let r = p.drain().await.unwrap();
+    assert_eq!(r.claimed, 0);
+    // Jobs are due (next_due is in the past), yet the idle publisher does not spin.
+    assert!(p.next_wait(r.claimed).await >= floor);
+    // After progress, it drains again at once.
+    assert_eq!(p.next_wait(6).await, std::time::Duration::ZERO);
+    other.rollback().await.unwrap();
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

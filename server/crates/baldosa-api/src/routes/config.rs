@@ -67,6 +67,10 @@ pub struct ClientImageLimits {
     pub max_original_megapixels: u32,
     /// Smallest allowed square crop, in pixels.
     pub min_crop_px: u32,
+    /// Edge in pixels of each published image variant (`i/{image}/{size}.webp`), one per image LOD
+    /// level in ascending order: `variant_sizes_px[k]` is drawn at L(k + 1). Same length as
+    /// `grid.lod_thresholds_px`.
+    pub variant_sizes_px: Vec<u32>,
     /// Images per listing; the first one is the tile.
     pub per_listing: u32,
 }
@@ -95,6 +99,7 @@ impl From<&Config> for ClientConfig {
                     max_original_side_px: images.max_original_side_px,
                     max_original_megapixels: images.max_original_megapixels,
                     min_crop_px: images.min_crop_px,
+                    variant_sizes_px: images.variant_sizes_px.clone(),
                     per_listing: images.per_listing,
                 },
                 text: c.limits.text.clone(),

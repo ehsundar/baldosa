@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE listings SET rev = GREATEST(rev + 1, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2855dddda98b0f9cb9046e6a64fdf28a682bd830d92d2b04f52741fde35b7acc"
+}

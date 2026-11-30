@@ -6,7 +6,6 @@
  */
 import type { ClientConfig } from '../config';
 import type { ChunkDoc, ChunkTile, WorldDoc } from './docs';
-import { IMAGE_VARIANT_PX } from './docs';
 import { chunkKey, chunkOf, type Bounds } from './math';
 
 export const FIXTURE_API_BASE = 'https://fixture.invalid/api';
@@ -36,6 +35,7 @@ export const FIXTURE_CONFIG: ClientConfig = {
       max_original_side_px: 12000,
       max_original_megapixels: 60,
       min_crop_px: 256,
+      variant_sizes_px: [64, 256, 1024],
       per_listing: 10,
     },
     text: {
@@ -164,7 +164,7 @@ export class FixtureWorld {
       const image = /^i\/fx_(-?\d+)_(-?\d+)\/(\d+)\.webp$/.exec(key);
       if (image) {
         const px = Number(image[3]);
-        if (!(IMAGE_VARIANT_PX as readonly number[]).includes(px) || px === 0) return notFound();
+        if (!FIXTURE_CONFIG.limits.images.variant_sizes_px.includes(px)) return notFound();
         const blob = await this.drawImage(Number(image[1]), Number(image[2]), px);
         return new Response(blob, { headers: { 'Content-Type': blob.type } });
       }

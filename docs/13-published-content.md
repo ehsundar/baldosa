@@ -139,15 +139,29 @@ Empty tiles have no published document; the client shows a native "empty tile" s
 
 ### 5.1 Outbox
 
-Every write that changes public content inserts jobs **in the same transaction**:
+Every write that changes public content bumps versions and inserts jobs **in the same transaction**.
+Writers do not spell this out themselves: after writing the change they call the matching helper in
+`baldosa_api::outbox`, which bumps, queues and returns the new versions (for §5.3). "Republish" below
+means: bump `listings.rev` (a key never used before) and queue `listing(id)`; bump every chunk the
+listing is placed in (`listing_tiles` view, whatever its visibility) and queue `chunk(cx,cy)`, since
+chunk entries carry the `rev`; a listing that ends up off the wall but still has a published revision
+also gets `unpublish_listing(id)`. "Withdraw" means: queue `unpublish_listing(id)`; bump the chunks it
+is placed in and queue `chunk(cx,cy)`.
 
-| Change | Jobs |
-|---|---|
-| Listing created / edited | `listing(id)` → new `rev`; `chunk(cx,cy)` |
-| Rental starts / expires / cancelled | `chunk(cx,cy)` |
-| Listing hidden / unhidden | `chunk(cx,cy)`; on hide also `unpublish_listing(id)` |
-| World grown | `world` |
-| User deleted | `unpublish_listing` for each of their listings; affected `chunk`s |
+| Change | Rule | Helper (`outbox::`) |
+|---|---|---|
+| Listing created / edited (text, link, contact, images) | republish the listing | `listing_edited` |
+| Accent colour override changed | republish the listing (colour is in the chunk entry and the tile detail) | `accent_changed` |
+| Listing hidden | withdraw the listing | `listing_hidden` |
+| Listing unhidden | republish the listing (new `rev`, so a pending unpublish never deletes it) | `listing_unhidden` |
+| Owner renamed / avatar changed | republish every listing of the owner | `owner_profile_changed` |
+| User suspended | withdraw every listing of the user | `user_suspended` |
+| User reinstated | republish every listing of the user | `user_reinstated` |
+| User deleted | withdraw every listing of the user, **before** the cascading delete | `user_deleting` |
+| Image ready (worker) | republish every listing showing it (a tile may appear, a detail image is added) | `image_ready` |
+| Image failed (worker) | republish every listing showing it (a detail image drops out; a failed tile image takes the tile off the wall and its objects are removed) | `image_failed` |
+| Rental starts / renews / moves / expires / cancelled (M4) | republish the listing; bump and queue the old and the new tile's chunk | M4 |
+| World grown | `world` | `repo::world::grow` |
 
 ```sql
 CREATE TABLE publish_jobs (
@@ -178,7 +192,10 @@ from M4).
    snapshot), serialise, `PUT` to R2 with `Content-Type: application/json` and the `Cache-Control` from §2.
 3. Order matters: **unpublished listings removed → listing files → chunk files → `world.json` last.** A chunk
    also writes any listing file it references that is not yet published. A reader can never follow a
-   reference to a missing object.
+   reference to a missing object — with one deliberate exception: unpublishing removes a hidden
+   listing's objects **before** the chunk that still references it is republished (hidden content must go
+   at once, §5.4). Until the new chunk and `world.json` are out (seconds), a client following the old
+   chunk gets a 404 for that tile's detail and shows the tile as unavailable.
 4. Delete the jobs; on failure increment `attempts`, record `last_error` and back off
    (`run_after = now() + min(retry_base_secs × 2^(attempts − 1), retry_max_secs)`, `[publisher]` config).
    If `world.json` fails, the batch's chunk jobs are kept too, so it is retried.
@@ -186,8 +203,12 @@ from M4).
    *(Not implemented yet: arrives with the daily cleanup job, M4.)*
 
 Wake-up: `LISTEN/NOTIFY` on insert (channel `publish_jobs`) for low latency, plus a 30 s poll as a safety
-net and a wake-up when the next back-off expires. Typical publish delay: < 2 s. The publisher runs inside
-`baldosa serve` (`[publisher] enabled`); several instances may run at once (`SKIP LOCKED`).
+net and a wake-up when the next back-off expires. After a drain that claimed no job, the publisher sleeps
+at least `[publisher] idle_min_wait_ms` (due jobs may be held by another publisher; it must not spin).
+Typical publish delay: < 2 s. The publisher runs inside `baldosa serve` (`[publisher] enabled`); several
+instances may run at once: jobs are claimed with `SKIP LOCKED`, and `world.json` is built and written
+under a transaction-scoped advisory lock, built only after the lock is taken, so a slower publisher can
+never replace a newer `world.json` with one listing older chunk versions.
 
 ### 5.3 Read-your-own-writes
 
@@ -203,18 +224,34 @@ The person who just rented or edited a tile should see the change at once, not a
 Immutable URLs stay valid in caches, so hiding must actively remove content:
 
 1. Delete `l/{listing}/…` objects (and images no other listing uses). *(M1 deletes the `l/{listing}/`
-   objects; image deletion comes with moderation in M4.)*
+   objects; image deletion comes with moderation in M4.)* An `unpublish_listing` job can run after the
+   listing came back (hide → failed unpublish → unhide → retry). The publisher therefore checks whether
+   the listing is on the wall now: if it is, it deletes only revisions other than the current `rev` and
+   `published_rev` and leaves `published_rev` alone; if not, it deletes revisions up to the current `rev`
+   (a newer one belongs to a listing that came back meanwhile) and clears `published_rev`.
 2. Purge those URLs from Cloudflare's cache (Cloudflare API, purge by URL). *(M4, with production
    moderation.)*
 3. Republish the chunk and `world.json` so the tile no longer references the listing.
 
 ### 5.5 Rebuild
 
-`baldosa admin publish --all` regenerates every object from the database (it forgets what was published,
-queues every chunk that ever held content plus `world`, and drains the queue with the same code as the
-running publisher). Used after a bucket accident, a schema change of the published documents (bump
-`schema`), or a new BUI major version. Image variants are not regenerated (they come from originals, M4).
-`baldosa admin publish` alone drains the queue; `--status` shows its depth, failures and last error.
+`baldosa admin publish --all` regenerates every object from the database **under new keys**: in one
+transaction it bumps every chunk version and every listing revision — to at least one more than the
+highest chunk version and listing revision found under `c/` and `l/` in the bucket, so a database
+restored from an older dump never reuses a key written after that dump — queues every chunk that ever
+held content plus `world`, and drains the queue with the same code as the running publisher. Rebuilt content
+may differ from what was published before (a renderer change, a new `schema`), so it must never reuse an
+immutable key; `world.json` keeps pointing at the old versions until the new ones are written. Used after
+a schema change of the published documents (bump `schema`), a new BUI major version, or a database
+restore.
+
+`baldosa admin publish --restore-missing` is for bucket accidents: it bumps nothing and, for every chunk's
+current version and every tile detail it references, `HEAD`s the key and writes it only if it is
+missing (from the same database state that defined that version), then rewrites `world.json`. Existing
+keys are never rewritten.
+
+Image variants are not regenerated by either (they come from originals, M4). `baldosa admin publish`
+alone drains the queue; `--status` shows its depth, failures and last error.
 
 ## 6. Bucket settings
 

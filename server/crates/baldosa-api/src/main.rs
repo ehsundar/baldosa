@@ -5,7 +5,7 @@
 //! baldosa migrate                        apply pending migrations and exit
 //! baldosa gen-contracts [--check]        write (or verify) contracts/
 //! baldosa seed [--reset]                 demo world for local development
-//! baldosa admin publish [--all|--status]  publisher queue and full rebuild
+//! baldosa admin publish [--all|--restore-missing|--status]  publisher queue and rebuilds
 //! baldosa admin world [show|grow …]       world bounds
 //! baldosa admin …                        other admin operations (M3/M4)
 //! ```
@@ -103,9 +103,14 @@ enum AdminCommand {
     Listing,
     /// Drain the publisher queue; `--all` rebuilds every bucket object from the database.
     Publish {
-        /// Republish everything (after a bucket accident or a document schema change).
-        #[arg(long, conflicts_with = "status")]
+        /// Republish everything under new chunk versions and listing revisions (after a document
+        /// schema change or a new BUI major version).
+        #[arg(long, conflicts_with_all = ["status", "restore_missing"])]
         all: bool,
+        /// After a bucket accident: write the current documents whose keys are missing (HEAD before
+        /// PUT), then world.json. Existing keys are never rewritten.
+        #[arg(long, conflicts_with = "status")]
+        restore_missing: bool,
         /// Show the queue (pending, failing, oldest job, last error) and exit.
         #[arg(long)]
         status: bool,
@@ -228,7 +233,12 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             );
         }
         Command::Admin {
-            command: AdminCommand::Publish { all, status },
+            command:
+                AdminCommand::Publish {
+                    all,
+                    restore_missing,
+                    status,
+                },
         } => {
             let config = load_config(cli.config)?;
             let pool = db::connect(&config.database)
@@ -239,12 +249,20 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
                 return Ok(ExitCode::SUCCESS);
             }
             world::ensure_from_config(&pool, &config).await?;
+            let store = Storage::new(&config.storage).public();
             if all {
-                let queued = publisher::enqueue_full_rebuild(&pool).await?;
+                let queued = publisher::enqueue_full_rebuild(&pool, &store).await?;
                 println!("queued {queued} jobs for a full rebuild");
             }
-            let store = Storage::new(&config.storage).public();
-            let report = Publisher::new(pool.clone(), store, &config).drain().await?;
+            let publisher = Publisher::new(pool.clone(), store, &config);
+            if restore_missing {
+                let restored = publisher.restore_missing().await?;
+                println!(
+                    "restored {} missing objects (world.json included)",
+                    restored.objects
+                );
+            }
+            let report = publisher.drain().await?;
             println!(
                 "published {} objects; {} jobs completed, {} failed",
                 report.objects, report.completed, report.failed
@@ -427,6 +445,24 @@ mod tests {
     #[test]
     fn cli_is_well_formed() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn publish_modes_exclude_each_other() {
+        for args in [
+            ["baldosa", "admin", "publish", "--all", "--restore-missing"],
+            ["baldosa", "admin", "publish", "--all", "--status"],
+            [
+                "baldosa",
+                "admin",
+                "publish",
+                "--restore-missing",
+                "--status",
+            ],
+        ] {
+            assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
+        }
+        assert!(Cli::try_parse_from(["baldosa", "admin", "publish", "--restore-missing"]).is_ok());
     }
 
     #[test]

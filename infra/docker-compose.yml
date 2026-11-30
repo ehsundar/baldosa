@@ -67,6 +67,8 @@ services:
       # Empty until M2 (sign-in); comma-separated or a JSON array.
       BALDOSA_AUTH__GOOGLE_CLIENT_IDS: ${BALDOSA_AUTH__GOOGLE_CLIENT_IDS:-}
       BALDOSA_AUTH__ADMIN_EMAILS: ${BALDOSA_AUTH__ADMIN_EMAILS:-}
+      # Empty = host-only session cookie on the API host (docs/07-auth.md).
+      BALDOSA_AUTH__SESSION_COOKIE_DOMAIN: ${BALDOSA_AUTH__SESSION_COOKIE_DOMAIN:-}
     read_only: true
     tmpfs:
       - /tmp

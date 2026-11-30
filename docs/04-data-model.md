@@ -135,7 +135,7 @@ erDiagram
     }
     listing_images {
         uuid listing_id PK
-        int position PK "0 = tile image, 1..9 = detail images"
+        int position PK "0 = tile image, then detail images (limits.images.per_listing in total)"
         uuid image_id FK
     }
     publish_jobs {
@@ -235,7 +235,9 @@ postings and alerts on mismatch.
 - **Occupancy before rentals (M1).** Seed listings sit on tiles through `seed_placements (x, y, listing_id)`
   (one listing per tile, one tile per listing), written only by `baldosa seed`. The publisher reads occupancy
   only through the `public_tiles` view (visible listings of active owners, inside the world, with a ready tile
-  image); M4 redefines the view over active rentals and drops `seed_placements`.
+  image). Writers find the tiles of a listing whatever its visibility (hidden, owner suspended, image not
+  ready) through the `listing_tiles (x, y, listing_id)` view. M4 redefines both views over active rentals
+  and drops `seed_placements`.
 - **Images and listings, structurally.** `listing_images.position ≥ 0`, an image appears at most once per
   listing, images must belong to the listing's owner (trigger), and deleting a user cascades to their listings
   and images. `images.upload_id` is null for generated (seed) images; its foreign key arrives with `uploads`
@@ -249,8 +251,11 @@ postings and alerts on mismatch.
 - **Derived values are stored, never recomputed on read**: `images.accent_color`, dimensions, `listings.rev`.
 - **Chunk versions** are bumped in the same transaction as the change that affects the chunk
   (`INSERT … ON CONFLICT (cx, cy) DO UPDATE SET version = chunks.version + 1`).
-- **Soft deletes only** for listings and users (status columns); hard deletion via an admin procedure
-  for privacy requests.
+- **No soft-delete columns.** Listings leave the wall reversibly with `listings.moderation = 'hidden'`, users
+  with `users.status = 'suspended'`. Deleting a user (account deletion or a privacy request, admin
+  procedure) is a hard delete that cascades to their sessions, listings, images and placements; the same
+  transaction first queues `unpublish_listing` for their listings (`outbox::user_deleting`,
+  [Published content §5.1](13-published-content.md#51-outbox)). Ledger rows (M3) are never deleted.
 
 ## 4. Migrations
 

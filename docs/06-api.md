@@ -69,7 +69,8 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
   "limits": {
     "images": { "accepted_content_types": ["image/jpeg", "image/png", "image/webp"],
                 "max_original_bytes": 26214400, "max_original_side_px": 12000,
-                "max_original_megapixels": 60, "min_crop_px": 256, "per_listing": 10 },
+                "max_original_megapixels": 60, "min_crop_px": 256,
+                "variant_sizes_px": [64, 256, 1024], "per_listing": 10 },
     "text": { "title_min": 1, "title_max": 80, "description_max": 2000, "link_url_max": 500,
               "contact_max": 200, "listings_per_user": 100, "display_name_min": 1,
               "display_name_max": 50, "report_reason_max": 1000 },
@@ -79,6 +80,9 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 ```
 
 `cdn_base_url` has no trailing slash; locally it is `http://localhost:9000/baldosa-public` (MinIO).
+`limits.images.variant_sizes_px` lists the published image variants `i/{image}/{size}.webp`, one per image
+LOD level: `variant_sizes_px[k]` is drawn at L(k + 1), so it has as many entries as
+`grid.lod_thresholds_px` (the server refuses to start otherwise; clients check it too).
 
 From M3 a `pricing` object joins this response: coins per tile per day, the offered rental durations and the
 renewal grace days ([Coins and rentals](05-coins-and-rentals.md)), so clients can show prices without
@@ -164,7 +168,8 @@ baldosa admin grant --email ana@example.com --amount 200 --memo "Welcome"
 baldosa admin voucher create --amount 100 --max 20 --expires 2027-01-31
 baldosa admin world grow --east 8 --south 4
 baldosa admin listing hide <listing_id>
-baldosa admin publish --all          # rebuild every bucket object from the database
+baldosa admin publish --all          # rebuild every bucket object from the database, under new keys
+baldosa admin publish --restore-missing  # bucket accident: write only the missing current objects
 baldosa admin check-ledger
 ```
 

@@ -23,12 +23,14 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
      Lifecycle rule: delete objects under `incoming/` after 1 day.
      CORS policy: allow `PUT` from `https://baldosa.ehsandar.dev` and `http://localhost:5173`, header `Content-Type`.
    - `baldosa-backups` — **private**, no public access. Add a lifecycle rule deleting objects older than 400 days
-     (a safety net; the backup container prunes to 30 daily + 12 monthly itself).
+     (a safety net; the backup container prunes to 30 daily + 12 monthly itself), and a bucket lock rule on
+     prefix `pg/` retaining objects for 28 days (shorter than `BACKUP_KEEP_DAILY`, or pruning fails), so a
+     leaked backup token cannot delete recent dumps.
 2. **R2 API tokens** (R2 → Manage API tokens):
    - `baldosa-api`: Object Read & Write, scoped to `baldosa-public` and `baldosa-private` only
      → `BALDOSA_STORAGE__ACCESS_KEY_ID` / `BALDOSA_STORAGE__SECRET_ACCESS_KEY`.
-   - `baldosa-backup`: Object Read & Write, scoped to `baldosa-backups` only
-     → `R2_BACKUP_ACCESS_KEY_ID` / `R2_BACKUP_SECRET_ACCESS_KEY`.
+   - `baldosa-backup`: Object Read & Write, scoped to `baldosa-backups` only (it lists, reads, writes and
+     deletes dumps there: backup, restore, prune) → `R2_BACKUP_ACCESS_KEY_ID` / `R2_BACKUP_SECRET_ACCESS_KEY`.
    The S3 endpoint for both is `https://<account_id>.r2.cloudflarestorage.com`. Save everything into the
    password manager.
 3. **Tunnel** (Zero Trust → Networks → Tunnels → Create, type *cloudflared*):
