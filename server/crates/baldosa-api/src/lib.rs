@@ -12,6 +12,7 @@ pub mod contracts;
 pub mod db;
 pub mod error;
 pub mod ledger;
+pub mod media;
 pub mod outbox;
 pub mod published;
 pub mod publisher;

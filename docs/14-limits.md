@@ -34,6 +34,10 @@ can warn early. Changing a cap is a config change, not a code change. Defaults b
 | Image worker concurrency | 2 | worker |
 | Processing timeout per image | 60 s → `failed` | worker |
 
+Over a per-user cap, the API answers `409 limit_reached` with `details: {limit, value}` (the `limits.images`
+key and its value). Worker settings that are not caps (lease, retries, WebP quality, cleanup retention) live in
+`[media]`.
+
 ## 3. Listings and text
 
 | Field / cap | Default |

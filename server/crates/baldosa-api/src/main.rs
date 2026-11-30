@@ -10,6 +10,7 @@
 //! baldosa admin grant --email E --amount N --memo M   coins from the mint
 //! baldosa admin voucher create|list|disable           vouchers
 //! baldosa admin user show|suspend|reactivate USER     users (email or id)
+//! baldosa admin media cleanup|process          media upkeep
 //! baldosa admin check-ledger             verify the balance invariant (exit 1 on violation)
 //! baldosa admin listing …                listing moderation (M4)
 //! ```
@@ -23,6 +24,7 @@ use baldosa_api::{
     app, auth,
     config::Config,
     contracts, db,
+    media::{cleanup::Cleanup, worker::Worker},
     publisher::{self, Publisher},
     repo::{publish_jobs, world},
     seed::{self, SeedOptions},
@@ -126,6 +128,11 @@ enum AdminCommand {
     },
     /// Hide or unhide a listing (M4).
     Listing,
+    /// Media upkeep: run the cleanup now, or process queued images (`docs/08-media-pipeline.md`).
+    Media {
+        #[command(subcommand)]
+        command: MediaCommand,
+    },
     /// Drain the publisher queue; `--all` rebuilds every bucket object from the database.
     Publish {
         /// Republish everything under new chunk versions and listing revisions (after a document
@@ -143,6 +150,14 @@ enum AdminCommand {
     /// Verify the ledger: postings sum to zero, balances equal their postings, no negative member
     /// balance, voucher counts match. Exits 1 on any violation.
     CheckLedger,
+}
+
+#[derive(Debug, Subcommand)]
+enum MediaCommand {
+    /// Run the daily cleanup once (expired uploads, unused images, orphans, superseded documents).
+    Cleanup,
+    /// Process every queued image now (the worker inside `serve` normally does this).
+    Process,
 }
 
 #[derive(Debug, Subcommand)]
@@ -357,6 +372,31 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             }
         }
         Command::Admin {
+            command: AdminCommand::Media { command },
+        } => {
+            let config = load_config(cli.config)?;
+            let pool = db::connect(&config.database)
+                .await
+                .context("connecting to the database")?;
+            let storage = Storage::new(&config.storage);
+            match command {
+                MediaCommand::Cleanup => {
+                    let report = Cleanup::new(pool, storage.private(), storage.public(), &config)
+                        .run_once(time::OffsetDateTime::now_utc())
+                        .await?;
+                    println!("{report:?}");
+                }
+                MediaCommand::Process => {
+                    let done = Worker::new(pool, storage.private(), storage.public(), &config)
+                        .drain()
+                        .await?;
+                    for (id, outcome) in done {
+                        println!("{id}: {outcome:?}");
+                    }
+                }
+            }
+        }
+        Command::Admin {
             command: AdminCommand::Listing,
         } => {
             eprintln!("`baldosa admin listing` is not yet implemented (M4)");
@@ -440,6 +480,19 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         std::sync::Arc::new(config.clone()),
         stop_publisher.subscribe(),
     ));
+    let storage = Storage::new(&config.storage);
+    let image_worker = config.media.worker_enabled.then(|| {
+        tokio::spawn(
+            Worker::new(pool.clone(), storage.private(), storage.public(), &config)
+                .run(stop_publisher.subscribe()),
+        )
+    });
+    let media_cleanup = config.media.cleanup_enabled.then(|| {
+        tokio::spawn(
+            Cleanup::new(pool.clone(), storage.private(), storage.public(), &config)
+                .run(stop_publisher.subscribe()),
+        )
+    });
     let bind = config.server.bind.clone();
     if config.dev_auth {
         tracing::warn!("dev_auth is enabled: never do this in production");
@@ -461,6 +514,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         && let Err(err) = task.await
     {
         tracing::error!(%err, "publisher task failed");
+    }
+    for task in [image_worker, media_cleanup].into_iter().flatten() {
+        if let Err(err) = task.await {
+            tracing::error!(%err, "media task failed");
+        }
     }
     tracing::info!("shut down");
     Ok(())

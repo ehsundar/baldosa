@@ -23,6 +23,8 @@ use aws_sdk_s3::{
     types::{Delete, ObjectIdentifier},
 };
 
+use time::OffsetDateTime;
+
 use crate::config::StorageConfig;
 
 /// `Content-Type` of published JSON documents.
@@ -77,6 +79,22 @@ pub trait ObjectStore: Send + Sync {
         &self,
         key: &str,
     ) -> impl Future<Output = Result<Option<ObjectMeta>, StorageError>> + Send;
+
+    /// The first `len` bytes of an object (fewer if it is shorter); `None` if it does not exist.
+    fn get_prefix(
+        &self,
+        key: &str,
+        len: usize,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, StorageError>> + Send;
+
+    /// Copies an object within the bucket, keeping its headers.
+    fn copy(&self, from: &str, to: &str) -> impl Future<Output = Result<(), StorageError>> + Send;
+
+    /// Keys starting with `prefix` with their last-modified time, in lexicographic order.
+    fn list_modified(
+        &self,
+        prefix: &str,
+    ) -> impl Future<Output = Result<Vec<(String, OffsetDateTime)>, StorageError>> + Send;
 
     /// Deletes the given keys (missing keys are not an error).
     fn delete(&self, keys: &[String]) -> impl Future<Output = Result<(), StorageError>> + Send;
@@ -202,21 +220,29 @@ impl S3Bucket {
         &self.bucket
     }
 
-    /// A presigned `PUT` for `key`, bound to `content_type`, valid for `expires_in`.
+    /// A presigned `PUT` for `key`, bound to `content_type` (and to `content_length` when given: the
+    /// signature then covers `Content-Length`), valid for `expires_in`.
     pub async fn presign_put(
         &self,
         key: &str,
         content_type: &str,
+        content_length: Option<u64>,
         expires_in: Duration,
     ) -> Result<PresignedPut, StorageError> {
         let presigning =
             PresigningConfig::expires_in(expires_in).map_err(StorageError::from_sdk)?;
-        let request = self
+        let mut put = self
             .client
             .put_object()
             .bucket(&self.bucket)
             .key(key)
-            .content_type(content_type)
+            .content_type(content_type);
+        if let Some(len) = content_length {
+            put = put.content_length(
+                i64::try_from(len).map_err(|e| StorageError::Request(e.to_string()))?,
+            );
+        }
+        let request = put
             .presigned(presigning)
             .await
             .map_err(StorageError::from_sdk)?;
@@ -227,6 +253,27 @@ impl S3Bucket {
                 .map(|(k, v)| (k.to_owned(), v.to_owned()))
                 .collect(),
         })
+    }
+}
+
+impl S3Bucket {
+    /// A presigned `GET` for `key`, valid for `expires_in` (the owner's original, for re-cropping).
+    pub async fn presign_get(
+        &self,
+        key: &str,
+        expires_in: Duration,
+    ) -> Result<String, StorageError> {
+        let presigning =
+            PresigningConfig::expires_in(expires_in).map_err(StorageError::from_sdk)?;
+        let request = self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .presigned(presigning)
+            .await
+            .map_err(StorageError::from_sdk)?;
+        Ok(request.uri().to_owned())
     }
 }
 
@@ -273,6 +320,73 @@ impl ObjectStore for S3Bucket {
             .map_err(StorageError::from_sdk)?
             .into_bytes();
         Ok(Some(bytes.to_vec()))
+    }
+
+    async fn get_prefix(&self, key: &str, len: usize) -> Result<Option<Vec<u8>>, StorageError> {
+        if len == 0 {
+            return Ok(self.head(key).await?.map(|_| Vec::new()));
+        }
+        let out = match self
+            .client
+            .get_object()
+            .bucket(&self.bucket)
+            .key(key)
+            .range(format!("bytes=0-{}", len - 1))
+            .send()
+            .await
+        {
+            Ok(out) => out,
+            Err(err) if err.as_service_error().is_some_and(|e| e.is_no_such_key()) => {
+                return Ok(None);
+            }
+            Err(err) => return Err(StorageError::from_sdk(err)),
+        };
+        let bytes = out
+            .body
+            .collect()
+            .await
+            .map_err(StorageError::from_sdk)?
+            .into_bytes();
+        Ok(Some(bytes.iter().take(len).copied().collect()))
+    }
+
+    async fn copy(&self, from: &str, to: &str) -> Result<(), StorageError> {
+        self.client
+            .copy_object()
+            .bucket(&self.bucket)
+            .key(to)
+            .copy_source(format!("{}/{from}", self.bucket))
+            .send()
+            .await
+            .map_err(StorageError::from_sdk)?;
+        Ok(())
+    }
+
+    async fn list_modified(
+        &self,
+        prefix: &str,
+    ) -> Result<Vec<(String, OffsetDateTime)>, StorageError> {
+        let mut out = Vec::new();
+        let mut pages = self
+            .client
+            .list_objects_v2()
+            .bucket(&self.bucket)
+            .prefix(prefix)
+            .into_paginator()
+            .send();
+        while let Some(page) = pages.next().await {
+            let page = page.map_err(StorageError::from_sdk)?;
+            for o in page.contents() {
+                let (Some(key), Some(modified)) = (o.key(), o.last_modified()) else {
+                    continue;
+                };
+                let at = OffsetDateTime::from_unix_timestamp(modified.secs())
+                    .map_err(|e| StorageError::Request(e.to_string()))?;
+                out.push((key.to_owned(), at));
+            }
+        }
+        out.sort();
+        Ok(out)
     }
 
     async fn head(&self, key: &str) -> Result<Option<ObjectMeta>, StorageError> {
@@ -361,6 +475,8 @@ pub struct StoredObject {
 #[derive(Debug, Default)]
 struct MemoryState {
     objects: BTreeMap<String, StoredObject>,
+    /// Last-modified time of every object (`put` time, or set by [`MemoryStore::set_modified`]).
+    modified: BTreeMap<String, OffsetDateTime>,
     /// Every successful `put`, in order.
     puts: Vec<String>,
     /// Every successful `put` (`"put {key}"`) and deleted key (`"delete {key}"`), in order.
@@ -439,6 +555,15 @@ impl MemoryStore {
         self.with(|s| s.objects.remove(key));
     }
 
+    /// Pretends `key` was last written at `at` (tests of time-based cleanup).
+    pub fn set_modified(&self, key: &str, at: OffsetDateTime) {
+        self.with(|s| {
+            if s.objects.contains_key(key) {
+                s.modified.insert(key.to_owned(), at);
+            }
+        });
+    }
+
     pub fn heal(&self) {
         self.with(|s| {
             s.fail_puts_matching.clear();
@@ -476,6 +601,7 @@ impl ObjectStore for MemoryStore {
                     cache_control: cache_control.to_owned(),
                 },
             );
+            s.modified.insert(key.to_owned(), OffsetDateTime::now_utc());
             s.puts.push(key.to_owned());
             s.ops.push(format!("put {key}"));
             Ok(())
@@ -484,6 +610,40 @@ impl ObjectStore for MemoryStore {
 
     async fn get(&self, key: &str) -> Result<Option<Vec<u8>>, StorageError> {
         Ok(self.object(key).map(|o| o.body))
+    }
+
+    async fn get_prefix(&self, key: &str, len: usize) -> Result<Option<Vec<u8>>, StorageError> {
+        Ok(self
+            .object(key)
+            .map(|o| o.body.into_iter().take(len).collect()))
+    }
+
+    async fn copy(&self, from: &str, to: &str) -> Result<(), StorageError> {
+        let obj = self
+            .object(from)
+            .ok_or_else(|| StorageError::Request(format!("copy: no such key {from}")))?;
+        self.put(to, obj.body, &obj.content_type, &obj.cache_control)
+            .await
+    }
+
+    async fn list_modified(
+        &self,
+        prefix: &str,
+    ) -> Result<Vec<(String, OffsetDateTime)>, StorageError> {
+        Ok(self.with(|s| {
+            s.objects
+                .keys()
+                .filter(|k| k.starts_with(prefix))
+                .map(|k| {
+                    let at = s
+                        .modified
+                        .get(k)
+                        .copied()
+                        .unwrap_or(OffsetDateTime::UNIX_EPOCH);
+                    (k.clone(), at)
+                })
+                .collect()
+        }))
     }
 
     async fn head(&self, key: &str) -> Result<Option<ObjectMeta>, StorageError> {
@@ -504,6 +664,7 @@ impl ObjectStore for MemoryStore {
                 return Err(StorageError::Request(format!("injected failure for {key}")));
             }
             for key in keys {
+                s.modified.remove(key);
                 if s.objects.remove(key).is_some() {
                     s.ops.push(format!("delete {key}"));
                 }
@@ -567,7 +728,7 @@ mod tests {
         let config = Config::defaults().unwrap();
         let bucket = Storage::new(&config.storage).private();
         let put = bucket
-            .presign_put("incoming/abc", "image/jpeg", Duration::from_secs(900))
+            .presign_put("incoming/abc", "image/jpeg", None, Duration::from_secs(900))
             .await
             .unwrap();
         assert!(

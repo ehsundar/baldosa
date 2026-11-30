@@ -49,6 +49,7 @@ pub struct Config {
     pub grid: GridConfig,
     pub world: WorldConfig,
     pub publisher: PublisherConfig,
+    pub media: MediaConfig,
     pub pricing: PricingConfig,
     pub coins: CoinsConfig,
     pub limits: Limits,
@@ -292,6 +293,39 @@ pub struct PublisherConfig {
     pub retry_max_secs: u64,
 }
 
+/// The image worker and the daily media cleanup (`docs/08-media-pipeline.md` §2.2, §6). Caps
+/// (sizes, concurrency, timeout) stay in `[limits.images]`.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MediaConfig {
+    /// Run the image worker inside `serve`.
+    pub worker_enabled: bool,
+    /// Safety-net poll; `LISTEN image_jobs` wakes the worker sooner.
+    pub poll_interval_secs: u64,
+    /// A claimed image is not claimed again before this (a crashed worker's image is retried after it).
+    pub lease_secs: u64,
+    /// Transient failures (storage) are retried this many times in total, then the image fails.
+    pub max_attempts: u32,
+    /// Retry back-off: `retry_base_secs × 2^(attempts − 1)`, capped at `retry_max_secs`.
+    pub retry_base_secs: u64,
+    pub retry_max_secs: u64,
+    /// WebP lossy quality (0–100) of the variants; the smallest variant uses `webp_quality_small`.
+    pub webp_quality: u8,
+    pub webp_quality_small: u8,
+    /// Run the media cleanup inside `serve` this often (daily).
+    pub cleanup_enabled: bool,
+    pub cleanup_interval_secs: u64,
+    /// Failed images (and their objects) are deleted after this many days.
+    pub failed_retention_days: u32,
+    /// Images no listing has used for this many days are deleted with their variants and originals.
+    pub unreferenced_retention_days: u32,
+    /// Upload slots that never completed are deleted this long after they expired.
+    pub abandoned_upload_retention_days: u32,
+    /// Superseded chunk and listing documents stay this long after their successor was written
+    /// (`docs/13-published-content.md` §5.2 step 5).
+    pub superseded_grace_secs: u64,
+}
+
 /// Every cap in `docs/14-limits.md`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -481,6 +515,25 @@ impl Config {
         if p.idle_min_wait_ms == 0 || p.idle_min_wait_ms > p.poll_interval_secs.saturating_mul(1000)
         {
             return invalid("publisher.idle_min_wait_ms must be in 1..=poll_interval_secs × 1000");
+        }
+        let m = &self.media;
+        if m.poll_interval_secs == 0
+            || m.lease_secs <= self.limits.images.processing_timeout_secs
+            || m.max_attempts == 0
+            || m.retry_base_secs == 0
+            || m.retry_max_secs < m.retry_base_secs
+            || m.webp_quality > 100
+            || m.webp_quality_small > 100
+            || m.cleanup_interval_secs == 0
+            || self.limits.images.worker_concurrency == 0
+            || self.limits.images.processing_timeout_secs == 0
+        {
+            return invalid(
+                "media: poll_interval_secs, max_attempts, retry_base_secs, cleanup_interval_secs, \
+                 limits.images.worker_concurrency and processing_timeout_secs must be positive, \
+                 retry_max_secs ≥ retry_base_secs, lease_secs > processing_timeout_secs and WebP \
+                 qualities in 0..=100",
+            );
         }
         let sizes = &self.limits.images.variant_sizes_px;
         if sizes.is_empty() || sizes[0] == 0 || sizes.windows(2).any(|w| w[0] >= w[1]) {

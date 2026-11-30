@@ -5,5 +5,6 @@
 
 pub mod grid;
 pub mod ledger;
+pub mod media;
 pub mod pricing;
 pub mod voucher;

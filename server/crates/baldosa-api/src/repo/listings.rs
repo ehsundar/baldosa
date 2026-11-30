@@ -130,3 +130,13 @@ pub async fn unmark_published(
     .await?;
     Ok(())
 }
+
+/// `(id, published_rev)` of every listing (cleanup of superseded tile documents).
+pub async fn published_revs(
+    db: impl PgExecutor<'_>,
+) -> Result<Vec<(Uuid, Option<i32>)>, sqlx::Error> {
+    let rows = sqlx::query!("SELECT id, published_rev FROM listings")
+        .fetch_all(db)
+        .await?;
+    Ok(rows.into_iter().map(|r| (r.id, r.published_rev)).collect())
+}

@@ -23,7 +23,8 @@ getrandom = "0.3"
 http-body-util = "0.1"
 insta = { version = "1", features = ["json", "redactions"] }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
-image = { version = "0.25", default-features = false, features = ["webp"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+webp = { version = "0.3", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
 rsa = { version = "0.9", features = ["getrandom"] }
 schemars = "1"
@@ -52,6 +53,19 @@ expect_used = "deny"
 [profile.dev.package.num-bigint-dig]
 opt-level = 3
 [profile.dev.package.rsa]
+opt-level = 3
+# Decoding, resizing and encoding pictures unoptimised makes the media tests crawl.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.libwebp-sys]
 opt-level = 3
 
 # Debug info dominates target/ size (aws-sdk, sqlx…); keep backtraces for our crates only.
