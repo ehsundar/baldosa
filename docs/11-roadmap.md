@@ -42,13 +42,15 @@ gantt
 
 ## M1 · Read-only wall (web) + first deploy
 
-- [ ] `baldosa-core::grid` + `grid_vectors.json`; TS implementation passing the same vectors
+- [x] `baldosa-core::grid` + `grid_vectors.json`; TS implementation passing the same vectors
 - [x] `world`, `chunks`, `listings`, `images` tables; seed script
 - [x] Publisher + `publish_jobs` outbox; `world.json` and chunk documents in `baldosa-public`; `baldosa admin publish --all`
 - [x] WebGL2 renderer: camera, pan/pinch/wheel, inertia, zoom limits, wrapping, LOD L0–L3, texture atlases
 - [x] Deep links `/@x,y`
-- [ ] Hetzner VM + Cloudflare Tunnel + static hosting + R2 ([server setup](runbooks/server-setup.md))
-- [ ] Nightly backups configured and **one restore rehearsed**
+- [x] Production compose, Cloudflare Tunnel config, static hosting config, deploy workflows — *prepared, not executed*
+- [ ] Hetzner VM + Cloudflare Tunnel + static hosting + R2 provisioned ([server setup](runbooks/server-setup.md)) — *needs a human*
+- [x] Backup container (nightly `pg_dump`, retention) and **one restore rehearsed locally** against MinIO
+- [ ] Nightly backups running against R2 — *needs a human (R2 bucket + token)*
 
 **Done when:** `https://baldosa.ehsandar.dev` shows seeded tiles at 60 fps on the author's phone and laptop.
 
