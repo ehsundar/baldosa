@@ -353,6 +353,7 @@ export class BaldosaApp extends LitElement {
             cdnBaseUrl: config.cdn_base_url,
             major: buiMajor(wall?.buiBaseline),
             signedIn: auth.signedIn,
+            imagePx: config.limits.images.variant_sizes_px.at(-1) ?? 0,
           },
         );
       },

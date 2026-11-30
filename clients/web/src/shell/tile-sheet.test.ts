@@ -5,6 +5,7 @@ import { fixture } from '../dev/fixtures';
 import {
   buiMajor,
   emptyTileSheet,
+  fallbackTileSheet,
   loadTileSheet,
   mergePart,
   parseTileRoute,
@@ -81,7 +82,7 @@ describe('tile sheet', () => {
       );
     }) as unknown as typeof fetch;
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
-    const deps = { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1 };
+    const deps = { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, imagePx: 1024 };
     const visitor = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: false });
     expect(urls).toEqual(['https://cdn.test/l/00000000-0000-7000-8000-000000000001/r5.bui-1.json']);
     expect(visitor.footer).toBeUndefined();
@@ -97,7 +98,7 @@ describe('tile sheet', () => {
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
     const sheet = await loadTileSheet(
       { x: 1, y: 2, tile: null },
-      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false },
+      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false, imagePx: 1024 },
     );
     expect(sheet.body).toEqual(emptyTileSheet(1, 2).body);
     expect(sheet.footer).toEqual(part.footer);
@@ -111,9 +112,46 @@ describe('tile sheet', () => {
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
     const sheet = await loadTileSheet(
       { x: 1, y: 2, tile: null },
-      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: true },
+      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: true, imagePx: 1024 },
     );
     expect(sheet.title).toBe('Tile 1, 2');
     vi.restoreAllMocks();
+  });
+
+  it('falls back to a native sheet from the chunk tile when the published sheet is missing', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetchFn = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('/actions')
+          ? new Response(JSON.stringify(part))
+          : new Response('<Error>NoSuchKey</Error>', { status: 404 }),
+      ),
+    ) as unknown as typeof fetch;
+    const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
+    const deps = { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, imagePx: 1024 };
+    const sheet = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: true });
+    expect(sheet.title).toBe("Ehsan's bakery");
+    expect(sheet.body).toEqual(fallbackTileSheet(3, -4, tile, 'https://cdn.test', 1024).body);
+    expect(sheet.body?.[0]).toMatchObject({
+      type: 'image',
+      url: 'https://cdn.test/i/00000000-0000-7000-8000-0000000000a1/1024.webp',
+      placeholder: '#E8590C',
+    });
+    expect(sheet.footer).toEqual(part.footer);
+    expect(sheet.refresh?.keys).toContain('listing:00000000-0000-7000-8000-000000000001');
+    vi.restoreAllMocks();
+  });
+
+  it('still fails on other CDN errors', async () => {
+    const fetchFn = vi.fn(() =>
+      Promise.resolve(new Response('', { status: 503 })),
+    ) as unknown as typeof fetch;
+    const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
+    await expect(
+      loadTileSheet(
+        { x: 3, y: -4, tile },
+        { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false, imagePx: 1024 },
+      ),
+    ).rejects.toThrow('503');
   });
 });

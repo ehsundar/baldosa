@@ -69,7 +69,7 @@ async function errorCode(res: Response): Promise<string | null> {
   }
 }
 
-/** A random UUID (v4) for idempotency keys and sign-in nonces. */
+/** A random UUID (v4) for idempotency keys. */
 export function randomId(): string {
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16));
@@ -79,9 +79,27 @@ export function randomId(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
-/** A route is a path (`/wallet`, `/listing/edit?rental=…`); anything else is refused. */
+/** Whitespace, control characters and `\` — refused anywhere in a route (browsers treat `/\host` like `//host`). */
+const ROUTE_FORBIDDEN = /[\p{White_Space}\p{Cc}\\]/u;
+
+/**
+ * A route is a path (`/wallet`, `/listing/edit?rental=…`): one leading `/` (not `//`), and no
+ * whitespace, control characters or `\` — the same rule as the server's `check_route`. Anything else
+ * is refused.
+ */
 export function isRoute(route: unknown): route is string {
-  return typeof route === 'string' && route.startsWith('/') && !route.startsWith('//');
+  return (
+    typeof route === 'string' &&
+    route.startsWith('/') &&
+    !route.startsWith('//') &&
+    !ROUTE_FORBIDDEN.test(route)
+  );
+}
+
+/** A single-use sign-in nonce from `POST /v1/auth/nonce` (docs/07-auth.md §2). */
+export interface SignInNonce {
+  readonly nonce: string;
+  readonly expires_at: string;
 }
 
 export class ApiClient {
@@ -169,6 +187,16 @@ export class ApiClient {
     if (!res.ok)
       throw new HttpError(res.status, await errorCode(res), `GET session: ${res.status}`);
     return parseUser(await res.json());
+  }
+
+  /** `POST /v1/auth/nonce`: a fresh single-use nonce to pass to Google Identity Services. */
+  async signInNonce(): Promise<SignInNonce> {
+    const res = await this.request('/v1/auth/nonce', { method: 'POST', body: {} });
+    if (!res.ok) throw new HttpError(res.status, await errorCode(res), `POST nonce: ${res.status}`);
+    const body = (await res.json()) as Partial<SignInNonce> | null;
+    if (typeof body?.nonce !== 'string' || body.nonce === '' || typeof body.expires_at !== 'string')
+      throw new DocumentError('POST /v1/auth/nonce did not return a nonce.');
+    return { nonce: body.nonce, expires_at: body.expires_at };
   }
 
   async signInWithGoogle(idToken: string, nonce: string): Promise<SessionUser> {

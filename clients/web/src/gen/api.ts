@@ -90,6 +90,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/nonce": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Issues a short-lived, single-use nonce for Google sign-in (`docs/07-auth.md` §2). A `POST`, so the
+         *     CSRF rule applies and nothing caches it.
+         */
+        post: operations["post_nonce"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/session": {
         parameters: {
             query?: never;
@@ -238,7 +258,11 @@ export interface components {
             client: components["schemas"]["ClientKind"];
             /** @description The Google ID token (JWT) from Google Identity Services or GoogleSignIn-iOS. */
             id_token: string;
-            /** @description The nonce the client passed to Google; when sent, the token's `nonce` claim must equal it. */
+            /**
+             * @description A nonce from `POST /v1/auth/nonce` that the client passed to Google. Required for `web`;
+             *     optional for `ios`. When sent, the token's `nonce` claim must equal it, and it is consumed:
+             *     unknown, expired or already used nonces are refused (401).
+             */
             nonce?: string | null;
         };
         /** @description Rendering constants shared by every client (`docs/03-grid-and-rendering.md`). */
@@ -273,6 +297,16 @@ export interface components {
         MinClientVersions: {
             ios: string;
             web: string;
+        };
+        /** @description A single-use sign-in nonce. */
+        NonceResponse: {
+            /**
+             * Format: date-time
+             * @description The nonce is refused after this time.
+             */
+            expires_at: string;
+            /** @description Pass to Google Identity Services (`nonce`), then send with the ID token. */
+            nonce: string;
         };
         Readiness: {
             /**
@@ -480,7 +514,7 @@ export interface operations {
                     "application/json": components["schemas"]["SignInResponse"];
                 };
             };
-            /** @description Malformed body */
+            /** @description Malformed body, or a web sign-in without a nonce */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -489,7 +523,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description Invalid, expired or unverified ID token */
+            /** @description Invalid, expired or unverified ID token; unknown, expired or reused nonce */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -533,6 +567,38 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    post_nonce: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Required unless a bearer token is sent (CSRF) */
+                "X-Baldosa-Client": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A fresh nonce */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NonceResponse"];
+                };
+            };
+            /** @description Missing X-Baldosa-Client */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
             };
         };
     };

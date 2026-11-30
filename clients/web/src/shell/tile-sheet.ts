@@ -6,11 +6,14 @@
  *   signed in — the viewer-specific part `GET /v1/ui/screens/tile/{x}/{y}/actions`.
  * - Empty tile: a native "empty tile" body plus the actions part (which offers "Rent this tile", or
  *   sign-in for visitors).
+ * - Occupied tile whose sheet is missing (`404`: a listing published before M2 and not republished
+ *   since): a minimal native sheet from the chunk tile (picture with the accent as placeholder, and
+ *   title) plus the actions part, until `baldosa admin publish --all` writes the sheet.
  *
  * A part is an ordinary screen: its `toolbar` items are appended to the sheet's, its `footer` replaces
  * the sheet's, its `refresh.keys` are added, and its body and presentation are ignored.
  */
-import { fetchPublicScreen, type ApiClient } from '../bui/api';
+import { HttpError, fetchPublicScreen, type ApiClient } from '../bui/api';
 import { BUI_MAJOR, BUI_VERSION, type Component, type Screen } from '../bui/types';
 import type { ChunkTile } from '../grid/docs';
 
@@ -81,12 +84,47 @@ export function emptyTileSheet(x: number, y: number): Screen {
   };
 }
 
+/**
+ * A native sheet for an occupied tile whose pre-built sheet is missing: the tile picture (accent as
+ * placeholder) and title from the chunk tile. `imagePx` is the largest image variant
+ * (`limits.images.variant_sizes_px`).
+ */
+export function fallbackTileSheet(
+  x: number,
+  y: number,
+  tile: ChunkTile,
+  cdnBaseUrl: string,
+  imagePx: number,
+): Screen {
+  return {
+    bui: BUI_VERSION,
+    id: 'tile',
+    route: tileRoute(x, y),
+    presentation: 'sheet',
+    title: tile.title,
+    detents: ['medium', 'large'],
+    refresh: { keys: [`tile:${x}:${y}`, `listing:${tile.listing}`] },
+    body: [
+      {
+        type: 'image',
+        url: `${cdnBaseUrl}/i/${encodeURIComponent(tile.image)}/${imagePx}.webp`,
+        alt: tile.title,
+        aspect: 'square',
+        placeholder: tile.accent,
+      },
+      { type: 'text', text: tile.title, style: 'title' },
+    ],
+  };
+}
+
 export interface TileSheetDeps {
   readonly api: ApiClient;
   readonly fetchFn: typeof fetch;
   readonly cdnBaseUrl: string;
   readonly major: number;
   readonly signedIn: boolean;
+  /** Largest image variant in px (`limits.images.variant_sizes_px`), for the fallback sheet. */
+  readonly imagePx: number;
 }
 
 /** Loads (and merges) the sheet for a tile. The public part failing is an error; the API part is optional. */
@@ -102,9 +140,20 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
     }
   };
   if (!ref.tile) return mergePart(emptyTileSheet(ref.x, ref.y), await part());
-  const [sheet, actions] = await Promise.all([
-    fetchPublicScreen(deps.fetchFn, publicTileUrl(deps.cdnBaseUrl, ref.tile, deps.major)),
+  const tile = ref.tile;
+  const sheet = fetchPublicScreen(
+    deps.fetchFn,
+    publicTileUrl(deps.cdnBaseUrl, tile, deps.major),
+  ).catch((err: unknown) => {
+    if (err instanceof HttpError && err.status === 404) {
+      console.warn('baldosa: no published tile sheet; showing the chunk tile', tile.listing);
+      return fallbackTileSheet(ref.x, ref.y, tile, deps.cdnBaseUrl, deps.imagePx);
+    }
+    throw err;
+  });
+  const [loaded, actions] = await Promise.all([
+    sheet,
     deps.signedIn ? part() : Promise.resolve(null),
   ]);
-  return mergePart(sheet, actions);
+  return mergePart(loaded, actions);
 }
