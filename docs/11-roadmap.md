@@ -29,7 +29,8 @@ gantt
 
 - [x] Product definition, architecture, ADRs, runbooks
 - [x] Decide client strategy (native per platform) and SDUI approach (own protocol, BUI)
-- [ ] Git remote, `main` branch protection, GitHub Actions: `fmt` / `clippy` / `sqlx check` / `tsc` / lint
+- [x] GitHub Actions: `fmt` / `clippy` / `sqlx check` / `tsc` / lint (`.github/workflows/server.yml`, `web.yml`)
+- [ ] Git remote and `main` branch protection — *needs a human (GitHub account); see [STATUS](STATUS.md)*
 - [x] `server/` workspace skeleton: `baldosa-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
 - [x] `contracts/` generation and CI diff check
 - [x] `clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
