@@ -1,0 +1,17 @@
+{
+  "body": [
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "label": "Close",
+      "style": "secondary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.dismiss",
+  "presentation": "push",
+  "route": "/dev/gallery/action.dismiss",
+  "title": "dismiss"
+}

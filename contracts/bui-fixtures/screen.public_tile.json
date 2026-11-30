@@ -1,0 +1,85 @@
+{
+  "body": [
+    {
+      "alt": "Ehsan's bakery",
+      "aspect": "square",
+      "placeholder": "#E8590C",
+      "type": "image",
+      "url": "https://cdn.baldosa.test/l/00000000-0000-7000-8000-000000000001/i/1/1024.webp"
+    },
+    {
+      "style": "title",
+      "text": "Ehsan's bakery",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Fresh bread daily. Open 8:00–14:00, closed on Sundays.",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "children": [
+        {
+          "action": {
+            "type": "open_url",
+            "url": "https://example.org/bakery"
+          },
+          "leading": {
+            "icon": "link",
+            "type": "icon"
+          },
+          "subtitle": "example.org",
+          "title": "Website",
+          "type": "row"
+        },
+        {
+          "leading": {
+            "icon": "mail",
+            "type": "icon"
+          },
+          "subtitle": "hello@example.org",
+          "title": "Contact",
+          "type": "row"
+        },
+        {
+          "leading": {
+            "name": "Ana Pérez",
+            "type": "avatar"
+          },
+          "subtitle": "Owner",
+          "title": "Ana Pérez",
+          "type": "row"
+        }
+      ],
+      "type": "section"
+    }
+  ],
+  "bui": "1.0",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "id": "tile",
+  "presentation": "sheet",
+  "refresh": {
+    "keys": [
+      "tile:3:-4"
+    ]
+  },
+  "route": "/tile/3/-4",
+  "title": "Ehsan's bakery",
+  "toolbar": [
+    {
+      "action": {
+        "text": "Ehsan's bakery",
+        "type": "share",
+        "url": "https://baldosa.test/@3,-4"
+      },
+      "icon": "share",
+      "label": "Share",
+      "type": "icon_button"
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "style": "headline",
+          "text": "Ehsan's bakery",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "style": "body",
+          "text": "Open 8:00–14:00",
+          "tone": "default",
+          "type": "text"
+        }
+      ],
+      "type": "card"
+    },
+    {
+      "action": {
+        "route": "/wallet",
+        "type": "navigate"
+      },
+      "children": [
+        {
+          "style": "headline",
+          "text": "Wallet",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "amount": 1250,
+          "style": "body",
+          "tone": "default",
+          "type": "coin_amount"
+        }
+      ],
+      "type": "card"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.card",
+  "presentation": "push",
+  "route": "/dev/gallery/component.card",
+  "title": "card"
+}

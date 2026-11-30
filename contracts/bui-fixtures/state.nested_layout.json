@@ -1,0 +1,105 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "children": [
+            {
+              "align": "start",
+              "children": [
+                {
+                  "align": "centre",
+                  "children": [
+                    {
+                      "name": "Ana Pérez",
+                      "size": "medium",
+                      "type": "avatar"
+                    },
+                    {
+                      "align": "start",
+                      "children": [
+                        {
+                          "style": "headline",
+                          "text": "Ana Pérez",
+                          "tone": "default",
+                          "type": "text"
+                        },
+                        {
+                          "style": "caption",
+                          "text": "Member since 2026",
+                          "tone": "secondary",
+                          "type": "text"
+                        }
+                      ],
+                      "spacing": "xs",
+                      "type": "vstack"
+                    },
+                    {
+                      "type": "spacer"
+                    },
+                    {
+                      "text": "Owner",
+                      "tone": "info",
+                      "type": "badge"
+                    }
+                  ],
+                  "spacing": "m",
+                  "type": "hstack"
+                },
+                {
+                  "type": "divider"
+                },
+                {
+                  "children": [
+                    {
+                      "items": [
+                        {
+                          "label": "Tiles",
+                          "value": {
+                            "type": "number",
+                            "value": 3
+                          }
+                        }
+                      ],
+                      "type": "key_value"
+                    },
+                    {
+                      "align": "start",
+                      "children": [
+                        {
+                          "type": "spacer"
+                        },
+                        {
+                          "action": {
+                            "route": "/me",
+                            "type": "navigate"
+                          },
+                          "label": "Profile",
+                          "style": "plain",
+                          "type": "button"
+                        }
+                      ],
+                      "spacing": "m",
+                      "type": "hstack"
+                    }
+                  ],
+                  "type": "card"
+                }
+              ],
+              "spacing": "s",
+              "type": "vstack"
+            }
+          ],
+          "type": "card"
+        }
+      ],
+      "title": "Owner",
+      "type": "section"
+    }
+  ],
+  "bui": "1.0",
+  "id": "state.nested_layout",
+  "presentation": "push",
+  "route": "/dev/gallery/state.nested_layout",
+  "title": "Nested"
+}

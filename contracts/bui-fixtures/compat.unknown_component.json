@@ -1,0 +1,21 @@
+{
+  "body": [
+    {
+      "text": "Before",
+      "type": "text"
+    },
+    {
+      "intensity": 3,
+      "type": "hologram"
+    },
+    {
+      "text": "After",
+      "type": "text"
+    }
+  ],
+  "bui": "1.1",
+  "id": "compat",
+  "presentation": "push",
+  "route": "/dev/gallery/compat",
+  "title": "Compatibility"
+}

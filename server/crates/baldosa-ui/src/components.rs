@@ -1,0 +1,912 @@
+//! BUI 1.0 components (`docs/12-server-driven-ui.md` §4.2).
+//!
+//! Every component is a JSON object with a `type` discriminator, an optional `id` and type-specific
+//! props. Layout is semantic: no positions, no pixel sizes. Optional props are omitted when unset;
+//! `false` booleans and empty lists are omitted; enum props with a default are always written.
+//!
+//! Forward compatibility (§9 rule 3): a client that meets a component `type` it does not know renders
+//! the object's `fallback` component when present, otherwise a small native "Update the app to see
+//! this." placeholder. Unknown props are ignored; unknown enum values fall back to the prop's default
+//! (or, where there is none, the first value listed in the schema).
+
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    actions::{Action, is_false},
+    islands::Native,
+    values::{Colour, DisplayValue, FormValue, Icon},
+};
+
+/// A BUI component, discriminated by `type`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Component {
+    // --- Layout -------------------------------------------------------------------------------
+    /// Children stacked vertically (`VStack` / flex column).
+    #[serde(rename = "vstack")]
+    VStack(Stack),
+    /// Children stacked horizontally (`HStack` / flex row); wraps to the next line on narrow screens
+    /// only if the client's native control does.
+    #[serde(rename = "hstack")]
+    HStack(Stack),
+    /// Titled group with optional footer text (`Section` / `<section>`).
+    Section(Section),
+    /// Vertical list of rows with optional pagination.
+    List(List),
+    /// One row: leading visual, title, subtitle, trailing value, optional action.
+    Row(Row),
+    /// Flexible empty space along the enclosing stack's axis.
+    Spacer(Spacer),
+    /// A thin separator.
+    Divider(Divider),
+    /// Visually grouped content (rounded material background / `<article>`).
+    Card(Card),
+
+    // --- Content ------------------------------------------------------------------------------
+    /// Plain text with a semantic style and tone.
+    Text(Text),
+    /// Inline spans with bold, italic and links: structured data, never parsed markup.
+    RichText(RichText),
+    /// A picture from a URL.
+    Image(Image),
+    /// Short label with a tone.
+    Badge(Badge),
+    /// User picture, or initials from `name`.
+    Avatar(Avatar),
+    /// Label + typed value pairs, e.g. "Rented until · 24 Dec".
+    KeyValue(KeyValue),
+    /// An amount formatted with the theme's coin symbol: the one place coins are formatted.
+    CoinAmount(CoinAmount),
+    /// Shows a `#RRGGBB` colour.
+    ColourSwatch(ColourSwatch),
+    /// Icon, title, message and optional button for "nothing here".
+    EmptyState(EmptyState),
+    /// Info / positive / warning / danger notice with optional button.
+    Banner(Banner),
+
+    // --- Inputs (only inside a form) ----------------------------------------------------------
+    /// Single-line text input.
+    TextField(TextField),
+    /// Multi-line text input.
+    TextArea(TextArea),
+    /// One of several options.
+    Choice(Choice),
+    /// On / off switch.
+    Toggle(Toggle),
+    /// Integer with − / + buttons.
+    Stepper(Stepper),
+    /// Value sent with the form but not shown.
+    Hidden(Hidden),
+
+    // --- Interactive --------------------------------------------------------------------------
+    /// A button running an action, optionally after a confirmation dialog.
+    Button(Button),
+    /// Toolbar-style button showing only an icon (its `label` is the accessible name).
+    IconButton(IconButton),
+    /// Inline navigation or external link.
+    Link(Link),
+    /// Groups inputs; their values are submitted by `submit` actions targeting it.
+    Form(Form),
+
+    // --- Native islands -----------------------------------------------------------------------
+    /// A hand-written native piece with a mandatory core fallback.
+    Native(Native),
+}
+
+impl Component {
+    /// The JSON `type` of this component.
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Self::VStack(_) => "vstack",
+            Self::HStack(_) => "hstack",
+            Self::Section(_) => "section",
+            Self::List(_) => "list",
+            Self::Row(_) => "row",
+            Self::Spacer(_) => "spacer",
+            Self::Divider(_) => "divider",
+            Self::Card(_) => "card",
+            Self::Text(_) => "text",
+            Self::RichText(_) => "rich_text",
+            Self::Image(_) => "image",
+            Self::Badge(_) => "badge",
+            Self::Avatar(_) => "avatar",
+            Self::KeyValue(_) => "key_value",
+            Self::CoinAmount(_) => "coin_amount",
+            Self::ColourSwatch(_) => "colour_swatch",
+            Self::EmptyState(_) => "empty_state",
+            Self::Banner(_) => "banner",
+            Self::TextField(_) => "text_field",
+            Self::TextArea(_) => "text_area",
+            Self::Choice(_) => "choice",
+            Self::Toggle(_) => "toggle",
+            Self::Stepper(_) => "stepper",
+            Self::Hidden(_) => "hidden",
+            Self::Button(_) => "button",
+            Self::IconButton(_) => "icon_button",
+            Self::Link(_) => "link",
+            Self::Form(_) => "form",
+            Self::Native(_) => "native",
+        }
+    }
+
+    /// The component's `id`, if any.
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Self::VStack(c) | Self::HStack(c) => c.id.as_deref(),
+            Self::Section(c) => c.id.as_deref(),
+            Self::List(c) => c.id.as_deref(),
+            Self::Row(c) => c.id.as_deref(),
+            Self::Spacer(c) => c.id.as_deref(),
+            Self::Divider(c) => c.id.as_deref(),
+            Self::Card(c) => c.id.as_deref(),
+            Self::Text(c) => c.id.as_deref(),
+            Self::RichText(c) => c.id.as_deref(),
+            Self::Image(c) => c.id.as_deref(),
+            Self::Badge(c) => c.id.as_deref(),
+            Self::Avatar(c) => c.id.as_deref(),
+            Self::KeyValue(c) => c.id.as_deref(),
+            Self::CoinAmount(c) => c.id.as_deref(),
+            Self::ColourSwatch(c) => c.id.as_deref(),
+            Self::EmptyState(c) => c.id.as_deref(),
+            Self::Banner(c) => c.id.as_deref(),
+            Self::TextField(c) => c.id.as_deref(),
+            Self::TextArea(c) => c.id.as_deref(),
+            Self::Choice(c) => c.id.as_deref(),
+            Self::Toggle(c) => c.id.as_deref(),
+            Self::Stepper(c) => c.id.as_deref(),
+            Self::Hidden(c) => c.id.as_deref(),
+            Self::Button(c) => c.id.as_deref(),
+            Self::IconButton(c) => c.id.as_deref(),
+            Self::Link(c) => c.id.as_deref(),
+            Self::Form(c) => Some(&c.id),
+            Self::Native(c) => c.id.as_deref(),
+        }
+    }
+
+    /// The form field name, for inputs and input islands.
+    pub fn input_name(&self) -> Option<&str> {
+        match self {
+            Self::TextField(c) => Some(&c.name),
+            Self::TextArea(c) => Some(&c.name),
+            Self::Choice(c) => Some(&c.name),
+            Self::Toggle(c) => Some(&c.name),
+            Self::Stepper(c) => Some(&c.name),
+            Self::Hidden(c) => Some(&c.name),
+            Self::Native(n) => n.island.input_name(),
+            _ => None,
+        }
+    }
+
+    /// Direct child components (stack / section / card / form children, a list's `empty` component,
+    /// an island's fallback). Rows inside a list and buttons inside banners are not components.
+    pub fn children(&self) -> Vec<&Component> {
+        match self {
+            Self::VStack(c) | Self::HStack(c) => c.children.iter().collect(),
+            Self::Section(c) => c.children.iter().collect(),
+            Self::Card(c) => c.children.iter().collect(),
+            Self::Form(c) => c.children.iter().collect(),
+            Self::List(c) => c.empty.iter().map(AsRef::as_ref).collect(),
+            Self::Native(n) => vec![&n.fallback],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Mutable access to the same children as [`Component::children`].
+    pub fn children_mut(&mut self) -> Vec<&mut Component> {
+        match self {
+            Self::VStack(c) | Self::HStack(c) => c.children.iter_mut().collect(),
+            Self::Section(c) => c.children.iter_mut().collect(),
+            Self::Card(c) => c.children.iter_mut().collect(),
+            Self::Form(c) => c.children.iter_mut().collect(),
+            Self::List(c) => c.empty.iter_mut().map(AsMut::as_mut).collect(),
+            Self::Native(n) => vec![&mut n.fallback],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Core components (§9 rule 5) are every BUI 1.0 component except native islands: frozen at 1.0
+    /// and implemented by every client. Island fallbacks and the pre-built public screens use only these.
+    pub fn is_core(&self) -> bool {
+        !matches!(self, Self::Native(_))
+    }
+}
+
+// --- Shared tokens ----------------------------------------------------------------------------
+
+/// Spacing between stack children.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Spacing {
+    None,
+    Xs,
+    S,
+    #[default]
+    M,
+    L,
+    Xl,
+}
+
+/// Cross-axis alignment of stack children.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Align {
+    #[default]
+    Start,
+    Centre,
+    End,
+}
+
+/// Semantic text style; maps to Dynamic Type / the CSS type scale.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TextStyle {
+    Title,
+    Headline,
+    #[default]
+    Body,
+    Callout,
+    Caption,
+    Mono,
+}
+
+/// Text colour role.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum TextTone {
+    #[default]
+    Default,
+    Secondary,
+    Positive,
+    Warning,
+    Danger,
+}
+
+/// Tone of badges, banners and toasts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Tone {
+    #[default]
+    Neutral,
+    Info,
+    Positive,
+    Warning,
+    Danger,
+}
+
+// --- Layout -----------------------------------------------------------------------------------
+
+/// `vstack` / `hstack`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Stack {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub spacing: Spacing,
+    #[serde(default)]
+    pub align: Align,
+    #[serde(default)]
+    pub children: Vec<Component>,
+}
+
+/// `section`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Section {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Small explanatory text under the section.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub footer: Option<String>,
+    #[serde(default)]
+    pub children: Vec<Component>,
+}
+
+/// `list`: vertical rows with optional pagination.
+///
+/// Pagination: when `next` is set, the client fetches `GET /v1/ui/screens{next}` as the user nears the
+/// end; the response is a screen whose first `list` with the same `id` supplies rows to append and the
+/// following `next`. While loading, the client shows `placeholder_rows` skeleton rows.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct List {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub rows: Vec<Row>,
+    /// Route of the next page, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
+    /// Skeleton rows to show while the next page loads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder_rows: Option<u32>,
+    /// Shown instead of the list when `rows` is empty and there is no `next`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empty: Option<Box<Component>>,
+}
+
+/// `row` (also the element type of `list.rows`, where it carries no `type`).
+///
+/// A row with an action is a button for assistive technology; a `navigate` action shows a disclosure
+/// chevron, an `open_url` action an external-link mark.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Row {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub leading: Option<RowLeading>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trailing: Option<RowTrailing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<Action>,
+    /// Overrides the accessible label derived from title and subtitle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a11y_label: Option<String>,
+}
+
+/// What a row shows before its title.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RowLeading {
+    Icon {
+        icon: Icon,
+    },
+    /// A small square picture.
+    Image {
+        url: String,
+        alt: String,
+    },
+    Avatar {
+        name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        url: Option<String>,
+    },
+    Colour {
+        colour: Colour,
+    },
+}
+
+/// What a row shows after its title.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RowTrailing {
+    Text {
+        text: String,
+        #[serde(default)]
+        tone: TextTone,
+    },
+    /// A typed value (coins, dates, numbers…) formatted natively.
+    Value { value: DisplayValue },
+    Badge {
+        text: String,
+        #[serde(default)]
+        tone: Tone,
+    },
+}
+
+/// `spacer`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Spacer {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+/// `divider`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Divider {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+/// `card`. With an `action`, the whole card is one button.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Card {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default)]
+    pub children: Vec<Component>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<Action>,
+}
+
+// --- Content ----------------------------------------------------------------------------------
+
+/// `text`. Always rendered as text: never parsed as markup. Wraps; never truncated.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Text {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub text: String,
+    #[serde(default)]
+    pub style: TextStyle,
+    #[serde(default)]
+    pub tone: TextTone,
+}
+
+/// `rich_text`: a list of spans, concatenated without separators.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RichText {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub spans: Vec<Span>,
+    #[serde(default)]
+    pub style: TextStyle,
+    #[serde(default)]
+    pub tone: TextTone,
+}
+
+/// A run of text inside `rich_text`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Span {
+    pub text: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bold: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub italic: bool,
+    /// Makes the span a link: `navigate` or `open_url` only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<Action>,
+}
+
+/// Image aspect ratio box.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Aspect {
+    /// 1 : 1, cropped to fill.
+    #[default]
+    Square,
+    /// 16 : 9, cropped to fill.
+    Wide,
+    /// The picture's own ratio, full width.
+    Original,
+}
+
+/// `image`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Image {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub url: String,
+    #[serde(default)]
+    pub aspect: Aspect,
+    /// Accessible description; empty for decorative pictures (§11).
+    pub alt: String,
+    /// Colour shown while loading or if loading fails.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<Colour>,
+}
+
+/// `badge`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Badge {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub text: String,
+    #[serde(default)]
+    pub tone: Tone,
+}
+
+/// Avatar size.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AvatarSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+/// `avatar`: `url` when present, else initials from `name`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Avatar {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Display name: accessible label and source of the initials.
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub size: AvatarSize,
+}
+
+/// `key_value`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeyValue {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub items: Vec<KeyValueItem>,
+}
+
+/// One label + value pair.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeyValueItem {
+    pub label: String,
+    pub value: DisplayValue,
+}
+
+/// `coin_amount`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct CoinAmount {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Whole coins (integers only, ADR-0004).
+    pub amount: i64,
+    #[serde(default)]
+    pub style: TextStyle,
+    #[serde(default)]
+    pub tone: TextTone,
+    /// Always show the sign (`+300`, `−300`), e.g. in ledger history.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub signed: bool,
+}
+
+/// `colour_swatch`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ColourSwatch {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub colour: Colour,
+    /// Shown beside the swatch; clients show the hex code when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+}
+
+impl Default for Colour {
+    fn default() -> Self {
+        Self("#000000".into())
+    }
+}
+
+/// `empty_state`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EmptyState {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<Icon>,
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button: Option<Box<Button>>,
+}
+
+/// `banner`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Banner {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub tone: Tone,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub button: Option<Box<Button>>,
+}
+
+// --- Inputs -----------------------------------------------------------------------------------
+
+/// Declarative text rules (§5), checked by clients for instant feedback and authoritatively by the
+/// server ([`crate::validate::check_text`]). Lengths count Unicode code points.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TextRules {
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub required: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_len: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_len: Option<u32>,
+    /// A simple regex anchored with `^…$`, in the subset shared by Rust `regex`, JavaScript and
+    /// `NSRegularExpression`: literals, `.`, classes `[…]`, `\d \w \s`, groups, `|`, `? * + {m,n}`.
+    /// No look-around or back-references. An empty value is only checked by `required`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    /// Message shown when `pattern` does not match (otherwise a generic one).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern_message: Option<String>,
+}
+
+/// On-screen keyboard and input semantics.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Keyboard {
+    #[default]
+    Text,
+    Email,
+    Url,
+    Number,
+}
+
+/// Automatic capitalisation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Autocapitalise {
+    None,
+    Words,
+    #[default]
+    Sentences,
+    Characters,
+}
+
+/// `text_field`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TextField {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    /// Help text under the field, e.g. "Up to 80 characters."
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    #[serde(default)]
+    pub keyboard: Keyboard,
+    #[serde(default)]
+    pub autocapitalise: Autocapitalise,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+    #[serde(flatten)]
+    pub rules: TextRules,
+}
+
+/// `text_area`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TextArea {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    /// Visible lines before scrolling (clients choose when absent).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<u32>,
+    #[serde(default)]
+    pub keyboard: Keyboard,
+    #[serde(default)]
+    pub autocapitalise: Autocapitalise,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+    #[serde(flatten)]
+    pub rules: TextRules,
+}
+
+/// How a `choice` is presented.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChoiceStyle {
+    Segmented,
+    #[default]
+    List,
+    Menu,
+}
+
+/// One option of a `choice`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ChoiceOption {
+    pub value: String,
+    pub label: String,
+    /// Secondary text, e.g. a price.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// `choice`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Choice {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    pub label: String,
+    pub options: Vec<ChoiceOption>,
+    #[serde(default)]
+    pub style: ChoiceStyle,
+    /// Selected option `value`; none selected when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub required: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+}
+
+/// `toggle`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Toggle {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    pub label: String,
+    #[serde(default)]
+    pub value: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+}
+
+/// `stepper`: an integer in `min..=max`, moved by `step`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Stepper {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    pub label: String,
+    pub min: i64,
+    pub max: i64,
+    #[serde(default = "one")]
+    pub step: i64,
+    pub value: i64,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+}
+
+fn one() -> i64 {
+    1
+}
+
+/// `hidden`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Hidden {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub name: String,
+    pub value: FormValue,
+}
+
+// --- Interactive ------------------------------------------------------------------------------
+
+/// Button style.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ButtonStyle {
+    Primary,
+    #[default]
+    Secondary,
+    Destructive,
+    Plain,
+}
+
+/// A confirmation dialog shown before the action runs.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Confirm {
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    pub confirm_label: String,
+    pub cancel_label: String,
+    /// Style the confirm button as destructive.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub destructive: bool,
+}
+
+/// `button`. While its `submit` / `call` action is in flight the client disables it and shows progress.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Button {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub label: String,
+    #[serde(default)]
+    pub style: ButtonStyle,
+    pub action: Action,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<Confirm>,
+    /// Shown before the label.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<Icon>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a11y_label: Option<String>,
+}
+
+/// `icon_button`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct IconButton {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub icon: Icon,
+    /// Accessible name and tooltip; shown as text if the icon is unknown.
+    pub label: String,
+    pub action: Action,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<Confirm>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+}
+
+/// `link`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Link {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub label: String,
+    /// `navigate` or `open_url`.
+    pub action: Action,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub a11y_label: Option<String>,
+}
+
+/// `form`: groups inputs. Values are sent as a flat JSON object keyed by input `name` (§5).
+///
+/// A `submit` action inside the form (or naming it via `form`) posts its values. `submit`, when set,
+/// is run on implicit submission (Return in a single-line field).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Form {
+    /// Required: footer buttons address the form by id.
+    pub id: String,
+    #[serde(default)]
+    pub children: Vec<Component>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub submit: Option<Action>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn defaults_apply_when_props_are_missing() {
+        let c: Component = serde_json::from_value(json!({ "type": "text", "text": "x" })).unwrap();
+        assert_eq!(
+            c,
+            Component::Text(Text {
+                text: "x".into(),
+                ..Text::default()
+            })
+        );
+        let c: Component = serde_json::from_value(
+            json!({ "type": "stepper", "name": "d", "label": "Days", "min": 1, "max": 9, "value": 3 }),
+        )
+        .unwrap();
+        let Component::Stepper(s) = c else {
+            panic!("not a stepper")
+        };
+        assert_eq!(s.step, 1);
+    }
+
+    #[test]
+    fn text_rules_are_flattened_into_inputs() {
+        let f = TextField {
+            name: "title".into(),
+            label: "Title".into(),
+            rules: TextRules {
+                required: true,
+                max_len: Some(80),
+                ..TextRules::default()
+            },
+            ..TextField::default()
+        };
+        assert_eq!(
+            serde_json::to_value(Component::TextField(f)).unwrap(),
+            json!({
+                "type": "text_field", "name": "title", "label": "Title", "keyboard": "text",
+                "autocapitalise": "sentences", "required": true, "max_len": 80
+            })
+        );
+    }
+
+    #[test]
+    fn list_rows_carry_no_type() {
+        let l = List {
+            rows: vec![Row {
+                title: "A".into(),
+                ..Row::default()
+            }],
+            ..List::default()
+        };
+        assert_eq!(
+            serde_json::to_value(Component::List(l)).unwrap(),
+            json!({ "type": "list", "rows": [{ "title": "A" }] })
+        );
+    }
+}

@@ -1,0 +1,32 @@
+{
+  "body": [
+    {
+      "fallback": {
+        "button": {
+          "action": {
+            "type": "grid_focus",
+            "x": 3,
+            "y": -4,
+            "zoom": "medium"
+          },
+          "label": "Show on the grid",
+          "style": "secondary"
+        },
+        "text": "Tile 3, -4",
+        "tone": "info",
+        "type": "banner"
+      },
+      "island": "grid_locator",
+      "props": {
+        "x": 3,
+        "y": -4
+      },
+      "type": "native"
+    }
+  ],
+  "bui": "1.0",
+  "id": "island.grid_locator",
+  "presentation": "push",
+  "route": "/dev/gallery/island.grid_locator",
+  "title": "grid_locator"
+}

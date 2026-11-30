@@ -1,0 +1,27 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "label": "Email reminders",
+          "name": "reminders",
+          "type": "toggle",
+          "value": true
+        },
+        {
+          "label": "Show on map",
+          "name": "visible",
+          "type": "toggle",
+          "value": false
+        }
+      ],
+      "id": "f",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.toggle",
+  "presentation": "push",
+  "route": "/dev/gallery/component.toggle",
+  "title": "toggle"
+}

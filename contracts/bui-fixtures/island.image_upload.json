@@ -1,0 +1,65 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "fallback": {
+            "align": "start",
+            "children": [
+              {
+                "text": "Update the app to change the pictures.",
+                "tone": "warning",
+                "type": "banner"
+              },
+              {
+                "name": "image_ids",
+                "type": "hidden",
+                "value": [
+                  "00000000-0000-7000-8000-000000000101",
+                  "00000000-0000-7000-8000-000000000102"
+                ]
+              }
+            ],
+            "spacing": "m",
+            "type": "vstack"
+          },
+          "island": "image_upload",
+          "props": {
+            "accepted_types": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ],
+            "label": "Pictures",
+            "max": 10,
+            "max_bytes": 26214400,
+            "min": 1,
+            "min_crop_px": 256,
+            "name": "image_ids",
+            "value": [
+              "00000000-0000-7000-8000-000000000101",
+              "00000000-0000-7000-8000-000000000102"
+            ]
+          },
+          "type": "native"
+        },
+        {
+          "action": {
+            "action_id": "listing.save",
+            "type": "submit"
+          },
+          "label": "Save",
+          "style": "primary",
+          "type": "button"
+        }
+      ],
+      "id": "listing",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "island.image_upload",
+  "presentation": "push",
+  "route": "/dev/gallery/island.image_upload",
+  "title": "image_upload"
+}

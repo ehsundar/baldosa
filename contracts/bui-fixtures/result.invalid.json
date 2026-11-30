@@ -1,0 +1,11 @@
+{
+  "banner": {
+    "text": "Please fix the highlighted fields.",
+    "tone": "danger"
+  },
+  "field_errors": {
+    "link_url": "Links must start with https://.",
+    "title": "Title must be 80 characters or fewer."
+  },
+  "status": "invalid"
+}

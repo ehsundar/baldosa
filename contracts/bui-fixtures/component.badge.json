@@ -1,0 +1,41 @@
+{
+  "body": [
+    {
+      "align": "start",
+      "children": [
+        {
+          "text": "Neutral",
+          "tone": "neutral",
+          "type": "badge"
+        },
+        {
+          "text": "Info",
+          "tone": "info",
+          "type": "badge"
+        },
+        {
+          "text": "Active",
+          "tone": "positive",
+          "type": "badge"
+        },
+        {
+          "text": "Expiring",
+          "tone": "warning",
+          "type": "badge"
+        },
+        {
+          "text": "Hidden",
+          "tone": "danger",
+          "type": "badge"
+        }
+      ],
+      "spacing": "xs",
+      "type": "hstack"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.badge",
+  "presentation": "push",
+  "route": "/dev/gallery/component.badge",
+  "title": "badge"
+}

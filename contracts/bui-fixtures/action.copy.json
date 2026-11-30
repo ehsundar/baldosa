@@ -1,0 +1,19 @@
+{
+  "body": [
+    {
+      "action": {
+        "text": "WELCOME-2026",
+        "toast": "Code copied",
+        "type": "copy"
+      },
+      "label": "Copy code",
+      "style": "secondary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.copy",
+  "presentation": "push",
+  "route": "/dev/gallery/action.copy",
+  "title": "copy"
+}

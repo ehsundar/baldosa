@@ -1,0 +1,32 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "autocapitalise": "sentences",
+          "keyboard": "text",
+          "label": "Description",
+          "lines": 6,
+          "max_len": 2000,
+          "name": "description",
+          "placeholder": "What is it about?",
+          "type": "text_area"
+        },
+        {
+          "autocapitalise": "words",
+          "keyboard": "text",
+          "label": "Contact",
+          "name": "contact",
+          "type": "text_area"
+        }
+      ],
+      "id": "f",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.text_area",
+  "presentation": "push",
+  "route": "/dev/gallery/component.text_area",
+  "title": "text_area"
+}

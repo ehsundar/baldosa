@@ -1,0 +1,31 @@
+{
+  "body": [
+    {
+      "style": "title",
+      "text": "Welcome to Baldosa",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Rent a tile, make it yours.",
+      "tone": "default",
+      "type": "text"
+    }
+  ],
+  "bui": "1.0",
+  "id": "onboarding",
+  "presentation": "full_screen",
+  "route": "/onboarding",
+  "title": "Welcome",
+  "toolbar": [
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "icon": "close",
+      "label": "Close",
+      "type": "icon_button"
+    }
+  ]
+}

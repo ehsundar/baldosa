@@ -1,0 +1,49 @@
+{
+  "body": [
+    {
+      "title": "Title only",
+      "type": "row"
+    },
+    {
+      "subtitle": "Tile 3, -4",
+      "title": "Rented until",
+      "trailing": {
+        "text": "24 Dec",
+        "tone": "secondary",
+        "type": "text"
+      },
+      "type": "row"
+    },
+    {
+      "action": {
+        "type": "open_url",
+        "url": "https://example.org"
+      },
+      "leading": {
+        "name": "Ana Pérez",
+        "type": "avatar"
+      },
+      "title": "Ana Pérez",
+      "type": "row"
+    },
+    {
+      "a11y_label": "Sessions: 3 active",
+      "leading": {
+        "icon": "lock",
+        "type": "icon"
+      },
+      "title": "Sessions",
+      "trailing": {
+        "text": "3",
+        "tone": "secondary",
+        "type": "text"
+      },
+      "type": "row"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.row",
+  "presentation": "push",
+  "route": "/dev/gallery/component.row",
+  "title": "row"
+}

@@ -1,0 +1,85 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "autocapitalise": "sentences",
+          "disabled": true,
+          "keyboard": "text",
+          "label": "Title",
+          "name": "title",
+          "type": "text_field",
+          "value": "Locked"
+        },
+        {
+          "autocapitalise": "sentences",
+          "disabled": true,
+          "keyboard": "text",
+          "label": "Description",
+          "name": "description",
+          "type": "text_area",
+          "value": "Locked"
+        },
+        {
+          "disabled": true,
+          "label": "Duration",
+          "name": "days",
+          "options": [
+            {
+              "label": "7 days",
+              "value": "7"
+            }
+          ],
+          "style": "list",
+          "type": "choice",
+          "value": "7"
+        },
+        {
+          "disabled": true,
+          "label": "Visible",
+          "name": "visible",
+          "type": "toggle",
+          "value": true
+        },
+        {
+          "disabled": true,
+          "label": "Days",
+          "max": 365,
+          "min": 1,
+          "name": "days_n",
+          "step": 1,
+          "type": "stepper",
+          "value": 30
+        },
+        {
+          "action": {
+            "action_id": "listing.save",
+            "type": "submit"
+          },
+          "disabled": true,
+          "label": "Save",
+          "style": "primary",
+          "type": "button"
+        }
+      ],
+      "id": "f",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "state.disabled",
+  "presentation": "push",
+  "route": "/dev/gallery/state.disabled",
+  "title": "Disabled",
+  "toolbar": [
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "disabled": true,
+      "icon": "edit",
+      "label": "Edit",
+      "type": "icon_button"
+    }
+  ]
+}

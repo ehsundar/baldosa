@@ -1,0 +1,62 @@
+{
+  "screen": {
+    "body": [
+      {
+        "children": [
+          {
+            "label": "Duration",
+            "name": "days",
+            "options": [
+              {
+                "detail": "70 ¢",
+                "label": "7 days",
+                "value": "7"
+              },
+              {
+                "detail": "300 ¢",
+                "label": "30 days",
+                "value": "30"
+              }
+            ],
+            "required": true,
+            "style": "list",
+            "type": "choice",
+            "value": "30"
+          }
+        ],
+        "id": "rent",
+        "type": "form"
+      }
+    ],
+    "bui": "1.0",
+    "detents": [
+      "medium",
+      "large"
+    ],
+    "footer": [
+      {
+        "action": {
+          "action_id": "rental.create",
+          "extra": {
+            "x": 3,
+            "y": -4
+          },
+          "form": "rent",
+          "type": "submit"
+        },
+        "label": "Rent",
+        "style": "primary",
+        "type": "button"
+      }
+    ],
+    "id": "rent",
+    "presentation": "sheet",
+    "route": "/rent/3/-4",
+    "title": "Rent tile 3, -4"
+  },
+  "status": "replace",
+  "toast": {
+    "text": "Prices updated",
+    "tone": "info"
+  }
+}

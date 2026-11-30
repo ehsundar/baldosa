@@ -1,0 +1,7 @@
+{
+  "bui": "1.0",
+  "id": "state.empty_body",
+  "presentation": "push",
+  "route": "/dev/gallery/state.empty_body",
+  "title": "Nothing"
+}

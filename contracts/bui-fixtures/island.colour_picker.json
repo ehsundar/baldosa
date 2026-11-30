@@ -1,0 +1,36 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "fallback": {
+            "autocapitalise": "none",
+            "keyboard": "text",
+            "label": "Accent colour (#RRGGBB)",
+            "name": "accent_color",
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "pattern_message": "Use a colour like #1A2B3C.",
+            "required": true,
+            "type": "text_field",
+            "value": "#E8590C"
+          },
+          "island": "colour_picker",
+          "props": {
+            "label": "Accent colour",
+            "name": "accent_color",
+            "required": true,
+            "value": "#E8590C"
+          },
+          "type": "native"
+        }
+      ],
+      "id": "listing",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "island.colour_picker",
+  "presentation": "push",
+  "route": "/dev/gallery/island.colour_picker",
+  "title": "colour_picker"
+}

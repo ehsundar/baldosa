@@ -1,0 +1,79 @@
+{
+  "body": [
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "label": "Primary",
+      "style": "primary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "label": "Secondary",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "label": "Destructive",
+      "style": "destructive",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "dismiss"
+      },
+      "label": "Plain",
+      "style": "plain",
+      "type": "button"
+    },
+    {
+      "action": {
+        "type": "share",
+        "url": "https://baldosa.test/@3,-4"
+      },
+      "icon": "share",
+      "label": "Share",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "a11y_label": "Close",
+      "action": {
+        "type": "dismiss"
+      },
+      "label": "×",
+      "style": "secondary",
+      "type": "button"
+    },
+    {
+      "action": {
+        "action_id": "admin.listing.hide",
+        "params": {
+          "listing_id": "l-1"
+        },
+        "type": "call"
+      },
+      "confirm": {
+        "cancel_label": "Cancel",
+        "confirm_label": "Hide",
+        "destructive": true,
+        "message": "It disappears from the grid until unhidden.",
+        "title": "Hide this listing?"
+      },
+      "label": "Hide listing",
+      "style": "destructive",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.button",
+  "presentation": "push",
+  "route": "/dev/gallery/component.button",
+  "title": "button"
+}

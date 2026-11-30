@@ -1,0 +1,17 @@
+{
+  "body": [
+    {
+      "action": {
+        "type": "teleport",
+        "x": 1
+      },
+      "label": "Teleport",
+      "type": "button"
+    }
+  ],
+  "bui": "1.1",
+  "id": "compat",
+  "presentation": "push",
+  "route": "/dev/gallery/compat",
+  "title": "Compatibility"
+}

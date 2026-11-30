@@ -1,0 +1,14 @@
+{
+  "banner": {
+    "text": "Your request is queued.",
+    "tone": "info"
+  },
+  "eta_secs": 5,
+  "invalidate": [
+    "wallet"
+  ],
+  "status": "queued",
+  "toast": {
+    "text": "ignored"
+  }
+}

@@ -1,0 +1,35 @@
+{
+  "body": [
+    {
+      "amount": 1250,
+      "style": "title",
+      "tone": "default",
+      "type": "coin_amount"
+    },
+    {
+      "amount": 300,
+      "signed": true,
+      "style": "body",
+      "tone": "positive",
+      "type": "coin_amount"
+    },
+    {
+      "amount": -120,
+      "signed": true,
+      "style": "body",
+      "tone": "danger",
+      "type": "coin_amount"
+    },
+    {
+      "amount": 0,
+      "style": "body",
+      "tone": "default",
+      "type": "coin_amount"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.coin_amount",
+  "presentation": "push",
+  "route": "/dev/gallery/component.coin_amount",
+  "title": "coin_amount"
+}

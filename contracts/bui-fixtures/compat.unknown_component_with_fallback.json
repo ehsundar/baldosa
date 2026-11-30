@@ -1,0 +1,29 @@
+{
+  "body": [
+    {
+      "text": "Before",
+      "type": "text"
+    },
+    {
+      "fallback": {
+        "text": "Photos: 3",
+        "type": "text"
+      },
+      "items": [
+        1,
+        2,
+        3
+      ],
+      "type": "carousel"
+    },
+    {
+      "text": "After",
+      "type": "text"
+    }
+  ],
+  "bui": "1.1",
+  "id": "compat",
+  "presentation": "push",
+  "route": "/dev/gallery/compat",
+  "title": "Compatibility"
+}

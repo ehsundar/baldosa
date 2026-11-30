@@ -1,0 +1,33 @@
+{
+  "body": [
+    {
+      "style": "body",
+      "text": "Sign in to rent tiles and manage your listings.",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "fallback": {
+        "text": "Update the app to sign in.",
+        "tone": "warning",
+        "type": "banner"
+      },
+      "island": "sign_in",
+      "props": {
+        "providers": [
+          "google"
+        ],
+        "then": {
+          "route": "/me",
+          "type": "navigate"
+        }
+      },
+      "type": "native"
+    }
+  ],
+  "bui": "1.0",
+  "id": "island.sign_in",
+  "presentation": "push",
+  "route": "/dev/gallery/island.sign_in",
+  "title": "sign_in"
+}

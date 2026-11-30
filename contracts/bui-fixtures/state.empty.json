@@ -1,0 +1,25 @@
+{
+  "body": [
+    {
+      "empty": {
+        "icon": "history",
+        "message": "Coins you earn and spend appear here.",
+        "title": "No history",
+        "type": "empty_state"
+      },
+      "id": "history",
+      "rows": [],
+      "type": "list"
+    },
+    {
+      "children": [],
+      "title": "Nothing here",
+      "type": "section"
+    }
+  ],
+  "bui": "1.0",
+  "id": "state.empty",
+  "presentation": "push",
+  "route": "/dev/gallery/state.empty",
+  "title": "Empty"
+}

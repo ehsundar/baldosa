@@ -1,0 +1,23 @@
+{
+  "body": [
+    {
+      "action": {
+        "action_id": "rental.create",
+        "params": {
+          "days": 30,
+          "x": 3,
+          "y": -4
+        },
+        "type": "call"
+      },
+      "label": "Rent for 30 days",
+      "style": "primary",
+      "type": "button"
+    }
+  ],
+  "bui": "1.0",
+  "id": "action.call",
+  "presentation": "push",
+  "route": "/dev/gallery/action.call",
+  "title": "call"
+}

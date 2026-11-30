@@ -1,0 +1,38 @@
+{
+  "body": [
+    {
+      "text": "Neutral notice.",
+      "tone": "neutral",
+      "type": "banner"
+    },
+    {
+      "text": "Rentals renew from 3 days before expiry.",
+      "title": "Did you know?",
+      "tone": "info",
+      "type": "banner"
+    },
+    {
+      "button": {
+        "action": {
+          "route": "/rent/3/-4",
+          "type": "navigate"
+        },
+        "label": "Renew",
+        "style": "secondary"
+      },
+      "text": "Your rental ends in 2 days.",
+      "tone": "warning",
+      "type": "banner"
+    },
+    {
+      "text": "Not enough coins.",
+      "tone": "danger",
+      "type": "banner"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.banner",
+  "presentation": "push",
+  "route": "/dev/gallery/component.banner",
+  "title": "banner"
+}

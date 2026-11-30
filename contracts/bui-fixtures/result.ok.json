@@ -1,0 +1,20 @@
+{
+  "invalidate": [
+    "tile:3:-4",
+    "chunk:0:-1",
+    "wallet"
+  ],
+  "published": {
+    "chunk:0,-1": 43
+  },
+  "status": "ok",
+  "then": {
+    "presentation": "replace",
+    "route": "/listing/edit?rental=r-1",
+    "type": "navigate"
+  },
+  "toast": {
+    "text": "Tile rented until 28 Dec",
+    "tone": "positive"
+  }
+}

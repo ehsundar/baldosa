@@ -1,0 +1,1349 @@
+//! Conformance fixtures (`docs/12-server-driven-ui.md` §14), written to `contracts/bui-fixtures/` by
+//! `baldosa gen-contracts`.
+//!
+//! Each fixture is one JSON document — a [`Screen`], an [`ActionResult`] or a [`Theme`] — and
+//! `index.json` lists them with their kind and a short description of the expected rendering or
+//! behaviour. Every client decodes and renders all of them in its conformance tests.
+//!
+//! Fixtures with `conforms: false` (`compat.*`) deliberately do **not** match `bui.schema.json`: they
+//! simulate a newer server and check the forward-compatibility rules (§9 rule 3).
+
+use serde_json::{Value, json};
+
+use crate::{
+    BUI_VERSION, Theme,
+    build::*,
+    islands::{
+        ColourPickerProps, GridLocatorProps, ImageUploadProps, SignInProps, SignInProvider,
+        TilePreviewProps,
+    },
+    result::ActionResult,
+    theme::CoinTokens,
+    validate::Policy,
+};
+
+/// The kind of document a fixture holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FixtureKind {
+    Screen,
+    ActionResult,
+    Theme,
+}
+
+impl FixtureKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Screen => "screen",
+            Self::ActionResult => "action_result",
+            Self::Theme => "theme",
+        }
+    }
+}
+
+/// One conformance fixture.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Fixture {
+    /// `group.name`, e.g. `component.text`; also the file stem.
+    pub name: &'static str,
+    pub kind: FixtureKind,
+    /// `false` for forward-compatibility fixtures that do not match the 1.0 schema.
+    pub conforms: bool,
+    /// Expected rendering / behaviour, for humans writing the client test.
+    pub description: &'static str,
+    pub document: Value,
+}
+
+impl Fixture {
+    pub fn file_name(&self) -> String {
+        format!("{}.json", self.name)
+    }
+}
+
+/// Validation policy the fixtures satisfy (media on the reserved `.test` domain, over `https`).
+pub fn policy() -> Policy {
+    Policy {
+        max_document_bytes: 100_000,
+        insecure_media_hosts: Vec::new(),
+    }
+}
+
+/// The manifest written as `index.json`.
+pub fn index(fixtures: &[Fixture]) -> Value {
+    json!({
+        "bui": BUI_VERSION,
+        "format": "Each entry names a JSON file in this directory holding one BUI document of the given kind \
+                   (screen, action_result or theme). Renderers decode and render every screen, feed every \
+                   action_result to their result handler and apply the theme, then compare with the \
+                   description (and their own snapshots). Fixtures with conforms=false simulate a newer server: \
+                   they do not match bui.schema.json and must still decode leniently and follow the fallback \
+                   rules. Media URLs use the reserved .test domain: stub them and show the placeholder.",
+        "fixtures": fixtures.iter().map(|f| json!({
+            "name": f.name,
+            "file": f.file_name(),
+            "kind": f.kind.as_str(),
+            "conforms": f.conforms,
+            "description": f.description,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+const CDN: &str = "https://cdn.baldosa.test";
+
+fn img(listing: u32, size: u32) -> String {
+    format!("{CDN}/l/00000000-0000-7000-8000-{listing:012}/i/1/{size}.webp")
+}
+
+fn colour(s: &str) -> Colour {
+    Colour(s.to_owned())
+}
+
+fn screen(name: &str, title: &str) -> Screen {
+    Screen::push(name, format!("/dev/gallery/{name}")).title(title)
+}
+
+fn doc<T: serde::Serialize>(v: &T) -> Value {
+    serde_json::to_value(v).unwrap_or(Value::Null)
+}
+
+fn fx(name: &'static str, description: &'static str, s: Screen) -> Fixture {
+    Fixture {
+        name,
+        kind: FixtureKind::Screen,
+        conforms: true,
+        description,
+        document: doc(&s),
+    }
+}
+
+fn result(name: &'static str, description: &'static str, r: ActionResult) -> Fixture {
+    Fixture {
+        name,
+        kind: FixtureKind::ActionResult,
+        conforms: true,
+        description,
+        document: doc(&r),
+    }
+}
+
+fn compat(
+    name: &'static str,
+    kind: FixtureKind,
+    description: &'static str,
+    document: Value,
+) -> Fixture {
+    Fixture {
+        name,
+        kind,
+        conforms: false,
+        description,
+        document,
+    }
+}
+
+fn fallback_banner(text: &str) -> Banner {
+    banner(Tone::Warning, text)
+}
+
+fn image_upload_props(value: Vec<String>) -> ImageUploadProps {
+    ImageUploadProps {
+        name: "image_ids".into(),
+        label: "Pictures".into(),
+        value,
+        min: 1,
+        max: 10,
+        min_crop_px: 256,
+        max_bytes: 26_214_400,
+        accepted_types: vec!["image/jpeg".into(), "image/png".into(), "image/webp".into()],
+    }
+}
+
+/// Every fixture, in a stable order.
+pub fn all() -> Vec<Fixture> {
+    let mut out = Vec::new();
+    out.extend(components());
+    out.extend(islands());
+    out.extend(actions());
+    out.extend(results());
+    out.extend(states());
+    out.extend(screens());
+    out.push(Fixture {
+        name: "theme",
+        kind: FixtureKind::Theme,
+        conforms: true,
+        description: "Brand tokens: accent #E8590C (light) / #FF8A3D (dark) as the tint colour, 12 dp corner radius \
+                      on cards, sheets and buttons, coins written as `300 ¢` with the accessible name \"300 coins\" \
+                      (\"1 coin\").",
+        document: doc(&theme()),
+    });
+    out.extend(compat_fixtures());
+    out
+}
+
+/// The example theme used by the `theme` fixture.
+pub fn theme() -> Theme {
+    Theme {
+        bui: BUI_VERSION.into(),
+        version: 1,
+        accent: colour("#E8590C"),
+        accent_dark: colour("#FF8A3D"),
+        corner_radius_dp: 12,
+        coin: CoinTokens {
+            symbol: "¢".into(),
+            name_singular: "coin".into(),
+            name_plural: "coins".into(),
+        },
+    }
+}
+
+fn components() -> Vec<Fixture> {
+    vec![
+        fx(
+            "component.vstack",
+            "Three vstacks one after another: spacing none / m / xl (gaps grow), and a centre-aligned stack whose \
+             two short texts are horizontally centred.",
+            screen("component.vstack", "vstack").body(ui![
+                vstack(ui![text("None 1"), text("None 2")]).spacing(Spacing::None),
+                vstack(ui![text("Medium 1"), text("Medium 2")]),
+                vstack(ui![text("Extra large 1"), text("Extra large 2")]).spacing(Spacing::Xl),
+                vstack(ui![text("Centred"), caption("Also centred")]).align(Align::Centre),
+            ]),
+        ),
+        fx(
+            "component.hstack",
+            "A row with an avatar, a name and a badge side by side, vertically centred, small gaps; then an \
+             end-aligned hstack with two buttons.",
+            screen("component.hstack", "hstack").body(ui![
+                hstack(ui![
+                    avatar("Ana Pérez").size(AvatarSize::Small),
+                    text("Ana Pérez"),
+                    badge("Owner", Tone::Info)
+                ])
+                .spacing(Spacing::S)
+                .align(Align::Centre),
+                hstack(ui![
+                    button("Cancel", Action::dismiss()).plain(),
+                    button("Done", Action::dismiss()).primary()
+                ])
+                .align(Align::End),
+            ]),
+        ),
+        fx(
+            "component.section",
+            "Two grouped sections: \"Listing\" with two texts and footer text \"Shown on the tile sheet.\" \
+             below the group; then an untitled section with one row.",
+            screen("component.section", "section").body(ui![
+                section(
+                    "Listing",
+                    ui![text("Ehsan's bakery"), caption("Fresh bread daily")]
+                )
+                .footer("Shown on the tile sheet."),
+                group(ui![row("Untitled section row")]),
+            ]),
+        ),
+        fx(
+            "component.list",
+            "A list of three rows: an icon row with trailing coins (+300 ¢, positive sign shown), a picture row with a \
+             trailing badge, and a colour row with a disclosure chevron that navigates to /tile/3/-4.",
+            screen("component.list", "list").body(ui![list(vec![
+                row("Voucher redeemed")
+                    .subtitle("WELCOME-2026")
+                    .icon(Icon::Ticket)
+                    .trailing_value(DisplayValue::coins(300)),
+                row("Ehsan's bakery")
+                    .subtitle("Tile 3, -4")
+                    .leading(RowLeading::Image {
+                        url: img(1, 64),
+                        alt: "Bakery tile".into()
+                    })
+                    .trailing(RowTrailing::Badge {
+                        text: "Active".into(),
+                        tone: Tone::Positive
+                    }),
+                row("Tile 3, -4")
+                    .leading(RowLeading::Colour {
+                        colour: colour("#E8590C")
+                    })
+                    .action(Action::navigate("/tile/3/-4")),
+            ])
+            .id("history")]),
+        ),
+        fx(
+            "component.row",
+            "Standalone rows: title only; title + subtitle + trailing secondary text; an avatar row (initials \"AP\") \
+             opening https://example.org with an external-link mark; a row with an explicit accessible label.",
+            screen("component.row", "row").body(ui![
+                row("Title only"),
+                row("Rented until")
+                    .subtitle("Tile 3, -4")
+                    .trailing_text("24 Dec"),
+                row("Ana Pérez")
+                    .leading(RowLeading::Avatar {
+                        name: "Ana Pérez".into(),
+                        url: None
+                    })
+                    .action(Action::open_url("https://example.org")),
+                row("Sessions")
+                    .icon(Icon::Lock)
+                    .trailing_text("3")
+                    .a11y_label("Sessions: 3 active"),
+            ]),
+        ),
+        fx(
+            "component.spacer",
+            "An hstack with \"Left\" at the start and \"Right\" pushed to the end by a flexible spacer.",
+            screen("component.spacer", "spacer").body(ui![hstack(ui![
+                text("Left"),
+                spacer(),
+                text("Right")
+            ])]),
+        ),
+        fx(
+            "component.divider",
+            "Two texts separated by a thin horizontal line.",
+            screen("component.divider", "divider").body(ui![
+                text("Above"),
+                divider(),
+                text("Below")
+            ]),
+        ),
+        fx(
+            "component.card",
+            "Two cards: one with a headline and body text; one tappable as a whole (button semantics) that navigates \
+             to /wallet.",
+            screen("component.card", "card").body(ui![
+                card(ui![headline("Ehsan's bakery"), text("Open 8:00–14:00")]),
+                card(ui![headline("Wallet"), coin_amount(1250)])
+                    .action(Action::navigate("/wallet")),
+            ]),
+        ),
+        fx(
+            "component.text",
+            "One text per style (title, headline, body, callout, caption, mono) then one per tone (default, secondary, \
+             positive, warning, danger), using native type scale and semantic colours.",
+            screen("component.text", "text").body(ui![
+                text("Title").style(TextStyle::Title),
+                text("Headline").style(TextStyle::Headline),
+                text("Body"),
+                text("Callout").style(TextStyle::Callout),
+                text("Caption").style(TextStyle::Caption),
+                text("Mono 0123456789").style(TextStyle::Mono),
+                text("Default tone"),
+                text("Secondary tone").tone(TextTone::Secondary),
+                text("Positive tone").tone(TextTone::Positive),
+                text("Warning tone").tone(TextTone::Warning),
+                text("Danger tone").tone(TextTone::Danger),
+            ]),
+        ),
+        fx(
+            "component.rich_text",
+            "One paragraph: \"Read the \" + **rules** (bold) + \" and \" + *privacy notice* (italic, a link opening \
+             https://example.org/privacy after showing the destination) + \". Questions? \" + \"Contact us\" (a link \
+             navigating to /me). Markup characters like <b> and ** appear literally.",
+            screen("component.rich_text", "rich_text").body(ui![rich_text(vec![
+                span("Read the "),
+                span("rules").bold(),
+                span(" and "),
+                span("privacy notice")
+                    .italic()
+                    .link(Action::open_url("https://example.org/privacy")),
+                span(". Questions? "),
+                span("Contact us").link(Action::navigate("/me")),
+                span(" Literal <b>tags</b> and **stars**."),
+            ])]),
+        ),
+        fx(
+            "component.image",
+            "Three images: square (1:1, orange placeholder while loading), wide (16:9) and original ratio; all with \
+             alt text; the last is decorative (empty alt, hidden from assistive technology).",
+            screen("component.image", "image").body(ui![
+                image(img(1, 256), "Bakery storefront").placeholder(colour("#E8590C")),
+                image(img(2, 1024), "Street view").aspect(Aspect::Wide),
+                image(img(3, 1024), "").aspect(Aspect::Original),
+            ]),
+        ),
+        fx(
+            "component.badge",
+            "Five badges in an hstack, one per tone: neutral, info, positive, warning, danger.",
+            screen("component.badge", "badge").body(ui![hstack(ui![
+                badge("Neutral", Tone::Neutral),
+                badge("Info", Tone::Info),
+                badge("Active", Tone::Positive),
+                badge("Expiring", Tone::Warning),
+                badge("Hidden", Tone::Danger),
+            ])
+            .spacing(Spacing::Xs)]),
+        ),
+        fx(
+            "component.avatar",
+            "Avatars: small/medium/large with initials \"AP\" (no URL), then a medium avatar with a picture.",
+            screen("component.avatar", "avatar").body(ui![hstack(ui![
+                avatar("Ana Pérez").size(AvatarSize::Small),
+                avatar("Ana Pérez"),
+                avatar("Ana Pérez").size(AvatarSize::Large),
+                avatar("Ehsan").url(img(4, 64)),
+            ])]),
+        ),
+        fx(
+            "component.key_value",
+            "Label/value pairs formatted natively: text, number with grouping (12,345), coins (300 ¢), date only, \
+             date and time, relative time, and a colour (swatch + #E8590C). Times are UTC instants shown in the \
+             device time zone.",
+            screen("component.key_value", "key_value").body(ui![key_value([
+                ("Owner".to_owned(), DisplayValue::text("Ana Pérez")),
+                ("Views".to_owned(), DisplayValue::number(12_345)),
+                ("Price".to_owned(), DisplayValue::coins(300)),
+                (
+                    "Rented until".to_owned(),
+                    DisplayValue::datetime("2026-12-24T00:00:00Z", DateStyle::Date)
+                ),
+                (
+                    "Created".to_owned(),
+                    DisplayValue::datetime("2026-11-30T14:05:00Z", DateStyle::DateTime)
+                ),
+                (
+                    "Updated".to_owned(),
+                    DisplayValue::datetime("2026-11-29T09:00:00Z", DateStyle::Relative)
+                ),
+                (
+                    "Accent".to_owned(),
+                    DisplayValue::Colour {
+                        value: colour("#E8590C")
+                    }
+                ),
+            ])]),
+        ),
+        fx(
+            "component.coin_amount",
+            "Coin amounts with the theme symbol: 1,250 ¢ as a title; +300 ¢ positive and signed; −120 ¢ danger and \
+             signed; 0 ¢ plain.",
+            screen("component.coin_amount", "coin_amount").body(ui![
+                coin_amount(1250).style(TextStyle::Title),
+                coin_amount(300).tone(TextTone::Positive).signed(),
+                coin_amount(-120).tone(TextTone::Danger).signed(),
+                coin_amount(0),
+            ]),
+        ),
+        fx(
+            "component.colour_swatch",
+            "Two swatches: #E8590C labelled \"Accent\", and #1C7ED6 showing its hex code as the label.",
+            screen("component.colour_swatch", "colour_swatch").body(ui![
+                colour_swatch(colour("#E8590C")).label("Accent"),
+                colour_swatch(colour("#1C7ED6")),
+            ]),
+        ),
+        fx(
+            "component.empty_state",
+            "Centred empty state: wallet icon, title \"No transactions yet\", message, and a primary \"Redeem a \
+             voucher\" button navigating to /wallet/redeem.",
+            screen("component.empty_state", "empty_state").body(ui![empty_state(
+                "No transactions yet"
+            )
+            .icon(Icon::Wallet)
+            .message("Redeem a voucher to get your first coins.")
+            .button(button("Redeem a voucher", Action::navigate("/wallet/redeem")).primary())]),
+        ),
+        fx(
+            "component.banner",
+            "Four banners: neutral (no tone colour), info with a title, warning with a \"Renew\" button, danger.",
+            screen("component.banner", "banner").body(ui![
+                banner(Tone::Neutral, "Neutral notice."),
+                banner(Tone::Info, "Rentals renew from 3 days before expiry.")
+                    .title("Did you know?"),
+                banner(Tone::Warning, "Your rental ends in 2 days.")
+                    .button(button("Renew", Action::navigate("/rent/3/-4"))),
+                banner(Tone::Danger, "Not enough coins."),
+            ]),
+        ),
+        fx(
+            "component.text_field",
+            "A form with text fields: required title (max 80, help text, prefilled), email keyboard with no \
+             autocapitalisation, URL keyboard with a pattern (https only) and placeholder, number keyboard, \
+             and a voucher code field with character capitalisation and min length 4.",
+            screen("component.text_field", "text_field").body(ui![form(
+                "f",
+                ui![
+                    text_field("title", "Title")
+                        .required()
+                        .max_len(80)
+                        .value("Ehsan's bakery")
+                        .help("Up to 80 characters."),
+                    text_field("email", "Email")
+                        .keyboard(Keyboard::Email)
+                        .autocapitalise(Autocapitalise::None),
+                    text_field("link_url", "Link")
+                        .keyboard(Keyboard::Url)
+                        .autocapitalise(Autocapitalise::None)
+                        .placeholder("https://")
+                        .max_len(500)
+                        .pattern("^https://.+$", "Links must start with https://."),
+                    text_field("count", "Count").keyboard(Keyboard::Number),
+                    text_field("code", "Voucher code")
+                        .autocapitalise(Autocapitalise::Characters)
+                        .min_len(4),
+                ]
+            )]),
+        ),
+        fx(
+            "component.text_area",
+            "A form with a 6-line text area (max 2,000 characters, placeholder) and a words-capitalised area without \
+             a line hint.",
+            screen("component.text_area", "text_area").body(ui![form(
+                "f",
+                ui![
+                    text_area("description", "Description")
+                        .lines(6)
+                        .max_len(2000)
+                        .placeholder("What is it about?"),
+                    text_area("contact", "Contact").autocapitalise(Autocapitalise::Words),
+                ]
+            )]),
+        ),
+        fx(
+            "component.choice",
+            "Three required choices: segmented (7/30/90 days, 30 selected), list with detail prices (nothing \
+             selected) and a menu.",
+            screen("component.choice", "choice").body(ui![form(
+                "f",
+                ui![
+                    choice(
+                        "days",
+                        "Duration",
+                        vec![
+                            option("7", "7 days"),
+                            option("30", "30 days"),
+                            option("90", "90 days")
+                        ]
+                    )
+                    .style(ChoiceStyle::Segmented)
+                    .value("30")
+                    .required(),
+                    choice(
+                        "plan",
+                        "Plan",
+                        vec![
+                            option("7", "7 days").detail("70 ¢"),
+                            option("30", "30 days").detail("300 ¢")
+                        ]
+                    )
+                    .required(),
+                    choice(
+                        "reason",
+                        "Reason",
+                        vec![
+                            option("spam", "Spam"),
+                            option("abuse", "Abuse"),
+                            option("other", "Other")
+                        ]
+                    )
+                    .style(ChoiceStyle::Menu),
+                ]
+            )]),
+        ),
+        fx(
+            "component.toggle",
+            "A form with two switches: \"Email reminders\" on, \"Show on map\" off.",
+            screen("component.toggle", "toggle").body(ui![form(
+                "f",
+                ui![
+                    toggle("reminders", "Email reminders", true),
+                    toggle("visible", "Show on map", false)
+                ]
+            )]),
+        ),
+        fx(
+            "component.stepper",
+            "A form with a stepper \"Days\" at 30 within 1–365 (step 1) and \"Copies\" at 10 within 0–100 (step 5).",
+            screen("component.stepper", "stepper").body(ui![form(
+                "f",
+                ui![
+                    stepper("days", "Days", 1, 365, 30),
+                    stepper("copies", "Copies", 0, 100, 10).step(5),
+                ]
+            )]),
+        ),
+        fx(
+            "component.hidden",
+            "Nothing visible except the \"Save\" button; submitting sends {\"rental_id\":\"r-1\",\"x\":3,\"agree\":true,\
+             \"tags\":[\"a\",\"b\"]} to /v1/ui/actions/listing.save.",
+            screen("component.hidden", "hidden").body(ui![form(
+                "f",
+                ui![
+                    hidden("rental_id", "r-1"),
+                    hidden("x", 3),
+                    hidden("agree", true),
+                    hidden("tags", vec!["a".to_owned(), "b".to_owned()]),
+                    button("Save", Action::submit("listing.save")).primary(),
+                ]
+            )]),
+        ),
+        fx(
+            "component.button",
+            "Buttons in each style (primary, secondary, destructive, plain), one with a leading icon, one with an \
+             accessible label, and a destructive button that first shows a confirmation dialog (title, message, \
+             \"Hide\" in destructive style, \"Cancel\").",
+            screen("component.button", "button").body(ui![
+                button("Primary", Action::dismiss()).primary(),
+                button("Secondary", Action::dismiss()),
+                button("Destructive", Action::dismiss()).destructive(),
+                button("Plain", Action::dismiss()).plain(),
+                button("Share", Action::share("https://baldosa.test/@3,-4", None))
+                    .icon(Icon::Share),
+                button("×", Action::dismiss()).a11y_label("Close"),
+                button(
+                    "Hide listing",
+                    Action::call("admin.listing.hide").param("listing_id", "l-1")
+                )
+                .destructive()
+                .confirm(
+                    confirm("Hide this listing?", "Hide", "Cancel")
+                        .message("It disappears from the grid until unhidden.")
+                        .destructive()
+                ),
+            ]),
+        ),
+        fx(
+            "component.icon_button",
+            "A toolbar with share and close icon buttons (labels are accessible names / tooltips), and in the body a \
+             delete icon button with a confirmation dialog.",
+            screen("component.icon_button", "icon_button")
+                .toolbar(ui![
+                    icon_button(
+                        Icon::Share,
+                        "Share",
+                        Action::share("https://baldosa.test/@3,-4", Some("My tile".into()))
+                    ),
+                    icon_button(Icon::Close, "Close", Action::dismiss()),
+                ])
+                .body(ui![icon_button(
+                    Icon::Delete,
+                    "Delete",
+                    Action::call("session.revoke").param("session_id", "s-1")
+                )
+                .confirm(
+                    confirm("End this session?", "End session", "Cancel").destructive()
+                )]),
+        ),
+        fx(
+            "component.link",
+            "Two inline links: \"Terms\" (opens https://example.org/terms after showing the destination) and \"Your \
+             profile\" (navigates to /me).",
+            screen("component.link", "link").body(ui![hstack(ui![
+                link("Terms", Action::open_url("https://example.org/terms")),
+                link("Your profile", Action::navigate("/me")).id("profile-link"),
+            ])]),
+        ),
+        fx(
+            "component.form",
+            "A form with a title field and a primary \"Save\" button; Return in the field submits too (form.submit). \
+             Submitting POSTs {\"title\": …} to /v1/ui/actions/profile.update with an idempotency key.",
+            screen("component.form", "form").body(ui![form(
+                "profile",
+                ui![
+                    text_field("display_name", "Display name")
+                        .required()
+                        .max_len(50)
+                        .value("Ana"),
+                    button("Save", Action::submit("profile.update")).primary(),
+                ]
+            )
+            .on_submit(Action::submit("profile.update"))]),
+        ),
+    ]
+}
+
+fn islands() -> Vec<Fixture> {
+    vec![
+        fx(
+            "island.tile_preview",
+            "A tile preview drawn by the grid renderer: the picture over accent #E8590C, live-updating from the form's \
+             image_upload / colour_picker. Without the island: a square image with the same picture.",
+            screen("island.tile_preview", "tile_preview").body(ui![native(
+                Island::TilePreview(TilePreviewProps {
+                    accent_color: colour("#E8590C"),
+                    image_url: Some(img(1, 256)),
+                    alt: "Ehsan's bakery".into(),
+                    live: true,
+                }),
+                image(img(1, 256), "Ehsan's bakery").placeholder(colour("#E8590C")),
+            )
+            .id("preview")]),
+        ),
+        fx(
+            "island.image_upload",
+            "In a form: the native ordered picture list with two existing images (first marked as the tile), add / \
+             reorder / remove controls, up to 10 images, square crop of at least 256 px, files up to 25 MB of JPEG, \
+             PNG or WebP. Submitting sends image_ids as an ordered array. Without the island: a warning banner \
+             \"Update the app to change the pictures.\" and the current ids are kept by a hidden input.",
+            screen("island.image_upload", "image_upload").body(ui![form(
+                "listing",
+                ui![
+                    native(
+                        Island::ImageUpload(image_upload_props(vec![
+                            "00000000-0000-7000-8000-000000000101".into(),
+                            "00000000-0000-7000-8000-000000000102".into(),
+                        ])),
+                        vstack(ui![
+                            fallback_banner("Update the app to change the pictures."),
+                            hidden(
+                                "image_ids",
+                                vec![
+                                    "00000000-0000-7000-8000-000000000101".to_owned(),
+                                    "00000000-0000-7000-8000-000000000102".to_owned(),
+                                ]
+                            ),
+                        ]),
+                    ),
+                    button("Save", Action::submit("listing.save")).primary(),
+                ]
+            )]),
+        ),
+        fx(
+            "island.colour_picker",
+            "In a form: a native colour picker labelled \"Accent colour\" showing #E8590C; it writes \"#RRGGBB\" to \
+             accent_color. Without the island: a text field accent_color with pattern ^#[0-9A-Fa-f]{6}$.",
+            screen("island.colour_picker", "colour_picker").body(ui![form(
+                "listing",
+                ui![native(
+                    Island::ColourPicker(ColourPickerProps {
+                        name: "accent_color".into(),
+                        label: "Accent colour".into(),
+                        value: Some(colour("#E8590C")),
+                        required: true,
+                    }),
+                    text_field("accent_color", "Accent colour (#RRGGBB)")
+                        .value("#E8590C")
+                        .required()
+                        .autocapitalise(Autocapitalise::None)
+                        .pattern("^#[0-9A-Fa-f]{6}$", "Use a colour like #1A2B3C."),
+                )]
+            )]),
+        ),
+        fx(
+            "island.sign_in",
+            "The platform's Google sign-in button; after signing in the client navigates to /me (and refetches \
+             visible screens). Without the island: a warning banner.",
+            screen("island.sign_in", "sign_in").body(ui![
+                text("Sign in to rent tiles and manage your listings."),
+                native(
+                    Island::SignIn(SignInProps {
+                        providers: vec![SignInProvider::Google],
+                        then: Some(Box::new(Action::navigate("/me"))),
+                    }),
+                    fallback_banner("Update the app to sign in."),
+                ),
+            ]),
+        ),
+        fx(
+            "island.grid_locator",
+            "A mini-map centred on tile (3, -4); tapping it runs grid_focus to that tile. Without the island: an info \
+             banner with a \"Show on the grid\" button doing the same grid_focus.",
+            screen("island.grid_locator", "grid_locator").body(ui![native(
+                Island::GridLocator(GridLocatorProps { x: 3, y: -4 }),
+                banner(Tone::Info, "Tile 3, -4").button(button(
+                    "Show on the grid",
+                    Action::grid_focus(3, -4, Some(GridZoom::Medium))
+                )),
+            )]),
+        ),
+    ]
+}
+
+fn actions() -> Vec<Fixture> {
+    vec![
+        fx(
+            "action.navigate",
+            "\"Open wallet\" fetches GET /v1/ui/screens/wallet and shows it with its own presentation; \"Edit as \
+             sheet\" overrides the presentation to sheet.",
+            screen("action.navigate", "navigate").body(ui![
+                button("Open wallet", Action::navigate("/wallet")),
+                button(
+                    "Edit as sheet",
+                    Action::navigate_as("/listing/edit?rental=r-1", Presentation::Sheet)
+                ),
+            ]),
+        ),
+        fx(
+            "action.dismiss",
+            "\"Close\" closes the current sheet (or pops the pushed screen).",
+            screen("action.dismiss", "dismiss").body(ui![button("Close", Action::dismiss())]),
+        ),
+        fx(
+            "action.submit",
+            "Redeem form. The inline \"Redeem\" button POSTs {\"code\": …} to /v1/ui/actions/voucher.redeem; the footer \
+             button submits the same form by id with extra {\"source\":\"footer\"} merged in. Both send an \
+             Idempotency-Key; while in flight the button is disabled with progress; client-side rules (required, \
+             min 4) block submission with inline errors first.",
+            screen("action.submit", "submit")
+                .body(ui![form(
+                    "redeem",
+                    ui![
+                        text_field("code", "Voucher code")
+                            .required()
+                            .min_len(4)
+                            .autocapitalise(Autocapitalise::Characters),
+                        button("Redeem", Action::submit("voucher.redeem")).primary(),
+                    ]
+                )])
+                .footer(ui![button(
+                    "Redeem (footer)",
+                    Action::submit_form("voucher.redeem", "redeem").param("source", "footer")
+                )
+                .primary()]),
+        ),
+        fx(
+            "action.call",
+            "\"Rent for 30 days\" POSTs {\"x\":3,\"y\":-4,\"days\":30} to /v1/ui/actions/rental.create with an \
+             Idempotency-Key, without any form.",
+            screen("action.call", "call").body(ui![button(
+                "Rent for 30 days",
+                Action::call("rental.create")
+                    .param("x", 3)
+                    .param("y", -4)
+                    .param("days", 30)
+            )
+            .primary()]),
+        ),
+        fx(
+            "action.open_url",
+            "Four links out: an untrusted https URL (client shows the destination and asks first), a trusted one \
+             (opens directly), a mailto: and a tel: URL (handed to the system).",
+            screen("action.open_url", "open_url").body(ui![
+                button(
+                    "Visit website",
+                    Action::open_url("https://example.org/bakery")
+                ),
+                button(
+                    "Help",
+                    Action::open_url_trusted("https://baldosa.test/help")
+                ),
+                button("Email", Action::open_url("mailto:hello@example.org")),
+                button("Call", Action::open_url("tel:+34600000000")),
+            ]),
+        ),
+        fx(
+            "action.share",
+            "\"Share\" opens the native share sheet (Web Share API, or copy-link fallback on web) with the URL and \
+             text.",
+            screen("action.share", "share").body(ui![button(
+                "Share",
+                Action::share(
+                    "https://baldosa.test/@3,-4",
+                    Some("Ehsan's bakery on Baldosa".into())
+                )
+            )]),
+        ),
+        fx(
+            "action.copy",
+            "\"Copy code\" puts WELCOME-2026 on the clipboard and shows the toast \"Code copied\".",
+            screen("action.copy", "copy").body(ui![button(
+                "Copy code",
+                Action::copy("WELCOME-2026", "Code copied")
+            )]),
+        ),
+        fx(
+            "action.refresh",
+            "The screen depends on keys wallet and me. \"Refresh\" refetches every visible screen whose refresh.keys \
+             include wallet or tile:3:-4 (so this one, via wallet); the grid refetches nothing (no chunk keys).",
+            screen("action.refresh", "refresh")
+                .refresh_on([Key::wallet(), Key::me()])
+                .body(ui![button(
+                    "Refresh",
+                    Action::refresh([Key::wallet(), Key::tile(3, -4)])
+                )]),
+        ),
+        fx(
+            "action.grid_focus",
+            "Three buttons close all sheets and fly the camera to tile (3, -4): without zoom (keep the current \
+             zoom), at overview (colour level) and close (largest picture level).",
+            screen("action.grid_focus", "grid_focus").body(ui![
+                button("Show tile", Action::grid_focus(3, -4, None)),
+                button(
+                    "Overview",
+                    Action::grid_focus(3, -4, Some(GridZoom::Overview))
+                ),
+                button("Close up", Action::grid_focus(3, -4, Some(GridZoom::Close))),
+            ]),
+        ),
+        fx(
+            "action.sign_in",
+            "\"Sign in\" starts the native sign-in flow; on success it navigates to /rent/3/-4. \"Sign in only\" \
+             has no follow-up.",
+            screen("action.sign_in", "sign_in").body(ui![
+                button(
+                    "Sign in",
+                    Action::sign_in(Some(Action::navigate("/rent/3/-4")))
+                )
+                .primary(),
+                button("Sign in only", Action::sign_in(None)),
+            ]),
+        ),
+        fx(
+            "action.sign_out",
+            "\"Sign out\" asks for confirmation, then signs out natively and returns to the grid.",
+            screen("action.sign_out", "sign_out").body(ui![button("Sign out", Action::sign_out())
+                .destructive()
+                .icon(Icon::SignOut)
+                .confirm(confirm("Sign out?", "Sign out", "Cancel"))]),
+        ),
+    ]
+}
+
+fn results() -> Vec<Fixture> {
+    vec![
+        result(
+            "result.ok",
+            "Shows the positive toast, invalidates tile:3:-4, chunk:0:-1 and wallet (refetch visible screens; the grid \
+             fetches chunk 0,-1 at version 43 at once), then replaces the current screen with the listing editor.",
+            ActionResult::ok()
+                .toast("Tile rented until 28 Dec", Tone::Positive)
+                .invalidate([Key::tile(3, -4), Key::chunk(0, -1), Key::wallet()])
+                .published_chunk(0, -1, 43)
+                .then(Action::navigate_as(
+                    "/listing/edit?rental=r-1",
+                    Presentation::Replace,
+                )),
+        ),
+        result(
+            "result.ok_minimal",
+            "Nothing visible happens (no toast, no refetch, no follow-up); a submitting button returns to normal.",
+            ActionResult::ok(),
+        ),
+        result(
+            "result.ok_dismiss",
+            "Shows a neutral toast \"Saved\", refetches screens depending on me, and closes the current sheet.",
+            ActionResult::ok()
+                .toast("Saved", Tone::Neutral)
+                .invalidate([Key::me()])
+                .then(Action::dismiss()),
+        ),
+        result(
+            "result.invalid",
+            "Keeps form state; shows \"Title must be 80 characters or fewer.\" under the title input and the danger \
+             banner at the top of the form; focus moves to the title field. The link_url error appears under that \
+             field.",
+            ActionResult::invalid(
+                [
+                    (
+                        "title".to_owned(),
+                        "Title must be 80 characters or fewer.".to_owned(),
+                    ),
+                    (
+                        "link_url".to_owned(),
+                        "Links must start with https://.".to_owned(),
+                    ),
+                ],
+                "Please fix the highlighted fields.",
+            ),
+        ),
+        result(
+            "result.error",
+            "Shows the danger banner \"You need 300 coins; you have 120.\" with an \"Open wallet\" button (navigates to \
+             /wallet when tapped); form state and the screen stay; screens depending on wallet are refetched.",
+            ActionResult::Error {
+                code: "insufficient_funds".into(),
+                banner: banner(Tone::Danger, "You need 300 coins; you have 120.")
+                    .button(button("Open wallet", Action::navigate("/wallet"))),
+                invalidate: vec![Key::wallet()],
+                then: None,
+            },
+        ),
+        result(
+            "result.error_then",
+            "Shows the danger banner \"Someone rented this tile a moment ago.\", refetches tile:3:-4 and chunk:0:-1, \
+             and closes the sheet.",
+            ActionResult::error("tile_taken", "Someone rented this tile a moment ago.")
+                .invalidate([Key::tile(3, -4), Key::chunk(0, -1)])
+                .then(Action::dismiss()),
+        ),
+        result(
+            "result.replace",
+            "Swaps the current screen in place for the returned rent screen (same navigation depth, no animation \
+             beyond a cross-fade) and shows the info toast.",
+            ActionResult::replace(
+                Screen::sheet("rent", "/rent/3/-4")
+                    .title("Rent tile 3, -4")
+                    .body(ui![form(
+                        "rent",
+                        ui![choice(
+                            "days",
+                            "Duration",
+                            vec![
+                                option("7", "7 days").detail("70 ¢"),
+                                option("30", "30 days").detail("300 ¢")
+                            ]
+                        )
+                        .value("30")
+                        .required()]
+                    )])
+                    .footer(ui![button(
+                        "Rent",
+                        Action::submit_form("rental.create", "rent")
+                            .param("x", 3)
+                            .param("y", -4)
+                    )
+                    .primary()]),
+            )
+            .toast("Prices updated", Tone::Info),
+        ),
+    ]
+}
+
+fn long_words() -> String {
+    "Supercalifragilisticexpialidocious_and_an_unbroken_identifier_0123456789_that_must_wrap_rather_than_overflow"
+        .to_owned()
+}
+
+fn states() -> Vec<Fixture> {
+    let long = "Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. ".repeat(12);
+    vec![
+        fx(
+            "state.empty",
+            "A screen with no rows: the list shows its empty_state (history icon, \"No history\"), and a section \
+             with no children renders only its title.",
+            screen("state.empty", "Empty").body(ui![
+                list(vec![]).id("history").empty(
+                    empty_state("No history").icon(Icon::History).message("Coins you earn and spend appear here.")
+                ),
+                section("Nothing here", ui![]),
+            ]),
+        ),
+        fx(
+            "state.empty_body",
+            "A titled screen with no toolbar, body or footer: the client shows only the title bar.",
+            screen("state.empty_body", "Nothing"),
+        ),
+        fx(
+            "state.error",
+            "An error screen: danger banner with title \"Something went wrong\" and a \"Try again\" button that \
+             refreshes the key wallet.",
+            screen("state.error", "Wallet").refresh_on([Key::wallet()]).body(ui![banner(
+                Tone::Danger,
+                "We could not load your wallet."
+            )
+            .title("Something went wrong")
+            .button(button("Try again", Action::refresh([Key::wallet()])))]),
+        ),
+        fx(
+            "state.loading",
+            "A paginated list of two rows with next=/wallet?cursor=c2: as the end scrolls into view the client shows 3 \
+             skeleton rows while it fetches the next page and appends the rows of the list with id \"history\" from \
+             the response.",
+            screen("state.loading", "History").body(ui![list(vec![
+                row("Voucher redeemed").trailing_value(DisplayValue::coins(300)),
+                row("Rented tile 3, -4").trailing_value(DisplayValue::coins(-300)),
+            ])
+            .id("history")
+            .next("/wallet?cursor=c2", 3)]),
+        ),
+        fx(
+            "state.disabled",
+            "Disabled controls are visible but inert and announced as disabled: a text field, text area, choice, \
+             toggle, stepper, a primary button and an icon button.",
+            screen("state.disabled", "Disabled")
+                .toolbar(ui![icon_button(Icon::Edit, "Edit", Action::dismiss()).disabled()])
+                .body(ui![form(
+                    "f",
+                    ui![
+                        text_field("title", "Title").value("Locked").disabled(),
+                        text_area("description", "Description").value("Locked").disabled(),
+                        choice("days", "Duration", vec![option("7", "7 days")]).value("7").disabled(),
+                        toggle("visible", "Visible", true).disabled(),
+                        stepper("days_n", "Days", 1, 365, 30).disabled(),
+                        button("Save", Action::submit("listing.save")).primary().disabled(),
+                    ]
+                )]),
+        ),
+        Fixture {
+            name: "state.long_text",
+            kind: FixtureKind::Screen,
+            conforms: true,
+            description: "Long content wraps and never truncates or overflows horizontally: a long title, a ~1,000 \
+                          character paragraph, an unbroken 110-character word, long row titles/subtitles and a long \
+                          button label (wraps or grows), long key_value labels and values.",
+            document: doc(
+                &screen("state.long_text", &format!("A very long screen title that must wrap or truncate natively in the navigation bar {}", "…"))
+                    .body(ui![
+                        title("A headline long enough to wrap onto at least two lines on a phone in portrait"),
+                        text(long.trim_end()),
+                        text(long_words()).style(TextStyle::Mono),
+                        list(vec![row("A row title that is long enough to wrap onto a second line on narrow screens")
+                            .subtitle("And a subtitle that is even longer so it wraps as well, without pushing the trailing value off screen")
+                            .trailing_value(DisplayValue::coins(1_000_000_000))]),
+                        key_value([(
+                            "A long label that wraps".to_owned(),
+                            DisplayValue::text("A long value that also wraps instead of being cut off at the edge"),
+                        )]),
+                        badge("A rather long badge label", Tone::Info),
+                    ])
+                    .footer(ui![button("A primary button with a label long enough to need two lines", Action::dismiss()).primary()]),
+            ),
+        },
+        fx(
+            "state.nested_layout",
+            "Deep nesting renders without clipping: section > card > vstack > hstack (avatar + vstack of texts + \
+             spacer + badge) > …, then a card inside a card with a nested key_value and button.",
+            screen("state.nested_layout", "Nested").body(ui![section(
+                "Owner",
+                ui![card(ui![vstack(ui![
+                    hstack(ui![
+                        avatar("Ana Pérez"),
+                        vstack(ui![headline("Ana Pérez"), caption("Member since 2026")]).spacing(Spacing::Xs),
+                        spacer(),
+                        badge("Owner", Tone::Info),
+                    ])
+                    .align(Align::Centre),
+                    divider(),
+                    card(ui![
+                        key_value([("Tiles".to_owned(), DisplayValue::number(3))]),
+                        hstack(ui![spacer(), button("Profile", Action::navigate("/me")).plain()]),
+                    ]),
+                ])
+                .spacing(Spacing::S)])]
+            )]),
+        ),
+    ]
+}
+
+fn screens() -> Vec<Fixture> {
+    vec![
+        fx(
+            "screen.envelope",
+            "Every envelope field: a sheet (medium and large detents; side panel ≥ 900 px on web) titled \"Ehsan's \
+             bakery\", refetched on appear and when tile:3:-4 is invalidated, a share icon button in the toolbar, a \
+             body and a sticky footer with a primary button.",
+            Screen::sheet("tile", "/tile/3/-4")
+                .title("Ehsan's bakery")
+                .refresh_on_appear()
+                .refresh_on([Key::tile(3, -4)])
+                .toolbar(ui![icon_button(
+                    Icon::Share,
+                    "Share",
+                    Action::share("https://baldosa.test/@3,-4", None)
+                )])
+                .body(ui![text("Fresh bread daily.")])
+                .footer(ui![button(
+                    "Rent for 30 days",
+                    Action::navigate("/rent/3/-4")
+                )
+                .primary()]),
+        ),
+        fx(
+            "screen.presentation_full_screen",
+            "Presented full screen (cover on iOS, full-viewport panel on web) with a close button.",
+            Screen::full_screen("onboarding", "/onboarding")
+                .title("Welcome")
+                .toolbar(ui![icon_button(Icon::Close, "Close", Action::dismiss())])
+                .body(ui![
+                    title("Welcome to Baldosa"),
+                    text("Rent a tile, make it yours.")
+                ]),
+        ),
+        fx(
+            "screen.update_required",
+            "Root screen shown when the client is below the minimum version: centred empty state with a refresh \
+             icon, message and a primary \"Update\" button opening the store URL directly (trusted).",
+            Screen::update_required(
+                "Update required",
+                "This version of Baldosa is too old. Update to keep using it.",
+                "Update",
+                "https://baldosa.test/download",
+            ),
+        ),
+        fx(
+            "screen.public_tile",
+            "A pre-built public tile sheet as published to the bucket (baseline: core components and actions only): \
+             picture, title, description, link, contact, owner and share button. The API's viewer-specific screen \
+             (/tile/3/-4/actions) adds toolbar and footer items.",
+            Screen::sheet("tile", "/tile/3/-4")
+                .title("Ehsan's bakery")
+                .refresh_on([Key::tile(3, -4)])
+                .toolbar(ui![icon_button(
+                    Icon::Share,
+                    "Share",
+                    Action::share("https://baldosa.test/@3,-4", Some("Ehsan's bakery".into()))
+                )])
+                .body(ui![
+                    image(img(1, 1024), "Ehsan's bakery").placeholder(colour("#E8590C")),
+                    title("Ehsan's bakery"),
+                    text("Fresh bread daily. Open 8:00–14:00, closed on Sundays."),
+                    group(ui![
+                        row("Website")
+                            .icon(Icon::Link)
+                            .subtitle("example.org")
+                            .action(Action::open_url("https://example.org/bakery")),
+                        row("Contact")
+                            .icon(Icon::Mail)
+                            .subtitle("hello@example.org"),
+                        row("Ana Pérez")
+                            .leading(RowLeading::Avatar {
+                                name: "Ana Pérez".into(),
+                                url: None
+                            })
+                            .subtitle("Owner"),
+                    ]),
+                ]),
+        ),
+    ]
+}
+
+fn compat_fixtures() -> Vec<Fixture> {
+    let s = |body: Value| {
+        json!({
+            "bui": "1.1", "id": "compat", "route": "/dev/gallery/compat", "presentation": "push",
+            "title": "Compatibility", "body": body
+        })
+    };
+    vec![
+        compat(
+            "compat.unknown_component_with_fallback",
+            FixtureKind::Screen,
+            "A component type this client does not know (\"carousel\") renders its fallback: the text \"Photos: 3\". \
+             Text before and after renders normally.",
+            s(json!([
+                { "type": "text", "text": "Before" },
+                { "type": "carousel", "items": [1, 2, 3], "fallback": { "type": "text", "text": "Photos: 3" } },
+                { "type": "text", "text": "After" }
+            ])),
+        ),
+        compat(
+            "compat.unknown_component",
+            FixtureKind::Screen,
+            "An unknown component type without a fallback renders a small native \"Update the app to see this.\" \
+             placeholder; no crash, the rest of the screen renders.",
+            s(json!([
+                { "type": "text", "text": "Before" },
+                { "type": "hologram", "intensity": 3 },
+                { "type": "text", "text": "After" }
+            ])),
+        ),
+        compat(
+            "compat.unknown_action_with_fallback",
+            FixtureKind::Screen,
+            "Tapping the button whose action type is unknown (\"vibrate\") runs the action's fallback: navigate to \
+             /wallet.",
+            s(json!([
+                { "type": "button", "label": "Buzz", "action": {
+                    "type": "vibrate", "pattern": [1, 2], "fallback": { "type": "navigate", "route": "/wallet" } } }
+            ])),
+        ),
+        compat(
+            "compat.unknown_action",
+            FixtureKind::Screen,
+            "Tapping the button whose action type is unknown and has no fallback shows the native \"Update the app to \
+             use this.\" message; nothing else happens.",
+            s(json!([
+                { "type": "button", "label": "Teleport", "action": { "type": "teleport", "x": 1 } }
+            ])),
+        ),
+        compat(
+            "compat.unknown_island",
+            FixtureKind::Screen,
+            "A native island this client does not know (\"purchase\") renders its fallback banner \"Update the app \
+             to buy coins.\"",
+            s(json!([
+                { "type": "native", "island": "purchase", "props": { "package": "p1" },
+                  "fallback": { "type": "banner", "tone": "warning", "text": "Update the app to buy coins." } }
+            ])),
+        ),
+        compat(
+            "compat.unknown_props_and_values",
+            FixtureKind::Screen,
+            "Unknown props are ignored and unknown enum values fall back to the prop's default: the text renders in \
+             body style, default tone (\"style\":\"display\", \"tone\":\"neon\" unknown); the button renders secondary \
+             (\"style\":\"glow\" unknown) and works; the stack uses spacing m. The icon_button with an unknown icon \
+             shows its label as text.",
+            s(json!([
+                { "type": "vstack", "spacing": "xxl", "align": "baseline", "children": [
+                    { "type": "text", "text": "Unknown style and tone", "style": "display", "tone": "neon", "marquee": true },
+                    { "type": "button", "label": "Still works", "style": "glow", "action": { "type": "dismiss" }, "haptic": "light" },
+                    { "type": "icon_button", "icon": "rocket", "label": "Launch", "action": { "type": "dismiss" } }
+                ]}
+            ])),
+        ),
+        compat(
+            "compat.unknown_status",
+            FixtureKind::ActionResult,
+            "An ActionResult with an unknown status is treated as an error: the banner is shown, nothing else \
+             (no toast, no invalidation, no follow-up) runs.",
+            json!({
+                "status": "queued", "eta_secs": 5,
+                "banner": { "tone": "info", "text": "Your request is queued." },
+                "toast": { "text": "ignored" }, "invalidate": ["wallet"]
+            }),
+        ),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+    use crate::BuiDocument;
+
+    #[test]
+    fn names_are_unique_and_file_safe() {
+        let mut seen = BTreeSet::new();
+        for f in all() {
+            assert!(seen.insert(f.name), "duplicate {}", f.name);
+            assert!(
+                f.name.bytes().all(|b| b.is_ascii_lowercase()
+                    || b.is_ascii_digit()
+                    || b == b'.'
+                    || b == b'_'),
+                "{}",
+                f.name
+            );
+        }
+    }
+
+    #[test]
+    fn conforming_fixtures_round_trip_and_validate() {
+        for f in all().into_iter().filter(|f| f.conforms) {
+            let decoded: BuiDocument = serde_json::from_value(f.document.clone())
+                .unwrap_or_else(|e| panic!("{}: {e}", f.name));
+            assert_eq!(
+                serde_json::to_value(&decoded).unwrap(),
+                f.document,
+                "{}",
+                f.name
+            );
+            let kind_matches = matches!(
+                (&decoded, f.kind),
+                (BuiDocument::Screen(_), FixtureKind::Screen)
+                    | (BuiDocument::ActionResult(_), FixtureKind::ActionResult)
+                    | (BuiDocument::Theme(_), FixtureKind::Theme)
+            );
+            assert!(kind_matches, "{} decoded as the wrong kind", f.name);
+            match decoded {
+                BuiDocument::Screen(s) => s
+                    .validate(&policy())
+                    .unwrap_or_else(|e| panic!("{}: {e}", f.name)),
+                BuiDocument::ActionResult(r) => r
+                    .validate(&policy())
+                    .unwrap_or_else(|e| panic!("{}: {e}", f.name)),
+                BuiDocument::Theme(_) => {}
+            }
+        }
+    }
+
+    #[test]
+    fn compat_fixtures_do_not_decode_as_1_0() {
+        for f in all().into_iter().filter(|f| !f.conforms) {
+            assert!(f.name.starts_with("compat."), "{}", f.name);
+            let decoded = serde_json::from_value::<BuiDocument>(f.document.clone());
+            // `unknown_props_and_values` fails on the enum values; the rest on the unknown types/status.
+            assert!(decoded.is_err(), "{} unexpectedly decodes", f.name);
+        }
+    }
+
+    #[test]
+    fn public_tile_is_baseline_only() {
+        let f = all()
+            .into_iter()
+            .find(|f| f.name == "screen.public_tile")
+            .unwrap();
+        let s: crate::Screen = serde_json::from_value(f.document).unwrap();
+        assert!(s.walk().iter().all(|c| c.is_core()));
+    }
+}

@@ -1,0 +1,47 @@
+{
+  "body": [
+    {
+      "style": "body",
+      "text": "Fresh bread daily.",
+      "tone": "default",
+      "type": "text"
+    }
+  ],
+  "bui": "1.0",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "footer": [
+    {
+      "action": {
+        "route": "/rent/3/-4",
+        "type": "navigate"
+      },
+      "label": "Rent for 30 days",
+      "style": "primary",
+      "type": "button"
+    }
+  ],
+  "id": "tile",
+  "presentation": "sheet",
+  "refresh": {
+    "keys": [
+      "tile:3:-4"
+    ],
+    "on_appear": true
+  },
+  "route": "/tile/3/-4",
+  "title": "Ehsan's bakery",
+  "toolbar": [
+    {
+      "action": {
+        "type": "share",
+        "url": "https://baldosa.test/@3,-4"
+      },
+      "icon": "share",
+      "label": "Share",
+      "type": "icon_button"
+    }
+  ]
+}

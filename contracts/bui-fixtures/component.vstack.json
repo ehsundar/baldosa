@@ -1,0 +1,85 @@
+{
+  "body": [
+    {
+      "align": "start",
+      "children": [
+        {
+          "style": "body",
+          "text": "None 1",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "style": "body",
+          "text": "None 2",
+          "tone": "default",
+          "type": "text"
+        }
+      ],
+      "spacing": "none",
+      "type": "vstack"
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "style": "body",
+          "text": "Medium 1",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "style": "body",
+          "text": "Medium 2",
+          "tone": "default",
+          "type": "text"
+        }
+      ],
+      "spacing": "m",
+      "type": "vstack"
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "style": "body",
+          "text": "Extra large 1",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "style": "body",
+          "text": "Extra large 2",
+          "tone": "default",
+          "type": "text"
+        }
+      ],
+      "spacing": "xl",
+      "type": "vstack"
+    },
+    {
+      "align": "centre",
+      "children": [
+        {
+          "style": "body",
+          "text": "Centred",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "style": "caption",
+          "text": "Also centred",
+          "tone": "secondary",
+          "type": "text"
+        }
+      ],
+      "spacing": "m",
+      "type": "vstack"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.vstack",
+  "presentation": "push",
+  "route": "/dev/gallery/component.vstack",
+  "title": "vstack"
+}

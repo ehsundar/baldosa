@@ -1,0 +1,47 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "name": "rental_id",
+          "type": "hidden",
+          "value": "r-1"
+        },
+        {
+          "name": "x",
+          "type": "hidden",
+          "value": 3
+        },
+        {
+          "name": "agree",
+          "type": "hidden",
+          "value": true
+        },
+        {
+          "name": "tags",
+          "type": "hidden",
+          "value": [
+            "a",
+            "b"
+          ]
+        },
+        {
+          "action": {
+            "action_id": "listing.save",
+            "type": "submit"
+          },
+          "label": "Save",
+          "style": "primary",
+          "type": "button"
+        }
+      ],
+      "id": "f",
+      "type": "form"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.hidden",
+  "presentation": "push",
+  "route": "/dev/gallery/component.hidden",
+  "title": "hidden"
+}

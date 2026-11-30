@@ -1,0 +1,55 @@
+{
+  "body": [
+    {
+      "align": "centre",
+      "children": [
+        {
+          "name": "Ana Pérez",
+          "size": "small",
+          "type": "avatar"
+        },
+        {
+          "style": "body",
+          "text": "Ana Pérez",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "text": "Owner",
+          "tone": "info",
+          "type": "badge"
+        }
+      ],
+      "spacing": "s",
+      "type": "hstack"
+    },
+    {
+      "align": "end",
+      "children": [
+        {
+          "action": {
+            "type": "dismiss"
+          },
+          "label": "Cancel",
+          "style": "plain",
+          "type": "button"
+        },
+        {
+          "action": {
+            "type": "dismiss"
+          },
+          "label": "Done",
+          "style": "primary",
+          "type": "button"
+        }
+      ],
+      "spacing": "m",
+      "type": "hstack"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.hstack",
+  "presentation": "push",
+  "route": "/dev/gallery/component.hstack",
+  "title": "hstack"
+}

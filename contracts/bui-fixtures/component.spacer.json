@@ -1,0 +1,31 @@
+{
+  "body": [
+    {
+      "align": "start",
+      "children": [
+        {
+          "style": "body",
+          "text": "Left",
+          "tone": "default",
+          "type": "text"
+        },
+        {
+          "type": "spacer"
+        },
+        {
+          "style": "body",
+          "text": "Right",
+          "tone": "default",
+          "type": "text"
+        }
+      ],
+      "spacing": "m",
+      "type": "hstack"
+    }
+  ],
+  "bui": "1.0",
+  "id": "component.spacer",
+  "presentation": "push",
+  "route": "/dev/gallery/component.spacer",
+  "title": "spacer"
+}
