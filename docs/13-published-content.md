@@ -87,14 +87,14 @@ Everything the renderer needs for every zoom level, so no further request is nee
   "link_url": "https://example.com",
   "contact": "@ehsan",
   "accent": "#3B82F6",
-  "cover": "01JD8Q…",
-  "gallery": ["01JD8R…", "01JD8S…"],
+  "images": ["01JD8Q…", "01JD8R…", "01JD8S…"],
   "owner": { "display_name": "Ehsan", "avatar": null },
   "rented_until": "2026-12-28T00:00:00Z"
 }
 ```
 
-`accent`, image ids and sizes are all computed at upload time ([Media pipeline](08-media-pipeline.md));
+`images[0]` is the tile image; the rest are detail images. `accent`, image ids and variants are all computed
+when the image is processed ([Media pipeline](08-media-pipeline.md));
 readers only ever fetch results.
 
 ## 4. Server-driven UI on static files
@@ -205,4 +205,3 @@ a schema change of the published documents (bump `schema`), or a new BUI major v
 ## 8. Open questions
 
 - Should `world.json` be pushed to clients (SSE) instead of polled every ~10 s while the app is open? Default: poll on focus + every 60 s.
-- Gallery size per listing: default cover + up to 4 extra images.

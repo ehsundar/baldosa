@@ -17,9 +17,10 @@ erDiagram
     users ||--o{ images : uploads
     users ||--o{ listings : authors
     rentals }o--o| listings : shows
-    listings }o--o| images : "cover"
-    listings ||--o{ listing_images : gallery
+    listings ||--|{ listing_images : "ordered images (0 = tile)"
     listing_images }o--|| images : uses
+    users ||--o{ uploads : requests
+    uploads ||--o{ images : "original for (crops)"
     transfers ||--|{ postings : "consists of"
     accounts ||--o{ postings : "debited/credited"
     vouchers ||--o{ voucher_redemptions : "redeemed as"
@@ -123,7 +124,6 @@ erDiagram
         text description
         text link_url
         text contact
-        uuid cover_image_id FK
         text accent_color "#RRGGBB override, null = image's"
         text moderation "visible | hidden"
         int rev "bumped on every change; part of published key"
@@ -131,7 +131,7 @@ erDiagram
     }
     listing_images {
         uuid listing_id PK
-        int position PK "0..3 gallery order"
+        int position PK "0 = tile image, 1..9 = detail images"
         uuid image_id FK
     }
     publish_jobs {
@@ -142,14 +142,30 @@ erDiagram
         text last_error
         timestamptz created_at
     }
+    uploads {
+        uuid id PK
+        uuid owner_id FK
+        text object_key "baldosa-private incoming/ then originals/"
+        text content_type
+        bigint declared_bytes
+        bigint actual_bytes "from HEAD on complete"
+        text status "pending | completed | expired"
+        timestamptz expires_at "slot expiry"
+        timestamptz created_at
+    }
     images {
         uuid id PK
         uuid owner_id FK
-        bytea sha256 UK
-        int width
-        int height
+        uuid upload_id FK "original it was cropped from"
+        jsonb crop "{x, y, size} in oriented pixel space"
+        text status "processing | ready | failed"
+        text failure_reason
+        int original_width
+        int original_height
+        bytea sha256 "of the original"
         text accent_color
         timestamptz created_at
+        timestamptz ready_at
     }
     reports {
         uuid id PK
@@ -201,7 +217,12 @@ postings and alerts on mismatch.
   This keeps growing the world a metadata change only.
 - **Listings are separate from rentals** so a member can keep their listing when a rental expires and
   attach it to a new rental later (product Q7).
-- **Images are deduplicated by SHA-256** of the original upload per owner.
+- **Images are crops of uploads.** One upload (the private original) can yield several images (re-crops);
+  each image has its own immutable variants. A listing's images are ordered; **position 0 is the tile**.
+  Every published listing must have position 0 (checked by a deferred constraint trigger).
+- **Image processing is queued in the `images` table itself** (`status = 'processing'`, claimed with
+  `FOR UPDATE SKIP LOCKED`), see [Media pipeline](08-media-pipeline.md).
+- **Caps** (images per listing, uploads per user, …) come from config, see [Limits](14-limits.md).
 - **Coordinates in `rentals` are canonical** (inside world bounds at insert time). Since the world never
   shrinks and growth does not move existing tiles, they stay valid.
 - **Published projection.** Public read data lives in the R2 bucket as immutable documents generated from these

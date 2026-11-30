@@ -14,12 +14,13 @@ Code comments explain *how*; these documents explain everything else.
 | 05 | [Coins & rentals](05-coins-and-rentals.md) | The internal coin, the ledger, vouchers, renting tiles, expiry |
 | 06 | [API](06-api.md) | HTTP endpoints (draft) |
 | 07 | [Auth](07-auth.md) | Google sign-in on web and iOS, sessions, roles |
-| 08 | [Media pipeline](08-media-pipeline.md) | Image upload, validation, variants, accent colour, R2 layout |
+| 08 | [Media pipeline](08-media-pipeline.md) | Direct uploads to a private bucket, square crops, image worker, variants, accent colour |
 | 09 | [Infrastructure](09-infrastructure.md) | Hetzner, Cloudflare, DNS, TLS, deployment, backups, secrets |
 | 10 | [Development](10-development.md) | Repo layout, tooling, conventions, local setup |
 | 11 | [Roadmap](11-roadmap.md) | Milestones in build order |
 | 12 | [Server-driven UI](12-server-driven-ui.md) | The Baldosa UI protocol: components, actions, versioning, native islands |
 | 13 | [Published content](13-published-content.md) | Process on write, read from the bucket: layout, documents, publisher, unpublishing |
+| 14 | [Limits](14-limits.md) | Every upper cap in one place (generous defaults, config-driven) |
 
 ### Architecture Decision Records
 
@@ -39,6 +40,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0009](adr/0009-sql-first-no-orm.md) | SQL first: no ORM, no query builder | Accepted |
 | [0010](adr/0010-future-monetisation-options.md) | Future monetisation options (coin packages, Telegram Stars) | Deferred |
 | [0011](adr/0011-bucket-first-public-reads.md) | Process on write, read from the bucket | Accepted |
+| [0012](adr/0012-direct-private-uploads-and-async-processing.md) | Direct uploads to a private bucket, server-side processing, square images | Accepted |
 
 Template: [adr/template.md](adr/template.md).
 

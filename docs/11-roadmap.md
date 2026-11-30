@@ -34,6 +34,7 @@ gantt
 - [ ] `contracts/` generation and CI diff check
 - [ ] `clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
 - [ ] `infra/docker-compose.dev.yml`, `justfile`
+- [ ] `[limits]` config section and `/v1/config` limits ([Limits](14-limits.md))
 - [ ] Answer the open questions in [Product §8](01-product.md#8-open-questions)
 
 **Done when:** `just dev` runs API + web locally and CI is green.
@@ -71,7 +72,7 @@ gantt
 ## M4 · Rentals & listings
 
 - [ ] Rent / renew actions; overlap constraint; grace window; sweeper
-- [ ] Image upload pipeline (variants + accent colour computed once, at upload); gallery images; unpublish on moderation; `image_upload`, `colour_picker`, `tile_preview` islands (web)
+- [ ] Media: private bucket + presigned uploads, square crop UI (web), image worker → public variants + accent colour; ordered images (first = tile); re-crop; unpublish on moderation; `image_upload`, `colour_picker`, `tile_preview` islands (web)
 - [ ] Screens: `/rent/{x}/{y}`, `/listing/edit`, `/admin/reports`, `/admin/world`
 - [ ] Invalidation keys wired from actions to grid chunks
 
@@ -93,6 +94,5 @@ gantt
 - Multi-tile listings
 - Expiry reminder emails
 - Live updates via SSE (invalidation keys pushed from the server)
-- Crop picker on upload
 - Monetisation, if wanted — options logged in [ADR-0010](adr/0010-future-monetisation-options.md): coin packages, Telegram Stars
 - Android client (Kotlin + Compose), reusing BUI

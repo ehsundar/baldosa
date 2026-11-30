@@ -8,9 +8,12 @@ rebuilding the VM (the procedure doubles as disaster recovery).
 1. **R2 buckets** (Dashboard → R2):
    - `baldosa-public` — public access via **custom domain** `baldosa-cdn.ehsandar.dev` (disable the `r2.dev` URL).
      CORS policy: allow `GET`, `HEAD` from `https://baldosa.ehsandar.dev` and `http://localhost:5173`.
+   - `baldosa-private` — **private**, no public access. Holds uploads (`incoming/`) and originals (`originals/`).
+     Lifecycle rule: delete objects under `incoming/` after 1 day.
+     CORS policy: allow `PUT` from `https://baldosa.ehsandar.dev` and `http://localhost:5173`, header `Content-Type`.
    - `baldosa-backups` — **private**, no public access. Add a lifecycle rule deleting objects older than 400 days.
 2. **R2 API tokens** (R2 → Manage API tokens):
-   - `baldosa-api`: Object Read & Write, scoped to `baldosa-public` only.
+   - `baldosa-api`: Object Read & Write, scoped to `baldosa-public` and `baldosa-private` only.
    - `baldosa-backup`: Object Read & Write, scoped to `baldosa-backups` only.
    Save the access key id / secret into a password manager.
 3. **Tunnel** (Zero Trust → Networks → Tunnels → Create, type *cloudflared*):
@@ -67,7 +70,7 @@ Add Actions secrets: `SSH_HOST`, `SSH_USER=deploy`, `SSH_DEPLOY_KEY` (a dedicate
 
 - [ ] `https://baldosa.ehsandar.dev` loads the app.
 - [ ] Sign-in works; your account is admin.
-- [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served; an uploaded picture appears under `i/…`.
+- [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served; an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.
 - [ ] Stop the API container: the wall still loads and browses (read-only).
 - [ ] `nmap` from outside shows only port 22 open.
 - [ ] First backup appears in `baldosa-backups` the next morning; then run the restore rehearsal.

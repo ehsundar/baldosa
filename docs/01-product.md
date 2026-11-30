@@ -66,8 +66,8 @@ The audience in v1 is the author's friends, colleagues and family — tens to lo
 1. A signed-in member taps an empty tile → "Rent this tile".
 2. They pick a duration (e.g. 7, 30 or 90 days) and see the price in coins and their balance.
 3. They confirm; coins are debited and the rental starts immediately.
-4. They upload a picture and fill in title, description, link and contact. The accent colour is
-   computed from the picture and can be changed with a colour picker.
+4. They add pictures (each cropped to a square in the app; the first one is the tile) and fill in title,
+   description, link and contact. The accent colour is computed from the tile picture and can be changed with a colour picker.
 5. The listing is live. Before it expires the member can renew it. After expiry the tile becomes empty
    again (the listing is archived, not deleted).
 
@@ -90,7 +90,9 @@ The audience in v1 is the author's friends, colleagues and family — tens to lo
 - Google sign-in.
 - Coin balance, transaction history, vouchers, admin grants, welcome bonus.
 - Renting a single tile for a fixed duration; renewing; automatic expiry.
-- One cover picture plus up to 4 gallery pictures per listing; accent colour computed once at upload.
+- Up to 10 square pictures per listing (generous caps, see [Limits](14-limits.md)): the **first is the tile**, the
+  rest are detail pictures in the tile sheet. Users crop each picture to a square in the app; the server
+  processes it once and computes the accent colour.
 - Basic moderation: admin can hide a listing; members can report one.
 - Shareable deep links to coordinates: `https://baldosa.ehsandar.dev/@12,-4`.
 - Deployment to Hetzner + Cloudflare at `baldosa.ehsandar.dev`.

@@ -1,85 +1,130 @@
 # 08 · Media pipeline
 
-**Summary.** All image work happens **once, at upload time**, never on read. Pictures are uploaded to
-the API, validated, decoded, re-encoded to WebP in three sizes, and written to the public R2 bucket under
-immutable keys. The accent colour (and image dimensions) are computed in the same step and stored in the
-database, from where the publisher copies them into the published chunk and tile documents. Readers fetch
-finished files from `baldosa-cdn.ehsandar.dev` with year-long caching — the API is never involved
-([ADR-0011](adr/0011-bucket-first-public-reads.md), [Published content](13-published-content.md)).
+**Summary.** Clients upload **originals directly to a private R2 bucket** with a presigned URL, then
+submit a **square crop** chosen in the client's crop UI. A server **image worker** validates the
+original, crops it, makes three WebP variants, computes the accent colour, and **writes the variants to
+the public bucket**. All of this happens **once**, when the image is submitted — readers only ever fetch
+finished files. Every image is square; a listing's **first image is its tile**, the rest are detail
+images. Decision: [ADR-0012](adr/0012-direct-private-uploads-and-async-processing.md). Caps:
+[14 · Limits](14-limits.md).
 
 ---
 
-## 1. Flow
+## 1. Buckets
+
+| Bucket | Access | Prefixes | Lifecycle |
+|---|---|---|---|
+| `baldosa-private` | Private; API token only; presigned `PUT` for clients | `incoming/{upload_id}` · `originals/{upload_id}` | `incoming/` deleted after 1 day; `originals/` deleted by cleanup job 30 days after last reference |
+| `baldosa-public` | Public via `baldosa-cdn.ehsandar.dev` | `i/{image_id}/{64,256,1024}.webp` (+ published documents, see [13](13-published-content.md)) | Deleted by cleanup job 30 days after last reference, or immediately on moderation |
+
+## 2. Flow
 
 ```mermaid
-flowchart LR
-    U[Client] -- multipart POST /v1/media<br/>≤ 8 MB --> A[API]
-    A --> V{validate<br/>magic bytes, size,<br/>dimensions ≤ 8000²}
-    V -- bad --> E[415 / 413]
-    V -- ok --> D[decode<br/>JPEG/PNG/WebP/HEIC*]
-    D --> O[apply EXIF orientation<br/>drop all metadata]
-    O --> C[centre-crop to square]
-    C --> R[resize → 64, 256, 1024]
-    R --> W[encode WebP q≈80]
-    C --> K[accent colour]
-    W --> S[(R2: i/{image_id}/{size}.webp)]
-    K --> DB[(images row)]
-    S --> OK[201 {image_id, accent_color}]
+sequenceDiagram
+    autonumber
+    participant C as Client (image_upload island)
+    participant A as API
+    participant P as R2 baldosa-private
+    participant W as Image worker
+    participant Pub as R2 baldosa-public
+
+    C->>C: pick photo · convert HEIC→JPEG (iOS) · crop UI (square)
+    C->>A: POST /v1/media/uploads {content_type, size_bytes}
+    A->>A: check caps (size, pending, daily)
+    A-->>C: {upload_id, put_url (15 min), headers}
+    C->>P: PUT incoming/{upload_id} (original bytes)
+    C->>A: POST /v1/media/uploads/{id}/complete {crop:{x,y,size}}
+    A->>P: HEAD incoming/{upload_id} → real size ≤ cap?
+    A->>A: insert images row (status processing)
+    A-->>C: 202 {image_id, status: processing}
+    W->>P: GET incoming/{upload_id}
+    W->>W: validate · decode · orient · crop · resize · encode · accent colour
+    W->>Pub: PUT i/{image_id}/64.webp, 256.webp, 1024.webp
+    W->>P: copy → originals/{upload_id}, delete incoming/
+    W->>W: images.status = ready
+    loop every 500 ms, up to 30 s
+        C->>A: GET /v1/media/images/{image_id}
+        A-->>C: {status, accent_color, urls}
+    end
 ```
 
-\* HEIC (iPhone photos) needs `libheif` on the server. Instead, the iOS `image_upload` island converts to JPEG
-with ImageIO before upload (and the web island re-encodes via `<canvas>` when needed). Default: convert on the client.
+### 2.1 Client responsibilities (each native client)
 
-## 2. Why upload through the API
+- Let the user pick a photo and **crop to a square** (pan/zoom inside a square frame). For position 0 the crop
+  UI shows how the image will look **as a tile** (using the `tile_preview` island).
+- Convert formats the server does not accept (HEIC/HEIF → JPEG at high quality) — iOS via ImageIO.
+- Optionally downscale before upload if the original exceeds the pixel cap; never upscale.
+- Send the crop in the **pixel space of the EXIF-oriented original** (what the user sees), as integers.
+- Upload with progress and retry; the slot is valid for 15 minutes.
 
-At hobby scale, a direct-to-R2 presigned upload saves little and adds a second confirmation step plus a
-window where unvalidated bytes sit in the bucket. Uploading through the API keeps one code path; the
-8 MB limit keeps memory bounded. Image work runs in `tokio::task::spawn_blocking` with a semaphore
-(e.g. 2 concurrent jobs) so it never starves the request workers.
+### 2.2 Server responsibilities (image worker)
 
-> Cloudflare's proxy limits request bodies to 100 MB on the free plan — far above our 8 MB limit.
+| Step | Detail |
+|---|---|
+| Claim | `SELECT … FROM images WHERE status = 'processing' … FOR UPDATE SKIP LOCKED`; bounded concurrency, run in `spawn_blocking` |
+| Validate | Magic bytes are JPEG / PNG / WebP; size and dimensions within [caps](14-limits.md); decoder `image::Limits` set |
+| Orient | Apply EXIF orientation, then **drop all metadata** |
+| Crop | Validate: square, `size ≥` minimum side, fully inside the image; otherwise fail with a clear reason. No crop → centre square |
+| Resize | Lanczos3 to 64, 256, 1024 px (never upscale: a 700 px crop yields 64, 256 and a 700 px "1024" variant) |
+| Encode | WebP lossy, quality ≈ 80 (64 px: ≈ 85) |
+| Colour | Accent colour from the cropped square (§4) |
+| Publish | `PUT` variants to `baldosa-public/i/{image_id}/` with `Cache-Control: public, max-age=31536000, immutable` |
+| Finish | Move original to `originals/`, store `accent_color`, dimensions, SHA-256; status `ready` (or `failed` + reason) |
 
-## 3. Crop policy
+Failures are shown to the user in the editor ("This file isn't a supported image", "Crop is too small").
 
-Tiles are square. The **cover** image is centre-cropped to a square in v1; **gallery** images (up to 4 extra per listing)
-keep their aspect ratio, with the longest side resized to 64 / 256 / 1024. v1.x: let the user choose the crop on the client and send
-the crop rectangle along with the upload.
+## 3. Listing images
 
-## 4. Accent colour (computed once, at upload)
+- A listing has an **ordered list of images**: **position 0 = tile image**, positions 1…N = detail images
+  (N capped, see [limits](14-limits.md)).
+- All are square and use the same three variants. The tile uses 64/256/1024 by zoom level
+  ([grid §6](03-grid-and-rendering.md#6-level-of-detail-lod)); the detail sheet uses 1024 for the large view and 256 for thumbnails.
+- Reordering needs no reprocessing: moving an image to position 0 makes it the tile, and the listing's default
+  accent colour comes from it.
+- **Re-crop**: `POST /v1/media/images/{id}/recrop {crop}` creates a **new** `image_id` from the stored original.
+  Old variants stay until unreferenced, so published immutable URLs never change content.
+- Images belong to the uploader and can only be attached to their own listings.
 
-1. Downscale the cropped image to 32 × 32.
+## 4. Accent colour (computed once, in the worker)
+
+1. Downscale the cropped square to 32 × 32.
 2. Convert pixels to OKLab, ignore near-transparent pixels.
-3. k-means with k = 4 (deterministic seed); choose the largest cluster, nudging towards the most
-   saturated cluster if the largest is near-grey.
-4. Return `#RRGGBB`.
+3. k-means with k = 4 (deterministic seed); choose the largest cluster, nudging towards the most saturated
+   cluster if the largest is near-grey.
+4. Store `#RRGGBB` on the image.
 
-The renter can override the colour in the listing editor; the override is stored on the listing, the
-computed value stays on the image.
+The listing's tile colour = the renter's override if set, else the accent colour of its position-0 image.
 
 ## 5. What is computed once and where it goes
 
-| Artefact | Computed | Stored in | Read by clients from |
+| Artefact | Computed by | Stored in | Read by clients from |
 |---|---|---|---|
-| WebP variants 64 / 256 / 1024 | Upload | R2 `i/{image_id}/…` | Bucket |
-| Accent colour | Upload | `images.accent_color` (DB) | Published chunk + tile documents in the bucket |
-| Width / height / SHA-256 | Upload | `images` (DB) | — |
-| Listing's effective colour (override or image's) | Listing save | `listings` (DB) | Published documents |
+| WebP variants 64 / 256 / 1024 | Image worker | `baldosa-public/i/{image_id}/…` | Bucket |
+| Accent colour | Image worker | `images.accent_color` | Published chunk + tile documents |
+| Dimensions, SHA-256, crop | Complete call / worker | `images` | — |
+| Listing's effective colour | Listing save | `listings` | Published documents |
 
-## 6. R2 layout (images part of `baldosa-public`)
+## 6. Cleanup
 
-| Key | Content | Cache |
-|---|---|---|
-| `i/{image_id}/64.webp` | Thumbnail (L1) | `public, max-age=31536000, immutable` |
-| `i/{image_id}/256.webp` | Medium (L2) | same |
-| `i/{image_id}/1024.webp` | Large (L3), detail sheet and gallery | same |
+A daily job:
 
-- `image_id` is a UUIDv7, so URLs never change meaning. They are only purged when moderation or deletion removes an image.
-- Original uploads are **not** stored (privacy and space). The 1024 px variant is the master.
-- Images no longer referenced by any listing for 30 days are deleted by a weekly cleanup job.
-- Budget: ≈ 4 KB + 25 KB + 150 KB ≈ 180 KB per image → ~55 000 images in R2's free 10 GB.
+- deletes `failed` images and their objects after 7 days;
+- deletes variants and originals of images not referenced by any listing for 30 days;
+- deletes `uploads` rows that never completed (the bucket lifecycle rule has already removed the bytes).
+
+Moderation and user deletion remove objects immediately and purge the CDN cache
+([Published content §5.4](13-published-content.md#54-unpublishing-moderation-deletion)).
 
 ## 7. Safety
 
-- Re-encoding neutralises malformed or polyglot files and strips GPS/EXIF data.
-- Decoder limits (`image::Limits`) cap dimensions and allocation.
+- Originals never become public; only re-encoded variants do (neutralises malformed or polyglot files, strips EXIF/GPS).
+- Upload slots are per user, short-lived, bound to one key, and capped in number; sizes are re-checked server-side
+  because a presigned `PUT` cannot reliably enforce size on R2.
+- Decoder limits cap dimensions and allocations; worker concurrency is bounded.
 - Content moderation is manual in v1 (small trusted audience + report button + admin hide).
+
+## 8. Storage budget
+
+≈ 4 KB + 25 KB + 150 KB ≈ 180 KB of variants per image, plus the original (≈ 2–6 MB for a phone photo) in the
+private bucket. R2's free 10 GB is shared by both buckets, so roughly 2 000 images with originals kept — plenty for
+v1. If space gets tight: downscale originals to a 4096 px master on completion, or lower the original-size cap.

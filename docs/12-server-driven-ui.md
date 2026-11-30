@@ -186,14 +186,14 @@ Layout is **semantic** (stacks, sections, rows) — no absolute positions, no pi
 #### Native islands
 
 ```json
-{ "type": "native", "island": "image_upload", "props": { "name": "image_id", "value": "01JD…" },
+{ "type": "native", "island": "image_upload", "props": { "name": "image_ids", "value": ["01JD…"], "max": 10 },
   "fallback": { "type": "banner", "tone": "warning", "text": "Update the app to change the picture." } }
 ```
 
 | Island | Purpose |
 |---|---|
 | `tile_preview` | Renders a tile exactly as the grid does (same renderer), e.g. in the listing editor |
-| `image_upload` | Pick → crop → upload → writes resulting `image_id` into the enclosing form |
+| `image_upload` | Ordered image list: pick → **square crop** → direct upload to the private bucket → complete → wait for processing; reorder (first = tile). Writes `image_ids` into the enclosing form |
 | `colour_picker` | Native colour picker; writes `#RRGGBB` into the form |
 | `sign_in` | Platform sign-in buttons |
 | `grid_locator` | Mini-map with a "jump to tile" action |

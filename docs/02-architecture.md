@@ -57,7 +57,7 @@ flowchart LR
 |---|---|---|
 | **Web client** (`clients/web/`) | Native shell, grid (WebGL2), BUI renderer, web islands | TypeScript, Vite, Lit |
 | **iOS client** (`clients/ios/`) | Native shell, grid (Metal), BUI renderer, iOS islands | Swift 6, SwiftUI, Metal |
-| **API server** (`server/`) | Data API, BUI screens and actions, auth, ledger, rentals, image processing (on upload), sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
+| **API server** (`server/`) | Data API, BUI screens and actions, auth, ledger, rentals, image worker, sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
 | **Database** | All state except image bytes | PostgreSQL 17 |
 | **Public bucket** | Published projection: `world.json`, chunk and tile documents, image variants. Serves all anonymous reads | Cloudflare R2 + custom domain `baldosa-cdn` |
 | **Backup bucket** | Nightly database dumps, private | Cloudflare R2 (separate bucket) |
@@ -74,7 +74,7 @@ flowchart TB
     subgraph http[HTTP layer · axum routers]
         r_data[data API<br/>world · chunks · tiles]
         r_auth[auth]
-        r_media[media upload]
+        r_media[media<br/>upload slots · complete]
         r_screens[BUI screens<br/>/v1/ui/screens/*]
         r_actions[BUI actions<br/>/v1/ui/actions/*]
     end
@@ -95,6 +95,7 @@ flowchart TB
         oidc[Google JWKS cache]
         jobs[sweeper task]
         pub[publisher task<br/>outbox → R2]
+        imgw[image worker<br/>private → public bucket]
     end
 
     r_screens --> builders
@@ -103,6 +104,8 @@ flowchart TB
     http --> infra
     jobs --> repo
     pub --> repo
+    imgw --> repo
+    imgw --> store
     pub --> store
     domain -.-> repo
 ```
@@ -118,8 +121,9 @@ Rules of thumb:
 - **Screens and actions share the domain services** with the data API; business rules live in one place.
 - **Process on write, read from the bucket.** Derived data (image variants, accent colours, chunk and tile documents)
   is computed when it changes and published to R2 through a transactional outbox ([Published content](13-published-content.md)).
-- **Two background tasks:** the *sweeper* (every minute: expires rentals, queues affected chunks) and the
-  *publisher* (drains `publish_jobs`, writes bucket objects).
+- **Three background tasks:** the *sweeper* (every minute: expires rentals, queues affected chunks), the
+  *publisher* (drains `publish_jobs`, writes bucket objects) and the *image worker* (processes submitted
+  uploads from the private bucket into public variants, [Media pipeline](08-media-pipeline.md)).
 
 ## 4. Client internals
 
@@ -222,9 +226,9 @@ sequenceDiagram
     A->>DB: bump chunk version
     A->>DB: COMMIT
     A-->>C: ActionResult ok · invalidate [tile, chunk, wallet] · then navigate listing editor
-    C->>A: POST /v1/media (picture, from image_upload island)
-    A-->>C: image id + accent colour
-    C->>A: POST /v1/ui/actions/listing.save {title, …, image_id}
+    C->>A: image_upload island: upload slot → PUT original to private bucket → complete with square crop
+    A-->>C: image id (processed by the worker, variants published to the public bucket)
+    C->>A: POST /v1/ui/actions/listing.save {title, …, image_ids}
     A->>DB: upsert listing, bump chunk version
     A-->>C: ActionResult ok · invalidate [tile, chunk] · then grid_focus (x,y)
 ```

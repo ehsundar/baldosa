@@ -51,7 +51,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 
 | Method | Path | Description | Caching |
 |---|---|---|---|
-| GET | `/v1/config` | LOD thresholds, CDN base URL, min client versions | 5 min |
+| GET | `/v1/config` | LOD thresholds, CDN base URL, min client versions, client-relevant [limits](14-limits.md) | 5 min |
 | GET | `/healthz` | Liveness | none |
 | GET | `/readyz` | DB reachable, migrations applied | none |
 | GET | `/v1/openapi.json` | Data API contract | 5 min |
@@ -67,7 +67,12 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/v1/media` | `multipart/form-data` image → `{image_id, accent_color, urls}`. Used by the `image_upload` island |
+| POST | `/v1/media/uploads` | `{content_type, size_bytes}` → `{upload_id, put_url, headers, expires_at}` — presigned `PUT` to the private bucket |
+| POST | `/v1/media/uploads/{id}/complete` | `{crop: {x, y, size}}` → `202 {image_id, status: "processing"}` |
+| GET | `/v1/media/images/{id}` | `{status, failure_reason?, accent_color?, urls?}` — polled until `ready` |
+| POST | `/v1/media/images/{id}/recrop` | `{crop}` → new `image_id` from the same original |
+
+All used by the `image_upload` island; see [Media pipeline](08-media-pipeline.md).
 
 ## 3. UI API (server-driven UI)
 
@@ -105,7 +110,7 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | `voucher.redeem` | `code` | Credits voucher amount | ✅ |
 | `rental.create` | `x, y, days, listing_id?` | Debits price, creates rental | ✅ |
 | `rental.renew` | `rental_id, days` | Debits price, extends rental | ✅ |
-| `listing.save` | `rental_id?, listing_id?, title, description, link_url, contact, cover_image_id, gallery_image_ids[≤4], accent_color?` | Creates/updates listing, attaches to rental, queues publish | |
+| `listing.save` | `rental_id?, listing_id?, title, description, link_url, contact, image_ids[] (ordered; [0] = tile), accent_color?` | Creates/updates listing, attaches to rental, queues publish | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `profile.update` | `display_name` | | |
 | `session.revoke` / `session.revoke_all` | `session_id?` | Ends sessions | |
@@ -116,15 +121,10 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | `admin.rental.cancel` | `rental_id, refund, memo` | Cancels, optional refund | ✅ |
 | `admin.user.suspend` / `admin.user.reactivate` | `user_id` | | |
 
-### 3.3 Field limits (enforced server-side; mirrored as declarative rules in forms)
+### 3.3 Field limits
 
-| Field | Limit |
-|---|---|
-| `title` | 1–60 chars |
-| `description` | 0–500 chars, plain text |
-| `link_url` | `https://` only, ≤ 300 chars |
-| `contact` | ≤ 120 chars, free text (email, phone, handle) |
-| `accent_color` | `#RRGGBB` |
+All caps (text lengths, images per listing, upload sizes, rentals, rate limits) are defined in
+[14 · Limits](14-limits.md), enforced server-side and mirrored as declarative rules in BUI forms.
 
 ## 4. Admin CLI
 
@@ -140,14 +140,6 @@ baldosa admin publish --all          # rebuild every bucket object from the data
 baldosa admin check-ledger
 ```
 
-## 5. Rate limits (initial)
+## 5. Rate limits
 
-| Scope | Limit |
-|---|---|
-| Anonymous reads per IP | Generous; mostly absorbed by Cloudflare cache |
-| `POST /v1/auth/google` per IP | 20 / min |
-| `POST /v1/media` per user | 30 / hour |
-| `voucher.redeem` per user | 10 / hour |
-| UI actions per user (all) | 120 / min |
-
-Implemented in-process (`tower_governor`) keyed by `CF-Connecting-IP` or user id.
+See [Limits §7](14-limits.md#7-rate-limits).

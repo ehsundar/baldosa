@@ -34,6 +34,7 @@ flowchart TB
         dns[DNS + TLS + WAF]
         static[Static assets<br/>web build]
         r2i[(R2 baldosa-public)]
+        r2p[(R2 baldosa-private<br/>uploads + originals)]
         r2b[(R2 baldosa-backups)]
     end
 
@@ -52,6 +53,7 @@ flowchart TB
     cfd --> api
     api --> pg
     api --> r2i
+    api --> r2p
     bk --> pg
     bk --> r2b
 ```
@@ -86,7 +88,7 @@ VM (mode 600) and in GitHub Actions secrets — never in Git.
 | `DATABASE_URL`, `POSTGRES_PASSWORD` | VM `.env` | yes |
 | `GOOGLE_CLIENT_IDS` | VM `.env` | no |
 | `ADMIN_EMAILS` | VM `.env` | no (private) |
-| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BUCKET` | VM `.env` | yes |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PUBLIC_BUCKET`, `R2_PRIVATE_BUCKET` | VM `.env` | yes |
 | `R2_BACKUP_*` (separate key, scoped to the backup bucket) | VM `.env` | yes |
 | `CLOUDFLARE_TUNNEL_TOKEN` | VM `.env` | yes |
 | `PUBLIC_CDN_BASE_URL` | VM `.env` | no |
@@ -94,7 +96,7 @@ VM (mode 600) and in GitHub Actions secrets — never in Git.
 | `SSH_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` (static deploy) | GitHub secrets | yes |
 
 R2 API tokens are scoped per bucket with the least privilege: the API's token can only read/write the
-public bucket; the backup token can only write the backups bucket.
+public and private media buckets (and presign `PUT`s for the private one); the backup token can only write the backups bucket.
 
 ## 6. CI/CD
 

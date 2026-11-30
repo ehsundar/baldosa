@@ -5,7 +5,8 @@
 | Data | How | Where | Retention |
 |---|---|---|---|
 | PostgreSQL | `pg_dump -Fc` nightly at 03:00 UTC by the `backup` container | `r2://baldosa-backups/pg/YYYY/MM/DD.dump` | 30 daily, 12 monthly (first of month) |
-| Images | Immutable objects in R2 (Cloudflare-durable); not re-creatable (originals are not kept) | `baldosa-public` `i/…` | Lifetime of listing + 30 days |
+| Image originals | Objects in R2 (Cloudflare-durable); variants can be regenerated from them | `baldosa-private` `originals/…` | While referenced + 30 days |
+| Image variants | Immutable objects in R2; re-creatable from originals | `baldosa-public` `i/…` | While referenced + 30 days |
 | Published documents | Not backed up — regenerated from the database with `baldosa admin publish --all` | `baldosa-public` | — |
 | Config | `/opt/baldosa/.env` | Password manager (manual copy after each change) | — |
 | VM | Hetzner snapshot weekly | Hetzner | 4 |
