@@ -1,0 +1,57 @@
+# Production deploy of the web app to Cloudflare static hosting (docs/09-infrastructure.md §1, §6).
+#
+# Manual or on a `v*` tag, like deploy.yml. Builds clients/web with the production API and CDN URLs and
+# uploads dist/ with `wrangler deploy` (config: infra/web/wrangler.jsonc).
+#
+# Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
+#   secrets: CLOUDFLARE_API_TOKEN (Workers deploy on the account only), CLOUDFLARE_ACCOUNT_ID
+#   vars (optional): API_BASE_URL, CDN_BASE_URL
+name: web-deploy
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: clients/web/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: clients/web/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm -C clients/web install --frozen-lockfile
+
+      - name: Test
+        run: pnpm -C clients/web test
+
+      - name: Build
+        env:
+          VITE_API_BASE_URL: ${{ vars.API_BASE_URL || 'https://baldosa-api.ehsandar.dev' }}
+          VITE_CDN_BASE_URL: ${{ vars.CDN_BASE_URL || 'https://baldosa-cdn.ehsandar.dev' }}
+        run: pnpm -C clients/web build
+
+      - name: Deploy static assets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --config infra/web/wrangler.jsonc

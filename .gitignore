@@ -8,6 +8,7 @@
 .env
 .env.*
 !.env.example
+!infra/.env.production.example
 
 # Rust
 server/target/

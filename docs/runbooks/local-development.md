@@ -87,6 +87,9 @@ client id in `.env` (`BALDOSA_AUTH__GOOGLE_CLIENT_IDS`, from M2) and `clients/we
 | `just gen` | Regenerate `contracts/` from the server, then client types when `clients/web` exists |
 | `just gen-check` | Fail if committed `contracts/` differ from the generated ones |
 | `just sqlx-prepare` | Refresh the `server/.sqlx/` offline cache after changing a query (commit the result) |
+| `just docker-build` | Build the production API image (`server/Dockerfile`) as `baldosa-api:local` |
+| `just prod-config` | Validate `infra/docker-compose.yml` with the placeholder `infra/.env.production.example` |
+| `just backup-rehearse [key]` | Backup → MinIO → restore into a throwaway Postgres, compare row counts ([backup & restore](backup-restore.md#restore-rehearsal-local)) |
 
 The `baldosa` binary itself: `baldosa [serve]`, `baldosa migrate`, `baldosa gen-contracts [--check]`,
 `baldosa admin …` (stubs until M1/M3).

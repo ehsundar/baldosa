@@ -3,8 +3,8 @@
 **Summary.** A single Hetzner Cloud VM runs Docker Compose with three long-lived containers:
 `api`, `postgres`, `cloudflared` (plus a nightly backup job). The VM exposes **no** public HTTP ports;
 Cloudflare Tunnel connects outbound and Cloudflare terminates TLS. The web app is a static build on
-Cloudflare. Images and backups live in R2. CI builds a container image on every push to `main` and
-deploys it over SSH.
+Cloudflare. Images and backups live in R2. A deploy workflow (manual or on a `v*` tag) builds the
+container images, pushes them to GHCR and deploys them over SSH.
 
 ---
 
@@ -73,13 +73,16 @@ flowchart TB
 
 | Service | Image | Notes |
 |---|---|---|
-| `postgres` | `postgres:17` | Volume `pgdata`; not published on any host port |
-| `api` | `ghcr.io/<owner>/baldosa-api:<sha>` | Reads config from `.env`; `depends_on: postgres (healthy)`; healthcheck `/readyz` |
-| `cloudflared` | `cloudflare/cloudflared` | `tunnel run` with token from `.env`; routes `baldosa-api.ehsandar.dev → http://api:8080` |
-| `backup` | small image with `pg_dump` + `rclone`/`aws` CLI | Nightly 03:00 UTC: `pg_dump -Fc` → `s3://baldosa-backups/pg/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
+| `postgres` | `postgres:17` | Volume `pgdata`; not published on any host port; healthcheck `pg_isready` |
+| `api` | `ghcr.io/<owner>/baldosa-api:<sha>` ([`server/Dockerfile`](../server/Dockerfile): Debian slim, non-root uid 10001, read-only root fs) | Config from `.env` via compose; `depends_on: postgres (healthy)`; healthcheck `/readyz` |
+| `cloudflared` | `cloudflare/cloudflared:<pinned>` | `tunnel run` with token from `.env` (remotely managed); routes `baldosa-api.ehsandar.dev → http://api:8080` (record: [`infra/cloudflared/config.yml`](../infra/cloudflared/config.yml)); healthcheck `tunnel ready` |
+| `backup` | `ghcr.io/<owner>/baldosa-backup:<sha>` ([`infra/backup/`](../infra/backup/): Alpine + `pg_dump` 17 + `rclone`, non-root) | Nightly 03:00 UTC: `pg_dump -Fc` → `baldosa-backups/pg/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly; unhealthy after 26 h without a successful backup |
 
-The compose file and `cloudflared` config live in `infra/`. Secrets live only in `/opt/baldosa/.env` on the
-VM (mode 600) and in GitHub Actions secrets — never in Git.
+All services: `restart: unless-stopped`, Docker log rotation, `no-new-privileges` and dropped
+capabilities (except `postgres`). The compose file ([`infra/docker-compose.yml`](../infra/docker-compose.yml),
+project name `baldosa-production`) and `cloudflared` config live in `infra/`. Secrets live only in
+`/opt/baldosa/.env` on the VM (mode 600; template [`infra/.env.production.example`](../infra/.env.production.example))
+and in GitHub Actions secrets — never in Git. Each container receives only the variables it needs.
 
 ## 5. Configuration and secrets
 
@@ -89,9 +92,11 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 
 | Variable | Read by | Where | Secret? |
 |---|---|---|---|
-| `DATABASE_URL`, `POSTGRES_PASSWORD` | api, postgres, backup | VM `.env` | yes |
-| `BALDOSA_ENVIRONMENT=production` | api | VM `.env` | no |
-| `BALDOSA_LOG__FORMAT=json` | api | VM `.env` | no |
+| `POSTGRES_PASSWORD` (URL-safe, e.g. `openssl rand -hex 32`) | postgres, api, backup | VM `.env` | yes |
+| `DATABASE_URL` (built from `POSTGRES_PASSWORD`) | api | compose file | — |
+| `BALDOSA_ENVIRONMENT=production` | api | compose file (fixed) | no |
+| `BALDOSA_LOG__FORMAT=json` | api | compose file (fixed) | no |
+| `API_IMAGE`, `API_TAG`, `BACKUP_IMAGE`, `BACKUP_TAG` | compose | VM `.env` (tags pinned by the deploy workflow) | no |
 | `BALDOSA_SERVER__CORS_ORIGINS=["https://baldosa.ehsandar.dev"]` | api | VM `.env` | no |
 | `BALDOSA_AUTH__GOOGLE_CLIENT_IDS` (from M2) | api | VM `.env` | no |
 | `BALDOSA_AUTH__ADMIN_EMAILS` (from M2) | api | VM `.env` | no (private) |
@@ -99,9 +104,12 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | `BALDOSA_STORAGE__ENDPOINT` (`https://<account_id>.r2.cloudflarestorage.com`), `BALDOSA_STORAGE__ACCESS_KEY_ID`, `BALDOSA_STORAGE__SECRET_ACCESS_KEY`, `BALDOSA_STORAGE__PUBLIC_BUCKET`, `BALDOSA_STORAGE__PRIVATE_BUCKET` | api | VM `.env` | yes |
 | `BALDOSA_PUBLIC__CDN_BASE_URL=https://baldosa-cdn.ehsandar.dev` | api | VM `.env` | no |
 | `BALDOSA_CLOUDFLARE__PURGE_TOKEN` (cache purge on the zone only, for unpublishing; from M4) | api | VM `.env` | yes |
-| `R2_BACKUP_*` (separate key, scoped to the backup bucket) | backup | VM `.env` | yes |
+| `R2_BACKUP_ENDPOINT`, `R2_BACKUP_ACCESS_KEY_ID`, `R2_BACKUP_SECRET_ACCESS_KEY`, `R2_BACKUP_BUCKET` (separate key, scoped to the backup bucket) | backup | VM `.env` | yes |
+| `BACKUP_TIME_UTC`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY` | backup | VM `.env` (defaults 03:00, 30, 12) | no |
 | `CLOUDFLARE_TUNNEL_TOKEN` | cloudflared | VM `.env` | yes |
-| `SSH_DEPLOY_KEY`, `CLOUDFLARE_API_TOKEN` (static deploy) | CI | GitHub secrets | yes |
+| `SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS` | CI (`deploy.yml`) | GitHub `production` environment secrets | yes |
+| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (static deploy) | CI (`web-deploy.yml`) | GitHub `production` environment secrets | yes |
+| `API_BASE_URL`, `CDN_BASE_URL` (optional overrides) | CI | GitHub `production` environment variables | no |
 
 `BALDOSA_DEV_AUTH` must never be set in production. `BALDOSA_ENVIRONMENT=production` makes the API
 refuse to start when it is: in production, start-up fails if `dev_auth` is true, if the storage keys
@@ -118,19 +126,28 @@ public and private media buckets (and presign `PUT`s for the private one); the b
 
 ```mermaid
 flowchart LR
-    push[push / PR] --> chk[check<br/>fmt · clippy · tests · sqlx check<br/>tsc · lint · tests · schema diff]
-    chk -->|main only| img[build + push<br/>api image :sha]
-    chk -->|main only| webb[vite build<br/>clients/web]
-    img --> dep[ssh deploy<br/>compose pull + up -d]
-    webb --> wr[deploy static assets]
+    push[push / PR] --> chk[server.yml · web.yml<br/>fmt · clippy · tests · sqlx check<br/>tsc · lint · tests · schema diff]
+    trig[manual run or v* tag] --> img[deploy.yml: build + push<br/>baldosa-api + baldosa-backup :sha, :latest]
+    trig --> webb[web-deploy.yml: vite build<br/>clients/web]
+    img --> dep[ssh deploy<br/>copy compose · pull · up -d]
+    webb --> wr[wrangler deploy<br/>static assets]
     dep --> smoke[smoke test<br/>/readyz]
 ```
 
-- **Server tests** run against a Postgres service container (`sqlx` needs a DB for compile-time query
-  checks, or use `SQLX_OFFLINE=true` with the checked-in `.sqlx/` cache).
-- **Deploy** is `docker compose pull api && docker compose up -d api`. Migrations run at start-up; the
-  old container keeps serving until the new one is healthy only if we add a blue/green step — for v1,
-  a few seconds of downtime are acceptable.
+- **Checks** (`server.yml`, `web.yml`) run on every push and PR. **Server tests** run against a Postgres
+  service container; lint builds use `SQLX_OFFLINE=true` with the checked-in `.sqlx/` cache, as does the
+  image build.
+- **Deploys are manual or tag-triggered** ([`deploy.yml`](../.github/workflows/deploy.yml),
+  [`web-deploy.yml`](../.github/workflows/web-deploy.yml), both in the GitHub `production` environment)
+  until production has run for a while; switching them to every push to `main` is a one-line trigger
+  change. Push a `v*` tag (or press *Run workflow*) only from a `main` commit whose checks are green.
+- **Deploy** copies `infra/docker-compose.yml` to the VM, then runs
+  `API_TAG=<sha> BACKUP_TAG=<sha> docker compose pull api backup && docker compose up -d`. Migrations run
+  at start-up; the old container keeps serving until the new one is healthy only if we add a blue/green
+  step — for v1, a few seconds of downtime are acceptable.
+- **Web** is uploaded to Cloudflare Workers static assets (assets only, SPA fallback) with
+  [`infra/web/wrangler.jsonc`](../infra/web/wrangler.jsonc), built with the production
+  `VITE_API_BASE_URL` / `VITE_CDN_BASE_URL`.
 - **Rollback**: redeploy the previous image tag (see [Deploy runbook](runbooks/deploy.md)).
 
 ## 7. Observability
