@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import {
+  drawingBufferSize,
+  fitTileSize,
+  gridLineAlpha,
+  gridLineWidthPx,
+  summariseFrameTimes,
+} from './view';
+
+describe('fitTileSize', () => {
+  it('fits the whole world on the tighter axis', () => {
+    expect(fitTileSize(1280, 640, 64, 64)).toBe(10);
+    expect(fitTileSize(400, 800, 16, 16)).toBe(25);
+  });
+
+  it('returns 0 for an empty world', () => {
+    expect(fitTileSize(100, 100, 0, 10)).toBe(0);
+  });
+});
+
+describe('grid lines', () => {
+  it('are invisible up to 12 physical pixels and fade in over the next 12', () => {
+    expect(gridLineAlpha(11.9)).toBe(0);
+    expect(gridLineAlpha(12)).toBe(0);
+    expect(gridLineAlpha(18)).toBeCloseTo(0.5);
+    expect(gridLineAlpha(24)).toBe(1);
+    expect(gridLineAlpha(500)).toBe(1);
+  });
+
+  it('are a whole number of physical pixels, never thinner than one', () => {
+    expect(gridLineWidthPx(1)).toBe(1);
+    expect(gridLineWidthPx(1.25)).toBe(1);
+    expect(gridLineWidthPx(2)).toBe(2);
+    expect(gridLineWidthPx(3)).toBe(3);
+  });
+});
+
+describe('drawingBufferSize', () => {
+  it('prefers exact device-pixel sizes', () => {
+    expect(drawingBufferSize(100.5, 50, 2, { width: 201, height: 100 })).toEqual({
+      width: 201,
+      height: 100,
+    });
+  });
+
+  it('rounds CSS size × dpr and never returns zero', () => {
+    expect(drawingBufferSize(100.4, 50.2, 1.5)).toEqual({ width: 151, height: 75 });
+    expect(drawingBufferSize(0, 0, 2)).toEqual({ width: 1, height: 1 });
+  });
+});
+
+describe('summariseFrameTimes', () => {
+  it('reports mean and percentiles', () => {
+    const samples = Array.from({ length: 100 }, (_, i) => i + 1);
+    expect(summariseFrameTimes(samples)).toEqual({
+      frames: 100,
+      meanMs: 50.5,
+      p50Ms: 51,
+      p95Ms: 96,
+      maxMs: 100,
+    });
+  });
+});
