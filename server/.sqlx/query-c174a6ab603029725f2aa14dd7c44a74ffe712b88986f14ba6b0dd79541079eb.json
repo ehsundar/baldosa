@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO voucher_redemptions (voucher_id, user_id, transfer_id, request_key)\n         VALUES ($1, $2, $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c174a6ab603029725f2aa14dd7c44a74ffe712b88986f14ba6b0dd79541079eb"
+}

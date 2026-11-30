@@ -145,6 +145,69 @@ pub async fn insert(
     .into())
 }
 
+/// Inserts a user signed in with Google subject `google_sub`, unless another sign-in created one
+/// for that subject first (`None`; the caller then locks and updates that user instead).
+pub async fn insert_google(
+    db: impl PgExecutor<'_>,
+    google_sub: &str,
+    email: &str,
+    display_name: &str,
+    avatar_url: Option<&str>,
+    role: Role,
+) -> Result<Option<User>, sqlx::Error> {
+    Ok(sqlx::query_as!(
+        Row,
+        "INSERT INTO users (id, google_sub, email, display_name, avatar_url, role)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (google_sub) DO NOTHING
+         RETURNING id, email, display_name, avatar_url, role, status",
+        Uuid::now_v7(),
+        google_sub,
+        email,
+        display_name,
+        avatar_url,
+        role.as_str()
+    )
+    .fetch_optional(db)
+    .await?
+    .map(User::from))
+}
+
+/// Brings stored roles in line with `auth.admin_emails` (start-up): admins whose email is no longer
+/// listed become members; Google-verified users whose email is listed become admins. With
+/// `keep_admins` (dev sign-in on, never in production) nobody is demoted, so the dev `admin` hint
+/// survives restarts. Returns `(promoted, demoted)`.
+pub async fn sync_admin_roles(
+    db: impl PgExecutor<'_>,
+    admin_emails: &[String],
+    keep_admins: bool,
+) -> Result<(u64, u64), sqlx::Error> {
+    let emails: Vec<String> = admin_emails
+        .iter()
+        .map(|e| e.trim().to_lowercase())
+        .collect();
+    let row = sqlx::query!(
+        r#"WITH changed AS (
+             UPDATE users
+             SET role = CASE WHEN lower(email) = ANY($1) THEN 'admin' ELSE 'member' END
+             WHERE (role = 'member' AND google_sub IS NOT NULL AND lower(email) = ANY($1))
+                OR (role = 'admin' AND NOT $2 AND NOT (lower(email) = ANY($1)))
+             RETURNING role
+           )
+           SELECT COUNT(*) FILTER (WHERE role = 'admin') AS "promoted!",
+                  COUNT(*) FILTER (WHERE role = 'member') AS "demoted!"
+           FROM changed"#,
+        &emails,
+        keep_admins
+    )
+    .fetch_one(db)
+    .await?;
+    Ok((
+        u64::try_from(row.promoted).unwrap_or(0),
+        u64::try_from(row.demoted).unwrap_or(0),
+    ))
+}
+
 /// Refreshes what sign-in owns: Google subject (linking a dev-created user), email, avatar and role.
 /// The display name belongs to the user and is left alone.
 pub async fn update_sign_in(

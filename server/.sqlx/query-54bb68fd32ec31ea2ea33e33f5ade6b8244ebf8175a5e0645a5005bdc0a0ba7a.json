@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE action_idempotency SET created_at = now() - interval '2 days'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "54bb68fd32ec31ea2ea33e33f5ade6b8244ebf8175a5e0645a5005bdc0a0ba7a"
+}

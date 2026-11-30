@@ -71,6 +71,7 @@ pub fn router(state: AppState) -> anyhow::Result<Router> {
         .route("/readyz", get(health::readyz))
         .route("/v1/config", get(config_route::get_config))
         .route("/v1/openapi.json", get(openapi::get_openapi))
+        .route("/v1/auth/nonce", post(auth_routes::post_nonce))
         .route("/v1/auth/google", post(auth_routes::post_google))
         .route("/v1/auth/logout", post(auth_routes::post_logout))
         .route("/v1/auth/sign-out", post(auth_routes::post_logout))

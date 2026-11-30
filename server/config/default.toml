@@ -31,8 +31,9 @@ config_cache_secs = 300
 google_client_ids = []
 # Verified emails that get role = admin on sign-in.
 admin_emails = []
-# session_cookie_domain is unset by default: a host-only cookie on the API host
-# (BALDOSA_AUTH__SESSION_COOKIE_DOMAIN).
+# session_cookie_domain is unset by default: a host-only cookie on the API host, named
+# __Host-baldosa_session in production (BALDOSA_AUTH__SESSION_COOKIE_DOMAIN). When set it must be a
+# bare host name (e.g. ehsandar.dev: no leading dot, scheme, port or path).
 # The web OAuth client id, published in GET /v1/config (auth.google_web_client_id) for the Google
 # button; also accepted as an audience. Unset: the web shows no Google button.
 # google_web_client_id = "1234-abc.apps.googleusercontent.com"
@@ -52,6 +53,8 @@ session_renew_after_secs = 3_600
 # Session look-ups are cached in-process this long (sign-out on this instance evicts at once).
 session_cache_secs = 60
 session_cache_max_entries = 10_000
+# Sign-in nonces (POST /v1/auth/nonce) are single use and expire after this long (docs/07-auth.md §2).
+sign_in_nonce_ttl_secs = 600
 
 [log]
 # "pretty" for development, "json" in production. RUST_LOG, when set, overrides `filter`.

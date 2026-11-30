@@ -2,7 +2,8 @@
 //!
 //! | Method | Path | |
 //! |---|---|---|
-//! | POST | `/v1/auth/google` | `{id_token, nonce?, client}` → `SignInResponse` (+ cookie on web, `session_token` on iOS) |
+//! | POST | `/v1/auth/nonce` | `{}` → `{nonce, expires_at}`: a single-use sign-in nonce |
+//! | POST | `/v1/auth/google` | `{id_token, nonce?, client}` → `SignInResponse` (+ cookie on web, `session_token` on iOS); `nonce` required for `web` |
 //! | POST | `/v1/auth/dev` | `{email, display_name?, admin?, client?}` → same; only routed when `dev_auth` is on |
 //! | POST | `/v1/auth/logout` (alias `/v1/auth/sign-out`) | Ends the current session; 204 |
 //! | GET | `/v1/auth/session` | The signed-in user, or 401 |
@@ -10,7 +11,7 @@
 use axum::{
     Json,
     extract::State,
-    http::{StatusCode, header},
+    http::{HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -22,6 +23,7 @@ use crate::{
     auth::{
         self, MaybeUser, User,
         google::VerifyError,
+        nonce,
         session::{ClientKind, UserView, clear_cookie, session_cookie},
     },
     error::{ApiError, ApiJson},
@@ -34,7 +36,9 @@ use crate::{
 pub struct GoogleSignIn {
     /// The Google ID token (JWT) from Google Identity Services or GoogleSignIn-iOS.
     pub id_token: String,
-    /// The nonce the client passed to Google; when sent, the token's `nonce` claim must equal it.
+    /// A nonce from `POST /v1/auth/nonce` that the client passed to Google. Required for `web`;
+    /// optional for `ios`. When sent, the token's `nonce` claim must equal it, and it is consumed:
+    /// unknown, expired or already used nonces are refused (401).
     #[serde(default)]
     pub nonce: Option<String>,
     /// `web` → session cookie; `ios` → `session_token` in the body.
@@ -71,6 +75,17 @@ pub struct SignInResponse {
     pub session_token: Option<String>,
 }
 
+/// A single-use sign-in nonce.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NonceResponse {
+    /// Pass to Google Identity Services (`nonce`), then send with the ID token.
+    pub nonce: String,
+    /// The nonce is refused after this time.
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    pub expires_at: OffsetDateTime,
+}
+
 /// The current session.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SessionResponse {
@@ -78,6 +93,30 @@ pub struct SessionResponse {
     #[serde(with = "time::serde::rfc3339")]
     #[schema(value_type = String, format = DateTime)]
     pub expires_at: OffsetDateTime,
+}
+
+/// Issues a short-lived, single-use nonce for Google sign-in (`docs/07-auth.md` §2). A `POST`, so the
+/// CSRF rule applies and nothing caches it.
+#[utoipa::path(
+    post,
+    path = "/v1/auth/nonce",
+    tag = "auth",
+    params(("X-Baldosa-Client" = String, Header, description = "Required unless a bearer token is sent (CSRF)")),
+    responses(
+        (status = 200, description = "A fresh nonce", body = NonceResponse),
+        (status = 403, description = "Missing X-Baldosa-Client", body = crate::error::ErrorBody),
+    )
+)]
+pub async fn post_nonce(State(state): State<AppState>) -> Result<Response, ApiError> {
+    let issued = nonce::issue(&state.db, &state.config).await?;
+    Ok((
+        [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(NonceResponse {
+            nonce: issued.nonce,
+            expires_at: issued.expires_at,
+        }),
+    )
+        .into_response())
 }
 
 /// Sign in with a Google ID token.
@@ -89,8 +128,8 @@ pub struct SessionResponse {
     params(("X-Baldosa-Client" = String, Header, description = "Required unless a bearer token is sent (CSRF)")),
     responses(
         (status = 200, description = "Signed in; web clients also get Set-Cookie: baldosa_session", body = SignInResponse),
-        (status = 400, description = "Malformed body", body = crate::error::ErrorBody),
-        (status = 401, description = "Invalid, expired or unverified ID token", body = crate::error::ErrorBody),
+        (status = 400, description = "Malformed body, or a web sign-in without a nonce", body = crate::error::ErrorBody),
+        (status = 401, description = "Invalid, expired or unverified ID token; unknown, expired or reused nonce", body = crate::error::ErrorBody),
         (status = 403, description = "Suspended account or missing X-Baldosa-Client", body = crate::error::ErrorBody),
         (status = 503, description = "Google sign-in not configured or Google's keys unavailable", body = crate::error::ErrorBody),
     )
@@ -99,6 +138,14 @@ pub async fn post_google(
     State(state): State<AppState>,
     ApiJson(body): ApiJson<GoogleSignIn>,
 ) -> Result<Response, ApiError> {
+    if body.client == ClientKind::Web
+        && state.google.is_configured()
+        && body.nonce.as_deref().is_none_or(str::is_empty)
+    {
+        return Err(ApiError::InvalidRequest(
+            "web sign-in needs a nonce from POST /v1/auth/nonce".to_owned(),
+        ));
+    }
     let identity = state
         .google
         .verify(&body.id_token, body.nonce.as_deref())
@@ -116,6 +163,19 @@ pub async fn post_google(
                 ApiError::Unauthenticated
             }
         })?;
+    // A token minted for a nonce is only accepted with it (so a captured web token cannot be
+    // replayed as `client: "ios"` without one).
+    if identity.nonce.is_some() && body.nonce.is_none() {
+        tracing::info!("Google ID token bound to a nonce sent without it");
+        return Err(ApiError::Unauthenticated);
+    }
+    // Consume the nonce, so the token cannot be replayed.
+    if let Some(n) = body.nonce.as_deref()
+        && !nonce::consume(&state.db, n).await?
+    {
+        tracing::info!("Google sign-in with an unknown, expired or used nonce refused");
+        return Err(ApiError::Unauthenticated);
+    }
     let user = auth::sign_in_google(&state.db, &state.config, &identity).await?;
     start_session(&state, &user, body.client).await
 }
@@ -162,7 +222,7 @@ async fn start_session(
     tracing::info!(user = %user.id, client = client.as_str(), "signed in");
     Ok(match client {
         ClientKind::Web => {
-            let cookie = session_cookie(&state.config, &session.token, state.sessions.lifetime());
+            let cookie = session_cookie(&state.config, &session.token, state.sessions.lifetime())?;
             ([(header::SET_COOKIE, cookie)], Json(body)).into_response()
         }
         ClientKind::Ios => {
@@ -189,7 +249,7 @@ pub async fn post_logout(
     }
     Ok((
         StatusCode::NO_CONTENT,
-        [(header::SET_COOKIE, clear_cookie(&state.config))],
+        [(header::SET_COOKIE, clear_cookie(&state.config)?)],
     )
         .into_response())
 }

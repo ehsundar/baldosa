@@ -407,7 +407,11 @@ Header parsing (`baldosa_ui::Capabilities::from_headers`):
 - URLs: only `https`, `mailto`, `tel`; `open_url` targets outside our domains show the destination first
   (the server marks its own URLs `trusted`). Media URLs are `https` (plain `http` only for local MinIO hosts
   listed in the validation policy). `Screen::validate` enforces these allow-lists, plus routes, action ids,
-  colours, keys, form structure and the document size cap (`limits.api.bui_screen_bytes`).
+  colours, keys, form structure and the document size cap (`limits.api.bui_screen_bytes`). Issues are
+  **errors** (URL or route outside the allow-lists, structure, ids, keys) or **advisory** (the size cap).
+  The API never serves a document with an error — debug and release builds both answer `500` with the
+  generic error body; release builds log and serve documents whose only issues are advisory (debug builds
+  refuse those too, so they surface in tests). The publisher refuses any issue in a pre-built tile sheet.
 - Screens and actions use the same session authentication as the rest of the API. Authorisation is checked
   in action handlers — hiding a button is never the security boundary.
 - Admin screens are only built for admins; admin actions re-check the role.

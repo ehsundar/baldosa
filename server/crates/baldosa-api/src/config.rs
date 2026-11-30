@@ -118,6 +118,8 @@ pub struct AuthConfig {
     pub session_cache_secs: u64,
     /// In-process session cache size.
     pub session_cache_max_entries: usize,
+    /// Lifetime of a sign-in nonce from `POST /v1/auth/nonce` (single use).
+    pub sign_in_nonce_ttl_secs: u64,
 }
 
 impl AuthConfig {
@@ -159,6 +161,7 @@ impl std::fmt::Debug for AuthConfig {
             .field("session_renew_after_secs", &self.session_renew_after_secs)
             .field("session_cache_secs", &self.session_cache_secs)
             .field("session_cache_max_entries", &self.session_cache_max_entries)
+            .field("sign_in_nonce_ttl_secs", &self.sign_in_nonce_ttl_secs)
             .finish()
     }
 }
@@ -556,11 +559,20 @@ impl Config {
             || auth.jwks_timeout_secs == 0
             || auth.jwks_fallback_cache_secs == 0
             || auth.session_cache_max_entries == 0
+            || auth.sign_in_nonce_ttl_secs == 0
         {
             return invalid(
-                "auth: google_issuers must not be empty; jwks_timeout_secs, jwks_fallback_cache_secs \
-                 and session_cache_max_entries must be positive",
+                "auth: google_issuers must not be empty; jwks_timeout_secs, jwks_fallback_cache_secs, \
+                 session_cache_max_entries and sign_in_nonce_ttl_secs must be positive",
             );
+        }
+        if let Some(domain) = &auth.session_cookie_domain
+            && !is_cookie_domain(domain)
+        {
+            return Err(ConfigError::Invalid(format!(
+                "auth.session_cookie_domain must be a bare host name such as `ehsandar.dev` (letters, \
+                 digits, `.` and `-`; no leading dot, scheme, port or path), got {domain:?}"
+            )));
         }
         let api = &self.limits.api;
         if api.sessions_per_user == 0 || api.session_lifetime_days == 0 {
@@ -677,6 +689,16 @@ fn is_origin(value: &str) -> bool {
         && !authority.as_str().contains(['@', '*'])
         && !authority.host().is_empty()
         && value == format!("{scheme}://{authority}")
+}
+
+/// A bare cookie `Domain`: `[A-Za-z0-9.-]+`, no leading or trailing dot, no empty label, and no
+/// scheme, port or path (those characters are refused by the character set).
+fn is_cookie_domain(value: &str) -> bool {
+    !value.is_empty()
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        && value.split('.').all(|label| !label.is_empty())
 }
 
 /// An `https` URL whose host is not a loopback name or address.
@@ -979,6 +1001,37 @@ mod tests {
             );
             Ok(())
         });
+    }
+
+    #[test]
+    fn cookie_domains_must_be_bare_host_names() {
+        let mut c = Config::defaults().unwrap();
+        for good in [
+            "ehsandar.dev",
+            "api.ehsandar.dev",
+            "localhost",
+            "a-b.example.com",
+        ] {
+            c.auth.session_cookie_domain = Some(good.into());
+            assert!(c.validate().is_ok(), "{good}");
+        }
+        for bad in [
+            ".ehsandar.dev",
+            "ehsandar.dev.",
+            "ehsandar..dev",
+            "ehsandar.dev:443",
+            "https://ehsandar.dev",
+            "ehsandar.dev/x",
+            "ehsandar.dev; Secure",
+            "ehs andar.dev",
+            "ehsandär.dev",
+        ] {
+            c.auth.session_cookie_domain = Some(bad.into());
+            assert!(
+                invalid_message(&c).contains("session_cookie_domain"),
+                "{bad} accepted"
+            );
+        }
     }
 
     #[test]

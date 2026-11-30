@@ -236,28 +236,34 @@ pub fn policy(config: &Config) -> Policy {
     }
 }
 
-/// Validates a screen: in debug builds an invalid document is a 500 (bugs surface in development and
-/// tests); release builds log it and serve it.
+/// Validates a screen. Debug builds refuse any issue (bugs surface in development and tests);
+/// release builds refuse URL, route and structural errors too and only log-and-serve advisory issues
+/// such as the size cap (`docs/12-server-driven-ui.md` §15).
 fn check_screen(config: &Config, screen: &Screen) -> Result<(), ApiError> {
-    match screen.validate(&policy(config)) {
-        Ok(()) => Ok(()),
-        Err(err) if cfg!(debug_assertions) => Err(ApiError::Internal(err.into())),
-        Err(err) => {
-            tracing::error!(screen = %screen.id, %err, "serving an invalid BUI screen");
-            Ok(())
-        }
-    }
+    screen
+        .validate(&policy(config))
+        .or_else(|err| enforce(err, cfg!(debug_assertions), "screen", &screen.id))
 }
 
 fn check_result(config: &Config, result: &ActionResult) -> Result<(), ApiError> {
-    match result.validate(&policy(config)) {
-        Ok(()) => Ok(()),
-        Err(err) if cfg!(debug_assertions) => Err(ApiError::Internal(err.into())),
-        Err(err) => {
-            tracing::error!(%err, "returning an invalid BUI action result");
-            Ok(())
-        }
+    result
+        .validate(&policy(config))
+        .or_else(|err| enforce(err, cfg!(debug_assertions), "action result", ""))
+}
+
+/// The verdict on an invalid document: a 500 (generic error body), unless this is a release build
+/// and every issue is advisory, which is logged and served.
+fn enforce(
+    err: baldosa_ui::InvalidDocument,
+    strict: bool,
+    what: &str,
+    id: &str,
+) -> Result<(), ApiError> {
+    if strict || !err.is_advisory_only() {
+        return Err(ApiError::Internal(err.into()));
     }
+    tracing::error!(what, id, %err, "serving a BUI document with advisory issues");
+    Ok(())
 }
 
 /// Headers that change a screen: the session and the capability headers.
@@ -568,6 +574,48 @@ mod tests {
             serde_json::to_string(&s)
                 .unwrap()
                 .contains("https://baldosa.ehsandar.dev")
+        );
+    }
+
+    #[test]
+    fn release_builds_refuse_unsafe_documents_and_serve_oversized_ones() {
+        let config = Config::defaults().unwrap();
+        let tiny = Policy {
+            max_document_bytes: 10,
+            ..policy(&config)
+        };
+        let oversized = Screen::root("big", "/big").body(ui![text("a long enough body")]);
+        let unsafe_link = Screen::root("bad", "/bad")
+            .body(ui![button("Go", Action::open_url("javascript:alert(1)"))]);
+        let bad_route =
+            Screen::root("bad", "/bad").body(ui![button("Go", Action::navigate("//evil.example"))]);
+        // Release (not strict): advisory only → served; URL/route violations → 500.
+        assert!(
+            enforce(
+                oversized.validate(&tiny).unwrap_err(),
+                false,
+                "screen",
+                "big"
+            )
+            .is_ok()
+        );
+        for doc in [&unsafe_link, &bad_route] {
+            let err = doc.validate(&policy(&config)).unwrap_err();
+            let refused = enforce(err, false, "screen", "bad").unwrap_err();
+            assert_eq!(
+                refused.status(),
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR
+            );
+        }
+        // Debug (strict): everything is refused.
+        assert!(
+            enforce(
+                oversized.validate(&tiny).unwrap_err(),
+                true,
+                "screen",
+                "big"
+            )
+            .is_err()
         );
     }
 

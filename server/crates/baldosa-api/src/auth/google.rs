@@ -40,6 +40,9 @@ pub struct GoogleIdentity {
     pub email: String,
     pub name: Option<String>,
     pub picture: Option<String>,
+    /// The token's `nonce` claim. A token bound to a nonce is only accepted with that nonce, which
+    /// sign-in then consumes (`docs/07-auth.md` §2).
+    pub nonce: Option<String>,
 }
 
 /// A fetched JWKS and how long it may be cached.
@@ -250,6 +253,7 @@ impl GoogleVerifier {
             email,
             name: claims.name.filter(|n| !n.trim().is_empty()),
             picture: claims.picture.filter(|p| !p.trim().is_empty()),
+            nonce: claims.nonce,
         })
     }
 

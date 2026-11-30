@@ -30,6 +30,9 @@ pub struct ClientConfig {
     pub auth: AuthSettings,
     pub grid: GridSettings,
     /// Rental prices: coins per tile per day, the offered durations and the renewal grace window.
+    /// Always sent by this server (from M3); optional in the contract so clients and fixtures written
+    /// against older servers stay valid.
+    #[schema(required = false)]
     pub pricing: PricingConfig,
     pub limits: ClientLimits,
 }

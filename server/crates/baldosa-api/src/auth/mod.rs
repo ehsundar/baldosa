@@ -2,9 +2,12 @@
 //! the request extractors.
 //!
 //! Sign-in upserts the user and derives the role from `auth.admin_emails` every time (config is the
-//! only way to grant admin). Suspended users cannot sign in, and their sessions stop resolving.
+//! only way to grant admin). The role is also re-checked whenever a session resolves
+//! ([`effective_role`]) and synced at start-up, so removing an email from the list demotes at once.
+//! Suspended users cannot sign in, and their sessions stop resolving.
 
 pub mod google;
+pub mod nonce;
 pub mod session;
 
 use sqlx::PgPool;
@@ -31,6 +34,36 @@ pub fn role_for(config: &Config, email: &str) -> Role {
     } else {
         Role::Member
     }
+}
+
+/// The role a session acts with: a stored `admin` counts only while the email is still listed in
+/// `auth.admin_emails` — or while `dev_auth` is on, so the dev sign-in's `admin` hint works locally
+/// (production refuses `dev_auth`).
+pub fn effective_role(
+    auth: &crate::config::AuthConfig,
+    dev_auth: bool,
+    stored: Role,
+    email: &str,
+) -> Role {
+    if stored == Role::Admin && (dev_auth || auth.is_admin_email(email)) {
+        Role::Admin
+    } else {
+        Role::Member
+    }
+}
+
+/// Start-up: brings stored roles in line with `auth.admin_emails` (see [`users::sync_admin_roles`]).
+pub async fn sync_roles(db: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
+    let (promoted, demoted) =
+        users::sync_admin_roles(db, &config.auth.admin_emails, config.dev_auth).await?;
+    if promoted + demoted > 0 {
+        tracing::info!(
+            promoted,
+            demoted,
+            "admin roles synced with auth.admin_emails"
+        );
+    }
+    Ok(())
 }
 
 /// A display name for a new user: the provider's name, else the email's local part, cut to
@@ -68,33 +101,40 @@ pub async fn sign_in_google(
         .as_deref()
         .filter(|p| p.to_ascii_lowercase().starts_with("https://"));
     let mut tx = db.begin().await?;
-    let user = match users::lock_for_google(&mut tx, &id.sub, &id.email).await? {
-        Some((existing, _)) => {
-            if !existing.active {
-                return Err(ApiError::Suspended);
+    let mut found = users::lock_for_google(&mut tx, &id.sub, &id.email).await?;
+    if found.is_none() {
+        let name = initial_display_name(config, id.name.as_deref(), &id.email);
+        match users::insert_google(&mut *tx, &id.sub, &id.email, &name, avatar, role).await? {
+            Some(created) => {
+                welcome(&mut tx, config, created.id).await?;
+                tx.commit().await?;
+                return Ok(created);
             }
-            let updated = users::update_sign_in(
-                &mut *tx,
-                existing.id,
-                Some(&id.sub),
-                &id.email,
-                avatar,
-                role,
-            )
-            .await?;
-            if updated.avatar_url != existing.avatar_url {
-                outbox::owner_profile_changed(&mut tx, existing.id).await?;
-            }
-            updated
+            // A concurrent first sign-in for the same subject won the insert (ON CONFLICT waited
+            // for it to commit): lock and refresh that user like any returning one.
+            None => found = users::lock_for_google(&mut tx, &id.sub, &id.email).await?,
         }
-        None => {
-            let name = initial_display_name(config, id.name.as_deref(), &id.email);
-            let user =
-                users::insert(&mut *tx, Some(&id.sub), &id.email, &name, avatar, role).await?;
-            welcome(&mut tx, config, user.id).await?;
-            user
-        }
+    }
+    let Some((existing, _)) = found else {
+        return Err(ApiError::Internal(anyhow::anyhow!(
+            "user for Google subject vanished during sign-in"
+        )));
     };
+    if !existing.active {
+        return Err(ApiError::Suspended);
+    }
+    let user = users::update_sign_in(
+        &mut *tx,
+        existing.id,
+        Some(&id.sub),
+        &id.email,
+        avatar,
+        role,
+    )
+    .await?;
+    if user.avatar_url != existing.avatar_url {
+        outbox::owner_profile_changed(&mut tx, existing.id).await?;
+    }
     tx.commit().await?;
     Ok(user)
 }
@@ -177,6 +217,17 @@ mod tests {
         c.auth.admin_emails = vec!["Boss@Example.com".into()];
         assert_eq!(role_for(&c, "boss@example.com"), Role::Admin);
         assert_eq!(role_for(&c, "other@example.com"), Role::Member);
+    }
+
+    #[test]
+    fn stored_admin_counts_only_while_listed_or_in_dev() {
+        let mut c = Config::defaults().unwrap();
+        c.auth.admin_emails = vec!["boss@example.com".into()];
+        let r = |dev, stored, email| effective_role(&c.auth, dev, stored, email);
+        assert_eq!(r(false, Role::Admin, "Boss@example.com"), Role::Admin);
+        assert_eq!(r(false, Role::Admin, "former@example.com"), Role::Member);
+        assert_eq!(r(true, Role::Admin, "former@example.com"), Role::Admin);
+        assert_eq!(r(false, Role::Member, "boss@example.com"), Role::Member);
     }
 }
 

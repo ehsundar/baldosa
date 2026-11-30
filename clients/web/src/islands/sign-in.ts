@@ -1,12 +1,13 @@
 /**
  * `sign_in` island (docs/12-server-driven-ui.md §4.2, docs/07-auth.md §2): the Google Identity
- * Services button, posting the ID token (with a fresh nonce) to `POST /v1/auth/google`. When the
+ * Services button, posting the ID token to `POST /v1/auth/google`. The nonce passed to GIS comes from
+ * `POST /v1/auth/nonce`: single use and short-lived, so the island fetches a fresh one after every
+ * attempt and shortly before the current one expires. When the
  * server enables dev auth (`/v1/config` `features.dev_auth`), a dev sign-in form posting to
  * `POST /v1/auth/dev` is shown as well. On success the island runs its `then` action; the shell
  * re-fetches visible screens when the auth state changes.
  */
 import { LitElement, html, nothing } from 'lit';
-import { randomId } from '../bui/api';
 import { emitAction } from '../bui/base';
 import type { IslandRenderer } from '../bui/host';
 import { isObject, type ComponentOf } from '../bui/types';
@@ -35,6 +36,11 @@ interface GisWindow {
 }
 
 let gisLoading: Promise<GisId> | null = null;
+
+/** Re-arm with a fresh nonce this long before the current one expires. */
+const NONCE_REFRESH_MARGIN_MS = 30_000;
+/** Never re-arm more often than this (a clock far off from the server's). */
+const NONCE_REFRESH_MIN_MS = 5_000;
 
 /** Loads the GIS script once (a `<script src>`; never inline code). */
 export function loadGis(doc: Document = document): Promise<GisId> {
@@ -83,8 +89,9 @@ export class BaldosaSignIn extends LitElement {
   declare services: SignInServices;
   declare status: string | null;
   declare busy: boolean;
-  private signInNonce = randomId();
   private rendered = false;
+  private gis: GisId | null = null;
+  private nonceTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     super();
@@ -106,32 +113,19 @@ export class BaldosaSignIn extends LitElement {
     if (this.providers.includes('google') && this.services.googleClientId) void this.mountGoogle();
   }
 
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this.nonceTimer !== null) clearTimeout(this.nonceTimer);
+    this.nonceTimer = null;
+  }
+
   private async mountGoogle(): Promise<void> {
     const clientId = this.services.googleClientId;
     const target = this.querySelector<HTMLElement>('.gis-button');
     if (!clientId || !target || this.rendered) return;
     try {
-      const gis = await (this.services.loadGis ?? loadGis)();
-      this.signInNonce = randomId();
-      gis.initialize({
-        client_id: clientId,
-        nonce: this.signInNonce,
-        ux_mode: 'popup',
-        use_fedcm_for_button: true,
-        callback: (response) => {
-          if (response.credential)
-            void this.complete(() =>
-              this.services.auth.signInWithGoogle(response.credential ?? '', this.signInNonce),
-            );
-        },
-      });
-      gis.renderButton(target, {
-        type: 'standard',
-        theme: 'outline',
-        size: 'large',
-        text: 'signin_with',
-        shape: 'pill',
-      });
+      this.gis = await (this.services.loadGis ?? loadGis)();
+      await this.armGoogle();
       this.rendered = true;
     } catch (err) {
       console.warn('baldosa: Google sign-in unavailable', err);
@@ -139,8 +133,60 @@ export class BaldosaSignIn extends LitElement {
     }
   }
 
-  private async complete(signIn: () => Promise<unknown>): Promise<void> {
-    if (this.busy) return;
+  /**
+   * Fetches a fresh server nonce and (re)initialises GIS with it, re-rendering the button so the next
+   * click uses it. Nonces are single use, so this runs again after every attempt and before expiry.
+   */
+  private async armGoogle(): Promise<void> {
+    const gis = this.gis;
+    const clientId = this.services.googleClientId;
+    const target = this.querySelector<HTMLElement>('.gis-button');
+    if (!gis || !clientId || !target) return;
+    const { nonce, expires_at } = await this.services.auth.signInNonce();
+    gis.initialize({
+      client_id: clientId,
+      nonce,
+      ux_mode: 'popup',
+      use_fedcm_for_button: true,
+      callback: (response) => {
+        if (response.credential) void this.completeGoogle(response.credential, nonce);
+      },
+    });
+    target.replaceChildren();
+    gis.renderButton(target, {
+      type: 'standard',
+      theme: 'outline',
+      size: 'large',
+      text: 'signin_with',
+      shape: 'pill',
+    });
+    if (this.nonceTimer !== null) clearTimeout(this.nonceTimer);
+    const left = Date.parse(expires_at) - Date.now() - NONCE_REFRESH_MARGIN_MS;
+    this.nonceTimer = setTimeout(
+      () => void this.rearm(),
+      Number.isFinite(left) ? Math.max(left, NONCE_REFRESH_MIN_MS) : NONCE_REFRESH_MIN_MS,
+    );
+  }
+
+  private async rearm(): Promise<void> {
+    if (!this.isConnected) return;
+    try {
+      await this.armGoogle();
+    } catch (err) {
+      console.warn('baldosa: refreshing the sign-in nonce failed', err);
+      this.status = 'Google sign-in could not be loaded. Check your connection and try again.';
+    }
+  }
+
+  private async completeGoogle(credential: string, nonce: string): Promise<void> {
+    const ok = await this.complete(() => this.services.auth.signInWithGoogle(credential, nonce));
+    // The nonce is spent (or was refused): the next attempt needs a fresh one.
+    if (!ok) await this.rearm();
+  }
+
+  /** Runs a sign-in; `true` when it succeeded. */
+  private async complete(signIn: () => Promise<unknown>): Promise<boolean> {
+    if (this.busy) return false;
     this.busy = true;
     this.status = null;
     try {
@@ -148,12 +194,15 @@ export class BaldosaSignIn extends LitElement {
     } catch (err) {
       console.warn('baldosa: sign-in failed', err);
       this.status = 'Signing in did not work. Please try again.';
-      return;
+      return false;
     } finally {
       this.busy = false;
     }
+    if (this.nonceTimer !== null) clearTimeout(this.nonceTimer);
+    this.nonceTimer = null;
     const then: unknown = this.node.props.then;
     if (isObject(then)) await emitAction(this, then);
+    return true;
   }
 
   private readonly onDevSubmit = (e: SubmitEvent): void => {

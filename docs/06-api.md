@@ -91,13 +91,15 @@ LOD level: `variant_sizes_px[k]` is drawn at L(k + 1), so it has as many entries
 
 `pricing` (from M3, `[pricing]` config) carries coins per tile per day, the offered rental durations and the
 renewal grace days ([Coins and rentals §5](05-coins-and-rentals.md#5-pricing)), so clients can show prices
-without hard-coding them; the price of `d` days is `coins_per_day × d`.
+without hard-coding them; the price of `d` days is `coins_per_day × d`. Like `auth`, it is always sent but
+optional in the contract (older servers lack it).
 
 ### 2.2 Auth
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/v1/auth/google` | `{id_token, nonce?, client: "web"\|"ios"}` → `SignInResponse` (+ cookie on web, `session_token` on iOS) |
+| POST | `/v1/auth/nonce` | `{}` → `{nonce, expires_at}`: a single-use sign-in nonce for Google Identity Services ([Auth §2](07-auth.md#2-web-flow)); `Cache-Control: no-store` |
+| POST | `/v1/auth/google` | `{id_token, nonce?, client: "web"\|"ios"}` → `SignInResponse` (+ cookie on web, `session_token` on iOS). `nonce` (from `/v1/auth/nonce`) is required for `web` and consumed |
 | POST | `/v1/auth/dev` | `{email, display_name?, admin?, client?}` → `SignInResponse`. Only routed when `dev_auth` is on (404 otherwise) |
 | POST | `/v1/auth/logout` | Ends the current session, clears the cookie; `204`, idempotent. Alias: `/v1/auth/sign-out` |
 | GET | `/v1/auth/session` | `{user, expires_at}` when signed in, else `401` — the web cannot read its `HttpOnly` cookie |
@@ -110,8 +112,10 @@ without hard-coding them; the price of `d` days is `coins_per_day × d`.
 }
 ```
 
-`session_token` is only present for `client: "ios"`; web clients get `Set-Cookie: baldosa_session=…` instead.
-Errors: `400` malformed body, `401` invalid / expired / unverified ID token, `403` suspended account or missing
+`session_token` is only present for `client: "ios"`; web clients get the session cookie instead
+(`__Host-baldosa_session` in production, `baldosa_session` locally or with a cookie domain — [Auth §2](07-auth.md#2-web-flow)).
+Errors: `400` malformed body or a web sign-in without `nonce`, `401` invalid / expired / unverified ID token or
+an unknown / expired / already used nonce, `403` suspended account or missing
 `X-Baldosa-Client`, `503` Google sign-in not configured or Google's keys unreachable. See [Auth](07-auth.md).
 
 ### 2.3 Media (signed in)

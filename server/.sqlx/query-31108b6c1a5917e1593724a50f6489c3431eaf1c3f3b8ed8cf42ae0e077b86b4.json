@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO transfers (id, kind, idempotency_key, request_hash) VALUES ($1, 'grant', $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "31108b6c1a5917e1593724a50f6489c3431eaf1c3f3b8ed8cf42ae0e077b86b4"
+}

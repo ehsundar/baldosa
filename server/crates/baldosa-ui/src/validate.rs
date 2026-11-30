@@ -33,12 +33,22 @@ pub struct Policy {
     pub insecure_media_hosts: Vec<String>,
 }
 
+/// How serious an [`Issue`] is (`docs/12-server-driven-ui.md` §15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Severity {
+    /// Worth fixing but safe to serve: the document size cap.
+    Advisory,
+    /// Never served: a URL or route outside the allow-lists, a broken structure, a bad id or key.
+    Error,
+}
+
 /// One problem found in a document.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Issue {
     /// Where: e.g. `body[0].children[2]`.
     pub path: String,
     pub message: String,
+    pub severity: Severity,
 }
 
 /// A document failed validation.
@@ -46,6 +56,13 @@ pub struct Issue {
 #[error("invalid BUI document: {}", .issues.iter().map(|i| format!("{}: {}", i.path, i.message)).collect::<Vec<_>>().join("; "))]
 pub struct InvalidDocument {
     pub issues: Vec<Issue>,
+}
+
+impl InvalidDocument {
+    /// `true` when every issue is [`Severity::Advisory`], so release builds may log and serve it.
+    pub fn is_advisory_only(&self) -> bool {
+        self.issues.iter().all(|i| i.severity == Severity::Advisory)
+    }
 }
 
 /// What a URL is used for; decides the allowed schemes.
@@ -347,7 +364,7 @@ impl Screen {
             Ok(bytes)
                 if policy.max_document_bytes > 0 && bytes.len() > policy.max_document_bytes =>
             {
-                v.issue(
+                v.advisory(
                     "",
                     format!(
                         "document is {} bytes; the cap is {} (paginate lists)",
@@ -421,9 +438,10 @@ impl ActionResult {
             } => {
                 v.keys("invalidate", invalidate);
                 if let Err(e) = screen.validate(policy) {
-                    for i in e.issues {
-                        v.issue(&format!("screen.{}", i.path), i.message);
-                    }
+                    v.issues.extend(e.issues.into_iter().map(|i| Issue {
+                        path: format!("screen.{}", i.path),
+                        ..i
+                    }));
                 }
             }
         }
@@ -460,6 +478,15 @@ impl<'p> Validator<'p> {
         self.issues.push(Issue {
             path: path.to_owned(),
             message: message.into(),
+            severity: Severity::Error,
+        });
+    }
+
+    fn advisory(&mut self, path: &str, message: impl Into<String>) {
+        self.issues.push(Issue {
+            path: path.to_owned(),
+            message: message.into(),
+            severity: Severity::Advisory,
         });
     }
 
@@ -794,6 +821,25 @@ mod tests {
         ] {
             assert!(check_url(url, used, &p).is_err(), "{url}");
         }
+    }
+
+    #[test]
+    fn only_the_size_cap_is_advisory() {
+        use crate::build::*;
+        let tiny = Policy {
+            max_document_bytes: 10,
+            ..policy()
+        };
+        let big = Screen::root("big", "/big").body(ui![text("a long enough body")]);
+        let err = big.validate(&tiny).unwrap_err();
+        assert!(err.is_advisory_only(), "{err}");
+        let bad_route = Screen::root("bad", "/big").body(ui![
+            text("x"),
+            button("Go", Action::navigate("//evil.example")),
+        ]);
+        let err = bad_route.validate(&tiny).unwrap_err();
+        assert!(!err.is_advisory_only(), "{err}");
+        assert!(err.issues.iter().any(|i| i.severity == Severity::Error));
     }
 
     #[test]

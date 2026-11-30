@@ -140,7 +140,10 @@ unpublishing removes both with the `l/{listing}/` prefix. The sheet (`id: "tile"
 refresh keys `tile:{x}:{y}` and `listing:{id}`) holds the 1024 px picture with the accent as placeholder, title,
 description, website (`open_url`, untrusted), contact (`mailto:` when it is an email), owner, "Rented until",
 detail pictures (256 px) and — when `public.web_base_url` is `https` — a Share button for `/@x,y`. Listings
-published before the sheet existed get one on their next revision or with `baldosa admin publish --all`.
+published before the sheet existed get one on their next revision or with `baldosa admin publish --all`
+(run it once after deploying M2, [Deploy runbook](runbooks/deploy.md)). Until then a client that gets `404`
+for the sheet shows a minimal native sheet built from the chunk tile (picture with the accent as
+placeholder, title) plus the actions part.
 
 Empty tiles have no published document; the client shows a native "empty tile" state with a
 "Rent this tile" action that routes to the API-driven rent flow (`/tile/{x}/{y}/actions` returns that button,

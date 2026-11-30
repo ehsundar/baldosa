@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiClient, HttpError, fetchPublicScreen } from './api';
+import { ApiClient, HttpError, fetchPublicScreen, isRoute } from './api';
+import { linkHref } from './elements/content';
 
 function client(response: () => Response) {
   const fetchFn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() =>
@@ -114,5 +115,57 @@ describe('ApiClient', () => {
       'https://cdn.test/l/x/r1.bui-1.json',
     );
     expect(fetchFn.mock.calls[0]?.[1]).toEqual({ credentials: 'omit' });
+  });
+
+  it('fetches a sign-in nonce with a CSRF-protected POST', async () => {
+    const { api, fetchFn } = client(
+      () => new Response(JSON.stringify({ nonce: 'n-1', expires_at: '2026-12-01T00:10:00Z' })),
+    );
+    expect(await api.signInNonce()).toEqual({ nonce: 'n-1', expires_at: '2026-12-01T00:10:00Z' });
+    const [url, init] = fetchFn.mock.calls[0] ?? [];
+    expect(url).toBe('https://api.test/v1/auth/nonce');
+    expect(init?.method).toBe('POST');
+    expect(init?.credentials).toBe('include');
+    expect(init?.headers).toMatchObject({ 'X-Baldosa-Client': 'web' });
+    await expect(client(() => new Response('{}')).api.signInNonce()).rejects.toThrow(
+      'did not return a nonce',
+    );
+  });
+});
+
+describe('routes', () => {
+  it('accept plain paths and refuse what the server refuses', () => {
+    for (const ok of ['/me', '/tile/3/-4', '/listing/edit?rental=01', '/@3,-4'])
+      expect(isRoute(ok), ok).toBe(true);
+    for (const bad of [
+      '',
+      'me',
+      '//evil.example',
+      '/\\evil.example',
+      '/a\\b',
+      '/a b',
+      '/a\tb',
+      '/a\nb',
+      '/\u0000x',
+      '/\u007fx',
+      '/\u00a0x',
+      '/\u2028x',
+      'https://evil.example',
+      null,
+      42,
+    ])
+      expect(isRoute(bad), JSON.stringify(bad)).toBe(false);
+  });
+
+  it('give navigate links an href only for valid routes', () => {
+    expect(linkHref({ type: 'navigate', route: '/me' })).toBe('/me');
+    expect(linkHref({ type: 'navigate', route: '//evil.example' })).toBeNull();
+    expect(linkHref({ type: 'navigate', route: '/\\evil.example' })).toBeNull();
+    expect(linkHref({ type: 'navigate', route: 'javascript:alert(1)' })).toBeNull();
+    expect(linkHref({ type: 'navigate', route: 7 })).toBeNull();
+    expect(linkHref({ type: 'open_url', url: 'https://example.org/' })).toBe(
+      'https://example.org/',
+    );
+    expect(linkHref({ type: 'open_url', url: 'javascript:alert(1)' })).toBeNull();
   });
 });

@@ -29,6 +29,19 @@ From a `main` commit whose `server` and `web` checks are green, either push a ta
 
 Migrations run automatically when the new API container starts.
 
+**After deploying M2** (the first release that publishes pre-built tile sheets,
+`l/{id}/r{rev}.bui-1.json`), rebuild the bucket projection once so listings published before M2 get their
+sheet:
+
+```bash
+# on the VM
+cd /opt/baldosa && docker compose exec api baldosa admin publish --all
+```
+
+Until then the web shows a minimal native sheet for those tiles ([Published content §4](../13-published-content.md#4-server-driven-ui-on-static-files)).
+The same release renames the production session cookie to `__Host-baldosa_session` when
+`BALDOSA_AUTH__SESSION_COOKIE_DOMAIN` is unset, which signs web users out once.
+
 ## Manual deploy of a specific version
 
 ```bash

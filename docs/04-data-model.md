@@ -12,6 +12,11 @@ database itself, not just by application code.
 ```mermaid
 erDiagram
     users ||--o{ sessions : has
+    auth_nonces {
+        bytea nonce_hash PK "sha256 of a single-use sign-in nonce"
+        timestamptz created_at
+        timestamptz expires_at
+    }
     users ||--|| accounts : "owns (wallet)"
     users ||--o{ rentals : rents
     users ||--o{ images : uploads

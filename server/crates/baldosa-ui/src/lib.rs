@@ -42,7 +42,7 @@ pub use islands::{Island, IslandKind, Native};
 pub use result::{ActionResult, Toast};
 pub use screen::{Detent, Presentation, Refresh, Screen};
 pub use theme::{CoinTokens, Theme};
-pub use validate::{FieldErrors, InvalidDocument, Policy};
+pub use validate::{FieldErrors, InvalidDocument, Policy, Severity};
 pub use values::{Colour, DateStyle, DisplayValue, FormValue, Icon, Key};
 
 /// The BUI protocol version this server builds documents for.

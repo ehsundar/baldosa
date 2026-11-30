@@ -3,8 +3,13 @@
 //! extractors.
 //!
 //! - Token: 32 random bytes, base64url without padding. Only its SHA-256 is stored.
-//! - Web: `baldosa_session` cookie (`HttpOnly; SameSite=Lax; Path=/`, `Secure` in production, `Domain`
-//!   from `auth.session_cookie_domain`). Native: `Authorization: Bearer <token>`. Bearer wins if both.
+//! - Web: a session cookie (`HttpOnly; SameSite=Lax; Path=/`, `Secure` in production, `Domain` from
+//!   `auth.session_cookie_domain`). Without a domain in production it is `__Host-baldosa_session`, which
+//!   a sibling subdomain cannot set (cookie tossing); otherwise `baldosa_session`. When a request
+//!   carries several cookies of that name, each is tried and the first live session wins. Native:
+//!   `Authorization: Bearer <token>`. Bearer wins if both.
+//! - Roles: a stored `admin` only counts while the email is in `auth.admin_emails`
+//!   ([`super::effective_role`]).
 //! - Sliding: a session used more than `auth.session_renew_after_secs` after its last renewal gets
 //!   `expires_at = now + limits.api.session_lifetime_days` (and the cookie is re-sent).
 //! - Look-ups are cached in-process for `auth.session_cache_secs`; sign-out evicts at once here.
@@ -43,8 +48,11 @@ use crate::{
     routes::health::DATABASE_UNAVAILABLE,
 };
 
-/// Name of the web session cookie.
+/// Name of the web session cookie when it carries a `Domain` or in development (plain http).
 pub const COOKIE_NAME: &str = "baldosa_session";
+/// Name of the host-only production cookie: browsers only accept it with `Secure`, `Path=/` and no
+/// `Domain`, so a sibling subdomain cannot plant one (cookie tossing).
+pub const HOST_COOKIE_NAME: &str = "__Host-baldosa_session";
 /// The CSRF header every non-bearer state-changing request must carry (`docs/07-auth.md` §2).
 pub const CSRF_HEADER: &str = "x-baldosa-client";
 /// Random bytes in a session token.
@@ -125,6 +133,8 @@ pub struct SessionStore {
     renew_after: time::Duration,
     lifetime: time::Duration,
     cap: u32,
+    auth: crate::config::AuthConfig,
+    dev_auth: bool,
 }
 
 /// A freshly created session.
@@ -145,6 +155,8 @@ impl SessionStore {
             renew_after: secs(config.auth.session_renew_after_secs),
             lifetime: secs(lifetime_secs),
             cap: config.limits.api.sessions_per_user,
+            auth: config.auth.clone(),
+            dev_auth: config.dev_auth,
         }
     }
 
@@ -191,12 +203,17 @@ impl SessionStore {
             None => match sessions::lookup(db, &hash).await? {
                 Some(row) => (
                     SessionUser {
+                        role: super::effective_role(
+                            &self.auth,
+                            self.dev_auth,
+                            Role::parse(&row.role),
+                            &row.email,
+                        ),
                         session_id: row.session_id,
                         user_id: row.user_id,
                         email: row.email,
                         display_name: row.display_name,
                         avatar_url: row.avatar_url,
-                        role: Role::parse(&row.role),
                         expires_at: row.expires_at,
                     },
                     row.last_seen_at,
@@ -263,18 +280,34 @@ fn secs(s: u64) -> time::Duration {
     time::Duration::seconds(i64::try_from(s).unwrap_or(i64::MAX))
 }
 
+/// The session cookie's name for this deployment: `__Host-baldosa_session` in production without
+/// `auth.session_cookie_domain`, else `baldosa_session` (`docs/07-auth.md` §2).
+pub fn cookie_name(config: &Config) -> &'static str {
+    if config.environment == Environment::Production && config.auth.session_cookie_domain.is_none()
+    {
+        HOST_COOKIE_NAME
+    } else {
+        COOKIE_NAME
+    }
+}
+
 /// `Set-Cookie` value carrying `token`, valid for `max_age`.
-pub fn session_cookie(config: &Config, token: &str, max_age: time::Duration) -> HeaderValue {
+pub fn session_cookie(
+    config: &Config,
+    token: &str,
+    max_age: time::Duration,
+) -> Result<HeaderValue, ApiError> {
     cookie_value(config, token, max_age.whole_seconds().max(0))
 }
 
 /// `Set-Cookie` value deleting the session cookie.
-pub fn clear_cookie(config: &Config) -> HeaderValue {
+pub fn clear_cookie(config: &Config) -> Result<HeaderValue, ApiError> {
     cookie_value(config, "", 0)
 }
 
-fn cookie_value(config: &Config, value: &str, max_age: i64) -> HeaderValue {
-    let mut c = format!("{COOKIE_NAME}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}");
+fn cookie_value(config: &Config, value: &str, max_age: i64) -> Result<HeaderValue, ApiError> {
+    let name = cookie_name(config);
+    let mut c = format!("{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}");
     if let Some(domain) = &config.auth.session_cookie_domain {
         c.push_str("; Domain=");
         c.push_str(domain);
@@ -283,8 +316,10 @@ fn cookie_value(config: &Config, value: &str, max_age: i64) -> HeaderValue {
     if config.environment == Environment::Production {
         c.push_str("; Secure");
     }
-    // Tokens are base64url and the domain is validated config, so this cannot fail.
-    HeaderValue::from_str(&c).unwrap_or(HeaderValue::from_static("baldosa_session=; Max-Age=0"))
+    // Tokens are base64url and `Config::validate` restricts the domain to `[A-Za-z0-9.-]`, so this
+    // only fails on a bug; it is an error, never a silently different cookie.
+    HeaderValue::from_str(&c)
+        .map_err(|e| ApiError::Internal(anyhow::anyhow!("building the session cookie: {e}")))
 }
 
 /// The bearer token, if any.
@@ -295,16 +330,25 @@ pub fn bearer_token(headers: &HeaderMap) -> Option<&str> {
     (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
 }
 
-/// The session cookie's value, if any.
-pub fn cookie_token(headers: &HeaderMap) -> Option<&str> {
-    headers
+/// Every non-empty value of the session cookie `name`, in header order, without duplicates. A
+/// browser sends several when cookies with the same name but different `Domain`/`Path` exist (one
+/// may have been tossed in by a sibling subdomain), so the caller tries each.
+pub fn cookie_tokens<'h>(headers: &'h HeaderMap, name: &str) -> Vec<&'h str> {
+    let mut out: Vec<&str> = Vec::new();
+    for value in headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, value)| *name == COOKIE_NAME && !value.is_empty())
-        .map(|(_, value)| value)
+        .filter(|(n, v)| *n == name && !v.is_empty())
+        .map(|(_, v)| v)
+    {
+        if !out.contains(&value) {
+            out.push(value);
+        }
+    }
+    out
 }
 
 fn has_csrf_header(headers: &HeaderMap) -> bool {
@@ -317,49 +361,65 @@ fn has_csrf_header(headers: &HeaderMap) -> bool {
 /// Resolves the session, enforces the CSRF rule and re-sends the cookie on renewal. Runs on every
 /// request, inside the CORS layer (preflights never reach it).
 pub async fn middleware(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
-    let headers = req.headers();
-    let bearer = bearer_token(headers).map(str::to_owned);
-    let cookie = cookie_token(headers).map(str::to_owned);
     let safe = matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
-    if !safe && bearer.is_none() && !has_csrf_header(headers) {
-        return ApiError::Csrf.into_response();
+    match resolve_viewer(&state, req.headers(), safe).await {
+        Ok((viewer, set_cookie)) => {
+            req.extensions_mut().insert(viewer);
+            let mut resp = next.run(req).await;
+            if let Some(value) = set_cookie
+                && !resp.headers().contains_key(header::SET_COOKIE)
+            {
+                resp.headers_mut().append(header::SET_COOKIE, value);
+            }
+            resp
+        }
+        Err(err) => err.into_response(),
     }
-    let (token, via) = match (bearer, cookie) {
-        (Some(t), _) => (Some(t), Via::Bearer),
-        (None, Some(t)) => (Some(t), Via::Cookie),
-        (None, None) => (None, Via::Cookie),
+}
+
+/// The CSRF check and session resolution behind [`middleware`]: the viewer, and the cookie to send
+/// back (renewed, or cleared when only dead session cookies were presented).
+async fn resolve_viewer(
+    state: &AppState,
+    headers: &HeaderMap,
+    safe: bool,
+) -> Result<(Viewer, Option<HeaderValue>), ApiError> {
+    let bearer = bearer_token(headers);
+    if !safe && bearer.is_none() && !has_csrf_header(headers) {
+        return Err(ApiError::Csrf);
+    }
+    let (tokens, via) = match bearer {
+        Some(t) => (vec![t], Via::Bearer),
+        None => (
+            cookie_tokens(headers, cookie_name(&state.config)),
+            Via::Cookie,
+        ),
     };
-    let mut viewer = Viewer(None);
-    let mut set_cookie = None;
-    if let Some(token) = &token {
+    for token in &tokens {
         match state.sessions.resolve(&state.db, token).await {
             Ok(Some((user, renewed))) => {
-                if renewed && via == Via::Cookie {
+                let set_cookie = if renewed && via == Via::Cookie {
                     let left = user.expires_at - OffsetDateTime::now_utc();
-                    set_cookie = Some(session_cookie(&state.config, token, left));
-                }
-                viewer = Viewer(Some(user));
+                    Some(session_cookie(&state.config, token, left)?)
+                } else {
+                    None
+                };
+                return Ok((Viewer(Some(user)), set_cookie));
             }
-            // Unknown or expired: anonymous. A dead cookie is cleared so the browser stops sending it.
-            Ok(None) => {
-                if via == Via::Cookie {
-                    set_cookie = Some(clear_cookie(&state.config));
-                }
-            }
+            Ok(None) => {}
             Err(err) => {
                 tracing::warn!(error = %err, "session look-up failed");
-                return ApiError::Unavailable(DATABASE_UNAVAILABLE).into_response();
+                return Err(ApiError::Unavailable(DATABASE_UNAVAILABLE));
             }
         }
     }
-    req.extensions_mut().insert(viewer);
-    let mut resp = next.run(req).await;
-    if let Some(value) = set_cookie
-        && !resp.headers().contains_key(header::SET_COOKIE)
-    {
-        resp.headers_mut().append(header::SET_COOKIE, value);
-    }
-    resp
+    // Unknown or expired: anonymous. A dead cookie is cleared so the browser stops sending it.
+    let set_cookie = if !tokens.is_empty() && via == Via::Cookie {
+        Some(clear_cookie(&state.config)?)
+    } else {
+        None
+    };
+    Ok((Viewer(None), set_cookie))
 }
 
 /// The signed-in user, if any.
@@ -460,18 +520,42 @@ mod tests {
     #[test]
     fn cookie_attributes_follow_the_environment() {
         let mut config = Config::defaults().unwrap();
-        let dev = session_cookie(&config, "tok", time::Duration::days(30));
+        let dev = session_cookie(&config, "tok", time::Duration::days(30)).unwrap();
         assert_eq!(
             dev.to_str().unwrap(),
             "baldosa_session=tok; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000"
         );
         config.environment = Environment::Production;
         config.auth.session_cookie_domain = Some("ehsandar.dev".into());
-        let prod = clear_cookie(&config);
+        let prod = clear_cookie(&config).unwrap();
         assert_eq!(
             prod.to_str().unwrap(),
             "baldosa_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0; Domain=ehsandar.dev; Secure"
         );
+    }
+
+    #[test]
+    fn production_host_only_cookies_use_the_host_prefix() {
+        let mut config = Config::defaults().unwrap();
+        config.environment = Environment::Production;
+        assert_eq!(cookie_name(&config), HOST_COOKIE_NAME);
+        let c = session_cookie(&config, "tok", time::Duration::days(30)).unwrap();
+        assert_eq!(
+            c.to_str().unwrap(),
+            "__Host-baldosa_session=tok; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000; Secure"
+        );
+        // Development (http): the plain name, since `__Host-` requires `Secure`.
+        config.environment = Environment::Development;
+        assert_eq!(cookie_name(&config), COOKIE_NAME);
+    }
+
+    #[test]
+    fn an_unencodable_cookie_is_an_error_not_a_fallback() {
+        let mut config = Config::defaults().unwrap();
+        // `validate` refuses this; building the cookie must not quietly drop or replace it.
+        config.auth.session_cookie_domain = Some("bad\ndomain".into());
+        assert!(session_cookie(&config, "tok", time::Duration::days(1)).is_err());
+        assert!(clear_cookie(&config).is_err());
     }
 
     #[test]
@@ -481,12 +565,21 @@ mod tests {
             header::COOKIE,
             "a=1; baldosa_session=abc; b=2".parse().unwrap(),
         );
-        assert_eq!(cookie_token(&h), Some("abc"));
+        assert_eq!(cookie_tokens(&h, COOKIE_NAME), vec!["abc"]);
         h.insert(header::AUTHORIZATION, "Bearer xyz".parse().unwrap());
         assert_eq!(bearer_token(&h), Some("xyz"));
         h.insert(header::AUTHORIZATION, "Basic xyz".parse().unwrap());
         assert_eq!(bearer_token(&h), None);
         h.insert(header::COOKIE, "baldosa_session=".parse().unwrap());
-        assert_eq!(cookie_token(&h), None);
+        assert!(cookie_tokens(&h, COOKIE_NAME).is_empty());
+        // Several cookies of the same name (one tossed by a sibling subdomain): all, in order, once.
+        h.insert(
+            header::COOKIE,
+            "baldosa_session=tossed; __Host-baldosa_session=real; baldosa_session=mine; baldosa_session=tossed"
+                .parse()
+                .unwrap(),
+        );
+        assert_eq!(cookie_tokens(&h, COOKIE_NAME), vec!["tossed", "mine"]);
+        assert_eq!(cookie_tokens(&h, HOST_COOKIE_NAME), vec!["real"]);
     }
 }
