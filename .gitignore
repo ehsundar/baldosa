@@ -16,3 +16,4 @@ server/target/
 node_modules/
 clients/web/dist/
 *.tsbuildinfo
+.claude/worktrees/
