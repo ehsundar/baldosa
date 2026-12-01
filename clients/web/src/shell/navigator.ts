@@ -431,15 +431,21 @@ export class Navigator implements BuiHost {
     if (entry.afterSignIn !== undefined || entry.route.startsWith('/dev/')) return;
     if (!entry.screen) entry.status = 'loading';
     this.changed();
+    // A `replace` navigation re-uses the entry for another route while this fetch is in flight
+    // (e.g. an action's invalidation refresh racing its `then: navigate(replace)`); a result for
+    // the route the entry has left must not overwrite the screen that replaced it.
+    const route = entry.route;
     try {
-      if (entry.kind === 'tile' && entry.tile) {
-        entry.screen = await this.deps.loadTile(entry.tile);
-      } else {
-        entry.screen = await this.fetchScreen(entry.route);
-      }
+      const screen =
+        entry.kind === 'tile' && entry.tile
+          ? await this.deps.loadTile(entry.tile)
+          : await this.fetchScreen(route);
+      if (entry.route !== route) return;
+      entry.screen = screen;
       entry.status = 'ready';
       entry.error = null;
     } catch (err) {
+      if (entry.route !== route) return;
       if (err instanceof HttpError && err.status === 401 && entry.kind === 'screen') {
         this.remove(entry);
         this.signIn({ type: 'navigate', route: entry.route });

@@ -144,6 +144,31 @@ describe('Navigator', () => {
     expect(nav.stack.map((e) => [e.route, e.presentation])).toEqual([['/update', 'root']]);
   });
 
+  it('keeps a replacing screen when an earlier refresh of the old route lands late', async () => {
+    // rental.create: `invalidate` re-fetches /rent (it depends on its tile), then
+    // `then: navigate(replace)` swaps in the listing editor before that re-fetch returns.
+    let release: (r: Response) => void = () => undefined;
+    let rentCalls = 0;
+    const { nav } = setUp({
+      '/v1/ui/screens/rent/0/1': (() => {
+        rentCalls += 1;
+        if (rentCalls === 1) return json(screen('/rent/0/1', { refresh: { keys: ['tile:0:1'] } }));
+        return new Promise<Response>((r) => {
+          release = r;
+        });
+      }) as unknown as () => Response,
+      '/v1/ui/screens/listing/edit': json(screen('/listing/edit')),
+    });
+    await nav.navigate('/rent/0/1', null);
+    nav.invalidate(['tile:0:1']);
+    await nav.navigate('/listing/edit', 'replace');
+    release(json(screen('/rent/0/1', { refresh: { keys: ['tile:0:1'] } })));
+    await flush();
+    expect(nav.stack.map((e) => [e.route, e.screen?.route])).toEqual([
+      ['/listing/edit', '/listing/edit'],
+    ]);
+  });
+
   it('restores a deep link on reload without pushing', async () => {
     const { nav, history } = setUp({ '/v1/ui/screens/me': json(screen('/me')) });
     history.replaceState(null, '', '/me');

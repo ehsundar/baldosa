@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Baldosa — a wall of little posters</title>
+<style>
+  /* Tokens mirror clients/web/src/bui/styles.ts and GET /v1/ui/theme (v1). */
+  :root {
+    --bui-accent: #e8590c;
+    --bui-accent-dark: #ff8a3d;
+    --bui-radius: 12;
+    --bui-tint: var(--bui-accent);
+    --bui-bg: #ffffff;
+    --bui-surface: #f3f4f6;
+    --bui-fg: #14161b;
+    --bui-fg-2: #5b616e;
+    --bui-line: #e1e4ea;
+    --bui-positive: #2f9e44;
+    --bui-warning: #b35c00;
+    --bui-danger: #c92a2a;
+    --bui-info: #1971c2;
+    --bui-r: calc(var(--bui-radius) * 1px);
+    --bui-gap-xs: 0.25rem;
+    --bui-gap-s: 0.5rem;
+    --bui-gap-m: 0.75rem;
+    --bui-gap-l: 1.25rem;
+    --bui-gap-xl: 2rem;
+    --wall: #16181d;
+    --empty: #22252c;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bui-tint: var(--bui-accent-dark);
+      --bui-bg: #16181d;
+      --bui-surface: #22252c;
+      --bui-fg: #eceef2;
+      --bui-fg-2: #a2a8b4;
+      --bui-line: #30343d;
+      --bui-positive: #69db7c;
+      --bui-warning: #ffc078;
+      --bui-danger: #ff8787;
+      --bui-info: #74c0fc;
+      --wall: #0f1114;
+      --empty: #1c1f25;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bui-bg);
+    color: var(--bui-fg);
+    font: 1rem/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  }
+  main { max-width: 68rem; margin: 0 auto; padding: var(--bui-gap-xl) var(--bui-gap-l) 4rem; display: flex; flex-direction: column; gap: 3.5rem; }
+  h1, h2, h3, p { margin: 0; }
+  .style-title { font-size: 1.5rem; font-weight: 700; line-height: 1.2; }
+  .style-headline { font-size: 1.0625rem; font-weight: 600; }
+  .style-callout { font-size: 0.9375rem; }
+  .style-caption { font-size: 0.8125rem; }
+  .mono { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.9375rem; }
+  .tone-secondary { color: var(--bui-fg-2); }
+  .eyebrow { font-size: 0.8125rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--bui-fg-2); }
+  .accent { color: var(--bui-tint); }
+
+  /* Hero */
+  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: var(--bui-gap-xl); align-items: center; }
+  @media (max-width: 52rem) { .hero { grid-template-columns: 1fr; } }
+  .hero-copy { display: flex; flex-direction: column; gap: var(--bui-gap-m); }
+  .wordmark { display: flex; align-items: center; gap: 0.625rem; font-weight: 700; font-size: 1.125rem; }
+  .wordmark i { display: grid; grid-template-columns: repeat(2, 0.625rem); gap: 2px; }
+  .wordmark i b { width: 0.625rem; height: 0.625rem; border-radius: 3px; background: var(--bui-tint); }
+  .wordmark i b:nth-child(2) { opacity: 0.55; } .wordmark i b:nth-child(3) { opacity: 0.3; } .wordmark i b:nth-child(4) { opacity: 0.8; }
+  .hero h1 { font-size: clamp(2.25rem, 5vw, 3.25rem); line-height: 1.05; font-weight: 750; letter-spacing: -0.02em; }
+  .hero p.lede { font-size: 1.125rem; color: var(--bui-fg-2); max-width: 32rem; }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--bui-gap-s); margin-top: var(--bui-gap-s); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; min-height: 2.75rem; padding: 0.5rem 1rem; border-radius: var(--bui-r); border: 1px solid transparent; font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; }
+  .btn.primary { background: var(--bui-tint); color: #fff; }
+  .btn.secondary { background: var(--bui-surface); color: var(--bui-fg); border-color: var(--bui-line); }
+  .btn:hover { filter: brightness(0.95); }
+
+  /* Wall demo */
+  .wall { position: relative; aspect-ratio: 1.15; border-radius: calc(var(--bui-r) * 1.5); overflow: hidden; background: var(--wall); box-shadow: 0 12px 40px rgb(0 0 0 / 22%); touch-action: none; cursor: grab; }
+  .wall:active { cursor: grabbing; }
+  .wall canvas { display: block; width: 100%; height: 100%; }
+  .chrome { position: absolute; top: 0.75rem; left: 0.75rem; display: flex; gap: 0.5rem; }
+  .pill { display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.25rem; padding: 0 0.875rem; border: 0; border-radius: 999px; background: rgb(22 24 29 / 88%); color: #eceef2; font: 600 0.875rem/1 system-ui, sans-serif; box-shadow: 0 2px 8px rgb(0 0 0 / 35%); }
+  .pill .coin { color: var(--bui-accent-dark); }
+  .zoom { position: absolute; right: 0.75rem; bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.375rem; }
+  .zoom button { width: 2.5rem; height: 2.5rem; padding: 0; justify-content: center; cursor: pointer; font-size: 1.125rem; }
+  .hint { position: absolute; left: 0.75rem; bottom: 0.75rem; }
+
+  /* Sheet (tile detail) */
+  .sheet { position: absolute; top: 0.75rem; right: 0.75rem; bottom: 0.75rem; width: min(16rem, 62%); background: var(--bui-bg); color: var(--bui-fg); border-radius: var(--bui-r); padding: 1rem; display: flex; flex-direction: column; gap: var(--bui-gap-m); box-shadow: 0 8px 28px rgb(0 0 0 / 35%); transform: translateX(110%); transition: transform 0.25s ease; overflow: auto; }
+  .sheet.open { transform: none; }
+  .sheet .poster { aspect-ratio: 1; border-radius: var(--bui-r); display: grid; place-items: center; font-size: 3rem; }
+  .sheet .close { position: absolute; top: 0.5rem; right: 0.5rem; width: 2rem; height: 2rem; border: 0; border-radius: 999px; background: var(--bui-surface); color: var(--bui-fg-2); cursor: pointer; font-size: 1rem; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 0.25rem 0.75rem; font-size: 0.875rem; }
+  .kv dt { color: var(--bui-fg-2); } .kv dd { margin: 0; text-align: end; }
+
+  /* Sections */
+  section { display: flex; flex-direction: column; gap: var(--bui-gap-l); }
+  .section-head { display: flex; flex-direction: column; gap: var(--bui-gap-xs); max-width: 40rem; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: var(--bui-gap-m); }
+  .card { display: flex; flex-direction: column; gap: var(--bui-gap-s); padding: 1.25rem; background: var(--bui-surface); border-radius: var(--bui-r); }
+  .card .n { width: 2rem; height: 2rem; border-radius: calc(var(--bui-r) / 1.5); display: grid; place-items: center; background: color-mix(in srgb, var(--bui-tint) 16%, transparent); color: var(--bui-tint); font-weight: 700; }
+  .card p { color: var(--bui-fg-2); font-size: 0.9375rem; }
+
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); background: var(--bui-surface); border-radius: var(--bui-r); overflow: hidden; }
+  .stat { padding: 1.125rem 1.25rem; display: flex; flex-direction: column; gap: 0.125rem; border-inline-start: 1px solid var(--bui-line); }
+  .stat:first-child { border-inline-start: 0; }
+  .stat b { font-size: 1.625rem; font-weight: 700; letter-spacing: -0.01em; }
+
+  /* Rent flow mock */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: var(--bui-gap-xl); align-items: start; }
+  @media (max-width: 52rem) { .split { grid-template-columns: 1fr; } }
+  .list { list-style: none; padding: 0; margin: 0; background: var(--bui-surface); border-radius: var(--bui-r); overflow: hidden; }
+  .list li { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; padding: 0.625rem 0.875rem; }
+  .list li + li { border-top: 1px solid var(--bui-line); }
+  .list .t { flex: 1; display: flex; flex-direction: column; }
+  .list .s { font-size: 0.875rem; color: var(--bui-fg-2); }
+  .tone-positive { color: var(--bui-positive); } .tone-danger { color: var(--bui-danger); }
+  .panel { background: var(--bui-bg); border: 1px solid var(--bui-line); border-radius: calc(var(--bui-r) * 1.5); padding: 1.25rem; display: flex; flex-direction: column; gap: var(--bui-gap-m); box-shadow: 0 6px 24px rgb(0 0 0 / 8%); }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; padding: 0.25rem; background: var(--bui-surface); border-radius: var(--bui-r); }
+  .seg button { min-height: 2.5rem; border: 0; border-radius: calc(var(--bui-r) - 4px); background: none; font: inherit; font-weight: 600; color: var(--bui-fg-2); cursor: pointer; }
+  .seg button[aria-pressed='true'] { background: var(--bui-bg); color: var(--bui-fg); box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
+  .banner { display: flex; gap: 0.75rem; padding: 0.75rem; border-radius: var(--bui-r); background: var(--bui-surface); border-inline-start: 4px solid var(--bui-info); font-size: 0.9375rem; }
+  .banner.warn { border-color: var(--bui-warning); }
+  .total { display: flex; justify-content: space-between; align-items: baseline; }
+  .total b { font-size: 1.5rem; }
+
+  /* Architecture */
+  .arch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--bui-gap-m); }
+  @media (max-width: 52rem) { .arch { grid-template-columns: 1fr; } }
+  .col { display: flex; flex-direction: column; gap: var(--bui-gap-s); }
+  .node { padding: 0.875rem 1rem; border-radius: var(--bui-r); background: var(--bui-surface); border: 1px solid var(--bui-line); display: flex; flex-direction: column; gap: 0.125rem; }
+  .node.hl { border-color: color-mix(in srgb, var(--bui-tint) 55%, transparent); background: color-mix(in srgb, var(--bui-tint) 8%, var(--bui-surface)); }
+  .node .style-caption { color: var(--bui-fg-2); }
+  .flow { margin-top: var(--bui-gap-s); font-size: 0.9375rem; color: var(--bui-fg-2); }
+  .flow code, .principles code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.875em; background: var(--bui-surface); padding: 0.1em 0.35em; border-radius: 5px; color: var(--bui-fg); }
+
+  .principles { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 0 var(--bui-gap-xl); }
+  .principles div { padding: 0.875rem 0; border-top: 1px solid var(--bui-line); display: flex; flex-direction: column; gap: 0.125rem; }
+  .principles p { color: var(--bui-fg-2); font-size: 0.9375rem; }
+
+  footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--bui-gap-s); padding-top: var(--bui-gap-l); border-top: 1px solid var(--bui-line); color: var(--bui-fg-2); font-size: 0.8125rem; }
+</style>
+</head>
+<body>
+<main>
+
+  <!-- Hero -->
+  <header class="hero">
+    <div class="hero-copy">
+      <div class="wordmark"><i><b></b><b></b><b></b><b></b></i>Baldosa</div>
+      <h1>A shared wall of <span class="accent">little posters</span>.</h1>
+      <p class="lede">A pannable, zoomable wall of square tiles. Rent one with coins and fill it with a picture, a title, a link and a way to reach you. From afar it’s a mosaic; up close, a gallery.</p>
+      <div class="actions">
+        <a class="btn primary" href="#how">How it works</a>
+        <a class="btn secondary" href="#inside">What’s inside</a>
+      </div>
+      <p class="style-caption tone-secondary">Drag the wall, scroll or pinch to zoom, click a tile. Go off the edge — it wraps.</p>
+    </div>
+
+    <div class="wall" id="wall" aria-label="Interactive demo of the Baldosa wall">
+      <canvas id="cv"></canvas>
+      <div class="chrome"><span class="pill"><span class="coin">¢</span> 340</span><span class="pill mono" id="coords">@0,0</span></div>
+      <div class="zoom"><button class="pill" id="zin" aria-label="Zoom in">+</button><button class="pill" id="zout" aria-label="Zoom out">−</button></div>
+      <span class="pill hint" id="lod">Mosaic</span>
+      <aside class="sheet" id="sheet" aria-live="polite">
+        <button class="close" id="close" aria-label="Close">×</button>
+        <div class="poster" id="poster"></div>
+        <div>
+          <p class="style-headline" id="ptitle"></p>
+          <p class="style-callout tone-secondary" id="pdesc"></p>
+        </div>
+        <dl class="kv" id="pkv"></dl>
+        <button class="btn primary" id="pact"></button>
+      </aside>
+    </div>
+  </header>
+
+  <!-- Stats -->
+  <div class="stats" role="list">
+    <div class="stat" role="listitem"><b>10<span class="accent">¢</span></b><span class="style-caption tone-secondary">per tile, per day</span></div>
+    <div class="stat" role="listitem"><b>7 · 30 · 90</b><span class="style-caption tone-secondary">day rentals</span></div>
+    <div class="stat" role="listitem"><b>3 days</b><span class="style-caption tone-secondary">grace to renew first</span></div>
+    <div class="stat" role="listitem"><b>32 × 32</b><span class="style-caption tone-secondary">tiles per chunk</span></div>
+    <div class="stat" role="listitem"><b>10</b><span class="style-caption tone-secondary">square pictures per listing</span></div>
+  </div>
+
+  <!-- How it works -->
+  <section id="how">
+    <div class="section-head">
+      <span class="eyebrow">How it works</span>
+      <h2 class="style-title">Look around, get coins, put something up</h2>
+      <p class="tone-secondary">A community notice board crossed with a pixel mosaic, for a small circle of friends, colleagues and family.</p>
+    </div>
+    <div class="grid-3">
+      <article class="card">
+        <span class="n">1</span>
+        <h3 class="style-headline">Browse the wall</h3>
+        <p>Anyone can pan and zoom. Zoomed out, each tile is its accent colour; zoom in and thumbnails sharpen into pictures. The world is small but wraps at every edge, so it feels endless.</p>
+      </article>
+      <article class="card">
+        <span class="n">2</span>
+        <h3 class="style-headline">Get coins</h3>
+        <p>Sign in with Google, redeem a voucher such as <span class="mono">HOLA-2026</span>, or receive a gift from the admin. Coins are a closed loop — no real money in, none out.</p>
+      </article>
+      <article class="card">
+        <span class="n">3</span>
+        <h3 class="style-headline">Rent a tile</h3>
+        <p>Pick an empty tile and a duration, confirm, and it’s yours. Add square pictures, a title, description, link and contact. Renew before it expires, or it quietly becomes empty again.</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- Rent flow -->
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Coins &amp; rentals</span>
+      <h2 class="style-title">A tiny economy that always adds up</h2>
+      <p class="tone-secondary">Every movement of coins is a double-entry ledger line with an idempotency key, so a double tap never charges twice and the totals always balance.</p>
+    </div>
+    <div class="split">
+      <div class="col">
+        <ul class="list" aria-label="Example transaction history">
+          <li><span class="t"><span>Welcome voucher</span><span class="s">HOLA-2026 · 2 Nov</span></span><span class="tone-positive mono">+200 ¢</span></li>
+          <li><span class="t"><span>Gift from the admin</span><span class="s">“For the café poster” · 9 Nov</span></span><span class="tone-positive mono">+300 ¢</span></li>
+          <li><span class="t"><span>Rented @12,-4</span><span class="s">7 days · 14 Nov</span></span><span class="mono">−70 ¢</span></li>
+          <li><span class="t"><span>Renewed @12,-4</span><span class="s">7 days · 20 Nov</span></span><span class="mono">−70 ¢</span></li>
+          <li><span class="t"><span style="font-weight:600">Balance</span></span><span class="mono" style="font-weight:700">340 ¢</span></li>
+        </ul>
+      </div>
+      <div class="panel" aria-label="Rent this tile">
+        <div><span class="eyebrow">Tile @3,7</span><p class="style-headline">Rent this tile</p></div>
+        <div class="seg" id="seg">
+          <button aria-pressed="false" data-d="7">7 days</button>
+          <button aria-pressed="true" data-d="30">30 days</button>
+          <button aria-pressed="false" data-d="90">90 days</button>
+        </div>
+        <div class="total"><span class="tone-secondary">Price</span><b class="mono" id="price">300 ¢</b></div>
+        <div class="total"><span class="tone-secondary">Balance after</span><span class="mono" id="after">40 ¢</span></div>
+        <div class="banner" id="rentnote"><span>Starts straight away. You can renew any time before it ends.</span></div>
+        <button class="btn primary" id="rentbtn">Rent for 300 ¢</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Architecture -->
+  <section id="inside">
+    <div class="section-head">
+      <span class="eyebrow">What’s inside</span>
+      <h2 class="style-title">Native clients, one Rust server, reads from a bucket</h2>
+      <p class="tone-secondary">The grid is drawn natively on each platform; every screen around it is server-driven UI, so web and iOS stay in step without duplicating screens.</p>
+    </div>
+    <div class="arch">
+      <div class="col">
+        <span class="eyebrow">Clients</span>
+        <div class="node hl"><span class="style-headline">Web</span><span class="style-caption">TypeScript · Vite · Lit · hand-written WebGL2 grid</span></div>
+        <div class="node"><span class="style-headline">iOS</span><span class="style-caption">Swift 6 · SwiftUI · Metal grid</span></div>
+        <div class="node"><span class="style-headline">BUI renderer</span><span class="style-caption">Server-driven screens — data only, no scripts</span></div>
+      </div>
+      <div class="col">
+        <span class="eyebrow">Server</span>
+        <div class="node hl"><span class="style-headline">baldosa-api</span><span class="style-caption">Rust · axum · tokio — routes, screens, actions</span></div>
+        <div class="node"><span class="style-headline">baldosa-core</span><span class="style-caption">Pure domain: grid maths, pricing, ledger rules</span></div>
+        <div class="node"><span class="style-headline">Workers</span><span class="style-caption">Publisher · image worker · sweeper</span></div>
+      </div>
+      <div class="col">
+        <span class="eyebrow">Storage</span>
+        <div class="node hl"><span class="style-headline">PostgreSQL 17</span><span class="style-caption">Source of truth — hand-written SQL, no ORM</span></div>
+        <div class="node"><span class="style-headline">Public bucket</span><span class="style-caption">World, chunks, tile docs, image variants</span></div>
+        <div class="node"><span class="style-headline">Private bucket</span><span class="style-caption">Direct presigned uploads, square crops</span></div>
+      </div>
+    </div>
+    <p class="flow"><b style="color:var(--bui-fg)">Process on write, read from the bucket.</b> A write lands in Postgres with an outbox row; the publisher projects it to <code>chunks/</code> and <code>tiles/</code> in the public bucket; visitors read straight from the CDN and never touch the database.</p>
+  </section>
+
+  <!-- Principles -->
+  <section>
+    <div class="section-head">
+      <span class="eyebrow">Principles</span>
+      <h2 class="style-title">Small, deliberate, fun</h2>
+    </div>
+    <div class="principles">
+      <div><span class="style-headline">A small world that grows</span><p>Starts at 16 × 16 around <code>(0, 0)</code>; the admin grows any edge without downtime.</p></div>
+      <div><span class="style-headline">Bounded zoom</span><p>Never so far out that a tile repeats on screen, never so far in that one tile overflows it.</p></div>
+      <div><span class="style-headline">No real money</span><p>Coins can’t be bought, withdrawn or transferred between members in v1.</p></div>
+      <div><span class="style-headline">Every cap in config</span><p>Limits live in <code>[limits]</code>, never as magic numbers in code.</p></div>
+      <div><span class="style-headline">Contracts on every platform</span><p>Grid maths and BUI fixtures are generated from the server and checked by each client.</p></div>
+      <div><span class="style-headline">Cheap to run</span><p>One small Hetzner VM plus Cloudflare free tiers — aiming for under €10 a month.</p></div>
+    </div>
+  </section>
+
+  <footer>
+    <span>Baldosa · <span class="mono">baldosa.ehsandar.dev</span></span>
+    <span>Styled with the BUI theme v1 — accent #E8590C / #FF8A3D, radius 12</span>
+  </footer>
+</main>
+
+<script>
+(() => {
+  // ---- Wall demo: a 16×16 wrapping world, mosaic when zoomed out, posters when zoomed in.
+  const W = 16, H = 16, MIN_X = -8, MIN_Y = -8;
+  const glyphs = ['☕','🎸','🌵','📚','🚲','🎨','🍋','🐙','🌊','🧩','🍕','🌻','🎲','🪴','🏔️','🧁','📷','🦊','🎧','🍩'];
+  const titles = ['Café Lisboa','Band practice','Cactus swap','Book club','Bike repairs','Life drawing','Lemon trees','Octopus prints','Surf lessons','Puzzle night','Pizza Fridays','Sunflower seeds','Board games','Plant cuttings','Hiking group','Cupcakes','Film photos','Fox sketches','Mixtapes','Doughnuts'];
+  const names = ['Marta','Joe','Lucía','Sam','Priya','Tomás','Ines','Kai','Noor','Ade'];
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const tiles = new Map();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    if (rnd() < 0.42) {
+      const h = Math.floor(rnd() * 360), s = 45 + rnd() * 35, l = 45 + rnd() * 15, g = Math.floor(rnd() * glyphs.length);
+      tiles.set(`${x},${y}`, { col: `hsl(${h} ${s}% ${l}%)`, glyph: glyphs[g], title: titles[g], owner: names[Math.floor(rnd() * names.length)], days: 1 + Math.floor(rnd() * 60) });
+    }
+  }
+  const wall = document.getElementById('wall'), cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const coords = document.getElementById('coords'), lod = document.getElementById('lod');
+  let camX = 0.5, camY = 0.5, size = 22; // camera centre in world units (tile coords), tile size in CSS px
+  let vw = 0, vh = 0, dpr = 1;
+  const mod = (a, n) => ((a % n) + n) % n;
+  const minSize = () => Math.max(vw / W, vh / H);   // never show a tile twice
+  const maxSize = () => Math.min(vw, vh) * 0.9;     // one tile ≤ 90 % of the viewport
+  const clampSize = (s) => Math.min(Math.max(s, minSize()), maxSize());
+  function resize() {
+    const r = wall.getBoundingClientRect(); dpr = devicePixelRatio || 1; vw = r.width; vh = r.height;
+    cv.width = vw * dpr; cv.height = vh * dpr; size = clampSize(size); draw();
+  }
+  const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  function draw() {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = css('--wall'); ctx.fillRect(0, 0, vw, vh);
+    const empty = css('--empty');
+    const x0 = Math.floor(camX - vw / 2 / size), x1 = Math.ceil(camX + vw / 2 / size);
+    const y0 = Math.floor(camY - vh / 2 / size), y1 = Math.ceil(camY + vh / 2 / size);
+    const gap = size > 10 ? Math.max(1, size * 0.06) : 0.5, rad = Math.min(size * 0.14, 10);
+    const detail = size >= 70;
+    for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) {
+      const t = tiles.get(`${mod(tx, W)},${mod(ty, H)}`);
+      const px = (tx - camX) * size + vw / 2, py = (ty - camY) * size + vh / 2;
+      ctx.fillStyle = t ? t.col : empty;
+      ctx.beginPath(); ctx.roundRect(px + gap / 2, py + gap / 2, size - gap, size - gap, rad); ctx.fill();
+      if (t && detail) {
+        ctx.font = `${size * 0.42}px system-ui, "Apple Color Emoji", "Segoe UI Emoji"`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(t.glyph, px + size / 2, py + size * (size > 140 ? 0.42 : 0.5));
+        if (size > 140) {
+          ctx.font = `600 ${Math.min(size * 0.09, 15)}px system-ui, sans-serif`; ctx.fillStyle = 'rgba(255,255,255,0.95)';
+          ctx.fillText(t.title, px + size / 2, py + size * 0.8);
+        }
+      }
+    }
+    coords.textContent = `@${mod(Math.floor(camX) - MIN_X, W) + MIN_X},${mod(Math.floor(camY) - MIN_Y, H) + MIN_Y}`;
+    lod.textContent = detail ? (size > 140 ? 'Posters' : 'Thumbnails') : 'Mosaic';
+  }
+  // Pan & zoom
+  const pointers = new Map(); let pinch0 = 0, size0 = 0, moved = 0;
+  wall.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.sheet, button')) return;
+    wall.setPointerCapture(e.pointerId); pointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); moved = 0;
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinch0 = Math.hypot(a.x - b.x, a.y - b.y); size0 = size; }
+  });
+  wall.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId); if (!p) return;
+    if (pointers.size === 1) { camX -= (e.clientX - p.x) / size; camY -= (e.clientY - p.y) / size; moved += Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y); }
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size === 2) { const [a, b] = [...pointers.values()]; size = clampSize(size0 * Math.hypot(a.x - b.x, a.y - b.y) / pinch0); moved = 99; }
+    draw();
+  });
+  const up = (e) => {
+    if (pointers.size === 1 && moved < 5 && pointers.has(e.pointerId)) {
+      const r = wall.getBoundingClientRect();
+      openTile(Math.floor(camX + (e.clientX - r.left - vw / 2) / size), Math.floor(camY + (e.clientY - r.top - vh / 2) / size));
+    }
+    pointers.delete(e.pointerId);
+  };
+  wall.addEventListener('pointerup', up); wall.addEventListener('pointercancel', (e) => pointers.delete(e.pointerId));
+  function zoomAt(f, ox = vw / 2, oy = vh / 2) {
+    const wx = camX + (ox - vw / 2) / size, wy = camY + (oy - vh / 2) / size;
+    size = clampSize(size * f); camX = wx - (ox - vw / 2) / size; camY = wy - (oy - vh / 2) / size; draw();
+  }
+  wall.addEventListener('wheel', (e) => { e.preventDefault(); const r = wall.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0022), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  document.getElementById('zin').onclick = () => zoomAt(1.6);
+  document.getElementById('zout').onclick = () => zoomAt(1 / 1.6);
+  // Tile sheet
+  const sheet = document.getElementById('sheet');
+  function openTile(tx, ty) {
+    const wx = mod(tx, W), wy = mod(ty, H), t = tiles.get(`${wx},${wy}`);
+    const label = `@${mod(tx - MIN_X, W) + MIN_X},${mod(ty - MIN_Y, H) + MIN_Y}`;
+    const poster = document.getElementById('poster');
+    poster.style.background = t ? t.col : 'var(--bui-surface)'; poster.textContent = t ? t.glyph : '';
+    document.getElementById('ptitle').textContent = t ? t.title : 'This tile is empty';
+    document.getElementById('pdesc').textContent = t ? 'A little poster from someone on the wall. Tap through for the link and contact details.' : 'Rent it and put up a picture, a title, a link and a way to reach you.';
+    document.getElementById('pkv').innerHTML = t
+      ? `<dt>Tile</dt><dd class="mono">${label}</dd><dt>Owner</dt><dd>${t.owner}</dd><dt>Ends in</dt><dd>${t.days} days</dd>`
+      : `<dt>Tile</dt><dd class="mono">${label}</dd><dt>Price</dt><dd class="mono">10 ¢ / day</dd>`;
+    const act = document.getElementById('pact'); act.textContent = t ? 'Visit link' : 'Rent this tile';
+    sheet.classList.add('open');
+  }
+  document.getElementById('close').onclick = () => sheet.classList.remove('open');
+  new ResizeObserver(resize).observe(wall);
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+
+  // ---- Rent panel
+  const BAL = 340, PER_DAY = 10;
+  const price = document.getElementById('price'), after = document.getElementById('after'), btn = document.getElementById('rentbtn'), note = document.getElementById('rentnote');
+  document.getElementById('seg').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    document.querySelectorAll('#seg button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    const cost = Number(b.dataset.d) * PER_DAY, left = BAL - cost;
+    price.textContent = `${cost} ¢`; after.textContent = `${left} ¢`;
+    after.className = left < 0 ? 'mono tone-danger' : 'mono';
+    btn.disabled = left < 0; btn.style.opacity = left < 0 ? 0.5 : 1;
+    btn.textContent = left < 0 ? 'Not enough coins' : `Rent for ${cost} ¢`;
+    note.className = left < 0 ? 'banner warn' : 'banner';
+    note.firstElementChild.textContent = left < 0 ? 'You need more coins. Redeem a voucher or ask the admin for a gift.' : 'Starts straight away. You can renew any time before it ends.';
+  });
+})();
+</script>
+</body>
+</html>
