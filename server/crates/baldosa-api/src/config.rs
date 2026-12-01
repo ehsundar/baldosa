@@ -175,6 +175,11 @@ pub struct ServerConfig {
     pub cors_origins: Vec<String>,
     pub cors_max_age_secs: u64,
     pub config_cache_secs: u64,
+    /// Take the client address from Cloudflare's `CF-Connecting-IP` header (rate limits). Only safe
+    /// when every request arrives through Cloudflare (production: the tunnel, no open port);
+    /// otherwise the peer address is used.
+    #[serde(deserialize_with = "lenient_bool")]
+    pub trust_cf_connecting_ip: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -447,6 +452,7 @@ pub struct RateLimits {
     pub auth_google_per_ip: RateLimit,
     pub upload_slots_per_user: RateLimit,
     pub voucher_redeem_per_user: RateLimit,
+    pub voucher_redeem_per_ip: RateLimit,
     pub ui_actions_per_user: RateLimit,
     pub screens_per_user: RateLimit,
 }
@@ -605,6 +611,16 @@ impl Config {
                  member_balance_max at least the largest grant or voucher",
             );
         }
+        if coins.voucher_code_min > baldosa_core::voucher::GENERATED_CODE_MIN_LEN
+            || coins.voucher_code_max < baldosa_core::voucher::GENERATED_CODE_MAX_LEN
+        {
+            return invalid(&format!(
+                "limits.coins: generated voucher codes are {}–{} characters, so voucher_code_min \
+                 must be at most {0} and voucher_code_max at least {1}",
+                baldosa_core::voucher::GENERATED_CODE_MIN_LEN,
+                baldosa_core::voucher::GENERATED_CODE_MAX_LEN,
+            ));
+        }
         if self.coins.welcome_bonus < 0 || self.coins.welcome_bonus > coins.member_balance_max {
             return invalid("coins.welcome_bonus must be in 0..=limits.coins.member_balance_max");
         }
@@ -619,6 +635,7 @@ impl Config {
             rate.auth_google_per_ip,
             rate.upload_slots_per_user,
             rate.voucher_redeem_per_user,
+            rate.voucher_redeem_per_ip,
             rate.ui_actions_per_user,
             rate.screens_per_user,
         ] {
@@ -857,7 +874,9 @@ mod tests {
         assert_eq!(c.pricing.coins_per_day, 10);
         assert_eq!(c.pricing.durations_days, [7, 30, 90]);
         assert_eq!(c.coins.welcome_bonus, 0);
-        let broken: [fn(&mut Config); 9] = [
+        let broken: [fn(&mut Config); 11] = [
+            |c| c.limits.coins.voucher_code_min = baldosa_core::voucher::GENERATED_CODE_MIN_LEN + 1,
+            |c| c.limits.coins.voucher_code_max = baldosa_core::voucher::GENERATED_CODE_MAX_LEN - 1,
             |c| c.pricing.coins_per_day = 0,
             |c| c.pricing.durations_days.clear(),
             |c| c.pricing.durations_days = vec![30, 7],
@@ -873,6 +892,11 @@ mod tests {
             f(&mut c);
             assert!(c.validate().is_err(), "case {i}");
         }
+        // Exactly the generated range is fine.
+        let mut c = Config::defaults().unwrap();
+        c.limits.coins.voucher_code_min = baldosa_core::voucher::GENERATED_CODE_MIN_LEN;
+        c.limits.coins.voucher_code_max = baldosa_core::voucher::GENERATED_CODE_MAX_LEN;
+        assert!(c.validate().is_ok());
     }
 
     #[test]

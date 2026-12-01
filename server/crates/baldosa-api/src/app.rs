@@ -36,6 +36,9 @@ pub struct AppState {
     pub sessions: Arc<SessionStore>,
     /// `voucher.redeem` attempts per user (`limits.rate.voucher_redeem_per_user`).
     pub voucher_redeem_limit: Arc<RateLimiter>,
+    /// `voucher.redeem` attempts per client address (`limits.rate.voucher_redeem_per_ip`), keyed by
+    /// [`crate::ratelimit::ip_key`].
+    pub voucher_redeem_ip_limit: Arc<RateLimiter<std::net::IpAddr>>,
     /// Upload slot requests per user (`limits.rate.upload_slots_per_user`).
     pub upload_slot_limit: Arc<RateLimiter>,
     /// Both buckets: presigned uploads and checks of the private bucket (`[storage]`).
@@ -58,6 +61,9 @@ impl AppState {
             sessions: Arc::new(SessionStore::new(&config)),
             voucher_redeem_limit: Arc::new(RateLimiter::new(
                 config.limits.rate.voucher_redeem_per_user,
+            )),
+            voucher_redeem_ip_limit: Arc::new(RateLimiter::new(
+                config.limits.rate.voucher_redeem_per_ip,
             )),
             upload_slot_limit: Arc::new(RateLimiter::new(config.limits.rate.upload_slots_per_user)),
             storage: Storage::new(&config.storage),

@@ -90,6 +90,11 @@ pub fn build_list<'a>(
 ) -> BoxFuture<'a, Result<Screen, ApiError>> {
     Box::pin(async move {
         let q = p.query(QUERY).unwrap_or_default().trim().to_owned();
+        // The search form caps the query; a longer one in the URL is no page we offer (and would
+        // only make the `ILIKE` scan dearer).
+        if q.chars().count() > ctx.config().limits.api.search_query_max as usize {
+            return Err(ApiError::NotFound);
+        }
         let before = cursor::<Uuid>(p)?;
         let page = ctx.config().limits.api.list_page_size as usize;
         let rows = users::search(&ctx.state.db, &q, before, page as i64 + 1).await?;

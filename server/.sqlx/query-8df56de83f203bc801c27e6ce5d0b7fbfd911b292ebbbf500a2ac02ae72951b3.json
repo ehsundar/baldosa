@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, code, amount, max_redemptions, redeemed_count, expires_at, disabled_at, note,\n                created_at\n         FROM vouchers WHERE idempotency_key = $1",
+  "query": "SELECT id, code, amount, max_redemptions, redeemed_count, expires_at, disabled_at, note,\n                created_at, request_hash\n         FROM vouchers WHERE idempotency_key = $1",
   "describe": {
     "columns": [
       {
@@ -101,6 +101,17 @@
             "name": "created_at"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "request_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "vouchers",
+            "name": "request_hash"
+          }
+        }
       }
     ],
     "parameters": {
@@ -117,8 +128,9 @@
       true,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "7efd7943cd3ae07756b70ca2cf35075c5b38348cc4c3cf24f4304d9e83026860"
+  "hash": "8df56de83f203bc801c27e6ce5d0b7fbfd911b292ebbbf500a2ac02ae72951b3"
 }

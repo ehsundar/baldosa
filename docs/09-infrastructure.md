@@ -96,6 +96,7 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | `DATABASE_URL` (built from `POSTGRES_PASSWORD`) | api | compose file | — |
 | `BALDOSA_ENVIRONMENT=production` | api | compose file (fixed) | no |
 | `BALDOSA_LOG__FORMAT=json` | api | compose file (fixed) | no |
+| `BALDOSA_SERVER__TRUST_CF_CONNECTING_IP=true` (client address for rate limits; safe because the API has no published port, only the tunnel) | api | compose file (fixed) | no |
 | `API_IMAGE`, `API_TAG`, `BACKUP_IMAGE`, `BACKUP_TAG` | compose | VM `.env` (tags pinned by the deploy workflow) | no |
 | `BALDOSA_SERVER__CORS_ORIGINS=["https://baldosa.ehsandar.dev"]` | api | VM `.env` | no |
 | `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID` (web OAuth client id, published in `/v1/config`) | api | VM `.env` | no |

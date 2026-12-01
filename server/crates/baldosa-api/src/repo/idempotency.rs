@@ -1,5 +1,7 @@
-//! Stored UI action results keyed by `(user, action, Idempotency-Key)` (migration 0008,
-//! `docs/12-server-driven-ui.md` §4.3).
+//! Stored UI action results keyed by `(user, action, Idempotency-Key)` (migrations 0009 and 0012,
+//! `docs/12-server-driven-ui.md` §4.3). Every claim carries a fresh `claim_id`; [`store`] and
+//! [`release`] only touch the row while it still holds that claim, so a request whose abandoned claim
+//! was taken over cannot overwrite or delete the newer one.
 
 use sqlx::{PgExecutor, types::Json};
 use uuid::Uuid;
@@ -7,8 +9,9 @@ use uuid::Uuid;
 /// What a request finds when it tries to claim its key.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Claim {
-    /// The key is ours: run the action, then [`store`] its result (or [`release`] on failure).
-    Claimed,
+    /// The key is ours under this claim id: run the action, then [`store`] its result (or
+    /// [`release`] on failure) with the same id.
+    Claimed(Uuid),
     /// The same request already finished: replay this result.
     Done(serde_json::Value),
     /// The same request is still running.
@@ -28,26 +31,29 @@ pub async fn claim(
     ttl_secs: i64,
     claim_secs: i64,
 ) -> Result<Claim, sqlx::Error> {
+    let claim_id = Uuid::now_v7();
     let claimed = sqlx::query_scalar!(
-        r#"INSERT INTO action_idempotency (user_id, action_id, key, request_hash)
-           VALUES ($1, $2, $3, $4)
+        r#"INSERT INTO action_idempotency (user_id, action_id, key, request_hash, claim_id)
+           VALUES ($1, $2, $3, $4, $7)
            ON CONFLICT (user_id, action_id, key) DO UPDATE
-             SET request_hash = EXCLUDED.request_hash, result = NULL, created_at = now()
+             SET request_hash = EXCLUDED.request_hash, result = NULL, created_at = now(),
+                 claim_id = EXCLUDED.claim_id
              WHERE action_idempotency.created_at < now() - make_interval(secs => $5::bigint)
                 OR (action_idempotency.result IS NULL
                     AND action_idempotency.created_at < now() - make_interval(secs => $6::bigint))
-           RETURNING true AS "claimed!""#,
+           RETURNING claim_id"#,
         user,
         action,
         key,
         hash,
         ttl_secs,
-        claim_secs
+        claim_secs,
+        claim_id
     )
     .fetch_optional(db)
     .await?;
-    if claimed.is_some() {
-        return Ok(Claim::Claimed);
+    if let Some(id) = claimed {
+        return Ok(Claim::Claimed(id));
     }
     let Some(row) = sqlx::query!(
         r#"SELECT request_hash, result AS "result: Json<serde_json::Value>"
@@ -72,44 +78,51 @@ pub async fn claim(
     })
 }
 
-/// Stores the result of a claimed request.
+/// Stores the result of a claimed request; `false` (nothing written) when the claim was taken over.
 pub async fn store(
     db: impl PgExecutor<'_>,
     user: Uuid,
     action: &str,
     key: &str,
+    claim_id: Uuid,
     result: &serde_json::Value,
-) -> Result<(), sqlx::Error> {
-    sqlx::query!(
-        "UPDATE action_idempotency SET result = $4
-         WHERE user_id = $1 AND action_id = $2 AND key = $3",
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query!(
+        "UPDATE action_idempotency SET result = $5
+         WHERE user_id = $1 AND action_id = $2 AND key = $3 AND claim_id = $4",
         user,
         action,
         key,
+        claim_id,
         Json(result) as _
     )
     .execute(db)
-    .await?;
-    Ok(())
+    .await?
+    .rows_affected()
+        == 1)
 }
 
-/// Releases a claim whose request failed (transport error), so a retry runs again.
+/// Releases a claim whose request failed (transport error), so a retry runs again; `false` (nothing
+/// deleted) when the claim was taken over.
 pub async fn release(
     db: impl PgExecutor<'_>,
     user: Uuid,
     action: &str,
     key: &str,
-) -> Result<(), sqlx::Error> {
-    sqlx::query!(
+    claim_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query!(
         "DELETE FROM action_idempotency
-         WHERE user_id = $1 AND action_id = $2 AND key = $3 AND result IS NULL",
+         WHERE user_id = $1 AND action_id = $2 AND key = $3 AND claim_id = $4 AND result IS NULL",
         user,
         action,
-        key
+        key,
+        claim_id
     )
     .execute(db)
-    .await?;
-    Ok(())
+    .await?
+    .rows_affected()
+        == 1)
 }
 
 /// Deletes records older than `ttl_secs`; returns how many.

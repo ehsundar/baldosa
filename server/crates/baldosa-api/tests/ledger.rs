@@ -220,6 +220,55 @@ async fn balances_change_only_through_postings_and_rows_are_immutable(pool: PgPo
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
+async fn committed_transfers_cannot_gain_postings(pool: PgPool) {
+    let ana = common::user(&pool, "Ana").await;
+    let bo = common::user(&pool, "Bo").await;
+    let g = grant(&pool, ana, 100, "k").await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    let bo_account = accounts::ensure_member_account(&mut tx, bo).await.unwrap();
+    tx.commit().await.unwrap();
+    // A balanced pair added to an old transfer would still sum to zero: the trigger refuses it.
+    let mut tx = pool.begin().await.unwrap();
+    let err = raw_posting(&mut tx, g.transfer_id, MINT, -50)
+        .await
+        .unwrap_err();
+    assert_eq!(sqlstate(&err).as_deref(), Some(CHECK_VIOLATION));
+    drop(tx);
+    let mut tx = pool.begin().await.unwrap();
+    let err = raw_posting(&mut tx, g.transfer_id, bo_account, 50)
+        .await
+        .unwrap_err();
+    assert_eq!(sqlstate(&err).as_deref(), Some(CHECK_VIOLATION));
+    drop(tx);
+    // Nor can a transfer be back- or forward-dated to look like it belongs to this transaction.
+    for created_at in [
+        OffsetDateTime::now_utc() - Duration::days(1),
+        OffsetDateTime::now_utc() + Duration::days(1),
+    ] {
+        let err = sqlx::query!(
+            "INSERT INTO transfers (id, kind, idempotency_key, request_hash, created_at)
+             VALUES ($1, 'grant', 'dated', $2, $3)",
+            Uuid::now_v7(),
+            &[0u8; 32][..],
+            created_at
+        )
+        .execute(&pool)
+        .await
+        .unwrap_err();
+        assert_eq!(sqlstate(&err).as_deref(), Some(CHECK_VIOLATION));
+    }
+    // A new transfer with its postings in one transaction is still fine.
+    let mut tx = pool.begin().await.unwrap();
+    let t = raw_transfer(&mut tx, "manual").await;
+    raw_posting(&mut tx, t, MINT, -5).await.unwrap();
+    raw_posting(&mut tx, t, bo_account, 5).await.unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(balance(&pool, ana).await, 100);
+    assert_eq!(balance(&pool, bo).await, 5);
+    assert!(issues(&pool).await.is_empty());
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
 async fn voucher_redemptions_are_capped_in_the_database(pool: PgPool) {
     let v = voucher(&pool, 10, 1).await;
     let ana = common::user(&pool, "Ana").await;
@@ -570,6 +619,101 @@ async fn voucher_creation_is_idempotent_per_key(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(n, 1);
+    // The same key with other terms is refused, not answered with the first voucher.
+    let other = VoucherInput {
+        amount: 11,
+        ..input.clone()
+    };
+    assert!(matches!(
+        coins::create_voucher(&pool, &config(), actor, &other, Some("k"))
+            .await
+            .unwrap_err(),
+        CoinsError::IdempotencyConflict
+    ));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn retried_voucher_creation_with_a_typed_code_replays(pool: PgPool) {
+    let admin = common::user(&pool, "Boss").await;
+    let actor = Actor::Admin(admin);
+    let input = VoucherInput {
+        code: Some("fiesta".into()),
+        amount: 10,
+        max_redemptions: 2,
+        expires_on: None,
+        note: Some(" family ".into()),
+    };
+    // Racing retries of one request: the code clash is recognised as our own voucher.
+    let results = join_all((0..8).map(|_| {
+        let pool = pool.clone();
+        let input = input.clone();
+        async move { coins::create_voucher(&pool, &config(), actor, &input, Some("k")).await }
+    }))
+    .await;
+    let made: Vec<_> = results.into_iter().map(Result::unwrap).collect();
+    assert_eq!(made.iter().filter(|(_, replayed)| !replayed).count(), 1);
+    assert!(made.iter().all(|(v, _)| v.id == made[0].0.id));
+    // Same terms written differently (case, spacing) are the same request.
+    let again = VoucherInput {
+        code: Some(" FIESTA ".into()),
+        note: Some("family".into()),
+        ..input.clone()
+    };
+    let (v, replayed) = coins::create_voucher(&pool, &config(), actor, &again, Some("k"))
+        .await
+        .unwrap();
+    assert!(replayed && v.code == "FIESTA");
+    // Another key for the same code: the code is taken.
+    assert!(matches!(
+        coins::create_voucher(&pool, &config(), actor, &input, Some("k2"))
+            .await
+            .unwrap_err(),
+        CoinsError::CodeTaken
+    ));
+    // The same key with another code: refused even though that code is free.
+    let other = VoucherInput {
+        code: Some("OTRA".into()),
+        ..input
+    };
+    assert!(matches!(
+        coins::create_voucher(&pool, &config(), actor, &other, Some("k"))
+            .await
+            .unwrap_err(),
+        CoinsError::IdempotencyConflict
+    ));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn generated_codes_fit_the_configured_caps(pool: PgPool) {
+    let input = VoucherInput {
+        code: None,
+        amount: 10,
+        max_redemptions: 1,
+        expires_on: None,
+        note: None,
+    };
+    let mut c = config();
+    for _ in 0..32 {
+        let (v, _) = coins::create_voucher(&pool, &c, Actor::Cli, &input, None)
+            .await
+            .unwrap();
+        let len = v.code.len() as u32;
+        assert!((c.limits.coins.voucher_code_min..=c.limits.coins.voucher_code_max).contains(&len));
+        assert!(
+            (baldosa_core::voucher::GENERATED_CODE_MIN_LEN
+                ..=baldosa_core::voucher::GENERATED_CODE_MAX_LEN)
+                .contains(&len)
+        );
+    }
+    // A configuration that `validate` would refuse never yields a code members cannot type in.
+    c.limits.coins.voucher_code_max = baldosa_core::voucher::GENERATED_CODE_MIN_LEN - 1;
+    assert!(c.validate().is_err());
+    assert!(matches!(
+        coins::create_voucher(&pool, &c, Actor::Cli, &input, None)
+            .await
+            .unwrap_err(),
+        CoinsError::Voucher(VoucherError::BadCode { .. })
+    ));
 }
 
 // --- Concurrency ----------------------------------------------------------------------------------

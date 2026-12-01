@@ -15,12 +15,12 @@ pub mod actions;
 pub mod screens;
 pub mod theme;
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, net::SocketAddr};
 
 use axum::{
-    Json,
+    Extension, Json,
     body::Bytes,
-    extract::{Path, Query, State},
+    extract::{ConnectInfo, Path, Query, State},
     http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
@@ -38,6 +38,7 @@ use crate::{
     auth::{MaybeUser, SessionUser},
     config::Config,
     error::ApiError,
+    ratelimit,
     repo::idempotency::{self, Claim},
     routes::config::cache_control,
 };
@@ -49,6 +50,9 @@ pub struct UiCtx {
     pub viewer: Option<SessionUser>,
     /// The action request's `Idempotency-Key` (none for screens).
     pub idempotency_key: Option<String>,
+    /// The client's address for per-IP rate limits ([`crate::ratelimit::client_ip`]); `None` when
+    /// unknown (screens, router tests without connection info).
+    pub client_ip: Option<std::net::IpAddr>,
 }
 
 impl UiCtx {
@@ -340,6 +344,7 @@ pub async fn get_screen(
             caps: caps.clone(),
             viewer,
             idempotency_key: None,
+            client_ip: None,
         };
         let params = RouteParams {
             path: captures,
@@ -362,6 +367,7 @@ pub async fn post_action(
     State(state): State<AppState>,
     MaybeUser(viewer): MaybeUser,
     Path(action_id): Path<String>,
+    peer: Option<Extension<ConnectInfo<SocketAddr>>>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, ApiError> {
@@ -379,11 +385,17 @@ pub async fn post_action(
         })?
     };
     let key = idempotency_key(&headers, &state.config)?;
+    let client_ip = ratelimit::client_ip(
+        &headers,
+        peer.map(|Extension(ConnectInfo(addr))| addr),
+        state.config.server.trust_cf_connecting_ip,
+    );
     let ctx = UiCtx {
         state: state.clone(),
         caps: caps.clone(),
         viewer,
         idempotency_key: key,
+        client_ip,
     };
     let mut result = run_idempotent(&ctx, entry, params).await?;
     if let ActionResult::Replace { screen, .. } = &mut result {
@@ -447,7 +459,7 @@ async fn run_idempotent(
     let secs = |s: u64| i64::try_from(s).unwrap_or(i64::MAX);
     let hash = request_hash(entry.id, &params)?;
     let db = &ctx.state.db;
-    match idempotency::claim(
+    let claim_id = match idempotency::claim(
         db,
         user.user_id,
         entry.id,
@@ -458,7 +470,7 @@ async fn run_idempotent(
     )
     .await?
     {
-        Claim::Claimed => {}
+        Claim::Claimed(id) => id,
         Claim::Done(stored) => {
             return serde_json::from_value(stored).map_err(|e| ApiError::Internal(e.into()));
         }
@@ -474,16 +486,26 @@ async fn run_idempotent(
                 "This request was already sent with different values. Please try again.",
             ));
         }
-    }
+    };
     match (entry.run)(ctx, params).await {
         Ok(result) => {
             let stored = serde_json::to_value(&result).map_err(|e| ApiError::Internal(e.into()))?;
-            idempotency::store(db, user.user_id, entry.id, key, &stored).await?;
+            if !idempotency::store(db, user.user_id, entry.id, key, claim_id, &stored).await? {
+                // Ran past `idempotency_claim_secs` and a retry took the key over: its result wins.
+                tracing::warn!(
+                    action = entry.id,
+                    "idempotency claim was taken over; result not stored"
+                );
+            }
             Ok(result)
         }
         Err(err) => {
-            if let Err(e) = idempotency::release(db, user.user_id, entry.id, key).await {
-                tracing::warn!(error = %e, "cannot release an idempotency key");
+            match idempotency::release(db, user.user_id, entry.id, key, claim_id).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    tracing::debug!(action = entry.id, "idempotency claim already taken over")
+                }
+                Err(e) => tracing::warn!(error = %e, "cannot release an idempotency key"),
             }
             Err(err)
         }

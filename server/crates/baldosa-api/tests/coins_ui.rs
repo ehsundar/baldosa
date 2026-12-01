@@ -4,15 +4,19 @@
 
 mod common;
 
+use std::net::SocketAddr;
+
 use axum::{
     Router,
     body::Body,
+    extract::ConnectInfo,
     http::{Request, StatusCode, header},
 };
 use baldosa_api::{
     app::{AppState, router},
     config::Config,
     db::MIGRATOR,
+    ui::actions::wallet::REFUSED,
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
@@ -198,7 +202,7 @@ async fn friends_redeem_a_voucher_and_see_coins_in_their_wallet(pool: PgPool) {
         json!({ "code": "NOPE-NOPE-1234" }),
     )
     .await;
-    assert_eq!(r.body["field_errors"]["code"], "That code is not valid.");
+    assert_eq!(r.body["field_errors"]["code"], REFUSED);
     let r = action(&app, "voucher.redeem", &ana, json!({ "code": "" })).await;
     assert_eq!(r.body["field_errors"]["code"], "Voucher code is required.");
 }
@@ -253,6 +257,55 @@ async fn voucher_redemption_is_rate_limited(pool: PgPool) {
     assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(r.body["error"]["code"], "rate_limited");
     assert!(r.headers.contains_key(header::RETRY_AFTER));
+}
+
+async fn redeem_from(app: &Router, cookie: &str, cf_ip: &str, code: &str) -> Resp {
+    let req = Request::post("/v1/ui/actions/voucher.redeem")
+        .header(header::CONTENT_TYPE, "application/json")
+        .header("x-baldosa-client", "web")
+        .header("baldosa-ui", "1.0")
+        .header("baldosa-client", "web/0.1.0")
+        .header(header::COOKIE, cookie)
+        .header("idempotency-key", Uuid::now_v7().to_string())
+        .header("cf-connecting-ip", cf_ip)
+        .extension(ConnectInfo(SocketAddr::from(([172, 18, 0, 5], 41_000))))
+        .body(Body::from(json!({ "code": code }).to_string()))
+        .unwrap();
+    send(app, req).await
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn voucher_redemption_is_rate_limited_per_client_address(pool: PgPool) {
+    let mut c = config();
+    c.limits.rate.voucher_redeem_per_ip.requests = 2;
+    c.server.trust_cf_connecting_ip = true;
+    let app = app_with(&pool, c);
+    let mut members = Vec::new();
+    for name in ["ana", "bo", "cy"] {
+        members.push(sign_in(&app, &format!("{name}@example.com")).await.0);
+    }
+    // Two members behind one address use it up; a third account does not get fresh guesses.
+    for (m, code) in members.iter().take(2).zip(["GUESS-1", "GUESS-2"]) {
+        let r = redeem_from(&app, m, "203.0.113.7", code).await;
+        assert_eq!(r.body["field_errors"]["code"], REFUSED, "{}", r.body);
+    }
+    let r = redeem_from(&app, &members[2], "203.0.113.7", "GUESS-3").await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(r.headers.contains_key(header::RETRY_AFTER));
+    let r = redeem_from(&app, &members[2], "198.51.100.1", "GUESS-3").await;
+    assert_eq!(
+        r.body["status"], "invalid",
+        "another address has its own budget"
+    );
+
+    // Untrusted, the header is ignored: everyone shares the peer address.
+    let mut c = config();
+    c.limits.rate.voucher_redeem_per_ip.requests = 1;
+    let app = app_with(&pool, c);
+    let r = redeem_from(&app, &members[0], "203.0.113.8", "GUESS-4").await;
+    assert_eq!(r.body["status"], "invalid");
+    let r = redeem_from(&app, &members[1], "203.0.113.9", "GUESS-5").await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "forged header");
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -378,6 +431,22 @@ async fn admin_screens_are_admin_only_and_valid(pool: PgPool) {
             "{route}"
         );
     }
+    // Search queries longer than `limits.api.search_query_max` characters are 404s too.
+    let max = config().limits.api.search_query_max as usize;
+    let r = get_screen(
+        &app,
+        &format!("/admin/users?q={}", "%C3%B1".repeat(max)),
+        &admin,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "at the cap (in characters)");
+    let r = get_screen(
+        &app,
+        &format!("/admin/users?q={}", "a".repeat(max + 1)),
+        &admin,
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "over the cap");
     // /me links to the wallet for everyone and the admin area for admins.
     let me = get_screen(&app, "/me", &ana).await.body.to_string();
     assert!(me.contains("\"/wallet\"") && !me.contains("\"/admin\""));
@@ -455,8 +524,8 @@ async fn vouchers_are_created_validated_and_disabled(pool: PgPool) {
     assert!(has_key(&r, "admin:vouchers") && has_key(&r, &format!("admin:vouchers:{id}")));
     let r = action(&app, "voucher.redeem", &ana, json!({ "code": code })).await;
     assert_eq!(
-        r.body["field_errors"]["code"],
-        "This code is no longer active."
+        r.body["field_errors"]["code"], REFUSED,
+        "disabled reads like unknown"
     );
     let list = get_screen(&app, "/admin/vouchers", &admin).await;
     let rows = &find_list(&list.body, "vouchers").unwrap()["rows"];

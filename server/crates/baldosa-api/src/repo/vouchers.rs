@@ -37,6 +37,8 @@ pub struct NewVoucher<'a> {
     pub note: Option<&'a str>,
     pub created_by: Option<Uuid>,
     pub idempotency_key: Option<&'a str>,
+    /// SHA-256 of the creating request (with `idempotency_key`), so a reused key is detected.
+    pub request_hash: Option<&'a [u8]>,
 }
 
 /// Inserts a voucher; `None` when the code is taken.
@@ -47,8 +49,8 @@ pub async fn insert(
     sqlx::query_as!(
         Voucher,
         "INSERT INTO vouchers (id, code, amount, max_redemptions, expires_at, note, created_by,
-                               idempotency_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                               idempotency_key, request_hash)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (code) DO NOTHING
          RETURNING id, code, amount, max_redemptions, redeemed_count, expires_at, disabled_at, note,
                    created_at",
@@ -59,25 +61,43 @@ pub async fn insert(
         v.expires_at,
         v.note,
         v.created_by,
-        v.idempotency_key
+        v.idempotency_key,
+        v.request_hash
     )
     .fetch_optional(conn)
     .await
 }
 
+/// The voucher created under this idempotency key, with its request hash (`None` for vouchers
+/// created before migration 0012).
 pub async fn by_idempotency_key(
     db: impl PgExecutor<'_>,
     key: &str,
-) -> Result<Option<Voucher>, sqlx::Error> {
-    sqlx::query_as!(
-        Voucher,
+) -> Result<Option<(Voucher, Option<Vec<u8>>)>, sqlx::Error> {
+    Ok(sqlx::query!(
         "SELECT id, code, amount, max_redemptions, redeemed_count, expires_at, disabled_at, note,
-                created_at
+                created_at, request_hash
          FROM vouchers WHERE idempotency_key = $1",
         key
     )
     .fetch_optional(db)
-    .await
+    .await?
+    .map(|r| {
+        (
+            Voucher {
+                id: r.id,
+                code: r.code,
+                amount: r.amount,
+                max_redemptions: r.max_redemptions,
+                redeemed_count: r.redeemed_count,
+                expires_at: r.expires_at,
+                disabled_at: r.disabled_at,
+                note: r.note,
+                created_at: r.created_at,
+            },
+            r.request_hash,
+        )
+    }))
 }
 
 pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Voucher>, sqlx::Error> {
