@@ -1,11 +1,162 @@
 # Build status
 
-Work in progress — the autonomous build of M0–M4 (server + web) is under way. This file is rewritten at the end.
+**As of 2026-12-01.** Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
+deployment is **prepared, not executed**: everything that needs a human account (GitHub, Hetzner,
+Cloudflare/R2, Google) is listed below. iOS (M5) was out of scope for this build.
 
-| Milestone | State |
+Quality bar at the last commit:
+
+| Check | Result |
 |---|---|
-| M0 Foundations | Done (2026-11-30). Git remote / branch protection need a human. |
-| M1 Read-only wall | Done locally (2026-11-30): seeded 64×64 world renders from MinIO at 3.5–3.8 ms mean / 6.4–7.6 ms p95 per frame (2880×1800, DPR 2). Real deploy prepared, not executed. |
-| M2 BUI + sign-in | Done (2026-11-30): BUI 1.0 (29 components, 70 fixtures passing on web), dev + Google sign-in with server nonces, sessions, `/me`, published tile sheets. Real Google client id needs a human. |
-| M3 Coins | Done (2026-11-30): double-entry ledger with DB-enforced invariants (ADR-0013), vouchers, audit, idempotent actions, wallet + admin screens, `check-ledger`. Seven non-blocking review findings scheduled with the M4 fix round. |
-| M4 Rentals & listings | In progress |
+| `just check` (fmt, clippy `-D warnings`, `sqlx prepare --check`, contracts diff, web typecheck + ESLint + Prettier) | green |
+| `just test` — Rust (unit + `sqlx::test` integration against Postgres, MinIO integration) | 429 passed, 0 failed, 0 ignored |
+| `just test` — web (Vitest) | 357 passed |
+| Grid vectors (`contracts/grid_vectors.json`, 1 189 cases) | pass bit-exactly in Rust and TypeScript |
+| BUI fixtures (`contracts/bui-fixtures/`, 70 documents) | pass in the server (schema + round trip) and the web renderer |
+| `baldosa admin check-ledger` on the seeded database | "ledger OK" |
+| Frame time, seeded 64 × 64 world, live API + MinIO, headless Chrome (Apple A18 Pro, ANGLE Metal), 2880 × 1800 at DPR 2, 600-frame pan/zoom across LOD 1–3 | **3.1 ms mean, 3.7 ms p95**, rAF steady at 16.67 ms (60 fps). Earlier runs: 3.5–3.8 ms mean, 6.4–7.6 ms p95. Synthetic 256 × 256 world: 2.8–4.4 ms mean, 4.6–5.1 ms p95. |
+| End-to-end in headless Chrome against the real local stack | dev sign-in → `/rent/x/y` → pay (ledger debited) → listing editor → upload + square crop → presigned `PUT` to MinIO → image worker (variants + accent) → save → tile appears on the wall with its published tile sheet |
+
+## What is done, per milestone
+
+### M0 · Foundations — done
+- Rust workspace `server/` (`baldosa-core` pure domain, `baldosa-ui` BUI protocol, `baldosa-api` binary `baldosa`),
+  layered config (`server/config/default.toml` + `BALDOSA_*` env), every cap in `[limits]`, `/healthz`, `/readyz`,
+  `/v1/config`, tracing, embedded migrations, production config guard (`environment = "production"` refuses dev
+  auth, dev keys, `http://`/localhost URLs).
+- `contracts/` generated from the server (`just gen`, CI diff check): `openapi.json`, `bui.schema.json`,
+  `bui-fixtures/`, `grid_vectors.json`, `public/*.schema.json`.
+- Web skeleton: TypeScript strict + Vite + Lit + hand-written WebGL2.
+- `infra/docker-compose.dev.yml` (Postgres 17 + MinIO with `baldosa-public`/`baldosa-private`), `justfile`.
+- CI workflows: `.github/workflows/server.yml`, `web.yml` (never run on GitHub — no remote).
+
+### M1 · Read-only wall — done locally; deploy prepared, not executed
+- Grid maths in `baldosa-core::grid` + TS twin, shared vectors (wrap, chunks, visible chunks, hit test, zoom,
+  LOD with hysteresis, re-centring, deep links).
+- `world`, `chunks`, `listings`, `images` tables; publisher with `publish_jobs` outbox (`SKIP LOCKED`, back-off,
+  objects before references, `world.json` last, immutable keys never rewritten, advisory lock on `world.json`);
+  `baldosa admin publish --all | --restore-missing | --status`; `just seed` (64 × 64 world, 9 users, 300 listings).
+- WebGL2 renderer: instanced quads, per-LOD texture-array atlases, LRU caches, pan/pinch/wheel/inertia,
+  rubber-band zoom limits, seamless wrapping, deep links `/@x,y`, render-on-dirty.
+- Production `infra/docker-compose.yml`, `server/Dockerfile` (non-root, read-only FS), Cloudflare Tunnel config,
+  backup container (nightly `pg_dump`, retention), deploy + web-deploy workflows; **restore rehearsed locally**
+  (`just backup-rehearse`).
+
+### M2 · BUI core + sign-in — done
+- BUI 1.0: 29 components, 11 actions, 4 `ActionResult` statuses, 5 islands, capability negotiation, validation
+  (URL allow-lists enforced in all builds), fallback rules, 70 conformance fixtures.
+- `/v1/ui/screens/*`, `/v1/ui/actions/*`, `/v1/ui/theme` (ETag, `Vary`); generic idempotent actions.
+- Auth: real Google ID-token verification (RS256, JWKS cache, `aud`/`iss`/`exp`, `email_verified`,
+  **server-issued single-use nonce**), dev sign-in `POST /v1/auth/dev` only when `BALDOSA_DEV_AUTH=1`, opaque
+  hashed sessions (`__Host-` cookie in production, bearer for native), CSRF via `X-Baldosa-Client`, admin role
+  from `auth.admin_emails` re-checked on every request.
+- Web: Lit BUI renderer, side panel ≥ 900 px / bottom sheet, History API routing, `/dev/gallery`, tile sheet
+  (pre-built public screen from the bucket + per-user actions from the API), sign-in island.
+
+### M3 · Coins — done
+- Double-entry ledger with invariants enforced in Postgres ([ADR-0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md)):
+  zero-sum transfers, no negative member balances, trigger-maintained balances, append-only history, postings
+  only in their transfer's own transaction.
+- Vouchers (single use per member, max redemptions, expiry, disable), per-user and per-IP redeem limits,
+  welcome bonus (config, off by default), audit log.
+- Screens `/wallet`, `/admin`, `/admin/users`, `/admin/vouchers`, `/admin/audit`; admin CLI (`grant`,
+  `voucher create|list|disable`, `user show|suspend|reactivate`, `check-ledger`); `pricing` in `/v1/config`.
+
+### M4 · Rentals & listings — done (v1 web)
+- Rentals with an `EXCLUDE` overlap constraint covering the 3-day grace window, rent/renew paid through the
+  ledger in one transaction (race loser is never charged), active-rental and paid-ahead caps, sweeper
+  (`active → grace → expired`, one global lock order), `baldosa admin sweep`.
+- Listings editor (`/listing/edit`), `/me/tiles`, `/rent/{x}/{y}`, reports (`/report/{id}`, `/admin/reports`),
+  moderation (hide/unhide/resolve), `/admin/world` growth; seed pays for real rentals.
+- Media: presigned `PUT` straight to the private bucket, `complete` re-checks size (HEAD) and magic bytes,
+  image worker with bounded reads, decompression-bomb limits, EXIF orientation, square crop, WebP variants
+  64/256/1024, OKLab accent colour, claim fence, retries; re-crop; withdraw/purge on moderation; cleanup of
+  abandoned uploads, unused images and superseded documents (never anything the live `world.json` reaches).
+- Web islands: `image_upload` (picker, drag/drop/paste, accessible square-crop dialog, XHR upload with
+  progress/cancel/retry), `colour_picker`, live `tile_preview`; grid refreshes immediately from `published`.
+
+## How to run everything locally
+
+Prerequisites: Docker, Rust stable, `sqlx-cli` 0.9, `just`, Node + `pnpm` (see
+[local development runbook](runbooks/local-development.md)).
+
+```sh
+cp .env.example .env                     # local defaults; no secrets needed
+just infra-up                            # Postgres 17 + MinIO, creates baldosa-public / baldosa-private
+just migrate                             # apply migrations
+just seed                                # 64 × 64 world, admin@baldosa.test + 8 members, 300 paid rentals
+(cd clients/web && pnpm install)
+just dev                                 # API on :8080 (dev sign-in on) + web on http://localhost:5173
+```
+
+- Sign in at `http://localhost:5173/sign-in` with the dev form, e.g. `ana@baldosa.test` (member with 900 coins
+  to spend) or `admin@baldosa.test` (admin).
+- Local CDN: `http://localhost:9000/baldosa-public/world.json`; MinIO console `http://localhost:9001`
+  (`baldosa-dev` / `baldosa-dev-secret`, dev only).
+- Checks: `just check`, `just test`. Contracts: `just gen`. Frame times: `cd clients/web && pnpm bench --live`
+  (needs `just api` + `just seed`) or `pnpm bench` (synthetic fixture world).
+- Admin CLI: `cd server && cargo run --bin baldosa -- admin --help` (publish, world, grant, voucher, user,
+  listing, sweep, media, check-ledger).
+- Backups: `just backup-rehearse`; production compose validation: `just prod-config`.
+
+## Blocked — what a human must do
+
+Nothing below was attempted against real infrastructure. Step-by-step procedures are in the runbooks, with
+human steps marked **[human]**.
+
+1. **GitHub:** create the remote, push `main`, enable branch protection, create the `production` environment and
+   its secrets (`SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS`, `CLOUDFLARE_API_TOKEN`,
+   `CLOUDFLARE_ACCOUNT_ID`). CI has never run on GitHub; expect to fix small workflow issues on first run.
+2. **Hetzner:** VM, firewall, `deploy` user, Docker, `/opt/baldosa/.env` from `infra/.env.production.example`
+   ([server setup](runbooks/server-setup.md)).
+3. **Cloudflare:** R2 buckets (`baldosa-public` with custom domain `baldosa-cdn.ehsandar.dev`, `baldosa-private`,
+   `baldosa-backups`) with CORS and lifecycle rules, scoped R2 tokens (API, backups), the Tunnel and its token,
+   DNS, cache rules, static hosting for the web app (SPA fallback for `/@…`).
+4. **Google:** OAuth web client id → `auth.google_web_client_id` / `auth.google_client_ids`; admin emails →
+   `auth.admin_emails`. Google sign-in is verified only against locally generated keys so far.
+5. **First deploy:** follow [deploy](runbooks/deploy.md): run the stack, `baldosa admin publish --all`, run one
+   manual backup, then rehearse a restore against R2 ([backup & restore](runbooks/backup-restore.md)).
+6. **Roadmap "done when" criteria** that need people: "seeded tiles at 60 fps on the author's phone and laptop"
+   (M1) and "ten friends have rented and filled tiles" (M4).
+
+## Decisions taken
+
+- New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).
+  The existing ADRs 0001–0012 were followed unchanged.
+- About 140 smaller decisions, each with its reason, in the [decision log](decision-log.md) — among them the
+  accepted defaults for every open question, document formats, lock orders, idempotency semantics, voucher
+  rules, the upload contract, rate-limit behaviour and dev-profile build settings.
+
+## Known issues and limitations
+
+- **Rate limits partly enforced:** upload-slot and voucher-redeem limits (per user and per IP) are enforced;
+  `auth_google_per_ip`, `ui_actions_per_user` and `screens_per_user` are configured and validated but **not
+  enforced** yet. Add them before opening sign-up publicly.
+- **No admin rental cancellation/refunds** (`admin.rental.cancel` and an Admin → Rentals screen) — documented as
+  not built.
+- **No CDN purge** on moderation; with Cloudflare in front, a hidden listing's cached objects live until their
+  TTL. Planned with production moderation (docs/08 §6.1).
+- **Users who ever held coins cannot be hard-deleted** (ledger rows are permanent and reference the account); an
+  anonymisation procedure is not built.
+- **Image worker vs `listing.save` lock order** (image → listing vs listing → image) is not unified; a rare
+  deadlock is absorbed by the save's retry (`[database] deadlock_retries`).
+- **Posting guard** compares `created_at` with `now()`: two transactions starting in the same microsecond are
+  indistinguishable (logged, accepted).
+- **Web:** `min_client_versions` is not enforced by the web client; the BUI screen cache is in memory only
+  (on-disk cache deferred to M6); re-crop is only available for pictures picked in the current session (older
+  ones offer *Replace*).
+- **Production cookie rename:** the session cookie becomes `__Host-baldosa_session` in production, so the first
+  production deploy after M2 signs web users out once (noted in the deploy runbook).
+- Process note: parallel worktrees must not share one Cargo `target/` — it caused stale-path and clobbering
+  failures during the build.
+
+## Suggested next steps
+
+1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
+2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
+3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `contracts/openapi.json`),
+   `BaldosaGrid` (Metal, must pass `grid_vectors.json`), `BaldosaBUI` (SwiftUI, must pass `bui-fixtures/`), iOS
+   islands, Sign in with Apple, TestFlight. The server already serves bearer sessions, `client: "ios"` sign-in
+   and platform-neutral contracts.
+4. M6 candidates: server-side chunk atlases for zoomed-out views, admin rental cancellation/refunds, CDN purge on
+   moderation, expiry reminder emails, SSE live updates.
