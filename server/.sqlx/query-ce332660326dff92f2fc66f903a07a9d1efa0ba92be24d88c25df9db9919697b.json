@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE images SET attempts = attempts + 1,\n                             run_after = now() + make_interval(secs => $2::bigint::double precision)\n           WHERE id IN (\n               SELECT id FROM images\n               WHERE status = 'processing' AND run_after <= now()\n               ORDER BY run_after, id\n               LIMIT $1\n               FOR UPDATE SKIP LOCKED\n           )\n           RETURNING id, upload_id, crop AS \"crop: Json<CropJson>\", attempts",
+  "query": "UPDATE images SET attempts = attempts + 1, claim_id = gen_random_uuid(),\n                             run_after = now() + make_interval(secs => $2::bigint::double precision)\n           WHERE id IN (\n               SELECT id FROM images\n               WHERE status = 'processing' AND run_after <= now()\n               ORDER BY run_after, id\n               LIMIT $1\n               FOR UPDATE SKIP LOCKED\n           )\n           RETURNING id, upload_id, crop AS \"crop: Json<CropJson>\", attempts,\n                     claim_id AS \"claim_id!\"",
   "describe": {
     "columns": [
       {
@@ -46,6 +46,17 @@
             "name": "attempts"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "claim_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "claim_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -58,8 +69,9 @@
       false,
       true,
       true,
-      false
+      false,
+      true
     ]
   },
-  "hash": "6904459fd91814e7db73961f295151f97523fee37e3b572bd6fcf6817dbd5294"
+  "hash": "ce332660326dff92f2fc66f903a07a9d1efa0ba92be24d88c25df9db9919697b"
 }

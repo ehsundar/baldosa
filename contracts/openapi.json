@@ -1349,7 +1349,7 @@
                 }
               }
             },
-            "description": "`upload_not_received` (PUT first), `upload_expired`, or `limit_reached` (processing_per_user)"
+            "description": "`upload_not_received` (PUT first), `upload_expired`, `upload_size_mismatch` (the stored object is not `size_bytes` long; it is deleted) or `limit_reached` (processing_per_user)"
           },
           "413": {
             "content": {
@@ -1372,7 +1372,7 @@
             "description": "`unsupported_media_type`: the bytes are not the declared type (deleted)"
           }
         },
-        "summary": "Completes an upload: checks that the original arrived (`HEAD`: size within the cap, magic bytes\nof the declared type) and queues an image with the crop for the worker.",
+        "summary": "Completes an upload: checks that the original arrived (`HEAD`: size within the cap and exactly the\ndeclared `size_bytes`, magic bytes of the declared type) and queues an image with the crop for the\nworker, which re-checks the size before it reads the original.",
         "tags": [
           "media"
         ]

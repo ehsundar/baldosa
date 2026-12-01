@@ -67,6 +67,9 @@ max_connections = 10
 acquire_timeout_secs = 5
 # Apply pending migrations on `serve` before the listener binds (docs/04-data-model.md §4).
 migrate_on_start = true
+# Retries of a short write transaction (listing.save, rental.renew) chosen as a deadlock victim
+# (SQLSTATE 40P01) or whose rows changed between look-up and lock.
+deadlock_retries = 3
 
 [storage]
 # S3-compatible object storage: MinIO locally, Cloudflare R2 in production.

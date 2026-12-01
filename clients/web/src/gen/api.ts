@@ -211,8 +211,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Completes an upload: checks that the original arrived (`HEAD`: size within the cap, magic bytes
-         *     of the declared type) and queues an image with the crop for the worker.
+         * Completes an upload: checks that the original arrived (`HEAD`: size within the cap and exactly the
+         *     declared `size_bytes`, magic bytes of the declared type) and queues an image with the crop for the
+         *     worker, which re-checks the size before it reads the original.
          */
         post: operations["post_complete"];
         delete?: never;
@@ -1028,7 +1029,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description `upload_not_received` (PUT first), `upload_expired`, or `limit_reached` (processing_per_user) */
+            /** @description `upload_not_received` (PUT first), `upload_expired`, `upload_size_mismatch` (the stored object is not `size_bytes` long; it is deleted) or `limit_reached` (processing_per_user) */
             409: {
                 headers: {
                     [name: string]: unknown;

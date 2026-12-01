@@ -38,11 +38,16 @@ pub struct Usage {
     pub stored_bytes: i64,
 }
 
-/// Locks the user's row so concurrent slot requests are counted one after the other.
+/// Locks the user's row so concurrent slot requests are counted one after the other. `FOR NO KEY
+/// UPDATE`: it does not block inserts that reference the user (sessions, ledger rows), and callers hold
+/// it only around database work, never across storage calls.
 pub async fn lock_owner(conn: &mut PgConnection, owner: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query!("SELECT id FROM users WHERE id = $1 FOR UPDATE", owner)
-        .fetch_optional(conn)
-        .await?;
+    sqlx::query!(
+        "SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE",
+        owner
+    )
+    .fetch_optional(conn)
+    .await?;
     Ok(())
 }
 

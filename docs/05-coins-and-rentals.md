@@ -110,9 +110,10 @@ Implementation notes:
 - `period` is a `tstzrange [start, end)`. Renewal extends `end` (within one transaction with the debit).
 - Grace is modelled as the rental's period still blocking the tile for others until `end + grace`;
   i.e. the overlap constraint uses `tstzrange(start, end + grace)` stored as a separate `blocking_period` column.
-- The **sweeper** (every minute) flips `active → expired` for rows whose blocking period has passed and bumps the
-  affected chunk versions. Reads never rely on the sweeper for correctness: "is visible" is always evaluated
-  as `now() < end AND moderation = 'visible'` — the sweeper only keeps chunk caches fresh.
+- The **sweeper** (every minute) moves `active → grace` when the paid period ends (republishing the listing and
+  bumping its chunk) and `grace → expired` when the blocking period has passed. Reads never rely on the
+  sweeper for correctness: "is visible" is always evaluated as `now() < end AND moderation = 'visible'` —
+  the sweeper only keeps chunk caches fresh.
 - Renting an empty tile: coordinates are canonicalised, checked to be inside bounds, then the transfer and
   rental are inserted in a single transaction. Constraint violations map to API errors:
   `insufficient_funds` (402) and `tile_taken` (409).
@@ -129,10 +130,18 @@ Implementation notes:
   rentals serialise and the active-rentals cap holds; then they check the tile, the caps and the balance,
   pay through `ledger::transfer` and write the rental. A concurrent rent of the same tile fails on the
   `EXCLUDE` and rolls back with its payment: exactly one winner, the loser is not charged.
+- **Lock order** everywhere: member wallet (accounts in id order), then listings (id order), then rentals.
+  `listing.save` and `rental.renew` look up the rental's listing without a lock, lock it, then lock the rental
+  and re-check; the sweeper reads its candidates without locks and moves each ended rental in its own
+  transaction (listing, then the rental with `SKIP LOCKED`, re-checked); `grace → expired` uses `SKIP LOCKED`
+  too. Busy or changed rentals wait for the next pass. `listing.save` and `rental.renew` are retried up to
+  `database.deadlock_retries` times if Postgres still picks them as a deadlock victim (40P01).
 - **Renewal** extends from the paid end while active; in the grace window it extends **from now**, so the
   renter does not pay for days the tile was off the wall. The new end may lie at most
   `limits.rentals.max_paid_ahead_days` after now; durations must be in `pricing.durations_days` and at most
-  `limits.rentals.max_days`. Only the renter may renew; an expired rental cannot be renewed.
+  `limits.rentals.max_days`. Only the renter may renew; an expired rental cannot be renewed. Renewing from
+  the grace window puts the tile back on the wall, so it is refused (`rental_limit`) when the member already
+  has `limits.rentals.active_per_user` paid rentals running.
 - A new rental may show an **archived** listing at once (`listing_id`); otherwise the renter sets one up
   in `/listing/edit?rental={id}`. A listing still attached to a rental in its grace window moves to the new
   tile.

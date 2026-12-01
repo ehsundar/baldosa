@@ -41,7 +41,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 | 401 | `unauthenticated` |
 | 403 | `forbidden` |
 | 404 | `not_found` |
-| 409 | `limit_reached` (`details: {limit, value}`), `upload_not_received`, `upload_expired`, `original_unavailable` |
+| 409 | `limit_reached` (`details: {limit, value}`), `upload_not_received`, `upload_expired`, `upload_size_mismatch`, `original_unavailable` |
 | 413 / 415 | `file_too_large`, `unsupported_media_type` |
 | 426 | `client_update_required` |
 | 429 | `rate_limited` |

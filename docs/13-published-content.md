@@ -217,8 +217,10 @@ Which tiles are occupied comes from one SQL view, `public_tiles`: active rentals
 5. Old versions are deleted after a grace period (24 h) so clients holding an older `world.json` still resolve.
    The daily media cleanup ([Media §6](08-media-pipeline.md#6-cleanup)) deletes a chunk version or tile document
    revision once its successor was written more than `[media] superseded_grace_secs` ago. It never deletes the
-   chunk versions the current `world.json` lists or a listing's `published_rev`, and leaves chunks alone when it
-   cannot read `world.json`.
+   chunk versions the current `world.json` lists, a listing's `published_rev`, or any listing revision that a
+   retained chunk version (one it does not delete) still points at, since a client holding that chunk opens that
+   revision. It deletes nothing when it cannot read `world.json`, and no listing revision when a retained chunk
+   cannot be read.
 
 Wake-up: `LISTEN/NOTIFY` on insert (channel `publish_jobs`) for low latency, plus a 30 s poll as a safety
 net and a wake-up when the next back-off expires. After a drain that claimed no job, the publisher sleeps

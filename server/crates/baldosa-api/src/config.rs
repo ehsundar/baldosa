@@ -198,6 +198,9 @@ pub struct DatabaseConfig {
     pub max_connections: u32,
     pub acquire_timeout_secs: u64,
     pub migrate_on_start: bool,
+    /// How many times a short write transaction (`listing.save`, `rental.renew`) is retried when
+    /// Postgres aborts it as a deadlock victim (SQLSTATE 40P01) or its rows changed under it.
+    pub deadlock_retries: u32,
 }
 
 impl std::fmt::Debug for DatabaseConfig {
@@ -207,6 +210,7 @@ impl std::fmt::Debug for DatabaseConfig {
             .field("max_connections", &self.max_connections)
             .field("acquire_timeout_secs", &self.acquire_timeout_secs)
             .field("migrate_on_start", &self.migrate_on_start)
+            .field("deadlock_retries", &self.deadlock_retries)
             .finish()
     }
 }

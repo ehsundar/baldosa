@@ -306,7 +306,12 @@ pub async fn create(
 
 /// Extends the member's rental by `days` (`rental.renew`): from its end while it is paid, from now in
 /// its grace window; at most `limits.rentals.max_paid_ahead_days` ahead. Renewing in the grace window
-/// puts the tile back on the wall.
+/// puts the tile back on the wall, so it counts against `limits.rentals.active_per_user` like a new
+/// rental.
+///
+/// Locks in the global order (wallet, listing, rental — like `listing.save` and the sweeper), and is
+/// retried up to `database.deadlock_retries` times when chosen as a deadlock victim or when the
+/// rental's listing changed between the look-up and the lock.
 pub async fn renew(
     db: &PgPool,
     config: &Config,
@@ -316,6 +321,33 @@ pub async fn renew(
     key: &str,
     now: OffsetDateTime,
 ) -> Result<Rented, RentError> {
+    let mut retries = config.database.deadlock_retries;
+    loop {
+        match renew_once(db, config, user, rental, days, key, now).await {
+            Ok(Some(done)) => return Ok(done),
+            Err(RentError::Database(e)) if crate::db::is_deadlock(&e) && retries > 0 => {
+                tracing::info!(%rental, "rental.renew was a deadlock victim; retrying");
+            }
+            Ok(None) if retries > 0 => {}
+            Ok(None) => {
+                return Err(anyhow::anyhow!("rental {rental} kept changing while renewed").into());
+            }
+            Err(e) => return Err(e),
+        }
+        retries -= 1;
+    }
+}
+
+/// One attempt of [`renew`]; `Ok(None)` when the rental's listing changed before it was locked.
+async fn renew_once(
+    db: &PgPool,
+    config: &Config,
+    user: Uuid,
+    rental: Uuid,
+    days: u32,
+    key: &str,
+    now: OffsetDateTime,
+) -> Result<Option<Rented>, RentError> {
     let now = truncate(now);
     let pricing = pricing(config);
     let caps = caps(config);
@@ -323,10 +355,21 @@ pub async fn renew(
 
     let mut tx = db.begin().await?;
     let (account, balance) = lock_wallet(&mut tx, user).await?;
+    // Listing before rental: the rental's listing is republished below.
+    let shown = match repo::get(&mut *tx, rental).await? {
+        Some(r) if r.renter_id == user => r.listing_id,
+        _ => return Err(RentError::NoSuchRental),
+    };
+    if let Some(listing) = shown {
+        listings::lock(&mut tx, listing).await?;
+    }
     let r = match repo::lock(&mut tx, rental).await? {
         Some(r) if r.renter_id == user => r,
         _ => return Err(RentError::NoSuchRental),
     };
+    if r.listing_id != shown {
+        return Ok(None);
+    }
     // The memo names the tile, so the ledger's request hash tells renewals of different tiles apart.
     let memo = format!("Tile {}, {} · renewed for {days} days", r.x, r.y);
     let request = TransferRequest {
@@ -345,16 +388,22 @@ pub async fn renew(
         // A retry: the ledger replays it (or refuses a different request); nothing else is written.
         ledger::transfer(&mut tx, &request, config.limits.coins.member_balance_max).await?;
         drop(tx);
-        return Ok(Rented {
+        return Ok(Some(Rented {
             rental: r,
             price: 0,
             balance: accounts::balance_of(db, user).await?,
             queued: Queued::default(),
             replayed: true,
-        });
+        }));
     }
     if !matches!(r.status.as_str(), "active" | "grace") {
         return Err(RentalError::NotRenewable.into());
+    }
+    if r.end <= now {
+        // Out of its paid period: renewing puts the tile back on the wall, so it counts like a new
+        // rental (the wallet lock serialises the member's rentals).
+        let active = repo::active_count(&mut *tx, user, now).await?;
+        rules::check_active_cap(u32::try_from(active).unwrap_or(u32::MAX), &caps)?;
     }
     let grace = r.blocked_until.unix_timestamp() - r.end.unix_timestamp();
     let new_end = rules::renew(
@@ -387,13 +436,13 @@ pub async fn renew(
         .await?
         .ok_or(RentError::NoSuchRental)?;
     tx.commit().await?;
-    Ok(Rented {
+    Ok(Some(Rented {
         rental: row,
         price,
         balance: balance - price,
         queued,
         replayed: false,
-    })
+    }))
 }
 
 /// What one sweep did.
@@ -410,23 +459,54 @@ pub struct Sweep {
 /// republished — it leaves the wall and is archived for re-use — and their chunk is bumped), then
 /// `grace` rentals whose blocking period ended move to `expired`. Visibility never depends on this
 /// (`public_tiles` checks the period itself); it keeps the published chunks fresh.
+///
+/// Locks follow the global order, listing before rental (as in `listing.save`, `rental.create` and
+/// `rental.renew`): candidates are read without locks, then each ended rental is moved in its own
+/// transaction that locks its listing, then the rental with `SKIP LOCKED`, and re-checks it. A rental
+/// that is busy, changed meanwhile, or whose transaction lost a deadlock is left for the next pass.
 pub async fn sweep(db: &PgPool, now: OffsetDateTime) -> Result<Sweep, sqlx::Error> {
+    let mut out = Sweep::default();
+    for candidate in repo::ended(db, now).await? {
+        match end_paid_period(db, candidate, now).await {
+            Ok(Some(queued)) => {
+                out.ended += 1;
+                out.queued.merge(queued);
+            }
+            Ok(None) => {}
+            Err(e) if crate::db::is_deadlock(&e) => {
+                tracing::info!(rental = %candidate.id, "sweep lost a deadlock; next pass");
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    out.expired = repo::expire(db, now).await?.len();
+    Ok(out)
+}
+
+/// Moves one ended rental to `grace` and republishes its listing; `None` when it was skipped.
+async fn end_paid_period(
+    db: &PgPool,
+    candidate: repo::Swept,
+    now: OffsetDateTime,
+) -> Result<Option<Queued>, sqlx::Error> {
     let mut tx = db.begin().await?;
-    let ended = repo::start_grace(&mut *tx, now).await?;
-    let listings: Vec<Uuid> = ended.iter().filter_map(|r| r.listing_id).collect();
-    let tiles: Vec<(i32, i32)> = ended
-        .iter()
-        .filter(|r| r.listing_id.is_some())
-        .map(|r| (r.x, r.y))
-        .collect();
-    let queued = outbox::rental_changed(&mut tx, &listings, &tiles).await?;
-    let expired = repo::expire(&mut *tx, now).await?;
+    if let Some(listing) = candidate.listing_id {
+        listings::lock(&mut tx, listing).await?;
+    }
+    let Some(r) = repo::lock_skip_locked(&mut tx, candidate.id).await? else {
+        return Ok(None);
+    };
+    if r.status != "active" || r.end > now || r.listing_id != candidate.listing_id {
+        // Renewed, cancelled or given another listing meanwhile.
+        return Ok(None);
+    }
+    repo::set_grace(&mut *tx, r.id).await?;
+    let queued = match r.listing_id {
+        Some(listing) => outbox::rental_changed(&mut tx, &[listing], &[(r.x, r.y)]).await?,
+        None => Queued::default(),
+    };
     tx.commit().await?;
-    Ok(Sweep {
-        ended: ended.len(),
-        expired: expired.len(),
-        queued,
-    })
+    Ok(Some(queued))
 }
 
 /// Runs [`sweep`] every `sweeper.interval_secs` until `shutdown`.

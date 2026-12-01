@@ -48,6 +48,19 @@ impl Queued {
             .map(|(id, rev)| (format!("listing:{id}"), i64::from(*rev)));
         chunks.chain(listings).collect()
     }
+
+    /// Adds what a later change queued (the newest version of each chunk and listing wins).
+    pub fn merge(&mut self, later: Self) {
+        for (c, v) in later.chunks {
+            let e = self.chunks.entry(c).or_insert(v);
+            *e = (*e).max(v);
+        }
+        for (l, rev) in later.listings {
+            let e = self.listings.entry(l).or_insert(rev);
+            *e = (*e).max(rev);
+        }
+        self.unpublished.extend(later.unpublished);
+    }
 }
 
 /// Listing created or edited (title, description, link, contact, images, accent override).

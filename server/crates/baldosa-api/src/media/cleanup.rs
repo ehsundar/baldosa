@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::{
     config::{Config, MediaConfig},
-    published::{self, WORLD_KEY, WorldDocument},
+    published::{self, ChunkDocument, WORLD_KEY, WorldDocument},
     repo::{images, listings, uploads},
     storage::ObjectStore,
 };
@@ -61,15 +61,14 @@ impl<P: ObjectStore, S: ObjectStore> Cleanup<P, S> {
     pub async fn run_once(&self, now: OffsetDateTime) -> anyhow::Result<Report> {
         let mut report = Report::default();
 
-        let failed =
-            images::failed_before(&self.pool, now - days(self.media.failed_retention_days)).await?;
-        report.failed_images = self.delete_images(&failed).await?;
-        let unused = images::unreferenced_before(
-            &self.pool,
-            now - days(self.media.unreferenced_retention_days),
-        )
-        .await?;
-        report.unreferenced_images = self.delete_images(&unused).await?;
+        let failed_cutoff = now - days(self.media.failed_retention_days);
+        let failed = images::failed_before(&self.pool, failed_cutoff).await?;
+        let deleted = images::delete_failed(&self.pool, &failed, failed_cutoff).await?;
+        report.failed_images = self.delete_variants(&deleted).await?;
+        let unused_cutoff = now - days(self.media.unreferenced_retention_days);
+        let unused = images::unreferenced_before(&self.pool, unused_cutoff).await?;
+        let deleted = images::delete_unreferenced(&self.pool, &unused, unused_cutoff).await?;
+        report.unreferenced_images = self.delete_variants(&deleted).await?;
 
         let unused_uploads = uploads::unused_completed(&self.pool).await?;
         report.originals = self.delete_uploads(&unused_uploads).await?;
@@ -85,9 +84,9 @@ impl<P: ObjectStore, S: ObjectStore> Cleanup<P, S> {
         Ok(report)
     }
 
-    async fn delete_images(&self, ids: &[Uuid]) -> anyhow::Result<usize> {
-        let deleted = images::delete_unused(&self.pool, ids).await?;
-        for id in &deleted {
+    /// Variants of image rows already deleted.
+    async fn delete_variants(&self, deleted: &[Uuid]) -> anyhow::Result<usize> {
+        for id in deleted {
             self.public
                 .delete_prefix(&format!("{}/", published::image_prefix(*id)))
                 .await?;
@@ -141,35 +140,57 @@ impl<P: ObjectStore, S: ObjectStore> Cleanup<P, S> {
     }
 
     /// Chunk versions and tile document revisions whose successor was written more than
-    /// `superseded_grace_secs` ago, except what the current `world.json` references and each
-    /// listing's published revision.
+    /// `superseded_grace_secs` ago, except what the current `world.json` references, each listing's
+    /// published revision, and every listing revision a retained chunk version still points at (a
+    /// client holding that chunk opens it). Without a readable `world.json` nothing is deleted, and
+    /// with an unreadable retained chunk no listing revision is.
     async fn delete_superseded(&self, now: OffsetDateTime) -> anyhow::Result<usize> {
         let grace = Duration::seconds(i64::try_from(self.media.superseded_grace_secs)?);
         let cutoff = now - grace;
         let mut doomed = Vec::new();
 
-        // Without a readable world.json we cannot tell what is referenced: leave chunks alone.
-        if let Some(bytes) = self.public.get(WORLD_KEY).await? {
-            let world: WorldDocument = serde_json::from_slice(&bytes)?;
-            let mut by_chunk: BTreeMap<String, Vec<(i64, OffsetDateTime, String)>> =
-                BTreeMap::new();
-            for (key, at) in self.public.list_modified("c/").await? {
-                let (Some(version), Some((dir, _))) =
-                    (published::chunk_version_of_key(&key), key.rsplit_once('/'))
-                else {
-                    continue;
-                };
-                let coord = dir.trim_start_matches("c/").replacen('_', ",", 1);
-                by_chunk.entry(coord).or_default().push((version, at, key));
+        // Without a readable world.json we cannot tell what is referenced: leave everything alone.
+        let Some(bytes) = self.public.get(WORLD_KEY).await? else {
+            return Ok(0);
+        };
+        let world: WorldDocument = serde_json::from_slice(&bytes)?;
+        let mut by_chunk: BTreeMap<String, Vec<(i64, OffsetDateTime, String)>> = BTreeMap::new();
+        for (key, at) in self.public.list_modified("c/").await? {
+            let (Some(version), Some((dir, _))) =
+                (published::chunk_version_of_key(&key), key.rsplit_once('/'))
+            else {
+                continue;
+            };
+            let coord = dir.trim_start_matches("c/").replacen('_', ",", 1);
+            by_chunk.entry(coord).or_default().push((version, at, key));
+        }
+        let mut retained_chunks = Vec::new();
+        for (coord, mut versions) in by_chunk {
+            versions.sort_by_key(|(v, _, _)| *v);
+            let referenced = world.chunks.get(&coord).copied();
+            for (i, (version, _, key)) in versions.iter().enumerate() {
+                let superseded = versions
+                    .get(i + 1)
+                    .is_some_and(|(_, successor_at, _)| *successor_at < cutoff);
+                if superseded && Some(*version) != referenced {
+                    doomed.push(key.clone());
+                } else {
+                    retained_chunks.push(key.clone());
+                }
             }
-            for (coord, mut versions) in by_chunk {
-                versions.sort_by_key(|(v, _, _)| *v);
-                let referenced = world.chunks.get(&coord).copied();
-                for pair in versions.windows(2) {
-                    let ((version, _, key), (_, successor_at, _)) = (&pair[0], &pair[1]);
-                    if Some(*version) != referenced && *successor_at < cutoff {
-                        doomed.push(key.clone());
-                    }
+        }
+        // Listing revisions that a chunk version clients may still hold points at.
+        let mut referenced_revs: HashSet<(Uuid, i32)> = HashSet::new();
+        for key in &retained_chunks {
+            let Some(bytes) = self.public.get(key).await? else {
+                continue;
+            };
+            match serde_json::from_slice::<ChunkDocument>(&bytes) {
+                Ok(doc) => referenced_revs.extend(doc.tiles.iter().map(|t| (t.listing, t.rev))),
+                Err(err) => {
+                    tracing::warn!(%key, %err, "unreadable chunk: keeping every listing revision");
+                    self.public.delete(&doomed).await?;
+                    return Ok(doomed.len());
                 }
             }
         }
@@ -208,7 +229,10 @@ impl<P: ObjectStore, S: ObjectStore> Cleanup<P, S> {
             let revs: Vec<(i32, (OffsetDateTime, Vec<String>))> = revs.into_iter().collect();
             for pair in revs.windows(2) {
                 let ((rev, (_, keys)), (_, (successor_at, _))) = (&pair[0], &pair[1]);
-                if Some(*rev) != published_rev && *successor_at < cutoff {
+                if Some(*rev) != published_rev
+                    && *successor_at < cutoff
+                    && !referenced_revs.contains(&(id, *rev))
+                {
                     doomed.extend(keys.iter().cloned());
                 }
             }
