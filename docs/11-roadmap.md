@@ -76,7 +76,7 @@ gantt
 ## M4 · Rentals & listings
 
 - [x] Rent / renew actions; overlap constraint; grace window; sweeper; reports and moderation; seed pays real rentals
-- [ ] Media: private bucket + presigned uploads, square crop UI (web), image worker → public variants + accent colour; ordered images (first = tile); re-crop; unpublish on moderation; `image_upload`, `colour_picker`, `tile_preview` islands (web)
+- [x] Media: private bucket + presigned uploads, square crop UI (web), image worker → public variants + accent colour; ordered images (first = tile); re-crop; unpublish on moderation; `image_upload`, `colour_picker`, `tile_preview` islands (web)
 - [x] Screens: `/rent/{x}/{y}`, `/listing/edit`, `/report/{id}`, `/me/tiles`, `/admin/reports`, `/admin/world` (server)
 - [x] Invalidation keys wired from actions to grid chunks (server: `invalidate` + `published` on every rental, listing and moderation action)
 

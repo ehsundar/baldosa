@@ -83,7 +83,7 @@ sign-in (`BALDOSA_DEV_AUTH=1`; `just dev` and `just api` set it): `POST /v1/auth
 | `just migration-add <name>` | New sequential SQL migration in `server/migrations/` |
 | `just db-reset` | Drop, recreate, migrate, seed |
 | `just seed` | Seed a demo world and publish it to MinIO (`just seed --reset` recreates it), see [Development §6](../10-development.md#6-seed-data) |
-| `just test` | Rust unit + integration tests (needs `just infra-up`), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `BALDOSA_REQUIRE_MINIO=1` makes that a failure |
+| `just test` | Rust unit + integration tests (needs `just infra-up`), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `REQUIRE_MINIO_TESTS=1` makes that a failure |
 | `just check` | fmt + clippy + sqlx cache check + contracts diff + web typecheck/lint (same as CI) |
 | `just gen` | Regenerate `contracts/` from the server, then client types when `clients/web` exists |
 | `just gen-check` | Fail if committed `contracts/` differ from the generated ones |

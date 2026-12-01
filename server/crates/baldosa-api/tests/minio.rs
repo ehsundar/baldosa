@@ -2,7 +2,7 @@
 //! objects with the documented headers (`docs/13-published-content.md` §2).
 //!
 //! Each test uses its own throw-away bucket, so it never touches `baldosa-public`. When MinIO is not
-//! reachable the test is skipped with a note; set `BALDOSA_REQUIRE_MINIO=1` (CI with MinIO) to make
+//! reachable the test is skipped with a note; set `REQUIRE_MINIO_TESTS=1` (CI with MinIO) to make
 //! that a failure instead.
 #![allow(clippy::unwrap_used)]
 
@@ -25,7 +25,7 @@ async fn test_bucket(storage: &Storage) -> Option<(String, S3Bucket)> {
         Ok(bucket) => Some((name, bucket)),
         Err(err) => {
             assert!(
-                std::env::var("BALDOSA_REQUIRE_MINIO").as_deref() != Ok("1"),
+                std::env::var("REQUIRE_MINIO_TESTS").as_deref() != Ok("1"),
                 "MinIO is required but unreachable: {err}"
             );
             eprintln!("skipping: MinIO not reachable ({err}); run `just infra-up`");

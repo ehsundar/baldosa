@@ -3,7 +3,7 @@
 //! rejections, the authorisation rules, moderation purges and the cleanup.
 //!
 //! Each MinIO test uses its own throw-away buckets. When MinIO is not reachable those tests are
-//! skipped with a note (`BALDOSA_REQUIRE_MINIO=1` makes that a failure).
+//! skipped with a note (`REQUIRE_MINIO_TESTS=1` makes that a failure).
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -53,7 +53,7 @@ impl Buckets {
         let public = format!("baldosa-test-q-{}", Uuid::now_v7().simple());
         if let Err(err) = storage.create_bucket(&private).await {
             assert!(
-                std::env::var("BALDOSA_REQUIRE_MINIO").as_deref() != Ok("1"),
+                std::env::var("REQUIRE_MINIO_TESTS").as_deref() != Ok("1"),
                 "MinIO is required but unreachable: {err}"
             );
             eprintln!("skipping: MinIO not reachable ({err}); run `just infra-up`");

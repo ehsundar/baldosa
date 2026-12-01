@@ -88,7 +88,15 @@ jobs:
         run: sqlx migrate run
       - name: sqlx offline cache is up to date
         run: cargo sqlx prepare --workspace --check -- --all-targets
-      - name: Tests (unit + integration against Postgres)
+      - name: Start MinIO (local S3 for the publisher and media tests)
+        working-directory: ${{ github.workspace }}
+        run: |
+          docker compose -f infra/docker-compose.dev.yml up -d --wait minio
+          docker compose -f infra/docker-compose.dev.yml run --rm minio-init
+      - name: Tests (unit + integration against Postgres and MinIO)
+        env:
+          # MinIO tests skip when it is unreachable locally; in CI that must be a failure.
+          REQUIRE_MINIO_TESTS: "1"
         run: cargo test --locked
       - name: Contracts are up to date
         run: cargo run --locked -q --bin baldosa -- gen-contracts --check --out-dir ../contracts
