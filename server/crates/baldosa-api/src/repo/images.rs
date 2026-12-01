@@ -96,11 +96,14 @@ pub struct Claimed {
     pub id: Uuid,
     pub upload_id: Option<Uuid>,
     pub crop: Option<Json<CropJson>>,
-    /// Attempts including this one; the worker's fence when it finishes.
+    /// Attempts including this one (the retry budget).
     pub attempts: i32,
+    /// Drawn fresh by every claim: the worker's fence when it finishes (migration 0020).
+    pub claim_id: Uuid,
 }
 
-/// Claims up to `limit` due images (`FOR UPDATE SKIP LOCKED`), leasing them for `lease_secs`.
+/// Claims up to `limit` due images (`FOR UPDATE SKIP LOCKED`), leasing them for `lease_secs`. Each
+/// claim gets a new `claim_id`, so results of an older claim are recognised and dropped.
 pub async fn claim(
     db: impl PgExecutor<'_>,
     limit: i64,
@@ -108,7 +111,7 @@ pub async fn claim(
 ) -> Result<Vec<Claimed>, sqlx::Error> {
     sqlx::query_as!(
         Claimed,
-        r#"UPDATE images SET attempts = attempts + 1,
+        r#"UPDATE images SET attempts = attempts + 1, claim_id = gen_random_uuid(),
                              run_after = now() + make_interval(secs => $2::bigint::double precision)
            WHERE id IN (
                SELECT id FROM images
@@ -117,7 +120,8 @@ pub async fn claim(
                LIMIT $1
                FOR UPDATE SKIP LOCKED
            )
-           RETURNING id, upload_id, crop AS "crop: Json<CropJson>", attempts"#,
+           RETURNING id, upload_id, crop AS "crop: Json<CropJson>", attempts,
+                     claim_id AS "claim_id!""#,
         limit,
         lease_secs
     )
@@ -133,17 +137,18 @@ pub async fn next_due(db: impl PgExecutor<'_>) -> Result<Option<OffsetDateTime>,
 }
 
 /// Locks a claimed image to finish it. `Some(variants)` only while it is still processing under the
-/// same claim (`attempts` unchanged): otherwise another worker took over and this result is dropped.
+/// same claim (`claim_id` unchanged): otherwise another worker took over (or the image was purged and
+/// queued again) and this result is dropped.
 pub async fn lock_claim(
     conn: &mut PgConnection,
     id: Uuid,
-    attempts: i32,
+    claim: Uuid,
 ) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar!(
-        "SELECT variants FROM images WHERE id = $1 AND status = 'processing' AND attempts = $2
+        "SELECT variants FROM images WHERE id = $1 AND status = 'processing' AND claim_id = $2
          FOR UPDATE",
         id,
-        attempts
+        claim
     )
     .fetch_optional(conn)
     .await
@@ -205,16 +210,16 @@ pub async fn mark_failed(
 pub async fn retry_later(
     db: impl PgExecutor<'_>,
     id: Uuid,
-    attempts: i32,
+    claim: Uuid,
     error: &str,
     delay_secs: i64,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE images SET last_error = $3,
                 run_after = now() + make_interval(secs => $4::bigint::double precision)
-         WHERE id = $1 AND status = 'processing' AND attempts = $2",
+         WHERE id = $1 AND status = 'processing' AND claim_id = $2",
         id,
-        attempts,
+        claim,
         error,
         delay_secs
     )
@@ -262,7 +267,8 @@ pub async fn of_owner(db: impl PgExecutor<'_>, owner: Uuid) -> Result<Vec<Uuid>,
 /// The given listings are back on the wall (republished): their withdrawn images become live again
 /// (a pending purge then does nothing), and purged ones are queued for the worker to regenerate their
 /// variants from the original. Listings still off the wall are ignored, so editing a hidden listing
-/// never brings its pictures back.
+/// never brings its pictures back. A re-queued image gets a fresh retry budget (`attempts = 0`) and
+/// no claim: whatever an older claim was still doing is fenced off by `claim_id`.
 pub async fn restore_for(db: impl PgExecutor<'_>, listings: &[Uuid]) -> Result<u64, sqlx::Error> {
     if listings.is_empty() {
         return Ok(0);
@@ -272,6 +278,7 @@ pub async fn restore_for(db: impl PgExecutor<'_>, listings: &[Uuid]) -> Result<u
              variants = 'live',
              status = CASE WHEN i.variants = 'purged' THEN 'processing' ELSE i.status END,
              attempts = CASE WHEN i.variants = 'purged' THEN 0 ELSE i.attempts END,
+             claim_id = CASE WHEN i.variants = 'purged' THEN NULL ELSE i.claim_id END,
              run_after = CASE WHEN i.variants = 'purged' THEN now() ELSE i.run_after END
          WHERE i.variants <> 'live'
            AND i.id IN (
@@ -320,7 +327,7 @@ pub async fn failed_before(
 ) -> Result<Vec<Uuid>, sqlx::Error> {
     sqlx::query_scalar!(
         "SELECT id FROM images i
-         WHERE status = 'failed' AND created_at < $1
+         WHERE status = 'failed' AND created_at < $1 AND unreferenced_since IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.image_id = i.id)
          ORDER BY id",
         before
@@ -344,19 +351,51 @@ pub async fn unreferenced_before(
     .await
 }
 
-/// Deletes image rows that no listing uses (a concurrent attach keeps its image).
-pub async fn delete_unused(
+/// Deletes failed image rows (created before `before`) that no listing uses.
+///
+/// The target-row conditions matter, not only the `NOT EXISTS`: a concurrent attach inserts into
+/// `listing_images`, whose trigger clears `unreferenced_since` on this row. The `DELETE` waits for that
+/// row lock and then re-checks its conditions against the new row version, but a subquery still sees
+/// the statement's snapshot, so `unreferenced_since IS NOT NULL` is what keeps an image that was just
+/// attached (the delete would otherwise cascade to the new `listing_images` row).
+pub async fn delete_failed(
     db: impl PgExecutor<'_>,
     ids: &[Uuid],
+    before: OffsetDateTime,
 ) -> Result<Vec<Uuid>, sqlx::Error> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
     sqlx::query_scalar!(
         "DELETE FROM images i WHERE i.id = ANY($1)
+           AND i.status = 'failed' AND i.created_at < $2 AND i.unreferenced_since IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.image_id = i.id)
          RETURNING i.id",
-        ids
+        ids,
+        before
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Deletes image rows no listing has used since before `before` (see [`delete_failed`] for why the
+/// conditions are repeated on the row itself).
+pub async fn delete_unreferenced(
+    db: impl PgExecutor<'_>,
+    ids: &[Uuid],
+    before: OffsetDateTime,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    sqlx::query_scalar!(
+        "DELETE FROM images i WHERE i.id = ANY($1)
+           AND i.unreferenced_since IS NOT NULL AND i.unreferenced_since < $2
+           AND i.status <> 'processing'
+           AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.image_id = i.id)
+         RETURNING i.id",
+        ids,
+        before
     )
     .fetch_all(db)
     .await

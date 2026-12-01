@@ -311,8 +311,9 @@ fn check_crop(state: &AppState, crop: CropBody) -> Result<Crop, ApiError> {
         .map_err(|e| ApiError::InvalidRequest(sentence(&e.to_string())))
 }
 
-/// Completes an upload: checks that the original arrived (`HEAD`: size within the cap, magic bytes
-/// of the declared type) and queues an image with the crop for the worker.
+/// Completes an upload: checks that the original arrived (`HEAD`: size within the cap and exactly the
+/// declared `size_bytes`, magic bytes of the declared type) and queues an image with the crop for the
+/// worker, which re-checks the size before it reads the original.
 #[utoipa::path(
     post,
     path = "/v1/media/uploads/{id}/complete",
@@ -323,7 +324,7 @@ fn check_crop(state: &AppState, crop: CropBody) -> Result<Crop, ApiError> {
         (status = 202, description = "Image queued (or, for an upload completed before, its first image)", body = ImageAccepted),
         (status = 400, description = "`invalid_request`: bad crop", body = crate::error::ErrorBody),
         (status = 404, description = "No such upload of yours", body = crate::error::ErrorBody),
-        (status = 409, description = "`upload_not_received` (PUT first), `upload_expired`, or `limit_reached` (processing_per_user)", body = crate::error::ErrorBody),
+        (status = 409, description = "`upload_not_received` (PUT first), `upload_expired`, `upload_size_mismatch` (the stored object is not `size_bytes` long; it is deleted) or `limit_reached` (processing_per_user)", body = crate::error::ErrorBody),
         (status = 413, description = "`file_too_large`: the stored object exceeds the cap (it is deleted)", body = crate::error::ErrorBody),
         (status = 415, description = "`unsupported_media_type`: the bytes are not the declared type (deleted)", body = crate::error::ErrorBody),
     )
@@ -338,35 +339,26 @@ pub async fn post_complete(
     let crop = body.crop.map(|c| check_crop(&state, c)).transpose()?;
     let private = state.storage.private();
 
-    let mut tx = state.db.begin().await?;
-    uploads::lock_owner(&mut tx, user.user_id).await?;
-    let upload = uploads::lock_owned(&mut tx, id, user.user_id)
+    // Storage calls happen outside any transaction (no row lock is held while the bucket answers);
+    // the upload's state is checked again under its lock before anything is written.
+    let upload = uploads::get(&state.db, id)
         .await?
+        .filter(|u| u.owner_id == user.user_id)
         .ok_or(ApiError::NotFound)?;
     match upload.status.as_str() {
-        "completed" => {
-            // A retried complete (lost response): answer with the image it made.
-            let image = uploads::first_image(&mut *tx, id)
-                .await?
-                .ok_or(ApiError::NotFound)?;
-            let status = images::get(&mut *tx, image)
-                .await?
-                .map_or_else(|| "processing".to_owned(), |i| i.status);
-            tx.commit().await?;
-            return Ok(accepted(image, status));
-        }
+        "completed" => return answer_completed(&state, id).await,
         "expired" => return Err(upload_expired()),
         _ => {}
     }
     // The slot lifetime bounds when the PUT may start; a long upload may finish after it.
     let deadline = upload.expires_at + time_from(slot_lifetime(&state));
     if OffsetDateTime::now_utc() > deadline {
-        uploads::mark_expired(&mut *tx, id).await?;
-        tx.commit().await?;
-        discard(&private, &upload.object_key).await;
-        return Err(upload_expired());
+        return reject(&state, &upload, upload_expired()).await;
     }
-    check_processing_cap(&mut tx, &state, user.user_id).await?;
+    {
+        let mut conn = state.db.acquire().await?;
+        check_processing_cap(&mut conn, &state, user.user_id).await?;
+    }
 
     let meta = private
         .head(&upload.object_key)
@@ -378,8 +370,15 @@ pub async fn post_complete(
                 "The picture has not arrived yet. Upload it, then try again.",
             )
         })?;
+    let declared_bytes = u64::try_from(upload.declared_bytes).unwrap_or(0);
     let rejection = if let Err(e) = media::check_size(meta.size, limits.max_original_bytes) {
         Some(ApiError::FileTooLarge(sentence(&e.to_string())))
+    } else if meta.size != declared_bytes {
+        // The signature covers Content-Length on S3 and MinIO; this holds on any bucket.
+        Some(conflict(
+            "upload_size_mismatch",
+            "The file that arrived is not the size that was announced. Choose the picture again.",
+        ))
     } else {
         let head = private
             .get_prefix(&upload.object_key, media::SNIFF_BYTES)
@@ -400,18 +399,65 @@ pub async fn post_complete(
         })
     };
     if let Some(err) = rejection {
-        uploads::mark_expired(&mut *tx, id).await?;
-        tx.commit().await?;
-        discard(&private, &upload.object_key).await;
-        return Err(err);
+        return reject(&state, &upload, err).await;
     }
 
+    let mut tx = state.db.begin().await?;
+    uploads::lock_owner(&mut tx, user.user_id).await?;
+    let locked = uploads::lock_owned(&mut tx, id, user.user_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    match locked.status.as_str() {
+        // A concurrent complete won: answer with its image.
+        "completed" => {
+            drop(tx);
+            return answer_completed(&state, id).await;
+        }
+        "expired" => return Err(upload_expired()),
+        _ => {}
+    }
+    check_processing_cap(&mut tx, &state, user.user_id).await?;
     let image = Uuid::now_v7();
     let size = i64::try_from(meta.size).unwrap_or(i64::MAX);
     images::insert_processing(&mut *tx, image, user.user_id, id, crop.map(CropJson::from)).await?;
     uploads::mark_completed(&mut *tx, id, size).await?;
     tx.commit().await?;
     Ok(accepted(image, "processing".to_owned()))
+}
+
+/// A retried complete (lost response) or a lost race: answer with the image the upload made.
+async fn answer_completed(state: &AppState, upload: Uuid) -> Result<Response, ApiError> {
+    let image = uploads::first_image(&state.db, upload)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let status = images::get(&state.db, image)
+        .await?
+        .map_or_else(|| "processing".to_owned(), |i| i.status);
+    Ok(accepted(image, status))
+}
+
+/// Refuses a pending upload: it expires and its bytes are deleted. If a concurrent complete has
+/// completed it meanwhile, that result stands (its object is not touched).
+async fn reject(
+    state: &AppState,
+    upload: &uploads::Upload,
+    err: ApiError,
+) -> Result<Response, ApiError> {
+    let mut tx = state.db.begin().await?;
+    let still_pending = uploads::lock_owned(&mut tx, upload.id, upload.owner_id)
+        .await?
+        .is_some_and(|u| u.status == "pending");
+    if !still_pending {
+        drop(tx);
+        return match uploads::get(&state.db, upload.id).await? {
+            Some(u) if u.status == "completed" => answer_completed(state, upload.id).await,
+            _ => Err(err),
+        };
+    }
+    uploads::mark_expired(&mut *tx, upload.id).await?;
+    tx.commit().await?;
+    discard(&state.storage.private(), &upload.object_key).await;
+    Err(err)
 }
 
 fn upload_expired() -> ApiError {

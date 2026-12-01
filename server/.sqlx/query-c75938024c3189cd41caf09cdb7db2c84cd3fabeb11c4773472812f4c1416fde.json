@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE images i SET\n             variants = 'live',\n             status = CASE WHEN i.variants = 'purged' THEN 'processing' ELSE i.status END,\n             attempts = CASE WHEN i.variants = 'purged' THEN 0 ELSE i.attempts END,\n             claim_id = CASE WHEN i.variants = 'purged' THEN NULL ELSE i.claim_id END,\n             run_after = CASE WHEN i.variants = 'purged' THEN now() ELSE i.run_after END\n         WHERE i.variants <> 'live'\n           AND i.id IN (\n               SELECT li.image_id FROM listing_images li\n               JOIN listings l ON l.id = li.listing_id AND l.moderation = 'visible'\n               JOIN users u ON u.id = l.owner_id AND u.status = 'active'\n               WHERE li.listing_id = ANY($1)\n                 AND EXISTS (SELECT 1 FROM listing_tiles t WHERE t.listing_id = l.id)\n           )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c75938024c3189cd41caf09cdb7db2c84cd3fabeb11c4773472812f4c1416fde"
+}

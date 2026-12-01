@@ -246,6 +246,10 @@ pub struct Saved {
 /// Creates or edits a listing of `owner` and, with `input.rental`, shows it on that rental (taking it
 /// off an old tile whose paid period is over, or replacing the rental's previous listing). One
 /// transaction; the bucket updates are queued through the outbox.
+///
+/// Locks in the global order, listings (by id) before rentals, like the sweeper and `rental.renew`:
+/// the listing and the rental's current listing (which is republished when replaced) are locked
+/// first, then the rental. Retried up to `database.deadlock_retries` times as a deadlock victim.
 pub async fn save(
     db: &PgPool,
     config: &Config,
@@ -254,10 +258,47 @@ pub async fn save(
     now: OffsetDateTime,
 ) -> Result<Saved, ListingError> {
     let c = check(config, input)?;
+    let mut retries = config.database.deadlock_retries;
+    loop {
+        match save_once(db, config, owner, input, &c, now).await {
+            Err(ListingError::Database(e)) if crate::db::is_deadlock(&e) && retries > 0 => {
+                tracing::info!(listing = ?input.listing, "listing.save was a deadlock victim; retrying");
+                retries -= 1;
+            }
+            other => return other,
+        }
+    }
+}
+
+async fn save_once(
+    db: &PgPool,
+    config: &Config,
+    owner: Uuid,
+    input: &ListingInput,
+    c: &CheckedContent,
+    now: OffsetDateTime,
+) -> Result<Saved, ListingError> {
     let mut tx = db.begin().await?;
 
+    // The rental's current listing, looked up without a lock, is locked with ours in id order.
+    let shown = match input.rental {
+        Some(rental) => rentals::get(&mut *tx, rental)
+            .await?
+            .and_then(|r| r.listing_id),
+        None => None,
+    };
+    let mut lock_first: Vec<Uuid> = input.listing.into_iter().chain(shown).collect();
+    lock_first.sort_unstable();
+    lock_first.dedup();
+    let mut locked = Vec::with_capacity(lock_first.len());
+    for l in &lock_first {
+        if let Some(row) = repo::lock(&mut tx, *l).await? {
+            locked.push(row);
+        }
+    }
+
     let (id, created, before) = match input.listing {
-        Some(id) => match repo::lock(&mut tx, id).await? {
+        Some(id) => match locked.into_iter().find(|l| l.id == id) {
             Some(l) if l.owner_id == owner => (id, false, Some(l)),
             _ => return Err(ListingError::NoSuchListing),
         },
@@ -316,6 +357,11 @@ pub async fn save(
                 tiles.push((old.x, old.y));
             }
             if let Some(previous) = r.listing_id {
+                if r.listing_id != shown {
+                    // Changed since the look-up (rare): lock it now, out of order; a deadlock this
+                    // causes is detected by Postgres and the save retried.
+                    repo::lock(&mut tx, previous).await?;
+                }
                 // The rental's previous listing leaves the wall (archived).
                 republish.push(previous);
             }

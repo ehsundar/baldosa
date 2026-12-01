@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM images i WHERE i.id = ANY($1)\n           AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.image_id = i.id)\n         RETURNING i.id",
+  "query": "SELECT id FROM listings WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "images",
+            "table": "listings",
             "name": "id"
           }
         }
@@ -17,12 +17,12 @@
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "Uuid"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "eb3c16e144d391a5f78ee01562853d04eeab9d06667330ce2bee6fdb9101ff79"
+  "hash": "4b831d02621542c9e503d628dd81e3a123dcb214cda6f8a36d63a7344f3146a8"
 }

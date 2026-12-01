@@ -747,3 +747,119 @@ async fn listings_are_checked_and_shown_on_one_tile(pool: PgPool) {
     let rentals_n = repo::live_of(&pool, ana_id, now()).await.unwrap().len();
     assert_eq!(rentals_n, 1);
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    grant(&pool, ana, 10_000).await;
+    let mut c = config();
+    c.limits.rentals.active_per_user = 1;
+    let first = rent(&pool, ana, 0, 0, 7).await.unwrap();
+    // Its paid period ends: in the grace window it no longer counts, so a second tile is allowed…
+    age_rentals(&pool, 8).await;
+    rentals::sweep(&pool, now()).await.unwrap();
+    let second = rentals::create(
+        &pool,
+        &c,
+        ana,
+        RentRequest {
+            x: 1,
+            y: 0,
+            days: 7,
+            listing: None,
+        },
+        "second",
+        now(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(second.rental.status, "active");
+    // …but renewing the first would put two tiles on the wall: refused, nothing charged.
+    let before = balance(&pool, ana).await;
+    let err = rentals::renew(&pool, &c, ana, first.rental.id, 7, "back", now())
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            RentError::Rule(baldosa_core::rentals::RentalError::TooManyActive { max: 1 })
+        ),
+        "{err:?}"
+    );
+    assert_eq!(balance(&pool, ana).await, before);
+    let status = sqlx::query_scalar!("SELECT status FROM rentals WHERE id = $1", first.rental.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(status, "grace");
+    // Renewing a rental that is still paid never hits the cap (it is already counted).
+    rentals::renew(&pool, &c, ana, second.rental.id, 7, "ahead", now())
+        .await
+        .unwrap();
+}
+
+/// The sweeper and `listing.save` both lock listing before rental. Each round releases them at the
+/// same moment from behind a held listing lock; with opposite lock orders (as before) one of them
+/// could be chosen as a deadlock victim. Retries are off, so a deadlock fails the test.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_sweeper_and_listing_save_do_not_deadlock(pool: PgPool) {
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    let image = ready_image(&pool, ana, "#3B82F6").await;
+    let listing = placed_listing(&pool, ana, "Bakery", &[image], (3, 1)).await;
+    let rental = sqlx::query_scalar!("SELECT id FROM rentals WHERE listing_id = $1", listing)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // The paid period has ended; in the grace window the owner may still edit the tile.
+    age_rentals(&pool, 31).await;
+    let mut c = config();
+    c.database.deadlock_retries = 0;
+
+    for round in 0..5 {
+        sqlx::query!("UPDATE rentals SET status = 'active' WHERE id = $1", rental)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let mut hold = pool.begin().await.unwrap();
+        sqlx::query!("SELECT id FROM listings WHERE id = $1 FOR UPDATE", listing)
+            .fetch_one(&mut *hold)
+            .await
+            .unwrap();
+        let sweeper = tokio::spawn({
+            let pool = pool.clone();
+            async move { rentals::sweep(&pool, now()).await }
+        });
+        let save = tokio::spawn({
+            let (pool, c) = (pool.clone(), c.clone());
+            async move {
+                baldosa_api::listings::save(
+                    &pool,
+                    &c,
+                    ana,
+                    &baldosa_api::listings::ListingInput {
+                        listing: Some(listing),
+                        rental: Some(rental),
+                        title: format!("Bakery {round}"),
+                        image_ids: vec![image.to_string()],
+                        ..Default::default()
+                    },
+                    now(),
+                )
+                .await
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        hold.commit().await.unwrap();
+        let swept = sweeper.await.unwrap().unwrap();
+        let saved = save.await.unwrap().unwrap();
+        assert_eq!(saved.tile, Some((3, 1)), "round {round}");
+        assert_eq!(swept.ended, 1, "round {round}");
+        let status = sqlx::query_scalar!("SELECT status FROM rentals WHERE id = $1", rental)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(status, "grace", "round {round}");
+    }
+}

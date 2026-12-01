@@ -206,23 +206,53 @@ pub struct Swept {
     pub listing_id: Option<Uuid>,
 }
 
-/// `active` rentals whose paid period ended by `now` → `grace`.
-pub async fn start_grace(
+/// `active` rentals whose paid period ended by `now`: the sweeper's candidates for `grace`. Nothing is
+/// locked; each one is moved in its own transaction ([`lock_skip_locked`], then [`set_grace`]).
+pub async fn ended(
     db: impl PgExecutor<'_>,
     now: OffsetDateTime,
 ) -> Result<Vec<Swept>, sqlx::Error> {
     sqlx::query_as!(
         Swept,
-        "UPDATE rentals SET status = 'grace', updated_at = now()
+        "SELECT id, x, y, listing_id FROM rentals
          WHERE status = 'active' AND upper(period) <= $1
-         RETURNING id, x, y, listing_id",
+         ORDER BY id",
         now
     )
     .fetch_all(db)
     .await
 }
 
-/// `grace` rentals whose blocking period ended by `now` → `expired`.
+/// The rental, locked for update, or `None` if it does not exist or another transaction holds it
+/// (`SKIP LOCKED`: the sweeper never waits for a rental, it takes it on the next pass).
+pub async fn lock_skip_locked(
+    conn: &mut PgConnection,
+    id: Uuid,
+) -> Result<Option<Rental>, sqlx::Error> {
+    sqlx::query_as!(
+        Rental,
+        r#"SELECT id, x, y, renter_id, listing_id, lower(period) AS "start!", upper(period) AS "end!",
+                  upper(blocking_period) AS "blocked_until!", status, price_paid, transfer_id
+           FROM rentals WHERE id = $1 FOR UPDATE SKIP LOCKED"#,
+        id
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// `active` → `grace` (the caller holds the row lock and has checked the period ended).
+pub async fn set_grace(db: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE rentals SET status = 'grace', updated_at = now() WHERE id = $1 AND status = 'active'",
+        id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `grace` rentals whose blocking period ended by `now` → `expired`. Rows another transaction holds
+/// are skipped (`SKIP LOCKED`), so this never waits and never deadlocks; they expire on the next pass.
 pub async fn expire(
     db: impl PgExecutor<'_>,
     now: OffsetDateTime,
@@ -230,7 +260,11 @@ pub async fn expire(
     sqlx::query_as!(
         Swept,
         "UPDATE rentals SET status = 'expired', updated_at = now()
-         WHERE status = 'grace' AND upper(blocking_period) <= $1
+         WHERE id IN (
+             SELECT id FROM rentals
+             WHERE status = 'grace' AND upper(blocking_period) <= $1
+             FOR UPDATE SKIP LOCKED
+         )
          RETURNING id, x, y, listing_id",
         now
     )

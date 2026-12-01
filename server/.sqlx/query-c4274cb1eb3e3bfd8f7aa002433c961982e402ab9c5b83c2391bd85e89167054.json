@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM images i\n         WHERE status = 'failed' AND created_at < $1\n           AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.image_id = i.id)\n         ORDER BY id",
+  "query": "DELETE FROM images i WHERE i.id = ANY($1)\n           AND i.status = 'failed' AND i.created_at < $2 AND i.unreferenced_since IS NOT NULL\n           AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.image_id = i.id)\n         RETURNING i.id",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     ],
     "parameters": {
       "Left": [
+        "UuidArray",
         "Timestamptz"
       ]
     },
@@ -24,5 +25,5 @@
       false
     ]
   },
-  "hash": "dd641ce830aefd9a90bb04e3b0ab646e05a817c4a5e6fe8ce3de7ece0b623e34"
+  "hash": "c4274cb1eb3e3bfd8f7aa002433c961982e402ab9c5b83c2391bd85e89167054"
 }

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM images i\n         WHERE status = 'failed' AND created_at < $1 AND unreferenced_since IS NOT NULL\n           AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.image_id = i.id)\n         ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5cf24444dc49f3a78e2efedda968187b633a0a28e610272bc81d93ea1424f2c6"
+}

@@ -19,7 +19,7 @@ use baldosa_api::{
     db::MIGRATOR,
     media::{
         cleanup::Cleanup,
-        worker::{Outcome, Worker},
+        worker::{self, Outcome, Worker},
     },
     outbox, published,
     publisher::Publisher,
@@ -597,6 +597,89 @@ async fn rejects_bad_uploads(pool: PgPool) {
     b.drop_all().await;
 }
 
+/// Sizes are re-checked: `complete` requires exactly `size_bytes`, and the worker refuses an original
+/// replaced after `complete` through the still-valid slot. MinIO refuses bodies of another length
+/// (the signature covers `Content-Length`); a bucket that does not (R2 may not) is simulated by
+/// writing the object with the bucket's own credentials.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn sizes_are_rechecked_on_complete_and_in_the_worker(pool: PgPool) {
+    let mut c = base_config();
+    let Some(b) = Buckets::new(&c).await else {
+        return;
+    };
+    b.configure(&mut c);
+    let app = router(AppState::new(pool.clone(), c.clone())).unwrap();
+    let (cookie, _) = sign_in(&app, "ana@example.com").await;
+    let original = jpeg(&halves(400, 400));
+    let mut longer = original.clone();
+    longer.extend([0u8; 64]);
+    let slot_for = |len: usize| json!({ "content_type": "image/jpeg", "size_bytes": len });
+
+    // A body longer than size_bytes does not match the signature.
+    let slot = post(&app, &cookie, "/v1/media/uploads", slot_for(original.len())).await;
+    assert_eq!(slot.status, StatusCode::CREATED, "{}", slot.body);
+    let status = browser_put(&slot.body, &longer).await;
+    assert!(status.is_client_error(), "{status}");
+    // The object is longer than announced anyway: refused on complete and deleted.
+    let id = slot.body["upload_id"].as_str().unwrap().to_owned();
+    b.private()
+        .put(
+            &format!("incoming/{id}"),
+            longer.clone(),
+            "image/jpeg",
+            "private",
+        )
+        .await
+        .unwrap();
+    let complete = format!("/v1/media/uploads/{id}/complete");
+    let r = post(&app, &cookie, &complete, json!({})).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
+    assert_eq!(r.body["error"]["code"], "upload_size_mismatch");
+    assert!(
+        b.private()
+            .head(&format!("incoming/{id}"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let r = post(&app, &cookie, &complete, json!({})).await;
+    assert_eq!(r.body["error"]["code"], "upload_expired");
+
+    // Re-PUT after complete: a longer body is refused by the signature; a longer object written
+    // anyway fails the image in the worker, which never reads more than the recorded size + 1.
+    let slot = post(&app, &cookie, "/v1/media/uploads", slot_for(original.len())).await;
+    assert!(browser_put(&slot.body, &original).await.is_success());
+    let id = slot.body["upload_id"].as_str().unwrap().to_owned();
+    let r = post(
+        &app,
+        &cookie,
+        &format!("/v1/media/uploads/{id}/complete"),
+        json!({}),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::ACCEPTED, "{}", r.body);
+    let image: Uuid = r.body["image_id"].as_str().unwrap().parse().unwrap();
+    let status = browser_put(&slot.body, &longer).await;
+    assert!(status.is_client_error(), "{status}");
+    b.private()
+        .put(&format!("incoming/{id}"), longer, "image/jpeg", "private")
+        .await
+        .unwrap();
+    assert_eq!(
+        worker(&pool, &b, &c).drain().await.unwrap(),
+        vec![(image, Outcome::Failed(worker::CHANGED.to_owned()))]
+    );
+    assert!(
+        b.public()
+            .list(&format!("i/{image}/"))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    b.drop_all().await;
+}
+
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn uploads_and_images_belong_to_their_owner(pool: PgPool) {
     let mut c = base_config();
@@ -779,6 +862,154 @@ async fn processed_image(pool: &PgPool, owner: Uuid, public: &MemoryStore) -> (U
     (upload, image)
 }
 
+/// Stores a real original for `upload` and records its size, as `complete` would.
+async fn put_original(pool: &PgPool, private: &MemoryStore, upload: Uuid) {
+    let bytes = png(&halves(400, 400));
+    let size = i64::try_from(bytes.len()).unwrap();
+    private
+        .put(
+            &format!("originals/{upload}"),
+            bytes,
+            "image/png",
+            "private",
+        )
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE uploads SET actual_bytes = $2, declared_bytes = $2 WHERE id = $1",
+        upload,
+        size
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Hides `listing` (moderation) and lets the publisher purge its pictures.
+async fn hide(pool: &PgPool, publisher: &Publisher<MemoryStore>, listing: Uuid) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query!(
+        "UPDATE listings SET moderation = 'hidden' WHERE id = $1",
+        listing
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    outbox::listing_hidden(&mut tx, listing).await.unwrap();
+    tx.commit().await.unwrap();
+    publisher.drain().await.unwrap();
+}
+
+async fn unhide(pool: &PgPool, listing: Uuid) {
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query!(
+        "UPDATE listings SET moderation = 'visible' WHERE id = $1",
+        listing
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    outbox::listing_unhidden(&mut tx, listing).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// A worker that claimed a regenerated image, stalled, and lost its claim when the image was purged
+/// and queued again cannot finish it: the claim fence is `claim_id`, which `restore_for` does not
+/// reset (it does reset the retry budget, `attempts`).
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_stale_claim_cannot_finish_a_purged_and_requeued_image(pool: PgPool) {
+    let c = base_config();
+    common::world(&pool).await;
+    let owner = common::user(&pool, "Ana").await;
+    let (public, private) = (MemoryStore::new(), MemoryStore::new());
+    let (upload, image) = processed_image(&pool, owner, &public).await;
+    put_original(&pool, &private, upload).await;
+    let listing = common::placed_listing(&pool, owner, "Ana", &[image], (0, 0)).await;
+    let publisher = Publisher::new(pool.clone(), public.clone(), &c);
+    publisher.drain().await.unwrap();
+
+    // hide → purge → unhide: queued for regeneration; a worker claims it and stalls.
+    hide(&pool, &publisher, listing).await;
+    unhide(&pool, listing).await;
+    let stale = images::claim(&pool, 10, 0).await.unwrap();
+    assert_eq!(stale.len(), 1);
+    let stale = stale[0].clone();
+    assert_eq!(stale.attempts, 1);
+
+    // Hidden and purged again while it worked, then unhidden: queued anew, claimed by another worker.
+    hide(&pool, &publisher, listing).await;
+    assert_eq!(
+        images::get(&pool, image).await.unwrap().unwrap().variants,
+        "purged"
+    );
+    unhide(&pool, listing).await;
+    let fresh = images::claim(&pool, 10, 0).await.unwrap();
+    assert_eq!(fresh.len(), 1);
+    // Same retry budget as the stale claim (attempts were reset), but a different fence.
+    assert_eq!(fresh[0].attempts, stale.attempts);
+    assert_ne!(fresh[0].claim_id, stale.claim_id);
+
+    let mut tx = pool.begin().await.unwrap();
+    assert_eq!(
+        images::lock_claim(&mut tx, image, stale.claim_id)
+            .await
+            .unwrap(),
+        None,
+        "the stale worker's result must be dropped"
+    );
+    assert_eq!(
+        images::lock_claim(&mut tx, image, fresh[0].claim_id)
+            .await
+            .unwrap()
+            .as_deref(),
+        Some("live")
+    );
+    tx.rollback().await.unwrap();
+    // A stale retry is ignored too; the fresh claim keeps its lease.
+    images::retry_later(&pool, image, stale.claim_id, "stale", 0)
+        .await
+        .unwrap();
+    let last_error = sqlx::query_scalar!("SELECT last_error FROM images WHERE id = $1", image)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(last_error, None);
+}
+
+/// The original in the private bucket is not the size `complete` recorded (replaced through the
+/// still-valid presigned `PUT`): the worker fails the image without reading it whole.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_worker_refuses_an_original_that_changed_size(pool: PgPool) {
+    let c = base_config();
+    let owner = common::user(&pool, "Ana").await;
+    let (public, private) = (MemoryStore::new(), MemoryStore::new());
+    let (upload, _) = processed_image(&pool, owner, &public).await;
+    put_original(&pool, &private, upload).await;
+    let mut bigger = png(&halves(400, 400));
+    bigger.extend(std::iter::repeat_n(0u8, 4096));
+    private
+        .put(
+            &format!("originals/{upload}"),
+            bigger,
+            "image/png",
+            "private",
+        )
+        .await
+        .unwrap();
+    let image = Uuid::now_v7();
+    images::insert_processing(&pool, image, owner, upload, None)
+        .await
+        .unwrap();
+    let done = Worker::new(pool.clone(), private.clone(), public.clone(), &c)
+        .drain()
+        .await
+        .unwrap();
+    assert_eq!(
+        done,
+        vec![(image, Outcome::Failed(worker::CHANGED.to_owned()))]
+    );
+}
+
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn hiding_purges_pictures_and_unhiding_regenerates_them(pool: PgPool) {
     let c = base_config();
@@ -787,15 +1018,7 @@ async fn hiding_purges_pictures_and_unhiding_regenerates_them(pool: PgPool) {
     let public = MemoryStore::new();
     let private = MemoryStore::new();
     let (upload, image) = processed_image(&pool, owner, &public).await;
-    private
-        .put(
-            &format!("originals/{upload}"),
-            png(&halves(400, 400)),
-            "image/png",
-            "private",
-        )
-        .await
-        .unwrap();
+    put_original(&pool, &private, upload).await;
     let listing = common::placed_listing(&pool, owner, "Ana", &[image], (0, 0)).await;
     let publisher = Publisher::new(pool.clone(), public.clone(), &c);
     publisher.drain().await.unwrap();
@@ -1033,4 +1256,137 @@ async fn cleanup_removes_what_nothing_needs(pool: PgPool) {
     assert!(keys.contains(&"c/0_0/v2.json".to_owned()));
     assert!(keys.contains(&"c/1_0/v5.json".to_owned()));
     assert!(keys.contains(&"c/1_0/v6.json".to_owned()));
+}
+
+/// Waits until some session of this database is blocked on a lock.
+async fn wait_for_lock_waiter(pool: &PgPool) {
+    for _ in 0..500 {
+        let waiting = sqlx::query_scalar!(
+            r#"SELECT COUNT(*) AS "n!" FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'"#
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        if waiting > 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("nobody waited for a lock");
+}
+
+/// The cleanup picked an image unused for long, and a listing attaches it before the delete runs. The
+/// delete waits for the attach's row lock and then sees `unreferenced_since` cleared: the image (and
+/// the new `listing_images` row, which a delete would cascade to) stays.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn cleanup_keeps_an_image_attached_while_it_deletes(pool: PgPool) {
+    let owner = common::user(&pool, "Ana").await;
+    let public = MemoryStore::new();
+    let (_, tile) = processed_image(&pool, owner, &public).await;
+    let (_, old) = processed_image(&pool, owner, &public).await;
+    let listing = common::draft_listing(&pool, owner, "Ana", &[tile]).await;
+    sqlx::query!(
+        "UPDATE images SET unreferenced_since = now() - interval '40 days' WHERE id = $1",
+        old
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let cutoff = OffsetDateTime::now_utc() - time::Duration::days(30);
+    let candidates = images::unreferenced_before(&pool, cutoff).await.unwrap();
+    assert_eq!(candidates, vec![old]);
+
+    let mut attach = pool.begin().await.unwrap();
+    sqlx::query!(
+        "INSERT INTO listing_images (listing_id, position, image_id) VALUES ($1, 1, $2)",
+        listing,
+        old
+    )
+    .execute(&mut *attach)
+    .await
+    .unwrap();
+    let deleting = tokio::spawn({
+        let pool = pool.clone();
+        async move { images::delete_unreferenced(&pool, &candidates, cutoff).await }
+    });
+    wait_for_lock_waiter(&pool).await;
+    attach.commit().await.unwrap();
+    assert_eq!(deleting.await.unwrap().unwrap(), Vec::<Uuid>::new());
+    assert!(images::get(&pool, old).await.unwrap().is_some());
+    let attached = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!" FROM listing_images WHERE listing_id = $1"#,
+        listing
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(attached, 2);
+}
+
+/// A listing revision that is neither published nor the newest is still kept while a retained chunk
+/// version (here the one `world.json` still references) points at it.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn cleanup_keeps_listing_revisions_that_retained_chunks_reference(pool: PgPool) {
+    let c = base_config();
+    let owner = common::user(&pool, "Ana").await;
+    let (public, private) = (MemoryStore::new(), MemoryStore::new());
+    let (_, image) = processed_image(&pool, owner, &public).await;
+    let listing = common::draft_listing(&pool, owner, "Ana", &[image]).await;
+    sqlx::query!(
+        "UPDATE listings SET rev = 3, published_rev = 3 WHERE id = $1",
+        listing
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let put = |key: String, body: Value, age_days: i64| {
+        let public = public.clone();
+        async move {
+            public
+                .put(
+                    &key,
+                    body.to_string().into_bytes(),
+                    "application/json",
+                    CACHE_IMMUTABLE,
+                )
+                .await
+                .unwrap();
+            public.set_modified(
+                &key,
+                OffsetDateTime::now_utc() - time::Duration::days(age_days),
+            );
+        }
+    };
+    let chunk = |version: i64, rev: i32| {
+        json!({ "schema": 1, "cx": 0, "cy": 0, "version": version, "tiles": [{
+            "x": 1, "y": 1, "accent": "#123456", "image": image, "title": "Ana",
+            "listing": listing, "rev": rev }] })
+    };
+    // world.json still points at chunk v1 (it shows r1); v2 shows r3.
+    put("c/0_0/v1.json".to_owned(), chunk(1, 1), 3).await;
+    put("c/0_0/v2.json".to_owned(), chunk(2, 3), 2).await;
+    for (rev, age) in [(1, 3), (2, 2), (3, 2)] {
+        put(format!("l/{listing}/r{rev}.json"), json!({}), age).await;
+    }
+    put(
+        "world.json".to_owned(),
+        json!({ "schema": 1, "world_version": 1,
+            "bounds": { "min_x": -8, "max_x": 7, "min_y": -8, "max_y": 7 },
+            "chunks": { "0,0": 1 }, "bui_baseline": "1.0",
+            "published_at": "2026-11-27T00:00:00Z" }),
+        3,
+    )
+    .await;
+
+    let report = Cleanup::new(pool.clone(), private, public.clone(), &c)
+        .run_once(OffsetDateTime::now_utc())
+        .await
+        .unwrap();
+    let keys = public.keys();
+    assert!(keys.contains(&"c/0_0/v1.json".to_owned()), "{keys:?}");
+    assert!(keys.contains(&format!("l/{listing}/r1.json")), "{keys:?}");
+    assert!(!keys.contains(&format!("l/{listing}/r2.json")), "{keys:?}");
+    assert!(keys.contains(&format!("l/{listing}/r3.json")), "{keys:?}");
+    assert_eq!(report.superseded_documents, 1);
 }

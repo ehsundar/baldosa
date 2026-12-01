@@ -34,10 +34,10 @@ sequenceDiagram
     A-->>C: {upload_id, put_url (15 min), headers}
     C->>P: PUT incoming/{upload_id} (original bytes)
     C->>A: POST /v1/media/uploads/{id}/complete {crop:{x,y,size}}
-    A->>P: HEAD incoming/{upload_id} → real size ≤ cap?
+    A->>P: HEAD incoming/{upload_id} → size = size_bytes ≤ cap?
     A->>A: insert images row (status processing)
     A-->>C: 202 {image_id, status: processing}
-    W->>P: GET incoming/{upload_id}
+    W->>P: HEAD, then ranged GET incoming/{upload_id} (≤ recorded size + 1)
     W->>W: validate · decode · orient · crop · resize · encode · accent colour
     W->>Pub: PUT i/{image_id}/64.webp, 256.webp, 1024.webp
     W->>P: copy → originals/{upload_id}, delete incoming/
@@ -80,19 +80,23 @@ All requests are JSON, signed in (cookie + `X-Baldosa-Client`, or bearer). Error
 
 1. **Slot** `POST /v1/media/uploads {content_type, size_bytes}` → `201`
    `{upload_id, put_url, method: "PUT", headers: {"content-type": "<type>"}, expires_at}`.
-   `size_bytes` must be the exact file size: the signature covers `Content-Length`, so the bucket refuses a body
-   of another length (403). Errors: `415 unsupported_media_type`, `413 file_too_large`, `400` empty file,
-   `409 limit_reached` (`details: {limit, value}`: `pending_slots_per_user`, `uploads_per_user_day`,
+   `size_bytes` must be the exact file size. The signature covers `Content-Length`, so S3 and MinIO refuse a
+   body of another length (403); the server does not rely on that (R2 may not enforce it, and the slot stays
+   usable until it expires): `complete` and the worker re-check the size (step 3 and §2.4). Errors:
+   `415 unsupported_media_type`, `413 file_too_large`, `400` empty file, `409 limit_reached` (`details: {limit, value}`: `pending_slots_per_user`, `uploads_per_user_day`,
    `originals_bytes_per_user`), `429 rate_limited` (`limits.rate.upload_slots_per_user`, `Retry-After`).
 2. **PUT** the bytes to `put_url` with exactly `headers` (no credentials; the browser adds `Content-Length`).
    The private bucket allows `PUT` from the web origin (CORS preflight on `content-type`).
 3. **Complete** `POST /v1/media/uploads/{id}/complete {crop?: {x, y, size}}` → `202 {image_id, status}`.
    Unknown fields (e.g. `width`/`height`) are refused (400): crops are square by construction. Checks: crop
    `size ≥ min_crop_px` and within `max_original_side_px` (400); the object exists (`409 upload_not_received`:
-   PUT, then retry); its size (`HEAD`) is within the cap (`413`, object deleted) and its magic bytes match the
-   declared type (`415`, object deleted; the slot then answers `409 upload_expired`); `processing_per_user`
-   (`409 limit_reached`). Completing a completed upload again answers `202` with its first image (lost
-   responses). A slot can be completed until twice its lifetime after it was issued.
+   PUT, then retry); its size (`HEAD`) is within the cap (`413`, object deleted) and exactly `size_bytes`
+   (`409 upload_size_mismatch`, object deleted) and its magic bytes match the declared type (`415`, object
+   deleted); a refused slot then answers `409 upload_expired`; `processing_per_user` (`409 limit_reached`).
+   The storage checks run outside any transaction; the upload's state is re-checked under its row lock (and
+   the owner's `FOR NO KEY UPDATE` lock) before the image is queued. Completing a completed upload again
+   answers `202` with its first image (lost responses). A slot can be completed until twice its lifetime
+   after it was issued.
 4. **Poll** `GET /v1/media/images/{id}` → `{image_id, status: processing|ready|failed, failure_reason?,
    accent_color?, urls?: {"64": …, "256": …, "1024": …}, crop?, original_width?, original_height?,
    original_url?}`. `original_url` is a short-lived presigned `GET` of the private original for the re-crop UI.
@@ -114,12 +118,18 @@ All requests are JSON, signed in (cookie + `X-Baldosa-Client`, or bearer). Error
   retried (`retry_base_secs × 2^(attempts − 1)`, at most `retry_max_secs`) and fail after `max_attempts`.
 - Decoder: dimensions are checked from the header before any pixel is decoded (side and megapixel caps), plus an
   allocation cap; EXIF orientation is applied, metadata dropped.
+- The original is never read unbounded: the worker `HEAD`s it and fails the image ("The picture changed after it
+  was uploaded") unless it is exactly the size `complete` recorded (`uploads.actual_bytes`, ≤ `max_original_bytes`),
+  then reads it with a ranged `GET` of at most that size + 1 bytes and checks the length again. A same-length
+  replacement is still decoded under the decoder limits; only the owner can make one.
 - Variants are `i/{image_id}/{nominal}.webp` for each `limits.images.variant_sizes_px`, lossy WebP
   (`[media] webp_quality`; `webp_quality_small` for the smallest), with
   `Cache-Control: public, max-age=31536000, immutable`.
-- Finishing takes the image row lock and re-checks the claim (`attempts`), so a worker whose lease expired cannot
-  overwrite a newer result. `ready` with its derived values and `outbox::image_ready` (or `failed` with
-  `outbox::image_failed`) commit together. The original is copied to `originals/` before; `incoming/` is deleted
+- Finishing takes the image row lock and re-checks the claim (`claim_id`, drawn fresh by every claim,
+  migration 0020), so a worker whose lease expired cannot overwrite a newer result. `attempts` is only the
+  retry budget: a purged picture re-queued by a republish gets a fresh budget but never reopens an old claim.
+  `ready` with its derived values and `outbox::image_ready` (or `failed` with `outbox::image_failed`) commit
+  together. The original is copied to `originals/` before; `incoming/` is deleted
   after.
 - `baldosa admin media process` drains the queue by hand.
 
@@ -167,7 +177,10 @@ A daily job inside `baldosa serve` (`[media] cleanup_*`; by hand: `baldosa admin
   their upload's current key;
 - deletes superseded published documents ([Published content §5.2](13-published-content.md#52-loop), step 5).
 
-Rows are deleted before objects, so a row never points at a deleted object; the sweep catches leftovers.
+Rows are deleted before objects, so a row never points at a deleted object; the sweep catches leftovers. An image
+row is only deleted if its own conditions still hold when the delete gets the row lock (`unreferenced_since` set
+and old enough, or `failed`): attaching an image clears `unreferenced_since` in the same transaction, so a
+concurrent attach always keeps its image (a subquery alone would see the delete's older snapshot).
 
 ### 6.1 Moderation
 
@@ -183,8 +196,10 @@ production moderation. A rental that ends is not moderation: it republishes and 
 ## 7. Safety
 
 - Originals never become public; only re-encoded variants do (neutralises malformed or polyglot files, strips EXIF/GPS).
-- Upload slots are per user, short-lived, bound to one key, and capped in number; sizes are re-checked server-side
-  because a presigned `PUT` cannot reliably enforce size on R2.
+- Upload slots are per user, short-lived, bound to one key, and capped in number. The presigned `PUT` signs
+  `Content-Length`, but sizes are re-checked server-side because that cannot be relied on (R2) and the slot stays
+  usable after `complete`: `complete` requires `HEAD` size = `size_bytes` ≤ cap, and the worker re-checks the size
+  and reads at most that many bytes (§2.4).
 - Decoder limits cap dimensions and allocations; worker concurrency is bounded.
 - Content moderation is manual in v1 (small trusted audience + report button + admin hide).
 

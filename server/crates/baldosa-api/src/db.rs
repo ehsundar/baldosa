@@ -43,3 +43,10 @@ pub async fn latest_applied_migration(pool: &PgPool) -> Result<i64, sqlx::Error>
     .fetch_one(pool)
     .await
 }
+
+/// SQLSTATE `40P01`: Postgres aborted the transaction to break a deadlock. Short transactions retry.
+pub fn is_deadlock(e: &sqlx::Error) -> bool {
+    e.as_database_error()
+        .and_then(|d| d.code())
+        .is_some_and(|c| c == "40P01")
+}

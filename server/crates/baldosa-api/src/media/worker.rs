@@ -2,10 +2,16 @@
 //! async runtime, writes the variants to the public bucket, keeps the original privately and marks
 //! the image ready (or failed) together with the outbox jobs that publish it.
 //!
-//! Claims are leases: a claim bumps `attempts` and moves `run_after` `lease_secs` ahead, so an image
-//! whose worker vanished is claimed again later. Finishing re-checks the claim (`attempts` unchanged)
-//! under a row lock, so a slow worker whose lease expired cannot overwrite a newer result. Invalid
+//! Claims are leases: a claim bumps `attempts` (the retry budget), draws a fresh `claim_id` and moves
+//! `run_after` `lease_secs` ahead, so an image whose worker vanished is claimed again later. Finishing
+//! re-checks the claim (`claim_id` unchanged) under a row lock, so a slow worker whose lease expired
+//! (or whose image was purged and queued again meanwhile) cannot overwrite a newer result. Invalid
 //! pictures fail at once; storage problems are retried with back-off up to `max_attempts`.
+//!
+//! The original is never read unbounded: the presigned `PUT` stays usable until the slot expires, so
+//! the bytes may have been replaced after `complete`. The worker `HEAD`s the object and reads at most
+//! one byte more than the size `complete` recorded (`uploads.actual_bytes`); any other size fails the
+//! image ([`CHANGED`]).
 
 use std::{sync::Arc, time::Duration};
 
@@ -32,6 +38,8 @@ pub const CHANNEL: &str = "image_jobs";
 
 pub const ORIGINAL_GONE: &str =
     "The original of this picture is no longer available. Upload it again.";
+/// The original's size is not the one checked on `complete` (replaced through the still-valid slot).
+pub const CHANGED: &str = "The picture changed after it was uploaded. Upload it again.";
 pub const TOO_SLOW: &str = "This picture took too long to process. Try a smaller one.";
 pub const GAVE_UP: &str = "We couldn't process this picture. Try uploading it again.";
 
@@ -116,7 +124,7 @@ where
                 } else {
                     let delay = backoff(&self.media, attempts);
                     tracing::info!(image = %c.id, error = %err, delay, "image will be retried");
-                    images::retry_later(&self.pool, c.id, c.attempts, &err, delay).await?;
+                    images::retry_later(&self.pool, c.id, c.claim_id, &err, delay).await?;
                     Ok(Outcome::Retry(err))
                 }
             }
@@ -136,15 +144,7 @@ where
             .ok_or_else(|| Failure::Permanent(ORIGINAL_GONE.to_owned()))?;
         let declared = ImageFormat::from_content_type(&upload.content_type)
             .ok_or_else(|| Failure::Permanent(process::NOT_AN_IMAGE.to_owned()))?;
-        let bytes = self
-            .private
-            .get(&upload.object_key)
-            .await
-            .map_err(|e| Failure::Transient(e.to_string()))?
-            .ok_or_else(|| {
-                // Possibly moved by another worker meanwhile; the retry reads the new key.
-                Failure::Transient(format!("original {} not found", upload.object_key))
-            })?;
+        let bytes = self.read_original(&upload).await?;
 
         let limits = Arc::clone(&self.limits);
         let crop: Option<Crop> = c.crop.as_ref().map(|j| j.0.into());
@@ -188,6 +188,43 @@ where
         Ok((processed, moved))
     }
 
+    /// The original's bytes, exactly `actual_bytes` of them and never more than
+    /// `limits.images.max_original_bytes`: `HEAD` first, then a ranged `GET` of one byte more than
+    /// expected (the object may change between the two).
+    async fn read_original(&self, upload: &uploads::Upload) -> Result<Vec<u8>, Failure> {
+        let storage = |e: crate::storage::StorageError| Failure::Transient(e.to_string());
+        // Possibly moved by another worker meanwhile; the retry reads the new key.
+        let missing = || Failure::Transient(format!("original {} not found", upload.object_key));
+        let expected = upload
+            .actual_bytes
+            .and_then(|n| u64::try_from(n).ok())
+            .filter(|n| *n <= self.limits.max_original_bytes)
+            .ok_or_else(|| Failure::Permanent(ORIGINAL_GONE.to_owned()))?;
+        let meta = self
+            .private
+            .head(&upload.object_key)
+            .await
+            .map_err(storage)?
+            .ok_or_else(missing)?;
+        if meta.size != expected {
+            tracing::warn!(upload = %upload.id, expected, found = meta.size, "original changed");
+            return Err(Failure::Permanent(CHANGED.to_owned()));
+        }
+        let len = usize::try_from(expected.saturating_add(1))
+            .map_err(|_| Failure::Permanent(CHANGED.to_owned()))?;
+        let bytes = self
+            .private
+            .get_prefix(&upload.object_key, len)
+            .await
+            .map_err(storage)?
+            .ok_or_else(missing)?;
+        if bytes.len() as u64 != expected {
+            tracing::warn!(upload = %upload.id, expected, "original changed while read");
+            return Err(Failure::Permanent(CHANGED.to_owned()));
+        }
+        Ok(bytes)
+    }
+
     async fn finish(
         &self,
         c: &Claimed,
@@ -195,7 +232,7 @@ where
         moved: bool,
     ) -> Result<Outcome, sqlx::Error> {
         let mut tx = self.pool.begin().await?;
-        let Some(variants) = images::lock_claim(&mut tx, c.id, c.attempts).await? else {
+        let Some(variants) = images::lock_claim(&mut tx, c.id, c.claim_id).await? else {
             tx.rollback().await?;
             return Ok(Outcome::Lost);
         };
@@ -210,7 +247,7 @@ where
             if let Err(err) = self.public.delete(&keys).await {
                 tx.rollback().await?;
                 let err = err.to_string();
-                images::retry_later(&self.pool, c.id, c.attempts, &err, 0).await?;
+                images::retry_later(&self.pool, c.id, c.claim_id, &err, 0).await?;
                 return Ok(Outcome::Retry(err));
             }
         }
@@ -247,7 +284,7 @@ where
         error: Option<&str>,
     ) -> Result<Outcome, sqlx::Error> {
         let mut tx = self.pool.begin().await?;
-        if images::lock_claim(&mut tx, c.id, c.attempts)
+        if images::lock_claim(&mut tx, c.id, c.claim_id)
             .await?
             .is_none()
         {

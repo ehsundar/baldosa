@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM images i WHERE i.id = ANY($1)\n           AND i.unreferenced_since IS NOT NULL AND i.unreferenced_since < $2\n           AND i.status <> 'processing'\n           AND NOT EXISTS (SELECT 1 FROM listing_images li WHERE li.image_id = i.id)\n         RETURNING i.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "75ebf967755f10ddd5920fa99298e1a34eef894ac21043e67a0ee0873eabb7f0"
+}
