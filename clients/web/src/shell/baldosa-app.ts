@@ -3,6 +3,7 @@ import { ApiClient } from '../bui/api';
 import type { IslandRenderer, RenderContext } from '../bui/host';
 import { initials } from '../bui/format';
 import { iconSvg } from '../bui/icons';
+import { allowConfiguredCdn } from '../bui/values';
 import { designSystem } from '../design/components';
 import '../bui/index';
 import { DEFAULT_THEME, applyTheme, storeTheme, storedTheme } from '../bui/theme';
@@ -262,6 +263,7 @@ export class BaldosaApp extends LitElement {
       return;
     }
     if (abort.signal.aborted) return;
+    allowConfiguredCdn(config.cdn_base_url);
 
     const local = import.meta.env.DEV ? (await import('../dev/gallery')).gallery : undefined;
     // Fixture mode has no media endpoints or bucket: uploads go to an in-browser stand-in.

@@ -407,7 +407,9 @@ Header parsing (`baldosa_ui::Capabilities::from_headers`):
 - All text is rendered as text. `rich_text` is a structured list of spans, never parsed HTML.
 - URLs: only `https`, `mailto`, `tel`; `open_url` targets outside our domains show the destination first
   (the server marks its own URLs `trusted`). Media URLs are `https` (plain `http` only for local MinIO hosts
-  listed in the validation policy). `Screen::validate` enforces these allow-lists, plus routes, action ids,
+  listed in the validation policy). Clients apply the same rule: plain `http` media only from
+  `localhost` or from the host of an `http` `cdn_base_url` in `/v1/config` (local MinIO reached over a
+  LAN); production refuses an `http` CDN at start-up. `Screen::validate` enforces these allow-lists, plus routes, action ids,
   colours, keys, form structure and the document size cap (`limits.api.bui_screen_bytes`). Issues are
   **errors** (URL or route outside the allow-lists, structure, ids, keys) or **advisory** (the size cap).
   The API never serves a document with an error — debug and release builds both answer `500` with the

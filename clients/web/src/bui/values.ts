@@ -18,13 +18,34 @@ import { enumOr, isObject, num, str } from './types';
 /** Local hosts whose plain-`http` media is allowed (local MinIO, docs/12 §10). */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
-/** A media URL safe to load: `https`, or `http` on a local host. Anything else is dropped. */
+/** `host:port` of a plain-`http` CDN named by `/v1/config` (local MinIO reached over a LAN). */
+let configuredHttpCdnHost: string | null = null;
+
+/**
+ * Allows plain-`http` media from the CDN in `/v1/config` `cdn_base_url`, like the server's own
+ * document policy (only that host, and only when the config itself says `http`). Production
+ * refuses an `http` CDN at start-up, so there this never widens anything.
+ */
+export function allowConfiguredCdn(cdnBaseUrl: string): void {
+  try {
+    const u = new URL(cdnBaseUrl);
+    configuredHttpCdnHost = u.protocol === 'http:' ? u.host : null;
+  } catch {
+    configuredHttpCdnHost = null;
+  }
+}
+
+/**
+ * A media URL safe to load: `https`, or `http` on a local host or on the configured `http` CDN host.
+ * Anything else is dropped.
+ */
 export function safeMediaUrl(url: unknown): string | null {
   if (typeof url !== 'string') return null;
   try {
     const u = new URL(url);
     if (u.protocol === 'https:') return u.href;
-    if (u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname)) return u.href;
+    if (u.protocol === 'http:' && (LOCAL_HOSTS.has(u.hostname) || u.host === configuredHttpCdnHost))
+      return u.href;
   } catch {
     // fall through
   }
