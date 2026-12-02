@@ -7,8 +7,8 @@
 //!
 //! | Viewer | Empty tile | Occupied tile |
 //! |---|---|---|
-//! | Visitor | footer: "Sign in to rent" (`sign_in`, then the rent flow) | nothing |
-//! | Member | footer: "Rent this tile" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
+//! | Visitor | footer: "Sign in to buy" (`sign_in`, then the buy flow) | nothing |
+//! | Member | footer: "Buy this tile" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
 //! | Owner | — | toolbar: Edit → `/listing/edit?listing={id}`; footer: Renew → `/rent/{x}/{y}` |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
 //!
@@ -67,12 +67,12 @@ pub fn actions_screen(
     let Some(o) = occupant else {
         return screen.footer(match viewer {
             None => ui![button(
-                "Sign in to rent",
+                "Sign in to buy",
                 Action::sign_in(Some(Action::navigate(rent)))
             )
             .icon(Icon::SignIn)
             .primary()],
-            Some(_) => ui![button("Rent this tile", Action::navigate(rent)).primary()],
+            Some(_) => ui![button("Buy this tile", Action::navigate(rent)).primary()],
         });
     };
     let Some(user) = viewer else {
@@ -90,7 +90,7 @@ pub fn actions_screen(
             )
             .into(),
         );
-        footer.push(button("Renew", Action::navigate(rent)).primary().into());
+        footer.push(button("Extend", Action::navigate(rent)).primary().into());
     }
     if user.is_admin() {
         toolbar.push(
@@ -212,7 +212,7 @@ pub fn public_sheet(tile: &PublicTile, urls: &SheetUrls) -> Screen {
     if let Some(until) = tile.rented_until {
         body.push(
             key_value([(
-                "Rented until".to_owned(),
+                "Resets on".to_owned(),
                 DisplayValue::datetime(rfc3339(until), DateStyle::Date),
             )])
             .into(),

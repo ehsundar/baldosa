@@ -261,10 +261,10 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
     // Empty tile.
     let r = get_screen(&app, "/tile/0/0/actions", None).await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(labels(&r.body["footer"]), ["Sign in to rent"]);
+    assert_eq!(labels(&r.body["footer"]), ["Sign in to buy"]);
     assert_eq!(r.body["footer"][0]["action"]["type"], "sign_in");
     let r = get_screen(&app, "/tile/0/0/actions", Some(&member_cookie)).await;
-    assert_eq!(labels(&r.body["footer"]), ["Rent this tile"]);
+    assert_eq!(labels(&r.body["footer"]), ["Buy this tile"]);
 
     // Occupied tile, addressed one world-width away: canonicalised to (3, -4).
     let r = get_screen(&app, "/tile/19/-4/actions", None).await;
@@ -274,7 +274,7 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
     assert_eq!(labels(&r.body["toolbar"]), ["Report"]);
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&owner_cookie)).await;
     assert_eq!(labels(&r.body["toolbar"]), ["Edit listing"]);
-    assert_eq!(labels(&r.body["footer"]), ["Renew"]);
+    assert_eq!(labels(&r.body["footer"]), ["Extend"]);
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&admin_cookie)).await;
     assert_eq!(labels(&r.body["toolbar"]), ["Hide listing"]);
 

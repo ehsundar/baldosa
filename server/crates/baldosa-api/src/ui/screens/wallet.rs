@@ -45,7 +45,7 @@ pub fn history_row(r: &HistoryRow) -> Row {
                 .map_or_else(|| "Voucher".to_owned(), |c| format!("Voucher {c}")),
             Icon::Ticket,
         ),
-        Some(TransferKind::Rent) => ("Tile rental".to_owned(), Icon::Grid),
+        Some(TransferKind::Rent) => ("Tile purchase".to_owned(), Icon::Grid),
         Some(TransferKind::Refund) => ("Refund".to_owned(), Icon::Refresh),
         None => ("Coins".to_owned(), Icon::Coin),
     };
@@ -116,7 +116,7 @@ pub fn screen(
                 "Balance",
                 ui![
                     coin_amount(balance).style(TextStyle::Title),
-                    caption("Coins have no cash value. They can only be spent on renting tiles."),
+                    caption("Coins have no cash value. They can only be spent on tiles."),
                 ]
             ),
             section(

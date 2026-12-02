@@ -138,7 +138,7 @@ and `rev`, and `world.json`'s `bui_baseline` gives the major version (`"1.0"` �
 listing stage (before the chunk that references them), validates the sheet against the BUI rules, and
 unpublishing removes both with the `l/{listing}/` prefix. The sheet (`id: "tile"`, route `/tile/{x}/{y}`,
 refresh keys `tile:{x}:{y}` and `listing:{id}`) holds the 1024 px picture with the accent as placeholder, title,
-description, website (`open_url`, untrusted), contact (`mailto:` when it is an email), owner, "Rented until",
+description, website (`open_url`, untrusted), contact (`mailto:` when it is an email), owner, "Resets on",
 detail pictures (256 px) and — when `public.web_base_url` is `https` — a Share button for `/@x,y`. Listings
 published before the sheet existed get one on their next revision or with `baldosa admin publish --all`
 (run it once after deploying M2, [Deploy runbook](runbooks/deploy.md)). Until then a client that gets `404`
@@ -146,8 +146,8 @@ for the sheet shows a minimal native sheet built from the chunk tile (picture wi
 placeholder, title) plus the actions part.
 
 Empty tiles have no published document; the client shows a native "empty tile" state with a
-"Rent this tile" action that routes to the API-driven rent flow (`/tile/{x}/{y}/actions` returns that button,
-or "Sign in to rent" for visitors).
+"Buy this tile" action that routes to the API-driven buy flow (`/tile/{x}/{y}/actions` returns that button,
+or "Sign in to buy" for visitors).
 
 ## 5. Publisher
 

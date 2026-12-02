@@ -83,7 +83,7 @@ pub fn save<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionRe
                     (true, Some(_)) => {
                         "Listing created. Your tile appears once its picture is ready."
                     }
-                    (true, None) => "Listing saved. Pick it when you rent a tile.",
+                    (true, None) => "Listing saved. Pick it when you buy a tile.",
                     (false, _) => "Listing saved.",
                 };
                 let mut result = with_queued(
@@ -105,7 +105,7 @@ pub fn save<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionRe
             Err(ListingError::NoSuchListing) => Ok(not_found()),
             Err(ListingError::NoSuchRental) => Ok(ActionResult::error(
                 "not_found",
-                "That rental has ended. Rent the tile again to show a listing on it.",
+                "That tile has reset. Buy it again to show a listing on it.",
             )),
             Err(ListingError::TooManyListings { max }) => Ok(ActionResult::error(
                 "listing_limit",

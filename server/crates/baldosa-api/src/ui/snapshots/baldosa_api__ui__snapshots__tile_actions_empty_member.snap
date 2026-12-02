@@ -19,7 +19,7 @@ expression: "checked(tile::actions_screen(3, -4, None, Some(&u)))"
   "footer": [
     {
       "type": "button",
-      "label": "Rent this tile",
+      "label": "Buy this tile",
       "style": "primary",
       "action": {
         "type": "navigate",

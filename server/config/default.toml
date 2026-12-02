@@ -163,8 +163,9 @@ superseded_grace_secs = 86_400
 
 [pricing]
 # Rental prices (docs/05-coins-and-rentals.md §5), published in GET /v1/config `pricing`.
-# Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1).
-coins_per_day  = 10
+# Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1; one coin a day,
+# so a coin reads as a day on the wall).
+coins_per_day  = 1
 # Durations offered by the rent flow, ascending; each at most limits.rentals.max_days.
 durations_days = [7, 30, 90]
 # Renewal grace window after a rental ends: only the previous renter may renew.

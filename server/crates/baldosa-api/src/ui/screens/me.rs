@@ -113,7 +113,7 @@ pub fn screen(config: &Config, user: &SessionUser, list: &[SessionSummary]) -> S
         Component::from(
             row("My tiles")
                 .icon(Icon::Grid)
-                .subtitle("Your rentals and listings")
+                .subtitle("Your tiles and listings")
                 .action(Action::navigate("/me/tiles")),
         ),
         Component::from(

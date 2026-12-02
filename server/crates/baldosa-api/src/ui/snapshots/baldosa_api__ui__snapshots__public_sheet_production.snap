@@ -95,7 +95,7 @@ expression: public_checked(s)
       "type": "key_value",
       "items": [
         {
-          "label": "Rented until",
+          "label": "Resets on",
           "value": {
             "type": "datetime",
             "value": "2026-12-28T00:00:00Z",

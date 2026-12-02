@@ -45,7 +45,7 @@ pub fn screen(tiles: &[MyTile], archived: &[OwnListing], now: OffsetDateTime) ->
                 format!("Tile {}, {} · until {}", t.x, t.y, short_date(t.end))
             } else {
                 format!(
-                    "Tile {}, {} · ended, renew by {}",
+                    "Tile {}, {} · reset, extend by {}",
                     t.x,
                     t.y,
                     short_date(t.blocked_until)
@@ -59,7 +59,7 @@ pub fn screen(tiles: &[MyTile], archived: &[OwnListing], now: OffsetDateTime) ->
                 r
             } else {
                 r.trailing(RowTrailing::Badge {
-                    text: "Expiring".into(),
+                    text: "Reset".into(),
                     tone: Tone::Warning,
                 })
             }
@@ -74,7 +74,7 @@ pub fn screen(tiles: &[MyTile], archived: &[OwnListing], now: OffsetDateTime) ->
             if l.moderation == "hidden" {
                 r.subtitle("Hidden by a moderator")
             } else {
-                r.subtitle("Not on the wall: pick it when you rent a tile")
+                r.subtitle("Not on the wall: pick it when you buy a tile")
             }
         })
         .collect();
@@ -87,7 +87,7 @@ pub fn screen(tiles: &[MyTile], archived: &[OwnListing], now: OffsetDateTime) ->
                 ui![list(tile_rows).empty(
                     empty_state("No tiles yet")
                         .icon(Icon::Grid)
-                        .message("Pick an empty tile on the wall and rent it.")
+                        .message("Pick an empty tile on the wall and buy it.")
                 )]
             ),
             section(
@@ -95,7 +95,7 @@ pub fn screen(tiles: &[MyTile], archived: &[OwnListing], now: OffsetDateTime) ->
                 ui![list(archived_rows).empty(
                     empty_state("Nothing archived")
                         .icon(Icon::Image)
-                        .message("Listings of ended rentals wait here to be used again.")
+                        .message("Listings of tiles that have reset wait here to be used again.")
                 )]
             ),
         ])

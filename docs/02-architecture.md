@@ -216,7 +216,7 @@ sequenceDiagram
     participant DB as PostgreSQL
 
     C->>A: GET /v1/ui/screens/rent/3/-4
-    A-->>C: BUI screen: price per duration, balance, "Rent" button
+    A-->>C: BUI screen: price and reset date per duration, balance, "Buy" button
     C->>A: POST /v1/ui/actions/rental.create {x, y, days} + Idempotency-Key
     A->>A: canonicalise (x,y), compute price
     A->>DB: BEGIN

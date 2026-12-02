@@ -40,7 +40,7 @@ pub fn screen(ctx: &UiCtx, then: Option<&str>) -> Screen {
     };
     s.body(ui![
         title("Sign in to Baldosa"),
-        text("Sign in to rent tiles, edit your listings and see your wallet. Browsing the wall needs no account."),
+        text("Sign in to buy tiles, edit your listings and see your wallet. Browsing the wall needs no account."),
         native(
             Island::SignIn(SignInProps {
                 providers: vec![SignInProvider::Google],

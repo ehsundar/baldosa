@@ -50,12 +50,13 @@ fn refused(e: RentError) -> Result<ActionResult, ApiError> {
         RentError::Rule(RentalError::DurationNotOffered { .. }) => {
             invalid(DAYS, "Choose one of the offered durations.")
         }
-        RentError::Rule(RentalError::TooLong { max }) => {
-            invalid(DAYS, format!("A rental lasts at most {max} days."))
-        }
+        RentError::Rule(RentalError::TooLong { max }) => invalid(
+            DAYS,
+            format!("A tile can be bought for at most {max} days."),
+        ),
         RentError::Rule(RentalError::TooManyActive { max }) => ActionResult::error(
             "rental_limit",
-            format!("You can rent up to {max} tiles at a time."),
+            format!("You can own up to {max} tiles at a time."),
         ),
         RentError::Rule(RentalError::PaidAheadTooFar { max_days }) => invalid(
             DAYS,
@@ -63,7 +64,7 @@ fn refused(e: RentError) -> Result<ActionResult, ApiError> {
         ),
         RentError::Rule(RentalError::NotRenewable) => ActionResult::error(
             "rental_ended",
-            "This rental has ended. If the tile is free, rent it again.",
+            "This tile has reset. If it is free, buy it again.",
         ),
         RentError::Rule(e @ (RentalError::Pricing(_) | RentalError::Overflow)) => {
             return Err(ApiError::Internal(anyhow::anyhow!(e)));
@@ -74,27 +75,27 @@ fn refused(e: RentError) -> Result<ActionResult, ApiError> {
                 format!("This costs {price} coins; your balance is {balance}."),
             )],
             format!(
-                "Not enough coins: you need {} more. Redeem a voucher in your wallet, or choose \
-                 fewer days.",
+                "Not enough coins: you need {} more. Choose fewer days, or add coins in your \
+                 wallet.",
                 price - balance
             ),
         ),
         RentError::TileTaken { until, reserved } => {
             let text = match (until, reserved) {
                 (Some(t), true) => format!(
-                    "This tile is reserved for its previous renter until {}.",
+                    "This tile is held for its previous owner until {}.",
                     short_date(t)
                 ),
                 (Some(t), false) => {
-                    format!("This tile is taken until {}.", short_date(t))
+                    format!("This tile is taken; it resets on {}.", short_date(t))
                 }
-                (None, _) => "Someone else has just rented this tile.".to_owned(),
+                (None, _) => "Someone else has just bought this tile.".to_owned(),
             };
             ActionResult::error("tile_taken", text)
         }
         RentError::AlreadyYours { .. } => ActionResult::error(
             "already_yours",
-            "You already rent this tile: renew it instead.",
+            "This tile is already yours: extend it instead.",
         ),
         RentError::NoSuchListing => invalid(LISTING_ID, "Choose one of your listings."),
         RentError::ListingInUse { x, y } => invalid(
@@ -130,14 +131,15 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         let user = ctx.user()?;
         let key = ctx.require_idempotency_key()?;
         let config = ctx.config();
-        if let Some(r) = rent_form(config, 0, 0, &[]).invalid_result(&values, FIX_FIELDS) {
+        if let Some(r) = rent_form(config, 0, 0, &[], &|_| None).invalid_result(&values, FIX_FIELDS)
+        {
             return Ok(r);
         }
         let (Some(x), Some(y)) = (int(&values, X), int(&values, Y)) else {
             return Err(ApiError::InvalidRequest("x and y are required".to_owned()));
         };
         let Some(days) = int(&values, DAYS).and_then(|d| u32::try_from(d).ok()) else {
-            return Ok(invalid(DAYS, "Choose how long to rent the tile."));
+            return Ok(invalid(DAYS, "Choose how long to buy the tile for."));
         };
         let listing = if text(&values, LISTING_ID).trim().is_empty() {
             None
@@ -165,13 +167,13 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         {
             Ok(r) => {
                 let toast = format!(
-                    "Tile {}, {} is yours until {}.",
+                    "Tile {}, {} is yours. It resets on {}.",
                     r.rental.x,
                     r.rental.y,
                     short_date(r.rental.end)
                 );
                 let then = match r.rental.listing_id {
-                    // Set up the listing next, in place of the rent screen.
+                    // Set up the listing next, in place of the buy screen.
                     None => Action::navigate_as(
                         format!("/listing/edit?rental={}", r.rental.id),
                         baldosa_ui::Presentation::Replace,
@@ -197,13 +199,13 @@ pub fn renew<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
                 "That rental no longer exists.",
             ));
         };
-        if let Some(r) = renew_form(config, rental, &config.pricing.durations_days)
+        if let Some(r) = renew_form(config, rental, &config.pricing.durations_days, &|_| None)
             .invalid_result(&values, FIX_FIELDS)
         {
             return Ok(r);
         }
         let Some(days) = int(&values, DAYS).and_then(|d| u32::try_from(d).ok()) else {
-            return Ok(invalid(DAYS, "Choose how long to renew for."));
+            return Ok(invalid(DAYS, "Choose how long to extend for."));
         };
         match rentals::renew(
             &ctx.state.db,
@@ -218,7 +220,7 @@ pub fn renew<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
         {
             Ok(r) => {
                 let toast = format!(
-                    "Renewed: tile {}, {} is yours until {}.",
+                    "Extended: tile {}, {} resets on {}.",
                     r.rental.x,
                     r.rental.y,
                     short_date(r.rental.end)

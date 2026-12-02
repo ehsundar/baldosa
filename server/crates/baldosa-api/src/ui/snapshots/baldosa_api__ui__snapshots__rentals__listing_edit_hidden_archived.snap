@@ -24,7 +24,7 @@ expression: "checked(listing::screen(&config(), &EditorView\n{\n    listing: Som
     {
       "type": "banner",
       "tone": "info",
-      "text": "This listing is not on the wall. Pick it when you rent a tile."
+      "text": "This listing is not on the wall. Pick it when you buy a tile."
     },
     {
       "type": "form",

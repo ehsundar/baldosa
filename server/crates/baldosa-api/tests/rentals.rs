@@ -29,6 +29,8 @@ fn config() -> Config {
     let mut c = Config::defaults().unwrap();
     c.dev_auth = true;
     c.auth.admin_emails = vec!["boss@example.com".into()];
+    // The amounts below assume 10 coins a day, not the default 1, so a price never equals a day count.
+    c.pricing.coins_per_day = 10;
     c
 }
 

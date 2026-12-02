@@ -87,7 +87,7 @@ sequenceDiagram
     C->>A: GET /v1/ui/screens/tile/3/-4/actions<br/>Baldosa-UI: 1.0 · Baldosa-Client: ios/1.0.0
     A-->>C: viewer-specific buttons (Rent / Edit / Report…)
     C->>C: merge buttons into the sheet
-    U->>C: taps "Rent for 30 days"
+    U->>C: taps "Buy" (30 days)
     C->>A: POST /v1/ui/actions/rental.create<br/>{x:3, y:-4, days:30} + Idempotency-Key
     A-->>C: ActionResult {toast, invalidate:[tile:3:-4, wallet], navigate: listing editor}
     C->>C: show toast, refresh grid chunk + wallet,<br/>push listing editor screen
@@ -173,7 +173,7 @@ with the same `id` supplies the rows to append and the following `next`. A pagin
 | `image` | URL, `aspect` (`square·wide·original`), `alt`, optional `placeholder` colour | Image cache + downsampling natively |
 | `badge` | Short `text` with `tone` | |
 | `avatar` | `name` (initials, accessible label), optional `url`, `size` (`small·medium·large`) | |
-| `key_value` | `items[{label, value}]` with typed values (§11) (e.g. "Rented until · 24 Dec") | |
+| `key_value` | `items[{label, value}]` with typed values (§11) (e.g. "Resets on · 24 Dec") | |
 | `coin_amount` | Integer `amount` formatted with the coin symbol; `style`, `tone`, `signed` (always show + / −) | One place to format coins on all platforms |
 | `colour_swatch` | Shows a `#RRGGBB` `colour` with optional `label` (else the hex code) | |
 | `empty_state` | `icon`, `title`, `message`, optional `button` | |

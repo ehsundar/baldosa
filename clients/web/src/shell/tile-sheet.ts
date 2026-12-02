@@ -4,7 +4,7 @@
  * - Occupied tile: the pre-built public screen `l/{listing}/r{rev}.bui-{major}.json` from the bucket
  *   (`listing` and `rev` from the chunk tile, `major` from `world.json` `bui_baseline`), plus — when
  *   signed in — the viewer-specific part `GET /v1/ui/screens/tile/{x}/{y}/actions`.
- * - Empty tile: a native "empty tile" body plus the actions part (which offers "Rent this tile", or
+ * - Empty tile: a native "empty tile" body plus the actions part (which offers "Buy this tile", or
  *   sign-in for visitors).
  * - Occupied tile whose sheet is missing (`404`: a listing published before M2 and not republished
  *   since): a minimal native sheet from the chunk tile (picture with the accent as placeholder, and
@@ -78,7 +78,7 @@ export function emptyTileSheet(x: number, y: number): Screen {
         type: 'empty_state',
         icon: 'grid',
         title: 'This tile is free',
-        message: `Nobody has rented tile ${x}, ${y} yet.`,
+        message: `Nobody has bought tile ${x}, ${y} yet.`,
       },
     ],
   };

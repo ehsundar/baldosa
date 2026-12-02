@@ -25,7 +25,7 @@ expression: "checked(my_tiles::screen(&[], &[], NOW))"
             "type": "empty_state",
             "icon": "grid",
             "title": "No tiles yet",
-            "message": "Pick an empty tile on the wall and rent it."
+            "message": "Pick an empty tile on the wall and buy it."
           }
         }
       ]
@@ -41,7 +41,7 @@ expression: "checked(my_tiles::screen(&[], &[], NOW))"
             "type": "empty_state",
             "icon": "image",
             "title": "Nothing archived",
-            "message": "Listings of ended rentals wait here to be used again."
+            "message": "Listings of tiles that have reset wait here to be used again."
           }
         }
       ]

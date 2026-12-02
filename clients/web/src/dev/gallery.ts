@@ -140,7 +140,7 @@ function pageScreen(route: string): Screen {
             trailing: { type: 'value', value: { type: 'coins', value: 100 } },
           },
           {
-            title: 'Renewed tile 3, -4',
+            title: 'Extended tile 3, -4',
             trailing: { type: 'value', value: { type: 'coins', value: -70 } },
           },
         ],

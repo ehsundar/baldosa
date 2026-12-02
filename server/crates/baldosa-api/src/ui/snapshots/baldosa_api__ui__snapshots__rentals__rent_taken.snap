@@ -20,7 +20,7 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Taken { until 
       "type": "empty_state",
       "icon": "lock",
       "title": "This tile is taken",
-      "message": "It is rented until 28 Dec 2026. After that its renter has 3 days to renew before anyone else can rent it."
+      "message": "It resets on 28 Dec 2026. After that its owner has 3 days to extend before anyone else can buy it."
     }
   ]
 }

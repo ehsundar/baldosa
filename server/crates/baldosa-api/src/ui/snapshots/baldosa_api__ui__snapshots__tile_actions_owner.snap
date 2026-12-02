@@ -30,7 +30,7 @@ expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u)))
   "footer": [
     {
       "type": "button",
-      "label": "Renew",
+      "label": "Extend",
       "style": "primary",
       "action": {
         "type": "navigate",

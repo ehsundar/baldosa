@@ -271,11 +271,11 @@ pub fn screen(config: &Config, v: &EditorView) -> Screen {
                             DisplayValue::text(format!("{}, {}", r.x, r.y))
                         ),
                         (
-                            "Paid until".to_owned(),
+                            "Resets on".to_owned(),
                             DisplayValue::datetime(rfc3339(r.end), DateStyle::Date)
                         ),
                     ]),
-                    row("Renew")
+                    row("Extend")
                         .icon(Icon::Refresh)
                         .action(Action::navigate(format!("/rent/{}/{}", r.x, r.y))),
                 ],
@@ -286,7 +286,7 @@ pub fn screen(config: &Config, v: &EditorView) -> Screen {
         body.push(
             banner(
                 Tone::Info,
-                "This listing is not on the wall. Pick it when you rent a tile.",
+                "This listing is not on the wall. Pick it when you buy a tile.",
             )
             .into(),
         );

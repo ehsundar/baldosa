@@ -41,7 +41,7 @@ expression: "checked(me::screen(&config(), &user(Role::Admin), &sessions))"
         {
           "type": "row",
           "title": "My tiles",
-          "subtitle": "Your rentals and listings",
+          "subtitle": "Your tiles and listings",
           "leading": {
             "type": "icon",
             "icon": "grid"

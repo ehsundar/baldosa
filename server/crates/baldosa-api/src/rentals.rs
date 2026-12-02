@@ -371,7 +371,7 @@ async fn renew_once(
         return Ok(None);
     }
     // The memo names the tile, so the ledger's request hash tells renewals of different tiles apart.
-    let memo = format!("Tile {}, {} · renewed for {days} days", r.x, r.y);
+    let memo = format!("Tile {}, {} · extended by {days} days", r.x, r.y);
     let request = TransferRequest {
         kind: TransferKind::Rent,
         idempotency_key: format!("renew:{user}:{key}"),

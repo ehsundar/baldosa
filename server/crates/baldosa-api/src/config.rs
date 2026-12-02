@@ -871,7 +871,7 @@ mod tests {
     #[test]
     fn pricing_and_coin_settings_are_validated() {
         let c = Config::defaults().unwrap();
-        assert_eq!(c.pricing.coins_per_day, 10);
+        assert_eq!(c.pricing.coins_per_day, 1);
         assert_eq!(c.pricing.durations_days, [7, 30, 90]);
         assert_eq!(c.coins.welcome_bonus, 0);
         let broken: [fn(&mut Config); 11] = [

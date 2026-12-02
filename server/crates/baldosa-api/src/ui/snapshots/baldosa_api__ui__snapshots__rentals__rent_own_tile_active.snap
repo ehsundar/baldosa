@@ -27,7 +27,7 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
           }
         },
         {
-          "label": "Paid until",
+          "label": "Resets on",
           "value": {
             "type": "datetime",
             "value": "2026-12-28T12:00:00Z",
@@ -70,7 +70,7 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
     },
     {
       "type": "section",
-      "title": "Renew",
+      "title": "Extend",
       "children": [
         {
           "type": "form",
@@ -79,22 +79,22 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
             {
               "type": "choice",
               "name": "days",
-              "label": "How long",
+              "label": "Extend by",
               "options": [
                 {
                   "value": "7",
-                  "label": "7 days",
-                  "detail": "70 coins"
+                  "label": "7 days · resets on 4 Jan 2027",
+                  "detail": "Extended period: 7 coins"
                 },
                 {
                   "value": "30",
-                  "label": "30 days",
-                  "detail": "300 coins"
+                  "label": "30 days · resets on 27 Jan 2027",
+                  "detail": "Extended period: 30 coins"
                 },
                 {
                   "value": "90",
-                  "label": "90 days",
-                  "detail": "900 coins"
+                  "label": "90 days · resets on 28 Mar 2027",
+                  "detail": "Extended period: 90 coins"
                 }
               ],
               "style": "list",
@@ -114,7 +114,7 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
         },
         {
           "type": "text",
-          "text": "Renewing adds the days after the current end date.",
+          "text": "Extending adds the days after the current reset date.",
           "style": "caption",
           "tone": "secondary"
         }
@@ -124,7 +124,7 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
   "footer": [
     {
       "type": "button",
-      "label": "Renew",
+      "label": "Extend",
       "style": "primary",
       "action": {
         "type": "submit",

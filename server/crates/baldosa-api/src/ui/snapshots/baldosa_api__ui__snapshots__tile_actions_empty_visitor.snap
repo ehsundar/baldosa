@@ -19,7 +19,7 @@ expression: "checked(tile::actions_screen(3, -4, None, None))"
   "footer": [
     {
       "type": "button",
-      "label": "Sign in to rent",
+      "label": "Sign in to buy",
       "style": "primary",
       "action": {
         "type": "sign_in",

@@ -30,7 +30,7 @@ expression: "checked(listing::screen(&config(), &EditorView\n{\n    listing: Non
               }
             },
             {
-              "label": "Paid until",
+              "label": "Resets on",
               "value": {
                 "type": "datetime",
                 "value": "2026-12-28T12:00:00Z",
@@ -41,7 +41,7 @@ expression: "checked(listing::screen(&config(), &EditorView\n{\n    listing: Non
         },
         {
           "type": "row",
-          "title": "Renew",
+          "title": "Extend",
           "leading": {
             "type": "icon",
             "icon": "refresh"

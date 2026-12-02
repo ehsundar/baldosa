@@ -26,7 +26,7 @@ expression: "checked(wallet::screen(&config(), \"/wallet\", 525, &history(),\nSo
         },
         {
           "type": "text",
-          "text": "Coins have no cash value. They can only be spent on renting tiles.",
+          "text": "Coins have no cash value. They can only be spent on tiles.",
           "style": "caption",
           "tone": "secondary"
         }
@@ -78,7 +78,7 @@ expression: "checked(wallet::screen(&config(), \"/wallet\", 525, &history(),\nSo
           "id": "history",
           "rows": [
             {
-              "title": "Tile rental",
+              "title": "Tile purchase",
               "subtitle": "30 Nov 2026",
               "leading": {
                 "type": "icon",

@@ -143,7 +143,7 @@ function signInScreen(): Screen {
     body: [
       {
         type: 'text',
-        text: 'Sign in to rent tiles and manage your listings.',
+        text: 'Sign in to buy tiles and manage your listings.',
       },
       {
         type: 'native',

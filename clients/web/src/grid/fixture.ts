@@ -238,7 +238,7 @@ export class FixtureWorld {
     };
   }
 
-  /** A visitor's actions part for a tile: empty tiles offer "Rent this tile" behind sign-in. */
+  /** A visitor's actions part for a tile: empty tiles offer "Buy this tile" behind sign-in. */
   tileActions(x: number, y: number): Screen {
     const rent = { type: 'navigate' as const, route: `/rent/${x}/${y}` };
     return {
@@ -252,7 +252,7 @@ export class FixtureWorld {
         : [
             {
               type: 'button',
-              label: 'Rent this tile',
+              label: 'Buy this tile',
               style: 'primary',
               action: { type: 'sign_in', then: rent },
             },

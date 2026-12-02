@@ -89,8 +89,8 @@ just seed                                # 64 × 64 world, admin@baldosa.test + 
 just dev                                 # API on :8080 (dev sign-in on) + web on http://localhost:5173
 ```
 
-- Sign in at `http://localhost:5173/sign-in` with the dev form, e.g. `ana@baldosa.test` (member with 900 coins
-  to spend) or `admin@baldosa.test` (admin).
+- Sign in at `http://localhost:5173/sign-in` with the dev form, e.g. `ana@baldosa.test` (member with 90 coins
+  to spend, at one coin a day) or `admin@baldosa.test` (admin).
 - Local CDN: `http://localhost:9000/baldosa-public/world.json`; MinIO console `http://localhost:9001`
   (`baldosa-dev` / `baldosa-dev-secret`, dev only).
 - Checks: `just check`, `just test`. Contracts: `just gen`. Frame times: `cd clients/web && pnpm bench --live`

@@ -35,14 +35,14 @@ expression: "checked(my_tiles::screen(&tiles, &archived, NOW))"
             },
             {
               "title": "No listing yet",
-              "subtitle": "Tile 0, 0 · ended, renew by 3 Dec 2026",
+              "subtitle": "Tile 0, 0 · reset, extend by 3 Dec 2026",
               "leading": {
                 "type": "icon",
                 "icon": "grid"
               },
               "trailing": {
                 "type": "badge",
-                "text": "Expiring",
+                "text": "Reset",
                 "tone": "warning"
               },
               "action": {
@@ -55,7 +55,7 @@ expression: "checked(my_tiles::screen(&tiles, &archived, NOW))"
             "type": "empty_state",
             "icon": "grid",
             "title": "No tiles yet",
-            "message": "Pick an empty tile on the wall and rent it."
+            "message": "Pick an empty tile on the wall and buy it."
           }
         }
       ]
@@ -69,7 +69,7 @@ expression: "checked(my_tiles::screen(&tiles, &archived, NOW))"
           "rows": [
             {
               "title": "Old studio",
-              "subtitle": "Not on the wall: pick it when you rent a tile",
+              "subtitle": "Not on the wall: pick it when you buy a tile",
               "leading": {
                 "type": "icon",
                 "icon": "image"
@@ -84,7 +84,7 @@ expression: "checked(my_tiles::screen(&tiles, &archived, NOW))"
             "type": "empty_state",
             "icon": "image",
             "title": "Nothing archived",
-            "message": "Listings of ended rentals wait here to be used again."
+            "message": "Listings of tiles that have reset wait here to be used again."
           }
         }
       ]

@@ -79,7 +79,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
               "display_name_max": 50, "report_reason_max": 1000 },
     "rentals": { "active_per_user": 50, "max_days": 365, "max_paid_ahead_days": 730 }
   },
-  "pricing": { "coins_per_day": 10, "durations_days": [7, 30, 90], "grace_days": 3 }
+  "pricing": { "coins_per_day": 1, "durations_days": [7, 30, 90], "grace_days": 3 }
 }
 ```
 
@@ -152,7 +152,7 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 
 | Route | Screen | Auth |
 |---|---|---|
-| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Rent, Renew, Edit, Report, admin Hide); visitors get "Sign in to rent" on empty tiles | public |
+| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Buy, Extend, Edit, Report, admin Hide); visitors get "Sign in to buy" on empty tiles | public |
 | `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance | member |
 | `/listing/edit?rental={id}` · `?listing={id}` · no query | Listing editor (`image_upload`, `colour_picker`, `tile_preview` islands); `?rental=` shows the listing on that rental when saved, no query makes an unattached listing | owner |
 | `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |

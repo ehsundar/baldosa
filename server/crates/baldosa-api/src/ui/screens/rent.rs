@@ -1,13 +1,15 @@
-//! `/rent/{x}/{y}`: rent an empty tile, or renew one's own (`docs/06-api.md` §3.1,
+//! `/rent/{x}/{y}`: buy an empty tile, or extend one's own (`docs/06-api.md` §3.1,
 //! `docs/05-coins-and-rentals.md` §5–6). Prices per duration come from `[pricing]`; the balance from the
 //! wallet; durations a renewal cannot buy (paid-ahead cap) are left out.
 //!
 //! | Tile | Viewer sees |
 //! |---|---|
-//! | free | durations with prices, an optional archived listing to show at once, balance, "Rent" |
-//! | the viewer's, paid | paid-until date, listing, durations still allowed, "Renew" |
-//! | the viewer's, in its grace window | a warning with the last day to renew, then as above |
-//! | someone else's (paid or in grace) | "taken" / "reserved for its previous renter" |
+//! | free | durations with their reset date and price, an optional archived listing to show at once, balance, "Buy" |
+//! | the viewer's, paid | reset date, listing, extensions still allowed ("Extended period: N coins"), "Extend" |
+//! | the viewer's, in its grace window | a notice with the last day to extend, then as above |
+//! | someone else's (paid or in grace) | "taken" / "held for its previous owner" |
+//!
+//! User-facing copy says "buy", "resets on" and "extend", never "rent" (decision log 2026-12-02).
 
 use baldosa_core::{
     pricing::rental_price,
@@ -113,16 +115,45 @@ fn at(secs: i64) -> OffsetDateTime {
     OffsetDateTime::from_unix_timestamp(secs).unwrap_or(OffsetDateTime::UNIX_EPOCH)
 }
 
-/// The duration choice: one option per offered duration in `days`, with its price.
-fn days_choice(config: &Config, days: &[u32]) -> Choice {
+/// When a duration bought now would reset the tile (`None` when unknown, e.g. in action validation).
+pub type ResetsOn<'a> = &'a dyn Fn(u32) -> Option<OffsetDateTime>;
+
+fn day_count(d: u32) -> String {
+    if d == 1 {
+        "1 day".to_owned()
+    } else {
+        format!("{d} days")
+    }
+}
+
+fn coin_count(c: i64) -> String {
+    if c == 1 {
+        "1 coin".to_owned()
+    } else {
+        format!("{c} coins")
+    }
+}
+
+/// The duration choice: one option per offered duration in `days`, with its reset date and price.
+/// An extension's price reads "Extended period: N coins".
+fn days_choice(config: &Config, days: &[u32], resets_on: ResetsOn<'_>, extend: bool) -> Choice {
     let options = days
         .iter()
         .map(|d| {
             let price = rental_price(*d, config.pricing.coins_per_day).unwrap_or_default();
-            option(d.to_string(), format!("{d} days")).detail(format!("{price} coins"))
+            let label = match resets_on(*d) {
+                Some(t) => format!("{} · resets on {}", day_count(*d), short_date(t)),
+                None => day_count(*d),
+            };
+            let detail = if extend {
+                format!("Extended period: {}", coin_count(price))
+            } else {
+                coin_count(price)
+            };
+            option(d.to_string(), label).detail(detail)
         })
         .collect();
-    let mut c = choice(DAYS, "How long", options).required();
+    let mut c = choice(DAYS, if extend { "Extend by" } else { "How long" }, options).required();
     if let Some(first) = days.first() {
         c = c.value(first.to_string());
     }
@@ -130,14 +161,20 @@ fn days_choice(config: &Config, days: &[u32]) -> Choice {
 }
 
 /// The rent form for a free tile; `rental.create` checks submissions with it.
-pub fn rent_form(config: &Config, x: i32, y: i32, archived: &[OwnListing]) -> Form {
+pub fn rent_form(
+    config: &Config,
+    x: i32,
+    y: i32,
+    archived: &[OwnListing],
+    resets_on: ResetsOn<'_>,
+) -> Form {
     let mut children: Vec<Component> = vec![
-        days_choice(config, &config.pricing.durations_days).into(),
+        days_choice(config, &config.pricing.durations_days, resets_on, false).into(),
         hidden(X, x).into(),
         hidden(Y, y).into(),
     ];
     if !archived.is_empty() {
-        let mut options = vec![option("", "A new listing").detail("Set it up after renting")];
+        let mut options = vec![option("", "A new listing").detail("Set it up after buying")];
         options.extend(archived.iter().map(|l| {
             let o = option(l.id.to_string(), l.title.clone());
             if l.moderation == "hidden" {
@@ -156,12 +193,12 @@ pub fn rent_form(config: &Config, x: i32, y: i32, archived: &[OwnListing]) -> Fo
     form(RENT_FORM, children).on_submit(Action::submit("rental.create"))
 }
 
-/// The renewal form: only the durations the paid-ahead cap still allows.
-pub fn renew_form(config: &Config, rental: Uuid, days: &[u32]) -> Form {
+/// The extension form: only the durations the paid-ahead cap still allows.
+pub fn renew_form(config: &Config, rental: Uuid, days: &[u32], resets_on: ResetsOn<'_>) -> Form {
     form(
         RENEW_FORM,
         ui![
-            days_choice(config, days),
+            days_choice(config, days, resets_on, true),
             hidden(RENTAL_ID, rental.to_string())
         ],
     )
@@ -186,17 +223,17 @@ pub fn screen(config: &Config, v: &RentView) -> Screen {
             s.body(ui![empty_state("This tile is taken")
                 .icon(Icon::Lock)
                 .message(format!(
-                    "It is rented until {}. After that its renter has {grace_days} days to \
-                         renew before anyone else can rent it.",
+                    "It resets on {}. After that its owner has {grace_days} days to extend \
+                         before anyone else can buy it.",
                     short_date(at(until))
                 )),])
         }
         (Availability::Reserved { until }, _) => {
-            s.body(ui![empty_state("Reserved for its previous renter")
+            s.body(ui![empty_state("Held for its previous owner")
                 .icon(Icon::Clock)
                 .message(format!(
-                    "Its rental has ended, but the previous renter can renew it until {}. If they \
-                     do not, anyone can rent it after that.",
+                    "It has reset, but its previous owner can extend it until {}. If they do \
+                     not, anyone can buy it after that.",
                     short_date(at(*until))
                 )),])
         }
@@ -222,26 +259,38 @@ fn free(config: &Config, v: &RentView, s: Screen) -> Screen {
             banner(
                 Tone::Warning,
                 format!(
-                    "You have {} coins; the shortest rental costs {cheapest}. Redeem a voucher in \
-                     your wallet to get more.",
-                    v.balance
+                    "You have {}; the shortest period costs {}.",
+                    coin_count(v.balance),
+                    coin_count(cheapest)
                 ),
             )
             .button(button("Open wallet", Action::navigate("/wallet")).icon(Icon::Wallet))
             .into(),
         );
     }
-    body.push(section("Rent", ui![rent_form(config, v.x, v.y, &v.archived)]).into());
+    let now = v.now;
+    let resets_on = move |d: u32| {
+        rules::new_period(now.unix_timestamp(), d)
+            .ok()
+            .map(|(_, end)| at(end))
+    };
+    body.push(
+        section(
+            "Buy",
+            ui![rent_form(config, v.x, v.y, &v.archived, &resets_on)],
+        )
+        .into(),
+    );
     body.push(
         caption(format!(
-            "You pay now and the tile is yours at once. When the rental ends you have {} days to \
-             renew before anyone else can rent the tile. Coins are not refunded.",
+            "You pay now and the tile is yours at once. On its reset date it leaves the wall; you \
+             then have {} days to extend before anyone else can buy it. Coins are not refunded.",
             config.pricing.grace_days
         ))
         .into(),
     );
     s.body(body).footer(ui![button(
-        "Rent",
+        "Buy",
         Action::submit_form("rental.create", RENT_FORM)
     )
     .primary()
@@ -255,13 +304,13 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
             banner(
                 Tone::Warning,
                 format!(
-                    "Your rental ended on {} and the tile is off the wall. Renew by {} to keep it; \
-                     until then nobody else can rent it.",
+                    "This tile reset on {} and is off the wall. You can extend it until {}; until \
+                     then nobody else can buy it.",
                     short_date(r.end),
                     short_date(r.blocked_until)
                 ),
             )
-            .title("Expiring")
+            .title("Reset")
             .into(),
         );
     }
@@ -272,7 +321,7 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
                 DisplayValue::text(format!("{}, {}", v.x, v.y)),
             ),
             (
-                "Paid until".to_owned(),
+                "Resets on".to_owned(),
                 DisplayValue::datetime(rfc3339(r.end), DateStyle::Date),
             ),
             (
@@ -331,22 +380,24 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
         );
         return s.body(body);
     }
+    let (end, now) = (r.end.unix_timestamp(), v.now.unix_timestamp());
+    let resets_on = move |d: u32| rules::renew(end, grace, now, d, &caps).ok().map(at);
     body.push(
         section(
-            "Renew",
+            "Extend",
             ui![
-                renew_form(config, r.id, &allowed),
+                renew_form(config, r.id, &allowed, &resets_on),
                 caption(if phase == Phase::Grace {
-                    "Renewing now puts the tile back on the wall from today."
+                    "Extending now puts the tile back on the wall from today."
                 } else {
-                    "Renewing adds the days after the current end date."
+                    "Extending adds the days after the current reset date."
                 }),
             ],
         )
         .into(),
     );
     s.body(body).footer(ui![button(
-        "Renew",
+        "Extend",
         Action::submit_form("rental.renew", RENEW_FORM)
     )
     .primary()

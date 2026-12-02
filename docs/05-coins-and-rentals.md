@@ -91,7 +91,7 @@ price(days) = PRICE_PER_DAY × days            # v1: no discount(days) factor
 
 | Parameter | Default |
 |---|---|
-| `PRICE_PER_DAY` (`pricing.coins_per_day`) | 10 coins |
+| `PRICE_PER_DAY` (`pricing.coins_per_day`) | 1 coin |
 | Durations offered (`pricing.durations_days`) | 7, 30, 90 days |
 | `discount` | none in v1: flat rate (decision log, product Q2/Q3); the option stays open |
 | Renewal grace (`pricing.grace_days`) | 3 days |

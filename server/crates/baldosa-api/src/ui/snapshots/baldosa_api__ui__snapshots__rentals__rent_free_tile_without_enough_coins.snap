@@ -36,22 +36,8 @@ expression: "checked(rent::screen(&config(), &v))"
       ]
     },
     {
-      "type": "banner",
-      "tone": "warning",
-      "text": "You have 20 coins; the shortest rental costs 70. Redeem a voucher in your wallet to get more.",
-      "button": {
-        "label": "Open wallet",
-        "style": "secondary",
-        "action": {
-          "type": "navigate",
-          "route": "/wallet"
-        },
-        "icon": "wallet"
-      }
-    },
-    {
       "type": "section",
-      "title": "Rent",
+      "title": "Buy",
       "children": [
         {
           "type": "form",
@@ -64,18 +50,18 @@ expression: "checked(rent::screen(&config(), &v))"
               "options": [
                 {
                   "value": "7",
-                  "label": "7 days",
-                  "detail": "70 coins"
+                  "label": "7 days · resets on 8 Dec 2026",
+                  "detail": "7 coins"
                 },
                 {
                   "value": "30",
-                  "label": "30 days",
-                  "detail": "300 coins"
+                  "label": "30 days · resets on 31 Dec 2026",
+                  "detail": "30 coins"
                 },
                 {
                   "value": "90",
-                  "label": "90 days",
-                  "detail": "900 coins"
+                  "label": "90 days · resets on 1 Mar 2027",
+                  "detail": "90 coins"
                 }
               ],
               "style": "list",
@@ -102,7 +88,7 @@ expression: "checked(rent::screen(&config(), &v))"
     },
     {
       "type": "text",
-      "text": "You pay now and the tile is yours at once. When the rental ends you have 3 days to renew before anyone else can rent the tile. Coins are not refunded.",
+      "text": "You pay now and the tile is yours at once. On its reset date it leaves the wall; you then have 3 days to extend before anyone else can buy it. Coins are not refunded.",
       "style": "caption",
       "tone": "secondary"
     }
@@ -110,7 +96,7 @@ expression: "checked(rent::screen(&config(), &v))"
   "footer": [
     {
       "type": "button",
-      "label": "Rent",
+      "label": "Buy",
       "style": "primary",
       "action": {
         "type": "submit",

@@ -26,7 +26,7 @@ expression: "checked(sign_in::screen(&ctx(None), Some(\"/rent/3/-4\")))"
     },
     {
       "type": "text",
-      "text": "Sign in to rent tiles, edit your listings and see your wallet. Browsing the wall needs no account.",
+      "text": "Sign in to buy tiles, edit your listings and see your wallet. Browsing the wall needs no account.",
       "style": "body",
       "tone": "default"
     },
