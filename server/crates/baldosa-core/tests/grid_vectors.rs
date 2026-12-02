@@ -236,10 +236,14 @@ fn evaluate(group: &str, input: &Value) -> Value {
             json!(levels)
         }
         "deep_link_parse" => match grid::parse_deep_link(input["path"].as_str().unwrap()) {
-            Ok((x, y)) => json!({ "x": x, "y": y }),
+            Ok(l) => json!({ "x": l.x, "y": l.y, "zoom_dp": l.zoom_dp }),
             Err(_) => Value::Null,
         },
-        "deep_link_format" => json!(grid::format_deep_link(i32_(&input["x"]), i32_(&input["y"]))),
+        "deep_link_format" => json!(grid::format_deep_link(
+            i32_(&input["x"]),
+            i32_(&input["y"]),
+            input["zoom_dp"].as_u64().map(|z| u32::try_from(z).unwrap()),
+        )),
         other => panic!("unknown vector group {other:?}"),
     }
 }

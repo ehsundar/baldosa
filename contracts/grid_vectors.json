@@ -4010,42 +4010,88 @@
         "expected": "/@0,0",
         "input": {
           "x": 0,
-          "y": 0
+          "y": 0,
+          "zoom_dp": null
         }
       },
       {
         "expected": "/@12,-4",
         "input": {
           "x": 12,
-          "y": -4
+          "y": -4,
+          "zoom_dp": null
         }
       },
       {
         "expected": "/@-8,7",
         "input": {
           "x": -8,
-          "y": 7
+          "y": 7,
+          "zoom_dp": null
         }
       },
       {
         "expected": "/@3,-4",
         "input": {
           "x": 3,
-          "y": -4
+          "y": -4,
+          "zoom_dp": null
         }
       },
       {
         "expected": "/@4095,-2048",
         "input": {
           "x": 4095,
-          "y": -2048
+          "y": -2048,
+          "zoom_dp": null
         }
       },
       {
         "expected": "/@2147483647,-2147483648",
         "input": {
           "x": 2147483647,
-          "y": -2147483648
+          "y": -2147483648,
+          "zoom_dp": null
+        }
+      },
+      {
+        "expected": "/@12,-4,48z",
+        "input": {
+          "x": 12,
+          "y": -4,
+          "zoom_dp": 48
+        }
+      },
+      {
+        "expected": "/@0,0,1z",
+        "input": {
+          "x": 0,
+          "y": 0,
+          "zoom_dp": 1
+        }
+      },
+      {
+        "expected": "/@-8,7,99999z",
+        "input": {
+          "x": -8,
+          "y": 7,
+          "zoom_dp": 99999
+        }
+      },
+      {
+        "expected": "/@0,0,1z",
+        "input": {
+          "x": 0,
+          "y": 0,
+          "zoom_dp": 0
+        }
+      },
+      {
+        "expected": "/@0,0,99999z",
+        "input": {
+          "x": 0,
+          "y": 0,
+          "zoom_dp": 1000000
         }
       }
     ],
@@ -4053,7 +4099,8 @@
       {
         "expected": {
           "x": 0,
-          "y": 0
+          "y": 0,
+          "zoom_dp": null
         },
         "input": {
           "path": "/@0,0"
@@ -4062,7 +4109,8 @@
       {
         "expected": {
           "x": 12,
-          "y": -4
+          "y": -4,
+          "zoom_dp": null
         },
         "input": {
           "path": "/@12,-4"
@@ -4071,7 +4119,8 @@
       {
         "expected": {
           "x": -8,
-          "y": 7
+          "y": 7,
+          "zoom_dp": null
         },
         "input": {
           "path": "/@-8,7"
@@ -4080,7 +4129,8 @@
       {
         "expected": {
           "x": 1000,
-          "y": 3
+          "y": 3,
+          "zoom_dp": null
         },
         "input": {
           "path": "/@1000,3"
@@ -4089,7 +4139,8 @@
       {
         "expected": {
           "x": 0,
-          "y": 7
+          "y": 7,
+          "zoom_dp": null
         },
         "input": {
           "path": "/@-0,007"
@@ -4098,7 +4149,8 @@
       {
         "expected": {
           "x": 2147483647,
-          "y": -2147483648
+          "y": -2147483648,
+          "zoom_dp": null
         },
         "input": {
           "path": "/@2147483647,-2147483648"
@@ -4107,7 +4159,8 @@
       {
         "expected": {
           "x": 1,
-          "y": 2
+          "y": 2,
+          "zoom_dp": null
         },
         "input": {
           "path": "/@0000000000000000000001,2"
@@ -4237,6 +4290,112 @@
         "expected": null,
         "input": {
           "path": "/@0,-2147483649"
+        }
+      },
+      {
+        "expected": {
+          "x": 1,
+          "y": 2,
+          "zoom_dp": 48
+        },
+        "input": {
+          "path": "/@1,2,48z"
+        }
+      },
+      {
+        "expected": {
+          "x": -8,
+          "y": 7,
+          "zoom_dp": 1
+        },
+        "input": {
+          "path": "/@-8,7,1z"
+        }
+      },
+      {
+        "expected": {
+          "x": 0,
+          "y": 0,
+          "zoom_dp": 99999
+        },
+        "input": {
+          "path": "/@0,0,99999z"
+        }
+      },
+      {
+        "expected": {
+          "x": 0,
+          "y": 0,
+          "zoom_dp": 64
+        },
+        "input": {
+          "path": "/@0,0,00064z"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,0z"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,100000z"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,z"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,48"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,48Z"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,-48z"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,4.5z"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,48zz"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,48z,"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,48z/"
+        }
+      },
+      {
+        "expected": null,
+        "input": {
+          "path": "/@1,2,"
         }
       },
       {
@@ -24896,8 +25055,8 @@
     "chunk_key": "For chunk (cx, cy) and version n: world.json key \"{cx},{cy}\", bucket object key \"c/{cx}_{cy}/v{n}.json\", and the tiles it covers [32·cx, 32·cx + 31] × [32·cy, 32·cy + 31].",
     "chunk_key_parse": "Parse a world.json chunk key \"{cx},{cy}\". Each integer: optional '-', one or more ASCII digits, value within i32. expected null = invalid.",
     "chunk_of": "Chunk of tile (x, y): cx = floor(x / 32), cy = floor(y / 32); position inside it: local_x = x − 32·cx, local_y = y − 32·cy (each in 0..32); key = \"{cx},{cy}\" as in world.json.",
-    "deep_link_format": "Format the deep-link path of tile (x, y): \"/@{x},{y}\" in plain decimal.",
-    "deep_link_parse": "Parse a URL path (query and fragment already removed, not percent-decoded) of the exact form /@{x},{y}. Each integer: optional '-', one or more ASCII digits (leading zeros allowed), value within i32. Coordinates are returned as written (canonicalise separately). expected null = not a deep link.",
+    "deep_link_format": "Format the deep-link path of tile (x, y): \"/@{x},{y}\" in plain decimal, plus \",{z}z\" when zoom_dp is not null (clamped to 1..=99999).",
+    "deep_link_parse": "Parse a URL path (query and fragment already removed, not percent-decoded) of the exact form /@{x},{y} or /@{x},{y},{z}z. Each coordinate: optional '-', one or more ASCII digits (leading zeros allowed), value within i32. Zoom: one or more ASCII digits then a lowercase 'z', value 1..=99999 (tile size in dp); zoom_dp is null when absent. Coordinates are returned as written (canonicalise separately). expected null = not a deep link.",
     "hit_test": "Tile under a screen point (dp from the viewport's top-left): world_x = x + (screen_x − Vw / 2) / s, world_y = y + (screen_y − Vh / 2) / s; tile = canonical(floor(world_x), floor(world_y)).",
     "lod": "LOD for p = s × devicePixelRatio physical px. current null (first frame): the number of thresholds t_i with p ≥ t_i. Otherwise level = min(current, max_level); while level < max_level and p ≥ up_px[level]: level += 1; then while level > 0 and p < down_px[level − 1]: level −= 1.",
     "lod_sequence": "Frames in order: the first call has current = null, each later call passes the previous result as current. expected[i] is the level after frame i.",

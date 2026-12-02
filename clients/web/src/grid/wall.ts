@@ -60,7 +60,8 @@ export interface WallOptions {
   /** The selected tile changed (tap, deep link, Escape). `byUser` is false for programmatic changes. */
   readonly onSelect?: (selection: TileSelection | null, byUser: boolean) => void;
   /** The canonical tile under the viewport centre changed. */
-  readonly onViewChange?: (centre: Tile) => void;
+  /** The centre tile or the zoom (tile size in whole dp) changed. */
+  readonly onViewChange?: (centre: Tile, zoomDp: number) => void;
   /** A user-facing status line (e.g. the wall could not be loaded), or `null` when all is well. */
   readonly onStatus?: (message: string | null) => void;
 }
@@ -87,8 +88,11 @@ export class Wall {
   private wantedTimer: ReturnType<typeof setTimeout> | null = null;
   private selected: Tile | null = null;
   /** A deep link waiting for the first `world.json`. */
-  private pendingTarget: { tile: Tile; select: boolean } | null = null;
+  private pendingTarget: { tile: Tile; select: boolean; zoomDp: number | null } | null = null;
   private lastCentre: Tile | null = null;
+  private lastZoomDp: number | null = null;
+  /** Zoom (dp per tile) asked for before the first view could be laid out, e.g. by a deep link. */
+  private requestedZoomDp: number | null = null;
   private lastStats: FrameStats = { lod: null, chunksDrawn: 0, imagesDrawn: 0 };
   private initialScaleApplied = false;
   private disposed = false;
@@ -246,7 +250,7 @@ export class Wall {
   focus(tile: Tile, zoom: FocusZoom | null): void {
     const world = this.world;
     if (!world) {
-      this.pendingTarget = { tile, select: false };
+      this.pendingTarget = { tile, select: false, zoomDp: null };
       return;
     }
     const c = canonical(world.bounds, tile.x, tile.y);
@@ -292,14 +296,24 @@ export class Wall {
     this.scheduleWanted();
   }
 
-  /** Centres the camera on a tile (as written; canonicalised with the bounds) and optionally selects it. */
-  goTo(tile: Tile, select: boolean, animate = false): void {
+  /** Current zoom: tile size in whole dp. */
+  get zoomDp(): number {
+    return Math.round(this.camera.camera.scale);
+  }
+
+  /**
+   * Centres the camera on a tile (as written; canonicalised with the bounds) and optionally selects
+   * it. `zoomDp` (tile size in dp, e.g. from a deep link) also sets the zoom, clamped to the limits.
+   */
+  goTo(tile: Tile, select: boolean, animate = false, zoomDp: number | null = null): void {
     if (!this.world) {
-      this.pendingTarget = { tile, select };
+      this.pendingTarget = { tile, select, zoomDp };
       return;
     }
+    if (zoomDp !== null && !this.initialScaleApplied) this.requestedZoomDp = zoomDp;
     const c = canonical(this.world.bounds, tile.x, tile.y);
-    const target: Camera = { x: c.x + 0.5, y: c.y + 0.5, scale: this.camera.camera.scale };
+    const scale = zoomDp !== null && this.initialScaleApplied ? zoomDp : this.camera.camera.scale;
+    const target: Camera = { x: c.x + 0.5, y: c.y + 0.5, scale };
     if (animate) this.camera.animateTo(target, performance.now());
     else this.camera.jumpTo(target);
     if (select) this.select(c, false);
@@ -411,7 +425,7 @@ export class Wall {
       this.applyInitialScale();
       const target = this.pendingTarget;
       this.pendingTarget = null;
-      if (target) this.goTo(target.tile, target.select);
+      if (target) this.goTo(target.tile, target.select, false, target.zoomDp);
     } else if (this.selected) {
       this.selected = canonical(doc.bounds, this.selected.x, this.selected.y);
     }
@@ -430,14 +444,19 @@ export class Wall {
     return { ...doc, chunks };
   }
 
-  /** First view: a mid zoom (L1/L2 boundary, decision log) once both world and size are known. */
+  /**
+   * First view once both world and size are known: the zoom a deep link asked for, else a mid zoom
+   * (L1/L2 boundary, decision log).
+   */
   private applyInitialScale(): void {
     if (this.initialScaleApplied || !this.world || !(this.cssSize.width > 0)) return;
     this.initialScaleApplied = true;
     const t = this.opts.config.grid.lod_thresholds_px;
     const midPx = t[Math.min(1, t.length - 1)] ?? 1;
     const cam = this.camera.camera;
-    this.camera.jumpTo({ x: cam.x, y: cam.y, scale: midPx / this.dpr });
+    const scale = this.requestedZoomDp ?? midPx / this.dpr;
+    this.requestedZoomDp = null;
+    this.camera.jumpTo({ x: cam.x, y: cam.y, scale });
   }
 
   private handleTap(x: number, y: number): void {
@@ -547,9 +566,12 @@ export class Wall {
 
   private reportCentre(bounds: Bounds, camera: Camera): void {
     const c = canonical(bounds, Math.floor(camera.x), Math.floor(camera.y));
-    if (this.lastCentre?.x === c.x && this.lastCentre.y === c.y) return;
+    const zoomDp = Math.round(camera.scale);
+    if (this.lastCentre?.x === c.x && this.lastCentre.y === c.y && this.lastZoomDp === zoomDp)
+      return;
     this.lastCentre = c;
-    this.opts.onViewChange?.(c);
+    this.lastZoomDp = zoomDp;
+    this.opts.onViewChange?.(c, zoomDp);
   }
 
   private wantedChunkKeys(draws: readonly ChunkDraw[], camera: Camera): string[] {

@@ -730,6 +730,21 @@ fn deep_link_parse_cases() -> Group {
         "/@0x10,2",
         "/@2147483648,0",
         "/@0,-2147483649",
+        "/@1,2,48z",
+        "/@-8,7,1z",
+        "/@0,0,99999z",
+        "/@0,0,00064z",
+        "/@1,2,0z",
+        "/@1,2,100000z",
+        "/@1,2,z",
+        "/@1,2,48",
+        "/@1,2,48Z",
+        "/@1,2,-48z",
+        "/@1,2,4.5z",
+        "/@1,2,48zz",
+        "/@1,2,48z,",
+        "/@1,2,48z/",
+        "/@1,2,",
         "/@1;2",
         "/@1%2C2",
         "/@١,٢",
@@ -739,7 +754,7 @@ fn deep_link_parse_cases() -> Group {
         .iter()
         .map(|path| {
             let expected = match grid::parse_deep_link(path) {
-                Ok((x, y)) => json!({ "x": x, "y": y }),
+                Ok(l) => json!({ "x": l.x, "y": l.y, "zoom_dp": l.zoom_dp }),
                 Err(_) => Value::Null,
             };
             case(json!({ "path": path }), expected)
@@ -748,33 +763,41 @@ fn deep_link_parse_cases() -> Group {
     Group {
         name: "deep_link_parse",
         description: "Parse a URL path (query and fragment already removed, not percent-decoded) \
-            of the exact form /@{x},{y}. Each integer: optional '-', one or more ASCII digits \
-            (leading zeros allowed), value within i32. Coordinates are returned as written \
-            (canonicalise separately). expected null = not a deep link.",
+            of the exact form /@{x},{y} or /@{x},{y},{z}z. Each coordinate: optional '-', one or \
+            more ASCII digits (leading zeros allowed), value within i32. Zoom: one or more ASCII \
+            digits then a lowercase 'z', value 1..=99999 (tile size in dp); zoom_dp is null when \
+            absent. Coordinates are returned as written (canonicalise separately). expected null = \
+            not a deep link.",
         cases,
     }
 }
 
 fn deep_link_format_cases() -> Group {
     let cases = [
-        (0, 0),
-        (12, -4),
-        (-8, 7),
-        (3, -4),
-        (4095, -2048),
-        (i32::MAX, i32::MIN),
+        (0, 0, None),
+        (12, -4, None),
+        (-8, 7, None),
+        (3, -4, None),
+        (4095, -2048, None),
+        (i32::MAX, i32::MIN, None),
+        (12, -4, Some(48)),
+        (0, 0, Some(1)),
+        (-8, 7, Some(grid::MAX_DEEP_LINK_ZOOM_DP)),
+        (0, 0, Some(0)),
+        (0, 0, Some(1_000_000)),
     ]
     .into_iter()
-    .map(|(x, y)| {
+    .map(|(x, y, z): (i32, i32, Option<u32>)| {
         case(
-            json!({ "x": x, "y": y }),
-            json!(grid::format_deep_link(x, y)),
+            json!({ "x": x, "y": y, "zoom_dp": z }),
+            json!(grid::format_deep_link(x, y, z)),
         )
     })
     .collect();
     Group {
         name: "deep_link_format",
-        description: "Format the deep-link path of tile (x, y): \"/@{x},{y}\" in plain decimal.",
+        description: "Format the deep-link path of tile (x, y): \"/@{x},{y}\" in plain decimal, \
+            plus \",{z}z\" when zoom_dp is not null (clamped to 1..=99999).",
         cases,
     }
 }

@@ -26,9 +26,19 @@ describe('readRoute', () => {
     expect(readRoute({ location: loc, history: hist })).toEqual({
       tile: { x: 12, y: -4 },
       kind: 'tile',
+      zoom: null,
     });
     hist.state = { baldosa: 'view' };
     expect(readRoute({ location: loc, history: hist })?.kind).toBe('view');
+  });
+
+  it('reads the zoom of a link that has one', () => {
+    const { loc, hist } = fakeHistory('/@12,-4,48z');
+    expect(readRoute({ location: loc, history: hist })).toEqual({
+      tile: { x: 12, y: -4 },
+      kind: 'tile',
+      zoom: 48,
+    });
   });
 
   it('ignores paths that are not deep links', () => {
@@ -75,6 +85,20 @@ describe('Router', () => {
     expect(t.log).toEqual(['push /@3,-30?fixture=64']);
     t.router.selectTile({ x: 3, y: -30 });
     expect(t.log).toHaveLength(1);
+  });
+
+  it('writes the zoom with the centre, and rewrites the URL when only the zoom changes', () => {
+    const t = setup('/');
+    t.router.viewChanged({ x: 1, y: 2 }, 48);
+    expect(t.log).toEqual(['replace /@1,2,48z']);
+    t.advance(URL_UPDATE_THROTTLE_MS);
+    t.router.viewChanged({ x: 1, y: 2 }, 96);
+    expect(t.log).toEqual(['replace /@1,2,48z', 'replace /@1,2,96z']);
+    t.advance(URL_UPDATE_THROTTLE_MS);
+    t.router.viewChanged({ x: 1, y: 2 }, 96);
+    expect(t.log).toHaveLength(2);
+    t.router.selectTile({ x: 5, y: 5 }, 96);
+    expect(t.log.at(-1)).toBe('push /@5,5,96z');
   });
 
   it('throttles replaceState while panning and writes the latest centre', () => {

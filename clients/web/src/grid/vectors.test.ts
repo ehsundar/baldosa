@@ -129,7 +129,8 @@ const runners: Record<string, Runner> = {
     return (i.p as number[]).map((p) => (current = selectLod(params, bands, p, current)));
   },
   deep_link_parse: (i) => parseDeepLink(i.path as string),
-  deep_link_format: (i) => formatDeepLink(i.x as number, i.y as number),
+  deep_link_format: (i) =>
+    formatDeepLink(i.x as number, i.y as number, (i.zoom_dp as number | null) ?? null),
 };
 
 describe('grid_vectors.json', () => {

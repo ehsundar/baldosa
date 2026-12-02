@@ -240,7 +240,11 @@ pub fn public_sheet(tile: &PublicTile, urls: &SheetUrls) -> Screen {
         .refresh_on([Key::tile(tile.x, tile.y), Key::listing(tile.listing_id)])
         .body(body);
     if urls.web_base_url.starts_with("https://") {
-        let url = format!("{}{}", urls.web_base_url, format_deep_link(tile.x, tile.y));
+        let url = format!(
+            "{}{}",
+            urls.web_base_url,
+            format_deep_link(tile.x, tile.y, None)
+        );
         screen = screen.toolbar(ui![icon_button(
             Icon::Share,
             "Share",

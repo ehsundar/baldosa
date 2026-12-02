@@ -1,10 +1,12 @@
 /**
  * History API routing for deep links (docs/03-grid-and-rendering.md §7.2).
  *
- * - `/@x,y` opened from a shared link centres the camera on that tile and selects it.
- * - Panning with nothing selected rewrites the URL to the centre tile with `replaceState`
- *   (throttled), marked `{ kind: 'view' }` so a reload restores the view without selecting a tile.
- * - Selecting a tile pushes `/@x,y` (`{ kind: 'tile' }`), so Back returns to the previous state.
+ * - `/@x,y` opened from a shared link centres the camera on that tile and selects it; `/@x,y,{z}z`
+ *   also restores the zoom (tile size in dp).
+ * - Panning or zooming with nothing selected rewrites the URL to the centre tile and zoom with
+ *   `replaceState` (throttled), marked `{ kind: 'view' }` so a reload restores the view without
+ *   selecting a tile.
+ * - Selecting a tile pushes `/@x,y,{z}z` (`{ kind: 'tile' }`), so Back returns to the previous state.
  */
 import { formatDeepLink, parseDeepLink } from '../grid/deeplink';
 import type { Tile } from '../grid/math';
@@ -17,6 +19,14 @@ export type RouteKind = 'view' | 'tile';
 export interface Route {
   readonly tile: Tile;
   readonly kind: RouteKind;
+  /** Tile size in dp from the link, or `null` to keep the current zoom. */
+  readonly zoom: number | null;
+}
+
+/** The view a URL records: the centre (or selected) tile and the zoom in dp. */
+export interface View {
+  readonly tile: Tile;
+  readonly zoom: number | null;
 }
 
 interface HistoryState {
@@ -33,16 +43,20 @@ export interface RouterDeps {
 
 /** Reads the current route; `null` when the path is not a deep link. */
 export function readRoute(deps: Pick<RouterDeps, 'location' | 'history'>): Route | null {
-  const tile = parseDeepLink(deps.location.pathname);
-  if (!tile) return null;
+  const link = parseDeepLink(deps.location.pathname);
+  if (!link) return null;
   const state = deps.history.state as HistoryState | null;
-  return { tile, kind: state?.baldosa === 'view' ? 'view' : 'tile' };
+  return {
+    tile: { x: link.x, y: link.y },
+    kind: state?.baldosa === 'view' ? 'view' : 'tile',
+    zoom: link.zoom_dp,
+  };
 }
 
 export class Router {
   private lastWrite = Number.NEGATIVE_INFINITY;
   private timer: unknown = null;
-  private pendingView: Tile | null = null;
+  private pendingView: View | null = null;
 
   constructor(private readonly deps: RouterDeps) {}
 
@@ -51,9 +65,9 @@ export class Router {
   }
 
   /** A tile was selected: push its deep link (unless it is already the current tile route). */
-  selectTile(tile: Tile): void {
+  selectTile(tile: Tile, zoom: number | null = null): void {
     this.cancelPending();
-    const path = formatDeepLink(tile.x, tile.y);
+    const path = formatDeepLink(tile.x, tile.y, zoom);
     const cur = this.current();
     const state: HistoryState = { baldosa: 'tile' };
     if (cur?.kind === 'tile' && cur.tile.x === tile.x && cur.tile.y === tile.y) return;
@@ -61,15 +75,15 @@ export class Router {
   }
 
   /** The selection was cleared: keep the URL but mark it as a plain view. */
-  clearSelection(tile: Tile): void {
+  clearSelection(tile: Tile, zoom: number | null = null): void {
     this.cancelPending();
-    this.write(tile);
+    this.write({ tile, zoom });
   }
 
-  /** The view moved: rewrite the URL to the centre tile, at most once per throttle window. */
-  viewChanged(tile: Tile): void {
+  /** The view moved or zoomed: rewrite the URL, at most once per throttle window. */
+  viewChanged(tile: Tile, zoom: number | null = null): void {
     const now = (this.deps.now ?? Date.now)();
-    this.pendingView = tile;
+    this.pendingView = { tile, zoom };
     const wait = this.lastWrite + URL_UPDATE_THROTTLE_MS - now;
     if (wait <= 0) {
       this.flush();
@@ -89,16 +103,15 @@ export class Router {
   }
 
   private flush(): void {
-    const tile = this.pendingView;
+    const view = this.pendingView;
     this.pendingView = null;
-    if (tile) this.write(tile);
+    if (view) this.write(view);
   }
 
-  private write(tile: Tile): void {
+  private write({ tile, zoom }: View): void {
     this.lastWrite = (this.deps.now ?? Date.now)();
-    const path = formatDeepLink(tile.x, tile.y);
-    const cur = this.current();
-    if (cur?.kind === 'view' && cur.tile.x === tile.x && cur.tile.y === tile.y) return;
+    const path = formatDeepLink(tile.x, tile.y, zoom);
+    if (this.deps.location.pathname === path && this.current()?.kind === 'view') return;
     const state: HistoryState = { baldosa: 'view' };
     this.deps.history.replaceState(state, '', path + this.suffix());
   }

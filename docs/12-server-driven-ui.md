@@ -313,7 +313,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 
 | Route | Screen | Default presentation |
 |---|---|---|
-| `/@x,y` | Grid focused at tile (native, not SDUI) | root |
+| `/@x,y`, `/@x,y,{z}z` | Grid focused at tile, optionally at a zoom (native, not SDUI) | root |
 | `/tile/{x}/{y}` | Tile detail (public part from the bucket, buttons from the API) | sheet |
 | `/rent/{x}/{y}` | Rent flow | sheet |
 | `/listing/edit?rental=` | Listing editor | push |

@@ -276,9 +276,10 @@ export class BaldosaApp extends LitElement {
       onSelect: (selection, byUser) => {
         this.handleSelect(selection, byUser);
       },
-      onViewChange: (centre) => {
+      onViewChange: (centre, zoomDp) => {
         this.centre = centre;
-        if (!this.wall?.selection && !this.navigator?.hasScreens) this.router?.viewChanged(centre);
+        if (!this.wall?.selection && !this.navigator?.hasScreens)
+          this.router?.viewChanged(centre, zoomDp);
       },
       onStatus: (message) => {
         this.showError(message);
@@ -452,7 +453,7 @@ export class BaldosaApp extends LitElement {
         wall.goTo(tile, true, this.cssSize.width > 0 && wall.bounds !== null);
         const sel = wall.selection;
         if (sel) {
-          this.router?.selectTile(sel);
+          this.router?.selectTile(sel, wall.zoomDp);
           this.navigator?.openTile(sel);
         }
       },
@@ -469,7 +470,7 @@ export class BaldosaApp extends LitElement {
       refreshChunks: () => void wall.refreshWorld(),
       homeUrl: () => {
         const c = this.centre ?? wall.selection;
-        return (c ? formatDeepLink(c.x, c.y) : '/') + location.search;
+        return (c ? formatDeepLink(c.x, c.y, wall.zoomDp) : '/') + location.search;
       },
     };
   }
@@ -480,7 +481,12 @@ export class BaldosaApp extends LitElement {
     if (!wall) return;
     const route = this.router?.current();
     if (route) {
-      wall.goTo(route.tile, route.kind === 'tile', this.cssSize.width > 0 && wall.bounds !== null);
+      wall.goTo(
+        route.tile,
+        route.kind === 'tile',
+        this.cssSize.width > 0 && wall.bounds !== null,
+        route.zoom,
+      );
       if (route.kind === 'view') wall.select(null, false);
     } else if (location.pathname === '/') {
       wall.select(null, false);
@@ -498,11 +504,12 @@ export class BaldosaApp extends LitElement {
     );
     this.navigator?.openTile(selection ? { x: selection.x, y: selection.y } : null);
     if (!byUser || !this.router) return;
+    const zoom = this.wall?.zoomDp ?? null;
     if (selection) {
-      this.router.selectTile(selection);
+      this.router.selectTile(selection, zoom);
     } else {
       const centre = this.router.current()?.tile ?? this.centre;
-      if (centre) this.router.clearSelection(centre);
+      if (centre) this.router.clearSelection(centre, zoom);
     }
   }
 

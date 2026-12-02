@@ -213,11 +213,12 @@ export class WallInput {
     const dy = e.deltaY * unit;
     const p = this.local(e);
     // Trackpad pinch arrives as ctrl+wheel; a mouse wheel scrolls in lines or in large integer
-    // steps on one axis. Both zoom. Any other wheel (two-finger trackpad scroll) pans.
+    // steps on one axis; Cmd (macOS) or Ctrl with any scroll zooms too. All of these zoom. Any
+    // other wheel (two-finger trackpad scroll) pans.
     const mouseWheel =
       e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
       (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
-    if (e.ctrlKey || mouseWheel) {
+    if (e.ctrlKey || e.metaKey || mouseWheel) {
       this.camera.zoomBy(Math.exp(-dy * WHEEL_ZOOM_PER_PX), p.x, p.y);
       if (this.wheelTimer !== null) clearTimeout(this.wheelTimer);
       this.wheelTimer = setTimeout(() => {

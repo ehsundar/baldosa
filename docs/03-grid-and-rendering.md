@@ -274,16 +274,25 @@ to `[s_min, s_max]` first.
 
 ### 7.2 Deep links
 
-A tile is shared as `https://baldosa.ehsandar.dev/@{x},{y}` (e.g. `/@12,-4`). The path is exactly `/@`,
-an integer, `,`, an integer; each integer is an optional `-` and one or more ASCII digits (leading zeros
-allowed) whose value fits in `i32`. No `+`, spaces, trailing slash or percent-encoding; the query and
-fragment are ignored. Coordinates are kept as written and canonicalised with the current bounds, so
-`/@1000,3` is valid. Formatting always writes plain decimal: `/@{x},{y}`.
+A tile is shared as `https://baldosa.ehsandar.dev/@{x},{y}` (e.g. `/@12,-4`), optionally with the zoom as
+`/@{x},{y},{z}z` (e.g. `/@12,-4,48z`). The path is exactly `/@`, an integer, `,`, an integer, and
+optionally `,` and the zoom; each integer is an optional `-` and one or more ASCII digits (leading zeros
+allowed) whose value fits in `i32`. The zoom is the tile size in dp: one or more ASCII digits followed by a
+lowercase `z`, with a value from 1 to 99999 (link grammar, not a cap: clients clamp it to their zoom
+limits). No `+`, spaces, trailing slash or percent-encoding; the query and fragment are ignored.
+Coordinates are kept as written and canonicalised with the current bounds, so `/@1000,3` is valid.
+Formatting always writes plain decimal: `/@{x},{y}` or `/@{x},{y},{z}z`. A link without a zoom keeps the
+current zoom (the first view's mid zoom on a fresh load).
 
-On the web, opening a deep link centres the camera on the tile and selects it; selecting a tile pushes
-its link; panning with nothing selected rewrites the URL to the centre tile (`replaceState`, throttled)
-marked as a plain view, so a reload does not select anything. The static host must answer `/@…` paths
-with `index.html`.
+On the web, opening a deep link centres the camera on the tile, applies its zoom and selects the tile;
+selecting a tile pushes its link with the current zoom; panning or zooming with nothing selected rewrites
+the URL to the centre tile and zoom (`replaceState`, throttled) marked as a plain view, so a reload
+restores the view without selecting anything. Share links for a tile (the tile sheet's share action) stay
+`/@{x},{y}`, so the recipient's own zoom applies. The static host must answer `/@…` paths with
+`index.html`.
+
+Wheel input on the web: a mouse wheel, trackpad pinch (ctrl+wheel) and Cmd or Ctrl + scroll zoom at the
+pointer; a plain two-finger trackpad scroll pans.
 
 ### 7.3 Memory budget (client)
 

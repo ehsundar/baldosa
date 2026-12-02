@@ -22,7 +22,9 @@ pub use camera::{
 pub use chunk::{
     CHUNK_SIZE, ChunkCoord, ChunkDraw, TileRange, chunk_of, tile_in_chunk, visible_chunks,
 };
-pub use deep_link::{DeepLinkError, format_deep_link, parse_deep_link};
+pub use deep_link::{
+    DeepLink, DeepLinkError, MAX_DEEP_LINK_ZOOM_DP, format_deep_link, parse_deep_link,
+};
 pub use lod::{LodParams, select_lod};
 
 use thiserror::Error;
