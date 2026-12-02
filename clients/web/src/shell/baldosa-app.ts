@@ -3,6 +3,7 @@ import { ApiClient } from '../bui/api';
 import type { IslandRenderer, RenderContext } from '../bui/host';
 import { initials } from '../bui/format';
 import { iconSvg } from '../bui/icons';
+import { designSystem } from '../design/components';
 import '../bui/index';
 import { DEFAULT_THEME, applyTheme, storeTheme, storedTheme } from '../bui/theme';
 import type { Confirm, Theme, Toast } from '../bui/types';
@@ -63,80 +64,55 @@ export class BaldosaApp extends LitElement {
     authKnown: { state: true },
   };
 
-  static override styles = css`
-    :host {
-      position: fixed;
-      inset: 0;
-      display: block;
-      background: #0b0d12;
-      overflow: hidden;
-    }
-    canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-      touch-action: none;
-      outline: none;
-      cursor: grab;
-    }
-    canvas:active {
-      cursor: grabbing;
-    }
-    .message {
-      position: absolute;
-      inset: 0;
-      display: grid;
-      place-items: center;
-      margin: 0;
-      padding: 2rem;
-      color: #e6e8ee;
-      font:
-        1rem/1.5 system-ui,
-        sans-serif;
-      text-align: center;
-      pointer-events: none;
-    }
-    .message button {
-      pointer-events: auto;
-      margin-top: 1rem;
-      font: inherit;
-    }
-    .chrome {
-      position: absolute;
-      top: 0.75rem;
-      left: 0.75rem;
-      z-index: 1;
-      display: flex;
-      gap: 0.5rem;
-    }
-    .chrome button {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.375rem;
-      min-height: 2.75rem;
-      min-width: 2.75rem;
-      padding: 0 0.875rem;
-      border: 0;
-      border-radius: 999px;
-      background: rgb(22 24 29 / 88%);
-      color: #eceef2;
-      font:
-        600 0.9375rem/1 system-ui,
-        sans-serif;
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
-    }
-    .chrome button.avatar {
-      padding: 0;
-      justify-content: center;
-      background: var(--bui-accent, #e8590c);
-      color: #fff;
-    }
-    .chrome button:focus-visible {
-      outline: 2px solid #fff;
-      outline-offset: 2px;
-    }
-  `;
+  static override styles = [
+    ...designSystem,
+    css`
+      :host {
+        position: fixed;
+        inset: 0;
+        display: block;
+        background: var(--ds-grout);
+        overflow: hidden;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        outline: none;
+        cursor: grab;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      .message {
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        margin: 0;
+        padding: var(--ds-space-6);
+        color: #eceef2;
+        text-align: center;
+        pointer-events: none;
+      }
+      .message .chip {
+        pointer-events: auto;
+        margin-top: var(--ds-space-4);
+      }
+      .chrome {
+        position: absolute;
+        top: calc(var(--ds-space-3) + env(safe-area-inset-top));
+        left: var(--ds-space-3);
+        z-index: 1;
+        display: flex;
+        gap: var(--ds-space-2);
+      }
+      .chrome .chip.accent {
+        width: var(--ds-hit);
+      }
+    `,
+  ];
 
   declare ctx: RenderContext | null;
   declare user: { display_name: string } | null;
@@ -207,14 +183,14 @@ export class BaldosaApp extends LitElement {
         user
           ? html`<button
               type="button"
-              class="avatar"
+              class="chip accent"
               aria-label=${`Your profile (${user.display_name})`}
               title=${user.display_name}
               @click=${() => void this.navigator?.navigate('/me', null)}
             >
               ${initials(user.display_name)}
             </button>`
-          : html`<button type="button" @click=${() => this.navigator?.signIn(null)}>
+          : html`<button type="button" class="chip" @click=${() => this.navigator?.signIn(null)}>
               ${iconSvg('sign_in')}<span>Sign in</span>
             </button>`
       }

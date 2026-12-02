@@ -286,11 +286,11 @@ export class BaldosaCropDialog extends LitElement {
   override render() {
     const req = this.request;
     const crop = this.crop;
-    if (!req || !crop) return html`<dialog class="crop-dialog"></dialog>`;
+    if (!req || !crop) return html`<dialog class="crop-dialog dialog glass strong"></dialog>`;
     const zoom = zoomOf(crop, req.image, req.minCropPx);
     const top = maxZoom(req.image, req.minCropPx);
     return html`<dialog
-      class="crop-dialog"
+      class="crop-dialog dialog glass strong"
       aria-labelledby=${this.titleId}
       @keydown=${this.onDialogKeydown}
       @cancel=${(e: Event) => {
@@ -298,7 +298,7 @@ export class BaldosaCropDialog extends LitElement {
         this.finish(null);
       }}
     >
-      <h2 id=${this.titleId} class="crop-title">${req.title}</h2>
+      <h2 id=${this.titleId} class="dialog-title">${req.title}</h2>
       <p id=${this.helpId} class="help">
         Drag to move the picture, scroll or pinch to zoom. With the keyboard: arrow keys move, + and
         − zoom, Home resets.
@@ -345,7 +345,7 @@ export class BaldosaCropDialog extends LitElement {
         }
       </div>
       <p class="sr-only" aria-live="polite">${this.describe()}</p>
-      <div class="crop-actions">
+      <div class="dialog-actions">
         <button
           type="button"
           class="btn secondary"

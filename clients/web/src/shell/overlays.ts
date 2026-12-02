@@ -4,7 +4,7 @@
  */
 import { LitElement, css, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { buiTokens } from '../bui/styles';
+import { designSystem } from '../design/components';
 import { TONES, enumOr, str, type Confirm, type Toast } from '../bui/types';
 
 /** How long a toast stays on screen. */
@@ -22,42 +22,23 @@ export class BaldosaToasts extends LitElement {
   static override properties = { toasts: { state: true } };
 
   static override styles = [
-    buiTokens,
+    ...designSystem,
     css`
       :host {
         position: absolute;
         left: 50%;
-        bottom: 1.5rem;
+        bottom: calc(var(--ds-space-5) + env(safe-area-inset-bottom));
         transform: translateX(-50%);
         z-index: 4;
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 0.5rem;
+        gap: var(--ds-space-2);
         pointer-events: none;
         width: min(30rem, calc(100% - 2rem));
       }
       .toast {
         pointer-events: auto;
-        padding: 0.625rem 1rem;
-        border-radius: var(--bui-r);
-        background: #23262d;
-        color: #f3f4f6;
-        box-shadow: 0 4px 16px rgb(0 0 0 / 30%);
-        border-inline-start: 4px solid transparent;
-        overflow-wrap: anywhere;
-      }
-      .tone-info {
-        border-color: var(--bui-info);
-      }
-      .tone-positive {
-        border-color: var(--bui-positive);
-      }
-      .tone-warning {
-        border-color: var(--bui-warning);
-      }
-      .tone-danger {
-        border-color: var(--bui-danger);
       }
     `,
   ];
@@ -96,56 +77,7 @@ export class BaldosaToasts extends LitElement {
 export class BaldosaConfirm extends LitElement {
   static override properties = { current: { state: true } };
 
-  static override styles = [
-    buiTokens,
-    css`
-      dialog {
-        border: 0;
-        border-radius: var(--bui-r);
-        padding: 1.25rem;
-        width: min(24rem, calc(100% - 2rem));
-        background: var(--bui-bg);
-        color: var(--bui-fg);
-      }
-      dialog::backdrop {
-        background: rgb(0 0 0 / 45%);
-      }
-      h2 {
-        margin: 0 0 0.5rem;
-        font-size: 1.125rem;
-      }
-      p {
-        margin: 0 0 1rem;
-        overflow-wrap: anywhere;
-        color: var(--bui-fg-2);
-      }
-      .buttons {
-        display: flex;
-        justify-content: flex-end;
-        gap: 0.5rem;
-        flex-wrap: wrap;
-      }
-      button {
-        font: inherit;
-        font-weight: 600;
-        min-height: 2.75rem;
-        padding: 0.5rem 1rem;
-        border-radius: var(--bui-r);
-        border: 0;
-        cursor: pointer;
-        background: var(--bui-surface);
-        color: var(--bui-fg);
-      }
-      button.primary {
-        background: var(--bui-tint);
-        color: #fff;
-      }
-      button.destructive {
-        background: var(--bui-danger);
-        color: #fff;
-      }
-    `,
-  ];
+  static override styles = [...designSystem];
 
   declare current: { confirm: Confirm; resolve: (ok: boolean) => void } | null;
 
@@ -185,17 +117,19 @@ export class BaldosaConfirm extends LitElement {
     const c = this.current?.confirm;
     if (!c) return nothing;
     return html`<dialog
+      class="dialog glass strong"
       aria-labelledby="confirm-title"
       @cancel=${(e: Event) => {
         e.preventDefault();
         this.finish(false);
       }}
     >
-      <h2 id="confirm-title">${c.title}</h2>
-      ${typeof c.message === 'string' ? html`<p>${c.message}</p>` : nothing}
-      <div class="buttons">
+      <h2 id="confirm-title" class="dialog-title">${c.title}</h2>
+      ${typeof c.message === 'string' ? html`<p class="dialog-message">${c.message}</p>` : nothing}
+      <div class="dialog-actions">
         <button
           type="button"
+          class="btn"
           @click=${() => {
             this.finish(false);
           }}
@@ -204,7 +138,7 @@ export class BaldosaConfirm extends LitElement {
         </button>
         <button
           type="button"
-          class=${c.destructive ? 'destructive' : 'primary'}
+          class=${c.destructive ? 'btn destructive' : 'btn primary'}
           autofocus
           @click=${() => {
             this.finish(true);

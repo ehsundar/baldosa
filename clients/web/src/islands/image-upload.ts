@@ -606,7 +606,7 @@ export class BaldosaImageUpload
     >
       <div
         class="iu-thumb"
-        style=${styleMap({ backgroundColor: item.info?.accent ?? 'var(--bui-surface)' })}
+        style=${styleMap({ backgroundColor: item.info?.accent ?? 'var(--ds-fill)' })}
       >
         ${thumb ? html`<img src=${thumb} alt="" decoding="async" />` : nothing}
         ${

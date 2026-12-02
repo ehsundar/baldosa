@@ -10,7 +10,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import type { RenderContext } from '../bui/host';
 import type { BuiScreen } from '../bui/screen';
-import { buiTokens } from '../bui/styles';
+import { designSystem } from '../design/components';
 import type { Detent } from '../gen/bui';
 import type { Entry } from './navigator';
 
@@ -27,7 +27,7 @@ export class BaldosaPanel extends LitElement {
   };
 
   static override styles = [
-    buiTokens,
+    ...designSystem,
     css`
       :host {
         position: absolute;
@@ -40,32 +40,30 @@ export class BaldosaPanel extends LitElement {
         pointer-events: auto;
         display: flex;
         flex-direction: column;
-        background: var(--bui-bg);
-        box-shadow: 0 8px 32px rgb(0 0 0 / 35%);
         overflow: hidden;
+        animation: ds-rise var(--ds-slow) var(--ds-ease);
       }
       .layer.side {
-        top: 0.75rem;
-        right: 0.75rem;
-        bottom: 0.75rem;
-        width: min(26rem, calc(100% - 1.5rem));
-        border-radius: var(--bui-r);
+        top: var(--ds-space-3);
+        right: var(--ds-space-3);
+        bottom: var(--ds-space-3);
+        width: min(26rem, calc(100% - 2 * var(--ds-space-3)));
       }
       .layer.sheet {
-        left: 0;
-        right: 0;
-        bottom: 0;
-        border-radius: var(--bui-r) var(--bui-r) 0 0;
-        transition: height 0.2s ease;
+        left: var(--ds-space-2);
+        right: var(--ds-space-2);
+        bottom: calc(var(--ds-space-2) + env(safe-area-inset-bottom));
+        transition: height var(--ds-slow) var(--ds-ease);
       }
       .layer.sheet.medium {
         height: 50%;
       }
       .layer.sheet.large {
-        height: calc(100% - 2.5rem);
+        height: calc(100% - 3.5rem - env(safe-area-inset-bottom));
       }
       .layer.full {
         inset: 0;
+        border-radius: 0;
       }
       .handle {
         flex: none;
@@ -85,7 +83,7 @@ export class BaldosaPanel extends LitElement {
         height: 5px;
         margin: auto;
         border-radius: 3px;
-        background: var(--bui-line);
+        background: var(--ds-fill-strong);
       }
       .screens {
         position: relative;
@@ -107,37 +105,15 @@ export class BaldosaPanel extends LitElement {
         gap: 0.5rem;
         text-align: center;
       }
-      .state button {
-        font: inherit;
-        font-weight: 600;
-        min-height: 2.75rem;
-        margin: 0.25rem;
-        padding: 0.5rem 1rem;
-        border: 0;
-        border-radius: var(--bui-r);
-        background: var(--bui-surface);
-        color: var(--bui-fg);
-        cursor: pointer;
+      .state .btn {
+        margin: var(--ds-space-1);
       }
-      .progress {
+      .progress-bar {
         position: absolute;
         top: 0;
-        left: 0;
-        right: 0;
-        height: 3px;
-        background: var(--bui-tint);
-        animation: progress 1s ease-in-out infinite;
-        transform-origin: left;
+        left: var(--ds-radius-lg);
+        right: var(--ds-radius-lg);
         pointer-events: none;
-      }
-      @keyframes progress {
-        0% {
-          transform: scaleX(0);
-        }
-        100% {
-          transform: scaleX(1);
-          opacity: 0.3;
-        }
       }
     `,
   ];
@@ -254,6 +230,7 @@ export class BaldosaPanel extends LitElement {
               <p tabindex="-1">${entry.error}</p>
               <button
                 type="button"
+                class="btn primary"
                 @click=${() => {
                   this.dispatchEvent(new CustomEvent('panel-retry', { detail: entry }));
                 }}
@@ -262,6 +239,7 @@ export class BaldosaPanel extends LitElement {
               </button>
               <button
                 type="button"
+                class="btn"
                 @click=${() => {
                   this.dispatchEvent(
                     new CustomEvent('bui-close', { bubbles: true, composed: true }),
@@ -280,13 +258,13 @@ export class BaldosaPanel extends LitElement {
     const top = this.top;
     if (!top)
       return this.busy
-        ? html`<div class="progress" role="progressbar" aria-label="Loading"></div>`
+        ? html`<div class="progress-bar" role="progressbar" aria-label="Loading"></div>`
         : nothing;
     const full = top.presentation === 'full_screen' || top.presentation === 'root';
     const mode = full ? 'full' : this.wide ? 'side' : `sheet ${this.detent}`;
     const title = top.screen?.title ?? '';
     return html`<div
-      class="layer ${mode}"
+      class="layer glass ${mode}"
       role="dialog"
       aria-modal=${full ? 'true' : 'false'}
       aria-label=${title || 'Details'}
@@ -309,7 +287,7 @@ export class BaldosaPanel extends LitElement {
           (e) => e.key,
           (e, i) => this.renderEntry(e, i),
         )}
-        ${this.busy ? html`<div class="progress" role="progressbar" aria-label="Loading"></div>` : nothing}
+        ${this.busy ? html`<div class="progress-bar" role="progressbar" aria-label="Loading"></div>` : nothing}
       </div>
     </div>`;
   }

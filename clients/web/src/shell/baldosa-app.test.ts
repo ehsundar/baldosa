@@ -104,8 +104,10 @@ describe('<baldosa-app>', () => {
     });
     const el = await mount();
     const root = el.shadowRoot;
-    await until(() => root?.querySelector('nav.chrome button.avatar') != null);
-    const avatar = root?.querySelector<HTMLButtonElement>('nav.chrome button.avatar');
+    await until(() => root?.querySelector('nav.chrome button[aria-label^="Your profile"]') != null);
+    const avatar = root?.querySelector<HTMLButtonElement>(
+      'nav.chrome button[aria-label^="Your profile"]',
+    );
     expect(avatar?.textContent.trim()).toBe('AP');
     expect(avatar?.getAttribute('aria-label')).toContain('Ana Pérez');
     avatar?.click();

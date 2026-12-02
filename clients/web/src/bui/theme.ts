@@ -10,8 +10,8 @@ import { isTheme, type Theme } from './types';
 export const DEFAULT_THEME: Theme = {
   bui: '1.0',
   version: 0,
-  accent: '#E8590C',
-  accent_dark: '#FF8A3D',
+  accent: '#2B4FD8',
+  accent_dark: '#8FA8FF',
   corner_radius_dp: 12,
   coin: { symbol: '¢', name_singular: 'coin', name_plural: 'coins' },
 };
@@ -36,12 +36,13 @@ export function storeTheme(storage: Pick<Storage, 'setItem'> | null, theme: Them
   }
 }
 
-/** Sets `--bui-accent`, `--bui-accent-dark` and `--bui-radius` on `el` (inherited by every screen). */
+/** Sets the design system's brand inputs (`--ds-brand-accent`, `--ds-brand-accent-dark`,
+ * `--ds-brand-radius`) on `el`; every shadow root below inherits them. */
 export function applyTheme(el: HTMLElement, theme: Theme): void {
   const accent = safeColour(theme.accent) ?? DEFAULT_THEME.accent;
   const dark = safeColour(theme.accent_dark) ?? accent;
   const radius = Number.isInteger(theme.corner_radius_dp) ? theme.corner_radius_dp : 12;
-  el.style.setProperty('--bui-accent', accent);
-  el.style.setProperty('--bui-accent-dark', dark);
-  el.style.setProperty('--bui-radius', String(Math.min(Math.max(radius, 0), 32)));
+  el.style.setProperty('--ds-brand-accent', accent);
+  el.style.setProperty('--ds-brand-accent-dark', dark);
+  el.style.setProperty('--ds-brand-radius', String(Math.min(Math.max(radius, 0), 32)));
 }

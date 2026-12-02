@@ -10,7 +10,7 @@ import type { BuiForm } from './elements/inputs';
 import type { FormScope, RenderContext, ScreenScope } from './host';
 import { iconSvg } from './icons';
 import { renderChildren } from './render';
-import { buiStyles, buiTokens } from './styles';
+import { buiStyles } from './styles';
 import type { Banner, Screen } from './types';
 
 export interface ScreenChrome {
@@ -29,37 +29,35 @@ export class BuiScreen extends LitElement implements ScreenScope {
   };
 
   static override styles = [
-    buiTokens,
-    buiStyles,
+    ...buiStyles,
     css`
       :host {
         display: flex;
         flex-direction: column;
         min-height: 0;
         height: 100%;
-        background: var(--bui-bg);
+        background: transparent;
       }
       .bar {
         display: flex;
         align-items: center;
         gap: 0.25rem;
-        padding: 0.5rem 0.5rem 0.5rem 1rem;
-        min-height: 3rem;
-        border-bottom: 1px solid var(--bui-line);
+        padding: var(--ds-space-2) var(--ds-space-3) var(--ds-space-1) var(--ds-space-5);
+        min-height: 3.25rem;
       }
       .bar h1 {
         flex: 1 1 auto;
         min-width: 0;
         margin: 0;
-        font-size: 1.0625rem;
-        font-weight: 600;
+        font: 700 var(--ds-text-xl) / 1.25 var(--ds-font-display);
+        letter-spacing: -0.01em;
         overflow-wrap: anywhere;
       }
       .bar h1:focus {
         outline: none;
       }
       .bar .back {
-        margin-inline-start: -0.5rem;
+        margin-inline-start: calc(-1 * var(--ds-space-3));
       }
       .toolbar {
         display: flex;
@@ -69,18 +67,16 @@ export class BuiScreen extends LitElement implements ScreenScope {
         flex: 1 1 auto;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: 1rem;
+        padding: var(--ds-space-2) var(--ds-space-4) var(--ds-space-5);
         display: flex;
         flex-direction: column;
-        gap: var(--bui-gap-m);
+        gap: var(--ds-space-4);
       }
       .footer {
         display: flex;
         flex-direction: column;
-        gap: var(--bui-gap-s);
-        padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom));
-        border-top: 1px solid var(--bui-line);
-        background: var(--bui-bg);
+        gap: var(--ds-space-2);
+        padding: var(--ds-space-2) var(--ds-space-4) var(--ds-space-4);
       }
     `,
   ];
