@@ -282,6 +282,10 @@ pub struct MyTile {
     pub blocked_until: OffsetDateTime,
     pub listing_id: Option<Uuid>,
     pub title: Option<String>,
+    /// The listing's tile picture (position 0) once it is processed.
+    pub tile_image_id: Option<Uuid>,
+    /// The tile colour: the owner's override, else the tile picture's accent.
+    pub accent: Option<String>,
 }
 
 /// `user`'s live rentals (`active` or `grace`, blocking period not over at `now`), ending soonest
@@ -295,8 +299,13 @@ pub async fn live_of(
         MyTile,
         r#"SELECT r.id AS rental_id, r.x, r.y, upper(r.period) AS "end!",
                   upper(r.blocking_period) AS "blocked_until!", r.listing_id,
-                  l.title AS "title?"
-           FROM rentals r LEFT JOIN listings l ON l.id = r.listing_id
+                  l.title AS "title?",
+                  i.id AS "tile_image_id?",
+                  COALESCE(l.accent_color, i.accent_color) AS "accent?"
+           FROM rentals r
+           LEFT JOIN listings l ON l.id = r.listing_id
+           LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0
+           LEFT JOIN images i ON i.id = li.image_id AND i.status = 'ready'
            WHERE r.renter_id = $1 AND r.status IN ('active', 'grace')
              AND upper(r.blocking_period) > $2
            ORDER BY upper(r.period), r.id"#,

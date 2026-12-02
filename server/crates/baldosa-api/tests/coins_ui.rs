@@ -626,6 +626,6 @@ async fn config_carries_pricing(pool: PgPool) {
     )
     .await;
     assert_eq!(r.body["pricing"]["coins_per_day"], 1);
-    assert_eq!(r.body["pricing"]["durations_days"], json!([7, 30, 90]));
+    assert_eq!(r.body["pricing"]["durations_days"], json!([7, 30, 60]));
     assert_eq!(r.body["pricing"]["grace_days"], 3);
 }

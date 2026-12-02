@@ -587,14 +587,14 @@ impl Config {
             || pricing.durations_days.is_empty()
             || pricing.durations_days[0] == 0
             || pricing.durations_days.windows(2).any(|w| w[0] >= w[1])
-            || pricing
-                .durations_days
-                .iter()
-                .any(|d| *d > self.limits.rentals.max_days)
+            || pricing.durations_days.iter().any(|d| {
+                *d > self.limits.rentals.max_days || *d > self.limits.rentals.max_paid_ahead_days
+            })
         {
             return invalid(
                 "pricing: coins_per_day must be positive and durations_days non-empty, strictly \
-                 increasing and within 1..=limits.rentals.max_days",
+                 increasing and within 1..=limits.rentals.max_days and \
+                 1..=limits.rentals.max_paid_ahead_days",
             );
         }
         let coins = &self.limits.coins;
@@ -872,9 +872,10 @@ mod tests {
     fn pricing_and_coin_settings_are_validated() {
         let c = Config::defaults().unwrap();
         assert_eq!(c.pricing.coins_per_day, 1);
-        assert_eq!(c.pricing.durations_days, [7, 30, 90]);
+        assert_eq!(c.pricing.durations_days, [7, 30, 60]);
+        assert_eq!(c.limits.rentals.max_paid_ahead_days, 60);
         assert_eq!(c.coins.welcome_bonus, 0);
-        let broken: [fn(&mut Config); 11] = [
+        let broken: [fn(&mut Config); 12] = [
             |c| c.limits.coins.voucher_code_min = baldosa_core::voucher::GENERATED_CODE_MIN_LEN + 1,
             |c| c.limits.coins.voucher_code_max = baldosa_core::voucher::GENERATED_CODE_MAX_LEN - 1,
             |c| c.pricing.coins_per_day = 0,
@@ -882,6 +883,7 @@ mod tests {
             |c| c.pricing.durations_days = vec![30, 7],
             |c| c.pricing.durations_days = vec![0, 7],
             |c| c.pricing.durations_days = vec![c.limits.rentals.max_days + 1],
+            |c| c.pricing.durations_days = vec![c.limits.rentals.max_paid_ahead_days + 1],
             |c| c.coins.welcome_bonus = -1,
             |c| c.limits.coins.voucher_code_min = c.limits.coins.voucher_code_max + 1,
             |c| c.limits.coins.member_balance_max = c.limits.coins.admin_grant_max - 1,

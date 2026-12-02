@@ -173,13 +173,14 @@ const layout = css`
     background: var(--ds-fill);
     border-radius: var(--ds-radius-md);
   }
-  /* A form brings its own surfaces (fields, choice rows), so its section is not boxed twice. */
-  .section .group:has(bui-form) {
+  /* A form or list brings its own surfaces (fields, choice rows, a list), so its section is not
+     boxed twice. */
+  .section .group:has(> bui-form, > bui-list) {
     padding: 0;
     background: none;
   }
-  .section .row,
-  bui-row .row {
+  /* A lone row in a section group sits on the group's padding; list rows keep their own. */
+  .section .group > bui-row .row {
     padding-inline: 0;
   }
   .section-footer {

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id AS rental_id, r.x, r.y, upper(r.period) AS \"end!\",\n                  upper(r.blocking_period) AS \"blocked_until!\", r.listing_id,\n                  l.title AS \"title?\"\n           FROM rentals r LEFT JOIN listings l ON l.id = r.listing_id\n           WHERE r.renter_id = $1 AND r.status IN ('active', 'grace')\n             AND upper(r.blocking_period) > $2\n           ORDER BY upper(r.period), r.id",
+  "query": "SELECT r.id AS rental_id, r.x, r.y, upper(r.period) AS \"end!\",\n                  upper(r.blocking_period) AS \"blocked_until!\", r.listing_id,\n                  l.title AS \"title?\",\n                  i.id AS \"tile_image_id?\",\n                  COALESCE(l.accent_color, i.accent_color) AS \"accent?\"\n           FROM rentals r\n           LEFT JOIN listings l ON l.id = r.listing_id\n           LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0\n           LEFT JOIN images i ON i.id = li.image_id AND i.status = 'ready'\n           WHERE r.renter_id = $1 AND r.status IN ('active', 'grace')\n             AND upper(r.blocking_period) > $2\n           ORDER BY upper(r.period), r.id",
   "describe": {
     "columns": [
       {
@@ -69,6 +69,23 @@
             "name": "title"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "tile_image_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "accent?",
+        "type_info": "Text",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -84,8 +101,10 @@
       null,
       null,
       true,
-      false
+      false,
+      false,
+      null
     ]
   },
-  "hash": "ea63769369c68631eda590f1f6d3a4574299570c566e29d58653ce37dd997e24"
+  "hash": "dc9a6a53b0d38ad51c7ca556f60a8705381ffa74a82cd1ae8a7c31fd7d03648a"
 }

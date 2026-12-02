@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id, l.title, l.moderation,\n                i.id AS \"tile_image_id?\",\n                COALESCE(l.accent_color, i.accent_color) AS \"accent?\"\n         FROM listings l\n         LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0\n         LEFT JOIN images i ON i.id = li.image_id AND i.status = 'ready'\n         WHERE l.owner_id = $1\n           AND NOT EXISTS (\n               SELECT 1 FROM rentals r\n               WHERE r.listing_id = l.id AND r.status IN ('active', 'grace') AND upper(r.period) > $2\n           )\n         ORDER BY l.updated_at DESC, l.id DESC LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "moderation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "moderation"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "tile_image_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "accent?",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "43cec6240f1b7c6e471d1af34aa08ba62dc917d2a2122212455a4b9a1a4534c0"
+}

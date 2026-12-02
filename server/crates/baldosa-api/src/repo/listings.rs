@@ -280,6 +280,10 @@ pub struct OwnListing {
     pub id: Uuid,
     pub title: String,
     pub moderation: String,
+    /// The tile picture (position 0) once it is processed.
+    pub tile_image_id: Option<Uuid>,
+    /// The tile colour: the owner's override, else the tile picture's accent.
+    pub accent: Option<String>,
 }
 
 /// `owner`'s archived listings: not shown by any live rental (`active` or `grace` with its paid
@@ -292,13 +296,18 @@ pub async fn archived_of(
 ) -> Result<Vec<OwnListing>, sqlx::Error> {
     sqlx::query_as!(
         OwnListing,
-        "SELECT l.id, l.title, l.moderation FROM listings l
+        r#"SELECT l.id, l.title, l.moderation,
+                i.id AS "tile_image_id?",
+                COALESCE(l.accent_color, i.accent_color) AS "accent?"
+         FROM listings l
+         LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0
+         LEFT JOIN images i ON i.id = li.image_id AND i.status = 'ready'
          WHERE l.owner_id = $1
            AND NOT EXISTS (
                SELECT 1 FROM rentals r
                WHERE r.listing_id = l.id AND r.status IN ('active', 'grace') AND upper(r.period) > $2
            )
-         ORDER BY l.updated_at DESC, l.id DESC LIMIT $3",
+         ORDER BY l.updated_at DESC, l.id DESC LIMIT $3"#,
         owner,
         now,
         limit

@@ -57,7 +57,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 |---|---|
 | Active rentals per user | **50** tiles |
 | Max single rental / renewal | **365** days |
-| Max total paid-up period ahead of now | **2** years |
+| Max total paid-up period ahead of now (`max_paid_ahead_days`): no purchase or extension may make a tile reset later than this | **60** days |
 | Admin grant per action | **1 000 000** coins |
 | Voucher amount | ≤ **1 000 000** coins |
 | Voucher max redemptions | ≤ **10 000** |

@@ -79,7 +79,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
               "display_name_max": 50, "report_reason_max": 1000 },
     "rentals": { "active_per_user": 50, "max_days": 365, "max_paid_ahead_days": 730 }
   },
-  "pricing": { "coins_per_day": 1, "durations_days": [7, 30, 90], "grace_days": 3 }
+  "pricing": { "coins_per_day": 1, "durations_days": [7, 30, 60], "grace_days": 3 }
 }
 ```
 

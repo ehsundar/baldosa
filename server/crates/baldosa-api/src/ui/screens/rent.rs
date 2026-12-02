@@ -373,7 +373,8 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
     if allowed.is_empty() {
         body.push(
             caption(format!(
-                "This tile is already paid for as far ahead as allowed ({} days).",
+                "It cannot be extended yet: a tile can reset at most {} days from today. Come back \
+                 closer to its reset date.",
                 config.limits.rentals.max_paid_ahead_days
             ))
             .into(),

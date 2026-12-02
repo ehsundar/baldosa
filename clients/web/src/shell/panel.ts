@@ -17,6 +17,9 @@ import type { Entry } from './navigator';
 /** Width from which screens open in a side panel instead of a bottom sheet (docs/12 §4.1). */
 export const SIDE_PANEL_MIN_WIDTH_PX = 900;
 
+/** How far (dp) the content of a half-open sheet must be swiped up before the sheet opens fully. */
+const SCROLL_EXPAND_DP = 8;
+
 export class BaldosaPanel extends LitElement {
   static override properties = {
     entries: { attribute: false },
@@ -179,6 +182,37 @@ export class BaldosaPanel extends LitElement {
     if (this.detents().includes(d)) this.detent = d;
   }
 
+  /** A half-open bottom sheet (scrolling its content expands it first). */
+  private get halfOpenSheet(): boolean {
+    const top = this.top;
+    if (!top || this.wide || this.detent !== 'medium') return false;
+    return top.presentation !== 'full_screen' && top.presentation !== 'root';
+  }
+
+  private touchStartY: number | null = null;
+
+  /** Scrolling down in a half-open sheet opens it fully instead of scrolling it. */
+  private readonly onSheetWheel = (e: WheelEvent): void => {
+    if (!this.halfOpenSheet || e.deltaY <= 0 || !this.detents().includes('large')) return;
+    e.preventDefault();
+    this.setDetent('large');
+  };
+
+  private readonly onSheetTouchStart = (e: TouchEvent): void => {
+    this.touchStartY = e.touches.length === 1 ? (e.touches[0]?.clientY ?? null) : null;
+  };
+
+  /** Swiping the content up in a half-open sheet opens it fully (the handle has its own drag). */
+  private readonly onSheetTouchMove = (e: TouchEvent): void => {
+    const start = this.touchStartY;
+    const y = e.touches[0]?.clientY;
+    if (start === null || y === undefined || !this.halfOpenSheet) return;
+    if (start - y < SCROLL_EXPAND_DP || !this.detents().includes('large')) return;
+    this.touchStartY = null;
+    if (e.cancelable) e.preventDefault();
+    this.setDetent('large');
+  };
+
   private readonly onHandleKey = (e: KeyboardEvent): void => {
     if (e.key === 'ArrowUp') this.setDetent('large');
     else if (e.key === 'ArrowDown') this.setDetent('medium');
@@ -268,6 +302,9 @@ export class BaldosaPanel extends LitElement {
       role="dialog"
       aria-modal=${full ? 'true' : 'false'}
       aria-label=${title || 'Details'}
+      @wheel=${this.onSheetWheel}
+      @touchstart=${this.onSheetTouchStart}
+      @touchmove=${this.onSheetTouchMove}
     >
       ${
         !full && !this.wide

@@ -98,9 +98,9 @@ expression: "checked(rent::screen(&config(), &v))"
                   "detail": "Extended period: 30 coins"
                 },
                 {
-                  "value": "90",
-                  "label": "90 days · resets on 1 Mar 2027",
-                  "detail": "Extended period: 90 coins"
+                  "value": "60",
+                  "label": "60 days · resets on 30 Jan 2027",
+                  "detail": "Extended period: 60 coins"
                 }
               ],
               "style": "list",

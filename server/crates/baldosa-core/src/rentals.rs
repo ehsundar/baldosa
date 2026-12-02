@@ -54,10 +54,17 @@ impl Pricing<'_> {
         i64::from(self.grace_days) * DAY_SECS
     }
 
-    /// Checks `days` against the offered durations and the single-rental cap and returns the price.
+    /// Checks `days` against the offered durations, the single-rental cap and the paid-ahead cap (a
+    /// period of `days` bought now ends `days` from now) and returns the price. Extensions are
+    /// checked against the paid-ahead cap from their new end too ([`renew`]).
     pub fn quote(&self, days: u32, caps: &RentalCaps) -> Result<i64, RentalError> {
         if days > caps.max_days {
             return Err(RentalError::TooLong { max: caps.max_days });
+        }
+        if days > caps.max_paid_ahead_days {
+            return Err(RentalError::PaidAheadTooFar {
+                max_days: caps.max_paid_ahead_days,
+            });
         }
         if !self.durations_days.contains(&days) {
             return Err(RentalError::DurationNotOffered { days });
@@ -238,6 +245,16 @@ mod tests {
         assert_eq!(
             PRICING.quote(90, &short),
             Err(RentalError::TooLong { max: 30 })
+        );
+        // A purchase now ends `days` from now, so the paid-ahead cap bounds it too.
+        let near = RentalCaps {
+            max_paid_ahead_days: 60,
+            ..CAPS
+        };
+        assert_eq!(PRICING.quote(30, &near), Ok(300));
+        assert_eq!(
+            PRICING.quote(90, &near),
+            Err(RentalError::PaidAheadTooFar { max_days: 60 })
         );
         assert_eq!(PRICING.grace_secs(), GRACE);
     }

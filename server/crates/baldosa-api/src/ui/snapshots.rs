@@ -549,7 +549,7 @@ mod rentals {
         ui::screens::{
             admin::{reports, world},
             listing::{self, EditorView},
-            my_tiles, rent, report,
+            my_tiles, rent, report, tile,
         },
     };
 
@@ -584,11 +584,15 @@ mod rentals {
                     id: id(501),
                     title: "Old studio".into(),
                     moderation: "visible".into(),
+                    tile_image_id: Some(id(601)),
+                    accent: Some("#2F9E44".into()),
                 },
                 OwnListing {
                     id: id(502),
                     title: "Choir".into(),
                     moderation: "hidden".into(),
+                    tile_image_id: None,
+                    accent: None,
                 },
             ],
             now: NOW,
@@ -746,6 +750,8 @@ mod rentals {
                 blocked_until: datetime!(2026-12-31 12:00 UTC),
                 listing_id: Some(id(500)),
                 title: Some("Ana's bakery".into()),
+                tile_image_id: Some(id(600)),
+                accent: Some("#E8590C".into()),
             },
             MyTile {
                 rental_id: id(701),
@@ -755,19 +761,36 @@ mod rentals {
                 blocked_until: datetime!(2026-12-03 12:00 UTC),
                 listing_id: None,
                 title: None,
+                tile_image_id: None,
+                accent: None,
+            },
+            MyTile {
+                rental_id: id(702),
+                x: 5,
+                y: 6,
+                end: datetime!(2026-12-28 12:00 UTC),
+                blocked_until: datetime!(2026-12-31 12:00 UTC),
+                listing_id: Some(id(503)),
+                title: Some("Picture still processing".into()),
+                tile_image_id: None,
+                accent: Some("#1C7ED6".into()),
             },
         ];
         let archived = vec![OwnListing {
             id: id(501),
             title: "Old studio".into(),
             moderation: "visible".into(),
+            tile_image_id: Some(id(601)),
+            accent: Some("#2F9E44".into()),
         }];
-        insta::assert_json_snapshot!(checked(my_tiles::screen(&tiles, &archived, NOW)));
+        let urls = tile::SheetUrls::from(&config());
+        insta::assert_json_snapshot!(checked(my_tiles::screen(&urls, &tiles, &archived, NOW)));
     }
 
     #[test]
     fn my_tiles_empty() {
-        insta::assert_json_snapshot!(checked(my_tiles::screen(&[], &[], NOW)));
+        let urls = tile::SheetUrls::from(&config());
+        insta::assert_json_snapshot!(checked(my_tiles::screen(&urls, &[], &[], NOW)));
     }
 
     fn report_row(status: &str, moderation: &str) -> Report {

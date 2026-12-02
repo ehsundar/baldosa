@@ -92,7 +92,7 @@ price(days) = PRICE_PER_DAY × days            # v1: no discount(days) factor
 | Parameter | Default |
 |---|---|
 | `PRICE_PER_DAY` (`pricing.coins_per_day`) | 1 coin |
-| Durations offered (`pricing.durations_days`) | 7, 30, 90 days |
+| Durations offered (`pricing.durations_days`) | 7, 30, 60 days (each at most `limits.rentals.max_paid_ahead_days`) |
 | `discount` | none in v1: flat rate (decision log, product Q2/Q3); the option stays open |
 | Renewal grace (`pricing.grace_days`) | 3 days |
 
@@ -151,7 +151,8 @@ Implementation notes:
   `database.deadlock_retries` times if Postgres still picks them as a deadlock victim (40P01).
 - **Renewal** extends from the paid end while active; in the grace window it extends **from now**, so the
   renter does not pay for days the tile was off the wall. The new end may lie at most
-  `limits.rentals.max_paid_ahead_days` after now; durations must be in `pricing.durations_days` and at most
+  `limits.rentals.max_paid_ahead_days` (default 60) after now, and so may the end of a new purchase; the
+  buy and extend screens only offer durations that fit; durations must be in `pricing.durations_days` and at most
   `limits.rentals.max_days`. Only the renter may renew; an expired rental cannot be renewed. Renewing from
   the grace window puts the tile back on the wall, so it is refused (`rental_limit`) when the member already
   has `limits.rentals.active_per_user` paid rentals running.

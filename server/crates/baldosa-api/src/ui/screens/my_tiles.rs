@@ -4,6 +4,8 @@ use baldosa_ui::{Screen, build::*};
 use futures::future::BoxFuture;
 use time::OffsetDateTime;
 
+use uuid::Uuid;
+
 use crate::{
     error::ApiError,
     repo::{
@@ -13,7 +15,27 @@ use crate::{
     ui::{RouteParams, UiCtx},
 };
 
-use super::short_date;
+use super::{short_date, tile::SheetUrls};
+
+/// The row's leading thumbnail: the tile picture, else the tile colour, else `fallback`.
+fn thumbnail(
+    urls: &SheetUrls,
+    title: &str,
+    image: Option<Uuid>,
+    accent: Option<&str>,
+    fallback: Icon,
+) -> RowLeading {
+    if let Some(id) = image {
+        return RowLeading::Image {
+            url: format!("{}/i/{id}/{}.webp", urls.cdn_base_url, urls.detail_px),
+            alt: title.to_owned(),
+        };
+    }
+    match accent.and_then(Colour::parse) {
+        Some(colour) => RowLeading::Colour { colour },
+        None => RowLeading::Icon { icon: fallback },
+    }
+}
 
 /// `my_tiles`: invalidated by every rental and listing change of the viewer.
 pub fn my_tiles_key() -> Key {
@@ -28,12 +50,22 @@ pub fn build<'a>(ctx: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Scr
         let page = i64::from(ctx.config().limits.api.list_page_size);
         let tiles = rentals::live_of(db, user.user_id, now).await?;
         let archived = listings::archived_of(db, user.user_id, now, page).await?;
-        Ok(screen(&tiles, &archived, now))
+        Ok(screen(
+            &SheetUrls::from(ctx.config()),
+            &tiles,
+            &archived,
+            now,
+        ))
     })
 }
 
 /// The screen (pure: snapshot-tested).
-pub fn screen(tiles: &[MyTile], archived: &[OwnListing], now: OffsetDateTime) -> Screen {
+pub fn screen(
+    urls: &SheetUrls,
+    tiles: &[MyTile],
+    archived: &[OwnListing],
+    now: OffsetDateTime,
+) -> Screen {
     let tile_rows: Vec<Row> = tiles
         .iter()
         .map(|t| {
@@ -51,8 +83,15 @@ pub fn screen(tiles: &[MyTile], archived: &[OwnListing], now: OffsetDateTime) ->
                     short_date(t.blocked_until)
                 )
             };
+            let leading = thumbnail(
+                urls,
+                &title,
+                t.tile_image_id,
+                t.accent.as_deref(),
+                Icon::Grid,
+            );
             let r = row(title)
-                .icon(Icon::Grid)
+                .leading(leading)
                 .subtitle(subtitle)
                 .action(Action::navigate(format!("/rent/{}/{}", t.x, t.y)));
             if t.end > now {
@@ -69,7 +108,13 @@ pub fn screen(tiles: &[MyTile], archived: &[OwnListing], now: OffsetDateTime) ->
         .iter()
         .map(|l| {
             let r = row(l.title.clone())
-                .icon(Icon::Image)
+                .leading(thumbnail(
+                    urls,
+                    &l.title,
+                    l.tile_image_id,
+                    l.accent.as_deref(),
+                    Icon::Image,
+                ))
                 .action(Action::navigate(format!("/listing/edit?listing={}", l.id)));
             if l.moderation == "hidden" {
                 r.subtitle("Hidden by a moderator")

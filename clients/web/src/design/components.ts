@@ -382,9 +382,18 @@ export const list = css`
     border-radius: var(--ds-radius-md);
     overflow: hidden;
   }
-  .list > li + li {
+  .list > li {
+    position: relative;
+  }
+  /* Separators are inset to the text, so rows (and their hover fill) stay full width. */
+  .list > li + li::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: var(--ds-space-4);
+    right: 0;
     border-top: 1px solid var(--ds-separator);
-    margin-inline-start: var(--ds-space-4);
+    pointer-events: none;
   }
   .row {
     display: flex;
@@ -437,6 +446,8 @@ export const list = css`
     place-items: center;
     width: 2rem;
     height: 2rem;
+    /* Centred in a thumbnail-wide slot, so titles line up whatever leads the row. */
+    margin-inline: calc((var(--ds-hit) - 2rem) / 2);
     flex: none;
     border-radius: var(--ds-radius-sm);
     background: color-mix(in srgb, var(--ds-accent) 16%, transparent);
@@ -655,7 +666,15 @@ export const media = css`
     flex: none;
     object-fit: cover;
     border-radius: var(--ds-radius-sm);
+    background: var(--ds-fill-strong);
   }
+  /* A colour leading a row: the same size as a picture thumbnail, so rows line up. */
+  .leading .swatch {
+    width: var(--ds-hit);
+    height: var(--ds-hit);
+    border-radius: var(--ds-radius-sm);
+  }
+
   .swatch {
     display: inline-block;
     flex: none;

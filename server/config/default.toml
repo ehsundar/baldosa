@@ -166,8 +166,9 @@ superseded_grace_secs = 86_400
 # Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1; one coin a day,
 # so a coin reads as a day on the wall).
 coins_per_day  = 1
-# Durations offered by the rent flow, ascending; each at most limits.rentals.max_days.
-durations_days = [7, 30, 90]
+# Durations offered by the buy flow, ascending; each at most limits.rentals.max_days and
+# limits.rentals.max_paid_ahead_days.
+durations_days = [7, 30, 60]
 # Renewal grace window after a rental ends: only the previous renter may renew.
 grace_days     = 3
 
@@ -211,8 +212,8 @@ report_reason_max  = 1_000
 [limits.rentals]
 active_per_user     = 50
 max_days            = 365
-# "Max total paid-up period ahead of now": 2 years.
-max_paid_ahead_days = 730
+# Nobody can buy or extend a tile so that it resets more than this many days from now.
+max_paid_ahead_days = 60
 
 [limits.coins]
 admin_grant_max              = 1_000_000

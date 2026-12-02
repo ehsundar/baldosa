@@ -151,7 +151,7 @@ It runs `baldosa seed` (migrating first), which:
 2. renders every picture variant (64 / 256 / 1024 px, lossless WebP) in Rust and uploads it to
    `baldosa-public` as `i/{image_id}/{size}.webp`, with the accent colour stored on the image;
 3. places the listings on distinct tiles, denser towards the origin, as real rentals paid through the
-   ledger: each member gets a `grant` from the mint and pays one `rent` transfer per tile (7/30/90 days,
+   ledger: each member gets a `grant` from the mint and pays one `rent` transfer per tile (7/30/60 days,
    started up to one duration ago, so end dates vary); tiles rented by real members are skipped;
 4. queues a full publish and drains it, so `http://localhost:9000/baldosa-public/world.json` and every
    chunk, tile-detail and image URL it leads to resolve.

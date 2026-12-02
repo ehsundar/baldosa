@@ -90,11 +90,6 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
                   "value": "30",
                   "label": "30 days · resets on 27 Jan 2027",
                   "detail": "Extended period: 30 coins"
-                },
-                {
-                  "value": "90",
-                  "label": "90 days · resets on 28 Mar 2027",
-                  "detail": "Extended period: 90 coins"
                 }
               ],
               "style": "list",

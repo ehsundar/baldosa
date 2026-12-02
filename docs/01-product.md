@@ -68,7 +68,7 @@ member *buys* a tile, which *resets on* a date, and can *extend* it (each option
 N coins"). Prices are one coin a day, shown plainly with no urgency or upsell copy.
 
 1. A signed-in member taps an empty tile → "Buy this tile".
-2. They pick a duration (e.g. 7, 30 or 90 days), each shown with its reset date and price in coins, and see
+2. They pick a duration (e.g. 7, 30 or 60 days), each shown with its reset date and price in coins, and see
    their balance.
 3. They confirm; coins are debited and the rental starts immediately.
 4. They add pictures (each cropped to a square in the app; the first one is the tile) and fill in title,
@@ -144,7 +144,7 @@ All nine questions were settled on their defaults on 2026-11-30 — see the [dec
 |---|---|---|
 | Q1 | Name of the coin? (*coin*, *teja*, *azulejo*, ⭐ *star*…) | "coin" |
 | Q2 | Rent price model: flat per tile per day, or more expensive near `(0, 0)`? | Flat, 1 coin / day (was 10; decision log 2026-12-02) |
-| Q3 | Allowed rental durations? | 7, 30, 90 days |
+| Q3 | Allowed rental durations? | 7, 30, 60 days; a tile never resets more than 60 days from now (decision log 2026-12-02) |
 | Q4 | Is the wall public to visitors, or only to signed-in members? | Public read, sign-in to rent |
 | Q5 | Open sign-up for any Google account, or invite-only? | Open sign-up, but welcome bonus only via voucher → effectively invite-gated |
 | Q6 | Can members transfer coins to each other? | No (keeps the economy simple and closed) |

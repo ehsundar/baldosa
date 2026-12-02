@@ -351,34 +351,49 @@ async fn renewals_respect_the_paid_ahead_cap_and_the_active_cap(pool: PgPool) {
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     grant(&pool, ana, 100_000).await;
-    let r = rent(&pool, ana, 0, 0, 90).await.unwrap();
-    // 90 + 7 × 90 = 720 days ahead: fine; one more 90 would be 810 > 730.
-    for i in 0..7 {
-        rentals::renew(
-            &pool,
-            &config(),
-            ana,
-            r.rental.id,
-            90,
-            &format!("k{i}"),
-            now(),
-        )
+    let r = rent(&pool, ana, 0, 0, 30).await.unwrap();
+    // 30 + 30 = 60 days ahead: exactly the default cap; 7 more would reset 67 days from now.
+    rentals::renew(&pool, &config(), ana, r.rental.id, 30, "k0", now())
         .await
         .unwrap();
-    }
-    let err = rentals::renew(&pool, &config(), ana, r.rental.id, 90, "k-over", now())
+    let err = rentals::renew(&pool, &config(), ana, r.rental.id, 7, "k-over", now())
         .await
         .unwrap_err();
     assert!(
         matches!(
             err,
-            RentError::Rule(baldosa_core::rentals::RentalError::PaidAheadTooFar { max_days: 730 })
+            RentError::Rule(baldosa_core::rentals::RentalError::PaidAheadTooFar { max_days: 60 })
+        ),
+        "{err:?}"
+    );
+    // A new purchase is capped the same way: a period longer than the cap is refused.
+    let mut capped = config();
+    capped.limits.rentals.max_paid_ahead_days = 20;
+    let err = rentals::create(
+        &pool,
+        &capped,
+        ana,
+        RentRequest {
+            x: 2,
+            y: 0,
+            days: 30,
+            listing: None,
+        },
+        "buy-over",
+        now(),
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            RentError::Rule(baldosa_core::rentals::RentalError::PaidAheadTooFar { max_days: 20 })
         ),
         "{err:?}"
     );
     let before = balance(&pool, ana).await;
     // The same key replays without charging.
-    rentals::renew(&pool, &config(), ana, r.rental.id, 90, "k0", now())
+    rentals::renew(&pool, &config(), ana, r.rental.id, 30, "k0", now())
         .await
         .unwrap();
     assert_eq!(balance(&pool, ana).await, before);
