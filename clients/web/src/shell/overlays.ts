@@ -27,7 +27,7 @@ export class BaldosaToasts extends LitElement {
       :host {
         position: absolute;
         left: 50%;
-        bottom: calc(var(--ds-space-5) + env(safe-area-inset-bottom));
+        bottom: calc(var(--ds-tab-bar-clearance) + var(--ds-space-2) + env(safe-area-inset-bottom));
         transform: translateX(-50%);
         z-index: 4;
         display: flex;

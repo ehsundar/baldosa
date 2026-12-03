@@ -67,8 +67,11 @@ describe('<baldosa-app>', () => {
     // happy-dom has no WebGL2, so the shell must fall back gracefully.
     expect(root?.querySelector('[role="alert"]')?.textContent).toContain('WebGL2');
     // Signed out: the account chrome offers sign-in.
-    await until(() => root?.querySelector('nav.chrome button') != null);
-    expect(root?.querySelector('nav.chrome button')?.textContent).toContain('Sign in');
+    await until(() => root?.querySelector('nav.tabs button') != null);
+    const labels = [...(root?.querySelectorAll('nav.tabs button') ?? [])].map((b) =>
+      b.textContent.trim(),
+    );
+    expect(labels).toEqual(['Wall', 'Sign in']);
   });
 
   it('shows an avatar button for a signed-in user that opens /me', async () => {
@@ -104,15 +107,17 @@ describe('<baldosa-app>', () => {
     });
     const el = await mount();
     const root = el.shadowRoot;
-    await until(() => root?.querySelector('nav.chrome button[aria-label^="Your profile"]') != null);
+    await until(() => root?.querySelector('nav.tabs button[aria-label^="Your profile"]') != null);
     const avatar = root?.querySelector<HTMLButtonElement>(
-      'nav.chrome button[aria-label^="Your profile"]',
+      'nav.tabs button[aria-label^="Your profile"]',
     );
-    expect(avatar?.textContent.trim()).toBe('AP');
+    expect(avatar?.textContent.replace(/\s+/g, ' ').trim()).toBe('APProfile');
+    expect(avatar?.hasAttribute('aria-current')).toBe(false);
     expect(avatar?.getAttribute('aria-label')).toContain('Ana Pérez');
     avatar?.click();
     await until(() => calls.some((c) => c.url.endsWith('/v1/ui/screens/me')));
     await until(() => location.pathname === '/me');
+    await until(() => avatar?.getAttribute('aria-current') === 'page');
     const panel = root?.querySelector('baldosa-panel');
     await until(() => panel?.shadowRoot?.querySelector('bui-screen') != null);
   });

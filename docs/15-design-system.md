@@ -49,7 +49,7 @@ All tokens are CSS custom properties prefixed `--ds-`. Dark mode follows the sys
 | Shape | `--ds-radius` (the brand `corner_radius_dp`, controls), `--ds-radius-sm`, `--ds-radius-md` (inner surfaces), `--ds-radius-lg` (panels), `--ds-radius-pill` |
 | Space | `--ds-space-0` … `--ds-space-6` (0, 4, 8, 12, 16, 20, 32 px) |
 | Type | `--ds-font`, `--ds-font-display`, `--ds-font-mono`, `--ds-text-xs` … `--ds-text-2xl` (13, 14, 16, 17, 20, 24 px) |
-| Size | `--ds-hit` (44 px minimum touch target), `--ds-control` (48 px buttons and rows) |
+| Size | `--ds-hit` (44 px minimum touch target), `--ds-control` (48 px buttons and rows), `--ds-tab-bar-clearance` (room the tab bar takes, for toasts above it) |
 | Motion | `--ds-ease`, `--ds-fast` (120 ms), `--ds-slow` (260 ms); all motion is off under `prefers-reduced-motion` |
 
 Fills are translucent tints of the foreground rather than opaque greys, so they sit on glass without
@@ -65,6 +65,7 @@ tones → the colour roles.
 |---|---|---|
 | Surface | `.glass` for floating panels and sheets (translucent, blurred, `radius-lg`, edge highlight); `.fill` for inner surfaces | `.glass.strong` for dialogs |
 | Button | `.btn`: a pill, at least `--ds-control` tall | `.primary` (accent, soft accent glow), `.destructive`, `.plain`; `.icon-btn` (round, 44 px); `.chip` (dark glass pill floating over the wall), `.chip.accent` (the avatar) |
+| Tab bar | `.tab-bar`: the floating liquid-glass island at the bottom (deep blur with raised saturation, a top specular highlight, an inner rim, a refraction sheen); `.tab` with `aria-current="page"` sits in a lighter glass lens; `.tab-avatar` | Always dark glass, since it floats over the wall |
 | Field | `.field` with a muted label, a tinted input that takes the accent border on focus, help and error text | text, email, URL, number, text area, select |
 | Choice | Each option is a selectable rounded row with its detail (e.g. the price) at the end; the selected row takes an accent tint and ring | `.choice.segmented`: a pill switcher |
 | Switch | `input[role='switch']` | |
@@ -85,3 +86,12 @@ Rules:
 
 `/dev/gallery` (development builds) renders every BUI conformance fixture, so it shows every component in
 every state with the current tokens. Check it in light and dark mode after changing the design system.
+
+## 5. App chrome
+
+The web shell's only chrome over the wall is the **tab bar**, centred at the bottom on every screen size:
+Wall, My tiles, Wallet and Profile (the member's initials) when signed in; Wall and Sign in otherwise.
+A tab opens its screen as the only open screen; Wall closes everything. On narrow screens it steps aside
+while a bottom sheet is open; on wide screens it centres in the space left of the side panel. Wall URLs
+(`/@x,y…`) keep only the shell's own query parameters (`fixture`, `bench`), never a screen's.
+

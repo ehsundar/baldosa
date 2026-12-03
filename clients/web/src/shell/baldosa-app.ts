@@ -27,7 +27,14 @@ import { xhrPut, type PutFn } from '../islands/media/put';
 import { signInIsland } from '../islands/sign-in';
 import { tilePreviewIsland } from '../islands/tile-preview';
 import { AuthController } from './auth';
-import { Navigator, type Entry, type LocalScreens, type ShellUi, type WallPort } from './navigator';
+import {
+  Navigator,
+  shellSearch,
+  type Entry,
+  type LocalScreens,
+  type ShellUi,
+  type WallPort,
+} from './navigator';
 import { BaldosaConfirm, BaldosaToasts } from './overlays';
 import { BaldosaPanel, SIDE_PANEL_MIN_WIDTH_PX } from './panel';
 import { Router } from './router';
@@ -63,6 +70,9 @@ export class BaldosaApp extends LitElement {
     ctx: { state: true },
     user: { state: true },
     authKnown: { state: true },
+    activeTab: { state: true },
+    sheetOpen: { state: true },
+    sidePanelOpen: { state: true },
   };
 
   static override styles = [
@@ -101,16 +111,25 @@ export class BaldosaApp extends LitElement {
         pointer-events: auto;
         margin-top: var(--ds-space-4);
       }
-      .chrome {
+      .tabs {
         position: absolute;
-        top: calc(var(--ds-space-3) + env(safe-area-inset-top));
-        left: var(--ds-space-3);
-        z-index: 1;
-        display: flex;
-        gap: var(--ds-space-2);
+        left: 50%;
+        bottom: calc(var(--ds-space-4) + env(safe-area-inset-bottom));
+        z-index: 3;
+        transform: translateX(-50%);
+        transition:
+          transform var(--ds-slow) var(--ds-ease),
+          opacity var(--ds-slow) var(--ds-ease),
+          left var(--ds-slow) var(--ds-ease);
       }
-      .chrome .chip.accent {
-        width: var(--ds-hit);
+      /* Centred in the space left of the side panel (min(26rem, 100% - 1.5rem) + its 0.75rem margins). */
+      .tabs.beside-panel {
+        left: calc((100% - min(26rem, 100% - 1.5rem) - 1.5rem) / 2);
+      }
+      .tabs.hidden {
+        opacity: 0;
+        transform: translate(-50%, 150%);
+        pointer-events: none;
       }
     `,
   ];
@@ -118,6 +137,12 @@ export class BaldosaApp extends LitElement {
   declare ctx: RenderContext | null;
   declare user: { display_name: string } | null;
   declare authKnown: boolean;
+  /** The tab whose screen is on top (`wall` when no screen is open). */
+  declare activeTab: TabId;
+  /** A bottom sheet covers the bottom of the screen: the tab bar steps aside. */
+  declare sheetOpen: boolean;
+  /** The side panel is open: the tab bar centres in the space left of it. */
+  declare sidePanelOpen: boolean;
 
   private wall: Wall | null = null;
   private router: Router | null = null;
@@ -140,6 +165,9 @@ export class BaldosaApp extends LitElement {
     this.ctx = null;
     this.user = null;
     this.authKnown = false;
+    this.activeTab = 'wall';
+    this.sheetOpen = false;
+    this.sidePanelOpen = false;
   }
 
   private get panel(): BaldosaPanel | null {
@@ -149,7 +177,7 @@ export class BaldosaApp extends LitElement {
   override render() {
     return html`
       <canvas aria-label="Baldosa wall" tabindex="0"></canvas>
-      ${this.renderChrome()}
+      ${this.renderTabBar()}
       ${
         this.errorMessage === null
           ? nothing
@@ -176,25 +204,52 @@ export class BaldosaApp extends LitElement {
     `;
   }
 
-  private renderChrome() {
+  private renderTabBar() {
     if (!this.ctx || !this.authKnown) return nothing;
     const user = this.user;
-    return html`<nav class="chrome" aria-label="Account">
-      ${
-        user
-          ? html`<button
-              type="button"
-              class="chip accent"
-              aria-label=${`Your profile (${user.display_name})`}
-              title=${user.display_name}
-              @click=${() => void this.navigator?.navigate('/me', null)}
-            >
-              ${initials(user.display_name)}
-            </button>`
-          : html`<button type="button" class="chip" @click=${() => this.navigator?.signIn(null)}>
-              ${iconSvg('sign_in')}<span>Sign in</span>
-            </button>`
-      }
+    const tab = (id: TabId, label: string, content: unknown, onClick: () => void, aria?: string) =>
+      html`<button
+        type="button"
+        class="tab"
+        aria-current=${this.activeTab === id ? 'page' : nothing}
+        aria-label=${aria ?? nothing}
+        title=${aria ?? label}
+        @click=${onClick}
+      >
+        ${content}<span>${label}</span>
+      </button>`;
+    const open = (route: string) => () => {
+      const nav = this.navigator;
+      if (!nav || nav.top?.route === route) return;
+      nav.closeAll();
+      void nav.navigate(route, null);
+    };
+    const classes = [
+      'tabs',
+      this.sheetOpen ? 'hidden' : '',
+      this.sidePanelOpen ? 'beside-panel' : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    return html`<nav class=${classes} aria-label="Main" ?inert=${this.sheetOpen}>
+      <div class="tab-bar">
+        ${tab('wall', 'Wall', iconSvg('grid'), () => this.navigator?.closeAll())}
+        ${
+          user
+            ? html`${tab('tiles', 'My tiles', iconSvg('image'), open(MY_TILES_ROUTE))}
+              ${tab('wallet', 'Wallet', iconSvg('wallet'), open(WALLET_ROUTE))}
+              ${tab(
+                'profile',
+                'Profile',
+                html`<span class="tab-avatar" aria-hidden="true"
+                  >${initials(user.display_name)}</span
+                >`,
+                open(PROFILE_ROUTE),
+                `Your profile (${user.display_name})`,
+              )}`
+            : tab('sign_in', 'Sign in', iconSvg('sign_in'), () => this.navigator?.signIn(null))
+        }
+      </div>
     </nav>`;
   }
 
@@ -409,6 +464,19 @@ export class BaldosaApp extends LitElement {
     if (!panel || !nav) return;
     panel.entries = [...nav.stack];
     panel.busy = nav.busy;
+    this.syncTabs();
+  }
+
+  /** Which tab is current, and whether a sheet or side panel is in the tab bar's way. */
+  private syncTabs(): void {
+    const top = this.navigator?.top ?? null;
+    const path = top?.route.split('?')[0] ?? '';
+    this.activeTab = TAB_OF_ROUTE[path] ?? (top ? this.activeTab : 'wall');
+    const wide = this.wideQuery?.matches ?? true;
+    const floating =
+      top !== null && top.presentation !== 'root' && top.presentation !== 'full_screen';
+    this.sheetOpen = floating && !wide;
+    this.sidePanelOpen = floating && wide;
   }
 
   private shellUi(): ShellUi {
@@ -472,7 +540,7 @@ export class BaldosaApp extends LitElement {
       refreshChunks: () => void wall.refreshWorld(),
       homeUrl: () => {
         const c = this.centre ?? wall.selection;
-        return (c ? formatDeepLink(c.x, c.y, wall.zoomDp) : '/') + location.search;
+        return (c ? formatDeepLink(c.x, c.y, wall.zoomDp) : '/') + shellSearch(location.search);
       },
     };
   }
@@ -534,6 +602,7 @@ export class BaldosaApp extends LitElement {
   private readonly handleWideChange = (): void => {
     const panel = this.panel;
     if (panel) panel.wide = this.wideQuery?.matches ?? true;
+    this.syncTabs();
   };
 
   private observeSize(canvas: HTMLCanvasElement): void {
@@ -614,6 +683,20 @@ declare global {
     'tile-select': TileSelectEvent;
   }
 }
+
+type TabId = 'wall' | 'tiles' | 'wallet' | 'profile' | 'sign_in';
+
+const MY_TILES_ROUTE = '/me/tiles';
+const WALLET_ROUTE = '/wallet';
+const PROFILE_ROUTE = '/me';
+
+/** The tab a top-level screen belongs to. */
+const TAB_OF_ROUTE: Readonly<Record<string, TabId>> = {
+  [MY_TILES_ROUTE]: 'tiles',
+  [WALLET_ROUTE]: 'wallet',
+  [PROFILE_ROUTE]: 'profile',
+  '/sign-in': 'sign_in',
+};
 
 /** A function call, so TypeScript does not narrow `aborted` across `await`s. */
 function isAborted(abort: AbortController): boolean {

@@ -9,6 +9,7 @@
  * |---|---|
  * | surface | `.glass` (floating panel), `.glass.strong` (dialogs), `.fill` (inner surface) |
  * | button | `.btn` + `.primary` / `.destructive` / `.plain`, `.icon-btn`, `.chip` (glass pill over the wall) |
+ * | tab bar | `.tab-bar` (floating liquid-glass island), `.tab` + `aria-current="page"`, `.tab-avatar` |
  * | field | `.field`, text inputs, `textarea`, `select`, `.help`, `.field-error`, `.required` |
  * | choice | `.choice` (selectable rows), `.choice.segmented` (pill switcher) |
  * | switch | `input[role='switch']` |
@@ -177,6 +178,105 @@ export const button = css`
   }
   .chip:focus-visible {
     outline: 2px solid #fff;
+  }
+`;
+
+/*
+ * The floating tab bar: a liquid-glass island at the bottom of the screen, over the wall (so always
+ * dark glass). Layers: a deep blur with raised saturation (the wall's colours bleed through), a top
+ * specular highlight, a soft inner rim, and a lighter glass lens behind the current tab.
+ */
+export const tabBar = css`
+  .tab-bar {
+    position: relative;
+    display: inline-flex;
+    align-items: stretch;
+    gap: 2px;
+    padding: 5px;
+    border-radius: var(--ds-radius-pill);
+    background:
+      linear-gradient(180deg, rgb(255 255 255 / 16%), rgb(255 255 255 / 3%) 55%),
+      color-mix(in srgb, var(--ds-grout) 42%, transparent);
+    -webkit-backdrop-filter: blur(22px) saturate(2.2) brightness(1.08);
+    backdrop-filter: blur(22px) saturate(2.2) brightness(1.08);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 38%),
+      inset 0 -1px 0 rgb(255 255 255 / 8%),
+      inset 0 0 0 1px rgb(255 255 255 / 12%),
+      0 18px 44px -12px rgb(0 0 0 / 65%);
+  }
+  /* A faint refraction sheen across the top-left of the glass. */
+  .tab-bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(120% 90% at 20% 0%, rgb(255 255 255 / 14%), transparent 55%);
+    pointer-events: none;
+  }
+  .tab {
+    position: relative;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 4.5rem;
+    min-height: 3.25rem;
+    padding: var(--ds-space-1) var(--ds-space-3);
+    border: 0;
+    border-radius: var(--ds-radius-pill);
+    background: none;
+    color: rgb(236 238 242 / 72%);
+    font: 600 0.6875rem / 1.1 var(--ds-font-display);
+    letter-spacing: 0.01em;
+    cursor: pointer;
+    transition:
+      color var(--ds-fast),
+      background-color var(--ds-fast),
+      transform var(--ds-fast) var(--ds-ease);
+  }
+  .tab .icon {
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .tab:hover {
+    color: #fff;
+  }
+  .tab:active {
+    transform: scale(0.94);
+  }
+  .tab[aria-current='page'] {
+    color: #fff;
+    background: linear-gradient(180deg, rgb(255 255 255 / 24%), rgb(255 255 255 / 9%));
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 42%),
+      inset 0 0 0 1px rgb(255 255 255 / 10%),
+      0 4px 12px -4px rgb(0 0 0 / 40%);
+  }
+  .tab[aria-current='page'] .icon {
+    color: var(--ds-brand-accent-dark, #8fa8ff);
+  }
+  .tab:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+  }
+  .tab-avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 50%;
+    background: var(--ds-brand-accent, var(--ds-cobalt));
+    color: #fff;
+    font: 700 0.625rem / 1 var(--ds-font-display);
+    box-shadow: 0 0 0 1.5px rgb(255 255 255 / 45%);
+  }
+  @media (max-width: 380px) {
+    .tab {
+      min-width: 3.75rem;
+      padding-inline: var(--ds-space-2);
+    }
   }
 `;
 
@@ -705,6 +805,7 @@ export const components = [
   base,
   surface,
   button,
+  tabBar,
   field,
   choice,
   toggle,

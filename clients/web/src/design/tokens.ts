@@ -91,6 +91,8 @@ export const tokens = css`
     /* Sizes. */
     --ds-hit: 2.75rem;
     --ds-control: 3rem;
+    /* Room the floating tab bar takes at the bottom (bar + its margin), for things floating above it. */
+    --ds-tab-bar-clearance: 5.25rem;
 
     /* Motion. */
     --ds-ease: cubic-bezier(0.2, 0.9, 0.3, 1);

@@ -10,6 +10,7 @@
  */
 import { formatDeepLink, parseDeepLink } from '../grid/deeplink';
 import type { Tile } from '../grid/math';
+import { shellSearch } from './navigator';
 
 /** Minimum time between URL rewrites while panning. */
 export const URL_UPDATE_THROTTLE_MS = 500;
@@ -129,8 +130,9 @@ export class Router {
     this.pendingView = null;
   }
 
-  /** Keeps the query (e.g. `?fixture=64`) across URL rewrites; the hash is dropped. */
+  /** Keeps the shell's dev parameters (e.g. `?fixture=64`) across URL rewrites, never a screen's
+   * query (`?rental=…`); the hash is dropped. */
   private suffix(): string {
-    return this.deps.location.search;
+    return shellSearch(this.deps.location.search);
   }
 }

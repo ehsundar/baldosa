@@ -87,6 +87,15 @@ describe('Router', () => {
     expect(t.log).toHaveLength(1);
   });
 
+  it("drops a screen's query from wall URLs but keeps the shell's dev parameters", () => {
+    const t = setup('/listing/edit', '?rental=abc&fixture=64');
+    t.router.viewChanged({ x: 1, y: 2 }, 48);
+    expect(t.log).toEqual(['replace /@1,2,48z?fixture=64']);
+    const clean = setup('/listing/edit', '?rental=abc');
+    clean.router.selectTile({ x: 3, y: 4 }, 48);
+    expect(clean.log).toEqual(['push /@3,4,48z']);
+  });
+
   it('writes the zoom with the centre, and rewrites the URL when only the zoom changes', () => {
     const t = setup('/');
     t.router.viewChanged({ x: 1, y: 2 }, 48);

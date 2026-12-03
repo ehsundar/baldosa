@@ -114,6 +114,21 @@ export function screenSearch(search: string): string {
   return q === '' ? '' : `?${q}`;
 }
 
+/**
+ * Only the shell's own parameters of `search` (`?fixture=64&rental=1` → `?fixture=64`): wall URLs
+ * keep dev modes across reloads but never a screen's query.
+ */
+export function shellSearch(search: string): string {
+  const current = new URLSearchParams(search);
+  const params = new URLSearchParams();
+  for (const p of SHELL_PARAMS) {
+    const v = current.get(p);
+    if (v !== null) params.set(p, v);
+  }
+  const q = params.toString();
+  return q === '' ? '' : `?${q}`;
+}
+
 /** A screen route as a URL, carrying the shell's own parameters along (dev modes survive reloads). */
 export function urlForRoute(route: string, search: string): string {
   const current = new URLSearchParams(search);
