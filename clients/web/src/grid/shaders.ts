@@ -11,6 +11,23 @@ export const ATTR_COLOUR = 2;
 export const ATTR_POS = 3;
 export const ATTR_SLOT = 4;
 
+/**
+ * Shared helper: signed distance (px) from `p` (relative to the box centre) to a box of half-size
+ * `half_size` with corner radius `r`; negative inside.
+ */
+const roundedBox = `
+float roundedBox(vec2 p, vec2 half_size, float r) {
+  vec2 q = abs(p) - half_size + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}`;
+
+/** Shared helper: coverage of a tile with rounded corners at `local` (0..1 across the tile). */
+const tileCoverage = `${roundedBox}
+float tileCoverage(vec2 local, float tilePx, float radiusPx) {
+  float d = roundedBox((local - 0.5) * tilePx, vec2(0.5 * tilePx), radiusPx);
+  return clamp(0.5 - d, 0.0, 1.0);
+}`;
+
 /** Shared helper: world units relative to the camera → clip space. */
 const toClip = `
 vec4 toClip(vec2 rel, float tilePx, vec2 viewport) {
@@ -29,20 +46,29 @@ uniform float u_tile_px;
 uniform vec2 u_viewport;
 
 out vec4 v_colour;
+out vec2 v_local;
 ${toClip}
 
 void main() {
   gl_Position = toClip(u_origin + vec2(a_tile) + a_corner, u_tile_px, u_viewport);
   v_colour = a_colour;
+  v_local = a_corner;
 }
 `;
 
+/** Tiles have slightly rounded corners (`u_radius_px`); output is premultiplied. */
 export const colourFragmentShader = `#version 300 es
-precision mediump float;
+precision highp float;
+uniform float u_tile_px;
+uniform float u_radius_px;
 in vec4 v_colour;
+in vec2 v_local;
 out vec4 o_colour;
+${tileCoverage}
 void main() {
-  o_colour = v_colour;
+  float a = tileCoverage(v_local, u_tile_px, u_radius_px);
+  if (a <= 0.0) discard;
+  o_colour = vec4(v_colour.rgb * a, a);
 }
 `;
 
@@ -59,10 +85,12 @@ uniform float u_slot_uv;     // slot edge as a fraction of the layer edge
 uniform float u_inset;       // half a texel, as a fraction of the slot edge
 
 out vec3 v_uv;
+out vec2 v_local;
 ${toClip}
 
 void main() {
   gl_Position = toClip(a_pos + a_corner, u_tile_px, u_viewport);
+  v_local = a_corner;
   vec2 cell = vec2(float(a_slot.y % u_slots_per_row), float(a_slot.y / u_slots_per_row));
   // Inset by half a texel so linear filtering never samples a neighbouring slot.
   vec2 inside = clamp(a_corner, vec2(u_inset), vec2(1.0 - u_inset));
@@ -71,13 +99,82 @@ void main() {
 `;
 
 export const imageFragmentShader = `#version 300 es
-precision mediump float;
+precision highp float;
 precision mediump sampler2DArray;
 uniform sampler2DArray u_atlas;
+uniform float u_tile_px;
+uniform float u_radius_px;
 in vec3 v_uv;
+in vec2 v_local;
 out vec4 o_colour;
+${tileCoverage}
 void main() {
-  o_colour = vec4(texture(u_atlas, v_uv).rgb, 1.0);
+  float a = tileCoverage(v_local, u_tile_px, u_radius_px);
+  if (a <= 0.0) discard;
+  o_colour = vec4(texture(u_atlas, v_uv).rgb * a, a);
+}
+`;
+
+/**
+ * The lifted tile (hover, or a finger resting on it): the tile drawn again, scaled up by `u_scale`
+ * and raised by `u_rise_px`, over a soft shadow. One quad covers the tile and its shadow margin.
+ * `u_pos` is the tile's top-left relative to the camera. With `u_has_image` it samples the atlas slot
+ * (`u_layer`, `u_cell`), else it fills `u_colour`. Output is premultiplied.
+ */
+export const liftVertexShader = `#version 300 es
+layout(location = ${ATTR_CORNER}) in vec2 a_corner;
+uniform vec2 u_pos;
+uniform float u_tile_px;
+uniform vec2 u_viewport;
+uniform float u_extent;      // half-size of the quad, in tiles, around the tile centre
+out vec2 v_px;               // pixels from the tile centre
+${toClip}
+void main() {
+  vec2 local = (a_corner * 2.0 - 1.0) * u_extent;
+  gl_Position = toClip(u_pos + 0.5 + local, u_tile_px, u_viewport);
+  v_px = local * u_tile_px;
+}
+`;
+
+export const liftFragmentShader = `#version 300 es
+precision highp float;
+precision mediump sampler2DArray;
+uniform sampler2DArray u_atlas;
+uniform float u_tile_px;
+uniform float u_radius_px;
+uniform float u_scale;
+uniform float u_rise_px;
+uniform float u_shadow_dy_px;
+uniform float u_shadow_blur_px;
+uniform float u_shadow_alpha;
+uniform float u_sheen;
+uniform vec3 u_colour;
+uniform bool u_has_image;
+uniform float u_layer;
+uniform vec2 u_cell;
+uniform float u_slot_uv;
+uniform float u_inset;
+in vec2 v_px;
+out vec4 o_colour;
+${roundedBox}
+void main() {
+  vec2 half_size = vec2(0.5 * u_tile_px * u_scale);
+  float r = u_radius_px * u_scale;
+  vec2 p = v_px + vec2(0.0, u_rise_px);
+  float d = roundedBox(p, half_size, r);
+  float inside = clamp(0.5 - d, 0.0, 1.0);
+  float sd = roundedBox(v_px - vec2(0.0, u_shadow_dy_px), half_size, r);
+  float shadow = u_shadow_alpha * (1.0 - smoothstep(-u_shadow_blur_px * 0.5, u_shadow_blur_px, sd));
+  vec2 uv = p / (2.0 * half_size) + 0.5;
+  vec3 c = u_colour;
+  if (u_has_image) {
+    vec2 inner = clamp(uv, vec2(u_inset), vec2(1.0 - u_inset));
+    c = texture(u_atlas, vec3((u_cell + inner) * u_slot_uv, u_layer)).rgb;
+  }
+  // A faint light from above, so the raised tile reads as glazed.
+  c += u_sheen * (1.0 - uv.y) * 0.12;
+  vec4 tile = vec4(c * inside, inside);
+  o_colour = tile + vec4(0.0, 0.0, 0.0, shadow) * (1.0 - inside);
 }
 `;
 

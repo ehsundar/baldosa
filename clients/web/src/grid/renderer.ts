@@ -29,6 +29,8 @@ import {
   fullscreenVertexShader,
   imageFragmentShader,
   imageVertexShader,
+  liftFragmentShader,
+  liftVertexShader,
   linesFragmentShader,
   selectionFragmentShader,
   selectionVertexShader,
@@ -46,6 +48,23 @@ export const GRID_LINE_COLOUR = '#0b0d12';
 export const SELECTION_COLOUR: readonly [number, number, number, number] = [1, 1, 1, 0.95];
 /** Selected-tile outline width in CSS px. */
 export const SELECTION_BORDER_CSS_PX = 2;
+/** Tile corner radius as a fraction of the tile size, capped at `TILE_CORNER_MAX_CSS_PX`. */
+export const TILE_CORNER_FRACTION = 0.1;
+export const TILE_CORNER_MAX_CSS_PX = 10;
+/** The lifted tile: extra scale, rise and shadow (fractions of the tile size) at full lift. */
+export const LIFT_SCALE = 0.08;
+export const LIFT_RISE = 0.04;
+export const LIFT_SHADOW_DY = 0.07;
+export const LIFT_SHADOW_BLUR = 0.16;
+export const LIFT_SHADOW_ALPHA = 0.55;
+/** An empty tile lifts as a slightly lighter square, inviting a purchase. */
+export const LIFT_EMPTY_COLOUR = '#202533';
+
+/** Corner radius in physical pixels for tiles `tilePx` wide (tiny tiles stay square). */
+export function tileCornerPx(tilePx: number, dpr: number): number {
+  return Math.min(tilePx * TILE_CORNER_FRACTION, TILE_CORNER_MAX_CSS_PX * dpr);
+}
+
 /** Decoded images uploaded to atlases per frame at most, to avoid jank (§6.2). */
 export const MAX_UPLOADS_PER_FRAME = 4;
 /** Highest LOD level with an atlas (L1..L3). */
@@ -71,6 +90,20 @@ export interface FrameInput {
   readonly colour: readonly ColourDraw[];
   /** Selected tile's top-left relative to the camera, if visible. */
   readonly selection: { x: number; y: number } | null;
+  /** The lifted tile (hover or a resting finger), if any. */
+  readonly lift?: LiftInput | null;
+}
+
+export interface LiftInput {
+  /** Top-left relative to the camera. */
+  readonly x: number;
+  readonly y: number;
+  /** 0 (flat) … 1 (fully lifted), already eased. */
+  readonly amount: number;
+  /** Tile colour (0..1 rgb), or `null` for an empty tile. */
+  readonly colour: readonly [number, number, number] | null;
+  /** Image variants to try, best first: the first one in an atlas is drawn. */
+  readonly images: readonly { readonly level: number; readonly key: string }[];
 }
 
 interface Programs {
@@ -78,6 +111,7 @@ interface Programs {
   image: WebGLProgram;
   lines: WebGLProgram;
   selection: WebGLProgram;
+  lift: WebGLProgram;
   quad: WebGLBuffer;
   linesVao: WebGLVertexArrayObject;
   selectionVao: WebGLVertexArrayObject;
@@ -116,6 +150,7 @@ export class GridRenderer {
   private contextLost = false;
   private readonly clear = hexToRgbFloat(EMPTY_TILE_COLOUR);
   private readonly lineColour = hexToRgbFloat(GRID_LINE_COLOUR);
+  private readonly emptyLiftColour = hexToRgbFloat(LIFT_EMPTY_COLOUR);
   private readonly chunkSize: number;
 
   /** Called after a context restore: everything derived (chunks, images) must be re-supplied. */
@@ -248,10 +283,14 @@ export class GridRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
     if (!(frame.tilePx > 0)) return this.pending.length > 0;
 
-    // Colour layer: one instanced draw per visible chunk.
-    gl.disable(gl.BLEND);
+    // Colour layer: one instanced draw per visible chunk. Blended (premultiplied alpha) for the
+    // anti-aliased rounded corners.
+    const radiusPx = tileCornerPx(frame.tilePx, frame.dpr);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.useProgram(p.colour);
     gl.uniform1f(p.u.colourTilePx ?? null, frame.tilePx);
+    gl.uniform1f(p.u.colourRadius ?? null, radiusPx);
     gl.uniform2f(p.u.colourViewport ?? null, width, height);
     for (const d of frame.colour) {
       const gpu = this.chunkGpu(d.entry);
@@ -264,6 +303,7 @@ export class GridRenderer {
     // Image layer: one draw per atlas with anything to show.
     gl.useProgram(p.image);
     gl.uniform1f(p.u.imageTilePx ?? null, frame.tilePx);
+    gl.uniform1f(p.u.imageRadius ?? null, radiusPx);
     gl.uniform2f(p.u.imageViewport ?? null, width, height);
     gl.uniform1i(p.u.imageAtlas ?? null, 0);
     gl.activeTexture(gl.TEXTURE0);
@@ -280,9 +320,7 @@ export class GridRenderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, atlas.instances.count);
     }
 
-    // Grid lines and selection, blended (premultiplied alpha).
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    // Grid lines, the lifted tile and the selection, blended (premultiplied alpha).
     const lineAlpha = gridLineAlpha(frame.tilePx);
     if (lineAlpha > 0) {
       gl.useProgram(p.lines);
@@ -295,6 +333,7 @@ export class GridRenderer {
       gl.bindVertexArray(p.linesVao);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }
+    if (frame.lift && frame.lift.amount > 0) this.drawLift(frame, frame.lift, radiusPx);
     if (frame.selection) {
       gl.useProgram(p.selection);
       gl.uniform2f(p.u.selPos ?? null, frame.selection.x, frame.selection.y);
@@ -307,6 +346,60 @@ export class GridRenderer {
     }
     gl.bindVertexArray(null);
     return this.pending.length > 0;
+  }
+
+  /** The lifted tile: scaled, raised, over a soft shadow (one quad). */
+  private drawLift(frame: FrameInput, lift: LiftInput, radiusPx: number): void {
+    const p = this.programs;
+    if (!p) return;
+    const gl = this.gl;
+    const t = lift.amount;
+    const tilePx = frame.tilePx;
+    let image: { atlas: Atlas; slot: number } | null = null;
+    for (const candidate of lift.images) {
+      const atlas = this.atlases[candidate.level];
+      const slot = atlas?.texture ? atlas.slots.use(candidate.key) : undefined;
+      if (atlas && slot !== undefined) {
+        image = { atlas, slot };
+        break;
+      }
+    }
+    gl.useProgram(p.lift);
+    gl.uniform2f(p.u.liftPos ?? null, lift.x, lift.y);
+    gl.uniform1f(p.u.liftTilePx ?? null, tilePx);
+    gl.uniform2f(p.u.liftViewport ?? null, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform1f(
+      p.u.liftExtent ?? null,
+      0.5 * (1 + LIFT_SCALE) + LIFT_RISE + LIFT_SHADOW_DY + LIFT_SHADOW_BLUR,
+    );
+    gl.uniform1f(p.u.liftRadius ?? null, radiusPx);
+    gl.uniform1f(p.u.liftScale ?? null, 1 + LIFT_SCALE * t);
+    gl.uniform1f(p.u.liftRise ?? null, LIFT_RISE * t * tilePx);
+    gl.uniform1f(p.u.liftShadowDy ?? null, LIFT_SHADOW_DY * t * tilePx);
+    gl.uniform1f(p.u.liftShadowBlur ?? null, Math.max(1, LIFT_SHADOW_BLUR * tilePx));
+    gl.uniform1f(p.u.liftShadowAlpha ?? null, LIFT_SHADOW_ALPHA * t);
+    gl.uniform1f(p.u.liftSheen ?? null, t);
+    gl.uniform3f(p.u.liftColour ?? null, ...(lift.colour ?? this.emptyLiftColour));
+    gl.uniform1i(p.u.liftAtlas ?? null, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    if (image) {
+      const { layout } = image.atlas;
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, image.atlas.texture);
+      gl.uniform1i(p.u.liftHasImage ?? null, 1);
+      gl.uniform1f(p.u.liftLayer ?? null, Math.floor(image.slot / layout.slotsPerLayer));
+      const inLayer = image.slot % layout.slotsPerLayer;
+      gl.uniform2f(
+        p.u.liftCell ?? null,
+        inLayer % layout.slotsPerRow,
+        Math.floor(inLayer / layout.slotsPerRow),
+      );
+      gl.uniform1f(p.u.liftSlotUv ?? null, layout.slotPx / ATLAS_LAYER_PX);
+      gl.uniform1f(p.u.liftInset ?? null, 0.5 / layout.slotPx);
+    } else {
+      gl.uniform1i(p.u.liftHasImage ?? null, 0);
+    }
+    gl.bindVertexArray(p.selectionVao);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   /** Blocks until the GPU has finished the last frame (benchmarks only). */
@@ -417,6 +510,7 @@ export class GridRenderer {
     const image = linkProgram(gl, imageVertexShader, imageFragmentShader);
     const lines = linkProgram(gl, fullscreenVertexShader, linesFragmentShader);
     const selection = linkProgram(gl, selectionVertexShader, selectionFragmentShader);
+    const lift = linkProgram(gl, liftVertexShader, liftFragmentShader);
 
     const quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -465,6 +559,7 @@ export class GridRenderer {
       image,
       lines,
       selection,
+      lift,
       quad,
       linesVao,
       selectionVao,
@@ -474,6 +569,26 @@ export class GridRenderer {
         colourOrigin: u(colour, 'u_origin'),
         colourTilePx: u(colour, 'u_tile_px'),
         colourViewport: u(colour, 'u_viewport'),
+        colourRadius: u(colour, 'u_radius_px'),
+        imageRadius: u(image, 'u_radius_px'),
+        liftPos: u(lift, 'u_pos'),
+        liftTilePx: u(lift, 'u_tile_px'),
+        liftViewport: u(lift, 'u_viewport'),
+        liftExtent: u(lift, 'u_extent'),
+        liftRadius: u(lift, 'u_radius_px'),
+        liftScale: u(lift, 'u_scale'),
+        liftRise: u(lift, 'u_rise_px'),
+        liftShadowDy: u(lift, 'u_shadow_dy_px'),
+        liftShadowBlur: u(lift, 'u_shadow_blur_px'),
+        liftShadowAlpha: u(lift, 'u_shadow_alpha'),
+        liftSheen: u(lift, 'u_sheen'),
+        liftColour: u(lift, 'u_colour'),
+        liftAtlas: u(lift, 'u_atlas'),
+        liftHasImage: u(lift, 'u_has_image'),
+        liftLayer: u(lift, 'u_layer'),
+        liftCell: u(lift, 'u_cell'),
+        liftSlotUv: u(lift, 'u_slot_uv'),
+        liftInset: u(lift, 'u_inset'),
         imageTilePx: u(image, 'u_tile_px'),
         imageViewport: u(image, 'u_viewport'),
         imageSlotsPerRow: u(image, 'u_slots_per_row'),
@@ -533,6 +648,7 @@ export class GridRenderer {
     gl.deleteProgram(p.image);
     gl.deleteProgram(p.lines);
     gl.deleteProgram(p.selection);
+    gl.deleteProgram(p.lift);
     gl.deleteBuffer(p.quad);
     gl.deleteBuffer(p.imageBuffer);
     gl.deleteVertexArray(p.linesVao);

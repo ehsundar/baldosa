@@ -29,6 +29,11 @@ export interface InputCallbacks {
   readonly onTap: (x: number, y: number) => void;
   /** Escape was pressed. */
   readonly onEscape?: () => void;
+  /**
+   * The point (dp) a tile should lift under, or `null`: a mouse or pen hovering with no button
+   * pressed, or a finger resting on the wall (until it starts a pan, a pinch or lifts off).
+   */
+  readonly onHover?: (point: { x: number; y: number } | null) => void;
   readonly now?: () => number;
 }
 
@@ -59,6 +64,7 @@ export class WallInput {
     el.addEventListener('pointermove', this.onPointerMove);
     el.addEventListener('pointerup', this.onPointerUp);
     el.addEventListener('pointercancel', this.onPointerCancel);
+    el.addEventListener('pointerleave', this.onPointerLeave);
     el.addEventListener('wheel', this.onWheel, { passive: false });
     el.addEventListener('keydown', this.onKeyDown);
   }
@@ -69,6 +75,7 @@ export class WallInput {
     el.removeEventListener('pointermove', this.onPointerMove);
     el.removeEventListener('pointerup', this.onPointerUp);
     el.removeEventListener('pointercancel', this.onPointerCancel);
+    el.removeEventListener('pointerleave', this.onPointerLeave);
     el.removeEventListener('wheel', this.onWheel);
     el.removeEventListener('keydown', this.onKeyDown);
     if (this.wheelTimer !== null) clearTimeout(this.wheelTimer);
@@ -113,9 +120,12 @@ export class WallInput {
     const t = this.now();
     if (this.pointers.size === 1) {
       this.press = { id: e.pointerId, x: p.x, y: p.y, t, moved: false };
+      // A resting finger lifts the tile under it; a mouse keeps its hover lift while pressed.
+      this.cb.onHover?.(p);
     } else {
       this.press = null; // a second finger: this is a pinch, never a tap
       this.pinchDistance = this.spread();
+      this.cb.onHover?.(null);
     }
     const c = this.centroid();
     this.samples = [{ t, x: c.x, y: c.y }];
@@ -124,7 +134,11 @@ export class WallInput {
 
   private readonly onPointerMove = (e: PointerEvent): void => {
     const prev = this.pointers.get(e.pointerId);
-    if (!prev) return;
+    if (!prev) {
+      // Hovering (no button down): mouse and pen only; touch never hovers.
+      if (e.pointerType !== 'touch' && this.pointers.size === 0) this.cb.onHover?.(this.local(e));
+      return;
+    }
     const before = this.centroid();
     const beforeSpread = this.spread();
     const p = this.local(e);
@@ -134,6 +148,7 @@ export class WallInput {
     if (this.press?.id === e.pointerId && !this.press.moved) {
       if (Math.hypot(p.x - this.press.x, p.y - this.press.y) <= TAP_SLOP_DP) return;
       this.press.moved = true;
+      this.cb.onHover?.(null); // a pan: the wall moves, nothing stays lifted
       // Pan from the press point so the slop is not lost.
       this.camera.panBy(p.x - this.press.x, p.y - this.press.y);
     } else {
@@ -158,6 +173,7 @@ export class WallInput {
     const press = this.press;
     const wasPinch = this.pointers.size >= 2 || this.pinchDistance > 0;
     this.pointers.delete(e.pointerId);
+    this.cb.onHover?.(e.pointerType === 'touch' ? null : this.local(e));
     if (press?.id === e.pointerId && !press.moved && t - press.t <= TAP_MAX_MS) {
       this.press = null;
       this.cb.onTap(press.x, press.y);
@@ -179,8 +195,13 @@ export class WallInput {
     }
   };
 
+  private readonly onPointerLeave = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch' && this.pointers.size === 0) this.cb.onHover?.(null);
+  };
+
   private readonly onPointerCancel = (e: PointerEvent): void => {
     this.pointers.delete(e.pointerId);
+    this.cb.onHover?.(null);
     if (this.pointers.size === 0) {
       this.press = null;
       this.pinchDistance = 0;

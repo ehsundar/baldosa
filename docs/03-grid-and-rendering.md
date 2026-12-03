@@ -214,7 +214,9 @@ profiled and fixed together:
 | Colour layer | Per chunk, an instance buffer of `(local_x, local_y, rgba8)`; drawn with one instanced call per chunk. Rebuilt only on chunk version change. |
 | Image layer | Per LOD, **texture atlases** (WebGL2: `TEXTURE_2D_ARRAY`; Metal: `texture2d_array`) with fixed-size slots (64 / 256 / 1024 px). Instance data = `(x, y, layer, slot)`. LRU slot eviction. |
 | Uniforms | Camera transform (centre, scale, viewport), world-copy offset, grid-line alpha. |
-| Draw order | Background → colour layer → image layer → grid lines → selection highlight. |
+| Draw order | Background → colour layer → image layer → grid lines → lifted tile → selection highlight. |
+| Tile shape | Rounded corners: radius = 10 % of the tile size, at most 10 dp, so tiny tiles stay square. The colour and image fragment shaders compute an anti-aliased rounded-box coverage and blend (premultiplied alpha). Costs about 10–15 % frame time in the synthetic benchmark. |
+| Lifted tile | The tile under a hovering mouse or pen, or under a finger resting on the wall (cancelled once the finger pans or pinches), is drawn again on top in one quad: up to 8 % larger, raised by 4 % of a tile, lit faintly from above, over a soft shadow 7 % lower. It eases in and out over 140 ms; tiles under 16 dp never lift. An empty tile lifts as a slightly lighter square. |
 | Upload | Images are decoded off the main thread (`createImageBitmap` / ImageIO), then uploaded to their atlas slot. Max N uploads per frame to avoid jank. |
 | Frame loop | Render only when dirty (gesture, inertia, new texture, new chunk). Idle = zero GPU work. |
 | Precision | Camera in `f64` on the CPU; shaders receive positions relative to the camera, so `f32` precision suffices. |

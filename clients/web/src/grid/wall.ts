@@ -29,7 +29,8 @@ import {
   type ChunkDraw,
   type Tile,
 } from './math';
-import { GridRenderer, MAX_IMAGE_LEVEL, type ColourDraw } from './renderer';
+import { hexToRgbFloat } from './gl';
+import { GridRenderer, MAX_IMAGE_LEVEL, type ColourDraw, type LiftInput } from './renderer';
 import { summariseFrameTimes } from './view';
 import { WorldSource } from './world-source';
 
@@ -87,6 +88,12 @@ export class Wall {
   private frameHandle: number | null = null;
   private wantedTimer: ReturnType<typeof setTimeout> | null = null;
   private selected: Tile | null = null;
+  /** Where the pointer hovers or a finger rests (dp), if anywhere. */
+  private hoverPoint: { x: number; y: number } | null = null;
+  /** The tile lifting (or settling back), and how far: 0 flat … 1 lifted. */
+  private liftTile: Tile | null = null;
+  private liftAmount = 0;
+  private liftTime: number | null = null;
   /** A deep link waiting for the first `world.json`. */
   private pendingTarget: { tile: Tile; select: boolean; zoomDp: number | null } | null = null;
   private lastCentre: Tile | null = null;
@@ -164,6 +171,10 @@ export class Wall {
       },
       onEscape: () => {
         this.select(null, true);
+      },
+      onHover: (point) => {
+        this.hoverPoint = point;
+        this.requestFrame();
       },
     });
     renderer.onRestored = () => {
@@ -525,6 +536,7 @@ export class Wall {
       }
     }
     const selection = this.selectionRel(world.bounds, camera);
+    const lift = this.liftFrame(world.bounds, camera, lod, now);
     const morePending = this.renderer.draw({
       tilePx,
       dpr: this.dpr,
@@ -532,6 +544,7 @@ export class Wall {
       camFracY: camera.y - Math.floor(camera.y),
       colour,
       selection,
+      lift: lift.input,
     });
     this.lastStats = { lod, chunksDrawn: colour.length, imagesDrawn };
 
@@ -539,7 +552,83 @@ export class Wall {
     this.chunks.request(this.wantedChunkKeys(draws, camera));
     this.scheduleWanted();
     this.reportCentre(world.bounds, camera);
-    if (this.camera.moving || morePending) this.requestFrame();
+    if (this.camera.moving || morePending || lift.animating) this.requestFrame();
+  }
+
+  /**
+   * Advances the lift animation and describes the lifted tile: the tile under the hover point rises
+   * (`LIFT_MS`), and settles back when the pointer leaves it. Tiles smaller than `LIFT_MIN_TILE_DP`
+   * never lift.
+   */
+  private liftFrame(
+    bounds: Bounds,
+    camera: Camera,
+    lod: number,
+    now: number,
+  ): { input: LiftInput | null; animating: boolean } {
+    const dt = this.liftTime === null ? 0 : now - this.liftTime;
+    this.liftTime = now;
+    const point = camera.scale >= LIFT_MIN_TILE_DP ? this.hoverPoint : null;
+    const hit = point ? hitTest(bounds, camera, this.cssSize, point.x, point.y) : null;
+    const under = hit ? { x: hit.x, y: hit.y } : null;
+    const sameTile =
+      under !== null &&
+      this.liftTile !== null &&
+      under.x === this.liftTile.x &&
+      under.y === this.liftTile.y;
+    if (under && !sameTile) {
+      if (this.liftAmount > 0 && this.liftTile) {
+        // Settle the old tile first; the new one rises once it is down.
+        this.liftAmount = Math.max(0, this.liftAmount - dt / LIFT_MS);
+      } else {
+        this.liftTile = under;
+        this.liftAmount = 0;
+      }
+    } else {
+      const target = under ? 1 : 0;
+      const step = dt / LIFT_MS;
+      this.liftAmount =
+        target > this.liftAmount
+          ? Math.min(target, this.liftAmount + step)
+          : Math.max(target, this.liftAmount - step);
+    }
+    if (this.liftAmount <= 0 && !under) this.liftTile = null;
+    const tile = this.liftTile;
+    const target = tile && under && sameTile ? 1 : 0;
+    const animating = tile !== null && this.liftAmount !== target;
+    if (!tile || this.liftAmount <= 0)
+      return { input: null, animating: under !== null && !sameTile };
+    const rel = this.nearestRel(bounds, camera, tile);
+    const chunkTile = this.chunks.tileAt(tile.x, tile.y);
+    let colour: [number, number, number] | null = null;
+    if (chunkTile) {
+      try {
+        colour = hexToRgbFloat(chunkTile.accent);
+      } catch {
+        colour = null;
+      }
+    }
+    const images: { level: number; key: string }[] = [];
+    if (chunkTile && lod > 0) {
+      for (let level = lod; level >= 1; level--) {
+        images.push({ level, key: imageKey(chunkTile.image, level) });
+      }
+      for (let level = lod + 1; level <= MAX_IMAGE_LEVEL; level++) {
+        images.push({ level, key: imageKey(chunkTile.image, level) });
+      }
+    }
+    const t = this.liftAmount;
+    const eased = 1 - (1 - t) * (1 - t) * (1 - t);
+    return { input: { x: rel.x, y: rel.y, amount: eased, colour, images }, animating };
+  }
+
+  /** Top-left of the copy of `tile` nearest the camera, relative to the camera. */
+  private nearestRel(bounds: Bounds, camera: Camera, tile: Tile): { x: number; y: number } {
+    const w = worldWidth(bounds);
+    const h = worldHeight(bounds);
+    const kx = Math.round((camera.x - (tile.x + 0.5)) / w);
+    const ky = Math.round((camera.y - (tile.y + 0.5)) / h);
+    return { x: tile.x + kx * w - camera.x, y: tile.y + ky * h - camera.y };
   }
 
   /** Draws the target level if cached, else the nearest lower one, else a higher one. */
@@ -642,6 +731,11 @@ export class Wall {
     this.images.setWanted(requests);
   }
 }
+
+/** Duration of the lift (and of settling back), in ms. */
+const LIFT_MS = 140;
+/** Tiles smaller than this (dp) do not lift: too small to read as a raised tile. */
+const LIFT_MIN_TILE_DP = 16;
 
 function imageKey(imageId: string, level: number): string {
   return `${imageId}/${level}`;

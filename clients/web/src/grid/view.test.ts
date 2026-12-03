@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { drawingBufferSize, gridLineAlpha, gridLineWidthPx, summariseFrameTimes } from './view';
+import { tileCornerPx } from './renderer';
 
 describe('grid lines', () => {
   it('are invisible up to 12 physical pixels and fade in over the next 12', () => {
@@ -49,5 +50,14 @@ describe('summariseFrameTimes', () => {
       p95Ms: 96,
       maxMs: 100,
     });
+  });
+});
+
+describe('tileCornerPx', () => {
+  it('is a tenth of the tile, capped at 10 dp, so tiny tiles stay square', () => {
+    expect(tileCornerPx(40, 1)).toBeCloseTo(4);
+    expect(tileCornerPx(400, 1)).toBe(10);
+    expect(tileCornerPx(400, 2)).toBe(20);
+    expect(tileCornerPx(4, 2)).toBeCloseTo(0.4);
   });
 });
