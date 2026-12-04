@@ -20,6 +20,7 @@ import { styleMap } from 'lit/directives/style-map.js';
 import type { IslandRenderer } from '../bui/host';
 import { InputElement } from '../bui/elements/inputs';
 import { iconSvg } from '../bui/icons';
+import { badgeVariants, buttonVariants } from '../ui';
 import type { ComponentOf } from '../bui/types';
 import { emitIslandField, type IslandField, type IslandFieldSource } from './form-link';
 import { imageUrl, type ImageInfo, type MediaApi } from './media/api';
@@ -89,6 +90,9 @@ interface Item {
 }
 
 let nextKey = 0;
+
+/** The small icon buttons beside each picture. */
+const ICON_BUTTON = buttonVariants({ variant: 'ghost', size: 'icon' });
 
 const IN_FLIGHT = new Set(['requesting', 'uploading', 'completing']);
 
@@ -606,7 +610,7 @@ export class BaldosaImageUpload
     >
       <div
         class="iu-thumb"
-        style=${styleMap({ backgroundColor: item.info?.accent ?? 'var(--ds-fill)' })}
+        style=${styleMap({ backgroundColor: item.info?.accent ?? 'var(--muted)' })}
       >
         ${thumb ? html`<img src=${thumb} alt="" decoding="async" />` : nothing}
         ${
@@ -618,7 +622,7 @@ export class BaldosaImageUpload
       <div class="iu-meta">
         <span class="iu-name">
           Picture ${index + 1}
-          ${index === 0 ? html`<span class="badge tone-info">Tile</span>` : nothing}
+          ${index === 0 ? html`<span class=${badgeVariants({ variant: 'info' })}>Tile</span>` : nothing}
         </span>
         ${
           status !== ''
@@ -642,7 +646,7 @@ export class BaldosaImageUpload
       <div class="iu-actions">
         <button
           type="button"
-          class="icon-btn"
+          class=${ICON_BUTTON}
           aria-label=${`Move picture ${index + 1} earlier`}
           title="Move earlier"
           ?disabled=${index === 0}
@@ -654,7 +658,7 @@ export class BaldosaImageUpload
         </button>
         <button
           type="button"
-          class="icon-btn"
+          class=${ICON_BUTTON}
           aria-label=${`Move picture ${index + 1} later`}
           title="Move later"
           ?disabled=${index === n - 1}
@@ -668,7 +672,7 @@ export class BaldosaImageUpload
           item.local
             ? html`<button
                 type="button"
-                class="icon-btn"
+                class=${ICON_BUTTON}
                 aria-label=${`Crop picture ${index + 1} again`}
                 title="Crop again"
                 ?disabled=${inFlight || this.preparing}
@@ -678,7 +682,7 @@ export class BaldosaImageUpload
               </button>`
             : html`<button
                 type="button"
-                class="icon-btn"
+                class=${ICON_BUTTON}
                 aria-label=${`Replace picture ${index + 1}`}
                 title="Replace"
                 ?disabled=${this.preparing}
@@ -693,7 +697,7 @@ export class BaldosaImageUpload
           phase === 'failed' && s?.retryable
             ? html`<button
                 type="button"
-                class="icon-btn"
+                class=${ICON_BUTTON}
                 aria-label=${`Retry picture ${index + 1}`}
                 title="Retry"
                 @click=${() => void item.job?.retry()}
@@ -706,7 +710,7 @@ export class BaldosaImageUpload
           phase === 'processing' && s?.slow
             ? html`<button
                 type="button"
-                class="icon-btn"
+                class=${ICON_BUTTON}
                 aria-label=${`Check picture ${index + 1} again`}
                 title="Check again"
                 @click=${() => void item.job?.checkAgain()}
@@ -719,7 +723,7 @@ export class BaldosaImageUpload
           inFlight
             ? html`<button
                 type="button"
-                class="icon-btn"
+                class=${ICON_BUTTON}
                 aria-label=${`Cancel uploading picture ${index + 1}`}
                 title="Cancel upload"
                 @click=${() => {
@@ -730,7 +734,7 @@ export class BaldosaImageUpload
               </button>`
             : html`<button
                 type="button"
-                class="icon-btn"
+                class=${ICON_BUTTON}
                 aria-label=${`Remove picture ${index + 1}`}
                 title="Remove"
                 @click=${() => {
@@ -759,8 +763,8 @@ export class BaldosaImageUpload
       @drop=${this.onZoneDrop}
     >
       <div class="iu-head">
-        <span class="iu-label" id=${this.labelId}>${p.label}</span>
-        <span class="iu-count tone-secondary">${this.items.length} of ${this.maxItems}</span>
+        <span class="label" id=${this.labelId}>${p.label}</span>
+        <span class="iu-count">${this.items.length} of ${this.maxItems}</span>
       </div>
       ${
         this.items.length > 0
@@ -773,7 +777,7 @@ export class BaldosaImageUpload
         <button
           type="button"
           id=${this.controlId}
-          class="btn secondary"
+          class=${buttonVariants({ variant: 'outline' })}
           ?disabled=${full || this.preparing}
           aria-invalid=${this.error ? 'true' : nothing}
           @click=${() => {
@@ -784,7 +788,7 @@ export class BaldosaImageUpload
             >${this.items.length === 0 ? 'Add a picture' : 'Add another picture'}</span
           >
         </button>
-        <span class="iu-drop-hint tone-secondary">or drop or paste one here</span>
+        <span class="iu-drop-hint">or drop or paste one here</span>
       </div>
       <input
         type="file"

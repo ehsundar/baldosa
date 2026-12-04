@@ -22,6 +22,7 @@ import {
   type ComponentOf,
 } from '../types';
 import { avatar, coins, displayValue, safeMediaUrl, swatch } from '../values';
+import { BADGE_TONE, TONE_ICON, badgeVariants, cn, toneClass } from '../../ui';
 
 const HEADING_LEVEL: Partial<Record<(typeof TEXT_STYLES)[number], number>> = {
   title: 2,
@@ -116,7 +117,9 @@ export class BuiImage extends BuiElement<ComponentOf<'image'>> {
 export class BuiBadge extends BuiElement<ComponentOf<'badge'>> {
   override render() {
     const tone = enumOr(this.node.tone, TONES, 'neutral');
-    return html`<span class="badge tone-${tone}">${str(this.node.text)}</span>`;
+    return html`<span class=${badgeVariants({ variant: BADGE_TONE[tone], class: `tone-${tone}` })}
+      >${str(this.node.text)}</span
+    >`;
   }
 }
 
@@ -187,10 +190,11 @@ export function renderBanner(
   const tone = enumOr(b.tone, TONES, 'neutral');
   const role = tone === 'danger' || tone === 'warning' ? 'alert' : 'status';
   const button: unknown = b.button;
-  return html`<div class="banner tone-${tone}" role=${role}>
-    <div class="banner-text">
-      ${typeof b.title === 'string' ? html`<strong class="banner-title">${b.title}</strong>` : nothing}
-      <span>${str(b.text)}</span>
+  return html`<div class=${cn('alert', toneClass('alert', tone), `tone-${tone}`)} role=${role}>
+    ${iconSvg(TONE_ICON[tone])}
+    <div class="alert-body">
+      ${typeof b.title === 'string' ? html`<strong class="alert-title">${b.title}</strong>` : nothing}
+      <span class="alert-description">${str(b.text)}</span>
     </div>
     ${isObject(button) ? renderComponent({ ...button, type: 'button' }, ctx) : nothing}
   </div>`;

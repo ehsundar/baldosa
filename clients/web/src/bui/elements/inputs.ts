@@ -12,7 +12,11 @@ import type { FormScope } from '../host';
 import { renderBanner } from './content';
 import { renderChildren } from '../render';
 import { checkChoice, checkStepper, checkText } from '../validate';
+import { buttonVariants } from '../../ui';
 import { enumOr, isObject, type Banner, type ComponentOf, type FormValue } from '../types';
+
+/** The − and + buttons of a stepper. */
+const STEP_BUTTON = buttonVariants({ variant: 'outline', size: 'icon' });
 
 let nextId = 0;
 const uid = (prefix: string): string => `${prefix}-${++nextId}`;
@@ -72,7 +76,9 @@ export abstract class InputElement<
 
   protected messages(help: unknown): TemplateResult {
     return html`${
-      typeof help === 'string' ? html`<p class="help" id=${this.helpId}>${help}</p>` : nothing
+      typeof help === 'string'
+        ? html`<p class="field-description" id=${this.helpId}>${help}</p>`
+        : nothing
     }${this.error ? html`<p class="field-error" id=${this.errorId}>${this.error}</p>` : nothing}`;
   }
 }
@@ -118,7 +124,7 @@ abstract class TextInput<T extends TextNode> extends InputElement<T> {
   }
 
   protected label(): TemplateResult {
-    return html`<label for=${this.controlId}
+    return html`<label class="label" for=${this.controlId}
       >${this.node.label}${
         this.node.required ? html`<span class="required" aria-hidden="true"> *</span>` : nothing
       }</label
@@ -134,6 +140,7 @@ export class BuiTextField extends TextInput<ComponentOf<'text_field'>> {
     return html`<div class="field">
       ${this.label()}
       <input
+        class="input"
         id=${this.controlId}
         name=${n.name}
         type=${type}
@@ -161,6 +168,7 @@ export class BuiTextArea extends TextInput<ComponentOf<'text_area'>> {
     return html`<div class="field">
       ${this.label()}
       <textarea
+        class="input"
         id=${this.controlId}
         name=${n.name}
         rows=${typeof n.lines === 'number' && n.lines > 0 ? n.lines : 3}
@@ -212,8 +220,9 @@ export class BuiChoice extends InputElement<ComponentOf<'choice'>> {
     const disabled = n.disabled === true;
     if (style === 'menu') {
       return html`<div class="field">
-        <label for=${this.controlId}>${n.label}</label>
+        <label class="label" for=${this.controlId}>${n.label}</label>
         <select
+          class="input"
           id=${this.controlId}
           name=${n.name}
           ?disabled=${disabled}
@@ -236,7 +245,7 @@ export class BuiChoice extends InputElement<ComponentOf<'choice'>> {
       </div>`;
     }
     return html`<fieldset
-      class="field choice ${style}"
+      class="field choice choice-${style} ${style === 'segmented' ? 'segmented' : ''}"
       ?disabled=${disabled}
       aria-describedby=${this.describedBy(null)}
     >
@@ -296,8 +305,9 @@ export class BuiToggle extends InputElement<ComponentOf<'toggle'>> {
   override render() {
     const n = this.node;
     return html`<div class="field toggle">
-      <label for=${this.controlId}>${n.label}</label>
+      <label class="label" for=${this.controlId}>${n.label}</label>
       <input
+        class="switch"
         id=${this.controlId}
         type="checkbox"
         role="switch"
@@ -347,11 +357,11 @@ export class BuiStepper extends InputElement<ComponentOf<'stepper'>> {
     const n = this.node;
     const disabled = n.disabled === true;
     return html`<div class="field stepper">
-      <label for=${this.controlId}>${n.label}</label>
+      <label class="label" for=${this.controlId}>${n.label}</label>
       <div class="stepper-controls">
         <button
           type="button"
-          class="btn secondary step"
+          class=${STEP_BUTTON}
           aria-label=${`Decrease ${n.label}`}
           ?disabled=${disabled || this.value <= n.min}
           @click=${() => {
@@ -361,6 +371,7 @@ export class BuiStepper extends InputElement<ComponentOf<'stepper'>> {
           −
         </button>
         <input
+          class="input"
           id=${this.controlId}
           type="number"
           inputmode="numeric"
@@ -380,7 +391,7 @@ export class BuiStepper extends InputElement<ComponentOf<'stepper'>> {
         />
         <button
           type="button"
-          class="btn secondary step"
+          class=${STEP_BUTTON}
           aria-label=${`Increase ${n.label}`}
           ?disabled=${disabled || this.value >= n.max}
           @click=${() => {

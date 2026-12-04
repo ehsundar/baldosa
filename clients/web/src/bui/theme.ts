@@ -36,13 +36,13 @@ export function storeTheme(storage: Pick<Storage, 'setItem'> | null, theme: Them
   }
 }
 
-/** Sets the design system's brand inputs (`--ds-brand-accent`, `--ds-brand-accent-dark`,
- * `--ds-brand-radius`) on `el`; every shadow root below inherits them. */
+/** Sets the design system's brand inputs (`--brand-accent`, `--brand-accent-dark`,
+ * `--brand-radius`) on `el`; every shadow root below inherits them. */
 export function applyTheme(el: HTMLElement, theme: Theme): void {
   const accent = safeColour(theme.accent) ?? DEFAULT_THEME.accent;
   const dark = safeColour(theme.accent_dark) ?? accent;
   const radius = Number.isInteger(theme.corner_radius_dp) ? theme.corner_radius_dp : 12;
-  el.style.setProperty('--ds-brand-accent', accent);
-  el.style.setProperty('--ds-brand-accent-dark', dark);
-  el.style.setProperty('--ds-brand-radius', String(Math.min(Math.max(radius, 0), 32)));
+  el.style.setProperty('--brand-accent', accent);
+  el.style.setProperty('--brand-accent-dark', dark);
+  el.style.setProperty('--brand-radius', String(Math.min(Math.max(radius, 0), 32)));
 }

@@ -10,7 +10,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import type { RenderContext } from '../bui/host';
 import type { BuiScreen } from '../bui/screen';
-import { designSystem } from '../design/components';
+import { buttonVariants, ui } from '../ui';
 import type { Detent } from '../gen/bui';
 import type { Entry } from './navigator';
 
@@ -30,7 +30,7 @@ export class BaldosaPanel extends LitElement {
   };
 
   static override styles = [
-    ...designSystem,
+    ...ui,
     css`
       :host {
         position: absolute;
@@ -41,52 +41,29 @@ export class BaldosaPanel extends LitElement {
       .layer {
         position: absolute;
         pointer-events: auto;
-        display: flex;
-        flex-direction: column;
         overflow: hidden;
-        animation: ds-rise var(--ds-slow) var(--ds-ease);
       }
       .layer.side {
-        top: var(--ds-space-3);
-        right: var(--ds-space-3);
-        bottom: var(--ds-space-3);
-        width: min(26rem, calc(100% - 2 * var(--ds-space-3)));
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(var(--panel-width), 100%);
       }
-      .layer.sheet {
-        left: var(--ds-space-2);
-        right: var(--ds-space-2);
-        bottom: calc(var(--ds-space-2) + env(safe-area-inset-bottom));
-        transition: height var(--ds-slow) var(--ds-ease);
+      .layer.bottom {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        padding-bottom: env(safe-area-inset-bottom);
+        transition: height var(--duration-slow) var(--ease-out);
       }
-      .layer.sheet.medium {
+      .layer.bottom.medium {
         height: 50%;
       }
-      .layer.sheet.large {
-        height: calc(100% - 3.5rem - env(safe-area-inset-bottom));
+      .layer.bottom.large {
+        height: calc(100% - calc(var(--spacing) * 14) - env(safe-area-inset-top));
       }
       .layer.full {
         inset: 0;
-        border-radius: 0;
-      }
-      .handle {
-        flex: none;
-        align-self: center;
-        width: 3rem;
-        height: 1.25rem;
-        padding: 0;
-        border: 0;
-        background: none;
-        cursor: ns-resize;
-        touch-action: none;
-      }
-      .handle::before {
-        content: '';
-        display: block;
-        width: 2.25rem;
-        height: 5px;
-        margin: auto;
-        border-radius: 3px;
-        background: var(--ds-fill-strong);
       }
       .screens {
         position: relative;
@@ -104,18 +81,32 @@ export class BaldosaPanel extends LitElement {
         display: grid;
         place-items: center;
         height: 100%;
-        padding: 1rem;
-        gap: 0.5rem;
+        padding: calc(var(--spacing) * 6);
         text-align: center;
+        font-size: var(--text-sm);
+        color: var(--muted-foreground);
       }
-      .state .btn {
-        margin: var(--ds-space-1);
+      .state-body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: calc(var(--spacing) * 4);
+      }
+      .state-body p {
+        margin: 0;
+      }
+      .state-body p:focus {
+        outline: none;
+      }
+      .state-actions {
+        display: flex;
+        gap: calc(var(--spacing) * 2);
       }
       .progress-bar {
         position: absolute;
         top: 0;
-        left: var(--ds-radius-lg);
-        right: var(--ds-radius-lg);
+        left: 0;
+        right: 0;
         pointer-events: none;
       }
     `,
@@ -260,30 +251,35 @@ export class BaldosaPanel extends LitElement {
     return html`<div class="state" role="status">
       ${
         entry.status === 'error'
-          ? html`<div>
+          ? html`<div class="state-body">
               <p tabindex="-1">${entry.error}</p>
-              <button
-                type="button"
-                class="btn primary"
-                @click=${() => {
-                  this.dispatchEvent(new CustomEvent('panel-retry', { detail: entry }));
-                }}
-              >
-                Try again
-              </button>
-              <button
-                type="button"
-                class="btn"
-                @click=${() => {
-                  this.dispatchEvent(
-                    new CustomEvent('bui-close', { bubbles: true, composed: true }),
-                  );
-                }}
-              >
-                Close
-              </button>
+              <div class="state-actions">
+                <button
+                  type="button"
+                  class=${buttonVariants({ variant: 'outline' })}
+                  @click=${() => {
+                    this.dispatchEvent(
+                      new CustomEvent('bui-close', { bubbles: true, composed: true }),
+                    );
+                  }}
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  class=${buttonVariants()}
+                  @click=${() => {
+                    this.dispatchEvent(new CustomEvent('panel-retry', { detail: entry }));
+                  }}
+                >
+                  Try again
+                </button>
+              </div>
             </div>`
-          : html`<p tabindex="-1">Loading…</p>`
+          : html`<div class="state-body">
+              <span class="spinner" aria-hidden="true"></span>
+              <p tabindex="-1">Loading…</p>
+            </div>`
       }
     </div>`;
   }
@@ -295,10 +291,14 @@ export class BaldosaPanel extends LitElement {
         ? html`<div class="progress-bar" role="progressbar" aria-label="Loading"></div>`
         : nothing;
     const full = top.presentation === 'full_screen' || top.presentation === 'root';
-    const mode = full ? 'full' : this.wide ? 'side' : `sheet ${this.detent}`;
+    const mode = full
+      ? 'full sheet-full'
+      : this.wide
+        ? 'side sheet-right'
+        : `bottom sheet-bottom ${this.detent}`;
     const title = top.screen?.title ?? '';
     return html`<div
-      class="layer glass ${mode}"
+      class="layer sheet ${mode}"
       role="dialog"
       aria-modal=${full ? 'true' : 'false'}
       aria-label=${title || 'Details'}
@@ -309,7 +309,7 @@ export class BaldosaPanel extends LitElement {
       ${
         !full && !this.wide
           ? html`<button
-              class="handle"
+              class="sheet-handle"
               type="button"
               aria-label=${this.detent === 'medium' ? 'Expand' : 'Collapse'}
               @keydown=${this.onHandleKey}

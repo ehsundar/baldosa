@@ -5,6 +5,7 @@
  * `crop.ts`). For the tile picture (position 0) it also shows how the square will look as a tile.
  */
 import { LitElement, html, nothing } from 'lit';
+import { buttonVariants } from '../../ui';
 import {
   centredCrop,
   clampCrop,
@@ -286,11 +287,11 @@ export class BaldosaCropDialog extends LitElement {
   override render() {
     const req = this.request;
     const crop = this.crop;
-    if (!req || !crop) return html`<dialog class="crop-dialog dialog glass strong"></dialog>`;
+    if (!req || !crop) return html`<dialog class="crop-dialog dialog"></dialog>`;
     const zoom = zoomOf(crop, req.image, req.minCropPx);
     const top = maxZoom(req.image, req.minCropPx);
     return html`<dialog
-      class="crop-dialog dialog glass strong"
+      class="crop-dialog dialog"
       aria-labelledby=${this.titleId}
       @keydown=${this.onDialogKeydown}
       @cancel=${(e: Event) => {
@@ -298,11 +299,13 @@ export class BaldosaCropDialog extends LitElement {
         this.finish(null);
       }}
     >
-      <h2 id=${this.titleId} class="dialog-title">${req.title}</h2>
-      <p id=${this.helpId} class="help">
-        Drag to move the picture, scroll or pinch to zoom. With the keyboard: arrow keys move, + and
-        − zoom, Home resets.
-      </p>
+      <div class="dialog-header">
+        <h2 id=${this.titleId} class="dialog-title">${req.title}</h2>
+        <p id=${this.helpId} class="dialog-description">
+          Drag to move the picture, scroll or pinch to zoom. With the keyboard: arrow keys move, +
+          and − zoom, Home resets.
+        </p>
+      </div>
       <div class="crop-stage">
         <canvas
           tabindex="0"
@@ -345,10 +348,10 @@ export class BaldosaCropDialog extends LitElement {
         }
       </div>
       <p class="sr-only" aria-live="polite">${this.describe()}</p>
-      <div class="dialog-actions">
+      <div class="dialog-footer">
         <button
           type="button"
-          class="btn secondary"
+          class=${buttonVariants({ variant: 'outline' })}
           @click=${() => {
             this.finish(null);
           }}
@@ -357,7 +360,7 @@ export class BaldosaCropDialog extends LitElement {
         </button>
         <button
           type="button"
-          class="btn primary"
+          class=${buttonVariants()}
           @click=${() => {
             this.finish(this.crop);
           }}

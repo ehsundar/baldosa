@@ -1,13 +1,13 @@
 /**
- * BUI layout on top of the design system (docs/12-server-driven-ui.md §7, docs/15-design-system.md).
+ * BUI layout on top of the component library (docs/12-server-driven-ui.md §7, docs/15-design-system.md).
  *
- * The server sends only semantic tokens (gaps, text styles, tones); this file maps them to design
- * system tokens and lays out BUI elements and native islands. Every visual primitive (buttons,
- * fields, choices, lists, banners, media) comes from `design/components.ts`; nothing here defines a
- * colour, radius or shadow of its own.
+ * The server sends only semantic tokens (gaps, text styles, tones); this file maps them to library
+ * tokens and lays out BUI elements and native islands. Every visual primitive (buttons, fields,
+ * choices, lists, alerts, media) comes from `ui/`; nothing here defines a colour, radius or shadow
+ * of its own.
  */
 import { css } from 'lit';
-import { designSystem } from '../design/components';
+import { ui } from '../ui';
 
 const layout = css`
   bui-vstack,
@@ -53,7 +53,7 @@ const layout = css`
     margin: 0;
   }
 
-  /* Stacks and gaps (BUI spacing tokens → design system space). */
+  /* Stacks and gaps (BUI spacing tokens → the spacing scale). */
   .stack {
     display: flex;
     min-width: 0;
@@ -87,22 +87,22 @@ const layout = css`
     justify-content: flex-end;
   }
   .gap-none {
-    gap: var(--ds-space-0);
+    gap: 0;
   }
   .gap-xs {
-    gap: var(--ds-space-1);
+    gap: calc(var(--spacing) * 1);
   }
   .gap-s {
-    gap: var(--ds-space-2);
+    gap: calc(var(--spacing) * 2);
   }
   .gap-m {
-    gap: var(--ds-space-3);
+    gap: calc(var(--spacing) * 3);
   }
   .gap-l {
-    gap: var(--ds-space-5);
+    gap: calc(var(--spacing) * 5);
   }
   .gap-xl {
-    gap: var(--ds-space-6);
+    gap: calc(var(--spacing) * 8);
   }
 
   /* Text styles and tones. */
@@ -115,89 +115,93 @@ const layout = css`
     overflow-wrap: anywhere;
   }
   .style-title {
-    font: 700 var(--ds-text-2xl) / 1.2 var(--ds-font-display);
-    letter-spacing: -0.01em;
+    font: 600 var(--text-2xl) / 1.2 var(--font-sans);
+    letter-spacing: -0.025em;
   }
   .style-headline {
-    font: 600 var(--ds-text-lg) / 1.3 var(--ds-font-display);
+    font: 600 var(--text-lg) / 1.35 var(--font-sans);
+    letter-spacing: -0.01em;
   }
   .style-body {
-    font-size: var(--ds-text-md);
+    font-size: var(--text-sm);
+    line-height: 1.6;
   }
   .style-callout {
-    font-size: var(--ds-text-sm);
+    font-size: var(--text-sm);
+    line-height: 1.5;
   }
   .style-caption {
-    font-size: var(--ds-text-xs);
+    font-size: var(--text-xs);
     line-height: 1.4;
   }
   .style-mono {
-    font-family: var(--ds-font-mono);
-    font-size: var(--ds-text-sm);
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
   }
   .tone-secondary {
-    color: var(--ds-fg-muted);
+    color: var(--muted-foreground);
   }
   .tone-positive {
-    color: var(--ds-positive);
+    color: var(--success);
   }
   .tone-warning {
-    color: var(--ds-warning);
+    color: var(--warning);
   }
   .tone-danger {
-    color: var(--ds-danger);
+    color: var(--destructive);
   }
   .link {
-    color: var(--ds-accent);
+    color: var(--brand);
+    font-weight: 500;
     text-decoration: underline;
-    text-underline-offset: 2px;
+    text-underline-offset: 4px;
     cursor: pointer;
   }
   .coins {
-    color: var(--ds-coin);
+    color: var(--coin);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 
-  /* Sections, groups, cards. */
+  /* Sections: a muted heading over a card (settings-page style). */
   .section h2 {
-    margin: 0 0 var(--ds-space-2) var(--ds-space-1);
-    font: 600 var(--ds-text-sm) / 1.3 var(--ds-font-display);
-    color: var(--ds-fg-muted);
+    margin: 0 0 calc(var(--spacing) * 2);
+    font: 500 var(--text-sm) / 1.3 var(--font-sans);
+    color: var(--muted-foreground);
   }
   .section .group {
     display: flex;
     flex-direction: column;
-    gap: var(--ds-space-2);
-    padding: var(--ds-space-4);
-    background: var(--ds-fill);
-    border-radius: var(--ds-radius-md);
+    gap: calc(var(--spacing) * 3);
+    padding: calc(var(--spacing) * 4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--card);
+    box-shadow: var(--shadow-xs);
   }
-  /* A form or list brings its own surfaces (fields, choice rows, a list), so its section is not
-     boxed twice. */
+  /* A form or list brings its own surfaces (fields, choice cards, an outlined list), so its
+     section is not boxed twice. */
   .section .group:has(> bui-form, > bui-list) {
     padding: 0;
+    border: 0;
     background: none;
+    box-shadow: none;
   }
   /* A lone row in a section group sits on the group's padding; list rows keep their own. */
   .section .group > bui-row .row {
     padding-inline: 0;
+    min-height: 0;
   }
   .section-footer {
-    margin: var(--ds-space-2) var(--ds-space-1) 0;
-    font-size: var(--ds-text-xs);
-    color: var(--ds-fg-muted);
+    margin: calc(var(--spacing) * 2) 0 0;
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
   }
   .list-end {
     height: 1px;
   }
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--ds-space-2);
-    padding: var(--ds-space-4);
-    background: var(--ds-fill);
-    border-radius: var(--ds-radius-md);
+  .list-retry {
+    align-self: center;
   }
   .image.aspect-square {
     aspect-ratio: 1;
@@ -210,70 +214,81 @@ const layout = css`
     object-fit: contain;
   }
 
-  /* Key-value: a quiet card of label/value rows (bare inside a group or card). */
+  /* Key-value: label/value rows, in a card unless already inside one. */
   .key-value {
     display: flex;
     flex-direction: column;
-    gap: var(--ds-space-2);
-    padding: var(--ds-space-4);
-    background: var(--ds-fill);
-    border-radius: var(--ds-radius-md);
+    gap: calc(var(--spacing) * 2.5);
+    padding: calc(var(--spacing) * 4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    background: var(--card);
+    font-size: var(--text-sm);
   }
   .group .key-value,
   .card .key-value {
     padding: 0;
+    border: 0;
     background: none;
   }
   .kv {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    gap: var(--ds-space-1) var(--ds-space-4);
+    gap: calc(var(--spacing) * 1) calc(var(--spacing) * 4);
   }
   .kv dt {
-    color: var(--ds-fg-muted);
+    color: var(--muted-foreground);
   }
   .kv dd {
     text-align: end;
-    font-weight: 600;
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
   .colour-swatch,
   .colour-value {
     display: inline-flex;
     align-items: center;
-    gap: var(--ds-space-2);
+    gap: calc(var(--spacing) * 2);
   }
 
-  /* Empty state. */
+  /* Empty state (shadcn/ui Empty). */
   .empty-state {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--ds-space-2);
-    padding: var(--ds-space-6) var(--ds-space-4);
+    gap: calc(var(--spacing) * 2);
+    padding: calc(var(--spacing) * 10) calc(var(--spacing) * 6);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-xl);
     text-align: center;
   }
   .empty-icon {
     display: grid;
     place-items: center;
-    width: 4.5rem;
-    height: 4.5rem;
-    margin-bottom: var(--ds-space-1);
-    border-radius: 50%;
-    background: var(--ds-fill);
-    color: var(--ds-fg-muted);
+    width: calc(var(--spacing) * 10);
+    height: calc(var(--spacing) * 10);
+    margin-bottom: calc(var(--spacing) * 2);
+    border-radius: var(--radius-lg);
+    background: var(--muted);
+    color: var(--foreground);
   }
   .empty-icon .icon {
-    width: 2.25rem;
-    height: 2.25rem;
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+  .empty-state .style-body {
+    max-width: 24rem;
+  }
+  .empty-state bui-button {
+    margin-top: calc(var(--spacing) * 2);
   }
 
   /* Forms and buttons inside screens. */
   .form {
     display: flex;
     flex-direction: column;
-    gap: var(--ds-space-4);
+    gap: calc(var(--spacing) * 5);
   }
   bui-button {
     display: block;
@@ -286,28 +301,27 @@ const layout = css`
   bui-form bui-button .btn {
     width: 100%;
   }
-  .stack.h > bui-button .btn {
+  .stack.h > bui-button .btn,
+  .empty-state bui-button .btn,
+  .alert bui-button .btn {
     width: auto;
-  }
-  .btn.step {
-    min-width: var(--ds-hit);
-    padding: 0;
   }
   .stepper-controls {
     display: flex;
     align-items: center;
-    gap: var(--ds-space-2);
+    gap: calc(var(--spacing) * 2);
   }
-  .stepper-controls input {
-    width: 5rem;
+  .stepper-controls .input {
+    width: calc(var(--spacing) * 20);
     text-align: center;
+    font-variant-numeric: tabular-nums;
   }
   .placeholder {
-    padding: var(--ds-space-2) var(--ds-space-3);
-    border: 1px dashed var(--ds-fill-strong);
-    border-radius: var(--ds-radius-md);
-    color: var(--ds-fg-muted);
-    font-size: var(--ds-text-sm);
+    padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3);
+    border: 1px dashed var(--border);
+    border-radius: var(--radius-md);
+    color: var(--muted-foreground);
+    font-size: var(--text-sm);
   }
 
   /* Island: tile preview. A tile is square-cornered, like on the wall. */
@@ -316,27 +330,27 @@ const layout = css`
     width: min(100%, 12rem);
     aspect-ratio: 1;
     overflow: hidden;
-    border-radius: 4px;
+    border-radius: 2px;
     box-shadow:
-      0 0 0 1px var(--ds-separator) inset,
-      var(--ds-elevation-2);
+      0 0 0 1px var(--border),
+      var(--shadow-md);
   }
   .tile-preview img {
     display: block;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    transition: opacity var(--ds-fast);
+    transition: opacity var(--duration-fast);
   }
   .tile-preview-figure {
     display: flex;
     flex-direction: column;
-    gap: var(--ds-space-1);
+    gap: calc(var(--spacing) * 2);
     margin: 0;
   }
   .tile-preview-title {
-    font-size: var(--ds-text-sm);
-    color: var(--ds-fg-muted);
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
     overflow-wrap: anywhere;
   }
 
@@ -345,25 +359,24 @@ const layout = css`
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: var(--ds-space-2);
-  }
-  .iu-label {
-    font-weight: 600;
+    gap: calc(var(--spacing) * 2);
   }
   .iu-count {
-    font-size: var(--ds-text-sm);
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
   }
   .image-upload {
-    border-radius: var(--ds-radius-md);
+    border-radius: var(--radius-lg);
   }
   .image-upload.drag-over {
-    outline: 2px dashed var(--ds-accent);
+    outline: 2px dashed var(--ring);
     outline-offset: 4px;
   }
   .iu-list {
     display: flex;
     flex-direction: column;
-    gap: var(--ds-space-2);
+    gap: calc(var(--spacing) * 2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -371,22 +384,25 @@ const layout = css`
   .iu-item {
     display: flex;
     align-items: center;
-    gap: var(--ds-space-3);
-    padding: var(--ds-space-2);
-    border-radius: var(--ds-radius-md);
-    background: var(--ds-fill);
+    gap: calc(var(--spacing) * 3);
+    padding: calc(var(--spacing) * 2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
     cursor: grab;
   }
   .iu-item.failed {
-    box-shadow: 0 0 0 1px var(--ds-danger) inset;
+    border-color: var(--destructive);
   }
   .iu-thumb {
     position: relative;
     flex: 0 0 auto;
-    width: 72px;
-    height: 72px;
+    /* THUMB_CSS_PX in image-upload.ts. */
+    width: calc(var(--spacing) * 18);
+    height: calc(var(--spacing) * 18);
     overflow: hidden;
-    border-radius: var(--ds-radius);
+    border-radius: var(--radius-md);
+    background: var(--muted);
   }
   .iu-thumb img {
     display: block;
@@ -399,30 +415,31 @@ const layout = css`
     inset: 0;
     display: grid;
     place-items: center;
-    background: var(--ds-scrim);
-    color: #fff;
+    background: var(--overlay);
+    color: var(--primary-foreground);
   }
   .iu-meta {
     flex: 1 1 auto;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: var(--ds-space-1);
+    gap: calc(var(--spacing) * 1);
   }
   .iu-name {
     display: flex;
     align-items: center;
-    gap: var(--ds-space-2);
-    font-weight: 600;
+    gap: calc(var(--spacing) * 2);
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
   .iu-status {
-    font-size: var(--ds-text-sm);
+    font-size: var(--text-xs);
     overflow-wrap: anywhere;
   }
   .iu-meta progress {
     width: 100%;
     height: 0.375rem;
-    accent-color: var(--ds-accent);
+    accent-color: var(--primary);
   }
   .iu-actions {
     display: flex;
@@ -430,124 +447,125 @@ const layout = css`
     justify-content: flex-end;
     flex: 0 1 auto;
   }
-  .iu-actions .icon-btn {
-    min-width: 2.25rem;
-    padding: 0 var(--ds-space-1);
-  }
   .iu-add {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--ds-space-2);
+    gap: calc(var(--spacing) * 3);
   }
   .iu-drop-hint {
-    font-size: var(--ds-text-sm);
+    font-size: var(--text-sm);
+    color: var(--muted-foreground);
   }
   .crop-dialog {
-    width: min(26rem, calc(100vw - 2rem));
+    width: min(28rem, calc(100vw - 2rem));
   }
   .crop-stage canvas {
     display: block;
     width: 100%;
     aspect-ratio: 1;
-    margin: var(--ds-space-3) 0;
-    background: var(--ds-grout);
-    border-radius: var(--ds-radius);
+    border-radius: var(--radius-md);
+    background: var(--wall);
     touch-action: none;
     cursor: move;
   }
   .crop-controls {
     display: flex;
     align-items: center;
-    gap: var(--ds-space-3);
+    gap: calc(var(--spacing) * 3);
   }
   .crop-zoom {
     flex: 1 1 auto;
     display: flex;
     align-items: center;
-    gap: var(--ds-space-2);
+    gap: calc(var(--spacing) * 2);
+    font-size: var(--text-sm);
+    font-weight: 500;
   }
   .crop-zoom input {
     flex: 1 1 auto;
-    accent-color: var(--ds-accent);
   }
   .crop-tile {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: var(--ds-space-1);
+    gap: calc(var(--spacing) * 1);
     margin: 0;
-    font-size: 0.75rem;
-    color: var(--ds-fg-muted);
+    font-size: var(--text-xs);
+    color: var(--muted-foreground);
   }
   .crop-tile canvas {
-    width: 64px;
-    height: 64px;
-    border-radius: 4px;
-    box-shadow: 0 0 0 1px var(--ds-separator) inset;
+    width: calc(var(--spacing) * 16);
+    height: calc(var(--spacing) * 16);
+    border-radius: 2px;
+    box-shadow: 0 0 0 1px var(--border);
   }
 
   /* Island: colour picker. */
   .cp-row {
     display: flex;
     align-items: center;
-    gap: var(--ds-space-2);
+    gap: calc(var(--spacing) * 2);
   }
   .cp-current {
     flex: 0 0 auto;
-    width: var(--ds-hit);
-    height: var(--ds-hit);
-    border-radius: var(--ds-radius);
-    box-shadow: 0 0 0 1px var(--ds-separator) inset;
+    width: var(--control);
+    height: var(--control);
+    border-radius: var(--radius-md);
+    box-shadow: 0 0 0 1px var(--border) inset;
   }
   .cp-current.empty {
     background-image: linear-gradient(
       45deg,
       transparent 45%,
-      var(--ds-fill-strong) 45% 55%,
+      var(--border) 45% 55%,
       transparent 55%
     );
   }
   .cp-hex {
     max-width: 9rem;
-    font-family: var(--ds-font-mono);
+    font-family: var(--font-mono);
     text-transform: uppercase;
   }
   .cp-swatches {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--ds-space-2);
+    gap: calc(var(--spacing) * 2);
   }
   .cp-swatch {
-    width: var(--ds-hit);
-    height: var(--ds-hit);
+    width: var(--control);
+    height: var(--control);
     border: 0;
-    border-radius: 50%;
+    border-radius: var(--radius-md);
     cursor: pointer;
-    box-shadow: 0 0 0 1px var(--ds-separator) inset;
-    transition: transform var(--ds-fast);
+    box-shadow: 0 0 0 1px var(--border) inset;
+    transition: transform var(--duration-fast);
   }
   .cp-swatch:active {
-    transform: scale(0.92);
+    transform: scale(0.95);
   }
   .cp-swatch[aria-pressed='true'] {
-    outline: 2px solid var(--ds-fg);
+    outline: 2px solid var(--foreground);
     outline-offset: 2px;
   }
   .cp-more summary {
     display: flex;
     align-items: center;
-    min-height: var(--ds-hit);
-    color: var(--ds-accent);
-    font-weight: 600;
+    min-height: var(--control);
+    font-size: var(--text-sm);
+    font-weight: 500;
     cursor: pointer;
+  }
+  .cp-more summary:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
   }
   .cp-area {
     position: relative;
     width: 100%;
     max-width: 18rem;
     aspect-ratio: 3 / 2;
-    border-radius: var(--ds-radius);
+    border-radius: var(--radius-md);
     background-image:
       linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
     touch-action: none;
@@ -564,9 +582,7 @@ const layout = css`
     pointer-events: none;
   }
   .cp-hue-label {
-    display: block;
-    margin-top: var(--ds-space-2);
-    font-size: var(--ds-text-sm);
+    margin-top: calc(var(--spacing) * 3);
   }
   .cp-hue {
     width: 100%;
@@ -575,14 +591,14 @@ const layout = css`
 
   /* Island: sign-in. */
   .gis-button {
-    min-height: var(--ds-hit);
+    min-height: var(--control);
   }
   .dev-sign-in {
-    padding: var(--ds-space-3);
-    border: 1px dashed color-mix(in srgb, var(--ds-warning) 60%, transparent);
-    border-radius: var(--ds-radius-md);
+    padding: calc(var(--spacing) * 4);
+    border: 1px dashed color-mix(in oklab, var(--warning) 60%, transparent);
+    border-radius: var(--radius-lg);
   }
 `;
 
-/** Everything a `<bui-screen>` shadow root adopts: the design system, then BUI layout. */
-export const buiStyles = [...designSystem, layout];
+/** Everything a `<bui-screen>` shadow root adopts: the component library, then BUI layout. */
+export const buiStyles = [...ui, layout];

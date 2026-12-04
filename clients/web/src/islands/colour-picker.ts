@@ -201,7 +201,7 @@ export class BaldosaColourPicker
     const hsv = this.hsv ?? { h: 0, s: 0, v: 0 };
     const pct = (x: number): string => `${Math.round(x * 100)}%`;
     return html`<div class="field colour-picker">
-      <label for=${this.controlId}
+      <label class="label" for=${this.controlId}
         >${n.label}${
           n.required ? html`<span class="required" aria-hidden="true"> *</span>` : nothing
         }</label
@@ -215,7 +215,7 @@ export class BaldosaColourPicker
         <input
           id=${this.controlId}
           type="text"
-          class="cp-hex"
+          class="input cp-hex"
           inputmode="text"
           autocapitalize="characters"
           autocomplete="off"
@@ -279,7 +279,7 @@ export class BaldosaColourPicker
             })}
           ></span>
         </div>
-        <label class="cp-hue-label" for=${this.hueId}>Hue</label>
+        <label class="label cp-hue-label" for=${this.hueId}>Hue</label>
         <input
           id=${this.hueId}
           class="cp-hue"

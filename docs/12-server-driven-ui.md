@@ -336,7 +336,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 - The server never sends colours, fonts or sizes for ordinary components — only **semantic tokens**
   (`style: headline`, `tone: danger`, `spacing: m`).
 - Each client maps tokens to native styling through the [design system](15-design-system.md): Dynamic Type
-  and system colours on iOS, the `--ds-*` tokens and components on web.
+  and system colours on iOS, the shadcn-style tokens and the `src/ui/` component library on web ([Design system](15-design-system.md)).
 - Brand tokens (accent colour, corner radius, coin symbol) come from `GET /v1/ui/theme`, cached, versioned:
   `{ "bui", "version", "accent", "accent_dark", "corner_radius_dp", "coin": { "symbol", "name_singular", "name_plural" } }`.
   Clients re-fetch the theme when `version` changes.

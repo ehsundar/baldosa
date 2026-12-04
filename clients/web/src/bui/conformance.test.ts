@@ -302,7 +302,7 @@ describe('layout', () => {
     expect(a.root.querySelector('.stack.h bui-spacer')).not.toBeNull();
     a.el.remove();
     const b = await mount('component.divider');
-    expect(b.root.querySelector('hr.divider')).not.toBeNull();
+    expect(b.root.querySelector('hr.separator')).not.toBeNull();
   });
 
   it('component.card: a plain card and a tappable one with button semantics', async () => {
@@ -407,7 +407,7 @@ describe('content', () => {
   it('component.empty_state: icon, title, message and a primary button', async () => {
     const { root, host } = await mount('component.empty_state');
     expect(root.querySelector('.empty-icon svg')).not.toBeNull();
-    expect(control(root, 'Redeem a voucher').className).toContain('primary');
+    expect(control(root, 'Redeem a voucher').dataset.style).toBe('primary');
     await click(root, 'Redeem a voucher');
     expect(host.called('navigate')[0]?.args[0]).toBe('/wallet/redeem');
   });
@@ -415,11 +415,11 @@ describe('content', () => {
   it('component.banner: four tones, a title and a button', async () => {
     const { root } = await mount('component.banner');
     for (const t of ['neutral', 'info', 'warning', 'danger']) {
-      expect(root.querySelector(`.banner.tone-${t}`), t).not.toBeNull();
+      expect(root.querySelector(`.alert.tone-${t}`), t).not.toBeNull();
     }
-    expect(root.querySelector('.banner.tone-info .banner-title')).not.toBeNull();
-    expect(root.querySelector('.banner.tone-warning bui-button')).not.toBeNull();
-    expect(root.querySelector('.banner.tone-danger')?.getAttribute('role')).toBe('alert');
+    expect(root.querySelector('.alert.tone-info .alert-title')).not.toBeNull();
+    expect(root.querySelector('.alert.tone-warning bui-button')).not.toBeNull();
+    expect(root.querySelector('.alert.tone-danger')?.getAttribute('role')).toBe('alert');
   });
 });
 
@@ -502,7 +502,7 @@ describe('interactive', () => {
     const buttons = [...root.querySelectorAll('button.btn')];
     for (const s of ['primary', 'secondary', 'destructive', 'plain']) {
       expect(
-        buttons.some((b) => b.classList.contains(s)),
+        buttons.some((b) => (b as HTMLElement).dataset.style === s),
         s,
       ).toBe(true);
     }
@@ -529,7 +529,7 @@ describe('interactive', () => {
       b.getAttribute('aria-label'),
     );
     expect(names).toEqual(['Share', 'Close']);
-    const del = root.querySelector<HTMLButtonElement>('.body button.icon-btn');
+    const del = root.querySelector<HTMLButtonElement>('.body button.btn-ghost');
     del?.click();
     await settle(document.body);
     expect(host.called('confirm')).toHaveLength(1);
@@ -948,12 +948,12 @@ describe('states and screens', () => {
     expect(root.querySelector('.list-end')).not.toBeNull();
     const loading = list?.loadNext();
     await settle(document.body);
-    expect(root.querySelectorAll('li.skeleton')).toHaveLength(3);
+    expect(root.querySelectorAll('li.row-skeleton')).toHaveLength(3);
     expect(host.called('fetchScreen')[0]?.args[0]).toBe('/wallet?cursor=c2');
     release();
     await loading;
     await settle(document.body);
-    expect(root.querySelectorAll('li.skeleton')).toHaveLength(0);
+    expect(root.querySelectorAll('li.row-skeleton')).toHaveLength(0);
     expect(textOf(root)).toContain('Third');
     expect(root.querySelector('.list-end')).toBeNull();
   });
@@ -975,7 +975,7 @@ describe('states and screens', () => {
     const { root } = await mount('screen.envelope');
     expect(root.querySelector('h1')?.textContent).toBe("Ehsan's bakery");
     expect(root.querySelector('[role="toolbar"] button[aria-label="Share"]')).not.toBeNull();
-    expect(root.querySelector('.footer button.primary')).not.toBeNull();
+    expect(root.querySelector('.footer button[data-style="primary"]')).not.toBeNull();
   });
 
   it('screen.update_required: Update opens the trusted store URL directly', async () => {
@@ -1033,8 +1033,8 @@ describe('compatibility (§9)', () => {
     expect(text?.className).toContain('tone-default');
     expect(root.querySelector('.body .stack.v')?.className).toContain('gap-m');
     const btn = control(root, 'Still works');
-    expect(btn.className).toContain('secondary');
-    const icon = root.querySelector('.body button.icon-btn');
+    expect(btn.dataset.style).toBe('secondary');
+    const icon = root.querySelector('.body button.btn-ghost');
     expect(icon?.textContent.trim()).toBe('Launch');
     expect(icon?.querySelector('svg')).toBeNull();
     btn.click();

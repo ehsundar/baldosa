@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EMPTY_TILE_COLOUR } from '../grid/renderer';
 import { resolvePreview } from './tile-preview';
 
 const props = {
@@ -41,7 +42,7 @@ describe('tile preview (live)', () => {
       label: 'Bakery',
     });
     expect(resolvePreview({ ...props, accent_color: 'bad', image_url: null }, {})).toMatchObject({
-      accent: '#12151C',
+      accent: EMPTY_TILE_COLOUR,
       image: null,
     });
   });

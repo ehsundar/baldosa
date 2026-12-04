@@ -4,7 +4,7 @@ import type { IslandRenderer, RenderContext } from '../bui/host';
 import { initials } from '../bui/format';
 import { iconSvg } from '../bui/icons';
 import { allowConfiguredCdn } from '../bui/values';
-import { designSystem } from '../design/components';
+import { buttonVariants, ui } from '../ui';
 import '../bui/index';
 import { DEFAULT_THEME, applyTheme, storeTheme, storedTheme } from '../bui/theme';
 import type { Confirm, Theme, Toast } from '../bui/types';
@@ -76,13 +76,13 @@ export class BaldosaApp extends LitElement {
   };
 
   static override styles = [
-    ...designSystem,
+    ...ui,
     css`
       :host {
         position: fixed;
         inset: 0;
         display: block;
-        background: var(--ds-grout);
+        background: var(--wall);
         overflow: hidden;
       }
       canvas {
@@ -101,30 +101,33 @@ export class BaldosaApp extends LitElement {
         inset: 0;
         display: grid;
         place-items: center;
-        margin: 0;
-        padding: var(--ds-space-6);
-        color: #eceef2;
-        text-align: center;
+        padding: calc(var(--spacing) * 8);
         pointer-events: none;
       }
-      .message .chip {
+      .message .card {
+        max-width: 24rem;
+        align-items: center;
+        text-align: center;
         pointer-events: auto;
-        margin-top: var(--ds-space-4);
+      }
+      .message p {
+        margin: 0;
+        font-size: var(--text-sm);
       }
       .tabs {
         position: absolute;
         left: 50%;
-        bottom: calc(var(--ds-space-4) + env(safe-area-inset-bottom));
+        bottom: calc(calc(var(--spacing) * 4) + env(safe-area-inset-bottom));
         z-index: 3;
         transform: translateX(-50%);
         transition:
-          transform var(--ds-slow) var(--ds-ease),
-          opacity var(--ds-slow) var(--ds-ease),
-          left var(--ds-slow) var(--ds-ease);
+          transform var(--duration-slow) var(--ease-out),
+          opacity var(--duration-slow) var(--ease-out),
+          left var(--duration-slow) var(--ease-out);
       }
-      /* Centred in the space left of the side panel (min(26rem, 100% - 1.5rem) + its 0.75rem margins). */
+      /* Centred in the space left of the side panel. */
       .tabs.beside-panel {
-        left: calc((100% - min(26rem, 100% - 1.5rem) - 1.5rem) / 2);
+        left: calc((100% - min(var(--panel-width), 100%)) / 2);
       }
       .tabs.hidden {
         opacity: 0;
@@ -182,11 +185,15 @@ export class BaldosaApp extends LitElement {
         this.errorMessage === null
           ? nothing
           : html`<div class="message" role="alert">
-              <div>
+              <div class="card">
                 <p>${this.errorMessage}</p>
                 ${
                   this.canRetry
-                    ? html`<button type="button" @click=${() => void this.boot()}>
+                    ? html`<button
+                        type="button"
+                        class=${buttonVariants()}
+                        @click=${() => void this.boot()}
+                      >
                         Try again
                       </button>`
                     : nothing
@@ -210,7 +217,7 @@ export class BaldosaApp extends LitElement {
     const tab = (id: TabId, label: string, content: unknown, onClick: () => void, aria?: string) =>
       html`<button
         type="button"
-        class="tab"
+        class="dock-item"
         aria-current=${this.activeTab === id ? 'page' : nothing}
         aria-label=${aria ?? nothing}
         title=${aria ?? label}
@@ -232,7 +239,7 @@ export class BaldosaApp extends LitElement {
       .filter(Boolean)
       .join(' ');
     return html`<nav class=${classes} aria-label="Main" ?inert=${this.sheetOpen}>
-      <div class="tab-bar">
+      <div class="dock">
         ${tab('wall', 'Wall', iconSvg('grid'), () => this.navigator?.closeAll())}
         ${
           user
@@ -241,7 +248,7 @@ export class BaldosaApp extends LitElement {
               ${tab(
                 'profile',
                 'Profile',
-                html`<span class="tab-avatar" aria-hidden="true"
+                html`<span class="dock-avatar" aria-hidden="true"
                   >${initials(user.display_name)}</span
                 >`,
                 open(PROFILE_ROUTE),

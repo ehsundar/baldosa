@@ -13,6 +13,7 @@
  * A plain `accent_color` text field (the colour picker's fallback) is followed too.
  */
 import { LitElement, html, nothing } from 'lit';
+import { EMPTY_TILE_COLOUR } from '../grid/renderer';
 import { styleMap } from 'lit/directives/style-map.js';
 import type { IslandRenderer } from '../bui/host';
 import { safeColour } from '../bui/format';
@@ -27,8 +28,8 @@ export const LIVE_COLOUR_FIELD = 'accent_color';
 /** The form field a live preview follows for its title. */
 export const LIVE_TITLE_FIELD = 'title';
 
-/** Empty-tile colour (decision log: empty tiles are `#12151c`). */
-const EMPTY_TILE = '#12151C';
+/** Empty-tile colour: the wall's, so the preview matches what the wall draws. */
+const EMPTY_TILE = EMPTY_TILE_COLOUR;
 
 export interface LiveState {
   /** `undefined` = no `image_upload` seen: keep the prop. */

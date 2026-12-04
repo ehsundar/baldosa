@@ -4,7 +4,8 @@
  */
 import { LitElement, css, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
-import { designSystem } from '../design/components';
+import { TONE_ICON, buttonVariants, cn, toneClass, ui } from '../ui';
+import { iconSvg } from '../bui/icons';
 import { TONES, enumOr, str, type Confirm, type Toast } from '../bui/types';
 
 /** How long a toast stays on screen. */
@@ -22,20 +23,23 @@ export class BaldosaToasts extends LitElement {
   static override properties = { toasts: { state: true } };
 
   static override styles = [
-    ...designSystem,
+    ...ui,
     css`
       :host {
         position: absolute;
         left: 50%;
-        bottom: calc(var(--ds-tab-bar-clearance) + var(--ds-space-2) + env(safe-area-inset-bottom));
+        bottom: calc(
+          var(--tab-bar-clearance) + calc(var(--spacing) * 2) + env(safe-area-inset-bottom)
+        );
         transform: translateX(-50%);
         z-index: 4;
+        pointer-events: none;
+        width: min(22rem, calc(100% - calc(var(--spacing) * 8)));
+      }
+      .stack {
         display: flex;
         flex-direction: column;
-        align-items: center;
-        gap: var(--ds-space-2);
-        pointer-events: none;
-        width: min(30rem, calc(100% - 2rem));
+        gap: calc(var(--spacing) * 2);
       }
       .toast {
         pointer-events: auto;
@@ -64,11 +68,14 @@ export class BaldosaToasts extends LitElement {
   }
 
   override render() {
-    return html`<div role="status" aria-live="polite">
+    return html`<div class="stack" role="status" aria-live="polite">
       ${repeat(
         this.toasts,
         (t) => t.id,
-        (t) => html`<div class="toast tone-${t.tone}">${t.text}</div>`,
+        (t) =>
+          html`<div class=${cn('toast', toneClass('toast', t.tone), `tone-${t.tone}`)}>
+            ${iconSvg(TONE_ICON[t.tone])}<span>${t.text}</span>
+          </div>`,
       )}
     </div>`;
   }
@@ -77,7 +84,7 @@ export class BaldosaToasts extends LitElement {
 export class BaldosaConfirm extends LitElement {
   static override properties = { current: { state: true } };
 
-  static override styles = [...designSystem];
+  static override styles = [...ui];
 
   declare current: { confirm: Confirm; resolve: (ok: boolean) => void } | null;
 
@@ -117,19 +124,21 @@ export class BaldosaConfirm extends LitElement {
     const c = this.current?.confirm;
     if (!c) return nothing;
     return html`<dialog
-      class="dialog glass strong"
+      class="dialog"
       aria-labelledby="confirm-title"
       @cancel=${(e: Event) => {
         e.preventDefault();
         this.finish(false);
       }}
     >
-      <h2 id="confirm-title" class="dialog-title">${c.title}</h2>
-      ${typeof c.message === 'string' ? html`<p class="dialog-message">${c.message}</p>` : nothing}
-      <div class="dialog-actions">
+      <div class="dialog-header">
+        <h2 id="confirm-title" class="dialog-title">${c.title}</h2>
+        ${typeof c.message === 'string' ? html`<p class="dialog-description">${c.message}</p>` : nothing}
+      </div>
+      <div class="dialog-footer">
         <button
           type="button"
-          class="btn"
+          class=${buttonVariants({ variant: 'outline' })}
           @click=${() => {
             this.finish(false);
           }}
@@ -138,7 +147,7 @@ export class BaldosaConfirm extends LitElement {
         </button>
         <button
           type="button"
-          class=${c.destructive ? 'btn destructive' : 'btn primary'}
+          class=${buttonVariants({ variant: c.destructive ? 'destructive' : 'default' })}
           autofocus
           @click=${() => {
             this.finish(true);

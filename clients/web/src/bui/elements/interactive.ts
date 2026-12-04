@@ -15,6 +15,15 @@ import {
   type Confirm,
 } from '../types';
 import { actionLink } from './content';
+import { buttonVariants } from '../../ui';
+
+/** BUI button style → library button variant. */
+const BUTTON_VARIANT = {
+  primary: 'default',
+  secondary: 'outline',
+  destructive: 'destructive',
+  plain: 'ghost',
+} as const satisfies Record<(typeof BUTTON_STYLES)[number], string>;
 
 function confirmOf(v: unknown): Confirm | null {
   return isObject(v) && typeof v.title === 'string' ? (v as unknown as Confirm) : null;
@@ -55,7 +64,8 @@ export class BuiButton extends ActionButton<ComponentOf<'button'>> {
     const busy = this.busy;
     return html`<button
       type="button"
-      class="btn ${style}"
+      class=${buttonVariants({ variant: BUTTON_VARIANT[style] })}
+      data-style=${style}
       ?disabled=${n.disabled === true || busy}
       aria-busy=${busy ? 'true' : nothing}
       aria-label=${n.a11y_label ?? nothing}
@@ -73,7 +83,7 @@ export class BuiIconButton extends ActionButton<ComponentOf<'icon_button'>> {
     const icon = iconSvg(n.icon);
     return html`<button
       type="button"
-      class="icon-btn ${icon ? '' : 'text'}"
+      class=${buttonVariants({ variant: 'ghost', size: icon ? 'icon' : 'sm' })}
       title=${n.label}
       aria-label=${icon ? n.label : nothing}
       ?disabled=${n.disabled === true || this.busy}

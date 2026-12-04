@@ -12,6 +12,7 @@ import { iconSvg } from './icons';
 import { renderChildren } from './render';
 import { buiStyles } from './styles';
 import type { Banner, Screen } from './types';
+import { buttonVariants } from '../ui';
 
 export interface ScreenChrome {
   /** Show a back button (a pushed screen with something under it). */
@@ -41,15 +42,16 @@ export class BuiScreen extends LitElement implements ScreenScope {
       .bar {
         display: flex;
         align-items: center;
-        gap: 0.25rem;
-        padding: var(--ds-space-2) var(--ds-space-3) var(--ds-space-1) var(--ds-space-5);
-        min-height: 3.25rem;
+        gap: calc(var(--spacing) * 1);
+        min-height: calc(var(--spacing) * 14);
+        padding: calc(var(--spacing) * 2) calc(var(--spacing) * 3) calc(var(--spacing) * 2)
+          calc(var(--spacing) * 5);
       }
       .bar h1 {
         flex: 1 1 auto;
         min-width: 0;
         margin: 0;
-        font: 700 var(--ds-text-xl) / 1.25 var(--ds-font-display);
+        font: 600 var(--text-lg) / 1.3 var(--font-sans);
         letter-spacing: -0.01em;
         overflow-wrap: anywhere;
       }
@@ -57,26 +59,28 @@ export class BuiScreen extends LitElement implements ScreenScope {
         outline: none;
       }
       .bar .back {
-        margin-inline-start: calc(-1 * var(--ds-space-3));
+        margin-inline-start: calc(var(--spacing) * -2);
       }
       .toolbar {
         display: flex;
         align-items: center;
+        gap: calc(var(--spacing) * 1);
       }
       .body {
         flex: 1 1 auto;
         overflow-y: auto;
         overscroll-behavior: contain;
-        padding: var(--ds-space-2) var(--ds-space-4) var(--ds-space-5);
+        padding: calc(var(--spacing) * 2) calc(var(--spacing) * 5) calc(var(--spacing) * 6);
         display: flex;
         flex-direction: column;
-        gap: var(--ds-space-4);
+        gap: calc(var(--spacing) * 6);
       }
       .footer {
         display: flex;
         flex-direction: column;
-        gap: var(--ds-space-2);
-        padding: var(--ds-space-2) var(--ds-space-4) var(--ds-space-4);
+        gap: calc(var(--spacing) * 2);
+        padding: calc(var(--spacing) * 4) calc(var(--spacing) * 5);
+        border-top: 1px solid var(--border);
       }
     `,
   ];
@@ -161,7 +165,7 @@ export class BuiScreen extends LitElement implements ScreenScope {
           this.chrome.back
             ? html`<button
                 type="button"
-                class="icon-btn back"
+                class=${buttonVariants({ variant: 'ghost', size: 'icon', class: 'back' })}
                 aria-label="Back"
                 title="Back"
                 @click=${() => {
@@ -180,7 +184,7 @@ export class BuiScreen extends LitElement implements ScreenScope {
           this.chrome.close
             ? html`<button
                 type="button"
-                class="icon-btn"
+                class=${buttonVariants({ variant: 'ghost', size: 'icon' })}
                 aria-label="Close"
                 title="Close"
                 @click=${() => {

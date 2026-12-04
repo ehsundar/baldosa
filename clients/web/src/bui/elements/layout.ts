@@ -20,6 +20,10 @@ import {
 } from '../types';
 import { avatar, displayValue, safeMediaUrl, swatch } from '../values';
 import { safeColour } from '../format';
+import { BADGE_TONE, badgeVariants, buttonVariants, type Tone } from '../../ui';
+
+const badgeForTone = (tone: Tone): string =>
+  badgeVariants({ variant: BADGE_TONE[tone], class: `tone-${tone}` });
 
 class StackElement extends BuiElement<ComponentOf<'vstack'> | ComponentOf<'hstack'>> {
   protected axis: 'v' | 'h' = 'v';
@@ -97,7 +101,7 @@ function trailing(row: RowData, ctx: RenderContext): TemplateResult | typeof not
       return html`<span class="trailing">${displayValue(t.value, ctx.theme, true)}</span>`;
     case 'badge':
       return html`<span class="trailing"
-        ><span class="badge tone-${enumOr(t.tone, TONES, 'neutral')}">${str(t.text)}</span></span
+        ><span class=${badgeForTone(enumOr(t.tone, TONES, 'neutral'))}>${str(t.text)}</span></span
       >`;
     default:
       return nothing;
@@ -233,7 +237,10 @@ export class BuiList extends BuiElement<ComponentOf<'list'>> {
           this.loading
             ? Array.from(
                 { length: placeholders },
-                () => html`<li class="skeleton" aria-hidden="true"><span></span></li>`,
+                () =>
+                  html`<li class="row-skeleton" aria-hidden="true">
+                    <span class="skeleton"></span>
+                  </li>`,
               )
             : nothing
         }
@@ -241,7 +248,11 @@ export class BuiList extends BuiElement<ComponentOf<'list'>> {
       ${
         this.next !== null && !this.loading
           ? this.failed
-            ? html`<button type="button" class="btn plain" @click=${() => void this.loadNext()}>
+            ? html`<button
+                type="button"
+                class=${buttonVariants({ variant: 'ghost', class: 'list-retry' })}
+                @click=${() => void this.loadNext()}
+              >
                 Try again
               </button>`
             : html`<div class="list-end"></div>`
@@ -258,7 +269,7 @@ export class BuiSpacer extends BuiElement<ComponentOf<'spacer'>> {
 
 export class BuiDivider extends BuiElement<ComponentOf<'divider'>> {
   override render() {
-    return html`<hr class="divider" />`;
+    return html`<hr class="separator" />`;
   }
 }
 

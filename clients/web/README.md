@@ -28,6 +28,7 @@ constants and limits from it. Public data — `world.json`, chunk documents, ima
 | `src/bui/`     | BUI renderer: one Lit element per component (`elements/`), actions and results    |
 |                | (`actions.ts`), validation, theme, API client, conformance tests                  |
 | `src/islands/` | Native islands: `sign_in`, `tile_preview` (`image_upload`, `colour_picker`: M4)   |
+| `src/ui/`      | Component library: shadcn/ui tokens and components for Lit (docs/15)              |
 | `src/dev/`     | BUI fixtures and the `/dev/gallery` screens (development builds only)             |
 | `src/gen/`     | Generated types — do not edit                                                     |
 

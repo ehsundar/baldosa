@@ -8,6 +8,7 @@
  * re-fetches visible screens when the auth state changes.
  */
 import { LitElement, html, nothing } from 'lit';
+import { buttonVariants } from '../ui';
 import { emitAction } from '../bui/base';
 import type { IslandRenderer } from '../bui/host';
 import { isObject, type ComponentOf } from '../bui/types';
@@ -245,14 +246,27 @@ export class BaldosaSignIn extends LitElement {
                 Development only: sign in without Google.
               </p>
               <div class="field">
-                <label for="dev-email">Email</label>
-                <input id="dev-email" name="email" type="email" autocomplete="email" required />
+                <label class="label" for="dev-email">Email</label>
+                <input
+                  class="input"
+                  id="dev-email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  required
+                />
               </div>
               <div class="field">
-                <label for="dev-name">Display name</label>
-                <input id="dev-name" name="display_name" type="text" autocomplete="name" />
+                <label class="label" for="dev-name">Display name</label>
+                <input
+                  class="input"
+                  id="dev-name"
+                  name="display_name"
+                  type="text"
+                  autocomplete="name"
+                />
               </div>
-              <button type="submit" class="btn primary" ?disabled=${this.busy}>
+              <button type="submit" class=${buttonVariants()} ?disabled=${this.busy}>
                 ${this.busy ? html`<span class="spinner" aria-hidden="true"></span>` : nothing}
                 <span class="btn-label">Sign in (dev)</span>
               </button>

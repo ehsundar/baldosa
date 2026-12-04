@@ -21,7 +21,7 @@ Code comments explain *how*; these documents explain everything else.
 | 12 | [Server-driven UI](12-server-driven-ui.md) | The Baldosa UI protocol: components, actions, versioning, native islands |
 | 13 | [Published content](13-published-content.md) | Process on write, read from the bucket: layout, documents, publisher, unpublishing |
 | 14 | [Limits](14-limits.md) | Every upper cap in one place (generous defaults, config-driven) |
-| 15 | [Design system](15-design-system.md) | Brand palette, tokens and components for everything around the wall |
+| 15 | [Design system](15-design-system.md) | shadcn/ui design language: tokens and the `src/ui/` component library around the wall |
 
 ### Architecture Decision Records
 
@@ -44,6 +44,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0012](adr/0012-direct-private-uploads-and-async-processing.md) | Direct uploads to a private bucket, server-side processing, square images | Accepted |
 | [0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md) | Ledger invariants enforced by Postgres, and idempotent UI actions | Accepted |
 | [0014](adr/0014-wireguard-vpn-on-the-vm.md) | Personal WireGuard VPN on the production VM | Accepted |
+| [0015](adr/0015-shadcn-design-language-lit-component-library.md) | shadcn/ui design language, as an in-repo Lit component library | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

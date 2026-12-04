@@ -40,12 +40,16 @@ import { gridLineAlpha, gridLineWidthPx } from './view';
 export type CreateRendererResult =
   { ok: true; renderer: GridRenderer } | { ok: false; reason: string };
 
-/** Empty tiles (the clear colour). */
-export const EMPTY_TILE_COLOUR = '#12151c';
-/** Grid lines, drawn over tiles once they are large enough (§6). */
-export const GRID_LINE_COLOUR = '#0b0d12';
-/** Selected-tile outline. */
-export const SELECTION_COLOUR: readonly [number, number, number, number] = [1, 1, 1, 0.95];
+/*
+ * Wall palette: the neutral (zinc) greys of the UI library (docs/15-design-system.md), so the wall
+ * and the panels over it read as one surface. The wall itself is the UI's `--wall`.
+ */
+/** Empty tiles (the clear colour): zinc-900. */
+export const EMPTY_TILE_COLOUR = '#18181b';
+/** Grid lines, drawn over tiles once they are large enough (§6): zinc-950, the wall. */
+export const GRID_LINE_COLOUR = '#09090b';
+/** Selected-tile outline: near-white (`--primary` in dark mode, zinc-200). */
+export const SELECTION_COLOUR: readonly [number, number, number, number] = [0.894, 0.894, 0.906, 1];
 /** Selected-tile outline width in CSS px. */
 export const SELECTION_BORDER_CSS_PX = 2;
 /** Tile corner radius as a fraction of the tile size, capped at `TILE_CORNER_MAX_CSS_PX`. */
@@ -57,8 +61,8 @@ export const LIFT_RISE = 0.04;
 export const LIFT_SHADOW_DY = 0.07;
 export const LIFT_SHADOW_BLUR = 0.16;
 export const LIFT_SHADOW_ALPHA = 0.55;
-/** An empty tile lifts as a slightly lighter square, inviting a purchase. */
-export const LIFT_EMPTY_COLOUR = '#202533';
+/** An empty tile lifts as a slightly lighter square (zinc-800), inviting a purchase. */
+export const LIFT_EMPTY_COLOUR = '#27272a';
 
 /** Corner radius in physical pixels for tiles `tilePx` wide (tiny tiles stay square). */
 export function tileCornerPx(tilePx: number, dpr: number): number {
