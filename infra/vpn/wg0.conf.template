@@ -22,6 +22,8 @@ PostUp = ip6tables -I FORWARD 1 -i wg0 -o @WAN_IF@ -s @SUBNET6@ -j ACCEPT
 PostUp = ip6tables -I FORWARD 1 -i wg0 -o wg0 -s @SUBNET6@ -d @SUBNET6@ -j ACCEPT
 PostUp = ip6tables -I FORWARD 1 -i @WAN_IF@ -o wg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
 PostUp = ip6tables -t nat -A POSTROUTING -s @SUBNET6@ -o @WAN_IF@ -j MASQUERADE
+# Let the VM itself resolve device names (e.g. ssh -J through it to laptop.vpn.internal).
+PostUp = resolvectl dns wg0 10.77.77.1 fd77:77:77::1 && resolvectl domain wg0 '~vpn.internal' || true
 # Clamp TCP MSS so full-tunnel clients on low-MTU networks (mobile, PPPoE, corporate) don't stall.
 PostUp = iptables  -t mangle -A FORWARD -i wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
 PostUp = ip6tables -t mangle -A FORWARD -i wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu

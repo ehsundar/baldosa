@@ -49,6 +49,7 @@ VPN_HOST=$VPN_HOST
 LISTEN_PORT=$LISTEN_PORT
 DNS4=${ADDR4%/*}
 DNS6=${ADDR6%/*}
+VPN_DOMAIN=vpn.internal
 EOF
 
 echo "==> $WG_CONF"
@@ -71,6 +72,7 @@ mv "$tmp" "$WG_CONF"
 
 echo "==> unbound"
 install -m 644 "$HERE/unbound.conf" /etc/unbound/unbound.conf.d/baldosa-vpn.conf
+"$HERE/add-peer.sh" --sync-dns --no-reload
 unbound-checkconf >/dev/null
 systemctl enable -q unbound
 systemctl restart unbound

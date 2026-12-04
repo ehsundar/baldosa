@@ -18,7 +18,8 @@ What it gives you:
 | Endpoint | `vpn.ehsandar.dev:51820` **UDP** (WireGuard's standard port; UDP 443 on this VM is already taken by another service's HTTP/3) |
 | VPN subnet | `10.77.77.0/24`, `fd77:77:77::/64` (chosen to avoid common home, office and Docker ranges) |
 | Server | `10.77.77.1` / `fd77:77:77::1` — also the DNS resolver |
-| Devices | `.2` onwards, allocated by `add-peer.sh` in order (plan: `.2` laptop, `.3` phone) |
+| Devices | `.2` onwards, allocated by `add-peer.sh` in order (`.2` laptop, `.3` phone) |
+| Names | `<device>.vpn.internal` (e.g. `laptop.vpn.internal`), `server.vpn.internal` for the VM; reverse lookups too |
 | Crypto | WireGuard (Curve25519, ChaCha20-Poly1305) + a per-device pre-shared key (extra, post-quantum layer) |
 | Client MTU | 1380 (safe on mobile, PPPoE and tunnelled office networks); the server clamps TCP MSS |
 
@@ -29,7 +30,8 @@ Files here:
 | [`setup.sh`](setup.sh) | — | Installs and (re)configures everything on the VM; idempotent; keeps keys and peers |
 | [`add-peer.sh`](add-peer.sh) | — | Add / list / remove devices; prints the client config and a QR code |
 | [`wg0.conf.template`](wg0.conf.template) | `/etc/wireguard/wg0.conf` | Server interface, forwarding and NAT rules |
-| [`unbound.conf`](unbound.conf) | `/etc/unbound/unbound.conf.d/baldosa-vpn.conf` | Resolver, VPN-only |
+| [`unbound.conf`](unbound.conf) | `/etc/unbound/unbound.conf.d/baldosa-vpn.conf` | Resolver, VPN-only; serves the `vpn.internal` zone |
+| (generated) | `/etc/unbound/baldosa-vpn-hosts.conf` | Device names, rewritten by `add-peer.sh` from the peer list on every add / remove |
 | [`sysctl.conf`](sysctl.conf) | `/etc/sysctl.d/90-baldosa-vpn.conf` | IP forwarding (IPv4 + IPv6) |
 
 **No keys are in Git.** The server key lives only in `/etc/wireguard/server.key` (mode 600) on the VM;
@@ -80,7 +82,20 @@ once and not stored. Turn on *On-demand* for Wi-Fi and cellular.
 
 **Only reaching other devices, not routing all traffic:** add `--split`.
 
-## 3. Checks
+## 3. Device names
+
+While on the VPN, every device is `<name>.vpn.internal`; the name is the one given to `add-peer.sh`.
+The `.internal` top-level domain is reserved for private use, so it never clashes with a real domain, and
+the zone is answered only by the VPN resolver (unknown names are NXDOMAIN, never sent upstream).
+
+- Client configs list `vpn.internal` as a **search domain** (`DNS = 10.77.77.1, fd77:77:77::1, vpn.internal`),
+  so short names work: `ssh laptop`, `ping phone`. Configs made before this was added: append
+  `, vpn.internal` to the `DNS` line.
+- The VM resolves the zone too (`wg0` gets `~vpn.internal` routing in `systemd-resolved`), so jumping
+  through it by name works: `ssh -J root@vpn.ehsandar.dev <user>@laptop.vpn.internal`.
+- `--split` devices keep their own DNS, so the names don't resolve there; use the IPs.
+
+## 4. Checks
 
 ```bash
 # on the VM
@@ -88,7 +103,7 @@ sudo /opt/vpn/add-peer.sh --list          # devices, addresses, last handshake
 sudo wg show wg0                           # transfer counters per peer
 # on a connected device
 curl -4 https://ifconfig.me ; curl -6 https://ifconfig.me   # both show the VM's addresses
-dig +short txt whoami.ds.akamai.net        # resolver IP is the VM, not the local network
+dig +short laptop.vpn.internal             # 10.77.77.2
 dig dnssec-failed.org                      # SERVFAIL = DNSSEC validation works
 ping 10.77.77.2                            # another device
 ```
@@ -96,7 +111,7 @@ ping 10.77.77.2                            # another device
 Also check <https://dnsleaktest.com> shows only Quad9/Cloudflare, and that `nmap -sU -p 51820 <vm>` from
 outside reports `open|filtered` (WireGuard never answers unauthenticated packets).
 
-## 4. Operations
+## 5. Operations
 
 - **Lost or retired device:** `sudo /opt/vpn/add-peer.sh --remove <name>` — effective immediately.
 - **Rotate the server key:** delete `/etc/wireguard/server.key`, re-run `setup.sh`, and re-add every device.
@@ -107,13 +122,13 @@ outside reports `open|filtered` (WireGuard never answers unauthenticated packets
   not its address. Update it by hand if the VM's IP ever changes.
 - **If the office blocks UDP 51820:** WireGuard has no TCP mode. Use the phone's hotspot, or the SSH route below.
 
-## 5. Reaching the laptop from the office MacBook (no installs)
+## 6. Reaching the laptop from the office MacBook (no installs)
 
 The office MacBook cannot run WireGuard, but it has `ssh`. The VM is on the VPN, so it can be the jump host:
 
 ```bash
-ssh -J deploy@vpn.ehsandar.dev <laptop-user>@10.77.77.2
-# or forward a port from the laptop:  ssh -J deploy@vpn.ehsandar.dev -L 8080:localhost:8080 <laptop-user>@10.77.77.2
+ssh -J deploy@vpn.ehsandar.dev <laptop-user>@laptop.vpn.internal
+# or forward a port from the laptop:  ssh -J deploy@vpn.ehsandar.dev -L 8080:localhost:8080 <laptop-user>@laptop.vpn.internal
 ```
 
 This needs the office key in `authorized_keys` on the VM **and** the laptop. Before relying on it,
