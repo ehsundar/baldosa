@@ -8,7 +8,7 @@
  *   selecting a tile.
  * - Selecting a tile pushes `/@x,y,{z}z` (`{ kind: 'tile' }`), so Back returns to the previous state.
  */
-import { formatDeepLink, parseDeepLink } from '../grid/deeplink';
+import { formatDeepLink, parseDeepLinkPath } from '../grid/deeplink';
 import type { Tile } from '../grid/math';
 import { shellSearch } from './navigator';
 
@@ -44,7 +44,7 @@ export interface RouterDeps {
 
 /** Reads the current route; `null` when the path is not a deep link. */
 export function readRoute(deps: Pick<RouterDeps, 'location' | 'history'>): Route | null {
-  const link = parseDeepLink(deps.location.pathname);
+  const link = parseDeepLinkPath(deps.location.pathname);
   if (!link) return null;
   const state = deps.history.state as HistoryState | null;
   return {

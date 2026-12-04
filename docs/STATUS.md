@@ -1,7 +1,7 @@
 # Build status
 
 **As of 2026-12-01.** Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
-deployment is **prepared, not executed**: everything that needs a human account (GitHub, Hetzner,
+deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
 Cloudflare/R2, Google) is listed below. iOS (M5) was out of scope for this build.
 
 Quality bar at the last commit:

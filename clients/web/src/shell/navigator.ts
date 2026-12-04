@@ -24,7 +24,7 @@ import {
   type Screen,
   type Toast,
 } from '../bui/types';
-import { parseDeepLink } from '../grid/deeplink';
+import { parseDeepLinkPath } from '../grid/deeplink';
 import type { Tile } from '../grid/math';
 import type { AuthController } from './auth';
 import { parseTileRoute, tileRoute } from './tile-sheet';
@@ -239,7 +239,7 @@ export class Navigator implements BuiHost {
       this.changed();
       return true;
     }
-    if (path === '/' || parseDeepLink(path)) {
+    if (path === '/' || parseDeepLinkPath(path)) {
       // Back to the wall: drop every screen; the tile entry follows the wall's selection.
       if (this.screenDepth() > 0) {
         this.entries = this.entries.filter((e) => e.kind === 'tile');
@@ -280,7 +280,7 @@ export class Navigator implements BuiHost {
       this.changed();
       return;
     }
-    const at = parseDeepLink(path);
+    const at = parseDeepLinkPath(path);
     if (at) {
       this.gridFocus(at.x, at.y, null);
       return;

@@ -39,6 +39,21 @@ export function parseDeepLink(path: string): DeepLink | null {
   return zoom_dp === null ? null : { x, y, zoom_dp };
 }
 
+/**
+ * Parses `location.pathname`, which may arrive percent-encoded: Cloudflare's static hosting redirects
+ * `/@3,4` to `/%403%2C4` before serving index.html. Decodes, then applies the contract grammar of
+ * {@link parseDeepLink} (which itself never decodes). A malformed escape is not a deep link.
+ */
+export function parseDeepLinkPath(pathname: string): DeepLink | null {
+  let path: string;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  return parseDeepLink(path);
+}
+
 /** `/@x,y`, plus `,{z}z` when a zoom is given (rounded and clamped to 1–99999 dp). */
 export function formatDeepLink(x: number, y: number, zoomDp: number | null = null): string {
   if (zoomDp === null) return `${PREFIX}${x},${y}`;

@@ -41,6 +41,17 @@ describe('readRoute', () => {
     });
   });
 
+  it('reads a link that the static host percent-encoded (/@3,4 → /%403%2C4)', () => {
+    const { loc, hist } = fakeHistory('/%403%2C4%2C48z');
+    expect(readRoute({ location: loc, history: hist })).toEqual({
+      tile: { x: 3, y: 4 },
+      kind: 'tile',
+      zoom: 48,
+    });
+    loc.pathname = '/%E0%A4%A';
+    expect(readRoute({ location: loc, history: hist })).toBeNull();
+  });
+
   it('ignores paths that are not deep links', () => {
     const { loc, hist } = fakeHistory('/@1,2/');
     expect(readRoute({ location: loc, history: hist })).toBeNull();
