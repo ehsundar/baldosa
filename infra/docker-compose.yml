@@ -6,7 +6,8 @@
 #   cd /opt/baldosa && docker compose pull && docker compose up -d
 #
 # Nothing is published on a host port: cloudflared dials out to Cloudflare and forwards
-# baldosa-api.ehsandar.dev to http://api:8080 on the internal network (ADR-0006).
+# baldosa-api.ehsandar.dev to http://api:8080 and baldosa.ehsandar.dev to http://web:8080 on the
+# internal network (ADR-0006); Cloudflare's CDN caches the web app's hashed assets.
 # Validate locally: just prod-config (docker compose config with the example env file).
 name: baldosa-production
 
@@ -86,6 +87,22 @@ services:
       start_period: 60s
     logging: *logging
 
+  web:
+    # The web app (infra/web/Dockerfile): static files on unprivileged nginx, cached by Cloudflare.
+    image: ${WEB_IMAGE:?set WEB_IMAGE in .env, e.g. ghcr.io/OWNER/baldosa-web}:${WEB_TAG:-latest}
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    <<: *hardening
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    logging: *logging
+
   cloudflared:
     # Pinned; bump deliberately (docs/runbooks/server-setup.md §6).
     image: cloudflare/cloudflared:2026.11.2
@@ -99,6 +116,8 @@ services:
     restart: unless-stopped
     depends_on:
       api:
+        condition: service_started
+      web:
         condition: service_started
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}

@@ -51,14 +51,14 @@ baldosa/
 │   ├── .env.production.example      # template for /opt/baldosa/.env on the VM (placeholders only)
 │   ├── docker-compose.dev.yml       # local: postgres + minio (+ one-shot bucket init), project name `baldosa`
 │   ├── minio/init.sh                # creates baldosa-public (anonymous read) and baldosa-private
-│   ├── cloudflared/config.yml       # tunnel ingress (record of the dashboard config; template)
+│   ├── cloudflared/config.yml       # tunnel ingress (api + web hostnames), mounted by the compose file
+│   ├── r2/                          # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
 │   ├── backup/                      # backup image: nightly pg_dump → R2, retention, restore, local rehearsal
-│   └── web/wrangler.jsonc           # Cloudflare static hosting for clients/web/dist
+│   └── web/                         # web image: Dockerfile (Vite build → nginx) + nginx.conf (cache headers)
 └── .github/workflows/
     ├── server.yml
     ├── web.yml
-    ├── deploy.yml                   # manual / v* tag: images → GHCR, ssh deploy, /readyz smoke test
-    ├── web-deploy.yml               # manual / v* tag: vite build → wrangler deploy
+    ├── deploy.yml                   # push to main / v* tag / manual: images → GHCR, ssh deploy, smoke test
     └── ios.yml                      # build + tests on macOS runner (M5)
 ```
 

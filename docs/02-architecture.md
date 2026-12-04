@@ -62,7 +62,7 @@ flowchart LR
 | **Public bucket** | Published projection: `world.json`, chunk and tile documents, image variants. Serves all anonymous reads | Cloudflare R2 + custom domain `baldosa-cdn` |
 | **Backup bucket** | Nightly database dumps, private | Cloudflare R2 (separate bucket) |
 | **cloudflared** | Outbound-only tunnel from the VM to Cloudflare | Cloudflare Tunnel |
-| **Static hosting** | Serves the exported web build | Cloudflare Workers static assets (or Pages) |
+| **Web server** | Serves the exported web build | nginx container on the VM behind the tunnel; Cloudflare's CDN caches the hashed assets |
 
 ## 3. Server internals
 
@@ -244,7 +244,7 @@ sequenceDiagram
 | Correct money | Double-entry ledger, DB-level constraints, idempotency keys, single transactions |
 | Small attack surface | No open inbound ports (tunnel), images re-encoded, server-issued sessions |
 | Recoverability | Nightly `pg_dump` to R2; images immutable in R2; infra in Git |
-| Cheap | One VM; Cloudflare free tier for CDN, TLS, R2 (10 GB), static hosting |
+| Cheap | One VM; Cloudflare free tier for CDN, TLS, tunnel, R2 (10 GB) |
 
 ## 7. Open questions
 

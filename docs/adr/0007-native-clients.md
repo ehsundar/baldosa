@@ -21,7 +21,7 @@ and a few native islands.
 | Routing | History API, routes = URLs | `NavigationStack` + Universal Links | Navigation Compose + App Links |
 | Networking | `fetch` | `URLSession` async/await | Ktor / OkHttp |
 | Sign-in | Google Identity Services | GoogleSignIn-iOS (SPM), later Sign in with Apple | Credential Manager |
-| Build | Vite → static assets on Cloudflare | Xcode, Swift Package Manager, TestFlight | Gradle |
+| Build | Vite → static files (nginx on the VM, cached by Cloudflare) | Xcode, Swift Package Manager, TestFlight | Gradle |
 | Contract types | Generated from OpenAPI + `bui.schema.json` | Generated (`quicktype` / `swift-openapi-generator`) | Generated |
 
 Principles:

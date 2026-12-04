@@ -40,8 +40,8 @@ export function parseDeepLink(path: string): DeepLink | null {
 }
 
 /**
- * Parses `location.pathname`, which may arrive percent-encoded: Cloudflare's static hosting redirects
- * `/@3,4` to `/%403%2C4` before serving index.html. Decodes, then applies the contract grammar of
+ * Parses `location.pathname`, which may arrive percent-encoded: a host or proxy may rewrite `/@3,4` to
+ * `/%403%2C4` (Cloudflare's static hosting did, before the web app moved to our own server). Decodes, then applies the contract grammar of
  * {@link parseDeepLink} (which itself never decodes). A malformed escape is not a deep link.
  */
 export function parseDeepLinkPath(pathname: string): DeepLink | null {

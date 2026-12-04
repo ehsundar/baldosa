@@ -1,9 +1,9 @@
 # 09 · Infrastructure
 
-**Summary.** A single Hetzner Cloud VM runs Docker Compose with three long-lived containers:
-`api`, `postgres`, `cloudflared` (plus a nightly backup job). The VM exposes **no** public HTTP ports;
-Cloudflare Tunnel connects outbound and Cloudflare terminates TLS. The web app is a static build on
-Cloudflare. Images and backups live in R2. A deploy workflow (on every push to `main`, a `v*` tag, or by hand) builds the
+**Summary.** A single Hetzner Cloud VM runs Docker Compose with four long-lived containers:
+`api`, `web`, `postgres`, `cloudflared` (plus a nightly backup job). The VM exposes **no** public HTTP ports;
+Cloudflare Tunnel connects outbound and Cloudflare terminates TLS. The web app is a static build served by
+the `web` container, and Cloudflare's CDN caches its hashed assets. Images and backups live in R2. A deploy workflow (on every push to `main`, a `v*` tag, or by hand) builds the
 container images, pushes them to GHCR and deploys them over SSH.
 
 ---
@@ -12,7 +12,7 @@ container images, pushes them to GHCR and deploys them over SSH.
 
 | Hostname | Points to | Purpose |
 |---|---|---|
-| `baldosa.ehsandar.dev` | Cloudflare static hosting (SPA: unknown paths such as `/@12,-4` serve `index.html`) | Web app |
+| `baldosa.ehsandar.dev` | Cloudflare Tunnel → `web:8080` (nginx; SPA: unknown paths such as `/@12,-4` serve `index.html`), hashed `/assets/` cached at Cloudflare's edge | Web app |
 | `baldosa-api.ehsandar.dev` | Cloudflare Tunnel → `api:8080` | API |
 | `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads: `world.json`, chunks, tile documents, images |
 | `vpn.ehsandar.dev` | VM public IP, **DNS only** (not proxied) | Owner's personal WireGuard VPN, UDP 51820 — not part of Baldosa; see [`infra/vpn/`](../infra/vpn/README.md) and [ADR-0014](adr/0014-wireguard-vpn-on-the-vm.md) |
@@ -33,7 +33,6 @@ flowchart TB
 
     subgraph cfz[Cloudflare]
         dns[DNS + TLS + WAF]
-        static[Static assets<br/>web build]
         r2i[(R2 baldosa-public)]
         r2p[(R2 baldosa-private<br/>uploads + originals)]
         r2b[(R2 baldosa-backups)]
@@ -42,16 +41,17 @@ flowchart TB
     subgraph vm[Hetzner VM · Ubuntu LTS · docker compose]
         cfd[cloudflared]
         api[api]
+        web[web<br/>nginx · static build]
         pg[(postgres<br/>volume pgdata)]
         bk[backup<br/>cron container]
     end
 
-    ci -- wrangler deploy --> static
     ci -- ssh: compose pull && up -d --> vm
     ghcr -. pull .-> api
-    dns --> static
+    ghcr -. pull .-> web
     dns <--> cfd
     cfd --> api
+    cfd --> web
     api --> pg
     api --> r2i
     api --> r2p
@@ -78,7 +78,8 @@ flowchart TB
 |---|---|---|
 | `postgres` | `postgres:17` | Volume `pgdata`; not published on any host port; healthcheck `pg_isready` |
 | `api` | `ghcr.io/<owner>/baldosa-api:<sha>` ([`server/Dockerfile`](../server/Dockerfile): Debian slim, non-root uid 10001, read-only root fs) | Config from `.env` via compose; `depends_on: postgres (healthy)`; healthcheck `/readyz` |
-| `cloudflared` | `cloudflare/cloudflared:<pinned>` | Tunnel `baldosa-hetzner`, **locally managed**: created with the `cloudflared` CLI, credentials from the token in `.env`, ingress `baldosa-api.ehsandar.dev → http://api:8080` from [`infra/cloudflared/config.yml`](../infra/cloudflared/config.yml) (mounted read-only from `/opt/baldosa/cloudflared/`); healthcheck `tunnel ready` |
+| `web` | `ghcr.io/<owner>/baldosa-web:<sha>` ([`infra/web/Dockerfile`](../infra/web/Dockerfile): Vite build on unprivileged nginx, read-only root fs) | Serves `clients/web/dist` on :8080 with SPA fallback ([`infra/web/nginx.conf`](../infra/web/nginx.conf)): `/assets/*` `public, max-age=31536000, immutable` (cached by Cloudflare's edge and browsers; 404s are not), `index.html` `no-cache` (revalidated, so a deploy shows at once); healthcheck `/healthz`. `VITE_API_BASE_URL` is a build argument |
+| `cloudflared` | `cloudflare/cloudflared:<pinned>` | Tunnel `baldosa-hetzner`, **locally managed**: created with the `cloudflared` CLI, credentials from the token in `.env`, ingress `baldosa-api.ehsandar.dev → http://api:8080` and `baldosa.ehsandar.dev → http://web:8080` from [`infra/cloudflared/config.yml`](../infra/cloudflared/config.yml) (mounted read-only from `/opt/baldosa/cloudflared/`); healthcheck `tunnel ready` |
 | `backup` | `ghcr.io/<owner>/baldosa-backup:<sha>` ([`infra/backup/`](../infra/backup/): Alpine + `pg_dump` 17 + `rclone`, non-root) | Nightly 03:00 UTC: `pg_dump -Fc` → `baldosa-backups/pg/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly; unhealthy after 26 h without a successful backup |
 
 All services: `restart: unless-stopped`, Docker log rotation, `no-new-privileges` and dropped
@@ -100,7 +101,7 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | `BALDOSA_ENVIRONMENT=production` | api | compose file (fixed) | no |
 | `BALDOSA_LOG__FORMAT=json` | api | compose file (fixed) | no |
 | `BALDOSA_SERVER__TRUST_CF_CONNECTING_IP=true` (client address for rate limits; safe because the API has no published port, only the tunnel) | api | compose file (fixed) | no |
-| `API_IMAGE`, `API_TAG`, `BACKUP_IMAGE`, `BACKUP_TAG` | compose | VM `.env` (tags pinned by the deploy workflow) | no |
+| `API_IMAGE`, `API_TAG`, `BACKUP_IMAGE`, `BACKUP_TAG`, `WEB_IMAGE`, `WEB_TAG` | compose | VM `.env` (tags pinned by the deploy workflow) | no |
 | `BALDOSA_SERVER__CORS_ORIGINS=["https://baldosa.ehsandar.dev"]` | api | VM `.env` | no |
 | `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID` (web OAuth client id, published in `/v1/config`) | api | VM `.env` | no |
 | `BALDOSA_AUTH__GOOGLE_CLIENT_IDS` (further audiences, e.g. iOS) | api | VM `.env` | no |
@@ -114,7 +115,6 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | `BACKUP_TIME_UTC`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY` | backup | VM `.env` (defaults 03:00, 30, 12) | no |
 | `CLOUDFLARE_TUNNEL_TOKEN` (`cloudflared tunnel token baldosa-hetzner`) | cloudflared | VM `.env` | yes |
 | `SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS` | CI (`deploy.yml`) | GitHub `production` environment secrets | yes |
-| `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (static deploy) | CI (`web-deploy.yml`) | GitHub `production` environment secrets | yes |
 | `API_BASE_URL`, `CDN_BASE_URL` (optional overrides) | CI | GitHub `production` environment variables | no |
 
 `BALDOSA_DEV_AUTH` must never be set in production. `BALDOSA_ENVIRONMENT=production` makes the API
@@ -142,35 +142,32 @@ destroy recent dumps; the lifecycle rule (delete after 400 days) stays as the up
 flowchart LR
     push[push / PR] --> chk[server.yml · web.yml<br/>fmt · clippy · tests · sqlx check<br/>tsc · lint · tests · schema diff]
     trig[push to main · v* tag · manual run<br/>main or v* only] --> dchk[deploy.yml: server checks<br/>server.yml]
-    dchk --> img[build + push<br/>baldosa-api + baldosa-backup :sha]
-    trig --> webb[web-deploy.yml: tests · vite build<br/>clients/web]
+    dchk --> img[build + push<br/>baldosa-api · baldosa-web · baldosa-backup :sha]
     img --> dep[ssh deploy<br/>copy compose · pull · up -d]
-    webb --> wr[wrangler deploy<br/>static assets]
-    dep --> smoke[smoke test<br/>/readyz]
+    dep --> smoke[smoke test<br/>API /readyz · web /healthz]
     smoke --> latest[tag :latest<br/>= deployed :sha]
 ```
 
 - **Checks** (`server.yml`, `web.yml`) run on every push and PR. **Server tests** run against a Postgres
   service container; lint builds use `SQLX_OFFLINE=true` with the checked-in `.sqlx/` cache, as does the
   image build.
-- **Every push to `main` deploys** ([`deploy.yml`](../.github/workflows/deploy.yml),
-  [`web-deploy.yml`](../.github/workflows/web-deploy.yml), both in the GitHub `production` environment),
-  filtered by path: `deploy.yml` runs when `server/`, the compose file, the tunnel ingress, the backup image or
-  the two server workflows change; `web-deploy.yml` when `clients/web/`, `infra/web/` or its own workflow
-  changes. Docs-only commits deploy nothing. `v*` tags and manual runs still deploy everything. Runs queue
-  (never cancel each other). Both refuse any ref other than `main` or a `v*` tag. `deploy.yml` runs the full server checks
+- **Every push to `main` deploys** ([`deploy.yml`](../.github/workflows/deploy.yml), in the GitHub
+  `production` environment), filtered by path: `server/`, `clients/web/`, `contracts/`, the compose file, the
+  tunnel ingress, `infra/backup/`, `infra/web/` or the server workflows. Docs-only commits deploy nothing.
+  `v*` tags and manual runs deploy too. Runs queue (never cancel each other). It refuses any ref other than
+  `main` or a `v*` tag. All three images are rebuilt on every deploy (layer caches keep unchanged ones fast). `deploy.yml` runs the full server checks
   (`server.yml`, as a reusable workflow) before it pushes any image; images are pushed as `:<sha>` only,
-  and `:latest` is moved to that digest only after the deploy and the `/readyz` smoke test succeed.
+  and `:latest` is moved to that digest only after the deploy and the smoke test (API `/readyz`, web `/healthz`) succeeds.
 - **Deploy** copies `infra/docker-compose.yml` to the VM, then runs
-  `API_TAG=<sha> BACKUP_TAG=<sha> docker compose pull api backup && docker compose up -d`. Migrations run
+  `API_TAG=<sha> BACKUP_TAG=<sha> WEB_TAG=<sha> docker compose pull api backup web && docker compose up -d`. Migrations run
   at start-up; the old container keeps serving until the new one is healthy only if we add a blue/green
   step — for v1, a few seconds of downtime are acceptable.
-- **Web** is uploaded to Cloudflare Workers static assets (assets only, SPA fallback) with
-  [`infra/web/wrangler.jsonc`](../infra/web/wrangler.jsonc), built with the production
-  `VITE_API_BASE_URL`, using the `wrangler` version pinned in `clients/web/package.json` (lockfile).
+- **Web** is an image like the API: `infra/web/Dockerfile` builds `clients/web` with the production
+  `VITE_API_BASE_URL` (a build argument from the `API_BASE_URL` variable) and serves it with nginx. No
+  Cloudflare API token is needed anywhere in CI.
 - **Pulling private images**: the deploy job passes its short-lived `GITHUB_TOKEN` (`packages: read`) to the
   VM on stdin, logs in to ghcr.io for the pull and logs out again; no registry credential is stored on the VM.
-- **Fallback without Actions**: `just deploy-vm` copies the sources to the VM, builds both images natively
+- **Fallback without Actions**: `just deploy-vm` copies the sources to the VM, builds all three images natively
   there (`linux/amd64`, BuildKit container capped at 2.2 GB and low CPU priority so the other project on the
   host is not starved), tagged with the short commit SHA, and restarts the stack with those local images.
 - **Rollback**: redeploy the previous image tag (see [Deploy runbook](runbooks/deploy.md)).
@@ -190,7 +187,7 @@ flowchart LR
 |---|---|
 | Hetzner CX22-class VM | ≈ €4–5 |
 | Hetzner snapshots | < €1 |
-| Cloudflare DNS, TLS, Tunnel, static hosting | €0 |
+| Cloudflare DNS, TLS, Tunnel, CDN cache | €0 |
 | R2 (≤ 10 GB, no egress fees) | €0 |
 | Domain | already owned |
 | **Total** | **≈ €5–6** |

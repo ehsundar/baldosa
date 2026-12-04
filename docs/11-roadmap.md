@@ -47,8 +47,8 @@ gantt
 - [x] Publisher + `publish_jobs` outbox; `world.json` and chunk documents in `baldosa-public`; `baldosa admin publish --all`
 - [x] WebGL2 renderer: camera, pan/pinch/wheel, inertia, zoom limits, wrapping, LOD L0–L3, texture atlases
 - [x] Deep links `/@x,y`
-- [x] Production compose, Cloudflare Tunnel config, static hosting config, deploy workflows — *prepared, not executed*
-- [ ] Hetzner VM + Cloudflare Tunnel + static hosting + R2 provisioned ([server setup](runbooks/server-setup.md)) — *needs a human*
+- [x] Production compose, Cloudflare Tunnel config, web image, deploy workflow
+- [x] Hetzner VM + Cloudflare Tunnel + R2 provisioned ([server setup](runbooks/server-setup.md)) — live since 2026-12-04
 - [x] Backup container (nightly `pg_dump`, retention) and **one restore rehearsed locally** against MinIO
 - [ ] Nightly backups running against R2 — *needs a human (R2 bucket + token)*
 

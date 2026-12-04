@@ -104,7 +104,7 @@ docker-build tag="baldosa-api:local":
 r2-apply *args:
     infra/r2/apply.sh {{ args }}
 
-# Copies the sources over SSH, builds the API and backup images natively on the VM (memory-capped, low
+# Copies the sources over SSH, builds the API, web and backup images natively on the VM (memory-capped, low
 # priority), copies the compose file and tunnel ingress, restarts the stack and waits for /readyz.
 # Needs a clean working tree. See docs/runbooks/deploy.md.
 # Deploy the current commit to the VM without GitHub.
@@ -113,9 +113,11 @@ deploy-vm host="hetzner":
     set -euo pipefail
     test -z "$(git status --porcelain)" || { echo "commit or stash your changes first"; exit 1; }
     tag=$(git rev-parse --short HEAD)
+    ssh {{ host }} 'mkdir -p /opt/baldosa/src/clients /opt/baldosa/src/infra /opt/baldosa/cloudflared'
     rsync -az --delete --exclude target --exclude '.env*' server .dockerignore {{ host }}:/opt/baldosa/src/
-    rsync -az --delete infra/backup {{ host }}:/opt/baldosa/src/infra/
-    ssh {{ host }} 'mkdir -p /opt/baldosa/cloudflared'
+    rsync -az --delete infra/backup infra/web {{ host }}:/opt/baldosa/src/infra/
+    rsync -az --delete contracts {{ host }}:/opt/baldosa/src/
+    rsync -az --delete --exclude node_modules --exclude dist --exclude .wrangler clients/web {{ host }}:/opt/baldosa/src/clients/
     scp -q infra/docker-compose.yml {{ host }}:/opt/baldosa/docker-compose.yml
     scp -q infra/cloudflared/config.yml {{ host }}:/opt/baldosa/cloudflared/config.yml
     ssh {{ host }} "set -e; cd /opt/baldosa/src
@@ -124,8 +126,10 @@ deploy-vm host="hetzner":
       nice -n 15 docker buildx build --builder baldosa-builder --platform linux/amd64 \
         -f server/Dockerfile -t baldosa-api:$tag --load .
       nice -n 15 docker buildx build --builder baldosa-builder -t baldosa-backup:$tag --load infra/backup
+      nice -n 15 docker buildx build --builder baldosa-builder --platform linux/amd64 \
+        -f infra/web/Dockerfile -t baldosa-web:$tag --load .
       cd /opt/baldosa && API_IMAGE=baldosa-api API_TAG=$tag BACKUP_IMAGE=baldosa-backup BACKUP_TAG=$tag \
-        docker compose up -d --remove-orphans"
+        WEB_IMAGE=baldosa-web WEB_TAG=$tag docker compose up -d --remove-orphans"
     for i in $(seq 1 30); do
         curl -fsS -o /dev/null https://baldosa-api.ehsandar.dev/readyz && { echo "deployed $tag"; exit 0; }
         sleep 3

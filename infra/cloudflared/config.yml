@@ -11,8 +11,8 @@
 #   cloudflared tunnel token baldosa-hetzner        → CLOUDFLARE_TUNNEL_TOKEN in /opt/baldosa/.env
 #
 # Hostnames are flat (one level under ehsandar.dev) so the free Universal SSL certificate covers them.
-# Only the API goes through the tunnel:
-#   baldosa.ehsandar.dev      → Cloudflare static hosting (Workers static assets), not the tunnel
+# The API and the web app go through the tunnel (both `cloudflared tunnel route dns baldosa-hetzner <host>`);
+# Cloudflare caches the web app's hashed assets at the edge (Cache-Control from infra/web/nginx.conf).
 #   baldosa-cdn.ehsandar.dev  → R2 bucket baldosa-public custom domain (infra/r2/buckets.json), not the tunnel
 
 tunnel: eb1763a1-303d-42ad-aa6e-e321810a5d33
@@ -25,5 +25,9 @@ ingress:
       connectTimeout: 10s
       # Image bytes go straight to R2 via presigned PUTs; only JSON passes through the tunnel.
       keepAliveTimeout: 90s
+  - hostname: baldosa.ehsandar.dev
+    service: http://web:8080
+    originRequest:
+      connectTimeout: 10s
   # Anything else that reaches the tunnel is refused.
   - service: http_status:404

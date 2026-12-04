@@ -283,7 +283,7 @@ allowed) whose value fits in `i32`. The zoom is the tile size in dp: one or more
 lowercase `z`, with a value from 1 to 99999 (link grammar, not a cap: clients clamp it to their zoom
 limits). No `+`, spaces, trailing slash or percent-encoding; the query and fragment are ignored.
 (The grammar itself never decodes. The web client percent-decodes `location.pathname` once before
-parsing, because Cloudflare's static hosting redirects `/@3,4` to `/%403%2C4`.)
+parsing, because a host or proxy may hand it `/%403%2C4` for `/@3,4`; Cloudflare's static hosting did.)
 Coordinates are kept as written and canonicalised with the current bounds, so `/@1000,3` is valid.
 Formatting always writes plain decimal: `/@{x},{y}` or `/@{x},{y},{z}z`. A link without a zoom keeps the
 current zoom (the first view's mid zoom on a fresh load).

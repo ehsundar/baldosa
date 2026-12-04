@@ -49,7 +49,7 @@ advertising platform (yet).
 | Web client | TypeScript, Vite, Lit Web Components, hand-written WebGL2 grid renderer |
 | iOS client | Swift 6, SwiftUI (iOS 17+), Metal grid renderer |
 | UI delivery | Baldosa UI (BUI): server-driven JSON screens rendered natively; grid and platform features as native islands |
-| Hosting | Hetzner Cloud VM (Docker Compose), Cloudflare Tunnel, Cloudflare static hosting for the web build |
+| Hosting | Hetzner Cloud VM (Docker Compose: API, web, Postgres), Cloudflare Tunnel, Cloudflare CDN cache, R2 |
 | Auth | Google ID tokens verified by the server → server-side sessions |
 
 ## Repository layout (planned)

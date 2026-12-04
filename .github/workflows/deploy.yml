@@ -1,8 +1,9 @@
-# Production deploy of the API (docs/09-infrastructure.md §6, docs/runbooks/deploy.md).
+# Production deploy of the API, the web app and the backup job (docs/09-infrastructure.md §6,
+# docs/runbooks/deploy.md).
 #
 # On every push to `main` that touches what runs on the VM (paths below), on a `v*` tag, or manually
-# (Actions → deploy → Run workflow); only from `main` or a `v*` tag (any other ref is refused). Runs the server checks (server.yml), builds and pushes the API and backup images to
-# GHCR as :<sha>, copies infra/docker-compose.yml to the VM, pulls and restarts the stack over SSH,
+# (Actions → deploy → Run workflow); only from `main` or a `v*` tag (any other ref is refused). Runs the server checks (server.yml), builds and pushes the API, web and backup images
+# to GHCR as :<sha>, copies infra/docker-compose.yml to the VM, pulls and restarts the stack over SSH,
 # polls /readyz, and only then moves :latest to the deployed :<sha>.
 #
 # Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
@@ -25,6 +26,9 @@ on:
       - "infra/docker-compose.yml"
       - "infra/cloudflared/**"
       - "infra/backup/**"
+      - "infra/web/**"
+      - "clients/web/**"
+      - "contracts/**"
       - ".github/workflows/deploy.yml"
       - ".github/workflows/server.yml"
     tags: ["v*"]
@@ -70,6 +74,9 @@ jobs:
           - name: baldosa-backup
             context: infra/backup
             file: infra/backup/Dockerfile
+          - name: baldosa-web
+            context: .
+            file: infra/web/Dockerfile
     steps:
       - uses: actions/checkout@v5
 
@@ -91,6 +98,9 @@ jobs:
           file: ${{ matrix.file }}
           # The VM is x86_64 (Hetzner CX-class).
           platforms: linux/amd64
+          # Only the web image uses it (the production API URL is compiled into the bundle).
+          build-args: |
+            VITE_API_BASE_URL=${{ vars.API_BASE_URL || 'https://baldosa-api.ehsandar.dev' }}
           push: true
           # :latest moves only after a successful deploy and smoke test (job `latest`).
           tags: |
@@ -153,19 +163,25 @@ jobs:
              && cd /opt/baldosa \
              && export API_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/baldosa-api API_TAG=${GITHUB_SHA} \
                        BACKUP_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/baldosa-backup BACKUP_TAG=${GITHUB_SHA} \
-             && docker compose pull api backup \
+                       WEB_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/baldosa-web WEB_TAG=${GITHUB_SHA} \
+             && docker compose pull api backup web \
              && docker compose up -d --remove-orphans \
+             && { sha=\$(sha256sum cloudflared/config.yml); \
+                  [ \"\$sha\" = \"\$(cat cloudflared/.applied 2>/dev/null)\" ] \
+                  || { docker compose restart cloudflared && printf '%s\\n' \"\$sha\" > cloudflared/.applied; }; } \
              && docker image prune -f"
 
-      - name: Smoke test (/readyz, up to 60 s)
+      - name: Smoke test (API /readyz and web /healthz, up to 60 s)
+        env:
+          WEB_BASE_URL: ${{ vars.WEB_BASE_URL || 'https://baldosa.ehsandar.dev' }}
         run: |
           for i in $(seq 1 30); do
-            if curl -fsS -o /dev/null "$API_BASE_URL/readyz"; then
+            if curl -fsS -o /dev/null "$API_BASE_URL/readyz" && curl -fsS -o /dev/null "$WEB_BASE_URL/healthz"; then
               echo "ready after ~$((i * 2)) s"; exit 0
             fi
             sleep 2
           done
-          echo "::error::$API_BASE_URL/readyz did not return 200 within 60 s"
+          echo "::error::$API_BASE_URL/readyz or $WEB_BASE_URL/healthz did not return 200 within 60 s"
           exit 1
 
       - name: Remove the key
@@ -182,7 +198,7 @@ jobs:
       packages: write
     strategy:
       matrix:
-        name: [baldosa-api, baldosa-backup]
+        name: [baldosa-api, baldosa-backup, baldosa-web]
     steps:
       - name: Image name (GHCR needs a lower-case owner)
         id: img

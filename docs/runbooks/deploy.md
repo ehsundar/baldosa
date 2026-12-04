@@ -1,31 +1,33 @@
 # Runbook · Deploy
 
 Files: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) (API + backup images, VM),
-[`.github/workflows/web-deploy.yml`](../../.github/workflows/web-deploy.yml) (static web app),
 [`infra/docker-compose.yml`](../../infra/docker-compose.yml). One-time prerequisites (VM, secrets, Cloudflare)
 are in [server setup](server-setup.md); until they exist both workflows fail at their deploy step by design.
 
 ## Normal deploy (push to `main`)
 
-Pushing to `main` deploys whatever the push touched ([Infrastructure §6](../09-infrastructure.md#6-cicd)):
-server, compose, tunnel or backup changes run **deploy**; web changes run **web-deploy**; docs-only pushes
-run neither. To deploy everything regardless, push a tag (`git tag v0.1.0 && git push origin v0.1.0`) or press
-*Run workflow* on **deploy** and/or **web-deploy** (on `main`; any other branch is refused). Then:
+Pushing to `main` runs **deploy** whenever the push touches the server, the web app, contracts, compose, the
+tunnel ingress or the images ([Infrastructure §6](../09-infrastructure.md#6-cicd)); docs-only pushes deploy
+nothing. To deploy regardless, push a tag (`git tag v0.1.0 && git push origin v0.1.0`) or press *Run workflow*
+on **deploy** (on `main`; any other branch is refused). Then:
 
-1. **deploy** runs the server checks (`server.yml`), then builds `ghcr.io/<owner>/baldosa-api` and
+1. **deploy** runs the server checks (`server.yml`), then builds `ghcr.io/<owner>/baldosa-api`,
+   `ghcr.io/<owner>/baldosa-web` (the web app, built with the production `VITE_API_BASE_URL`) and
    `ghcr.io/<owner>/baldosa-backup` for `linux/amd64` and pushes `:<git-sha>`. (Untick *deploy* in a
    manual run to only build and push.)
-2. It copies `infra/docker-compose.yml` to `/opt/baldosa/` and, over SSH (host key pinned by
-   `SSH_KNOWN_HOSTS`), runs:
+2. It copies `infra/docker-compose.yml` and the tunnel ingress to `/opt/baldosa/` and, over SSH (host key
+   pinned by `SSH_KNOWN_HOSTS`), logs the VM in to ghcr.io with the job's token and runs:
    ```bash
-   cd /opt/baldosa && export API_TAG=<git-sha> BACKUP_TAG=<git-sha> \
-     && docker compose pull api backup && docker compose up -d --remove-orphans && docker image prune -f
+   cd /opt/baldosa && export API_TAG=<git-sha> BACKUP_TAG=<git-sha> WEB_TAG=<git-sha> \
+     && docker compose pull api backup web && docker compose up -d --remove-orphans && docker image prune -f
    ```
-3. It polls `https://baldosa-api.ehsandar.dev/readyz` for up to 60 s and fails the job if it is not ready.
-   Only when that succeeds does it point `:latest` at the deployed `:<git-sha>` (no rebuild).
-4. **web-deploy** runs the web tests, builds `clients/web` with the production `VITE_API_BASE_URL` and
-   uploads `dist/` with the pinned wrangler:
-   `pnpm -C clients/web exec wrangler deploy --config ../../infra/web/wrangler.jsonc`.
+   then logs out of ghcr.io again.
+3. It polls `https://baldosa-api.ehsandar.dev/readyz` and `https://baldosa.ehsandar.dev/healthz` for up to
+   60 s and fails the job if either is not ready. Only when both succeed does it point `:latest` at the
+   deployed `:<git-sha>` (no rebuild).
+
+When `infra/cloudflared/config.yml` changed, the job also restarts `cloudflared` (compose does not notice a
+changed mounted file; the applied checksum is kept in `/opt/baldosa/cloudflared/.applied`).
 
 Migrations run automatically when the new API container starts.
 
@@ -55,12 +57,7 @@ It copies `server/` and `infra/backup/` to `/opt/baldosa/src`, builds `baldosa-a
 host is shared), copies the compose file and tunnel ingress, runs `docker compose up -d` with the local image
 names and tags on the command line (`.env` is left alone) and waits up to 90 s for `/readyz`. A first build
 takes around 10–15 minutes; later ones reuse the BuildKit cache. A later bare `docker compose up -d` goes back
-to `.env`'s GHCR `:latest`. The web app is deployed separately:
-
-```bash
-VITE_API_BASE_URL=https://baldosa-api.ehsandar.dev pnpm -C clients/web build
-pnpm -C clients/web exec wrangler deploy --config ../../infra/web/wrangler.jsonc
-```
+to `.env`'s GHCR `:latest`.
 
 Rollback to an image built this way:
 `ssh hetzner 'cd /opt/baldosa && API_IMAGE=baldosa-api API_TAG=<short-sha> docker compose up -d api'`.
@@ -68,8 +65,13 @@ Rollback to an image built this way:
 ## Manual deploy of a specific version
 
 ```bash
-ssh deploy@<server> 'cd /opt/baldosa && API_TAG=<git-sha> docker compose up -d api'
+ssh <user>@<server> 'cd /opt/baldosa && API_TAG=<git-sha> docker compose up -d api'
+ssh <user>@<server> 'cd /opt/baldosa && WEB_TAG=<git-sha> docker compose up -d web'
 ```
+
+Images of earlier deploys stay on the VM (only dangling images are pruned). An image that is no longer there
+must be pulled, which needs a temporary `docker login ghcr.io` with a read-only token (`read:packages`)
+followed by `docker logout ghcr.io`.
 
 (`docker-compose.yml` uses `image: ${API_IMAGE}:${API_TAG:-latest}`, with `API_IMAGE=ghcr.io/<owner>/baldosa-api`
 in `.env`.) A later bare `docker compose up -d` goes back to `:latest`, which is the last image the deploy
@@ -82,8 +84,7 @@ workflow deployed successfully (it is never moved to an image that failed its sm
 3. **If the bad release ran a migration**, the old code must be compatible with the new schema. Our rule —
    *migrations are additive and backwards-compatible for one release* — makes this safe. If not, restore from
    backup (see [backup & restore](backup-restore.md)).
-4. Web rollback: in the Cloudflare dashboard (Workers → `baldosa-web` → Deployments) roll back to the
-   previous version, or re-run **web-deploy** on the previous tag.
+4. Web rollback: the same, with `WEB_TAG=<git-sha> docker compose up -d web`.
 
 ## Local checks before a release
 

@@ -39,7 +39,7 @@ Quality bar at the last commit:
 - WebGL2 renderer: instanced quads, per-LOD texture-array atlases, LRU caches, pan/pinch/wheel/inertia,
   rubber-band zoom limits, seamless wrapping, deep links `/@x,y`, render-on-dirty.
 - Production `infra/docker-compose.yml`, `server/Dockerfile` (non-root, read-only FS), Cloudflare Tunnel config,
-  backup container (nightly `pg_dump`, retention), deploy + web-deploy workflows; **restore rehearsed locally**
+  backup container (nightly `pg_dump`, retention), deploy workflow; **restore rehearsed locally**
   (`just backup-rehearse`).
 
 ### M2 · BUI core + sign-in — done
@@ -99,23 +99,23 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   listing, sweep, media, check-ledger).
 - Backups: `just backup-rehearse`; production compose validation: `just prod-config`.
 
-## Blocked — what a human must do
+## Production — live since 2026-12-04
 
-Nothing below was attempted against real infrastructure. Step-by-step procedures are in the runbooks, with
-human steps marked **[human]**.
+Running: the stack (`api`, `web`, `postgres`, `cloudflared`, `backup`) on the shared Hetzner VM behind the
+tunnel `baldosa-hetzner`; R2 buckets from `infra/r2/buckets.json`; repository `ehsundar/baldosa` (private) with
+the `production` environment's SSH secrets; every push to `main` deploys ([deploy](runbooks/deploy.md)).
 
-1. **GitHub:** create the remote, push `main`, enable branch protection, create the `production` environment and
-   its secrets (`SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS`, `CLOUDFLARE_API_TOKEN`,
-   `CLOUDFLARE_ACCOUNT_ID`). CI has never run on GitHub; expect to fix small workflow issues on first run.
-2. **Hetzner:** VM, firewall, `deploy` user, Docker, `/opt/baldosa/.env` from `infra/.env.production.example`
-   ([server setup](runbooks/server-setup.md)).
-3. **Cloudflare:** R2 buckets (`baldosa-public` with custom domain `baldosa-cdn.ehsandar.dev`, `baldosa-private`,
-   `baldosa-backups`) with CORS and lifecycle rules, scoped R2 tokens (API, backups), the Tunnel and its token,
-   DNS, cache rules, static hosting for the web app (SPA fallback for `/@…`).
-4. **Google:** OAuth web client id → `auth.google_web_client_id` / `auth.google_client_ids`; admin emails →
-   `auth.admin_emails`. Google sign-in is verified only against locally generated keys so far.
-5. **First deploy:** follow [deploy](runbooks/deploy.md): run the stack, `baldosa admin publish --all`, run one
-   manual backup, then rehearse a restore against R2 ([backup & restore](runbooks/backup-restore.md)).
+Still open for a human:
+
+1. **First GitHub deploy:** push `main` and watch `deploy` (CI has not run on GitHub yet; expect small
+   workflow fixes). Until it succeeds the VM runs images built on the VM itself.
+2. **Scoped R2 tokens:** production uses a shared all-buckets key; create the `baldosa-api` and
+   `baldosa-backup` tokens ([server setup §1](runbooks/server-setup.md)) and swap them into `.env`.
+3. **Google:** OAuth web client id → `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID`; admin emails →
+   `BALDOSA_AUTH__ADMIN_EMAILS`. Until then nobody can sign in.
+4. **Backups:** confirm the first nightly dump in `baldosa-backups`, then rehearse a restore against R2
+   ([backup & restore](runbooks/backup-restore.md)).
+5. **Hardening:** a `deploy` user instead of `root` for CI; branch protection on `main`.
 6. **Roadmap "done when" criteria** that need people: "seeded tiles at 60 fps on the author's phone and laptop"
    (M1) and "ten friends have rented and filled tiles" (M4).
 

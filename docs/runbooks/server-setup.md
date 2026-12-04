@@ -4,14 +4,14 @@ Provision production from nothing. Expected time: ~1 hour. Do it once, and again
 VM (the procedure doubles as disaster recovery).
 
 > **Human-only.** Every step marked **[human]** needs an account, a dashboard or a credential and is never
-> done by automation or an agent: Hetzner, Cloudflare (DNS, R2, tunnel, static hosting, API tokens), Google
+> done by automation or an agent: Hetzner, Cloudflare (DNS, R2, tunnel, R2 API tokens), Google
 > Cloud, GitHub secrets and anything typed on the VM. Where a step is a CLI command (`just r2-apply`, the
 > `cloudflared tunnel` commands), it runs under a human's own login (`wrangler login`, `cloudflared tunnel login`). The repository only ships the files these steps use:
 > [`infra/docker-compose.yml`](../../infra/docker-compose.yml),
 > [`infra/.env.production.example`](../../infra/.env.production.example),
 > [`infra/cloudflared/config.yml`](../../infra/cloudflared/config.yml),
-> [`infra/backup/`](../../infra/backup/), [`infra/web/wrangler.jsonc`](../../infra/web/wrangler.jsonc) and the
-> [deploy](../../.github/workflows/deploy.yml) / [web-deploy](../../.github/workflows/web-deploy.yml) workflows.
+> [`infra/backup/`](../../infra/backup/), [`infra/web/`](../../infra/web/) and the
+> [deploy](../../.github/workflows/deploy.yml) workflow.
 
 Before starting, check the files locally: `just docker-build`, `just prod-config`, `just backup-rehearse`.
 
@@ -45,15 +45,14 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
    ```
    Put the new tunnel id in [`infra/cloudflared/config.yml`](../../infra/cloudflared/config.yml) (the ingress
    lives there, mounted by the compose file; the id is not secret, the token is).
-4. **Static hosting** for the web app: nothing to create by hand — the first **web-deploy** run (or a local
-   `pnpm -C clients/web exec wrangler deploy --config ../../infra/web/wrangler.jsonc` after a production build) creates the
-   Workers static-assets project `baldosa-web` with custom domain `baldosa.ehsandar.dev` and SPA fallback
-   (from `infra/web/wrangler.jsonc`). Check afterwards that the domain is attached.
+4. **Web app** — no Cloudflare product to create: it is the `web` container behind the same tunnel.
+   ```bash
+   cloudflared tunnel route dns baldosa-hetzner baldosa.ehsandar.dev
+   ```
+   (the ingress `baldosa.ehsandar.dev → http://web:8080` is already in `infra/cloudflared/config.yml`).
+   Cloudflare caches the hashed `/assets/` files by their `Cache-Control`; no cache rule is needed.
 5. **Cache rule** for `baldosa-cdn.ehsandar.dev`: eligible for cache, respect origin `Cache-Control`, do not cache 404.
    From M4: create an API token with *Zone → Cache Purge* only, for the publisher (`BALDOSA_CLOUDFLARE__PURGE_TOKEN`).
-6. **API token for CI** (`CLOUDFLARE_API_TOKEN`): *Account → Workers Scripts: Edit* on the account and
-   *Zone → Workers Routes: Edit* on `ehsandar.dev` (enough for `wrangler deploy` with a custom domain). Note the
-   account id (`CLOUDFLARE_ACCOUNT_ID`).
 
 ## 2. Google Cloud [human] (needed from M2)
 
@@ -114,8 +113,8 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
 
 Create an environment named `production` (Settings → Environments; optionally require a reviewer) with secrets:
 `SSH_HOST`, `SSH_USER=deploy`, `SSH_DEPLOY_KEY` (a dedicated key, its public half in `deploy`'s
-`authorized_keys`), `SSH_KNOWN_HOSTS`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`. Optional environment
-variables `API_BASE_URL` / `CDN_BASE_URL` override the default production URLs. GHCR needs no secret (the
+`authorized_keys`), `SSH_KNOWN_HOSTS`. No Cloudflare token is needed in CI. Optional environment
+variables `API_BASE_URL` / `WEB_BASE_URL` override the default production URLs (web bundle, smoke test). GHCR needs no secret (the
 workflow uses `GITHUB_TOKEN` with `packages: write`).
 
 ## 5. Final checks [human]
