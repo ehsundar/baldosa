@@ -23,6 +23,11 @@ export const INERTIA_MIN_SPEED = 0.02;
 export const INERTIA_MAX_SPEED = 8;
 /** How far beyond a zoom limit a gesture may stretch: shown = limit × (raw / limit)^k. */
 export const RUBBER_BAND_EXPONENT = 0.35;
+/**
+ * A gesture's raw scale stops at this factor beyond a zoom limit, so holding a pinch cannot zoom on
+ * indefinitely (shown: at most 2^0.35 ≈ 27 % past the limit) and reversing responds at once.
+ */
+export const RUBBER_BAND_MAX_STRETCH = 2;
 /** Duration of the spring back to the zoom limit, and of keyboard / programmatic moves. */
 export const SETTLE_MS = 220;
 
@@ -160,7 +165,11 @@ export class CameraController {
   zoomBy(factor: number, focalX: number, focalY: number): void {
     if (!(factor > 0) || !Number.isFinite(factor)) return;
     this.animation = null;
-    const raw = (this.rawScale ?? this.cam.scale) * factor;
+    const { min, max } = this.limits;
+    const raw = Math.min(
+      max * RUBBER_BAND_MAX_STRETCH,
+      Math.max(min / RUBBER_BAND_MAX_STRETCH, (this.rawScale ?? this.cam.scale) * factor),
+    );
     this.rawScale = raw;
     this.lastFocal = { x: focalX, y: focalY };
     this.cam = zoomAt(this.cam, this.viewport, focalX, focalY, rubberBand(raw, this.limits));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CameraController, SETTLE_MS, rubberBand } from './camera';
+import { CameraController, RUBBER_BAND_MAX_STRETCH, SETTLE_MS, rubberBand } from './camera';
 
 const PARAMS = { zoom_out_floor_dp: 4, zoom_in_max_viewport_percent: 90 };
 const BOUNDS = { min_x: -8, max_x: 7, min_y: -8, max_y: 7 }; // 16 × 16
@@ -41,6 +41,18 @@ describe('CameraController', () => {
     c.tick(SETTLE_MS);
     expect(c.camera.scale).toBe(360);
     expect(c.moving).toBe(false);
+  });
+
+  it('stops the rubber band at a bounded stretch, however long the gesture goes on', () => {
+    const c = controller();
+    const { min } = c.zoomRange;
+    c.jumpTo({ x: 0, y: 0, scale: min });
+    for (let i = 0; i < 200; i++) c.zoomBy(0.8, 200, 400);
+    const floor = rubberBand(min / RUBBER_BAND_MAX_STRETCH, c.zoomRange);
+    expect(c.camera.scale).toBeCloseTo(floor);
+    // Reversing responds at once: no dead zone from accumulated overshoot.
+    c.zoomBy(1.25, 200, 400);
+    expect(c.camera.scale).toBeGreaterThan(floor);
   });
 
   it('keeps the world point under an off-centre focal point fixed', () => {

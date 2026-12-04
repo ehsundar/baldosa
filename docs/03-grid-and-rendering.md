@@ -114,7 +114,8 @@ With a 16 × 16 world on a 400 dp-wide phone, `s_min = 25 dp` — the whole wall
 With a 256 × 256 world on a 1440 px laptop, `s_min ≈ 5.6 px`.
 
 Zoom is applied around the pinch focal point / mouse cursor and clamped to `[s_min, s_max]` with a soft
-rubber-band at the limits.
+rubber-band at the limits: a gesture may stretch its raw scale at most 2× past a limit (shown about
+27 % past it), then springs back when it ends.
 
 ## 5. Chunks
 
