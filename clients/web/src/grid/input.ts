@@ -13,6 +13,8 @@ export const TAP_MAX_MS = 500;
 export const VELOCITY_WINDOW_MS = 100;
 /** Wheel zoom: scale factor per wheel pixel (`exp(−deltaY × k)`). */
 export const WHEEL_ZOOM_PER_PX = 0.002;
+/** Trackpad pinch (ctrl+wheel in pixels): small deltas, so a higher rate per pixel. */
+export const PINCH_ZOOM_PER_PX = 0.01;
 /** Lines and pages are converted to pixels with these sizes. */
 export const WHEEL_LINE_PX = 16;
 /** A wheel gesture is considered over after this much quiet time (then the rubber band settles). */
@@ -240,7 +242,8 @@ export class WallInput {
       e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL ||
       (e.deltaX === 0 && Number.isInteger(e.deltaY) && Math.abs(e.deltaY) >= 50);
     if (e.ctrlKey || e.metaKey || mouseWheel) {
-      this.camera.zoomBy(Math.exp(-dy * WHEEL_ZOOM_PER_PX), p.x, p.y);
+      const rate = e.ctrlKey && !mouseWheel ? PINCH_ZOOM_PER_PX : WHEEL_ZOOM_PER_PX;
+      this.camera.zoomBy(Math.exp(-dy * rate), p.x, p.y);
       if (this.wheelTimer !== null) clearTimeout(this.wheelTimer);
       this.wheelTimer = setTimeout(() => {
         this.wheelTimer = null;

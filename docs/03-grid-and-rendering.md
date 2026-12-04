@@ -296,7 +296,8 @@ restores the view without selecting anything. Share links for a tile (the tile s
 `index.html`.
 
 Wheel input on the web: a mouse wheel, trackpad pinch (ctrl+wheel) and Cmd or Ctrl + scroll zoom at the
-pointer; a plain two-finger trackpad scroll pans.
+pointer; a plain two-finger trackpad scroll pans. Zoom is `exp(−deltaY × k)`: `k = 0.002` per pixel for
+wheels and scrolls, `k = 0.01` for a trackpad pinch, whose deltas are much smaller.
 
 ### 7.3 Memory budget (client)
 
