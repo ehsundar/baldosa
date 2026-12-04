@@ -1,6 +1,6 @@
 # Production deploy of the web app to Cloudflare static hosting (docs/09-infrastructure.md §1, §6).
 #
-# Manual or on a `v*` tag, like deploy.yml. Builds clients/web with the production API URL (the CDN URL
+# On every push to `main` that touches the web app (paths below), on a `v*` tag, or manually, like deploy.yml. Builds clients/web with the production API URL (the CDN URL
 # comes from /v1/config at run time) and uploads dist/ with the wrangler version pinned in
 # clients/web/package.json (config: infra/web/wrangler.jsonc).
 #
@@ -12,6 +12,11 @@ name: web-deploy
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths:
+      - "clients/web/**"
+      - "infra/web/**"
+      - ".github/workflows/web-deploy.yml"
     tags: ["v*"]
 
 permissions:

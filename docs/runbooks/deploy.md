@@ -5,12 +5,12 @@ Files: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) (API
 [`infra/docker-compose.yml`](../../infra/docker-compose.yml). One-time prerequisites (VM, secrets, Cloudflare)
 are in [server setup](server-setup.md); until they exist both workflows fail at their deploy step by design.
 
-## Normal deploy (manual or tag)
+## Normal deploy (push to `main`)
 
-Deploys are **not** automatic on `main` yet (see [Infrastructure §6](../09-infrastructure.md#6-cicd)).
-From a `main` commit whose `server` and `web` checks are green, either push a tag
-(`git tag v0.1.0 && git push origin v0.1.0`, which runs both workflows) or press *Run workflow* on
-**deploy** and/or **web-deploy** in GitHub Actions (on `main`; any other branch is refused). Then:
+Pushing to `main` deploys whatever the push touched ([Infrastructure §6](../09-infrastructure.md#6-cicd)):
+server, compose, tunnel or backup changes run **deploy**; web changes run **web-deploy**; docs-only pushes
+run neither. To deploy everything regardless, push a tag (`git tag v0.1.0 && git push origin v0.1.0`) or press
+*Run workflow* on **deploy** and/or **web-deploy** (on `main`; any other branch is refused). Then:
 
 1. **deploy** runs the server checks (`server.yml`), then builds `ghcr.io/<owner>/baldosa-api` and
    `ghcr.io/<owner>/baldosa-backup` for `linux/amd64` and pushes `:<git-sha>`. (Untick *deploy* in a

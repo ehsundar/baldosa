@@ -3,7 +3,7 @@
 **Summary.** A single Hetzner Cloud VM runs Docker Compose with three long-lived containers:
 `api`, `postgres`, `cloudflared` (plus a nightly backup job). The VM exposes **no** public HTTP ports;
 Cloudflare Tunnel connects outbound and Cloudflare terminates TLS. The web app is a static build on
-Cloudflare. Images and backups live in R2. A deploy workflow (manual or on a `v*` tag) builds the
+Cloudflare. Images and backups live in R2. A deploy workflow (on every push to `main`, a `v*` tag, or by hand) builds the
 container images, pushes them to GHCR and deploys them over SSH.
 
 ---
@@ -141,7 +141,7 @@ destroy recent dumps; the lifecycle rule (delete after 400 days) stays as the up
 ```mermaid
 flowchart LR
     push[push / PR] --> chk[server.yml · web.yml<br/>fmt · clippy · tests · sqlx check<br/>tsc · lint · tests · schema diff]
-    trig[manual run or v* tag<br/>main or v* only] --> dchk[deploy.yml: server checks<br/>server.yml]
+    trig[push to main · v* tag · manual run<br/>main or v* only] --> dchk[deploy.yml: server checks<br/>server.yml]
     dchk --> img[build + push<br/>baldosa-api + baldosa-backup :sha]
     trig --> webb[web-deploy.yml: tests · vite build<br/>clients/web]
     img --> dep[ssh deploy<br/>copy compose · pull · up -d]
@@ -153,10 +153,12 @@ flowchart LR
 - **Checks** (`server.yml`, `web.yml`) run on every push and PR. **Server tests** run against a Postgres
   service container; lint builds use `SQLX_OFFLINE=true` with the checked-in `.sqlx/` cache, as does the
   image build.
-- **Deploys are manual or tag-triggered** ([`deploy.yml`](../.github/workflows/deploy.yml),
-  [`web-deploy.yml`](../.github/workflows/web-deploy.yml), both in the GitHub `production` environment)
-  until production has run for a while; switching them to every push to `main` is a one-line trigger
-  change. Both refuse any ref other than `main` or a `v*` tag. `deploy.yml` runs the full server checks
+- **Every push to `main` deploys** ([`deploy.yml`](../.github/workflows/deploy.yml),
+  [`web-deploy.yml`](../.github/workflows/web-deploy.yml), both in the GitHub `production` environment),
+  filtered by path: `deploy.yml` runs when `server/`, the compose file, the tunnel ingress, the backup image or
+  the two server workflows change; `web-deploy.yml` when `clients/web/`, `infra/web/` or its own workflow
+  changes. Docs-only commits deploy nothing. `v*` tags and manual runs still deploy everything. Runs queue
+  (never cancel each other). Both refuse any ref other than `main` or a `v*` tag. `deploy.yml` runs the full server checks
   (`server.yml`, as a reusable workflow) before it pushes any image; images are pushed as `:<sha>` only,
   and `:latest` is moved to that digest only after the deploy and the `/readyz` smoke test succeed.
 - **Deploy** copies `infra/docker-compose.yml` to the VM, then runs

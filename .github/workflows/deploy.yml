@@ -1,7 +1,7 @@
 # Production deploy of the API (docs/09-infrastructure.md §6, docs/runbooks/deploy.md).
 #
-# Manual (Actions → deploy → Run workflow) or on a `v*` tag; only from `main` or a `v*` tag (any other
-# ref is refused). Runs the server checks (server.yml), builds and pushes the API and backup images to
+# On every push to `main` that touches what runs on the VM (paths below), on a `v*` tag, or manually
+# (Actions → deploy → Run workflow); only from `main` or a `v*` tag (any other ref is refused). Runs the server checks (server.yml), builds and pushes the API and backup images to
 # GHCR as :<sha>, copies infra/docker-compose.yml to the VM, pulls and restarts the stack over SSH,
 # polls /readyz, and only then moves :latest to the deployed :<sha>.
 #
@@ -18,6 +18,15 @@ on:
         type: boolean
         default: true
   push:
+    branches: [main]
+    # Only changes to what runs on the VM; docs-only commits do not restart production.
+    paths:
+      - "server/**"
+      - "infra/docker-compose.yml"
+      - "infra/cloudflared/**"
+      - "infra/backup/**"
+      - ".github/workflows/deploy.yml"
+      - ".github/workflows/server.yml"
     tags: ["v*"]
 
 permissions:
