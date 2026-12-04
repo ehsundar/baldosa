@@ -101,6 +101,10 @@ outside reports `open|filtered` (WireGuard never answers unauthenticated packets
 - **Lost or retired device:** `sudo /opt/vpn/add-peer.sh --remove <name>` — effective immediately.
 - **Rotate the server key:** delete `/etc/wireguard/server.key`, re-run `setup.sh`, and re-add every device.
 - **Updates:** WireGuard is in the kernel and `unbound` is an Ubuntu package; unattended upgrades cover both.
+- **Client log says `DNS resolution failed for … vpn.ehsandar.dev`:** the local resolver (often the home
+  router) is still caching a "no such name" answer. Put the VM's IP in its place (`Endpoint = <ip>:51820`,
+  from `dig +short vpn.ehsandar.dev @1.1.1.1`); this is safe, as the server is authenticated by its key,
+  not its address. Update it by hand if the VM's IP ever changes.
 - **If the office blocks UDP 51820:** WireGuard has no TCP mode. Use the phone's hotspot, or the SSH route below.
 
 ## 5. Reaching the laptop from the office MacBook (no installs)
