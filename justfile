@@ -124,8 +124,8 @@ deploy-vm host="hetzner":
       nice -n 15 docker buildx build --builder baldosa-builder --platform linux/amd64 \
         -f server/Dockerfile -t baldosa-api:$tag --load .
       nice -n 15 docker buildx build --builder baldosa-builder -t baldosa-backup:$tag --load infra/backup
-      cd /opt/baldosa && sed -i -e 's/^API_TAG=.*/API_TAG=$tag/' -e 's/^BACKUP_TAG=.*/BACKUP_TAG=$tag/' .env
-      docker compose up -d --remove-orphans"
+      cd /opt/baldosa && API_IMAGE=baldosa-api API_TAG=$tag BACKUP_IMAGE=baldosa-backup BACKUP_TAG=$tag \
+        docker compose up -d --remove-orphans"
     for i in $(seq 1 30); do
         curl -fsS -o /dev/null https://baldosa-api.ehsandar.dev/readyz && { echo "deployed $tag"; exit 0; }
         sleep 3

@@ -166,10 +166,11 @@ flowchart LR
 - **Web** is uploaded to Cloudflare Workers static assets (assets only, SPA fallback) with
   [`infra/web/wrangler.jsonc`](../infra/web/wrangler.jsonc), built with the production
   `VITE_API_BASE_URL`, using the `wrangler` version pinned in `clients/web/package.json` (lockfile).
-- **Without GitHub** (no remote yet, or Actions unavailable): `just deploy-vm` copies the sources to the VM,
-  builds both images natively there (`linux/amd64`, BuildKit container capped at 2.2 GB and low CPU priority so
-  the other project on the host is not starved), tags them with the short commit SHA, sets `API_TAG` /
-  `BACKUP_TAG` in `.env` and restarts the stack. Images then live only in the VM's local Docker store.
+- **Pulling private images**: the deploy job passes its short-lived `GITHUB_TOKEN` (`packages: read`) to the
+  VM on stdin, logs in to ghcr.io for the pull and logs out again; no registry credential is stored on the VM.
+- **Fallback without Actions**: `just deploy-vm` copies the sources to the VM, builds both images natively
+  there (`linux/amd64`, BuildKit container capped at 2.2 GB and low CPU priority so the other project on the
+  host is not starved), tagged with the short commit SHA, and restarts the stack with those local images.
 - **Rollback**: redeploy the previous image tag (see [Deploy runbook](runbooks/deploy.md)).
 
 ## 7. Observability

@@ -93,9 +93,10 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
    chmod 600 /opt/baldosa/.env && cd /opt/baldosa && docker compose config --quiet
    ```
    Never set `BALDOSA_DEV_AUTH`. Copy the finished `.env` into the password manager.
-8. If the GHCR packages are private, log in with a read-only token (`read:packages`):
-   `docker login ghcr.io -u <github-user>`. (Images exist after the first **deploy** run with *deploy*
-   unticked, or the first tag.)
+8. No registry login is kept on the VM: the **deploy** workflow logs it in to ghcr.io with the job's
+   short-lived `GITHUB_TOKEN` (`packages: read`) for the pull and logs out again. For a manual pull of the
+   private images, log in by hand with a read-only token (`read:packages`) and `docker logout ghcr.io` afterwards.
+   (Images exist after the first **deploy** run, or the first tag.)
 9. Start:
    ```bash
    cd /opt/baldosa && docker compose pull && docker compose up -d && docker compose ps

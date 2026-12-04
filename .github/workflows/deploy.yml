@@ -99,6 +99,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: production
+    permissions:
+      contents: read
+      # The VM pulls the private images with this job's short-lived token (logged out after the pull).
+      packages: read
     env:
       API_BASE_URL: ${{ vars.API_BASE_URL || 'https://baldosa-api.ehsandar.dev' }}
     steps:
@@ -130,10 +134,16 @@ jobs:
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
-            "cd /opt/baldosa \
-             && export API_TAG=${GITHUB_SHA} BACKUP_TAG=${GITHUB_SHA} \
+          # The token travels on stdin (never on a command line) and is valid only while this job runs;
+          # the VM logs out of ghcr.io again whatever happens, so no registry credential stays there.
+          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            "set -e; trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT \
+             && docker login ghcr.io -u '${GITHUB_ACTOR}' --password-stdin >/dev/null \
+             && cd /opt/baldosa \
+             && export API_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/baldosa-api API_TAG=${GITHUB_SHA} \
+                       BACKUP_IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/baldosa-backup BACKUP_TAG=${GITHUB_SHA} \
              && docker compose pull api backup \
              && docker compose up -d --remove-orphans \
              && docker image prune -f"
