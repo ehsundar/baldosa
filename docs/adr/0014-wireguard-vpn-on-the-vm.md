@@ -14,8 +14,10 @@ Cloudflare Tunnel keeps its IP out of public DNS. The VPN is personal infrastruc
 ## Decision
 
 1. Run **WireGuard** (kernel module, `wg-quick@wg0` under systemd) directly on the host, not in Docker.
-2. Endpoint `vpn.ehsandar.dev`, **UDP 443**, as a **DNS-only** (unproxied) A/AAAA record. The Hetzner
-   Cloud Firewall gains one inbound rule: UDP 443. This amends ADR-0006's "only SSH inbound".
+2. Endpoint `vpn.ehsandar.dev`, **UDP 51820**, as a **DNS-only** (unproxied) A/AAAA record. The host
+   firewall (and the Hetzner Cloud Firewall, if attached) gains one inbound rule: UDP 51820. This amends
+   ADR-0006's "only SSH inbound". UDP 443 (most likely to pass office firewalls) was the first choice, but
+   it is already used for HTTP/3 by another service on the VM.
 3. Subnet `10.77.77.0/24` + `fd77:77:77::/64`; full tunnel by default (IPv4 and IPv6 NAT, so neither leaks);
    peers may reach each other; nothing from the internet may open a connection into the VPN.
 4. Clients use a VPN-only, DNSSEC-validating `unbound` on `10.77.77.1`, forwarding over DNS-over-TLS.

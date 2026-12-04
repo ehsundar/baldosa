@@ -15,7 +15,7 @@ container images, pushes them to GHCR and deploys them over SSH.
 | `baldosa.ehsandar.dev` | Cloudflare static hosting (SPA: unknown paths such as `/@12,-4` serve `index.html`) | Web app |
 | `baldosa-api.ehsandar.dev` | Cloudflare Tunnel → `api:8080` | API |
 | `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads: `world.json`, chunks, tile documents, images |
-| `vpn.ehsandar.dev` | VM public IP, **DNS only** (not proxied) | Owner's personal WireGuard VPN, UDP 443 — not part of Baldosa; see [`infra/vpn/`](../infra/vpn/README.md) and [ADR-0014](adr/0014-wireguard-vpn-on-the-vm.md) |
+| `vpn.ehsandar.dev` | VM public IP, **DNS only** (not proxied) | Owner's personal WireGuard VPN, UDP 51820 — not part of Baldosa; see [`infra/vpn/`](../infra/vpn/README.md) and [ADR-0014](adr/0014-wireguard-vpn-on-the-vm.md) |
 
 > **Why `baldosa-api` and not `api.baldosa`?** Cloudflare's free Universal SSL certificate covers the
 > apex and **one** level of subdomain (`*.ehsandar.dev`). `api.baldosa.ehsandar.dev` is two levels deep
@@ -66,7 +66,7 @@ flowchart TB
 | Type | CX22-class (2 vCPU, 4 GB RAM, 40 GB disk) — ample for a hobby workload |
 | OS | Ubuntu 24.04 LTS, unattended security upgrades |
 | Access | SSH key only, non-root `deploy` user, password login disabled |
-| Firewall | Hetzner Cloud Firewall: inbound **22/tcp** (optionally restricted to own IPs) and **443/udp** (personal WireGuard VPN, [ADR-0014](adr/0014-wireguard-vpn-on-the-vm.md)); everything else closed |
+| Firewall | Hetzner Cloud Firewall: inbound **22/tcp** (optionally restricted to own IPs) and **51820/udp** (personal WireGuard VPN, [ADR-0014](adr/0014-wireguard-vpn-on-the-vm.md)); everything else closed |
 | VPN | WireGuard `wg0` + VPN-only `unbound` on the host (outside Compose), configured by [`infra/vpn/setup.sh`](../infra/vpn/README.md) |
 | Runtime | Docker Engine + Compose plugin |
 | Backups | Hetzner snapshots weekly (cheap extra safety) + application backups to R2 |

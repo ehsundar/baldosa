@@ -15,7 +15,7 @@ What it gives you:
 
 | Item | Value |
 |---|---|
-| Endpoint | `vpn.ehsandar.dev:443` **UDP** (443 is the port corporate and hotel networks most often leave open, for QUIC) |
+| Endpoint | `vpn.ehsandar.dev:51820` **UDP** (WireGuard's standard port; UDP 443 on this VM is already taken by another service's HTTP/3) |
 | VPN subnet | `10.77.77.0/24`, `fd77:77:77::/64` (chosen to avoid common home, office and Docker ranges) |
 | Server | `10.77.77.1` / `fd77:77:77::1` — also the DNS resolver |
 | Devices | `.2` onwards, allocated by `add-peer.sh` in order (plan: `.2` laptop, `.3` phone) |
@@ -30,7 +30,7 @@ Files here:
 | [`add-peer.sh`](add-peer.sh) | — | Add / list / remove devices; prints the client config and a QR code |
 | [`wg0.conf.template`](wg0.conf.template) | `/etc/wireguard/wg0.conf` | Server interface, forwarding and NAT rules |
 | [`unbound.conf`](unbound.conf) | `/etc/unbound/unbound.conf.d/baldosa-vpn.conf` | Resolver, VPN-only |
-| [`sysctl.conf`](sysctl.conf) | `/etc/sysctl.d/90-baldosa-vpn.conf` | IP forwarding, reverse-path filtering |
+| [`sysctl.conf`](sysctl.conf) | `/etc/sysctl.d/90-baldosa-vpn.conf` | IP forwarding (IPv4 + IPv6) |
 
 **No keys are in Git.** The server key lives only in `/etc/wireguard/server.key` (mode 600) on the VM;
 device private keys live only on the devices.
@@ -39,7 +39,8 @@ device private keys live only on the devices.
 
 1. **DNS (Cloudflare):** add `A vpn → <VM IPv4>` and `AAAA vpn → <VM IPv6>`, **DNS only (grey cloud)**.
    Cloudflare's proxy cannot carry WireGuard's UDP, so this record must not be proxied.
-2. **Hetzner Cloud Firewall:** add an inbound rule **UDP 443** from anywhere (IPv4 + IPv6). Leave TCP 22 as is.
+2. **Hetzner Cloud Firewall** (if one is attached): add an inbound rule **UDP 51820** from anywhere (IPv4 +
+   IPv6). The host firewall (`ufw`) is opened by `setup.sh`: UDP 51820 from anywhere, and DNS + SSH from `wg0` only.
 3. **On the VM**, from a checkout or a copy of this directory:
    ```bash
    scp -r infra/vpn deploy@<vm>:/tmp/vpn
@@ -92,7 +93,7 @@ dig dnssec-failed.org                      # SERVFAIL = DNSSEC validation works
 ping 10.77.77.2                            # another device
 ```
 
-Also check <https://dnsleaktest.com> shows only Quad9/Cloudflare, and that `nmap -sU -p 443 <vm>` from
+Also check <https://dnsleaktest.com> shows only Quad9/Cloudflare, and that `nmap -sU -p 51820 <vm>` from
 outside reports `open|filtered` (WireGuard never answers unauthenticated packets).
 
 ## 4. Operations
@@ -100,7 +101,7 @@ outside reports `open|filtered` (WireGuard never answers unauthenticated packets
 - **Lost or retired device:** `sudo /opt/vpn/add-peer.sh --remove <name>` — effective immediately.
 - **Rotate the server key:** delete `/etc/wireguard/server.key`, re-run `setup.sh`, and re-add every device.
 - **Updates:** WireGuard is in the kernel and `unbound` is an Ubuntu package; unattended upgrades cover both.
-- **If the office blocks UDP 443:** WireGuard has no TCP mode. Use the phone's hotspot, or the SSH route below.
+- **If the office blocks UDP 51820:** WireGuard has no TCP mode. Use the phone's hotspot, or the SSH route below.
 
 ## 5. Reaching the laptop from the office MacBook (no installs)
 

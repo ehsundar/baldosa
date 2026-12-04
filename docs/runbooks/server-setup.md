@@ -59,7 +59,7 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
 
 1. Create a server: Ubuntu 24.04, CX22-class (x86_64; the images are built for `linux/amd64`), your SSH key,
    in a nearby location.
-2. Create a **Cloud Firewall**: inbound TCP 22 (ideally from your IPs) and UDP 443 (personal VPN, optional —
+2. Create a **Cloud Firewall**: inbound TCP 22 (ideally from your IPs) and UDP 51820 (personal VPN, optional —
    see [`infra/vpn/`](../../infra/vpn/README.md)); attach it to the server.
 3. Log in as root once, then:
    ```bash
@@ -113,7 +113,7 @@ workflow uses `GITHUB_TOKEN` with `packages: write`).
 - [ ] Sign-in works; your account is admin (from M2).
 - [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served; an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…` (from M3).
 - [ ] Stop the API container: the wall still loads and browses (read-only).
-- [ ] `nmap` from outside shows only TCP 22 open (UDP 443 shows `open|filtered` if the VPN is set up).
+- [ ] `nmap` from outside shows only TCP 22 open (UDP 51820 shows `open|filtered` if the VPN is set up).
 - [ ] `docker compose ps` shows `backup` healthy the next day and last night's dump is in `baldosa-backups`;
       then run the restore rehearsal ([backup & restore](backup-restore.md)).
 - [ ] External uptime check on `/healthz` configured.

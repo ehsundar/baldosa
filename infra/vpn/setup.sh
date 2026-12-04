@@ -8,7 +8,7 @@
 set -euo pipefail
 
 VPN_HOST="${VPN_HOST:-vpn.ehsandar.dev}"
-LISTEN_PORT="${LISTEN_PORT:-443}"
+LISTEN_PORT="${LISTEN_PORT:-51820}"
 SUBNET4="10.77.77.0/24"
 SUBNET6="fd77:77:77::/64"
 ADDR4="10.77.77.1/24"
@@ -74,6 +74,15 @@ install -m 644 "$HERE/unbound.conf" /etc/unbound/unbound.conf.d/baldosa-vpn.conf
 unbound-checkconf >/dev/null
 systemctl enable -q unbound
 systemctl restart unbound
+
+if command -v ufw >/dev/null && ufw status | grep -q "^Status: active"; then
+  echo "==> ufw"
+  # The port itself, plus DNS and SSH to the VM from VPN devices only. Forwarding is allowed by the
+  # PostUp rules in wg0.conf, which sit ahead of ufw's routed chains.
+  ufw allow "$LISTEN_PORT/udp" comment 'wireguard' >/dev/null
+  ufw allow in on wg0 to any port 53 comment 'vpn dns' >/dev/null
+  ufw allow in on wg0 to any port 22 proto tcp comment 'vpn ssh' >/dev/null
+fi
 
 echo "==> wg-quick@wg0"
 systemctl enable -q wg-quick@wg0
