@@ -5,7 +5,8 @@ VM (the procedure doubles as disaster recovery).
 
 > **Human-only.** Every step marked **[human]** needs an account, a dashboard or a credential and is never
 > done by automation or an agent: Hetzner, Cloudflare (DNS, R2, tunnel, static hosting, API tokens), Google
-> Cloud, GitHub secrets and anything typed on the VM. The repository only ships the files these steps use:
+> Cloud, GitHub secrets and anything typed on the VM. Where a step is a CLI command (`just r2-apply`, the
+> `cloudflared tunnel` commands), it runs under a human's own login (`wrangler login`, `cloudflared tunnel login`). The repository only ships the files these steps use:
 > [`infra/docker-compose.yml`](../../infra/docker-compose.yml),
 > [`infra/.env.production.example`](../../infra/.env.production.example),
 > [`infra/cloudflared/config.yml`](../../infra/cloudflared/config.yml),
@@ -16,28 +17,36 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
 
 ## 1. Cloudflare [human]
 
-1. **R2 buckets** (Dashboard → R2):
-   - `baldosa-public` — public access via **custom domain** `baldosa-cdn.ehsandar.dev` (disable the `r2.dev` URL).
-     CORS policy: allow `GET`, `HEAD` from `https://baldosa.ehsandar.dev` and `http://localhost:5173`.
-   - `baldosa-private` — **private**, no public access. Holds uploads (`incoming/`) and originals (`originals/`).
-     Lifecycle rule: delete objects under `incoming/` after 1 day.
-     CORS policy: allow `PUT` from `https://baldosa.ehsandar.dev` and `http://localhost:5173`, header `Content-Type`.
-   - `baldosa-backups` — **private**, no public access. Add a lifecycle rule deleting objects older than 400 days
-     (a safety net; the backup container prunes to 30 daily + 12 monthly itself), and a bucket lock rule on
-     prefix `pg/` retaining objects for 28 days (shorter than `BACKUP_KEEP_DAILY`, or pruning fails), so a
-     leaked backup token cannot delete recent dumps.
+1. **R2 buckets** — from the CLI, not the dashboard. Every bucket and its settings are described in
+   [`infra/r2/buckets.json`](../../infra/r2/buckets.json): `baldosa-public` (custom domain
+   `baldosa-cdn.ehsandar.dev`, `r2.dev` disabled, CORS `GET`/`HEAD` from the web origins), `baldosa-private`
+   (CORS `PUT` with `Content-Type`; `incoming/` expires after 1 day) and `baldosa-backups` (expire after
+   400 days; bucket lock on `pg/` for 28 days, shorter than `BACKUP_KEEP_DAILY`, or pruning fails).
+   ```bash
+   wrangler login            # once per machine
+   just r2-apply --dry-run   # review the wrangler commands
+   just r2-apply             # idempotent: creates missing buckets, re-asserts every rule
+   ```
+   To change a rule, edit `buckets.json` and run `just r2-apply` again.
 2. **R2 API tokens** (R2 → Manage API tokens):
    - `baldosa-api`: Object Read & Write, scoped to `baldosa-public` and `baldosa-private` only
      → `BALDOSA_STORAGE__ACCESS_KEY_ID` / `BALDOSA_STORAGE__SECRET_ACCESS_KEY`.
    - `baldosa-backup`: Object Read & Write, scoped to `baldosa-backups` only (it lists, reads, writes and
      deletes dumps there: backup, restore, prune) → `R2_BACKUP_ACCESS_KEY_ID` / `R2_BACKUP_SECRET_ACCESS_KEY`.
-   The S3 endpoint for both is `https://<account_id>.r2.cloudflarestorage.com`. Save everything into the
-   password manager.
-3. **Tunnel** (Zero Trust → Networks → Tunnels → Create, type *cloudflared*):
-   - Name: `baldosa-hetzner`. Copy the **tunnel token** → `CLOUDFLARE_TUNNEL_TOKEN`.
-   - Public hostname: `baldosa-api.ehsandar.dev` → service `http://api:8080`, exactly as recorded in
-     `infra/cloudflared/config.yml` (keep the two in step; that file also describes the locally managed alternative).
-4. **Static hosting** for the web app: nothing to create by hand — the first **web-deploy** run creates the
+   The S3 endpoint for both is `https://<account_id>.r2.cloudflarestorage.com`. Wrangler cannot create these
+   S3 keys, so this step stays in the dashboard. Type the keys straight into `/opt/baldosa/.env` on the VM
+   and save them in the password manager.
+3. **Tunnel** — locally managed, from the CLI (`cloudflared tunnel login` on the zone `ehsandar.dev` first):
+   ```bash
+   cloudflared tunnel create baldosa-hetzner
+   cloudflared tunnel route dns baldosa-hetzner baldosa-api.ehsandar.dev
+   cloudflared tunnel token baldosa-hetzner | ssh <server> \
+     'printf "CLOUDFLARE_TUNNEL_TOKEN=%s\n" "$(cat)" >> /opt/baldosa/.env'
+   ```
+   Put the new tunnel id in [`infra/cloudflared/config.yml`](../../infra/cloudflared/config.yml) (the ingress
+   lives there, mounted by the compose file; the id is not secret, the token is).
+4. **Static hosting** for the web app: nothing to create by hand — the first **web-deploy** run (or a local
+   `pnpm -C clients/web exec wrangler deploy --config ../../infra/web/wrangler.jsonc` after a production build) creates the
    Workers static-assets project `baldosa-web` with custom domain `baldosa.ehsandar.dev` and SPA fallback
    (from `infra/web/wrangler.jsonc`). Check afterwards that the domain is attached.
 5. **Cache rule** for `baldosa-cdn.ehsandar.dev`: eligible for cache, respect origin `Cache-Control`, do not cache 404.
@@ -76,7 +85,8 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
    ```bash
    sudo mkdir -p /opt/baldosa && sudo chown deploy: /opt/baldosa
    ```
-7. Copy `infra/docker-compose.yml` to `/opt/baldosa/` (later deploys copy it automatically) and create
+7. Copy `infra/docker-compose.yml` to `/opt/baldosa/` and `infra/cloudflared/config.yml` to
+   `/opt/baldosa/cloudflared/config.yml` (later deploys copy both automatically) and create
    `/opt/baldosa/.env` from `infra/.env.production.example`, replacing every placeholder
    (`OWNER`, `ACCOUNT_ID`, `CHANGE_ME…`); `POSTGRES_PASSWORD` must be URL-safe (`openssl rand -hex 32`).
    ```bash

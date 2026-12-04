@@ -69,6 +69,7 @@ flowchart TB
 | Firewall | Hetzner Cloud Firewall: inbound **22/tcp** (optionally restricted to own IPs) and **51820/udp** (personal WireGuard VPN, [ADR-0014](adr/0014-wireguard-vpn-on-the-vm.md)); everything else closed |
 | VPN | WireGuard `wg0` + VPN-only `unbound` on the host (outside Compose), configured by [`infra/vpn/setup.sh`](../infra/vpn/README.md) |
 | Runtime | Docker Engine + Compose plugin |
+| Shared host | The VM also runs another, unrelated project (its own compose project and a Caddy on ports 80/443). Baldosa publishes no host port and only adds the compose project `baldosa-production` in `/opt/baldosa`, so the two never collide |
 | Backups | Hetzner snapshots weekly (cheap extra safety) + application backups to R2 |
 
 ## 4. Compose services
@@ -77,7 +78,7 @@ flowchart TB
 |---|---|---|
 | `postgres` | `postgres:17` | Volume `pgdata`; not published on any host port; healthcheck `pg_isready` |
 | `api` | `ghcr.io/<owner>/baldosa-api:<sha>` ([`server/Dockerfile`](../server/Dockerfile): Debian slim, non-root uid 10001, read-only root fs) | Config from `.env` via compose; `depends_on: postgres (healthy)`; healthcheck `/readyz` |
-| `cloudflared` | `cloudflare/cloudflared:<pinned>` | `tunnel run` with token from `.env` (remotely managed); routes `baldosa-api.ehsandar.dev → http://api:8080` (record: [`infra/cloudflared/config.yml`](../infra/cloudflared/config.yml)); healthcheck `tunnel ready` |
+| `cloudflared` | `cloudflare/cloudflared:<pinned>` | Tunnel `baldosa-hetzner`, **locally managed**: created with the `cloudflared` CLI, credentials from the token in `.env`, ingress `baldosa-api.ehsandar.dev → http://api:8080` from [`infra/cloudflared/config.yml`](../infra/cloudflared/config.yml) (mounted read-only from `/opt/baldosa/cloudflared/`); healthcheck `tunnel ready` |
 | `backup` | `ghcr.io/<owner>/baldosa-backup:<sha>` ([`infra/backup/`](../infra/backup/): Alpine + `pg_dump` 17 + `rclone`, non-root) | Nightly 03:00 UTC: `pg_dump -Fc` → `baldosa-backups/pg/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly; unhealthy after 26 h without a successful backup |
 
 All services: `restart: unless-stopped`, Docker log rotation, `no-new-privileges` and dropped
@@ -111,7 +112,7 @@ see [Development §7](10-development.md#7-server-configuration). Other container
 | `BALDOSA_CLOUDFLARE__PURGE_TOKEN` (cache purge on the zone only, for unpublishing; from M4) | api | VM `.env` | yes |
 | `R2_BACKUP_ENDPOINT`, `R2_BACKUP_ACCESS_KEY_ID`, `R2_BACKUP_SECRET_ACCESS_KEY`, `R2_BACKUP_BUCKET` (separate key, scoped to the backup bucket) | backup | VM `.env` | yes |
 | `BACKUP_TIME_UTC`, `BACKUP_KEEP_DAILY`, `BACKUP_KEEP_MONTHLY` | backup | VM `.env` (defaults 03:00, 30, 12) | no |
-| `CLOUDFLARE_TUNNEL_TOKEN` | cloudflared | VM `.env` | yes |
+| `CLOUDFLARE_TUNNEL_TOKEN` (`cloudflared tunnel token baldosa-hetzner`) | cloudflared | VM `.env` | yes |
 | `SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS` | CI (`deploy.yml`) | GitHub `production` environment secrets | yes |
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` (static deploy) | CI (`web-deploy.yml`) | GitHub `production` environment secrets | yes |
 | `API_BASE_URL`, `CDN_BASE_URL` (optional overrides) | CI | GitHub `production` environment variables | no |
@@ -124,7 +125,9 @@ environment each `server.cors_origins` entry must be a bare `http(s)://host[:por
 `*`). List values (`BALDOSA_AUTH__GOOGLE_CLIENT_IDS`, `BALDOSA_AUTH__ADMIN_EMAILS`) take a JSON array or
 a comma-separated string.
 
-R2 API tokens are scoped per bucket with the least privilege: the API's token can only read/write the
+The buckets themselves — names, public domain, CORS, lifecycle and lock rules — are described in
+[`infra/r2/buckets.json`](../infra/r2/buckets.json) and applied with `just r2-apply` (wrangler); change
+the file, never the dashboard. R2 API tokens are scoped per bucket with the least privilege: the API's token can only read/write the
 public and private media buckets (and presign `PUT`s for the private one). The backup token is an
 "Object Read & Write" token scoped to `baldosa-backups` only: the container lists and reads dumps (restore,
 `--prune`), writes new ones and deletes pruned ones, so it needs read, write and delete there and nothing
@@ -163,6 +166,10 @@ flowchart LR
 - **Web** is uploaded to Cloudflare Workers static assets (assets only, SPA fallback) with
   [`infra/web/wrangler.jsonc`](../infra/web/wrangler.jsonc), built with the production
   `VITE_API_BASE_URL`, using the `wrangler` version pinned in `clients/web/package.json` (lockfile).
+- **Without GitHub** (no remote yet, or Actions unavailable): `just deploy-vm` copies the sources to the VM,
+  builds both images natively there (`linux/amd64`, BuildKit container capped at 2.2 GB and low CPU priority so
+  the other project on the host is not starved), tags them with the short commit SHA, sets `API_TAG` /
+  `BACKUP_TAG` in `.env` and restarts the stack. Images then live only in the VM's local Docker store.
 - **Rollback**: redeploy the previous image tag (see [Deploy runbook](runbooks/deploy.md)).
 
 ## 7. Observability

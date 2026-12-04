@@ -1,24 +1,21 @@
-# Cloudflare Tunnel ingress for Baldosa (ADR-0006, docs/09-infrastructure.md §1). TEMPLATE.
+# Cloudflare Tunnel ingress for Baldosa (ADR-0006, docs/09-infrastructure.md §1).
 #
-# Production runs the tunnel in *remotely managed* (token) mode: infra/docker-compose.yml starts
-# `cloudflared tunnel run` with TUNNEL_TOKEN from /opt/baldosa/.env and the ingress below is entered once
-# in the Cloudflare dashboard (Zero Trust → Networks → Tunnels → baldosa-hetzner → Public hostnames).
-# This file is the reviewed, version-controlled record of that ingress and is NOT mounted by default.
+# The tunnel `baldosa-hetzner` is *locally managed*: it was created with the CLI and its ingress is this
+# file, not the dashboard. infra/docker-compose.yml mounts it read-only into the cloudflared container,
+# which authenticates with TUNNEL_TOKEN from /opt/baldosa/.env (`cloudflared tunnel token baldosa-hetzner`).
+# The tunnel id below is an identifier, not a secret; the token is the secret.
 #
-# Locally managed alternative (ingress from this file instead of the dashboard), done by a human:
-#   1. cloudflared tunnel login && cloudflared tunnel create baldosa-hetzner
-#   2. replace TUNNEL_ID below; copy the credentials JSON to /opt/baldosa/cloudflared/credentials.json (mode 600)
-#   3. cloudflared tunnel route dns baldosa-hetzner baldosa-api.ehsandar.dev
-#   4. in docker-compose.yml, mount ./cloudflared:/etc/cloudflared:ro, drop TUNNEL_TOKEN and run
-#      `tunnel --no-autoupdate --config /etc/cloudflared/config.yml run`
+# Created once (human, with `cloudflared tunnel login` done on the zone ehsandar.dev):
+#   cloudflared tunnel create baldosa-hetzner
+#   cloudflared tunnel route dns baldosa-hetzner baldosa-api.ehsandar.dev
+#   cloudflared tunnel token baldosa-hetzner        → CLOUDFLARE_TUNNEL_TOKEN in /opt/baldosa/.env
 #
 # Hostnames are flat (one level under ehsandar.dev) so the free Universal SSL certificate covers them.
 # Only the API goes through the tunnel:
 #   baldosa.ehsandar.dev      → Cloudflare static hosting (Workers static assets), not the tunnel
-#   baldosa-cdn.ehsandar.dev  → R2 bucket baldosa-public custom domain, not the tunnel
+#   baldosa-cdn.ehsandar.dev  → R2 bucket baldosa-public custom domain (infra/r2/buckets.json), not the tunnel
 
-tunnel: TUNNEL_ID
-credentials-file: /etc/cloudflared/credentials.json
+tunnel: eb1763a1-303d-42ad-aa6e-e321810a5d33
 
 # The API is reached over the compose network; TLS terminates at Cloudflare.
 ingress:

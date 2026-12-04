@@ -89,10 +89,13 @@ services:
   cloudflared:
     # Pinned; bump deliberately (docs/runbooks/server-setup.md §6).
     image: cloudflare/cloudflared:2026.11.2
-    # Remotely managed tunnel: the token carries the credentials, the public hostname
-    # baldosa-api.ehsandar.dev → http://api:8080 is set in the Cloudflare dashboard
-    # (mirrored in infra/cloudflared/config.yml).
-    command: ["tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20241", "run"]
+    # Locally managed tunnel: the token carries the credentials, the ingress
+    # (baldosa-api.ehsandar.dev → http://api:8080) comes from infra/cloudflared/config.yml,
+    # copied next to this file as ./cloudflared/config.yml.
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml",
+              "--metrics", "127.0.0.1:20241", "run"]
+    volumes:
+      - ./cloudflared/config.yml:/etc/cloudflared/config.yml:ro
     restart: unless-stopped
     depends_on:
       api:

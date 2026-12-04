@@ -114,13 +114,17 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      - name: Copy the compose file
+      - name: Copy the compose file and tunnel ingress
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
           scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
             infra/docker-compose.yml "$SSH_USER@$SSH_HOST:/opt/baldosa/docker-compose.yml"
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            "mkdir -p /opt/baldosa/cloudflared"
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            infra/cloudflared/config.yml "$SSH_USER@$SSH_HOST:/opt/baldosa/cloudflared/config.yml"
 
       - name: Pull and restart
         env:

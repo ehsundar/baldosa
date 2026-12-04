@@ -1,0 +1,93 @@
+{
+  "$comment": [
+    "Baldosa's Cloudflare R2 buckets: the single, reviewed description of every bucket and its settings.",
+    "Apply with `just r2-apply` (infra/r2/apply.sh, needs `wrangler login`). Idempotent: re-running it",
+    "re-asserts CORS, lifecycle, lock and domain settings from this file. Never delete a bucket from here",
+    "without a migration plan; the script never deletes buckets.",
+    "Docs: 08-media-pipeline.md (prefixes), 13-published-content.md §8 (CDN), 09-infrastructure.md §5 (tokens).",
+    "Lifecycle maxAge and lock maxAgeSeconds are in seconds (R2 API format, as `wrangler ... set --file` expects)."
+  ],
+  "zone": {
+    "name": "ehsandar.dev",
+    "id": "98a6b3854637e4caa7821484aef8de4a"
+  },
+  "location": "weur",
+  "buckets": [
+    {
+      "name": "baldosa-public",
+      "purpose": "Public projection read by every client: world.json, chunks, tile documents, image variants (i/).",
+      "access": "public via custom domain only; r2.dev URL disabled",
+      "domain": "baldosa-cdn.ehsandar.dev",
+      "cors": {
+        "rules": [
+          {
+            "allowed": {
+              "origins": ["https://baldosa.ehsandar.dev", "http://localhost:5173"],
+              "methods": ["GET", "HEAD"]
+            },
+            "maxAgeSeconds": 3600
+          }
+        ]
+      },
+      "lifecycle": { "rules": [] },
+      "lock": { "rules": [] }
+    },
+    {
+      "name": "baldosa-private",
+      "purpose": "Uploads (incoming/{upload_id}, presigned PUT from clients) and processed originals (originals/{upload_id}).",
+      "access": "private; API token only",
+      "domain": null,
+      "cors": {
+        "rules": [
+          {
+            "allowed": {
+              "origins": ["https://baldosa.ehsandar.dev", "http://localhost:5173"],
+              "methods": ["PUT"],
+              "headers": ["Content-Type"]
+            },
+            "maxAgeSeconds": 3600
+          }
+        ]
+      },
+      "lifecycle": {
+        "rules": [
+          {
+            "id": "expire-incoming",
+            "enabled": true,
+            "conditions": { "prefix": "incoming/" },
+            "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 86400 } },
+            "abortMultipartUploadsTransition": { "condition": { "type": "Age", "maxAge": 86400 } }
+          }
+        ]
+      },
+      "lock": { "rules": [] }
+    },
+    {
+      "name": "baldosa-backups",
+      "purpose": "Nightly pg_dump files (pg/YYYY/MM/DD.dump) written by the backup container.",
+      "access": "private; backup token only",
+      "domain": null,
+      "cors": { "rules": [] },
+      "lifecycle": {
+        "rules": [
+          {
+            "id": "expire-after-400-days",
+            "enabled": true,
+            "conditions": { "prefix": "" },
+            "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 34560000 } }
+          }
+        ]
+      },
+      "lock": {
+        "rules": [
+          {
+            "id": "retain-recent-dumps",
+            "enabled": true,
+            "prefix": "pg/",
+            "condition": { "type": "Age", "maxAgeSeconds": 2419200 }
+          }
+        ]
+      }
+    }
+  ]
+}

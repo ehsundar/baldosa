@@ -42,6 +42,29 @@ Until then the web shows a minimal native sheet for those tiles ([Published cont
 The same release renames the production session cookie to `__Host-baldosa_session` when
 `BALDOSA_AUTH__SESSION_COOKIE_DOMAIN` is unset, which signs web users out once.
 
+## Deploy from a laptop (no GitHub)
+
+While the repository has no GitHub remote, deploy the committed `HEAD` straight to the VM:
+
+```bash
+just deploy-vm            # ssh alias `hetzner` by default; `just deploy-vm <host>` otherwise
+```
+
+It copies `server/` and `infra/backup/` to `/opt/baldosa/src`, builds `baldosa-api:<short-sha>` and
+`baldosa-backup:<short-sha>` natively on the VM (a BuildKit container capped at 2.2 GB, low CPU priority: the
+host is shared), copies the compose file and tunnel ingress, writes the tags into `API_TAG` / `BACKUP_TAG`
+in `.env`, runs `docker compose up -d` and waits up to 90 s for `/readyz`. `API_IMAGE` / `BACKUP_IMAGE` in
+`.env` are then the local names `baldosa-api` / `baldosa-backup` (no registry). A first build takes around
+10–15 minutes; later ones reuse the BuildKit cache. The web app is deployed separately:
+
+```bash
+VITE_API_BASE_URL=https://baldosa-api.ehsandar.dev pnpm -C clients/web build
+pnpm -C clients/web exec wrangler deploy --config ../../infra/web/wrangler.jsonc
+```
+
+Rollback: `ssh hetzner 'cd /opt/baldosa && API_TAG=<older-short-sha> docker compose up -d api'` (older
+images stay until pruned).
+
 ## Manual deploy of a specific version
 
 ```bash

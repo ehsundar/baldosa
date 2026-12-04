@@ -99,6 +99,39 @@ fmt:
 docker-build tag="baldosa-api:local":
     docker build -f server/Dockerfile -t {{ tag }} .
 
+# `just r2-apply --dry-run` prints the wrangler commands instead of running them.
+# Create / re-assert the Cloudflare R2 buckets described in infra/r2/buckets.json (needs `wrangler login`).
+r2-apply *args:
+    infra/r2/apply.sh {{ args }}
+
+# Copies the sources over SSH, builds the API and backup images natively on the VM (memory-capped, low
+# priority), copies the compose file and tunnel ingress, restarts the stack and waits for /readyz.
+# Needs a clean working tree. See docs/runbooks/deploy.md.
+# Deploy the current commit to the VM without GitHub.
+deploy-vm host="hetzner":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test -z "$(git status --porcelain)" || { echo "commit or stash your changes first"; exit 1; }
+    tag=$(git rev-parse --short HEAD)
+    rsync -az --delete --exclude target --exclude '.env*' server .dockerignore {{ host }}:/opt/baldosa/src/
+    rsync -az --delete infra/backup {{ host }}:/opt/baldosa/src/infra/
+    ssh {{ host }} 'mkdir -p /opt/baldosa/cloudflared'
+    scp -q infra/docker-compose.yml {{ host }}:/opt/baldosa/docker-compose.yml
+    scp -q infra/cloudflared/config.yml {{ host }}:/opt/baldosa/cloudflared/config.yml
+    ssh {{ host }} "set -e; cd /opt/baldosa/src
+      docker buildx inspect baldosa-builder >/dev/null 2>&1 || docker buildx create --name baldosa-builder \
+        --driver docker-container --driver-opt memory=2200m,memory-swap=2200m,cpu-shares=256
+      nice -n 15 docker buildx build --builder baldosa-builder --platform linux/amd64 \
+        -f server/Dockerfile -t baldosa-api:$tag --load .
+      nice -n 15 docker buildx build --builder baldosa-builder -t baldosa-backup:$tag --load infra/backup
+      cd /opt/baldosa && sed -i -e 's/^API_TAG=.*/API_TAG=$tag/' -e 's/^BACKUP_TAG=.*/BACKUP_TAG=$tag/' .env
+      docker compose up -d --remove-orphans"
+    for i in $(seq 1 30); do
+        curl -fsS -o /dev/null https://baldosa-api.ehsandar.dev/readyz && { echo "deployed $tag"; exit 0; }
+        sleep 3
+    done
+    echo "/readyz not ready after 90 s: ssh {{ host }} 'cd /opt/baldosa && docker compose logs api'"; exit 1
+
 # Validate the production compose file with the placeholder env file.
 prod-config:
     docker compose -f infra/docker-compose.yml --env-file infra/.env.production.example config --quiet
