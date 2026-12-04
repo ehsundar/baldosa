@@ -1,0 +1,40 @@
+# WireGuard server interface for vpn.ehsandar.dev.
+# Rendered by setup.sh into /etc/wireguard/wg0.conf (mode 600). Do not edit the rendered file's
+# [Interface] by hand; peers are appended by add-peer.sh. Never commit the rendered file.
+#
+# Placeholders: @PRIVATE_KEY@ (generated on the VM), @WAN_IF@ (default-route interface),
+# @LISTEN_PORT@, @SUBNET4@, @SUBNET6@, @ADDR4@, @ADDR6@.
+
+[Interface]
+Address = @ADDR4@, @ADDR6@
+ListenPort = @LISTEN_PORT@
+PrivateKey = @PRIVATE_KEY@
+SaveConfig = false
+
+# Forwarding: VPN → internet (NAT) and VPN ↔ VPN (peers reach each other, e.g. phone → laptop SSH).
+# Rules go into FORWARD (Docker sets its policy to DROP; its own chains RETURN for non-Docker
+# traffic, so these still apply). Nothing from the internet may start a connection into wg0.
+PostUp = iptables  -I FORWARD 1 -i wg0 -o @WAN_IF@ -s @SUBNET4@ -j ACCEPT
+PostUp = iptables  -I FORWARD 1 -i wg0 -o wg0 -s @SUBNET4@ -d @SUBNET4@ -j ACCEPT
+PostUp = iptables  -I FORWARD 1 -i @WAN_IF@ -o wg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PostUp = iptables  -t nat -A POSTROUTING -s @SUBNET4@ -o @WAN_IF@ -j MASQUERADE
+PostUp = ip6tables -I FORWARD 1 -i wg0 -o @WAN_IF@ -s @SUBNET6@ -j ACCEPT
+PostUp = ip6tables -I FORWARD 1 -i wg0 -o wg0 -s @SUBNET6@ -d @SUBNET6@ -j ACCEPT
+PostUp = ip6tables -I FORWARD 1 -i @WAN_IF@ -o wg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PostUp = ip6tables -t nat -A POSTROUTING -s @SUBNET6@ -o @WAN_IF@ -j MASQUERADE
+# Clamp TCP MSS so full-tunnel clients on low-MTU networks (mobile, PPPoE, corporate) don't stall.
+PostUp = iptables  -t mangle -A FORWARD -i wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+PostUp = ip6tables -t mangle -A FORWARD -i wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+
+PostDown = iptables  -D FORWARD -i wg0 -o @WAN_IF@ -s @SUBNET4@ -j ACCEPT
+PostDown = iptables  -D FORWARD -i wg0 -o wg0 -s @SUBNET4@ -d @SUBNET4@ -j ACCEPT
+PostDown = iptables  -D FORWARD -i @WAN_IF@ -o wg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PostDown = iptables  -t nat -D POSTROUTING -s @SUBNET4@ -o @WAN_IF@ -j MASQUERADE
+PostDown = ip6tables -D FORWARD -i wg0 -o @WAN_IF@ -s @SUBNET6@ -j ACCEPT
+PostDown = ip6tables -D FORWARD -i wg0 -o wg0 -s @SUBNET6@ -d @SUBNET6@ -j ACCEPT
+PostDown = ip6tables -D FORWARD -i @WAN_IF@ -o wg0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+PostDown = ip6tables -t nat -D POSTROUTING -s @SUBNET6@ -o @WAN_IF@ -j MASQUERADE
+PostDown = iptables  -t mangle -D FORWARD -i wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+PostDown = ip6tables -t mangle -D FORWARD -i wg0 -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu
+
+# ---- peers (managed by add-peer.sh) ----

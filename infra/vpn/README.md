@@ -1,0 +1,116 @@
+# Personal VPN · `vpn.ehsandar.dev`
+
+A WireGuard VPN on the Baldosa Hetzner VM, for the owner's own devices. It is **not** part of the
+Baldosa product. Decision and trade-offs: [ADR-0014](../../docs/adr/0014-wireguard-vpn-on-the-vm.md).
+
+What it gives you:
+
+- **An encrypted path off untrusted networks** (office, home ISP, cafés). Everything leaves through the VM.
+- **DNS that cannot be spoofed locally.** Clients query a private, DNSSEC-validating `unbound` on the VM
+  (`10.77.77.1`); it forwards upstream over DNS-over-TLS (Quad9, Cloudflare).
+- **A private network between your devices.** Every device gets a fixed address and can reach the others
+  (e.g. the phone, or anything on the VPN, can SSH into the laptop at `10.77.77.2`), whatever network each is on.
+
+## Layout
+
+| Item | Value |
+|---|---|
+| Endpoint | `vpn.ehsandar.dev:443` **UDP** (443 is the port corporate and hotel networks most often leave open, for QUIC) |
+| VPN subnet | `10.77.77.0/24`, `fd77:77:77::/64` (chosen to avoid common home, office and Docker ranges) |
+| Server | `10.77.77.1` / `fd77:77:77::1` — also the DNS resolver |
+| Devices | `.2` onwards, allocated by `add-peer.sh` in order (plan: `.2` laptop, `.3` phone) |
+| Crypto | WireGuard (Curve25519, ChaCha20-Poly1305) + a per-device pre-shared key (extra, post-quantum layer) |
+| Client MTU | 1380 (safe on mobile, PPPoE and tunnelled office networks); the server clamps TCP MSS |
+
+Files here:
+
+| File | Installed as | Purpose |
+|---|---|---|
+| [`setup.sh`](setup.sh) | — | Installs and (re)configures everything on the VM; idempotent; keeps keys and peers |
+| [`add-peer.sh`](add-peer.sh) | — | Add / list / remove devices; prints the client config and a QR code |
+| [`wg0.conf.template`](wg0.conf.template) | `/etc/wireguard/wg0.conf` | Server interface, forwarding and NAT rules |
+| [`unbound.conf`](unbound.conf) | `/etc/unbound/unbound.conf.d/baldosa-vpn.conf` | Resolver, VPN-only |
+| [`sysctl.conf`](sysctl.conf) | `/etc/sysctl.d/90-baldosa-vpn.conf` | IP forwarding, reverse-path filtering |
+
+**No keys are in Git.** The server key lives only in `/etc/wireguard/server.key` (mode 600) on the VM;
+device private keys live only on the devices.
+
+## 1. One-time setup [human]
+
+1. **DNS (Cloudflare):** add `A vpn → <VM IPv4>` and `AAAA vpn → <VM IPv6>`, **DNS only (grey cloud)**.
+   Cloudflare's proxy cannot carry WireGuard's UDP, so this record must not be proxied.
+2. **Hetzner Cloud Firewall:** add an inbound rule **UDP 443** from anywhere (IPv4 + IPv6). Leave TCP 22 as is.
+3. **On the VM**, from a checkout or a copy of this directory:
+   ```bash
+   scp -r infra/vpn deploy@<vm>:/tmp/vpn
+   ssh deploy@<vm> 'sudo /tmp/vpn/setup.sh'
+   ```
+   It installs `wireguard-tools`, `unbound`, `qrencode`, turns on forwarding, generates the server key
+   (once), writes `wg0.conf`, and enables `wg-quick@wg0` and `unbound` at boot. Keep the directory
+   (e.g. `sudo mv /tmp/vpn /opt/vpn`) so `add-peer.sh` is at hand. Re-run `setup.sh` after changing any file here.
+4. Back up `/etc/wireguard/server.key` to the password manager. If the VM is rebuilt, restoring it (and
+   `wg0.conf`) means no device has to be reconfigured.
+
+## 2. Adding devices
+
+**Laptop (macOS).** Install *WireGuard* from the Mac App Store. Best practice is to let the device make its
+own key: in the app, *Add Empty Tunnel…* shows a public key; then on the VM:
+
+```bash
+sudo /opt/vpn/add-peer.sh laptop --pubkey '<public key from the app>'
+```
+
+In the app, keep its own `PrivateKey` line and paste the rest of the printed config around it (drop the
+placeholder `PrivateKey` line). Then in the tunnel settings:
+
+- **On-demand:** tick Wi-Fi and Ethernet, so the VPN is up whenever you are on a network.
+- **Exclude private IPs:** tick it if you need printers / NAS on the home LAN; leave it off at the office.
+- macOS: *System Settings → General → Sharing → Remote Login* on, so you can SSH in over the VPN.
+  `PersistentKeepalive = 25` keeps the laptop reachable behind home NAT.
+
+**Phone (iOS / Android).** Install *WireGuard*, then on the VM:
+
+```bash
+sudo /opt/vpn/add-peer.sh phone
+```
+
+Scan the QR code from the app (*+ → Create from QR code*). The private key is generated on the VM, shown
+once and not stored. Turn on *On-demand* for Wi-Fi and cellular.
+
+**Only reaching other devices, not routing all traffic:** add `--split`.
+
+## 3. Checks
+
+```bash
+# on the VM
+sudo /opt/vpn/add-peer.sh --list          # devices, addresses, last handshake
+sudo wg show wg0                           # transfer counters per peer
+# on a connected device
+curl -4 https://ifconfig.me ; curl -6 https://ifconfig.me   # both show the VM's addresses
+dig +short txt whoami.ds.akamai.net        # resolver IP is the VM, not the local network
+dig dnssec-failed.org                      # SERVFAIL = DNSSEC validation works
+ping 10.77.77.2                            # another device
+```
+
+Also check <https://dnsleaktest.com> shows only Quad9/Cloudflare, and that `nmap -sU -p 443 <vm>` from
+outside reports `open|filtered` (WireGuard never answers unauthenticated packets).
+
+## 4. Operations
+
+- **Lost or retired device:** `sudo /opt/vpn/add-peer.sh --remove <name>` — effective immediately.
+- **Rotate the server key:** delete `/etc/wireguard/server.key`, re-run `setup.sh`, and re-add every device.
+- **Updates:** WireGuard is in the kernel and `unbound` is an Ubuntu package; unattended upgrades cover both.
+- **If the office blocks UDP 443:** WireGuard has no TCP mode. Use the phone's hotspot, or the SSH route below.
+
+## 5. Reaching the laptop from the office MacBook (no installs)
+
+The office MacBook cannot run WireGuard, but it has `ssh`. The VM is on the VPN, so it can be the jump host:
+
+```bash
+ssh -J deploy@vpn.ehsandar.dev <laptop-user>@10.77.77.2
+# or forward a port from the laptop:  ssh -J deploy@vpn.ehsandar.dev -L 8080:localhost:8080 <laptop-user>@10.77.77.2
+```
+
+This needs the office key in `authorized_keys` on the VM **and** the laptop. Before relying on it,
+prefer a dedicated, shell-less jump account on the VM limited to `10.77.77.2:22` (`PermitOpen`,
+`ForceCommand /bin/false`) instead of `deploy`, which can control Docker. Not set up yet.

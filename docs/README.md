@@ -43,6 +43,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0011](adr/0011-bucket-first-public-reads.md) | Process on write, read from the bucket | Accepted |
 | [0012](adr/0012-direct-private-uploads-and-async-processing.md) | Direct uploads to a private bucket, server-side processing, square images | Accepted |
 | [0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md) | Ledger invariants enforced by Postgres, and idempotent UI actions | Accepted |
+| [0014](adr/0014-wireguard-vpn-on-the-vm.md) | Personal WireGuard VPN on the production VM | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
@@ -58,6 +59,7 @@ Step-by-step procedures for operating the service.
 | [Deploy](runbooks/deploy.md) | Shipping a new version |
 | [Backup & restore](runbooks/backup-restore.md) | Nightly backups; restoring after data loss |
 | [Admin operations](runbooks/admin-operations.md) | Granting coins, issuing vouchers, growing the world, hiding a tile |
+| [Personal VPN](../infra/vpn/README.md) | Setting up `vpn.ehsandar.dev` (WireGuard) and adding devices |
 
 ## Conventions for these documents
 
