@@ -3,6 +3,7 @@
  * `colour_swatch`, `empty_state`, `banner` (docs/12-server-driven-ui.md §4.2). All text is rendered as
  * text; `rich_text` is built from its structured spans, never parsed (§10).
  */
+import { withBase } from '../../base-path';
 import { html, nothing, type TemplateResult } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { isRoute } from '../api';
@@ -46,7 +47,7 @@ export class BuiText extends BuiElement<ComponentOf<'text'>> {
 
 /** An `href` for a span link (`navigate` route or allow-listed `open_url`), for semantics only. */
 export function linkHref(action: Record<string, unknown>): string | null {
-  if (action.type === 'navigate') return isRoute(action.route) ? action.route : null;
+  if (action.type === 'navigate') return isRoute(action.route) ? withBase(action.route) : null;
   if (action.type === 'open_url') return allowedUrl(action.url)?.href ?? null;
   return null;
 }

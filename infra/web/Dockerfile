@@ -1,10 +1,10 @@
 # syntax=docker/dockerfile:1
 #
 # Baldosa web app image: the Vite build of clients/web served by unprivileged nginx on :8080, behind the
-# Cloudflare Tunnel as baldosa.ehsandar.dev; Cloudflare's CDN caches the hashed assets
-# (docs/09-infrastructure.md §1). Build from the repository root:
+# platform gateway at https://ehsandar.dev/baldosa/ (Caddy strips the prefix; ADR-0017); Cloudflare's
+# CDN caches the hashed assets (docs/09-infrastructure.md §1). Build from the repository root:
 #
-#   docker build -f infra/web/Dockerfile --build-arg VITE_API_BASE_URL=https://baldosa-api.ehsandar.dev .
+#   docker build -f infra/web/Dockerfile --build-arg VITE_API_BASE_URL=/baldosa/api .
 #
 # Context filter: infra/web/Dockerfile.dockerignore (clients/web, contracts/ and the nginx config only).
 
@@ -14,7 +14,7 @@ ARG RUNTIME_IMAGE=nginxinc/nginx-unprivileged:1-alpine
 # ---------------------------------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS build
 
-ARG VITE_API_BASE_URL=https://baldosa-api.ehsandar.dev
+ARG VITE_API_BASE_URL=/baldosa/api
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL} \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 

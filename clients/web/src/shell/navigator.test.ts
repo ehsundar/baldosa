@@ -61,7 +61,7 @@ function setUp(responses: Record<string, Response | (() => Response)> = {}) {
     return Promise.resolve(typeof r === 'function' ? r() : r.clone());
   }) as unknown as typeof fetch;
   const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
-  const auth = new AuthController(api);
+  const auth = new AuthController(api, 'https://api.test/auth/logout', fetchFn);
   const ui = {
     toast: vi.fn(),
     confirm: vi.fn(() => Promise.resolve(true)),
@@ -272,7 +272,7 @@ describe('Navigator', () => {
   it('signs out: closes screens and confirms with a toast', async () => {
     const { nav, ui, history } = setUp({
       '/v1/ui/screens/me': json(screen('/me')),
-      '/v1/auth/logout': new Response(null, { status: 204 }),
+      '/auth/logout': new Response(null, { status: 204 }),
     });
     await nav.navigate('/me', null);
     await nav.signOut();

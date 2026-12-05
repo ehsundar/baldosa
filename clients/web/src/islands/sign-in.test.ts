@@ -1,56 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AuthController } from '../shell/auth';
-import { BaldosaSignIn, type SignInServices } from './sign-in';
-
-interface InitOptions {
-  client_id: string;
-  nonce: string;
-  callback: (response: { credential?: string }) => void;
-}
-
-function fakeGis() {
-  const inits: InitOptions[] = [];
-  const gis = {
-    initialize: vi.fn((o: InitOptions) => {
-      inits.push(o);
-    }),
-    renderButton: vi.fn((parent: HTMLElement) => {
-      parent.append(document.createElement('button'));
-    }),
-  };
-  return { gis, inits };
-}
+import { BaldosaSignIn, signInHref, type SignInServices } from './sign-in';
 
 async function settle(): Promise<void> {
-  for (let i = 0; i < 10; i++) await Promise.resolve();
-  await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
 afterEach(() => {
   document.body.replaceChildren();
-  vi.restoreAllMocks();
 });
 
 describe('sign-in island', () => {
-  it('passes a server nonce to GIS and fetches a fresh one after a failed attempt', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const { gis, inits } = fakeGis();
-    let n = 0;
-    const signInNonce = vi.fn(() =>
-      Promise.resolve({
-        nonce: `server-nonce-${++n}`,
-        expires_at: new Date(Date.now() + 600_000).toISOString(),
-      }),
+  it('appends return_to to the platform sign-in URL', () => {
+    expect(signInHref('/auth/login?app=baldosa', '/baldosa/@3,4?x=1')).toBe(
+      '/auth/login?app=baldosa&return_to=%2Fbaldosa%2F%403%2C4%3Fx%3D1',
     );
-    const signInWithGoogle = vi
-      .fn<(token: string, nonce: string) => Promise<unknown>>()
-      .mockRejectedValueOnce(new Error('401'))
-      .mockResolvedValueOnce({ id: 'u1' });
+    expect(signInHref('/auth/login', '/baldosa/')).toBe('/auth/login?return_to=%2Fbaldosa%2F');
+  });
+
+  it('sends the visitor to the platform sign-in page and back to where they were', async () => {
+    const navigate = vi.fn();
     const services: SignInServices = {
-      auth: { signInNonce, signInWithGoogle } as unknown as AuthController,
-      googleClientId: 'web-id',
-      devAuth: false,
-      loadGis: () => Promise.resolve(gis),
+      signInUrl: '/auth/login?app=baldosa',
+      returnTo: () => '/baldosa/me',
+      navigate,
     };
     const el = new BaldosaSignIn();
     el.node = {
@@ -61,23 +33,14 @@ describe('sign-in island', () => {
     } as unknown as BaldosaSignIn['node'];
     el.services = services;
     document.body.append(el);
-    await settle();
+    await el.updateComplete;
 
-    expect(inits).toHaveLength(1);
-    expect(inits[0]?.nonce).toBe('server-nonce-1');
-    expect(inits[0]?.client_id).toBe('web-id');
-
-    // The first attempt fails: the spent nonce is replaced before the next click.
-    inits[0]?.callback({ credential: 'jwt-1' });
+    const link = el.querySelector('a');
+    expect(link?.getAttribute('href')).toBe('/auth/login?app=baldosa&return_to=%2Fbaldosa%2Fme');
+    link?.click();
+    link?.click();
     await settle();
-    expect(signInWithGoogle).toHaveBeenNthCalledWith(1, 'jwt-1', 'server-nonce-1');
-    expect(inits).toHaveLength(2);
-    expect(inits[1]?.nonce).toBe('server-nonce-2');
-    expect(el.querySelectorAll('.gis-button button')).toHaveLength(1);
-
-    inits[1]?.callback({ credential: 'jwt-2' });
-    await settle();
-    expect(signInWithGoogle).toHaveBeenNthCalledWith(2, 'jwt-2', 'server-nonce-2');
-    expect(signInNonce).toHaveBeenCalledTimes(2);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate).toHaveBeenCalledWith('/auth/login?app=baldosa&return_to=%2Fbaldosa%2Fme');
   });
 });

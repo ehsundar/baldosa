@@ -54,7 +54,7 @@ describe('<baldosa-app>', () => {
     const el = await mount();
     const root = el.shadowRoot;
     await until(() => root?.querySelector('[role="alert"]') != null);
-    expect(calls[0]?.url).toBe('http://localhost:8080/v1/config');
+    expect(calls[0]?.url).toBe('/baldosa/api/v1/config');
     await until(() => calls.length >= 3);
     const session = calls.find((c) => c.url.endsWith('/v1/auth/session'));
     expect(session?.init?.credentials).toBe('include');

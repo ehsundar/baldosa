@@ -9,8 +9,8 @@ import {
 import { FIXTURE_CONFIG } from './grid/fixture';
 
 describe('resolveEnv', () => {
-  it('falls back to the local API', () => {
-    expect(resolveEnv({})).toEqual({ apiBaseUrl: 'http://localhost:8080' });
+  it('falls back to the API behind the gateway', () => {
+    expect(resolveEnv({})).toEqual({ apiBaseUrl: '/baldosa/api' });
   });
 
   it('treats blank values as missing', () => {

@@ -82,30 +82,6 @@ describe('ApiClient', () => {
     expect(await client(() => new Response('{}', { status: 401 })).api.session()).toBeNull();
   });
 
-  it('signs in with Google (token + nonce, client web) and in dev mode', async () => {
-    const user = {
-      id: 'u1',
-      email: 'a@b.test',
-      display_name: 'Ana',
-      avatar_url: null,
-      role: 'admin',
-    };
-    const { api, fetchFn } = client(() => new Response(JSON.stringify({ user })));
-    await api.signInWithGoogle('jwt', 'n-1');
-    await api.signInDev('a@b.test', '');
-    const [gUrl, gInit] = fetchFn.mock.calls[0] ?? [];
-    expect(gUrl).toBe('https://api.test/v1/auth/google');
-    expect(JSON.parse(gInit?.body as string)).toEqual({
-      id_token: 'jwt',
-      nonce: 'n-1',
-      client: 'web',
-    });
-    expect(gInit?.headers).toMatchObject({ 'X-Baldosa-Client': 'web' });
-    const [dUrl, dInit] = fetchFn.mock.calls[1] ?? [];
-    expect(dUrl).toBe('https://api.test/v1/auth/dev');
-    expect(JSON.parse(dInit?.body as string)).toEqual({ email: 'a@b.test', client: 'web' });
-  });
-
   it('reads public screens without credentials or custom headers', async () => {
     const fetchFn = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() =>
       Promise.resolve(new Response(JSON.stringify(screen))),
@@ -115,21 +91,6 @@ describe('ApiClient', () => {
       'https://cdn.test/l/x/r1.bui-1.json',
     );
     expect(fetchFn.mock.calls[0]?.[1]).toEqual({ credentials: 'omit' });
-  });
-
-  it('fetches a sign-in nonce with a CSRF-protected POST', async () => {
-    const { api, fetchFn } = client(
-      () => new Response(JSON.stringify({ nonce: 'n-1', expires_at: '2026-12-01T00:10:00Z' })),
-    );
-    expect(await api.signInNonce()).toEqual({ nonce: 'n-1', expires_at: '2026-12-01T00:10:00Z' });
-    const [url, init] = fetchFn.mock.calls[0] ?? [];
-    expect(url).toBe('https://api.test/v1/auth/nonce');
-    expect(init?.method).toBe('POST');
-    expect(init?.credentials).toBe('include');
-    expect(init?.headers).toMatchObject({ 'X-Baldosa-Client': 'web' });
-    await expect(client(() => new Response('{}')).api.signInNonce()).rejects.toThrow(
-      'did not return a nonce',
-    );
   });
 });
 

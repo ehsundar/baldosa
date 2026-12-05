@@ -1,9 +1,9 @@
 /**
- * Who is signed in (docs/07-auth.md). The session is an `HttpOnly` cookie the page cannot read, so the
- * shell asks `GET /v1/auth/session` at start-up and updates the state on sign-in and sign-out. Tokens
- * are never stored by the web client.
+ * Who is signed in (docs/07-auth.md, docs/16-identity.md). Signing in and out happens at the platform
+ * identity service on the same origin; its session is an `HttpOnly` cookie the page cannot read, so
+ * the shell asks `GET /v1/auth/session` at start-up. Tokens are never stored by the web client.
  */
-import type { ApiClient, SessionUser, SignInNonce } from '../bui/api';
+import { HttpError, type ApiClient, type SessionUser } from '../bui/api';
 
 /** `undefined` while the first session check is pending. */
 export type AuthState = SessionUser | null | undefined;
@@ -12,7 +12,14 @@ export class AuthController {
   private current: AuthState = undefined;
   private readonly listeners = new Set<(state: AuthState, previous: AuthState) => void>();
 
-  constructor(private readonly api: ApiClient) {}
+  /**
+   * @param signOutUrl `POST` target that ends the platform session (`/v1/config` `auth.sign_out_url`).
+   */
+  constructor(
+    private readonly api: ApiClient,
+    private readonly signOutUrl: string,
+    private readonly fetchFn: typeof fetch = window.fetch.bind(window),
+  ) {}
 
   get user(): SessionUser | null {
     return this.current ?? null;
@@ -41,25 +48,16 @@ export class AuthController {
     }
   }
 
-  /** A fresh single-use nonce for Google sign-in. */
-  signInNonce(): Promise<SignInNonce> {
-    return this.api.signInNonce();
-  }
-
-  async signInWithGoogle(idToken: string, nonce: string): Promise<SessionUser> {
-    const user = await this.api.signInWithGoogle(idToken, nonce);
-    this.set(user);
-    return user;
-  }
-
-  async signInDev(email: string, displayName: string): Promise<SessionUser> {
-    const user = await this.api.signInDev(email, displayName);
-    this.set(user);
-    return user;
-  }
-
+  /** Ends this browser's platform session (every ehsandar.dev app on this browser). */
   async signOut(): Promise<void> {
-    await this.api.signOut();
+    const res = await this.fetchFn(this.signOutUrl, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok && res.status !== 401) {
+      throw new HttpError(res.status, null, `POST ${this.signOutUrl}: ${res.status}`);
+    }
     this.set(null);
   }
 

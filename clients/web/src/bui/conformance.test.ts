@@ -35,7 +35,6 @@ import { imageUploadIsland } from '../islands/image-upload';
 import type { MediaApi } from '../islands/media/api';
 import { signInIsland } from '../islands/sign-in';
 import { tilePreviewIsland } from '../islands/tile-preview';
-import type { AuthController } from '../shell/auth';
 
 const screenOf = (name: string): Screen => fixture(name).doc as Screen;
 const resultOf = (name: string): ActionResult => fixture(name).doc as ActionResult;
@@ -131,11 +130,7 @@ async function mount(
   return mounted;
 }
 
-const fakeAuth = {
-  signedIn: false,
-  signInWithGoogle: vi.fn(),
-  signInDev: vi.fn(() => Promise.resolve({ id: 'u1' })),
-} as unknown as AuthController;
+const fakeNavigate = vi.fn();
 
 /** Media endpoints answering every image as ready (fixture media URLs use the `.test` domain). */
 const fakeMedia: MediaApi = {
@@ -154,7 +149,14 @@ const fakeMedia: MediaApi = {
 
 function implementedIslands(): Map<string, IslandRenderer> {
   return new Map<string, IslandRenderer>([
-    ['sign_in', signInIsland({ auth: fakeAuth, googleClientId: null, devAuth: true })],
+    [
+      'sign_in',
+      signInIsland({
+        signInUrl: '/auth/login?app=baldosa',
+        returnTo: () => '/baldosa/',
+        navigate: fakeNavigate,
+      }),
+    ],
     ['tile_preview', tilePreviewIsland],
     [
       'image_upload',
@@ -618,18 +620,12 @@ describe('islands', () => {
     expect(textOf(root)).toContain('Use a colour like #1A2B3C.');
   });
 
-  it('island.sign_in: dev sign-in posts, then runs `then` (navigate /me)', async () => {
-    const { root, host } = await mount('island.sign_in', { islands: implementedIslands() });
-    const form = root.querySelector<HTMLFormElement>('form.dev-sign-in');
-    expect(form).not.toBeNull();
-    const email = form?.querySelector<HTMLInputElement>('input[name="email"]');
-    if (email) email.value = 'ana@baldosa.test';
-    form?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    await settle(document.body);
-    await new Promise((r) => setTimeout(r, 0));
-    await settle(document.body);
-    expect(fakeAuth.signInDev).toHaveBeenCalledWith('ana@baldosa.test', '');
-    expect(host.called('navigate')[0]?.args[0]).toBe('/me');
+  it('island.sign_in: links to the platform sign-in page with return_to', async () => {
+    const { root } = await mount('island.sign_in', { islands: implementedIslands() });
+    const link = root.querySelector<HTMLAnchorElement>('baldosa-sign-in a');
+    expect(link?.getAttribute('href')).toBe('/auth/login?app=baldosa&return_to=%2Fbaldosa%2F');
+    link?.click();
+    expect(fakeNavigate).toHaveBeenCalledWith('/auth/login?app=baldosa&return_to=%2Fbaldosa%2F');
   });
 
   it('island.grid_locator: fallback button focuses the grid', async () => {

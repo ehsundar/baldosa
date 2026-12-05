@@ -6,7 +6,10 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 };
 
 export default defineConfig({
-  // SPA: the dev and preview servers answer deep links (`/@12,-4`) with index.html.
+  // The app's path on the platform origin (ADR-0017): https://ehsandar.dev/baldosa/. The gateway strips
+  // it before nginx; the shell strips it before routing (src/base-path.ts).
+  base: '/baldosa/',
+  // SPA: the dev and preview servers answer deep links (`/baldosa/@12,-4`) with index.html.
   appType: 'spa',
   // `Baldosa-Client: web/<version>` (docs/12-server-driven-ui.md §9).
   define: {

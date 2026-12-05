@@ -1,7 +1,7 @@
 /**
  * Runtime configuration.
  *
- * The only build-time setting is `VITE_API_BASE_URL`. Everything else — the CDN base URL, grid
+ * Build-time settings: `VITE_API_BASE_URL` and Vite's `base` (the app's path on the platform origin). Everything else — the CDN base URL, grid
  * constants and limits — comes from `GET {api}/v1/config` at start-up (docs/06-api.md §2.1), so the
  * server stays the single source of truth.
  */
@@ -14,8 +14,11 @@ export interface Env {
   readonly apiBaseUrl: string;
 }
 
-/** Local development default, matching `docs/10-development.md` §5. */
-export const DEFAULT_API_BASE_URL = 'http://localhost:8080';
+/**
+ * The API through the platform gateway, on the same origin as the app (ADR-0017): Caddy strips
+ * `/baldosa/api` and adds the identity headers. Override for tools that talk to the API directly.
+ */
+export const DEFAULT_API_BASE_URL = '/baldosa/api';
 
 /** The subset of `import.meta.env` this module reads. */
 export interface ConfigEnv {
@@ -101,25 +104,25 @@ export function checkClientConfig(json: unknown): ClientConfig {
   return { ...(c as ClientConfig), cdn_base_url: normaliseBaseUrl(c.cdn_base_url, '') };
 }
 
-/**
- * The web OAuth client id for Google sign-in (`auth.google_web_client_id`, docs/06-api.md §2.1), or
- * `null` when the server has none configured. Read defensively: older servers omit the block.
- */
-export function googleWebClientId(config: ClientConfig): string | null {
-  const auth: unknown = (config as { auth?: unknown }).auth;
-  const id: unknown =
-    typeof auth === 'object' && auth !== null
-      ? (auth as { google_web_client_id?: unknown }).google_web_client_id
-      : null;
-  return typeof id === 'string' && id.trim() !== '' ? id.trim() : null;
+/** Where to sign in and out (`/v1/config` `auth`, served by the platform identity service). */
+export interface AuthUrls {
+  readonly signInUrl: string;
+  readonly signOutUrl: string;
 }
 
-/** Whether the server offers dev sign-in (`features.dev_auth`; local development only). */
-export function devAuthEnabled(config: ClientConfig): boolean {
-  const features: unknown = (config as { features?: unknown }).features;
-  return (
-    typeof features === 'object' &&
-    features !== null &&
-    (features as { dev_auth?: unknown }).dev_auth === true
-  );
+export const DEFAULT_SIGN_IN_URL = '/auth/login?app=baldosa';
+export const DEFAULT_SIGN_OUT_URL = '/auth/logout';
+
+/** `auth.sign_in_url` and `auth.sign_out_url`, read defensively (older servers omit the block). */
+export function authUrls(config: ClientConfig): AuthUrls {
+  const auth: unknown = (config as { auth?: unknown }).auth;
+  const read = (key: string, fallback: string): string => {
+    const v: unknown =
+      typeof auth === 'object' && auth !== null ? (auth as Record<string, unknown>)[key] : null;
+    return typeof v === 'string' && v.trim() !== '' ? v.trim() : fallback;
+  };
+  return {
+    signInUrl: read('sign_in_url', DEFAULT_SIGN_IN_URL),
+    signOutUrl: read('sign_out_url', DEFAULT_SIGN_OUT_URL),
+  };
 }

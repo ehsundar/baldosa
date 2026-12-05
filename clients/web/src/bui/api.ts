@@ -105,12 +105,6 @@ export function isRoute(route: unknown): route is string {
   );
 }
 
-/** A single-use sign-in nonce from `POST /v1/auth/nonce` (docs/07-auth.md §2). */
-export interface SignInNonce {
-  readonly nonce: string;
-  readonly expires_at: string;
-}
-
 export class ApiClient {
   constructor(private readonly opts: ApiClientOptions) {}
 
@@ -209,41 +203,6 @@ export class ApiClient {
     if (res.status === 401) return null;
     if (!res.ok)
       throw new HttpError(res.status, await errorCode(res), `GET session: ${res.status}`);
-    return parseUser(await res.json());
-  }
-
-  /** `POST /v1/auth/nonce`: a fresh single-use nonce to pass to Google Identity Services. */
-  async signInNonce(): Promise<SignInNonce> {
-    const res = await this.request('/v1/auth/nonce', { method: 'POST', body: {} });
-    if (!res.ok) throw new HttpError(res.status, await errorCode(res), `POST nonce: ${res.status}`);
-    const body = (await res.json()) as Partial<SignInNonce> | null;
-    if (typeof body?.nonce !== 'string' || body.nonce === '' || typeof body.expires_at !== 'string')
-      throw new DocumentError('POST /v1/auth/nonce did not return a nonce.');
-    return { nonce: body.nonce, expires_at: body.expires_at };
-  }
-
-  async signInWithGoogle(idToken: string, nonce: string): Promise<SessionUser> {
-    return this.signIn('/v1/auth/google', { id_token: idToken, nonce, client: 'web' });
-  }
-
-  /** Local development only (`features.dev_auth`). */
-  async signInDev(email: string, displayName: string): Promise<SessionUser> {
-    const body: Record<string, string> = { email, client: 'web' };
-    if (displayName !== '') body.display_name = displayName;
-    return this.signIn('/v1/auth/dev', body);
-  }
-
-  async signOut(): Promise<void> {
-    const res = await this.request('/v1/auth/logout', { method: 'POST', body: {} });
-    if (!res.ok && res.status !== 401) {
-      throw new HttpError(res.status, await errorCode(res), `POST logout: ${res.status}`);
-    }
-  }
-
-  private async signIn(path: string, body: Record<string, string>): Promise<SessionUser> {
-    const res = await this.request(path, { method: 'POST', body });
-    if (!res.ok)
-      throw new HttpError(res.status, await errorCode(res), `POST ${path}: ${res.status}`);
     return parseUser(await res.json());
   }
 }

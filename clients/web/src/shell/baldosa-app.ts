@@ -8,13 +8,7 @@ import { buttonVariants, ui } from '../ui';
 import '../bui/index';
 import { DEFAULT_THEME, applyTheme, storeTheme, storedTheme } from '../bui/theme';
 import type { Confirm, Theme, Toast } from '../bui/types';
-import {
-  devAuthEnabled,
-  env,
-  googleWebClientId,
-  loadClientConfig,
-  type ClientConfig,
-} from '../config';
+import { env, authUrls, loadClientConfig, type ClientConfig } from '../config';
 import { FIXTURE_API_BASE, FIXTURE_MAX_SIZE, FixtureWorld } from '../grid/fixture';
 import { formatDeepLink } from '../grid/deeplink';
 import type { Tile } from '../grid/math';
@@ -27,6 +21,7 @@ import { xhrPut, type PutFn } from '../islands/media/put';
 import { signInIsland } from '../islands/sign-in';
 import { tilePreviewIsland } from '../islands/tile-preview';
 import { AuthController } from './auth';
+import { scopedHistory, scopedLocation, withBase } from '../base-path';
 import {
   Navigator,
   shellSearch,
@@ -39,6 +34,10 @@ import { BaldosaConfirm, BaldosaToasts } from './overlays';
 import { BaldosaPanel, SIDE_PANEL_MIN_WIDTH_PX } from './panel';
 import { Router } from './router';
 import { buiMajor, loadTileSheet } from './tile-sheet';
+
+/** `location` and `history` as the shell sees them: paths inside the app, without `/baldosa`. */
+const appLocation = scopedLocation(location);
+const appHistory = scopedHistory(history);
 
 /** Event fired on `<baldosa-app>` when the selected tile changes. */
 export type TileSelectEvent = CustomEvent<TileSelection | null>;
@@ -349,7 +348,7 @@ export class BaldosaApp extends LitElement {
         this.showError(message);
       },
     });
-    this.router = new Router({ location, history });
+    this.router = new Router({ location: appLocation, history: appHistory });
     window.addEventListener('popstate', this.handlePopState);
     if (!result.ok) {
       this.showError(`The wall needs WebGL2 to draw. ${result.reason}`);
@@ -375,15 +374,14 @@ export class BaldosaApp extends LitElement {
     fakeMedia: { api: MediaApi; put: PutFn } | null,
   ): void {
     const api = new ApiClient({ apiBaseUrl: apiBase, fetchFn, islands: IMPLEMENTED_ISLANDS });
-    const auth = new AuthController(api);
+    const auth = new AuthController(api, authUrls(config).signOutUrl, fetchFn);
     const images = config.limits.images;
     this.islands = new Map<string, IslandRenderer>([
       [
         'sign_in',
         signInIsland({
-          auth,
-          googleClientId: googleWebClientId(config),
-          devAuth: devAuthEnabled(config),
+          signInUrl: authUrls(config).signInUrl,
+          returnTo: () => withBase(appLocation.pathname) + appLocation.search,
         }),
       ],
       ['tile_preview', tilePreviewIsland],
@@ -403,8 +401,8 @@ export class BaldosaApp extends LitElement {
     const navigator = new Navigator({
       api,
       auth,
-      history,
-      location,
+      history: appHistory,
+      location: appLocation,
       ui: this.shellUi(),
       ...(local ? { local } : {}),
       loadTile: async (tile) => {
@@ -547,7 +545,7 @@ export class BaldosaApp extends LitElement {
       refreshChunks: () => void wall.refreshWorld(),
       homeUrl: () => {
         const c = this.centre ?? wall.selection;
-        return (c ? formatDeepLink(c.x, c.y, wall.zoomDp) : '/') + shellSearch(location.search);
+        return (c ? formatDeepLink(c.x, c.y, wall.zoomDp) : '/') + shellSearch(appLocation.search);
       },
     };
   }
@@ -565,7 +563,7 @@ export class BaldosaApp extends LitElement {
         route.zoom,
       );
       if (route.kind === 'view') wall.select(null, false);
-    } else if (location.pathname === '/') {
+    } else if (appLocation.pathname === '/') {
       wall.select(null, false);
     }
     this.navigator?.syncFromLocation();
@@ -666,7 +664,7 @@ export class BaldosaApp extends LitElement {
     // Let the first view load so the run starts from a realistic, populated state.
     await wall.idle(10_000);
     const summary = await wall.benchmark(frames);
-    const report = { ...summary, path: location.pathname, fixture: location.search };
+    const report = { ...summary, path: appLocation.pathname, fixture: location.search };
     (window as unknown as { __baldosaBench?: unknown }).__baldosaBench = report;
     console.info('baldosa bench', JSON.stringify(report));
   }

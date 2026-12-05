@@ -100,7 +100,7 @@ jobs:
           platforms: linux/amd64
           # Only the web image uses it (the production API URL is compiled into the bundle).
           build-args: |
-            VITE_API_BASE_URL=${{ vars.API_BASE_URL || 'https://baldosa-api.ehsandar.dev' }}
+            VITE_API_BASE_URL=${{ vars.API_BASE_URL || '/baldosa/api' }}
           push: true
           # :latest moves only after a successful deploy and smoke test (job `latest`).
           tags: |
@@ -123,7 +123,7 @@ jobs:
       # The VM pulls the private images with this job's short-lived token (logged out after the pull).
       packages: read
     env:
-      API_BASE_URL: ${{ vars.API_BASE_URL || 'https://baldosa-api.ehsandar.dev' }}
+      API_BASE_URL: ${{ vars.API_BASE_URL || '/baldosa/api' }}
     steps:
       - uses: actions/checkout@v5
 
