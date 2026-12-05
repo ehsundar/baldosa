@@ -107,7 +107,7 @@ is a follow-up), `SSH_DEPLOY_KEY` (a dedicated key, its public half in that user
 - [ ] `platform smoke` on the VM passes; `https://ehsandar.dev/` shows the landing page and
       `https://ehsandar.dev/baldosa/` loads the app.
 - [ ] Sign-in works (Google, through `/auth/login?app=baldosa`); your account is admin.
-- [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served; an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.
+- [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served with `access-control-allow-origin: https://ehsandar.dev` (else `just r2-apply`); an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.
 - [ ] `systemctl stop baldosa-api`: the wall still loads and browses (read-only); start it again.
 - [ ] `nmap` from outside shows only TCP 22 open (UDP 51820 shows `open|filtered` if the VPN is set up).
 - [ ] The next day `journalctl -u platform-backup` shows a successful run and the dumps are in
