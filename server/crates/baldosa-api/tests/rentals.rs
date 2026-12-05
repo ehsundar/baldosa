@@ -56,24 +56,6 @@ async fn send(app: &Router, req: Request<Body>) -> (Resp, header::HeaderMap) {
     (Resp { status, body }, headers)
 }
 
-async fn sign_in(app: &Router, email: &str) -> (String, Uuid) {
-    let (r, h) = send(
-        app,
-        Request::post("/v1/auth/dev")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header("x-baldosa-client", "web")
-            .body(Body::from(json!({ "email": email }).to_string()))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    let set = h.get(header::SET_COOKIE).unwrap().to_str().unwrap();
-    (
-        set.split(';').next().unwrap().to_owned(),
-        r.body["user"]["id"].as_str().unwrap().parse().unwrap(),
-    )
-}
-
 async fn screen(app: &Router, route: &str, cookie: Option<&str>) -> Resp {
     let mut b = Request::get(format!("/v1/ui/screens{route}"))
         .header("baldosa-ui", "1.0")
@@ -83,7 +65,7 @@ async fn screen(app: &Router, route: &str, cookie: Option<&str>) -> Resp {
             "image_upload,colour_picker,tile_preview,sign_in",
         );
     if let Some(c) = cookie {
-        b = b.header(header::COOKIE, c);
+        b = b.signed_in_as(c);
     }
     send(app, b.body(Body::empty()).unwrap()).await.0
 }
@@ -96,7 +78,7 @@ async fn action_keyed(app: &Router, id: &str, cookie: &str, key: &str, body: Val
             .header("x-baldosa-client", "web")
             .header("baldosa-ui", "1.0")
             .header("baldosa-client", "web/0.1.0")
-            .header(header::COOKIE, cookie)
+            .signed_in_as(cookie)
             .header("idempotency-key", key)
             .body(Body::from(body.to_string()))
             .unwrap(),
@@ -263,7 +245,7 @@ async fn insufficient_funds_are_a_field_error_and_charge_nothing(pool: PgPool) {
         Request::post("/v1/ui/actions/rental.create")
             .header(header::CONTENT_TYPE, "application/json")
             .header("x-baldosa-client", "web")
-            .header(header::COOKIE, &ben)
+            .signed_in_as(&ben)
             .body(Body::from(
                 json!({ "x": 0, "y": 0, "days": "7" }).to_string(),
             ))

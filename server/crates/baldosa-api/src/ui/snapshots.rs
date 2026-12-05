@@ -16,7 +16,7 @@ use crate::{
     app::AppState,
     auth::SessionUser,
     config::Config,
-    repo::{chunks::PublicTile, sessions::SessionSummary, tiles::Occupant, users::Role},
+    repo::{chunks::PublicTile, tiles::Occupant, users::Role},
 };
 
 fn id(n: u128) -> Uuid {
@@ -31,7 +31,6 @@ fn user(role: Role) -> SessionUser {
         display_name: "Ana Pérez".into(),
         avatar_url: Some("https://lh3.googleusercontent.com/a/ana".into()),
         role,
-        expires_at: datetime!(2026-12-30 10:00 UTC),
     }
 }
 
@@ -66,40 +65,12 @@ fn ctx(viewer: Option<SessionUser>) -> UiCtx {
 
 #[test]
 fn me_member() {
-    let sessions = vec![
-        SessionSummary {
-            id: id(100),
-            client: "web".into(),
-            created_at: datetime!(2026-11-01 09:00 UTC),
-            last_seen_at: datetime!(2026-11-30 09:00 UTC),
-        },
-        SessionSummary {
-            id: id(101),
-            client: "ios".into(),
-            created_at: datetime!(2026-10-01 09:00 UTC),
-            last_seen_at: datetime!(2026-11-20 18:30 UTC),
-        },
-    ];
-    insta::assert_json_snapshot!(checked(me::screen(
-        &config(),
-        &user(Role::Member),
-        &sessions
-    )));
+    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(Role::Member))));
 }
 
 #[test]
 fn me_admin() {
-    let sessions = vec![SessionSummary {
-        id: id(100),
-        client: "web".into(),
-        created_at: datetime!(2026-11-01 09:00 UTC),
-        last_seen_at: datetime!(2026-11-30 09:00 UTC),
-    }];
-    insta::assert_json_snapshot!(checked(me::screen(
-        &config(),
-        &user(Role::Admin),
-        &sessions
-    )));
+    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(Role::Admin))));
 }
 
 #[tokio::test]

@@ -1,18 +1,16 @@
-//! Authentication (`docs/07-auth.md`): Google ID token verification, the dev sign-in, sessions and
-//! the request extractors.
+//! Authentication (`docs/07-auth.md`): sign-in belongs to the platform identity service and the
+//! gateway; this module maps the gateway's identity onto Baldosa's own user (profile, role, coins).
 //!
-//! Sign-in upserts the user and derives the role from `auth.admin_emails` every time (config is the
-//! only way to grant admin). The role is also re-checked whenever a session resolves
-//! ([`effective_role`]) and synced at start-up, so removing an email from the list demotes at once.
-//! Suspended users cannot sign in, and their sessions stop resolving.
+//! The role comes from `auth.admin_emails` every time the user is resolved (config is the only way to
+//! grant admin) and is synced at start-up, so removing an email from the list demotes at once.
+//! Suspended Baldosa users act as visitors.
 
-pub mod google;
-pub mod nonce;
+pub mod identity;
 pub mod session;
 
 use sqlx::PgPool;
 
-pub use session::{Admin, MaybeUser, SessionUser, User};
+pub use session::{Admin, GatewayIdentity, MaybeUser, SessionUser, User};
 
 use crate::{
     coins,
@@ -21,11 +19,6 @@ use crate::{
     outbox,
     repo::users::{self, Role, User as UserRecord},
 };
-
-use self::google::GoogleIdentity;
-
-/// Longest email accepted by the dev sign-in (RFC 5321 path limit).
-const EMAIL_MAX: usize = 254;
 
 /// `admin` iff the email is listed in `auth.admin_emails`.
 pub fn role_for(config: &Config, email: &str) -> Role {
@@ -36,26 +29,9 @@ pub fn role_for(config: &Config, email: &str) -> Role {
     }
 }
 
-/// The role a session acts with: a stored `admin` counts only while the email is still listed in
-/// `auth.admin_emails` — or while `dev_auth` is on, so the dev sign-in's `admin` hint works locally
-/// (production refuses `dev_auth`).
-pub fn effective_role(
-    auth: &crate::config::AuthConfig,
-    dev_auth: bool,
-    stored: Role,
-    email: &str,
-) -> Role {
-    if stored == Role::Admin && (dev_auth || auth.is_admin_email(email)) {
-        Role::Admin
-    } else {
-        Role::Member
-    }
-}
-
 /// Start-up: brings stored roles in line with `auth.admin_emails` (see [`users::sync_admin_roles`]).
 pub async fn sync_roles(db: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
-    let (promoted, demoted) =
-        users::sync_admin_roles(db, &config.auth.admin_emails, config.dev_auth).await?;
+    let (promoted, demoted) = users::sync_admin_roles(db, &config.auth.admin_emails).await?;
     if promoted + demoted > 0 {
         tracing::info!(
             promoted,
@@ -86,13 +62,13 @@ pub fn initial_display_name(config: &Config, name: Option<&str>, email: &str) ->
     }
 }
 
-/// Upserts the user behind a verified Google identity: by Google subject, else linking a user with
-/// that email and no subject yet (dev-created), else a new user. Email, avatar and role are refreshed;
-/// an avatar change republishes the user's tiles (`owner.avatar`).
-pub async fn sign_in_google(
+/// The Baldosa user behind a platform identity: created on first sight (with the welcome bonus and a
+/// display name from the platform name), else email, avatar and role are brought up to date. The
+/// display name belongs to the user. An avatar change republishes the user's tiles (`owner.avatar`).
+pub async fn upsert_platform_user(
     db: &PgPool,
     config: &Config,
-    id: &GoogleIdentity,
+    id: &GatewayIdentity,
 ) -> Result<UserRecord, ApiError> {
     let role = role_for(config, &id.email);
     // Only https avatars can be shown in BUI documents.
@@ -101,80 +77,36 @@ pub async fn sign_in_google(
         .as_deref()
         .filter(|p| p.to_ascii_lowercase().starts_with("https://"));
     let mut tx = db.begin().await?;
-    let mut found = users::lock_for_google(&mut tx, &id.sub, &id.email).await?;
+    let mut found = users::lock(&mut tx, id.user_id).await?;
     if found.is_none() {
         let name = initial_display_name(config, id.name.as_deref(), &id.email);
-        match users::insert_google(&mut *tx, &id.sub, &id.email, &name, avatar, role).await? {
+        match users::insert(&mut *tx, id.user_id, &id.email, &name, avatar, role).await? {
             Some(created) => {
                 welcome(&mut tx, config, created.id).await?;
                 tx.commit().await?;
+                tracing::info!(user = %created.id, "new Baldosa user");
                 return Ok(created);
             }
-            // A concurrent first sign-in for the same subject won the insert (ON CONFLICT waited
-            // for it to commit): lock and refresh that user like any returning one.
-            None => found = users::lock_for_google(&mut tx, &id.sub, &id.email).await?,
+            // A concurrent first request for the same user won the insert: refresh that row.
+            None => found = users::lock(&mut tx, id.user_id).await?,
         }
     }
-    let Some((existing, _)) = found else {
+    let Some(existing) = found else {
         return Err(ApiError::Internal(anyhow::anyhow!(
-            "user for Google subject vanished during sign-in"
+            "user vanished while being resolved"
         )));
     };
-    if !existing.active {
-        return Err(ApiError::Suspended);
+    if existing.email == id.email
+        && existing.avatar_url.as_deref() == avatar
+        && existing.role == role
+    {
+        tx.commit().await?;
+        return Ok(existing);
     }
-    let user = users::update_sign_in(
-        &mut *tx,
-        existing.id,
-        Some(&id.sub),
-        &id.email,
-        avatar,
-        role,
-    )
-    .await?;
+    let user = users::update_from_identity(&mut *tx, existing.id, &id.email, avatar, role).await?;
     if user.avatar_url != existing.avatar_url {
         outbox::owner_profile_changed(&mut tx, existing.id).await?;
     }
-    tx.commit().await?;
-    Ok(user)
-}
-
-/// The dev sign-in (only routed when `dev_auth` is on): the oldest user with this email, else a new
-/// one. `admin` asks for the admin role on top of `auth.admin_emails`.
-pub async fn sign_in_dev(
-    db: &PgPool,
-    config: &Config,
-    email: &str,
-    display_name: Option<&str>,
-    admin: bool,
-) -> Result<UserRecord, ApiError> {
-    let email = email.trim();
-    let well_formed = email.len() <= EMAIL_MAX
-        && email
-            .split_once('@')
-            .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.'))
-        && !email.chars().any(|c| c.is_whitespace() || c.is_control());
-    if !well_formed {
-        return Err(ApiError::InvalidRequest(
-            "email must look like name@example.com".to_owned(),
-        ));
-    }
-    let role = if admin {
-        Role::Admin
-    } else {
-        role_for(config, email)
-    };
-    let mut tx = db.begin().await?;
-    let user = match users::lock_by_email(&mut tx, email).await? {
-        Some(existing) if !existing.active => return Err(ApiError::Suspended),
-        Some(existing) => users::set_role(&mut *tx, existing.id, role).await?,
-        None => {
-            let name = initial_display_name(config, display_name, email);
-            let user = users::insert(&mut *tx, None, email, &name, None, role).await?;
-            welcome(&mut tx, config, user.id).await?;
-            user
-        }
-    };
     tx.commit().await?;
     Ok(user)
 }
@@ -218,18 +150,4 @@ mod tests {
         assert_eq!(role_for(&c, "boss@example.com"), Role::Admin);
         assert_eq!(role_for(&c, "other@example.com"), Role::Member);
     }
-
-    #[test]
-    fn stored_admin_counts_only_while_listed_or_in_dev() {
-        let mut c = Config::defaults().unwrap();
-        c.auth.admin_emails = vec!["boss@example.com".into()];
-        let r = |dev, stored, email| effective_role(&c.auth, dev, stored, email);
-        assert_eq!(r(false, Role::Admin, "Boss@example.com"), Role::Admin);
-        assert_eq!(r(false, Role::Admin, "former@example.com"), Role::Member);
-        assert_eq!(r(true, Role::Admin, "former@example.com"), Role::Admin);
-        assert_eq!(r(false, Role::Member, "boss@example.com"), Role::Member);
-    }
 }
-
-#[cfg(test)]
-mod flow_tests;

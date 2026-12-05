@@ -36,80 +36,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/auth/dev": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Dev-only sign-in by email (no password). Routed only when `dev_auth` is enabled, which production
-         *     refuses at start-up.
-         */
-        post: operations["post_dev"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/google": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Sign in with a Google ID token. */
-        post: operations["post_google"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/logout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ends the current session (cookie or bearer) and clears the cookie. Idempotent. */
-        post: operations["post_logout"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/auth/nonce": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Issues a short-lived, single-use nonce for Google sign-in (`docs/07-auth.md` §2). A `POST`, so the
-         *     CSRF rule applies and nothing caches it.
-         */
-        post: operations["post_nonce"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/v1/auth/session": {
         parameters: {
             query?: never;
@@ -117,7 +43,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Who is signed in. The web client cannot read its `HttpOnly` cookie, so the shell asks here. */
+        /** Who is signed in (the web shell asks at start-up and after signing in). */
         get: operations["get_session"];
         put?: never;
         post?: never;
@@ -243,10 +169,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description What clients need to show sign-in buttons. */
+        /**
+         * @description Where clients sign people in and out: paths on the platform origin, served by the identity service
+         *     (`docs/16-identity.md`).
+         */
         AuthSettings: {
-            /** @description Google OAuth client id for the web button (Google Identity Services); `null` = no Google button. */
-            google_web_client_id?: string | null;
+            /**
+             * @description Navigate here to sign in; append `&return_to=<path inside the app>` to come back.
+             * @example /auth/login?app=baldosa
+             */
+            sign_in_url: string;
+            /**
+             * @description `POST` here (same origin, credentials included) to sign out.
+             * @example /auth/logout
+             */
+            sign_out_url: string;
         };
         /** @description Everything a client needs before it draws the wall or renders a form. */
         ClientConfig: {
@@ -300,11 +237,6 @@ export interface components {
              */
             variant_sizes_px: number[];
         };
-        /**
-         * @description Which client a session was issued to (`sessions.client`).
-         * @enum {string}
-         */
-        ClientKind: "web" | "ios";
         /** @description The client-relevant subset of the server's limits. */
         ClientLimits: {
             images: components["schemas"]["ClientImageLimits"];
@@ -338,15 +270,6 @@ export interface components {
             /** Format: int32 */
             y: number;
         };
-        /** @description `POST /v1/auth/dev` body (local development only). */
-        DevSignIn: {
-            /** @description Sign in as an admin (besides `auth.admin_emails`). */
-            admin?: boolean;
-            client?: null | components["schemas"]["ClientKind"];
-            /** @description Used when the user is created. */
-            display_name?: string | null;
-            email: string;
-        };
         /** @description Error response body of the data API. */
         ErrorBody: {
             error: components["schemas"]["ErrorDetail"];
@@ -360,21 +283,8 @@ export interface components {
             message: string;
         };
         Features: {
-            /** @description The dev-only sign-in endpoint is enabled (local development only). */
+            /** @description Local development tools are enabled (`dev_auth`; never in production). */
             dev_auth: boolean;
-        };
-        /** @description `POST /v1/auth/google` body. */
-        GoogleSignIn: {
-            /** @description `web` → session cookie; `ios` → `session_token` in the body. */
-            client: components["schemas"]["ClientKind"];
-            /** @description The Google ID token (JWT) from Google Identity Services or GoogleSignIn-iOS. */
-            id_token: string;
-            /**
-             * @description A nonce from `POST /v1/auth/nonce` that the client passed to Google. Required for `web`;
-             *     optional for `ios`. When sent, the token's `nonce` claim must equal it, and it is consumed:
-             *     unknown, expired or already used nonces are refused (401).
-             */
-            nonce?: string | null;
         };
         /** @description Rendering constants shared by every client (`docs/03-grid-and-rendering.md`). */
         GridSettings: {
@@ -441,16 +351,6 @@ export interface components {
             ios: string;
             web: string;
         };
-        /** @description A single-use sign-in nonce. */
-        NonceResponse: {
-            /**
-             * Format: date-time
-             * @description The nonce is refused after this time.
-             */
-            expires_at: string;
-            /** @description Pass to Google Identity Services (`nonce`), then send with the ID token. */
-            nonce: string;
-        };
         /** @description Rental pricing (`docs/05-coins-and-rentals.md` §5), published in `GET /v1/config`. */
         PricingConfig: {
             /**
@@ -488,24 +388,8 @@ export interface components {
             /** Format: int32 */
             max_paid_ahead_days: number;
         };
-        /** @description The current session. */
+        /** @description The current user. */
         SessionResponse: {
-            /** Format: date-time */
-            expires_at: string;
-            user: components["schemas"]["UserView"];
-        };
-        /** @description A successful sign-in. */
-        SignInResponse: {
-            /**
-             * Format: date-time
-             * @description When the session expires unless it is used (sessions slide).
-             */
-            expires_at: string;
-            /**
-             * @description Native clients only (`client: "ios"`): send as `Authorization: Bearer <token>`. Web clients get
-             *     the `baldosa_session` cookie instead and never see the token.
-             */
-            session_token?: string | null;
             user: components["schemas"]["UserView"];
         };
         /** @description Limits §3: listings and text (lengths in characters). */
@@ -618,161 +502,6 @@ export interface operations {
             };
             /** @description Database unreachable or migrations pending */
             503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    post_dev: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DevSignIn"];
-            };
-        };
-        responses: {
-            /** @description Signed in */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignInResponse"];
-                };
-            };
-            /** @description Malformed email */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description dev_auth is off */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    post_google: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Required unless a bearer token is sent (CSRF) */
-                "X-Baldosa-Client": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GoogleSignIn"];
-            };
-        };
-        responses: {
-            /** @description Signed in; web clients also get Set-Cookie: baldosa_session */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["SignInResponse"];
-                };
-            };
-            /** @description Malformed body, or a web sign-in without a nonce */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Invalid, expired or unverified ID token; unknown, expired or reused nonce */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Suspended account or missing X-Baldosa-Client */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-            /** @description Google sign-in not configured or Google's keys unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
-            };
-        };
-    };
-    post_logout: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Signed out (also when there was no session) */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    post_nonce: {
-        parameters: {
-            query?: never;
-            header: {
-                /** @description Required unless a bearer token is sent (CSRF) */
-                "X-Baldosa-Client": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description A fresh nonce */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["NonceResponse"];
-                };
-            };
-            /** @description Missing X-Baldosa-Client */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

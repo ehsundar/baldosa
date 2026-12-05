@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT COUNT(*) AS \"n!\" FROM sessions",
+  "query": "SELECT COUNT(*) AS \"n!\" FROM information_schema.tables\n           WHERE table_schema = 'public' AND table_name IN ('sessions', 'auth_nonces')",
   "describe": {
     "columns": [
       {
@@ -17,5 +17,5 @@
       null
     ]
   },
-  "hash": "9320ebd060eee356827142245b103ac0a3e78a462a9769db55501f35acc3d4f1"
+  "hash": "c42bfd8bcb8616d6859542196b2e44398642ed2dfbe1a8b91103d0d19ad14652"
 }

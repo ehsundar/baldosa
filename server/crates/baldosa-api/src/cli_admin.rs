@@ -170,8 +170,8 @@ pub async fn run(
                 );
                 if c.changed {
                     println!(
-                        "running servers drop cached sessions within auth.session_cache_secs ({} s)",
-                        config.auth.session_cache_secs
+                        "running servers drop their cached copy of the user within auth.user_cache_secs ({} s)",
+                        config.auth.user_cache_secs
                     );
                 }
             }

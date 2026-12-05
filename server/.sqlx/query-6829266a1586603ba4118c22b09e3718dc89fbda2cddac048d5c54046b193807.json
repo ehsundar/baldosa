@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO users (id, google_sub, email, display_name, avatar_url, role)\n         VALUES ($1, $2, $3, $4, $5, $6)\n         ON CONFLICT (google_sub) DO NOTHING\n         RETURNING id, email, display_name, avatar_url, role, status",
+  "query": "SELECT id, email, display_name, avatar_url, role, status FROM users WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -72,12 +72,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
-        "Text",
-        "Text",
-        "Text",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -89,5 +84,5 @@
       false
     ]
   },
-  "hash": "46bf8abe7314f15e61e9423318dd7f1e931f5b738415f980788d6f7aa1d87220"
+  "hash": "6829266a1586603ba4118c22b09e3718dc89fbda2cddac048d5c54046b193807"
 }

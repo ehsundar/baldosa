@@ -80,11 +80,6 @@ pub static ROUTES: &[ActionRoute] = &[
         run: profile::update,
     },
     ActionRoute {
-        id: "session.revoke",
-        access: Access::Member,
-        run: session::revoke,
-    },
-    ActionRoute {
         id: "session.revoke_all",
         access: Access::Member,
         run: session::revoke_all,

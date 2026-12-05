@@ -1,14 +1,13 @@
-//! `/me`: profile, display name, sessions and sign-out (`docs/06-api.md` §3.1).
+//! `/me`: profile, display name and sign-out (`docs/06-api.md` §3.1). Sessions and devices belong to
+//! the platform account (identity service).
 
 use baldosa_ui::{Screen, build::*};
 use futures::future::BoxFuture;
-use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
 use crate::{
     auth::SessionUser,
     config::Config,
     error::ApiError,
-    repo::sessions::{self, SessionSummary},
     ui::{RouteParams, UiCtx},
 };
 
@@ -37,27 +36,12 @@ pub fn profile_form(config: &Config, value: &str) -> Form {
 pub fn build<'a>(ctx: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Screen, ApiError>> {
     Box::pin(async move {
         let user = ctx.user()?;
-        let list = sessions::list(&ctx.state.db, user.user_id).await?;
-        Ok(screen(ctx.config(), user, &list))
+        Ok(screen(ctx.config(), user))
     })
 }
 
-fn rfc3339(t: OffsetDateTime) -> String {
-    t.replace_nanosecond(0)
-        .unwrap_or(t)
-        .format(&Rfc3339)
-        .unwrap_or_default()
-}
-
-fn client_label(client: &str) -> &'static str {
-    match client {
-        "ios" => "iPhone or iPad",
-        _ => "Web browser",
-    }
-}
-
-/// The screen for `user` with their live `sessions` (pure: snapshot-tested).
-pub fn screen(config: &Config, user: &SessionUser, list: &[SessionSummary]) -> Screen {
+/// The screen for `user` (pure: snapshot-tested).
+pub fn screen(config: &Config, user: &SessionUser) -> Screen {
     let mut profile = vec![Component::from(
         row(user.display_name.clone())
             .leading(RowLeading::Avatar {
@@ -68,45 +52,6 @@ pub fn screen(config: &Config, user: &SessionUser, list: &[SessionSummary]) -> S
     )];
     if user.is_admin() {
         profile.push(badge("Admin", Tone::Info).into());
-    }
-
-    let mut session_items: Vec<Component> = Vec::new();
-    for s in list {
-        let current = s.id == user.session_id;
-        let r = row(client_label(&s.client)).icon(if s.client == "ios" {
-            Icon::Phone
-        } else {
-            Icon::Grid
-        });
-        if current {
-            session_items.push(
-                r.trailing(RowTrailing::Badge {
-                    text: "This device".into(),
-                    tone: Tone::Positive,
-                })
-                .into(),
-            );
-        } else {
-            session_items.push(
-                card(ui![
-                    r.trailing_value(DisplayValue::datetime(
-                        rfc3339(s.last_seen_at),
-                        DateStyle::Relative
-                    )),
-                    button(
-                        "Sign out this device",
-                        Action::call("session.revoke").param("session_id", s.id.to_string())
-                    )
-                    .destructive()
-                    .confirm(
-                        confirm("Sign out this device?", "Sign out", "Cancel")
-                            .message("It will need to sign in again.")
-                            .destructive()
-                    ),
-                ])
-                .into(),
-            );
-        }
     }
 
     let mut places = vec![
@@ -146,12 +91,14 @@ pub fn screen(config: &Config, user: &SessionUser, list: &[SessionSummary]) -> S
             ],
         )
         .into(),
-        section("Sessions", session_items)
-            .footer(format!(
-                "Sessions end after {} days without use.",
-                config.limits.api.session_lifetime_days
-            ))
-            .into(),
+        section(
+            "Account",
+            ui![row("Platform account")
+                .icon(Icon::User)
+                .subtitle("You sign in once for every ehsandar.dev app.")],
+        )
+        .footer("Signing out everywhere ends your sessions on every device and app.")
+        .into(),
     ];
     if user.is_admin() || config.dev_auth {
         body.push(

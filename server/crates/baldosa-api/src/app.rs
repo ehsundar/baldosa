@@ -14,8 +14,8 @@ use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use crate::{
     auth::{
-        google::{GoogleVerifier, HttpJwks, VerifierSettings},
-        session::{self, SessionStore},
+        identity::IdentityClient,
+        session::{self, UserCache},
     },
     config::Config,
     error::ApiError,
@@ -30,10 +30,10 @@ use crate::{
 pub struct AppState {
     pub db: PgPool,
     pub config: Arc<Config>,
-    /// Google ID token verification with a cached JWKS.
-    pub google: Arc<GoogleVerifier>,
-    /// Sessions and their in-process cache.
-    pub sessions: Arc<SessionStore>,
+    /// Baldosa users behind the gateway's identity headers, cached in-process.
+    pub users: Arc<UserCache>,
+    /// The platform identity service's internal API.
+    pub identity: IdentityClient,
     /// `voucher.redeem` attempts per user (`limits.rate.voucher_redeem_per_user`).
     pub voucher_redeem_limit: Arc<RateLimiter>,
     /// `voucher.redeem` attempts per client address (`limits.rate.voucher_redeem_per_ip`), keyed by
@@ -46,19 +46,10 @@ pub struct AppState {
 }
 
 impl AppState {
-    /// State with the real Google JWKS source (fetched lazily on the first sign-in).
     pub fn new(db: PgPool, config: Config) -> Self {
-        let google = GoogleVerifier::new(
-            Arc::new(HttpJwks::new(&config.auth)),
-            VerifierSettings::from(&config.auth),
-        );
-        Self::with_google(db, config, google)
-    }
-
-    /// State with a given verifier (tests use a local key set).
-    pub fn with_google(db: PgPool, config: Config, google: GoogleVerifier) -> Self {
         Self {
-            sessions: Arc::new(SessionStore::new(&config)),
+            users: Arc::new(UserCache::new(&config)),
+            identity: IdentityClient::new(&config),
             voucher_redeem_limit: Arc::new(RateLimiter::new(
                 config.limits.rate.voucher_redeem_per_user,
             )),
@@ -69,7 +60,6 @@ impl AppState {
             storage: Storage::new(&config.storage),
             db,
             config: Arc::new(config),
-            google: Arc::new(google),
         }
     }
 }
@@ -79,15 +69,11 @@ pub fn router(state: AppState) -> anyhow::Result<Router> {
     let cors = cors_layer(&state.config)?;
     let body_limit = state.config.limits.api.json_body_bytes;
 
-    let mut router = Router::new()
+    let router = Router::new()
         .route("/healthz", get(health::healthz))
         .route("/readyz", get(health::readyz))
         .route("/v1/config", get(config_route::get_config))
         .route("/v1/openapi.json", get(openapi::get_openapi))
-        .route("/v1/auth/nonce", post(auth_routes::post_nonce))
-        .route("/v1/auth/google", post(auth_routes::post_google))
-        .route("/v1/auth/logout", post(auth_routes::post_logout))
-        .route("/v1/auth/sign-out", post(auth_routes::post_logout))
         .route("/v1/auth/session", get(auth_routes::get_session))
         .route("/v1/media/uploads", post(media::post_upload))
         .route(
@@ -99,10 +85,6 @@ pub fn router(state: AppState) -> anyhow::Result<Router> {
         .route("/v1/ui/theme", get(ui::get_theme))
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))
         .route("/v1/ui/actions/{action_id}", post(ui::post_action));
-    // Dev sign-in exists only when enabled (production refuses dev_auth at start-up).
-    if state.config.dev_auth {
-        router = router.route("/v1/auth/dev", post(auth_routes::post_dev));
-    }
     Ok(router
         .fallback(not_found)
         .layer(middleware::from_fn_with_state(
@@ -119,7 +101,8 @@ async fn not_found() -> ApiError {
     ApiError::NotFound
 }
 
-/// Allows the configured web origins with credentials (session cookie) and Baldosa's request headers.
+/// Allows the configured web origins with credentials and Baldosa's request headers. In production the
+/// web app and the API share the platform origin, so CORS only matters for local tools.
 fn cors_layer(config: &Config) -> anyhow::Result<CorsLayer> {
     let origins = config
         .server

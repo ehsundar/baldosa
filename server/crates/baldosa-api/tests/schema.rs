@@ -1,4 +1,5 @@
-//! Database-level invariants of the `users` and `sessions` tables (migration 0001).
+//! Database-level invariants of the `users` table (migrations 0001 and 0021). Sessions live in the
+//! platform identity service; `users.id` is the platform user id.
 #![allow(clippy::unwrap_used)]
 
 use baldosa_api::db::MIGRATOR;
@@ -7,7 +8,6 @@ use uuid::Uuid;
 
 const CHECK_VIOLATION: &str = "23514";
 const UNIQUE_VIOLATION: &str = "23505";
-const FOREIGN_KEY_VIOLATION: &str = "23503";
 
 fn sqlstate(err: &sqlx::Error) -> Option<String> {
     err.as_database_error()
@@ -15,28 +15,22 @@ fn sqlstate(err: &sqlx::Error) -> Option<String> {
         .map(|c| c.into_owned())
 }
 
-async fn insert_user(pool: &PgPool, google_sub: Option<&str>, email: &str) -> Uuid {
-    let id = Uuid::now_v7();
+async fn insert_user(pool: &PgPool, id: Uuid, email: &str) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO users (id, google_sub, email, display_name) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)",
         id,
-        google_sub,
         email,
         "Ana"
     )
     .execute(pool)
     .await
-    .unwrap();
-    id
-}
-
-fn token_hash(byte: u8) -> Vec<u8> {
-    vec![byte; 32]
+    .map(|_| ())
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn new_users_are_active_members(pool: PgPool) {
-    let id = insert_user(&pool, Some("sub-1"), "ana@example.com").await;
+    let id = Uuid::now_v7();
+    insert_user(&pool, id, "ana@example.com").await.unwrap();
     let row = sqlx::query!("SELECT role, status FROM users WHERE id = $1", id)
         .fetch_one(&pool)
         .await
@@ -47,7 +41,8 @@ async fn new_users_are_active_members(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn role_and_status_are_constrained(pool: PgPool) {
-    let id = insert_user(&pool, None, "ana@example.com").await;
+    let id = Uuid::now_v7();
+    insert_user(&pool, id, "ana@example.com").await.unwrap();
     let err = sqlx::query!("UPDATE users SET role = 'owner' WHERE id = $1", id)
         .execute(&pool)
         .await
@@ -61,80 +56,21 @@ async fn role_and_status_are_constrained(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn google_sub_is_unique_but_optional(pool: PgPool) {
-    insert_user(&pool, None, "a@example.com").await;
-    insert_user(&pool, None, "b@example.com").await;
-    insert_user(&pool, Some("sub-1"), "c@example.com").await;
-    let err = sqlx::query!(
-        "INSERT INTO users (id, google_sub, email, display_name) VALUES ($1, 'sub-1', 'd@example.com', 'D')",
-        Uuid::now_v7()
-    )
-    .execute(&pool)
-    .await
-    .unwrap_err();
-    assert_eq!(sqlstate(&err).as_deref(), Some(UNIQUE_VIOLATION));
+async fn one_row_per_platform_user(pool: PgPool) {
+    let id = Uuid::now_v7();
+    insert_user(&pool, id, "a@example.com").await.unwrap();
+    let dup = insert_user(&pool, id, "b@example.com").await.unwrap_err();
+    assert_eq!(sqlstate(&dup).as_deref(), Some(UNIQUE_VIOLATION));
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn sessions_belong_to_users_and_cascade(pool: PgPool) {
-    let user = insert_user(&pool, Some("sub-1"), "ana@example.com").await;
-    sqlx::query!(
-        "INSERT INTO sessions (id, user_id, token_hash, client, expires_at)
-         VALUES ($1, $2, $3, 'web', now() + interval '30 days')",
-        Uuid::now_v7(),
-        user,
-        token_hash(1)
+async fn sign_in_tables_are_gone(pool: PgPool) {
+    let left: i64 = sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "n!" FROM information_schema.tables
+           WHERE table_schema = 'public' AND table_name IN ('sessions', 'auth_nonces')"#
     )
-    .execute(&pool)
+    .fetch_one(&pool)
     .await
     .unwrap();
-
-    let err = sqlx::query!(
-        "INSERT INTO sessions (id, user_id, token_hash, client, expires_at)
-         VALUES ($1, $2, $3, 'web', now() + interval '30 days')",
-        Uuid::now_v7(),
-        Uuid::now_v7(),
-        token_hash(2)
-    )
-    .execute(&pool)
-    .await
-    .unwrap_err();
-    assert_eq!(sqlstate(&err).as_deref(), Some(FOREIGN_KEY_VIOLATION));
-
-    sqlx::query!("DELETE FROM users WHERE id = $1", user)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let left = sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!" FROM sessions"#)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
     assert_eq!(left, 0);
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn session_tokens_are_unique_sha256_hashes(pool: PgPool) {
-    let user = insert_user(&pool, Some("sub-1"), "ana@example.com").await;
-    let insert = |hash: Vec<u8>, client: &'static str| {
-        let pool = pool.clone();
-        async move {
-            sqlx::query!(
-                "INSERT INTO sessions (id, user_id, token_hash, client, expires_at)
-                 VALUES ($1, $2, $3, $4, now() + interval '30 days')",
-                Uuid::now_v7(),
-                user,
-                hash,
-                client
-            )
-            .execute(&pool)
-            .await
-        }
-    };
-    insert(token_hash(7), "ios").await.unwrap();
-    let dup = insert(token_hash(7), "web").await.unwrap_err();
-    assert_eq!(sqlstate(&dup).as_deref(), Some(UNIQUE_VIOLATION));
-    let short = insert(vec![1; 16], "web").await.unwrap_err();
-    assert_eq!(sqlstate(&short).as_deref(), Some(CHECK_VIOLATION));
-    let client = insert(token_hash(8), "android").await.unwrap_err();
-    assert_eq!(sqlstate(&client).as_deref(), Some(CHECK_VIOLATION));
 }

@@ -1,6 +1,7 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(me::screen(&config(), &user(Role::Admin), &sessions))"
+assertion_line: 73
+expression: "checked(me::screen(&config(), &user(Role::Admin)))"
 ---
 {
   "bui": "1.0",
@@ -119,20 +120,16 @@ expression: "checked(me::screen(&config(), &user(Role::Admin), &sessions))"
     },
     {
       "type": "section",
-      "title": "Sessions",
-      "footer": "Sessions end after 30 days without use.",
+      "title": "Account",
+      "footer": "Signing out everywhere ends your sessions on every device and app.",
       "children": [
         {
           "type": "row",
-          "title": "Web browser",
+          "title": "Platform account",
+          "subtitle": "You sign in once for every ehsandar.dev app.",
           "leading": {
             "type": "icon",
-            "icon": "grid"
-          },
-          "trailing": {
-            "type": "badge",
-            "text": "This device",
-            "tone": "positive"
+            "icon": "user"
           }
         }
       ]

@@ -11,7 +11,7 @@ use crate::{
     coins::Actor,
     outbox::{self, Queued},
     repo::{
-        audit, listings, reports, sessions, users,
+        audit, listings, reports, users,
         world::{self, WorldError},
     },
 };
@@ -215,7 +215,6 @@ async fn set_active(
     let queued = if active {
         outbox::user_reinstated(&mut tx, user).await?
     } else {
-        sessions::delete_all(&mut *tx, user).await?;
         outbox::user_suspended(&mut tx, user).await?
     };
     let summary = users::summary(&mut *tx, user)

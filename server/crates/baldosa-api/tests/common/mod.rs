@@ -1,12 +1,20 @@
 //! Fixtures shared by the integration tests: rows written with plain SQL, as a writer would.
 #![allow(dead_code, clippy::unwrap_used)]
 
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode},
+};
 use baldosa_api::repo::{
     chunks,
     publish_jobs::{self, JobKind},
 };
 use baldosa_core::grid::{ChunkCoord, chunk_of};
+use http_body_util::BodyExt;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
+use tower::ServiceExt;
 use uuid::Uuid;
 
 pub const CHECK_VIOLATION: &str = "23514";
@@ -28,12 +36,62 @@ pub async fn world(pool: &PgPool) {
         .unwrap();
 }
 
+/// The platform user id the fake gateway sends for `email` (stable, so a user created with
+/// [`user`] is the one a request signed in with that email acts as).
+pub fn uid(email: &str) -> Uuid {
+    let digest = Sha256::digest(email.trim().to_lowercase().as_bytes());
+    let mut bytes = [0u8; 16];
+    bytes.copy_from_slice(&digest[..16]);
+    Uuid::from_bytes(bytes)
+}
+
+/// The platform session the fake gateway reports.
+pub const SESSION: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0100);
+
+/// Requests "through the gateway": the `X-Auth-*` headers the identity service adds for a signed-in
+/// person. The credential the tests pass around is simply the email.
+pub trait SignedInAs {
+    fn signed_in_as(self, email: impl AsRef<str>) -> Self;
+}
+
+impl SignedInAs for axum::http::request::Builder {
+    fn signed_in_as(self, email: impl AsRef<str>) -> Self {
+        let email = email.as_ref();
+        self.header("x-auth-user-id", uid(email).to_string())
+            .header("x-auth-session-id", SESSION.to_string())
+            .header("x-auth-email", email)
+            .header("x-auth-via", "cookie")
+    }
+}
+
+/// Signs `email` in (the first request creates the Baldosa user); returns `(credential, user id)`.
+pub async fn sign_in(app: &Router, email: &str) -> (String, Uuid) {
+    let resp = app
+        .clone()
+        .oneshot(
+            Request::get("/v1/auth/session")
+                .signed_in_as(email)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    (
+        email.to_owned(),
+        body["user"]["id"].as_str().unwrap().parse().unwrap(),
+    )
+}
+
 pub async fn user(pool: &PgPool, name: &str) -> Uuid {
-    let id = Uuid::now_v7();
+    let email = format!("{}@example.com", name.to_lowercase());
+    let id = uid(&email);
     sqlx::query!(
         "INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)",
         id,
-        format!("{}@example.com", name.to_lowercase()),
+        email,
         name
     )
     .execute(pool)

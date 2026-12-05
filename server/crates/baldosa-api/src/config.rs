@@ -84,58 +84,29 @@ pub enum Environment {
     Production,
 }
 
-/// Sign-in, sessions and roles (`docs/07-auth.md` §4–6).
+/// Who is signed in comes from the gateway; roles stay here (`docs/07-auth.md`).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthConfig {
-    /// Accepted Google ID token audiences (web and iOS client ids).
-    #[serde(deserialize_with = "string_list")]
-    pub google_client_ids: Vec<String>,
-    /// Verified emails that get `role = admin` on sign-in.
+    /// Verified emails that act with `role = admin`.
     #[serde(deserialize_with = "string_list")]
     pub admin_emails: Vec<String>,
-    /// Session cookie `Domain`; unset or empty means a host-only cookie on the API host (compose
-    /// passes an empty value when the VM `.env` does not set it).
-    #[serde(default, deserialize_with = "optional_non_empty")]
-    pub session_cookie_domain: Option<String>,
-    /// The web OAuth client id: shown to the web client (`/v1/config`) and accepted as an audience.
-    #[serde(default, deserialize_with = "optional_non_empty")]
-    pub google_web_client_id: Option<String>,
-    /// Google's JWKS endpoint.
-    pub google_jwks_url: String,
-    /// Accepted `iss` values.
-    #[serde(deserialize_with = "string_list")]
-    pub google_issuers: Vec<String>,
-    /// Allowed clock skew on `exp` and `iat`, in seconds.
-    pub token_leeway_secs: u64,
-    /// JWKS cache lifetime when the response has no usable `Cache-Control: max-age`.
-    pub jwks_fallback_cache_secs: u64,
-    /// Minimum interval between JWKS refetches triggered by an unknown `kid`.
-    pub jwks_refetch_min_secs: u64,
-    /// Timeout of one JWKS request.
-    pub jwks_timeout_secs: u64,
-    /// Sliding renewal: a session is extended at most this often.
-    pub session_renew_after_secs: u64,
-    /// In-process session cache lifetime.
-    pub session_cache_secs: u64,
-    /// In-process session cache size.
-    pub session_cache_max_entries: usize,
-    /// Lifetime of a sign-in nonce from `POST /v1/auth/nonce` (single use).
-    pub sign_in_nonce_ttl_secs: u64,
+    /// The identity service's internal listener (`http://identity:8082` on the platform network).
+    pub identity_internal_url: String,
+    /// Baldosa's service secret for the identity service's internal API.
+    pub service_secret: String,
+    /// Timeout of one call to the identity service.
+    pub identity_timeout_secs: u64,
+    /// Where clients send people to sign in (a path on the platform origin; `?return_to=` is added).
+    pub sign_in_url: String,
+    /// Where clients `POST` to sign out (a path on the platform origin).
+    pub sign_out_url: String,
+    /// Users seen in gateway headers are cached in-process this long.
+    pub user_cache_secs: u64,
+    pub user_cache_max_entries: usize,
 }
 
 impl AuthConfig {
-    /// Every accepted Google ID token audience: `google_client_ids` plus `google_web_client_id`.
-    pub fn google_audiences(&self) -> Vec<String> {
-        let mut out = self.google_client_ids.clone();
-        if let Some(web) = &self.google_web_client_id
-            && !out.contains(web)
-        {
-            out.push(web.clone());
-        }
-        out
-    }
-
     /// `true` when `email` is listed in `admin_emails` (case-insensitive).
     pub fn is_admin_email(&self, email: &str) -> bool {
         self.admin_emails
@@ -147,24 +118,16 @@ impl AuthConfig {
 impl std::fmt::Debug for AuthConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AuthConfig")
-            .field("google_client_ids", &self.google_client_ids)
             .field(
                 "admin_emails",
                 &format_args!("<{} redacted>", self.admin_emails.len()),
             )
-            .field("session_cookie_domain", &self.session_cookie_domain)
-            .field("google_web_client_id", &self.google_web_client_id)
-            .field("google_jwks_url", &self.google_jwks_url)
-            .field("google_issuers", &self.google_issuers)
-            .field("token_leeway_secs", &self.token_leeway_secs)
-            .field("jwks_fallback_cache_secs", &self.jwks_fallback_cache_secs)
-            .field("jwks_refetch_min_secs", &self.jwks_refetch_min_secs)
-            .field("jwks_timeout_secs", &self.jwks_timeout_secs)
-            .field("session_renew_after_secs", &self.session_renew_after_secs)
-            .field("session_cache_secs", &self.session_cache_secs)
-            .field("session_cache_max_entries", &self.session_cache_max_entries)
-            .field("sign_in_nonce_ttl_secs", &self.sign_in_nonce_ttl_secs)
-            .finish()
+            .field("identity_internal_url", &self.identity_internal_url)
+            .field("service_secret", &"<redacted>")
+            .field("sign_in_url", &self.sign_in_url)
+            .field("sign_out_url", &self.sign_out_url)
+            .field("user_cache_secs", &self.user_cache_secs)
+            .finish_non_exhaustive()
     }
 }
 
@@ -433,8 +396,6 @@ pub struct WorldLimits {
 #[serde(deny_unknown_fields)]
 pub struct ApiLimits {
     pub json_body_bytes: usize,
-    pub sessions_per_user: u32,
-    pub session_lifetime_days: u32,
     pub bui_screen_bytes: usize,
     pub list_page_size: u32,
     pub chunk_document_bytes: usize,
@@ -449,7 +410,6 @@ pub struct ApiLimits {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RateLimits {
-    pub auth_google_per_ip: RateLimit,
     pub upload_slots_per_user: RateLimit,
     pub voucher_redeem_per_user: RateLimit,
     pub voucher_redeem_per_ip: RateLimit,
@@ -632,7 +592,6 @@ impl Config {
         }
         let rate = &self.limits.rate;
         for limit in [
-            rate.auth_google_per_ip,
             rate.upload_slots_per_user,
             rate.voucher_redeem_per_user,
             rate.voucher_redeem_per_ip,
@@ -644,34 +603,14 @@ impl Config {
             }
         }
         let auth = &self.auth;
-        if auth.google_issuers.is_empty()
-            || auth.jwks_timeout_secs == 0
-            || auth.jwks_fallback_cache_secs == 0
-            || auth.session_cache_max_entries == 0
-            || auth.sign_in_nonce_ttl_secs == 0
-        {
+        if auth.user_cache_max_entries == 0 || auth.identity_timeout_secs == 0 {
             return invalid(
-                "auth: google_issuers must not be empty; jwks_timeout_secs, jwks_fallback_cache_secs, \
-                 session_cache_max_entries and sign_in_nonce_ttl_secs must be positive",
+                "auth.user_cache_max_entries and identity_timeout_secs must be positive",
             );
         }
-        if let Some(domain) = &auth.session_cookie_domain
-            && !is_cookie_domain(domain)
-        {
-            return Err(ConfigError::Invalid(format!(
-                "auth.session_cookie_domain must be a bare host name such as `ehsandar.dev` (letters, \
-                 digits, `.` and `-`; no leading dot, scheme, port or path), got {domain:?}"
-            )));
-        }
-        let api = &self.limits.api;
-        if api.sessions_per_user == 0 || api.session_lifetime_days == 0 {
+        if !auth.sign_in_url.starts_with('/') || !auth.sign_out_url.starts_with('/') {
             return invalid(
-                "limits.api.sessions_per_user and session_lifetime_days must be positive",
-            );
-        }
-        if auth.session_renew_after_secs >= u64::from(api.session_lifetime_days) * SECS_PER_DAY {
-            return invalid(
-                "auth.session_renew_after_secs must be shorter than the session lifetime",
+                "auth.sign_in_url and sign_out_url must be paths on the platform origin",
             );
         }
         for v in [
@@ -684,9 +623,10 @@ impl Config {
                 )));
             }
         }
-        if !is_origin(&self.public.web_base_url) {
+        if !is_base_url(&self.public.web_base_url) {
             return Err(ConfigError::Invalid(format!(
-                "public.web_base_url must be an http(s) origin without a path, got {:?}",
+                "public.web_base_url must be an http(s) origin, optionally with a path such as \
+                 /baldosa (no trailing slash, query or fragment), got {:?}",
                 self.public.web_base_url
             )));
         }
@@ -710,6 +650,11 @@ impl Config {
 
         if self.dev_auth {
             return invalid("dev_auth must be false".to_owned());
+        }
+        if self.auth.service_secret.len() < 32 || self.auth.service_secret.starts_with("dev-") {
+            return invalid(
+                "auth.service_secret must be a random secret of 32+ characters".to_owned(),
+            );
         }
         let dev = Self::defaults()?.storage;
         let storage = &self.storage;
@@ -780,14 +725,22 @@ fn is_origin(value: &str) -> bool {
         && value == format!("{scheme}://{authority}")
 }
 
-/// A bare cookie `Domain`: `[A-Za-z0-9.-]+`, no leading or trailing dot, no empty label, and no
-/// scheme, port or path (those characters are refused by the character set).
-fn is_cookie_domain(value: &str) -> bool {
-    !value.is_empty()
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
-        && value.split('.').all(|label| !label.is_empty())
+/// An origin optionally followed by a path (`https://ehsandar.dev/baldosa`): no trailing slash, query
+/// or fragment, so `{base}/@x,y` links work.
+fn is_base_url(value: &str) -> bool {
+    let rest = value
+        .strip_prefix("https://")
+        .or_else(|| value.strip_prefix("http://"))
+        .unwrap_or_default();
+    let (authority, path) = rest.split_once('/').map_or((rest, ""), |(a, p)| (a, p));
+    let origin = &value[..value.len() - path.len() - usize::from(!path.is_empty())];
+    is_origin(origin)
+        && !authority.is_empty()
+        && !value.ends_with('/')
+        && !path.contains(['?', '#', ' ', '\\'])
+        && path
+            .split('/')
+            .all(|seg| !seg.is_empty() || path.is_empty())
 }
 
 /// An `https` URL whose host is not a loopback name or address.
@@ -932,9 +885,8 @@ mod tests {
         let c = Config::defaults().unwrap();
         assert!(!c.dev_auth);
         assert_eq!(c.environment, Environment::Development);
-        assert!(c.auth.google_client_ids.is_empty());
         assert!(c.auth.admin_emails.is_empty());
-        assert_eq!(c.auth.session_cookie_domain, None);
+        assert_eq!(c.auth.sign_in_url, "/auth/login?app=baldosa");
         assert_eq!(c.limits.images.max_original_bytes, 25 * 1024 * 1024);
         assert_eq!(c.limits.images.per_listing, 10);
         assert_eq!(c.limits.images.min_crop_px, 256);
@@ -950,13 +902,16 @@ mod tests {
         assert_eq!(c.limits.world.max_width, 4_096);
         assert_eq!(c.limits.api.json_body_bytes, 256 * 1024);
         assert_eq!(
-            c.limits.rate.auth_google_per_ip,
+            c.limits.rate.voucher_redeem_per_user,
             RateLimit {
-                requests: 30,
-                per_secs: 60
+                requests: 20,
+                per_secs: 3_600
             }
         );
-        assert_eq!(c.server.cors_origins, vec!["http://localhost:5173"]);
+        assert_eq!(
+            c.server.cors_origins,
+            vec!["http://localhost:8000", "http://localhost:5173"]
+        );
         assert_eq!(c.log.format, LogFormat::Pretty);
     }
 
@@ -1068,67 +1023,38 @@ mod tests {
     #[test]
     fn auth_lists_accept_json_arrays_and_comma_separated_strings() {
         Jail::expect_with(|jail| {
-            jail.set_env(
-                "BALDOSA_AUTH__GOOGLE_CLIENT_IDS",
-                r#"["web.apps.example", "ios.apps.example"]"#,
-            );
             jail.set_env("BALDOSA_AUTH__ADMIN_EMAILS", "a@example.com, b@example.com");
-            jail.set_env("BALDOSA_AUTH__SESSION_COOKIE_DOMAIN", "api.example.com");
+            jail.set_env("BALDOSA_AUTH__SERVICE_SECRET", "s3cret");
             let c = load_in_jail()?;
-            assert_eq!(
-                c.auth.google_client_ids,
-                vec!["web.apps.example", "ios.apps.example"]
-            );
             assert_eq!(c.auth.admin_emails, vec!["a@example.com", "b@example.com"]);
-            assert_eq!(
-                c.auth.session_cookie_domain.as_deref(),
-                Some("api.example.com")
-            );
-            assert!(!format!("{c:?}").contains("a@example.com"));
+            let shown = format!("{c:?}");
+            assert!(!shown.contains("a@example.com") && !shown.contains("s3cret"));
+            jail.set_env("BALDOSA_AUTH__ADMIN_EMAILS", r#"["c@example.com"]"#);
+            assert_eq!(load_in_jail()?.auth.admin_emails, vec!["c@example.com"]);
             Ok(())
         });
     }
 
     #[test]
-    fn an_empty_cookie_domain_means_host_only() {
-        Jail::expect_with(|jail| {
-            jail.set_env("BALDOSA_AUTH__SESSION_COOKIE_DOMAIN", "");
-            assert_eq!(load_in_jail()?.auth.session_cookie_domain, None);
-            jail.set_env("BALDOSA_AUTH__SESSION_COOKIE_DOMAIN", " ehsandar.dev ");
-            assert_eq!(
-                load_in_jail()?.auth.session_cookie_domain.as_deref(),
-                Some("ehsandar.dev")
-            );
-            Ok(())
-        });
-    }
-
-    #[test]
-    fn cookie_domains_must_be_bare_host_names() {
+    fn web_base_urls_may_carry_a_path() {
         let mut c = Config::defaults().unwrap();
         for good in [
-            "ehsandar.dev",
-            "api.ehsandar.dev",
-            "localhost",
-            "a-b.example.com",
+            "https://ehsandar.dev/baldosa",
+            "http://localhost:8000/baldosa",
+            "https://x.example",
         ] {
-            c.auth.session_cookie_domain = Some(good.into());
+            c.public.web_base_url = good.into();
             assert!(c.validate().is_ok(), "{good}");
         }
         for bad in [
-            ".ehsandar.dev",
-            "ehsandar.dev.",
-            "ehsandar..dev",
-            "ehsandar.dev:443",
-            "https://ehsandar.dev",
-            "ehsandar.dev/x",
-            "ehsandar.dev; Secure",
-            "ehs andar.dev",
-            "ehsandär.dev",
+            "https://ehsandar.dev/baldosa/",
+            "https://ehsandar.dev/a?b",
+            "ehsandar.dev/baldosa",
+            "https://ehsandar.dev//x",
         ] {
-            c.auth.session_cookie_domain = Some(bad.into());
+            c.public.web_base_url = bad.into();
             assert!(
-                invalid_message(&c).contains("session_cookie_domain"),
+                invalid_message(&c).contains("web_base_url"),
                 "{bad} accepted"
             );
         }
@@ -1175,6 +1101,7 @@ mod tests {
         c.public.web_base_url = "https://baldosa.example.com".to_owned();
         c.server.cors_origins = vec!["https://baldosa.example.com".to_owned()];
         c.log.format = LogFormat::Json;
+        c.auth.service_secret = "a-long-random-production-service-secret".to_owned();
         c
     }
 
@@ -1256,11 +1183,13 @@ mod tests {
     }
 
     #[test]
-    fn web_client_id_is_an_accepted_audience() {
+    fn production_refuses_the_development_service_secret() {
         let mut c = Config::defaults().unwrap();
-        c.auth.google_client_ids = vec!["ios-id".into()];
-        c.auth.google_web_client_id = Some("web-id".into());
-        assert_eq!(c.auth.google_audiences(), vec!["ios-id", "web-id"]);
+        c.environment = Environment::Production;
+        assert!(invalid_message(&c).contains("production"));
+        c.auth.service_secret = "dev-baldosa-service-secret".into();
+        let m = format!("{:?}", c.validate_production());
+        assert!(m.contains("service_secret"), "{m}");
     }
 
     #[test]

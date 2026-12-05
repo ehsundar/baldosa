@@ -39,15 +39,20 @@ pub struct ClientConfig {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Features {
-    /// The dev-only sign-in endpoint is enabled (local development only).
+    /// Local development tools are enabled (`dev_auth`; never in production).
     pub dev_auth: bool,
 }
 
-/// What clients need to show sign-in buttons.
+/// Where clients sign people in and out: paths on the platform origin, served by the identity service
+/// (`docs/16-identity.md`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AuthSettings {
-    /// Google OAuth client id for the web button (Google Identity Services); `null` = no Google button.
-    pub google_web_client_id: Option<String>,
+    /// Navigate here to sign in; append `&return_to=<path inside the app>` to come back.
+    #[schema(example = "/auth/login?app=baldosa")]
+    pub sign_in_url: String,
+    /// `POST` here (same origin, credentials included) to sign out.
+    #[schema(example = "/auth/logout")]
+    pub sign_out_url: String,
 }
 
 /// Rendering constants shared by every client (`docs/03-grid-and-rendering.md`).
@@ -102,7 +107,8 @@ impl From<&Config> for ClientConfig {
                 dev_auth: c.dev_auth,
             },
             auth: AuthSettings {
-                google_web_client_id: c.auth.google_web_client_id.clone(),
+                sign_in_url: c.auth.sign_in_url.clone(),
+                sign_out_url: c.auth.sign_out_url.clone(),
             },
             grid: GridSettings {
                 chunk_size: baldosa_core::grid::CHUNK_SIZE,

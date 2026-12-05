@@ -8,6 +8,8 @@
 
 mod common;
 
+use common::{SignedInAs, sign_in};
+
 use axum::{
     Router,
     body::Body,
@@ -110,41 +112,13 @@ async fn send(app: &Router, req: Request<Body>) -> Resp {
     Resp { status, body }
 }
 
-async fn sign_in(app: &Router, email: &str) -> (String, Uuid) {
-    let resp = app
-        .clone()
-        .oneshot(
-            Request::post("/v1/auth/dev")
-                .header(header::CONTENT_TYPE, "application/json")
-                .header("x-baldosa-client", "web")
-                .body(Body::from(json!({ "email": email }).to_string()))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let cookie = resp.headers()[header::SET_COOKIE]
-        .to_str()
-        .unwrap()
-        .split(';')
-        .next()
-        .unwrap()
-        .to_owned();
-    let bytes = resp.into_body().collect().await.unwrap().to_bytes();
-    let body: Value = serde_json::from_slice(&bytes).unwrap();
-    (
-        cookie,
-        body["user"]["id"].as_str().unwrap().parse().unwrap(),
-    )
-}
-
 async fn post(app: &Router, cookie: &str, path: &str, body: Value) -> Resp {
     send(
         app,
         Request::post(path)
             .header(header::CONTENT_TYPE, "application/json")
             .header("x-baldosa-client", "web")
-            .header(header::COOKIE, cookie)
+            .signed_in_as(cookie)
             .body(Body::from(body.to_string()))
             .unwrap(),
     )
@@ -155,7 +129,7 @@ async fn get(app: &Router, cookie: &str, path: &str) -> Resp {
     send(
         app,
         Request::get(path)
-            .header(header::COOKIE, cookie)
+            .signed_in_as(cookie)
             .body(Body::empty())
             .unwrap(),
     )

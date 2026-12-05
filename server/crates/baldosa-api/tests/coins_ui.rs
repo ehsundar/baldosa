@@ -4,6 +4,8 @@
 
 mod common;
 
+use common::{SignedInAs, sign_in};
+
 use std::net::SocketAddr;
 
 use axum::{
@@ -62,31 +64,13 @@ async fn send(app: &Router, req: Request<Body>) -> Resp {
     }
 }
 
-async fn sign_in(app: &Router, email: &str) -> (String, Uuid) {
-    let r = send(
-        app,
-        Request::post("/v1/auth/dev")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header("x-baldosa-client", "web")
-            .body(Body::from(json!({ "email": email }).to_string()))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    let set = r.headers.get(header::SET_COOKIE).unwrap().to_str().unwrap();
-    (
-        set.split(';').next().unwrap().to_owned(),
-        r.body["user"]["id"].as_str().unwrap().parse().unwrap(),
-    )
-}
-
 async fn get_screen(app: &Router, route: &str, cookie: &str) -> Resp {
     send(
         app,
         Request::get(format!("/v1/ui/screens{route}"))
             .header("baldosa-ui", "1.0")
             .header("baldosa-client", "web/0.1.0")
-            .header(header::COOKIE, cookie)
+            .signed_in_as(cookie)
             .body(Body::empty())
             .unwrap(),
     )
@@ -105,7 +89,7 @@ async fn action_keyed(
         .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.0")
         .header("baldosa-client", "web/0.1.0")
-        .header(header::COOKIE, cookie);
+        .signed_in_as(cookie);
     if let Some(k) = key {
         b = b.header("idempotency-key", k);
     }
@@ -265,7 +249,7 @@ async fn redeem_from(app: &Router, cookie: &str, cf_ip: &str, code: &str) -> Res
         .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.0")
         .header("baldosa-client", "web/0.1.0")
-        .header(header::COOKIE, cookie)
+        .signed_in_as(cookie)
         .header("idempotency-key", Uuid::now_v7().to_string())
         .header("cf-connecting-ip", cf_ip)
         .extension(ConnectInfo(SocketAddr::from(([172, 18, 0, 5], 41_000))))
@@ -559,19 +543,16 @@ async fn admins_suspend_and_reactivate_members(pool: PgPool) {
     );
     let r = send(
         &app,
-        Request::post("/v1/auth/dev")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header("x-baldosa-client", "web")
-            .body(Body::from(
-                json!({ "email": "ana@example.com" }).to_string(),
-            ))
+        Request::get("/v1/auth/session")
+            .signed_in_as(&ana)
+            .body(Body::empty())
             .unwrap(),
     )
     .await;
     assert_eq!(
         r.status,
-        StatusCode::FORBIDDEN,
-        "suspended users cannot sign in"
+        StatusCode::UNAUTHORIZED,
+        "suspended users browse as visitors"
     );
     let r = action(
         &app,

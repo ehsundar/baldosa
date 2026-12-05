@@ -55,7 +55,7 @@ pub fn update<'a>(
         }
         let queued = outbox::owner_profile_changed(&mut tx, user.user_id).await?;
         tx.commit().await?;
-        ctx.state.sessions.evict_user(user.user_id);
+        ctx.state.users.evict(user.user_id);
 
         let mut result = ActionResult::ok()
             .toast("Name updated.", Tone::Positive)

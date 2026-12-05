@@ -553,7 +553,9 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     });
     let bind = config.server.bind.clone();
     if config.dev_auth {
-        tracing::warn!("dev_auth is enabled: never do this in production");
+        tracing::warn!(
+            "dev_auth (local development tools) is enabled: never do this in production"
+        );
     }
     let router = app::router(app::AppState::new(pool, config))?;
     let listener = TcpListener::bind(&bind)

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO users (id, google_sub, email, display_name, avatar_url, role)\n         VALUES ($1, $2, $3, $4, $5, $6)\n         RETURNING id, email, display_name, avatar_url, role, status",
+  "query": "INSERT INTO users (id, email, display_name, avatar_url, role)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (id) DO NOTHING\n         RETURNING id, email, display_name, avatar_url, role, status",
   "describe": {
     "columns": [
       {
@@ -76,7 +76,6 @@
         "Text",
         "Text",
         "Text",
-        "Text",
         "Text"
       ]
     },
@@ -89,5 +88,5 @@
       false
     ]
   },
-  "hash": "50292b0dfa7132d4047dfc9364323ea9f30f2554a5cdee69e740d1ea419be637"
+  "hash": "5732735faab71b617d5018b60eb3916cc935ea381b732dcee27d0847f3a5dcd2"
 }

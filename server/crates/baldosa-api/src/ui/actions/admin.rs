@@ -212,10 +212,10 @@ async fn set_status(ctx: &UiCtx, values: Params, active: bool) -> Result<ActionR
         }
         Err(AdminError::Database(e)) => return Err(e.into()),
     };
-    ctx.state.sessions.evict_user(user);
+    ctx.state.users.evict(user);
     let toast = match (change.changed, active) {
         (true, true) => "Reactivated.",
-        (true, false) => "Suspended and signed out everywhere.",
+        (true, false) => "Suspended: they can browse but no longer act in Baldosa.",
         (false, true) => "Already active.",
         (false, false) => "Already suspended.",
     };

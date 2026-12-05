@@ -894,16 +894,24 @@ async fn check_ledger_detects_negative_balances_and_voucher_counts(pool: PgPool)
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn welcome_bonus_is_paid_once_when_configured(pool: PgPool) {
     let mut c = config();
-    let ana = baldosa_api::auth::sign_in_dev(&pool, &c, "ana@example.com", None, false)
+    let platform = |email: &str| baldosa_api::auth::GatewayIdentity {
+        user_id: common::uid(email),
+        session_id: common::SESSION,
+        email: email.to_owned(),
+        name: None,
+        picture: None,
+        bearer: false,
+    };
+    let ana = baldosa_api::auth::upsert_platform_user(&pool, &c, &platform("ana@example.com"))
         .await
         .unwrap();
     assert_eq!(balance(&pool, ana.id).await, 0, "off by default");
     c.coins.welcome_bonus = 25;
-    let bo = baldosa_api::auth::sign_in_dev(&pool, &c, "bo@example.com", None, false)
+    let bo = baldosa_api::auth::upsert_platform_user(&pool, &c, &platform("bo@example.com"))
         .await
         .unwrap();
     assert_eq!(balance(&pool, bo.id).await, 25);
-    baldosa_api::auth::sign_in_dev(&pool, &c, "bo@example.com", None, false)
+    baldosa_api::auth::upsert_platform_user(&pool, &c, &platform("bo@example.com"))
         .await
         .unwrap();
     assert_eq!(balance(&pool, bo.id).await, 25, "only for new users");
@@ -911,21 +919,12 @@ async fn welcome_bonus_is_paid_once_when_configured(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn suspension_is_audited_and_revokes_sessions(pool: PgPool) {
+async fn suspension_is_audited(pool: PgPool) {
     common::world(&pool).await;
     let admin_id = common::user(&pool, "Boss").await;
     let ana = common::user(&pool, "Ana").await;
     let image = common::ready_image(&pool, ana, "#3B82F6").await;
     common::placed_listing(&pool, ana, "Bakery", &[image], (3, -4)).await;
-    sqlx::query!(
-        "INSERT INTO sessions (id, user_id, token_hash, client, expires_at) VALUES ($1, $2, $3, 'web', now() + interval '1 day')",
-        Uuid::now_v7(),
-        ana,
-        &[1u8; 32][..]
-    )
-    .execute(&pool)
-    .await
-    .unwrap();
     assert!(matches!(
         admin::suspend(&pool, Actor::Admin(admin_id), admin_id)
             .await
@@ -937,14 +936,6 @@ async fn suspension_is_audited_and_revokes_sessions(pool: PgPool) {
         .unwrap();
     assert!(c.changed);
     assert!(c.queued.unpublished.len() == 1 && !c.queued.chunks.is_empty());
-    let sessions: i64 = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "n!" FROM sessions WHERE user_id = $1"#,
-        ana
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(sessions, 0);
     assert!(
         !admin::suspend(&pool, Actor::Cli, ana)
             .await

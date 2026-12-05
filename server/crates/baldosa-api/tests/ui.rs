@@ -4,6 +4,8 @@
 
 mod common;
 
+use common::{SignedInAs, sign_in};
+
 use axum::{
     Router,
     body::Body,
@@ -58,32 +60,13 @@ async fn send(app: &Router, req: Request<Body>) -> Resp {
     }
 }
 
-/// Signs in through the dev endpoint; returns `(cookie, user id)`.
-async fn sign_in(app: &Router, email: &str) -> (String, Uuid) {
-    let r = send(
-        app,
-        Request::post("/v1/auth/dev")
-            .header(header::CONTENT_TYPE, "application/json")
-            .header("x-baldosa-client", "web")
-            .body(Body::from(json!({ "email": email }).to_string()))
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
-    let set = r.headers.get(header::SET_COOKIE).unwrap().to_str().unwrap();
-    (
-        set.split(';').next().unwrap().to_owned(),
-        r.body["user"]["id"].as_str().unwrap().parse().unwrap(),
-    )
-}
-
 fn screen(route: &str, cookie: Option<&str>) -> axum::http::request::Builder {
     let mut b = Request::get(format!("/v1/ui/screens{route}"))
         .header("baldosa-ui", "1.0")
         .header("baldosa-client", "web/0.1.0")
         .header("baldosa-islands", "sign_in,tile_preview");
     if let Some(c) = cookie {
-        b = b.header(header::COOKIE, c);
+        b = b.signed_in_as(c);
     }
     b
 }
@@ -101,7 +84,7 @@ async fn action(app: &Router, id: &str, cookie: &str, body: Value) -> Resp {
             .header("baldosa-ui", "1.0")
             .header("baldosa-client", "web/0.1.0")
             .header("idempotency-key", Uuid::now_v7().to_string())
-            .header(header::COOKIE, cookie)
+            .signed_in_as(cookie)
             .body(Body::from(body.to_string()))
             .unwrap(),
     )
@@ -385,7 +368,7 @@ async fn profile_update_validates_and_republishes_tiles(pool: PgPool) {
     let me = send(
         &app,
         Request::get("/v1/auth/session")
-            .header(header::COOKIE, &cookie)
+            .signed_in_as(&cookie)
             .body(Body::empty())
             .unwrap(),
     )
@@ -419,7 +402,7 @@ async fn actions_check_access_and_existence(pool: PgPool) {
         &app,
         Request::post("/v1/ui/actions/profile.update")
             .header("x-baldosa-client", "web")
-            .header(header::COOKIE, &cookie)
+            .signed_in_as(&cookie)
             .body(Body::from("[1, 2]"))
             .unwrap(),
     )
@@ -427,51 +410,63 @@ async fn actions_check_access_and_existence(pool: PgPool) {
     assert_eq!(r.status, StatusCode::BAD_REQUEST);
 }
 
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn sessions_can_be_revoked_one_or_all(pool: PgPool) {
-    let app = app(&pool);
-    let (laptop, _) = sign_in(&app, "ana@example.com").await;
-    let (phone, _) = sign_in(&app, "ana@example.com").await;
-    let phone_session: Uuid =
-        sqlx::query_scalar!("SELECT id FROM sessions ORDER BY created_at DESC LIMIT 1")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-
-    // /me lists both; the current one is marked.
-    let me = get_screen(&app, "/me", Some(&laptop)).await;
-    assert!(me.body.to_string().contains("This device"));
-    assert!(me.body.to_string().contains(&phone_session.to_string()));
-
-    let r = action(
-        &app,
-        "session.revoke",
-        &laptop,
-        json!({ "session_id": phone_session.to_string() }),
-    )
-    .await;
-    assert_eq!(r.body["status"], "ok");
-    assert_eq!(
-        get_screen(&app, "/me", Some(&phone)).await.status,
-        StatusCode::UNAUTHORIZED
+/// A stand-in for the identity service's internal API: records sign-out-everywhere calls.
+async fn fake_identity(accept: bool) -> (String, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {
+    use axum::{extract::Path, http::HeaderMap, routing::post};
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let log = seen.clone();
+    let router = Router::new().route(
+        "/internal/users/{id}/sign-out",
+        post(move |Path(id): Path<String>, headers: HeaderMap| {
+            let log = log.clone();
+            async move {
+                let auth = headers
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned();
+                log.lock().unwrap().push(format!("{id} {auth}"));
+                if accept {
+                    StatusCode::OK
+                } else {
+                    StatusCode::SERVICE_UNAVAILABLE
+                }
+            }
+        }),
     );
-    let r = action(
-        &app,
-        "session.revoke",
-        &laptop,
-        json!({ "session_id": phone_session.to_string() }),
-    )
-    .await;
-    assert_eq!(r.body["status"], "error");
-    assert_eq!(r.body["code"], "session_not_found");
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    (format!("http://{addr}"), seen)
+}
 
-    let r = action(&app, "session.revoke_all", &laptop, json!({})).await;
-    assert_eq!(r.body["status"], "ok");
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn sign_out_everywhere_ends_every_platform_session(pool: PgPool) {
+    let (url, seen) = fake_identity(true).await;
+    let mut c = Config::defaults().unwrap();
+    c.auth.identity_internal_url = url;
+    let app = router(AppState::new(pool.clone(), c)).unwrap();
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+    let me = get_screen(&app, "/me", Some(&ana)).await;
+    assert!(me.body.to_string().contains("Platform account"));
+    let r = action(&app, "session.revoke_all", &ana, json!({})).await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
     assert_eq!(r.body["then"]["type"], "sign_out");
     assert_eq!(
-        get_screen(&app, "/me", Some(&laptop)).await.status,
-        StatusCode::UNAUTHORIZED
+        seen.lock().unwrap().as_slice(),
+        [format!("{ana_id} Bearer dev-baldosa-service-secret")]
     );
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn sign_out_everywhere_reports_an_unavailable_identity_service(pool: PgPool) {
+    let (url, _) = fake_identity(false).await;
+    let mut c = Config::defaults().unwrap();
+    c.auth.identity_internal_url = url;
+    let app = router(AppState::new(pool.clone(), c)).unwrap();
+    let (ana, _) = sign_in(&app, "ana@example.com").await;
+    let r = action(&app, "session.revoke_all", &ana, json!({})).await;
+    assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE, "{}", r.body);
 }
 
 async fn action_with_key(app: &Router, id: &str, cookie: &str, key: &str, body: Value) -> Resp {
@@ -481,7 +476,7 @@ async fn action_with_key(app: &Router, id: &str, cookie: &str, key: &str, body: 
             .header(header::CONTENT_TYPE, "application/json")
             .header("x-baldosa-client", "web")
             .header("idempotency-key", key)
-            .header(header::COOKIE, cookie)
+            .signed_in_as(cookie)
             .body(Body::from(body.to_string()))
             .unwrap(),
     )
@@ -491,38 +486,23 @@ async fn action_with_key(app: &Router, id: &str, cookie: &str, key: &str, body: 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPool) {
     let app = app(&pool);
-    let (laptop, _) = sign_in(&app, "ana@example.com").await;
-    sign_in(&app, "ana@example.com").await;
-    let phone: Uuid =
-        sqlx::query_scalar!("SELECT id FROM sessions ORDER BY created_at DESC LIMIT 1")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    let body = json!({ "session_id": phone.to_string() });
-    let first = action_with_key(&app, "session.revoke", &laptop, "intent-1", body.clone()).await;
+    let (ana, _) = sign_in(&app, "ana@example.com").await;
+    let body = json!({ "display_name": "Ana B" });
+    let first = action_with_key(&app, "profile.update", &ana, "intent-1", body.clone()).await;
     assert_eq!(first.body["status"], "ok", "{}", first.body);
-    // The retry would now say "already ended"; with the same key it gets the original answer.
-    let retry = action_with_key(&app, "session.revoke", &laptop, "intent-1", body.clone()).await;
+    assert_eq!(first.body["toast"]["text"], "Name updated.");
+    // The retry would now say "unchanged"; with the same key it gets the original answer.
+    let retry = action_with_key(&app, "profile.update", &ana, "intent-1", body.clone()).await;
     assert_eq!(retry.status, StatusCode::OK);
     assert_eq!(retry.body, first.body);
     // A new intent (new key) runs again.
-    let fresh = action_with_key(&app, "session.revoke", &laptop, "intent-2", body).await;
-    assert_eq!(fresh.body["code"], "session_not_found");
+    let fresh = action_with_key(&app, "profile.update", &ana, "intent-2", body).await;
+    assert_eq!(fresh.body["toast"]["text"], "Name unchanged.");
     // Reusing a key with a different body is refused.
-    let other = json!({ "session_id": Uuid::now_v7().to_string() });
-    let reused = action_with_key(&app, "session.revoke", &laptop, "intent-1", other).await;
+    let other = json!({ "display_name": "Someone else" });
+    let reused = action_with_key(&app, "profile.update", &ana, "intent-1", other).await;
     assert_eq!(reused.body["status"], "error");
     assert_eq!(reused.body["code"], "idempotency_key_reused");
-    // Keys are per action: the same key on another action is independent.
-    let r = action_with_key(
-        &app,
-        "profile.update",
-        &laptop,
-        "intent-1",
-        json!({ "display_name": "Ana" }),
-    )
-    .await;
-    assert_eq!(r.body["status"], "ok", "{}", r.body);
     // Records expire: the sweeper removes them after the TTL.
     sqlx::query!("UPDATE action_idempotency SET created_at = now() - interval '2 days'")
         .execute(&pool)
@@ -531,39 +511,5 @@ async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPo
     let swept = baldosa_api::repo::idempotency::sweep(&pool, 86_400)
         .await
         .unwrap();
-    assert_eq!(swept, 3);
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn revoking_another_users_session_is_not_found(pool: PgPool) {
-    let app = app(&pool);
-    let (ana, _) = sign_in(&app, "ana@example.com").await;
-    let (bo, bo_id) = sign_in(&app, "bo@example.com").await;
-    let bo_session: Uuid = sqlx::query_scalar!("SELECT id FROM sessions WHERE user_id = $1", bo_id)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    let r = action(
-        &app,
-        "session.revoke",
-        &ana,
-        json!({ "session_id": bo_session.to_string() }),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(r.body["status"], "error");
-    assert_eq!(r.body["code"], "session_not_found");
-    // Bo is still signed in.
-    let still: i64 = sqlx::query_scalar!(
-        r#"SELECT COUNT(*) AS "n!" FROM sessions WHERE id = $1"#,
-        bo_session
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(still, 1);
-    assert_eq!(
-        get_screen(&app, "/me", Some(&bo)).await.status,
-        StatusCode::OK
-    );
+    assert_eq!(swept, 2);
 }

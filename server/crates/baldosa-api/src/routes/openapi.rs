@@ -22,10 +22,6 @@ use crate::{app::AppState, routes::config::cache_control};
         crate::routes::health::readyz,
         crate::routes::config::get_config,
         get_openapi,
-        crate::routes::auth::post_nonce,
-        crate::routes::auth::post_google,
-        crate::routes::auth::post_dev,
-        crate::routes::auth::post_logout,
         crate::routes::auth::get_session,
         crate::routes::media::post_upload,
         crate::routes::media::post_complete,
@@ -36,7 +32,6 @@ use crate::{app::AppState, routes::config::cache_control};
         crate::error::ErrorBody,
         crate::error::ErrorDetail,
         crate::auth::session::UserView,
-        crate::auth::session::ClientKind,
         crate::routes::media::CreateUpload,
         crate::routes::media::UploadSlot,
         crate::routes::media::CropBody,
@@ -48,8 +43,10 @@ use crate::{app::AppState, routes::config::cache_control};
     tags(
         (name = "health", description = "Liveness and readiness"),
         (name = "config", description = "Public configuration and limits"),
-        (name = "auth", description = "Sign-in and sessions (docs/07-auth.md). Cookie-authenticated and \
-                                         anonymous state-changing requests must send X-Baldosa-Client (CSRF)."),
+        (name = "auth", description = "Who is signed in (docs/07-auth.md). Sign-in itself is the platform identity \
+                                         service's (/auth/login); the gateway sends the user as X-Auth-* headers. \
+                                         Requests not authenticated by a bearer token must send X-Baldosa-Client \
+                                         on state-changing requests (CSRF)."),
         (name = "media", description = "Direct uploads to the private bucket, completion with a square crop, \
                                           image status (docs/08-media-pipeline.md). Signed in only."),
     )

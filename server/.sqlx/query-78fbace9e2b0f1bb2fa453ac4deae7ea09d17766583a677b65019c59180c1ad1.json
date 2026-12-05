@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH changed AS (\n             UPDATE users\n             SET role = CASE WHEN lower(email) = ANY($1) THEN 'admin' ELSE 'member' END\n             WHERE (role = 'member' AND lower(email) = ANY($1))\n                OR (role = 'admin' AND NOT (lower(email) = ANY($1)))\n             RETURNING role\n           )\n           SELECT COUNT(*) FILTER (WHERE role = 'admin') AS \"promoted!\",\n                  COUNT(*) FILTER (WHERE role = 'member') AS \"demoted!\"\n           FROM changed",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "promoted!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "demoted!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "78fbace9e2b0f1bb2fa453ac4deae7ea09d17766583a677b65019c59180c1ad1"
+}

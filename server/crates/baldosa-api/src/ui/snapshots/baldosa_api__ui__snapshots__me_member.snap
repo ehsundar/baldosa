@@ -1,6 +1,7 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(me::screen(&config(), &user(Role::Member), &sessions))"
+assertion_line: 68
+expression: "checked(me::screen(&config(), &user(Role::Member)))"
 ---
 {
   "bui": "1.0",
@@ -101,61 +102,17 @@ expression: "checked(me::screen(&config(), &user(Role::Member), &sessions))"
     },
     {
       "type": "section",
-      "title": "Sessions",
-      "footer": "Sessions end after 30 days without use.",
+      "title": "Account",
+      "footer": "Signing out everywhere ends your sessions on every device and app.",
       "children": [
         {
           "type": "row",
-          "title": "Web browser",
+          "title": "Platform account",
+          "subtitle": "You sign in once for every ehsandar.dev app.",
           "leading": {
             "type": "icon",
-            "icon": "grid"
-          },
-          "trailing": {
-            "type": "badge",
-            "text": "This device",
-            "tone": "positive"
+            "icon": "user"
           }
-        },
-        {
-          "type": "card",
-          "children": [
-            {
-              "type": "row",
-              "title": "iPhone or iPad",
-              "leading": {
-                "type": "icon",
-                "icon": "phone"
-              },
-              "trailing": {
-                "type": "value",
-                "value": {
-                  "type": "datetime",
-                  "value": "2026-11-20T18:30:00Z",
-                  "style": "relative"
-                }
-              }
-            },
-            {
-              "type": "button",
-              "label": "Sign out this device",
-              "style": "destructive",
-              "action": {
-                "type": "call",
-                "action_id": "session.revoke",
-                "params": {
-                  "session_id": "01930000-0000-7000-8000-000000000065"
-                }
-              },
-              "confirm": {
-                "title": "Sign out this device?",
-                "message": "It will need to sign in again.",
-                "confirm_label": "Sign out",
-                "cancel_label": "Cancel",
-                "destructive": true
-              }
-            }
-          ]
         }
       ]
     }
