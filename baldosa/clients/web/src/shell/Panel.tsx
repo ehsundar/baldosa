@@ -69,7 +69,8 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
       ?.querySelector<HTMLElement>(
         `[data-entry="${key}"] h1, [data-entry="${key}"] [tabindex="-1"]`,
       )
-      ?.focus();
+      // No scrolling: the layer clips its content, and a scroll would hide the sheet's handle.
+      ?.focus({ preventScroll: true });
   });
 
   if (!top) {
