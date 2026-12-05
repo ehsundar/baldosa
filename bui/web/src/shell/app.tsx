@@ -9,16 +9,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { createRoot } from 'react-dom/client';
 import { toast as sonner } from 'sonner';
 import { ArrowLeft, LogIn, LogOut, X } from 'lucide-react';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '../components/ui/alert-dialog';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog';
 import {
@@ -37,10 +27,7 @@ import { ApiClient, DocumentError, HttpError, isRoute } from '../protocol/api';
 import {
   DEFAULT_THEME,
   GENERIC_ERROR,
-  enumOr,
-  TONES,
   type Action,
-  type Confirm,
   type Screen,
   type Theme,
 } from '../protocol/types';
@@ -48,8 +35,10 @@ import { BuiEnvProvider, type IslandRegistry } from '../render/context';
 import type { BuiHost } from '../render/host';
 import { BuiIcon } from '../render/icons';
 import { BuiScreen } from '../render/screen';
-import { TOAST_KIND } from '../render/styles';
 import { BuiAvatar } from '../render/values';
+import { useConfirm } from './confirm';
+import { useThemeStyle } from './theme';
+import { showToast } from './toast';
 import { normaliseBase, stripBase, withBase } from './base-path';
 import {
   canGoBack,
@@ -113,11 +102,6 @@ export function createApp(config: AppConfig, element?: HTMLElement | null): void
   createRoot(el).render(<BuiApp config={config} />);
 }
 
-interface ConfirmRequest {
-  readonly confirm: Confirm;
-  readonly resolve: (ok: boolean) => void;
-}
-
 export function BuiApp({ config }: { config: AppConfig }) {
   const base = normaliseBase(config.basePath);
   const authPath = config.authPath ?? '/auth';
@@ -144,7 +128,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const [theme, setTheme] = useState<Theme>(DEFAULT_THEME);
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [navigating, setNavigating] = useState(false);
-  const [confirming, setConfirming] = useState<ConfirmRequest | null>(null);
+  const { confirm: askConfirm, dialog: confirmDialog } = useConfirm();
 
   /** Fetches `route` into the entry with `key` (revalidating with its ETag when it has one). */
   const load = useCallback(
@@ -263,19 +247,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
     };
   }, [refetch]);
 
-  // Brand tokens from the theme.
-  useEffect(() => {
-    if (theme === DEFAULT_THEME) return undefined;
-    const style = document.createElement('style');
-    style.dataset.bui = 'theme';
-    style.textContent =
-      `:root{--brand:${theme.accent};--radius:${theme.corner_radius_dp}px}` +
-      `@media (prefers-color-scheme: dark){:root:not(.light){--brand:${theme.accent_dark}}}`;
-    document.head.append(style);
-    return () => {
-      style.remove();
-    };
-  }, [theme]);
+  useThemeStyle(theme);
 
   // The document title follows the top screen.
   const top = stack.at(-1);
@@ -350,15 +322,8 @@ export function BuiApp({ config }: { config: AppConfig }) {
       invalidate(keys) {
         refetch(dependents(stackRef.current, new Set(keys)));
       },
-      toast(t) {
-        const kind = TOAST_KIND[enumOr(t.tone, TONES, 'neutral')];
-        sonner[kind](t.text);
-      },
-      confirm(confirm) {
-        return new Promise<boolean>((resolve) => {
-          setConfirming({ confirm, resolve });
-        });
-      },
+      toast: showToast,
+      confirm: askConfirm,
       openUrl(url) {
         window.open(url, '_blank', 'noopener,noreferrer');
       },
@@ -468,43 +433,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
           />
         </Overlay>
       ))}
-      <AlertDialog
-        open={confirming !== null}
-        onOpenChange={(open) => {
-          if (!open && confirming) {
-            confirming.resolve(false);
-            setConfirming(null);
-          }
-        }}
-      >
-        {confirming && (
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{confirming.confirm.title}</AlertDialogTitle>
-              {confirming.confirm.message && (
-                <AlertDialogDescription className="break-words">
-                  {confirming.confirm.message}
-                </AlertDialogDescription>
-              )}
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{confirming.confirm.cancel_label}</AlertDialogCancel>
-              <AlertDialogAction
-                className={cn(
-                  confirming.confirm.destructive &&
-                    'bg-destructive text-white hover:bg-destructive/90',
-                )}
-                onClick={() => {
-                  confirming.resolve(true);
-                  setConfirming(null);
-                }}
-              >
-                {confirming.confirm.confirm_label}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        )}
-      </AlertDialog>
+      {confirmDialog}
       <Toaster position="bottom-center" />
     </BuiEnvProvider>
   );

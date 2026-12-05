@@ -21,3 +21,24 @@ export { runAction, applyResult } from './render/actions';
 export { BuiIcon, knownIcon } from './render/icons';
 export { ApiClient, HttpError, DocumentError, isRoute } from './protocol/api';
 export * from './protocol/types';
+
+// Pieces for apps that build their own shell (Baldosa: the wall with a panel over it).
+export { useConfirm } from './shell/confirm';
+export { showToast } from './shell/toast';
+export { themeCss, useThemeStyle } from './shell/theme';
+export { normaliseBase, stripBase, withBase } from './shell/base-path';
+export { Toaster } from './components/ui/sonner';
+export { BuiAvatar, DisplayValue } from './render/values';
+export { FormStore, useFormBusy } from './render/context';
+export {
+  formatCoins,
+  formatDateTime,
+  formatInteger,
+  formatNumber,
+  initials,
+  safeColour,
+  urlHost,
+} from './protocol/format';
+export { allowedUrl, safeMediaUrl } from './protocol/media';
+export { checkChoice, checkStepper, checkText, codePointLength } from './protocol/validate';
+export type { Detent, GridZoom } from './gen/bui';
