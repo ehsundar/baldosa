@@ -13,12 +13,12 @@
 # storage keys, http:// or loopback cdn_base_url / cors_origins, and pretty logs.
 environment = "development"
 
-# Dev-only sign-in (POST /v1/auth/dev). Must never be enabled in production.
+# Local development tools (/dev/gallery and the like) for everyone. Must never be enabled in production.
 dev_auth = false
 
 [server]
 bind = "0.0.0.0:8080"
-# Browser origins allowed by CORS (with credentials). Production: ["https://baldosa.ehsandar.dev"].
+# Browser origins allowed by CORS (with credentials). Production: ["https://ehsandar.dev"].
 cors_origins = ["http://localhost:8000", "http://localhost:5173"]
 cors_max_age_secs = 600
 # Cache-Control max-age for GET /v1/config and GET /v1/openapi.json (docs/06-api.md §2.1).
