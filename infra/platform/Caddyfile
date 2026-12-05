@@ -1,0 +1,78 @@
+# The platform gateway (ADR-0016, ADR-0017, docs/16-identity.md §5): one origin, apps on paths.
+#
+#   /auth/*            identity service (sign-in pages, OAuth endpoints, JWKS)
+#   /baldosa/api/*     Baldosa API, prefix stripped, after forward_auth adds X-Auth-* identity headers
+#   /baldosa/*         Baldosa web app (built for that path)
+#   anything else      Finexito (the apex app), until it moves under its own path
+#
+# Upstreams and the site address come from the environment, so production (infra/platform/
+# docker-compose.yml) and local development (infra/docker-compose.dev.yml) share this file.
+#
+# Every request arrives from cloudflared on the platform network (TLS ends at Cloudflare), so the site
+# is plain HTTP and the client address is Cloudflare's CF-Connecting-IP, trusted from private ranges only.
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+(identity_upstreams) {
+	# Never trust identity headers from the outside world: only forward_auth may set them.
+	request_header -X-Auth-User-Id
+	request_header -X-Auth-Session-Id
+	request_header -X-Auth-Email
+	request_header -X-Auth-Name
+	request_header -X-Auth-Picture
+	request_header -X-Auth-Via
+	# One client address for every app, as the gateway resolved it.
+	request_header CF-Connecting-IP {client_ip}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+{$PLATFORM_SITE:http://ehsandar.dev} {
+	import identity_upstreams
+	import security_headers
+	encode zstd gzip
+
+	handle /auth/* {
+		reverse_proxy {$IDENTITY_UPSTREAM:identity:8081}
+	}
+
+	handle /baldosa/api/* {
+		forward_auth {$IDENTITY_INTERNAL_UPSTREAM:identity:8082} {
+			uri /verify?app=baldosa
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Via
+		}
+		uri strip_prefix /baldosa/api
+		reverse_proxy {$BALDOSA_API_UPSTREAM:baldosa-api:8080}
+	}
+
+	redir /baldosa /baldosa/ 308
+	handle /baldosa/* {
+		reverse_proxy {$BALDOSA_WEB_UPSTREAM:baldosa-web:8080}
+	}
+
+	handle {
+		reverse_proxy {$FINEXITO_UPSTREAM:finexito:3000}
+	}
+}
+
+# The old subdomains move to their paths for good.
+http://baldosa.ehsandar.dev {
+	redir https://{$PLATFORM_HOST:ehsandar.dev}/baldosa{uri} 308
+}
+
+http://baldosa-api.ehsandar.dev {
+	redir https://{$PLATFORM_HOST:ehsandar.dev}/baldosa/api{uri} 308
+}

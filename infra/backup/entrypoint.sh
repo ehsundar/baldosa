@@ -1,8 +1,8 @@
 #!/bin/sh
 # Baldosa backup container entrypoint.
 #
-#   schedule                 (default) run backup.sh every day at BACKUP_TIME_UTC, forever
-#   backup                   one backup now (dump, upload, prune)
+#   schedule                 (default) back up every database every day at BACKUP_TIME_UTC, forever
+#   backup                   one backup of every database now (dump, upload, prune)
 #   prune [--dry-run]        apply the retention policy only
 #   list                     list dumps in the bucket
 #   fetch KEY DEST           download one dump (e.g. fetch pg/2026/12/24.dump /backups/restore.dump)
@@ -12,6 +12,23 @@
 set -eu
 here="$(dirname "$0")"
 . "$here/lib.sh"
+
+# Every database in BACKUP_DATABASES (space-separated) under <BACKUP_PREFIX>/<db>/; without it, just
+# PGDATABASE under <BACKUP_PREFIX>/ as before. Returns non-zero if any database failed.
+backup_all() {
+    if [ -z "${BACKUP_DATABASES:-}" ]; then
+        "$here/backup.sh"
+        return
+    fi
+    failed=0
+    for db in $BACKUP_DATABASES; do
+        PGDATABASE="$db" BACKUP_PREFIX="$BACKUP_PREFIX/$db" "$here/backup.sh" || {
+            log "backup of $db FAILED"
+            failed=1
+        }
+    done
+    return "$failed"
+}
 
 schedule() {
     mkdir -p "$BACKUP_WORK_DIR"
@@ -28,7 +45,7 @@ schedule() {
         log "next backup at $(date -u -d "@$next" +%Y-%m-%dT%H:%M:%SZ)"
         sleep $((next - now)) &
         wait $! || true
-        "$here/backup.sh" || log "backup FAILED (the container healthcheck turns unhealthy after ${BACKUP_MAX_AGE_SECS}s without success)"
+        backup_all || log "backup FAILED (the container healthcheck turns unhealthy after ${BACKUP_MAX_AGE_SECS}s without success)"
     done
 }
 
@@ -48,7 +65,7 @@ cmd="${1:-schedule}"
 [ $# -eq 0 ] || shift
 case "$cmd" in
     schedule) schedule ;;
-    backup) exec "$here/backup.sh" ;;
+    backup) backup_all ;;
     prune)
         if [ "${1:-}" = "--dry-run" ]; then exec "$here/backup.sh" --dry-run-prune; fi
         exec "$here/backup.sh" --prune

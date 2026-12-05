@@ -7,6 +7,8 @@
 #   R2_BACKUP_ACCESS_KEY_ID, R2_BACKUP_SECRET_ACCESS_KEY
 #   R2_BACKUP_BUCKET     (default baldosa-backups)
 #   R2_BACKUP_PROVIDER   (default Cloudflare; Minio for the local rehearsal)
+#   BACKUP_DATABASES     (optional)         space-separated databases to dump, each to <prefix>/<db>/…
+#                                           (the platform host Postgres); unset = just PGDATABASE
 #   BACKUP_PREFIX        (default pg)       objects are <prefix>/YYYY/MM/DD.dump
 #   BACKUP_TIME_UTC      (default 03:00)    daily run time, HH:MM in UTC
 #   BACKUP_KEEP_DAILY    (default 30)       keep every dump younger than this many days

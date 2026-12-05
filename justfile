@@ -13,12 +13,17 @@ web_pkg := "clients/web/package.json"
 default:
     @just --list
 
-# Run everything locally: infra, migrations, API on :8080 and (if present) the web client on :5173.
-# Enables the dev sign-in (BALDOSA_DEV_AUTH=1) for the API unless the environment already sets it.
+# Identity service database (local; its migrations run when it starts).
+identity_db := "postgres://identity:identity@localhost:5432/identity"
+
+# Run everything locally behind the gateway on http://localhost:8000/baldosa/: infra, migrations, the
+# identity service (:8081/:8082, dev sign-in on), the API on :8080 and the web client on :5173.
+# BALDOSA_DEV_AUTH=1 (dev tools in the API) unless the environment already sets it.
 dev: infra-up migrate
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
+    (cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve) &
     (cd server && BALDOSA_DEV_AUTH="${BALDOSA_DEV_AUTH:-1}" cargo run --bin baldosa -- serve) &
     if [ -f {{ web_pkg }} ]; then
         pnpm -C clients/web dev &
@@ -31,13 +36,22 @@ dev: infra-up migrate
 api:
     cd server && BALDOSA_DEV_AUTH="${BALDOSA_DEV_AUTH:-1}" cargo run --bin baldosa -- serve
 
-# Run only the web client (http://localhost:5173).
+# Run only the identity service (:8081 public, :8082 internal), with the dev sign-in.
+identity:
+    cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve
+
+# Create the identity role and database in an existing dev volume (fresh volumes get them automatically).
+identity-db:
+    {{ compose }} exec -T postgres psql -U baldosa -d baldosa -v ON_ERROR_STOP=1 < infra/postgres/dev-init.sql
+
+# Run only the web client (http://localhost:5173/baldosa/; through the gateway: http://localhost:8000/baldosa/).
 web:
     @if [ -f {{ web_pkg }} ]; then pnpm -C clients/web dev; else echo "clients/web does not exist yet"; exit 1; fi
 
-# Start Postgres and MinIO (shared by every worktree: compose project `baldosa`) and create the buckets.
+# Start Postgres, MinIO and the gateway (shared by every worktree: compose project `baldosa`) and create
+# the buckets.
 infra-up:
-    {{ compose }} up -d --wait postgres minio
+    {{ compose }} up -d --wait postgres minio gateway
     {{ compose }} run --rm minio-init
 
 # Stop the local infrastructure (data volumes are kept).
@@ -81,12 +95,16 @@ check:
     cd server && cargo fmt --all --check
     cd server && cargo clippy --all-targets -- -D warnings
     cd server && cargo sqlx prepare --workspace --check -- --all-targets
+    cd identity && cargo fmt --all --check
+    cd identity && cargo clippy --all-targets -- -D warnings
+    cd identity && DATABASE_URL="{{ identity_db }}" cargo sqlx prepare --check -- --all-targets
     just gen-check
     @if [ -f {{ web_pkg }} ]; then pnpm -C clients/web typecheck && pnpm -C clients/web lint; else echo "clients/web not found: skipping web checks"; fi
 
 # All tests: Rust (unit + integration against local Postgres) and, if present, web.
 test:
     cd server && cargo test
+    cd identity && DATABASE_URL="{{ identity_db }}" cargo test
     @if [ -f {{ web_pkg }} ]; then pnpm -C clients/web test; else echo "clients/web not found: skipping web tests"; fi
 
 # Format Rust code.
@@ -104,8 +122,9 @@ docker-build tag="baldosa-api:local":
 r2-apply *args:
     infra/r2/apply.sh {{ args }}
 
-# Copies the sources over SSH, builds the API, web and backup images natively on the VM (memory-capped, low
-# priority), copies the compose file and tunnel ingress, restarts the stack and waits for /readyz.
+# Copies the sources over SSH, builds the identity, API, web and backup images natively on the VM
+# (memory-capped, low priority), copies the compose files, Caddyfile and tunnel ingress, restarts the
+# platform stack and then Baldosa, and waits for /readyz through the gateway.
 # Needs a clean working tree. See docs/runbooks/deploy.md.
 # Deploy the current commit to the VM without GitHub.
 deploy-vm host="hetzner":
@@ -113,25 +132,31 @@ deploy-vm host="hetzner":
     set -euo pipefail
     test -z "$(git status --porcelain)" || { echo "commit or stash your changes first"; exit 1; }
     tag=$(git rev-parse --short HEAD)
-    ssh {{ host }} 'mkdir -p /opt/baldosa/src/clients /opt/baldosa/src/infra /opt/baldosa/cloudflared'
-    rsync -az --delete --exclude target --exclude '.env*' server .dockerignore {{ host }}:/opt/baldosa/src/
+    ssh {{ host }} 'mkdir -p /opt/baldosa/src/clients /opt/baldosa/src/infra /opt/platform/cloudflared'
+    rsync -az --delete --exclude target --exclude '.env*' server identity .dockerignore {{ host }}:/opt/baldosa/src/
     rsync -az --delete infra/backup infra/web {{ host }}:/opt/baldosa/src/infra/
     rsync -az --delete contracts {{ host }}:/opt/baldosa/src/
     rsync -az --delete --exclude node_modules --exclude dist --exclude .wrangler clients/web {{ host }}:/opt/baldosa/src/clients/
     scp -q infra/docker-compose.yml {{ host }}:/opt/baldosa/docker-compose.yml
-    scp -q infra/cloudflared/config.yml {{ host }}:/opt/baldosa/cloudflared/config.yml
+    scp -q infra/platform/docker-compose.yml infra/platform/Caddyfile {{ host }}:/opt/platform/
+    scp -q infra/platform/cloudflared/config.yml {{ host }}:/opt/platform/cloudflared/config.yml
     ssh {{ host }} "set -e; cd /opt/baldosa/src
       docker buildx inspect baldosa-builder >/dev/null 2>&1 || docker buildx create --name baldosa-builder \
         --driver docker-container --driver-opt memory=2200m,memory-swap=2200m,cpu-shares=256
+      nice -n 15 docker buildx build --builder baldosa-builder --platform linux/amd64 \
+        -t identity:$tag --load identity
       nice -n 15 docker buildx build --builder baldosa-builder --platform linux/amd64 \
         -f server/Dockerfile -t baldosa-api:$tag --load .
       nice -n 15 docker buildx build --builder baldosa-builder -t baldosa-backup:$tag --load infra/backup
       nice -n 15 docker buildx build --builder baldosa-builder --platform linux/amd64 \
         -f infra/web/Dockerfile -t baldosa-web:$tag --load .
-      cd /opt/baldosa && API_IMAGE=baldosa-api API_TAG=$tag BACKUP_IMAGE=baldosa-backup BACKUP_TAG=$tag \
-        WEB_IMAGE=baldosa-web WEB_TAG=$tag docker compose up -d --remove-orphans"
+      cd /opt/platform && IDENTITY_IMAGE=identity IDENTITY_TAG=$tag BACKUP_IMAGE=baldosa-backup BACKUP_TAG=$tag \
+        docker compose up -d --remove-orphans
+      docker compose restart caddy cloudflared
+      cd /opt/baldosa && API_IMAGE=baldosa-api API_TAG=$tag WEB_IMAGE=baldosa-web WEB_TAG=$tag \
+        docker compose up -d --remove-orphans"
     for i in $(seq 1 30); do
-        curl -fsS -o /dev/null https://baldosa-api.ehsandar.dev/readyz && { echo "deployed $tag"; exit 0; }
+        curl -fsS -o /dev/null https://ehsandar.dev/baldosa/api/readyz && { echo "deployed $tag"; exit 0; }
         sleep 3
     done
     echo "/readyz not ready after 90 s: ssh {{ host }} 'cd /opt/baldosa && docker compose logs api'"; exit 1
@@ -140,6 +165,8 @@ deploy-vm host="hetzner":
 prod-config:
     docker compose -f infra/docker-compose.yml --env-file infra/.env.production.example config --quiet
     @echo "infra/docker-compose.yml: OK"
+    docker compose -f infra/platform/docker-compose.yml --env-file infra/platform/.env.example config --quiet
+    @echo "infra/platform/docker-compose.yml: OK"
 
 # Backup + restore rehearsal against the dev stack (needs `just infra-up`): dump the dev database to
 # MinIO, restore into a throwaway postgres:17, compare row counts. `just backup-rehearse pg/2026/12/24.dump`

@@ -1,0 +1,146 @@
+# The platform stack on the Hetzner VM (ADR-0016, ADR-0017, ADR-0018, docs/09-infrastructure.md):
+# the Caddy gateway, the identity service, the Cloudflare tunnel that carries every hostname to the
+# gateway (no port is published on the host), and the nightly backup of every database on the host's
+# PostgreSQL. Runs from /opt/platform:
+#
+#   /opt/platform/docker-compose.yml        this file (copied by the deploy workflow)
+#   /opt/platform/Caddyfile                 infra/platform/Caddyfile
+#   /opt/platform/cloudflared/config.yml    infra/platform/cloudflared/config.yml
+#   /opt/platform/.env                      real values, mode 600; template: infra/platform/.env.example
+#
+#   cd /opt/platform && docker compose pull && docker compose up -d
+#
+# Apps (Baldosa in /opt/baldosa, Finexito) join the external network `platform`, created here, and
+# reach PostgreSQL on the host at 172.30.0.1:5432 (infra/postgres/setup-host.sh). No database runs in
+# a container.
+name: platform
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-hardening: &hardening
+  security_opt:
+    - "no-new-privileges:true"
+  cap_drop:
+    - ALL
+
+networks:
+  platform:
+    name: platform
+    ipam:
+      config:
+        # Fixed, so pg_hba.conf and the host firewall can name it; the host is 172.30.0.1.
+        - subnet: 172.30.0.0/24
+          gateway: 172.30.0.1
+
+services:
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    # No published ports: cloudflared reaches caddy:80 on the platform network; TLS ends at Cloudflare.
+    environment:
+      # `http://` because TLS ends at Cloudflare (no certificates, no redirect loop through the tunnel).
+      PLATFORM_SITE: ${PLATFORM_SITE:-http://ehsandar.dev}
+      PLATFORM_HOST: ${PLATFORM_HOST:-ehsandar.dev}
+      FINEXITO_UPSTREAM: ${FINEXITO_UPSTREAM:-finexito:3000}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [platform]
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - "no-new-privileges:true"
+    logging: *logging
+
+  identity:
+    image: ${IDENTITY_IMAGE:?set IDENTITY_IMAGE in .env, e.g. ghcr.io/OWNER/identity}:${IDENTITY_TAG:-latest}
+    command: ["serve"]
+    restart: unless-stopped
+    init: true
+    environment:
+      IDENTITY_ENVIRONMENT: production
+      IDENTITY_DEV_AUTH: "false"
+      IDENTITY_LOG__FORMAT: json
+      IDENTITY_SERVER__PUBLIC_ORIGIN: ${IDENTITY_SERVER__PUBLIC_ORIGIN:-https://ehsandar.dev}
+      # Set by Caddy to the client address it resolved (trusted proxies only).
+      IDENTITY_SERVER__CLIENT_IP_HEADER: cf-connecting-ip
+      DATABASE_URL: ${IDENTITY_DATABASE_URL:?set IDENTITY_DATABASE_URL in .env}
+      IDENTITY_GOOGLE__CLIENT_ID: ${IDENTITY_GOOGLE__CLIENT_ID:?set IDENTITY_GOOGLE__CLIENT_ID in .env}
+      IDENTITY_GOOGLE__CLIENT_SECRET: ${IDENTITY_GOOGLE__CLIENT_SECRET:?set IDENTITY_GOOGLE__CLIENT_SECRET in .env}
+      IDENTITY_SIGNING__PRIVATE_KEY: ${IDENTITY_SIGNING__PRIVATE_KEY:?set IDENTITY_SIGNING__PRIVATE_KEY in .env (identity keygen)}
+      IDENTITY_APPS__BALDOSA__SERVICE_SECRET: ${BALDOSA_SERVICE_SECRET:?set BALDOSA_SERVICE_SECRET in .env}
+      IDENTITY_APPS__BALDOSA__SIGN_IN_METHODS: '["google"]'
+    networks: [platform]
+    read_only: true
+    tmpfs:
+      - /tmp
+    <<: *hardening
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8081/auth/healthz"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
+  cloudflared:
+    # Carries ehsandar.dev and the old subdomains to caddy:80 (infra/platform/cloudflared/config.yml).
+    image: cloudflare/cloudflared:2026.11.2
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml",
+              "--metrics", "127.0.0.1:20241", "run"]
+    volumes:
+      - ./cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+    restart: unless-stopped
+    depends_on:
+      caddy:
+        condition: service_started
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?set CLOUDFLARE_TUNNEL_TOKEN in .env}
+    networks: [platform]
+    read_only: true
+    <<: *hardening
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  backup:
+    # Every database on the host PostgreSQL, one dump each, under pg/<db>/YYYY/MM/DD.dump.
+    image: ${BACKUP_IMAGE:?set BACKUP_IMAGE in .env, e.g. ghcr.io/OWNER/baldosa-backup}:${BACKUP_TAG:-latest}
+    command: ["schedule"]
+    restart: unless-stopped
+    init: true
+    environment:
+      PGHOST: 172.30.0.1
+      PGUSER: backup
+      PGDATABASE: postgres
+      PGPASSWORD: ${BACKUP_PGPASSWORD:?set BACKUP_PGPASSWORD in .env}
+      BACKUP_DATABASES: ${BACKUP_DATABASES:-identity baldosa finexito}
+      R2_BACKUP_ENDPOINT: ${R2_BACKUP_ENDPOINT:?set R2_BACKUP_ENDPOINT in .env}
+      R2_BACKUP_ACCESS_KEY_ID: ${R2_BACKUP_ACCESS_KEY_ID:?set R2_BACKUP_ACCESS_KEY_ID in .env}
+      R2_BACKUP_SECRET_ACCESS_KEY: ${R2_BACKUP_SECRET_ACCESS_KEY:?set R2_BACKUP_SECRET_ACCESS_KEY in .env}
+      R2_BACKUP_BUCKET: ${R2_BACKUP_BUCKET:-baldosa-backups}
+      BACKUP_TIME_UTC: ${BACKUP_TIME_UTC:-03:00}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-30}
+      BACKUP_KEEP_MONTHLY: ${BACKUP_KEEP_MONTHLY:-12}
+    volumes:
+      - backups:/backups
+    networks: [platform]
+    read_only: true
+    tmpfs:
+      - /tmp
+    <<: *hardening
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:
+  backups:

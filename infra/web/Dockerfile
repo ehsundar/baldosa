@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # Baldosa web app image: the Vite build of clients/web served by unprivileged nginx on :8080, behind the
-# platform gateway at https://ehsandar.dev/baldosa/ (Caddy strips the prefix; ADR-0017); Cloudflare's
+# platform gateway at https://ehsandar.dev/baldosa/ (served under that path; ADR-0017); Cloudflare's
 # CDN caches the hashed assets (docs/09-infrastructure.md §1). Build from the repository root:
 #
 #   docker build -f infra/web/Dockerfile --build-arg VITE_API_BASE_URL=/baldosa/api .
@@ -31,7 +31,7 @@ RUN pnpm build
 FROM ${RUNTIME_IMAGE} AS runtime
 
 COPY infra/web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /src/clients/web/dist /usr/share/nginx/html
+COPY --from=build /src/clients/web/dist /usr/share/nginx/html/baldosa
 
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

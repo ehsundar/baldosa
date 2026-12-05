@@ -22,7 +22,7 @@
         "rules": [
           {
             "allowed": {
-              "origins": ["https://baldosa.ehsandar.dev", "http://localhost:5173"],
+              "origins": ["https://ehsandar.dev", "http://localhost:8000", "http://localhost:5173"],
               "methods": ["GET", "HEAD"]
             },
             "maxAgeSeconds": 3600
@@ -41,7 +41,7 @@
         "rules": [
           {
             "allowed": {
-              "origins": ["https://baldosa.ehsandar.dev", "http://localhost:5173"],
+              "origins": ["https://ehsandar.dev", "http://localhost:8000", "http://localhost:5173"],
               "methods": ["PUT"],
               "headers": ["Content-Type"]
             },
