@@ -406,6 +406,21 @@ export class Navigator implements BuiHost {
     this.push(entry);
   }
 
+  /**
+   * Where the platform sign-in page should send the visitor back to (an app route): the sign-in
+   * sheet's `navigate` follow-up if it has one, else whatever is under the sheet, else the wall.
+   */
+  signInReturnRoute(): string {
+    const index = this.entries.findIndex((e) => e.afterSignIn !== undefined);
+    const sheet = index >= 0 ? this.entries[index] : undefined;
+    const then = sheet?.afterSignIn;
+    if (then?.type === 'navigate' && typeof then.route === 'string' && then.route.startsWith('/'))
+      return then.route;
+    const below = index > 0 ? this.entries[index - 1] : undefined;
+    if (below && below.route !== SIGN_IN_ROUTE) return below.route;
+    return this.homeUrl();
+  }
+
   async signOut(): Promise<void> {
     try {
       await this.deps.auth.signOut();

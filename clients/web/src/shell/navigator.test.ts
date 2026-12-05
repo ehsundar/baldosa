@@ -269,6 +269,17 @@ describe('Navigator', () => {
     expect(nav.stack.map((e) => e.route)).toEqual(['/me']);
   });
 
+  it('sends the platform sign-in back to the screen that asked for it', async () => {
+    const { nav } = setUp({
+      '/v1/ui/screens/me': json({}, { status: 401 }),
+      '/v1/ui/screens/wallet': json(screen('/wallet')),
+    });
+    expect(nav.signInReturnRoute()).toBe('/@0,0');
+    await nav.navigate('/me', null);
+    expect(nav.top?.route).toBe(SIGN_IN_ROUTE);
+    expect(nav.signInReturnRoute()).toBe('/me');
+  });
+
   it('signs out: closes screens and confirms with a toast', async () => {
     const { nav, ui, history } = setUp({
       '/v1/ui/screens/me': json(screen('/me')),

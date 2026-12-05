@@ -162,6 +162,13 @@ impl Signer {
 mod tests {
     use super::*;
 
+    #[test]
+    fn accepts_an_openssl_pkcs8_v1_key() {
+        // `openssl genpkey -algorithm ed25519 -outform DER | base64` (test key, used nowhere else).
+        let key = "MC4CAQAwBQYDK2VwBCIEIF3TgHBSEALq64WRtzxnvrbVBBeA5Z6KMUMkeBHai+pE";
+        assert!(public_key_of(key).is_ok());
+    }
+
     fn now() -> i64 {
         time::OffsetDateTime::now_utc().unix_timestamp()
     }

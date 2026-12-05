@@ -72,6 +72,7 @@ export class BaldosaSignIn extends LitElement {
       <a
         class=${buttonVariants()}
         href=${this.href}
+        style="text-decoration: none"
         @click=${this.onClick}
         aria-busy=${this.leaving ? 'true' : 'false'}
       >

@@ -381,7 +381,7 @@ export class BaldosaApp extends LitElement {
         'sign_in',
         signInIsland({
           signInUrl: authUrls(config).signInUrl,
-          returnTo: () => withBase(appLocation.pathname) + appLocation.search,
+          returnTo: () => withBase(this.navigator?.signInReturnRoute() ?? '/'),
         }),
       ],
       ['tile_preview', tilePreviewIsland],
