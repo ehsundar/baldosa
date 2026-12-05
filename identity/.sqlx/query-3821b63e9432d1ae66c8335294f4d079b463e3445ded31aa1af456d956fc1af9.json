@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions\n            SET previous_token_hash = token_hash, token_hash = $3, expires_at = $4, last_seen_at = now()\n          WHERE token_hash = $1 AND app_id = $2 AND kind = 'native'\n            AND revoked_at IS NULL AND expires_at > now()\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3821b63e9432d1ae66c8335294f4d079b463e3445ded31aa1af456d956fc1af9"
+}

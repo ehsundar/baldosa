@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET expires_at = $2, last_seen_at = now()\n          WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0e1c78e1ca0348d27c7ac050124c8852b1564b502cb20178e392c9ae7a0273b"
+}

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE login_flows SET provider = $2, provider_nonce = $3, provider_verifier = $4\n          WHERE flow_hash = $1 AND expires_at > now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c24e6e9d596455e7cfe4afb9c674877c7901eacd05009f83d7852f9a0f209e2"
+}

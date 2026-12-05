@@ -1,0 +1,137 @@
+//! `identity`: serve, migrate, keygen and user administration.
+
+use std::{path::PathBuf, sync::Arc, time::Duration};
+
+use anyhow::Context;
+use clap::{Parser, Subcommand};
+use identity::{
+    MIGRATOR,
+    app::{AppState, internal_router, public_router},
+    config::{Config, LogFormat},
+    google::HttpGoogle,
+    repo,
+    signing::{self, Signer},
+};
+use sqlx::postgres::PgPoolOptions;
+use tracing_subscriber::EnvFilter;
+
+#[derive(Parser)]
+#[command(
+    name = "identity",
+    about = "Platform single sign-on and identity service"
+)]
+struct Cli {
+    /// Optional TOML file layered over the compiled-in defaults.
+    #[arg(long, env = "IDENTITY_CONFIG", global = true)]
+    config: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Serve the public (/auth) and internal (/verify, /internal) listeners.
+    Serve,
+    /// Apply pending migrations and exit.
+    Migrate,
+    /// Print a new Ed25519 signing key (IDENTITY_SIGNING__PRIVATE_KEY) and its public key.
+    Keygen,
+    /// Suspend a user by email (ends every session).
+    Suspend { email: String },
+    /// Restore a suspended user by email.
+    Restore { email: String },
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    if let Command::Keygen = cli.command {
+        let private = signing::generate_private_key()?;
+        println!("IDENTITY_SIGNING__PRIVATE_KEY={private}");
+        println!("# public key (for signing.previous_public_keys after the next rotation):");
+        println!("# {}", signing::public_key_of(&private)?);
+        return Ok(());
+    }
+    let config = Config::load(cli.config.as_deref())?;
+    init_tracing(&config);
+    let db = PgPoolOptions::new()
+        .max_connections(config.database.max_connections)
+        .acquire_timeout(Duration::from_secs(config.database.acquire_timeout_secs))
+        .connect(&config.database.url)
+        .await
+        .context("connecting to the database")?;
+    match cli.command {
+        Command::Migrate => {
+            MIGRATOR.run(&db).await?;
+            tracing::info!("migrations applied");
+        }
+        Command::Suspend { email } => report(
+            repo::set_status_by_email(&db, &email, "suspended").await?,
+            "suspended",
+        ),
+        Command::Restore { email } => report(
+            repo::set_status_by_email(&db, &email, "active").await?,
+            "restored",
+        ),
+        Command::Serve => serve(config, db).await?,
+        Command::Keygen => {}
+    }
+    Ok(())
+}
+
+fn report(id: Option<uuid::Uuid>, what: &str) {
+    match id {
+        Some(id) => println!("{what} user {id}"),
+        None => println!("no user with that email"),
+    }
+}
+
+fn init_tracing(config: &Config) {
+    let filter = EnvFilter::try_new(&config.log.filter).unwrap_or_else(|_| EnvFilter::new("info"));
+    let builder = tracing_subscriber::fmt().with_env_filter(filter);
+    match config.log.format {
+        LogFormat::Json => builder.json().init(),
+        LogFormat::Pretty => builder.init(),
+    }
+}
+
+async fn serve(config: Config, db: sqlx::PgPool) -> anyhow::Result<()> {
+    if config.database.migrate_on_start {
+        MIGRATOR.run(&db).await.context("migrations")?;
+    }
+    let signer = Signer::from_config(&config.signing)?;
+    let google = Arc::new(HttpGoogle::new(&config.google)?);
+    let bind = config.server.bind.clone();
+    let internal_bind = config.server.internal_bind.clone();
+    if !config.google.is_configured() {
+        tracing::warn!("google.client_id / client_secret unset: Google sign-in is not offered");
+    }
+    let state = AppState::new(config, db, signer, google);
+    let public = tokio::net::TcpListener::bind(&bind)
+        .await
+        .with_context(|| format!("binding {bind}"))?;
+    let internal = tokio::net::TcpListener::bind(&internal_bind)
+        .await
+        .with_context(|| format!("binding {internal_bind}"))?;
+    tracing::info!(%bind, %internal_bind, "identity listening");
+    let a = axum::serve(public, public_router(state.clone())).with_graceful_shutdown(shutdown());
+    let b = axum::serve(internal, internal_router(state)).with_graceful_shutdown(shutdown());
+    tokio::try_join!(async { a.await }, async { b.await })?;
+    Ok(())
+}
+
+async fn shutdown() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let term = async {
+        if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            s.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let term = std::future::pending::<()>();
+    tokio::select! { () = ctrl_c => {}, () = term => {} }
+}

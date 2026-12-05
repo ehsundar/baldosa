@@ -1,0 +1,97 @@
+# Identity service configuration: defaults for local development (docs/16-identity.md §8).
+#
+# Layers, later wins:
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. an optional TOML file named by `--config <path>` or IDENTITY_CONFIG
+#   3. environment variables: IDENTITY_<SECTION>__<KEY> (double underscore between levels),
+#      e.g. IDENTITY_GOOGLE__CLIENT_SECRET=…, IDENTITY_APPS__BALDOSA__SERVICE_SECRET=…
+#      DATABASE_URL is also read as-is and overrides database.url.
+#
+# Every cap lives under [limits]. No magic numbers in code.
+
+# "development" or "production". Production refuses dev_auth, an http public origin, a missing signing
+# key, pretty logs and apps without a service secret.
+environment = "development"
+
+# Dev-only sign-in by email (no password) on the chooser page. Never in production.
+dev_auth = false
+
+[server]
+# Public listener: everything under /auth that browsers and apps reach through the gateway.
+bind = "0.0.0.0:8081"
+# Internal listener: /verify (the gateway's forward_auth) and /internal/… (app-to-identity calls).
+# Never routed by the gateway; only containers on the platform network reach it.
+internal_bind = "0.0.0.0:8082"
+# The browser-facing origin the gateway serves (cookie scope, Google redirect URI, token issuer).
+public_origin = "http://localhost:8000"
+# Take the client address from this header (set by the gateway) for the sign-in trail. Empty: peer address.
+client_ip_header = "x-forwarded-for"
+
+[log]
+# "pretty" (development) or "json" (production).
+format = "pretty"
+filter = "info,identity=debug,tower_http=info,sqlx=warn"
+
+[database]
+url = "postgres://identity:identity@localhost:5432/identity"
+max_connections = 10
+acquire_timeout_secs = 5
+migrate_on_start = true
+
+[google]
+# Web OAuth client (Google Cloud Console → Credentials). Redirect URI to authorise:
+#   <public_origin>/auth/google/callback   (production: https://ehsandar.dev/auth/google/callback)
+# Empty client_id: Google is not offered.
+client_id = ""
+client_secret = ""
+auth_url = "https://accounts.google.com/o/oauth2/v2/auth"
+token_url = "https://oauth2.googleapis.com/token"
+issuers = ["https://accounts.google.com", "accounts.google.com"]
+timeout_secs = 10
+token_leeway_secs = 60
+
+[signing]
+# Ed25519 private key for access tokens: base64 of the PKCS#8 document (`identity keygen`). Empty in
+# development: a throwaway key is generated at start-up (tokens die with the process).
+private_key = ""
+# Public keys (base64, raw 32 bytes) of retired signing keys still published in the JWKS during rotation.
+previous_public_keys = []
+
+[limits]
+# Browser single sign-on session: sliding lifetime, renewed at most once per renew interval.
+session_lifetime_days = 30
+session_renew_after_secs = 3600
+# Live sessions per user (browser + native); signing in again evicts the oldest.
+sessions_per_user = 30
+# A sign-in must finish within this time (chooser → provider → back).
+login_flow_ttl_secs = 600
+# Native authorisation codes are exchanged at once.
+auth_code_ttl_secs = 60
+# Access tokens (JWT) for native apps; refresh tokens slide like browser sessions.
+access_token_ttl_secs = 900
+native_session_lifetime_days = 60
+# Gateway look-ups are cached in-process: a revoked session may live on for this long.
+verify_cache_secs = 30
+verify_cache_max_entries = 10000
+email_max = 254
+name_max = 100
+return_to_max = 2048
+state_max = 512
+form_body_max_bytes = 16384
+user_agent_max = 512
+# The browser keeps the session cookie this long; the server-side sliding expiry is what counts.
+cookie_max_age_days = 400
+
+# Registered apps (docs/16-identity.md §3). The key is the app id used in URLs (?app=baldosa).
+#   path_prefix       browser sign-in may only return to same-origin paths under it
+#   sign_in_methods   offered on the chooser, in order ("google", and "dev" when dev_auth is on)
+#   skip_chooser      go straight to the first available method
+#   redirect_uris     native (code + PKCE) redirect URIs, exact match
+#   service_secret    bearer secret for the internal API (IDENTITY_APPS__<ID>__SERVICE_SECRET)
+[apps.baldosa]
+name = "Baldosa"
+path_prefix = "/baldosa"
+sign_in_methods = ["google", "dev"]
+skip_chooser = false
+redirect_uris = ["dev.ehsandar.baldosa:/auth/callback"]
+service_secret = "dev-baldosa-service-secret"

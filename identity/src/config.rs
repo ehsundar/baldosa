@@ -1,0 +1,364 @@
+//! Layered configuration: compiled-in `config/default.toml`, an optional TOML file, then `IDENTITY_*`
+//! environment variables (and `DATABASE_URL`). See the header of `default.toml`.
+
+use std::{collections::BTreeMap, path::Path};
+
+use figment::{
+    Figment,
+    providers::{Env, Format, Toml},
+};
+use serde::{Deserialize, Deserializer};
+
+pub const DEFAULT_TOML: &str = include_str!("../config/default.toml");
+pub const ENV_PREFIX: &str = "IDENTITY_";
+pub const SECS_PER_DAY: i64 = 86_400;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("config file {0} does not exist")]
+    MissingFile(String),
+    #[error(transparent)]
+    Load(#[from] Box<figment::Error>),
+    #[error("invalid configuration: {0}")]
+    Invalid(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Environment {
+    Development,
+    Production,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogFormat {
+    Pretty,
+    Json,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub environment: Environment,
+    pub dev_auth: bool,
+    pub server: ServerConfig,
+    pub log: LogConfig,
+    pub database: DatabaseConfig,
+    pub google: GoogleConfig,
+    pub signing: SigningConfig,
+    pub limits: Limits,
+    pub apps: BTreeMap<String, AppConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ServerConfig {
+    pub bind: String,
+    pub internal_bind: String,
+    pub public_origin: String,
+    pub client_ip_header: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LogConfig {
+    pub format: LogFormat,
+    pub filter: String,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatabaseConfig {
+    pub url: String,
+    pub max_connections: u32,
+    pub acquire_timeout_secs: u64,
+    pub migrate_on_start: bool,
+}
+
+impl std::fmt::Debug for DatabaseConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatabaseConfig")
+            .field("url", &"<redacted>")
+            .field("max_connections", &self.max_connections)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GoogleConfig {
+    pub client_id: String,
+    pub client_secret: String,
+    pub auth_url: String,
+    pub token_url: String,
+    #[serde(deserialize_with = "list")]
+    pub issuers: Vec<String>,
+    pub timeout_secs: u64,
+    pub token_leeway_secs: u64,
+}
+
+impl GoogleConfig {
+    pub fn is_configured(&self) -> bool {
+        !self.client_id.is_empty() && !self.client_secret.is_empty()
+    }
+}
+
+impl std::fmt::Debug for GoogleConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GoogleConfig")
+            .field("client_id", &self.client_id)
+            .field("client_secret", &"<redacted>")
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SigningConfig {
+    pub private_key: String,
+    #[serde(deserialize_with = "list")]
+    pub previous_public_keys: Vec<String>,
+}
+
+impl std::fmt::Debug for SigningConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SigningConfig")
+            .field("private_key", &"<redacted>")
+            .field("previous_public_keys", &self.previous_public_keys)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Limits {
+    pub session_lifetime_days: i64,
+    pub session_renew_after_secs: i64,
+    pub sessions_per_user: i64,
+    pub login_flow_ttl_secs: i64,
+    pub auth_code_ttl_secs: i64,
+    pub access_token_ttl_secs: i64,
+    pub native_session_lifetime_days: i64,
+    pub verify_cache_secs: u64,
+    pub verify_cache_max_entries: usize,
+    pub email_max: usize,
+    pub name_max: usize,
+    pub return_to_max: usize,
+    pub state_max: usize,
+    pub form_body_max_bytes: usize,
+    pub user_agent_max: usize,
+    pub cookie_max_age_days: i64,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppConfig {
+    pub name: String,
+    pub path_prefix: String,
+    #[serde(deserialize_with = "list")]
+    pub sign_in_methods: Vec<String>,
+    #[serde(default)]
+    pub skip_chooser: bool,
+    #[serde(default, deserialize_with = "list")]
+    pub redirect_uris: Vec<String>,
+    #[serde(default)]
+    pub service_secret: String,
+}
+
+impl std::fmt::Debug for AppConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppConfig")
+            .field("name", &self.name)
+            .field("path_prefix", &self.path_prefix)
+            .field("sign_in_methods", &self.sign_in_methods)
+            .field("skip_chooser", &self.skip_chooser)
+            .field("redirect_uris", &self.redirect_uris)
+            .finish_non_exhaustive()
+    }
+}
+
+/// A list from TOML, or from an env var as a JSON array or a comma-separated string.
+fn list<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Flexible {
+        List(Vec<String>),
+        Str(String),
+    }
+    Ok(match Flexible::deserialize(d)? {
+        Flexible::List(v) => v,
+        Flexible::Str(s) if s.trim().starts_with('[') => {
+            serde_json::from_str(&s).map_err(serde::de::Error::custom)?
+        }
+        Flexible::Str(s) => s
+            .split(',')
+            .map(str::trim)
+            .filter(|x| !x.is_empty())
+            .map(str::to_owned)
+            .collect(),
+    })
+}
+
+impl Config {
+    /// The compiled-in defaults alone (tests).
+    pub fn defaults() -> Result<Self, ConfigError> {
+        Self::from_figment(Figment::from(Toml::string(DEFAULT_TOML)))
+    }
+
+    pub fn load(file: Option<&Path>) -> Result<Self, ConfigError> {
+        let mut figment = Figment::from(Toml::string(DEFAULT_TOML));
+        if let Some(path) = file {
+            if !path.exists() {
+                return Err(ConfigError::MissingFile(path.display().to_string()));
+            }
+            figment = figment.merge(Toml::file(path));
+        }
+        figment = figment
+            .merge(Env::prefixed(ENV_PREFIX).ignore(&["CONFIG"]).split("__"))
+            .merge(
+                Env::raw()
+                    .only(&["DATABASE_URL"])
+                    .map(|_| "database.url".into()),
+            );
+        Self::from_figment(figment)
+    }
+
+    fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
+        let config: Self = figment.extract().map_err(Box::new)?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Whether cookies get `Secure` and the `__Host-` prefix (an https public origin).
+    pub fn secure_origin(&self) -> bool {
+        self.server.public_origin.starts_with("https://")
+    }
+
+    /// The token issuer: `<public_origin>/auth`.
+    pub fn issuer(&self) -> String {
+        format!("{}/auth", self.server.public_origin)
+    }
+
+    pub fn app(&self, id: &str) -> Option<&AppConfig> {
+        self.apps.get(id)
+    }
+
+    /// Sign-in methods actually available for `app`, in its order.
+    pub fn methods_for(&self, app: &AppConfig) -> Vec<&'static str> {
+        app.sign_in_methods
+            .iter()
+            .filter_map(|m| match m.as_str() {
+                "google" if self.google.is_configured() => Some("google"),
+                "dev" if self.dev_auth => Some("dev"),
+                _ => None,
+            })
+            .collect()
+    }
+
+    pub fn validate(&self) -> Result<(), ConfigError> {
+        let invalid = |m: String| Err(ConfigError::Invalid(m));
+        let origin = &self.server.public_origin;
+        let rest = origin
+            .strip_prefix("https://")
+            .or_else(|| origin.strip_prefix("http://"));
+        match rest {
+            Some(host) if !host.is_empty() && !host.contains('/') => {}
+            _ => {
+                return invalid(format!(
+                    "server.public_origin must be a bare http(s) origin, not {origin:?}"
+                ));
+            }
+        }
+        for (id, app) in &self.apps {
+            if id.is_empty()
+                || !id
+                    .chars()
+                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+            {
+                return invalid(format!(
+                    "app id {id:?} must be lower-case letters, digits and '-'"
+                ));
+            }
+            if !app.path_prefix.starts_with('/')
+                || app.path_prefix.len() < 2
+                || app.path_prefix.ends_with('/')
+            {
+                return invalid(format!("apps.{id}.path_prefix must look like /name"));
+            }
+            for m in &app.sign_in_methods {
+                if m != "google" && m != "dev" {
+                    return invalid(format!("apps.{id}: unknown sign-in method {m:?}"));
+                }
+            }
+            for uri in &app.redirect_uris {
+                if uri.is_empty() || uri.contains(char::is_whitespace) || !uri.contains(':') {
+                    return invalid(format!("apps.{id}: redirect URI {uri:?} is not absolute"));
+                }
+            }
+        }
+        if self.environment == Environment::Production {
+            if self.dev_auth {
+                return invalid("dev_auth is refused in production".into());
+            }
+            if !self.secure_origin() {
+                return invalid("server.public_origin must be https in production".into());
+            }
+            if self.signing.private_key.is_empty() {
+                return invalid(
+                    "signing.private_key is required in production (identity keygen)".into(),
+                );
+            }
+            if self.log.format == LogFormat::Pretty {
+                return invalid("log.format must be json in production".into());
+            }
+            for (id, app) in &self.apps {
+                if app.service_secret.len() < 32 || app.service_secret.starts_with("dev-") {
+                    return invalid(format!(
+                        "apps.{id}.service_secret must be a random secret of 32+ characters in production"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_load_and_offer_no_method_until_configured() {
+        let mut c = Config::defaults().unwrap();
+        let app = c.app("baldosa").unwrap().clone();
+        assert!(c.methods_for(&app).is_empty());
+        c.dev_auth = true;
+        c.google.client_id = "id".into();
+        c.google.client_secret = "secret".into();
+        assert_eq!(c.methods_for(&app), vec!["google", "dev"]);
+        assert_eq!(c.issuer(), "http://localhost:8000/auth");
+    }
+
+    #[test]
+    fn production_refuses_dev_settings() {
+        let mut c = Config::defaults().unwrap();
+        c.environment = Environment::Production;
+        assert!(c.validate().is_err());
+        c.server.public_origin = "https://ehsandar.dev".into();
+        c.signing.private_key = "x".into();
+        c.log.format = LogFormat::Json;
+        assert!(c.validate().is_err(), "the dev service secret is refused");
+        c.apps.get_mut("baldosa").unwrap().service_secret = "s".repeat(40);
+        c.validate().unwrap();
+        c.dev_auth = true;
+        assert!(c.validate().is_err());
+    }
+
+    #[test]
+    fn origins_must_be_bare() {
+        let mut c = Config::defaults().unwrap();
+        c.server.public_origin = "https://ehsandar.dev/auth".into();
+        assert!(c.validate().is_err());
+    }
+}
