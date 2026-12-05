@@ -7,12 +7,12 @@
 # rust-cache) and builds and pushes the identity, API, web and backup images to GHCR as :<sha> (the Rust
 # images only copy the prebuilt binary in: `--target prebuilt`). Once the checks pass too, it copies
 # the compose files, Caddyfile and tunnel ingress to the VM, pulls and restarts /opt/platform then
-# /opt/baldosa over SSH, polls /readyz through the gateway, and only then moves :latest to the deployed
+# /opt/baldosa over SSH, checks /readyz through the gateway on the VM, and only then moves :latest to the deployed
 # :<sha>.
 #
 # Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
-#   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the smoke test
+#   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check
 name: deploy
 
 on:
@@ -243,18 +243,31 @@ jobs:
              && docker compose up -d --remove-orphans \
              && docker image prune -f"
 
-      - name: Smoke test through the gateway (identity, API, web; up to 60 s)
+      - name: Smoke test through the gateway on the VM (identity, API, web; up to 60 s)
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
         run: |
-          for i in $(seq 1 30); do
-            if curl -fsS -o /dev/null "$PLATFORM_URL/auth/readyz" \
-              && curl -fsS -o /dev/null "$PLATFORM_URL/baldosa/api/readyz" \
-              && curl -fsS -o /dev/null "$PLATFORM_URL/baldosa/"; then
-              echo "ready after ~$((i * 2)) s"; exit 0
-            fi
-            sleep 2
+          # From inside the Caddy container, so it tests what this deploy started (routing, forward_auth,
+          # upstreams) whatever public DNS says. The public check is the next step.
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
+            'cd /opt/platform && for i in $(seq 1 30); do
+               ok=1
+               for p in /auth/readyz /baldosa/api/readyz /baldosa/; do
+                 docker compose exec -T caddy wget -q -O /dev/null --header "Host: ehsandar.dev" \
+                   "http://127.0.0.1:80$p" 2>/dev/null || { ok=0; break; }
+               done
+               [ "$ok" = 1 ] && { echo "ready after ~$((i * 2)) s"; exit 0; }
+               sleep 2
+             done
+             echo "not ready within 60 s: /auth/readyz, /baldosa/api/readyz, /baldosa/"; exit 1'
+
+      - name: Public check (warning only until ehsandar.dev points at the tunnel)
+        run: |
+          for p in /auth/readyz /baldosa/api/readyz /baldosa/; do
+            curl -fsS -o /dev/null "$PLATFORM_URL$p" \
+              || echo "::warning::$PLATFORM_URL$p is not served through the platform gateway yet (apex DNS → tunnel, docs/runbooks/platform.md §1)"
           done
-          echo "::error::$PLATFORM_URL (auth/readyz, baldosa/api/readyz, baldosa/) not ready within 60 s"
-          exit 1
 
       - name: Remove the key
         if: always()

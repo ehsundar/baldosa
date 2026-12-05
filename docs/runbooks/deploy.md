@@ -27,9 +27,10 @@ or press *Run workflow* on **deploy** (on `main`; any other branch is refused). 
      && docker compose pull api web && docker compose up -d --remove-orphans
    ```
    then logs out of ghcr.io again.
-3. It polls `https://ehsandar.dev/auth/readyz`, `https://ehsandar.dev/baldosa/api/readyz` and
-   `https://ehsandar.dev/baldosa/` for up to 60 s. Only when all succeed does it point `:latest` at the
-   deployed `:<git-sha>` (no rebuild).
+3. It checks `/auth/readyz`, `/baldosa/api/readyz` and `/baldosa/` through the gateway from inside the
+   Caddy container on the VM, for up to 60 s, so the result does not depend on public DNS. Only when all
+   succeed does it point `:latest` at the deployed `:<git-sha>` (no rebuild). It then tries the same paths
+   on `https://ehsandar.dev` and only warns if they fail (until the apex points at the tunnel).
 
 Migrations run automatically when the new API container starts.
 

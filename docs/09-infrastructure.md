@@ -130,7 +130,7 @@ environment variables plus `DATABASE_URL`; the identity service does the same wi
 | `BACKUP_PGPASSWORD`, `BACKUP_DATABASES`, `R2_BACKUP_*` | backup | `/opt/platform/.env` | keys yes |
 | `IDENTITY_IMAGE`, `BACKUP_IMAGE` (+ `_TAG`) | compose | `/opt/platform/.env` | no |
 | `SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS` | CI (`deploy.yml`) | GitHub `production` environment secrets | yes |
-| `PLATFORM_URL` (optional override of `https://ehsandar.dev` for the smoke test) | CI | GitHub `production` environment variables | no |
+| `PLATFORM_URL` (optional override of `https://ehsandar.dev` for the public check) | CI | GitHub `production` environment variables | no |
 
 `BALDOSA_DEV_AUTH` and `IDENTITY_DEV_AUTH` must never be set in production; with the environment set to
 `production` both services refuse to start when they are, and on other unsafe settings (development keys
@@ -154,7 +154,7 @@ flowchart LR
     bin --> img[build + push<br/>identity · baldosa-api · baldosa-web · baldosa-backup :sha]
     dchk --> dep
     img --> dep[ssh deploy<br/>copy compose files + Caddyfile + ingress<br/>platform up -d, then baldosa up -d]
-    dep --> smoke[smoke test through the gateway<br/>/auth/readyz · /baldosa/api/readyz · /baldosa/]
+    dep --> smoke[smoke test through the gateway, on the VM<br/>/auth/readyz · /baldosa/api/readyz · /baldosa/<br/>public URL: warning only]
     smoke --> latest[tag :latest<br/>= deployed :sha]
 ```
 
