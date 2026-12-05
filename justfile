@@ -40,8 +40,9 @@ api:
 identity:
     cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve
 
-# Create the identity role and database in an existing dev volume (fresh volumes get them automatically).
-identity-db:
+# Create the identity and Finexito roles and databases in an existing dev volume (fresh volumes get them
+# automatically; safe to repeat).
+dev-dbs:
     {{ compose }} exec -T postgres psql -U baldosa -d baldosa -v ON_ERROR_STOP=1 < baldosa/infra/postgres/dev-init.sql
 
 # Run only the web client (http://localhost:5173/baldosa/; through the gateway: http://localhost:8000/baldosa/).

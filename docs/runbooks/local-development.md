@@ -40,7 +40,7 @@
    Or run them separately: `just identity`, `just api` and `just web` in three terminals.
 5. Open http://localhost:8000/baldosa/ (through the gateway, as in production). Sign in with the dev form on
    the platform sign-in page; list that email in `BALDOSA_AUTH__ADMIN_EMAILS` (`.env`) to be admin.
-   An existing dev volume from before the platform needs the identity database once: `just identity-db`.
+   An existing dev volume from before the platform or Finexito needs their databases once: `just dev-dbs`.
 6. iOS (M5): open `baldosa/clients/ios/Baldosa.xcodeproj`, choose the *Local* scheme (API at `http://localhost:8080`), run on a simulator.
 
 ## Local services
@@ -82,7 +82,7 @@ Without them the sign-in page offers only the dev form (`IDENTITY_DEV_AUTH=true`
 |---|---|
 | `just dev` | Infra up, migrate, identity on :8081/:8082, API on :8080, web on :5173, all behind the gateway on :8000 |
 | `just identity` / `just api` / `just web` | Run one part only |
-| `just identity-db` | Create the identity role and database in an existing dev volume |
+| `just dev-dbs` | Create the identity and Finexito roles and databases in an existing dev volume (safe to repeat) |
 | `just infra-up` / `just infra-down` | Start / stop Postgres, MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations (`baldosa migrate`) |
 | `just migration-add <name>` | New sequential SQL migration in `baldosa/server/migrations/` |
