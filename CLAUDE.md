@@ -2,8 +2,9 @@
 
 This repository holds everything served on `ehsandar.dev` (ADR-0019): **Baldosa** (`baldosa/`: a wrapping,
 zoomable wall of square tiles that people rent with internal coins), the platform sign-in service
-(`identity/`), the VM's configuration (`platform/`) and the landing page (`landing/`). Finexito will be rewritten
-here; until then it is offline. `docs/` is the source of truth. Read `docs/README.md` first,
+(`identity/`), **Finexito** (`finexito/`: a task manager, `docs/17-finexito.md`), the shared server-driven
+UI **BUI** (`bui/`), the VM's configuration (`platform/`) and the landing page (`landing/`). `docs/` is the
+source of truth. Read `docs/README.md` first,
 then the docs relevant to your task. The decisions below are Baldosa's unless they say otherwise.
 
 ## Non-negotiable decisions (see `docs/adr/`)

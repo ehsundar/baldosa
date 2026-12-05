@@ -23,6 +23,7 @@ Code comments explain *how*; these documents explain everything else.
 | 14 | [Limits](14-limits.md) | Every upper cap in one place (generous defaults, config-driven) |
 | 15 | [Design system](15-design-system.md) | shadcn/ui design language: tokens and the `src/ui/` component library around the wall |
 | 16 | [Identity & gateway](16-identity.md) | The platform identity service, sign-in flows, sessions and tokens, the Caddy gateway, adding an app |
+| 17 | [Finexito](17-finexito.md) | The task manager at `/finexito`: screens, rules, what it took from the earlier Finexito |
 
 ### Architecture Decision Records
 

@@ -103,8 +103,9 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
 
 Live at `https://ehsandar.dev` ([Infrastructure](09-infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
 Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and baldosa-api as systemd
-units, Baldosa's web build and the landing page (`/`) as static directories. No containers: Finexito is
-offline until it is rewritten in this repository. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
+units, Baldosa's web build and the landing page (`/`) as static directories. No containers. Finexito's
+rewrite (Rust server + `@ehsandar/bui` web app at `/finexito`, [Finexito](17-finexito.md)) is in the
+repository and deploys with the rest; it was not yet live when this was written. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
 nightly backup is a systemd timer. Verified on 2026-12-05: every public route, the redirects of the old
 hostnames, cache headers, release / rollback on the VM, admin commands through `platform run`, and a backup
 run up to the upload (the day's keys already existed under the bucket lock).

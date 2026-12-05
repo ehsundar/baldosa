@@ -56,7 +56,7 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 | `sign_in_methods` | Offered on the chooser, in order: `google`, and `dev` while `dev_auth` is on |
 | `skip_chooser` | Go straight to the first available method; also implied when only one method is available |
 | `redirect_uris` | Native redirect URIs, exact match (`dev.ehsandar.baldosa:/auth/callback`) |
-| `service_secret` | Bearer secret the app uses for `/internal/*`; production refuses an empty or `dev-` one |
+| `service_secret` | Bearer secret the app uses for `/internal/*`; empty means no internal access (Finexito); production refuses a short or `dev-` one |
 
 ## 4. Browser sign-in
 
@@ -175,12 +175,16 @@ In production: `platform run identity suspend someone@example.com`.
 
 ## 11. Adding an app
 
-1. Register it in `identity/config/default.toml` (`[apps.<id>]`) and set its service secret (`IDENTITY_APPS__<ID>__SERVICE_SECRET`) in `/etc/identity/env`.
+Finexito ([Finexito](17-finexito.md)) is the worked example.
+
+1. Register it in `identity/config/default.toml` (`[apps.<id>]`). Only if it calls the internal API, give it
+   a service secret (`IDENTITY_APPS__<ID>__SERVICE_SECRET` in `/etc/identity/env`); otherwise leave it empty.
 2. Give it a database: `sudo platform/postgres/setup-host.sh --databases "<id>"` (adds `<id>` and `<id>_staging`).
 3. Run it on loopback: a native systemd unit in `platform/systemd/` (Rust; an OS user named like its
-   database role, so `peer` authentication works), or containers publishing on `127.0.0.1` only (Python)
-   ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
-4. In `platform/caddy/Caddyfile` add `import authed_api /<id>/api <id> 127.0.0.1:8082 127.0.0.1:<port>` and a
-   `handle_path /<id>/* { import spa /srv/www/<id>/current }` block; build the web app for the `/<id>` path
-   prefix and add it as a release in `platform/deploy.sh` and `.github/workflows/deploy.yml`.
-5. Store the platform user id as the app's user key; send people to `/auth/login?app=<id>&return_to=/<id>/…`.
+   database role, so `peer` authentication works; `deploy.sh config` creates the users it knows), or
+   containers publishing on `127.0.0.1` only (Python) ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
+4. In `platform/caddy/Caddyfile` (and `Caddyfile.dev`) add `import authed_api /<id>/api <id> 127.0.0.1:8082 127.0.0.1:<port>` and a
+   `handle_path /<id>/* { import spa /srv/www/<id>/current }` block; add the binary and the web build as
+   releases in `platform/deploy.sh` and `.github/workflows/deploy.yml`.
+5. Store the platform user id as the app's user key. The web app is `createApp({ appId: '<id>', … })` from
+   `@ehsandar/bui` ([BUI](../bui/README.md)), which sends people to `/auth/login?app=<id>&return_to=/<id>/…`.

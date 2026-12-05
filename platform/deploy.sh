@@ -14,8 +14,8 @@
 #   deploy.sh smoke                         check every app through the gateway
 #   deploy.sh status                        current release of each app, service states
 #
-# Apps: identity, baldosa-api (native binaries), baldosa-web, landing (static directories served by
-# Caddy). A binary tarball holds the one executable; a web tarball holds the build's files at its root.
+# Apps: identity, baldosa-api, finexito-api (native binaries), baldosa-web, finexito-web, landing (static
+# directories served by Caddy). A binary tarball holds the one executable; a web tarball holds the build's files at its root.
 # Releases live in <root>/releases/<id> (id = commit sha); the newest five are kept.
 set -euo pipefail
 
@@ -33,16 +33,23 @@ app_root() {
         identity) echo /opt/identity ;;
         baldosa-api) echo /opt/baldosa ;;
         baldosa-web) echo /srv/www/baldosa ;;
+        finexito-api) echo /opt/finexito ;;
+        finexito-web) echo /srv/www/finexito ;;
         landing) echo /srv/www/landing ;;
-        *) die "unknown app '$1' (identity | baldosa-api | baldosa-web | landing)" ;;
+        *) die "unknown app '$1' (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | landing)" ;;
     esac
 }
-app_bin() { case "$1" in identity) echo identity ;; baldosa-api) echo baldosa ;; *) echo "" ;; esac; }
-app_unit() { case "$1" in identity) echo identity ;; baldosa-api) echo baldosa-api ;; *) echo "" ;; esac; }
+app_bin() {
+    case "$1" in identity) echo identity ;; baldosa-api) echo baldosa ;; finexito-api) echo finexito ;; *) echo "" ;; esac
+}
+app_unit() {
+    case "$1" in identity) echo identity ;; baldosa-api) echo baldosa-api ;; finexito-api) echo finexito ;; *) echo "" ;; esac
+}
 app_health() {
     case "$1" in
         identity) echo http://127.0.0.1:8081/auth/readyz ;;
         baldosa-api) echo http://127.0.0.1:8080/readyz ;;
+        finexito-api) echo http://127.0.0.1:8083/healthz ;;
         *) echo "" ;;
     esac
 }
@@ -84,6 +91,16 @@ config() {
         log "caddy reloaded"
     fi
 
+    # Service users (peer authentication: each OS user is its database role). setup.sh makes them too;
+    # here so a new app needs no manual step.
+    local user
+    for user in identity baldosa finexito; do
+        if ! id "$user" >/dev/null 2>&1; then
+            useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
+            log "created system user $user"
+        fi
+    done
+
     # Units.
     for f in "$p"/systemd/*.service "$p"/systemd/*.timer; do
         install_changed "$f" "/etc/systemd/system/$(basename "$f")" 644 && changed_units=1
@@ -107,7 +124,7 @@ config() {
 
     # Native services pick up changed units; they start once they have a release.
     local app unit
-    for app in identity baldosa-api; do
+    for app in identity baldosa-api finexito-api; do
         unit="$(app_unit "$app")"
         if [[ -e "$(app_root "$app")/current" ]]; then
             systemctl enable -q "$unit"
@@ -203,13 +220,13 @@ rollback() {
 }
 
 run() {
-    local app="${1:?usage: deploy.sh run <identity|baldosa-api> <args…>}" unit bin user envfile e
+    local app="${1:?usage: deploy.sh run <identity|baldosa-api|finexito-api> <args…>}" unit bin user envfile e
     shift
     unit="$(app_unit "$app")"; bin="$(app_bin "$app")"
     [[ -n "$unit" ]] || die "$app has no binary"
     user="$(systemctl show -P User "$unit")"
     envfile="/etc/$(basename "$(app_root "$app")")/env"
-    local -a props=(-p "User=$user" -p "EnvironmentFile=$envfile")
+    local -a props=(-p "User=$user" -p "EnvironmentFile=-$envfile")
     # The unit's fixed settings; systemd prints them shell-quoted (root-owned unit files only).
     local -a envs=()
     eval "envs=($(systemctl show -P Environment "$unit"))"
@@ -219,7 +236,7 @@ run() {
 
 smoke() {
     local path failed=0
-    for path in /auth/readyz /baldosa/api/readyz /baldosa/ /; do
+    for path in /auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /; do
         if wait_http "$gateway$path" "$public_host" 30; then
             log "ok   $path"
         else
@@ -232,12 +249,12 @@ smoke() {
 
 status() {
     local app root
-    for app in identity baldosa-api baldosa-web landing; do
+    for app in identity baldosa-api baldosa-web finexito-api finexito-web landing; do
         root="$(app_root "$app")"
         printf '%-12s %s\n' "$app" "$(readlink "$root/current" 2>/dev/null || echo '(none)')"
     done
     systemctl --no-pager --plain list-units caddy.service cloudflared.service identity.service \
-        baldosa-api.service postgresql@17-main.service platform-backup.timer
+        baldosa-api.service finexito.service postgresql@17-main.service platform-backup.timer
 }
 
 cmd="${1:-}"

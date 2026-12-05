@@ -48,6 +48,9 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │       ├── minio/init.sh            # creates baldosa-public (anonymous read) and baldosa-private
 │       ├── postgres/dev-init.sql    # the local identity database
 │       └── r2/                      # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
+├── finexito/                        # the task manager (docs/17-finexito.md)
+│   ├── server/                      # crate `finexito`: axum, hand-written SQL, BUI screens and actions
+│   └── web/                         # createApp from @ehsandar/bui (served under /finexito/)
 ├── identity/                        # platform identity service (own Cargo workspace, docs/16-identity.md)
 │   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
 │   └── migrations/  src/  .sqlx/
