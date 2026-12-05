@@ -120,7 +120,7 @@ check:
     cd bui/rust && cargo clippy --all-targets -- -D warnings
     pnpm -C bui/web typecheck && pnpm -C bui/web lint
     cd identity && cargo fmt --all --check
-    cd identity && cargo clippy --all-targets -- -D warnings
+    cd identity && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
     cd identity && DATABASE_URL="{{ identity_db }}" cargo sqlx prepare --check -- --all-targets
     cd finexito/server && cargo fmt --check
     cd finexito/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
