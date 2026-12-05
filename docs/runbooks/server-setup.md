@@ -15,6 +15,12 @@ VM (the procedure doubles as disaster recovery).
 
 Before starting, check the files locally: `just docker-build`, `just prod-config`, `just backup-rehearse`.
 
+> **Platform layout.** The VM runs the platform stack (`/opt/platform`: Caddy gateway, identity service,
+> tunnel, backups), Baldosa (`/opt/baldosa`) and PostgreSQL on the host. After the VM, Docker and the
+> Cloudflare/Google items below exist, [`infra/platform/bootstrap.sh`](../../infra/platform/bootstrap.sh)
+> does the rest on the VM (database setup, `.env` files, first start); see the [platform runbook](platform.md).
+> Where this page names `/opt/baldosa/.env` for the tunnel token or backup keys, they now go in `/opt/platform/.env`.
+
 ## 1. Cloudflare [human]
 
 1. **R2 buckets** — from the CLI, not the dashboard. Every bucket and its settings are described in
@@ -39,18 +45,16 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
 3. **Tunnel** — locally managed, from the CLI (`cloudflared tunnel login` on the zone `ehsandar.dev` first):
    ```bash
    cloudflared tunnel create baldosa-hetzner
-   cloudflared tunnel route dns baldosa-hetzner baldosa-api.ehsandar.dev
+   cloudflared tunnel route dns -f baldosa-hetzner ehsandar.dev
+   cloudflared tunnel route dns baldosa-hetzner baldosa.ehsandar.dev       # old links, redirected
+   cloudflared tunnel route dns baldosa-hetzner baldosa-api.ehsandar.dev   # old links, redirected
    cloudflared tunnel token baldosa-hetzner | ssh <server> \
-     'printf "CLOUDFLARE_TUNNEL_TOKEN=%s\n" "$(cat)" >> /opt/baldosa/.env'
+     'printf "CLOUDFLARE_TUNNEL_TOKEN=%s\n" "$(cat)" >> /opt/platform/.env'
    ```
-   Put the new tunnel id in [`infra/cloudflared/config.yml`](../../infra/cloudflared/config.yml) (the ingress
-   lives there, mounted by the compose file; the id is not secret, the token is).
-4. **Web app** — no Cloudflare product to create: it is the `web` container behind the same tunnel.
-   ```bash
-   cloudflared tunnel route dns baldosa-hetzner baldosa.ehsandar.dev
-   ```
-   (the ingress `baldosa.ehsandar.dev → http://web:8080` is already in `infra/cloudflared/config.yml`).
-   Cloudflare caches the hashed `/assets/` files by their `Cache-Control`; no cache rule is needed.
+   Put the new tunnel id in [`infra/platform/cloudflared/config.yml`](../../infra/platform/cloudflared/config.yml)
+   (every hostname → `http://caddy:80`; the id is not secret, the token is).
+4. **Web app** — no Cloudflare product to create: the gateway serves it at `https://ehsandar.dev/baldosa/`.
+   Cloudflare caches the hashed `/baldosa/assets/` files by their `Cache-Control`; no cache rule is needed.
 5. **Cache rule** for `baldosa-cdn.ehsandar.dev`: eligible for cache, respect origin `Cache-Control`, do not cache 404.
    From M4: create an API token with *Zone → Cache Purge* only, for the publisher (`BALDOSA_CLOUDFLARE__PURGE_TOKEN`).
 
@@ -59,9 +63,10 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
 1. Create project `baldosa`.
 2. OAuth consent screen: External, app name *Baldosa*, mode *Testing*, add test users (friends' emails) — or publish
    when ready (basic scopes `openid email profile` need no verification).
-3. Credentials → OAuth client id → **Web**: authorised JavaScript origins `https://baldosa.ehsandar.dev`,
-   `http://localhost:5173` → `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID` (the iOS client id, later, goes in
-   `BALDOSA_AUTH__GOOGLE_CLIENT_IDS`).
+3. Credentials → OAuth client id → **Web** (used by the identity service for every app): authorised redirect
+   URI `https://ehsandar.dev/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
+   development) → `IDENTITY_GOOGLE__CLIENT_ID` and `IDENTITY_GOOGLE__CLIENT_SECRET` in `/opt/platform/.env`.
+   No JavaScript origins are needed.
 
 ## 3. Hetzner VM [human]
 
@@ -80,47 +85,38 @@ Before starting, check the files locally: `just docker-build`, `just prod-config
    ```bash
    sudo apt install unattended-upgrades && sudo dpkg-reconfigure -plow unattended-upgrades
    ```
-6. Create the app directory:
+6. Set up PostgreSQL on the host, the `.env` files and both stacks with the bootstrap script (from a copy
+   of the repository on the VM; it builds the images there the first time):
    ```bash
-   sudo mkdir -p /opt/baldosa && sudo chown deploy: /opt/baldosa
+   git clone https://github.com/<owner>/baldosa.git ~/baldosa && cd ~/baldosa
+   sudo GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… infra/platform/bootstrap.sh --finexito-container <name>
    ```
-7. Copy `infra/docker-compose.yml` to `/opt/baldosa/` and `infra/cloudflared/config.yml` to
-   `/opt/baldosa/cloudflared/config.yml` (later deploys copy both automatically) and create
-   `/opt/baldosa/.env` from `infra/.env.production.example`, replacing every placeholder
-   (`OWNER`, `ACCOUNT_ID`, `CHANGE_ME…`); `POSTGRES_PASSWORD` must be URL-safe (`openssl rand -hex 32`).
-   ```bash
-   chmod 600 /opt/baldosa/.env && cd /opt/baldosa && docker compose config --quiet
-   ```
-   Never set `BALDOSA_DEV_AUTH`. Copy the finished `.env` into the password manager.
-8. No registry login is kept on the VM: the **deploy** workflow logs it in to ghcr.io with the job's
-   short-lived `GITHUB_TOKEN` (`packages: read`) for the pull and logs out again. For a manual pull of the
-   private images, log in by hand with a read-only token (`read:packages`) and `docker logout ghcr.io` afterwards.
-   (Images exist after the first **deploy** run, or the first tag.)
-9. Start:
-   ```bash
-   cd /opt/baldosa && docker compose pull && docker compose up -d && docker compose ps
-   ```
-   All four services should become `healthy`.
-10. Verify `https://baldosa-api.ehsandar.dev/readyz` returns 200.
-11. Run one backup by hand so the bucket and token are proven before the first night:
+   It writes `/opt/platform/.env` and `/opt/baldosa/.env` (mode 600) from generated secrets, the database
+   passwords in `/root/platform-db-credentials` and the values of an existing `/opt/baldosa/.env`. Fill in
+   anything still empty (R2 keys, tunnel token on a fresh VM), then `docker compose up -d` in both
+   directories. Never set `BALDOSA_DEV_AUTH` or `IDENTITY_DEV_AUTH`. Copy both `.env` files into the password manager.
+7. No registry login is kept on the VM: the **deploy** workflow logs it in to ghcr.io with the job's
+   short-lived `GITHUB_TOKEN` (`packages: read`) for the pull and logs out again.
+8. Verify through the gateway: `https://ehsandar.dev/auth/readyz`, `https://ehsandar.dev/baldosa/api/readyz`.
+9. Run one backup by hand so the bucket and token are proven before the first night:
     ```bash
-    docker compose run --rm backup backup && docker compose run --rm backup list
+    cd /opt/platform && docker compose run --rm backup backup && docker compose run --rm backup list
     ```
-12. Record the host key for CI: `ssh-keyscan -t ed25519 <server-ip>` (compare its fingerprint with the
+10. Record the host key for CI: `ssh-keyscan -t ed25519 <server-ip>` (compare its fingerprint with the
     Hetzner console) → `SSH_KNOWN_HOSTS`.
 
 ## 4. GitHub [human]
 
 Create an environment named `production` (Settings → Environments; optionally require a reviewer) with secrets:
 `SSH_HOST`, `SSH_USER=deploy`, `SSH_DEPLOY_KEY` (a dedicated key, its public half in `deploy`'s
-`authorized_keys`), `SSH_KNOWN_HOSTS`. No Cloudflare token is needed in CI. Optional environment
-variables `API_BASE_URL` / `WEB_BASE_URL` override the default production URLs (web bundle, smoke test). GHCR needs no secret (the
+`authorized_keys`), `SSH_KNOWN_HOSTS`. No Cloudflare token is needed in CI. The optional environment
+variable `PLATFORM_URL` overrides `https://ehsandar.dev` for the smoke test. GHCR needs no secret (the
 workflow uses `GITHUB_TOKEN` with `packages: write`).
 
 ## 5. Final checks [human]
 
-- [ ] `https://baldosa.ehsandar.dev` loads the app.
-- [ ] Sign-in works; your account is admin (from M2).
+- [ ] `https://ehsandar.dev/baldosa/` loads the app; `https://baldosa.ehsandar.dev/@1,2` redirects to `/baldosa/@1,2`.
+- [ ] Sign-in works (Google, through `/auth/login?app=baldosa`); your account is admin.
 - [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served; an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…` (from M3).
 - [ ] Stop the API container: the wall still loads and browses (read-only).
 - [ ] `nmap` from outside shows only TCP 22 open (UDP 51820 shows `open|filtered` if the VPN is set up).
@@ -130,8 +126,9 @@ workflow uses `GITHUB_TOKEN` with `packages: write`).
 
 ## 6. Maintenance
 
-- **cloudflared** is pinned in `infra/docker-compose.yml`; bump the tag deliberately (release notes) and deploy.
-- **Rotate the tunnel token**: Zero Trust → Tunnels → `baldosa-hetzner` → refresh token; update `.env`;
-  `docker compose up -d cloudflared`.
-- **Rotate R2 keys / Postgres password**: update `.env` and `docker compose up -d` (for the Postgres password,
-  first `ALTER ROLE baldosa PASSWORD '…'` inside the database: the variable only applies to a fresh volume).
+- **cloudflared** and **caddy** are pinned in `infra/platform/docker-compose.yml`; bump deliberately and deploy.
+- **Rotate the tunnel token**: Zero Trust → Tunnels → `baldosa-hetzner` → refresh token; update
+  `/opt/platform/.env`; `docker compose up -d cloudflared` there.
+- **Rotate R2 keys**: update the `.env` and `docker compose up -d`.
+- **Rotate a database password**: `sudo infra/postgres/setup-host.sh --rotate baldosa` (new URL in
+  `/root/platform-db-credentials`), put it in the app's `.env`, `docker compose up -d`.

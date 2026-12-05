@@ -2,14 +2,14 @@
 
 Files: [`infra/backup/`](../../infra/backup/) — `Dockerfile` (Alpine, `pg_dump` 17, `rclone`, non-root),
 `entrypoint.sh` (scheduler and subcommands), `backup.sh` (dump, upload, prune), `restore.sh`,
-`rehearse.sh` (local rehearsal). The `backup` service in [`infra/docker-compose.yml`](../../infra/docker-compose.yml)
+`rehearse.sh` (local rehearsal). The `backup` service in [`infra/platform/docker-compose.yml`](../../infra/platform/docker-compose.yml) (every database on the host PostgreSQL; production restores: [platform runbook](platform.md))
 runs the image `ghcr.io/<owner>/baldosa-backup`, pushed by the deploy workflow.
 
 ## What is backed up
 
 | Data | How | Where | Retention |
 |---|---|---|---|
-| PostgreSQL | `pg_dump -Fc` daily at `BACKUP_TIME_UTC` (03:00) by the `backup` container; archive verified with `pg_restore --list` before upload | `baldosa-backups` `pg/YYYY/MM/DD.dump` | 30 daily + 12 monthly (first of month), pruned after each successful backup; the newest dump is never pruned; bucket lifecycle deletes anything older than 400 days |
+| PostgreSQL | `pg_dump -Fc` daily at `BACKUP_TIME_UTC` (03:00) by the `backup` container; archive verified with `pg_restore --list` before upload | `baldosa-backups` `pg/<db>/YYYY/MM/DD.dump`, one per database in `BACKUP_DATABASES` (platform stack, [platform runbook](platform.md)) | 30 daily + 12 monthly (first of month), pruned after each successful backup; the newest dump is never pruned; bucket lifecycle deletes anything older than 400 days |
 | Image originals | Objects in R2 (Cloudflare-durable); variants can be regenerated from them | `baldosa-private` `originals/…` | While referenced + 30 days |
 | Image variants | Immutable objects in R2; re-creatable from originals | `baldosa-public` `i/…` | While referenced + 30 days |
 | Published documents | Not backed up — regenerated from the database with `baldosa admin publish --all` (after a database restore) or `--restore-missing` (objects lost from the bucket) | `baldosa-public` | — |

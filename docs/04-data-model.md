@@ -11,12 +11,6 @@ database itself, not just by application code.
 
 ```mermaid
 erDiagram
-    users ||--o{ sessions : has
-    auth_nonces {
-        bytea nonce_hash PK "sha256 of a single-use sign-in nonce"
-        timestamptz created_at
-        timestamptz expires_at
-    }
     users ||--|| accounts : "owns (wallet)"
     users ||--o{ rentals : rents
     users ||--o{ images : uploads
@@ -36,23 +30,13 @@ erDiagram
     listings ||--o{ reports : "reported in"
 
     users {
-        uuid id PK
-        text google_sub UK "nullable; unique when present"
+        uuid id PK "the platform user id (identity service)"
         text email
         text display_name
         text avatar_url
         text role "member | admin"
         text status "active | suspended"
         timestamptz created_at
-    }
-    sessions {
-        uuid id PK
-        uuid user_id FK
-        bytea token_hash UK "sha256 of opaque token"
-        text client "web | ios"
-        timestamptz created_at
-        timestamptz expires_at
-        timestamptz last_seen_at
     }
     world {
         int id PK "always 1"
@@ -263,9 +247,11 @@ taken over can neither overwrite nor delete the newer claim.
 
 ## 3. Design notes
 
-- **IDs** are UUIDv7 (time-ordered, index-friendly), generated in Rust.
-- **`users.google_sub` is nullable, unique when present** (a plain `UNIQUE` constraint, which ignores
-  `NULL`s): dev sign-in users and, later, Sign in with Apple users have no Google subject.
+- **IDs** are UUIDv7 (time-ordered, index-friendly), generated in Rust (users: by the identity service).
+- **`users.id` is the platform user id** from the identity service ([Identity](16-identity.md)), not generated
+  here, and there is no foreign key across databases. Sessions, sign-in methods and the sign-in trail live in
+  the `identity` database (migration 0021 dropped Baldosa's own `sessions`, `auth_nonces` and `google_sub`).
+  Email and avatar are copies, refreshed from the gateway's headers.
 - **Timestamps** are `timestamptz`, always UTC.
 - **Coins are `bigint` integers.** No fractions, no floats.
 - **Tiles have no table.** "Is `(x, y)` free?" = "is there a non-cancelled rental whose period contains now?".
@@ -315,7 +301,7 @@ taken over can neither overwrite nor delete the newer claim.
   (`INSERT … ON CONFLICT (cx, cy) DO UPDATE SET version = chunks.version + 1`).
 - **No soft-delete columns.** Listings leave the wall reversibly with `listings.moderation = 'hidden'`, users
   with `users.status = 'suspended'`. Deleting a user (account deletion or a privacy request, admin
-  procedure) is a hard delete that cascades to their sessions, listings, images and rentals; the same
+  procedure) is a hard delete that cascades to their listings, images and rentals; the same
   transaction first queues `unpublish_listing` for their listings (`outbox::user_deleting`,
   [Published content §5.1](13-published-content.md#51-outbox)). Ledger rows (M3) are never deleted, so the
   hard delete is refused for users with a coin account (see Accounts above).

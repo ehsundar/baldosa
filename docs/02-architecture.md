@@ -1,7 +1,9 @@
 # 02 · Architecture
 
-**Summary.** One Rust API server and one PostgreSQL database run in Docker on a Hetzner VM. The VM
-has no open inbound ports: Cloudflare Tunnel carries traffic to it. Pictures live in a Cloudflare
+**Summary.** One Rust API server runs in Docker on a Hetzner VM, behind the platform's Caddy gateway and
+identity service ([Identity & gateway](16-identity.md)); its database lives on the VM's own PostgreSQL. The VM
+has no open inbound ports: Cloudflare Tunnel carries `https://ehsandar.dev` to the gateway, which routes
+`/auth` to the identity service and `/baldosa/…` to Baldosa. Pictures live in a Cloudflare
 R2 bucket and are served straight from Cloudflare's edge. Each client is native to its platform: a
 TypeScript + Web Components web app (static, on Cloudflare) and a Swift + SwiftUI iOS app. The grid is
 hand-drawn on the GPU (WebGL2 / Metal); every screen around it (sheets, forms, wallet, admin) is
@@ -19,36 +21,40 @@ flowchart LR
     admin([Admin])
 
     subgraph cf[Cloudflare]
-        web[Static web app<br/>baldosa.ehsandar.dev]
-        edge[Edge proxy + cache<br/>baldosa-api.ehsandar.dev]
+        edge[Edge proxy + cache<br/>ehsandar.dev]
         img[R2 public bucket<br/>baldosa-cdn.ehsandar.dev<br/>world · chunks · tiles · images]
     end
 
     subgraph hz[Hetzner VM]
         tunnel[cloudflared]
-        api[baldosa-api<br/>Rust / axum]
-        db[(PostgreSQL)]
+        gw[Caddy gateway]
+        idp[identity service]
+        web[baldosa-web<br/>nginx · /baldosa/]
+        api[baldosa-api<br/>Rust / axum · /baldosa/api]
+        db[(host PostgreSQL<br/>identity · baldosa · …)]
         backup[backup job]
     end
 
-    google[[Google Identity]]
+    google[[Google OAuth]]
 
-    visitor --> web
     visitor --> edge
     visitor --> img
     ios --> edge
     ios --> img
-    admin --> web
+    admin --> edge
 
     edge <-->|Cloudflare Tunnel| tunnel
-    tunnel --> api
+    tunnel --> gw
+    gw -->|/auth| idp
+    gw -->|forward_auth| idp
+    gw -->|/baldosa/api + X-Auth-*| api
+    gw -->|/baldosa| web
     api --> db
+    idp --> db
     api -- S3 API --> img
     backup -- pg_dump --> db
     backup -- S3 API --> r2b[(R2 backup bucket<br/>private)]
-    api -- verify ID token<br/>(JWKS) --> google
-    web -. Sign in with Google .-> google
-    ios -. Sign in with Google .-> google
+    idp -- code exchange --> google
 ```
 
 ## 2. Components
@@ -58,11 +64,13 @@ flowchart LR
 | **Web client** (`clients/web/`) | Native shell, grid (WebGL2), BUI renderer, web islands | TypeScript, Vite, Lit |
 | **iOS client** (`clients/ios/`) | Native shell, grid (Metal), BUI renderer, iOS islands | Swift 6, SwiftUI, Metal |
 | **API server** (`server/`) | Data API, BUI screens and actions, auth, ledger, rentals, image worker, sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
-| **Database** | All state except image bytes | PostgreSQL 17 |
+| **Database** | All state except image bytes; database `baldosa` on the VM's PostgreSQL ([ADR-0018](adr/0018-shared-host-postgresql.md)) | PostgreSQL 17 |
+| **Identity service** (`identity/`) | Platform sign-in, sessions, tokens; tells the gateway who is calling | Rust, `axum`, `sqlx` ([Identity](16-identity.md)) |
+| **Gateway** | One origin, path routing, `forward_auth`, identity headers | Caddy (`infra/platform/Caddyfile`) |
 | **Public bucket** | Published projection: `world.json`, chunk and tile documents, image variants. Serves all anonymous reads | Cloudflare R2 + custom domain `baldosa-cdn` |
 | **Backup bucket** | Nightly database dumps, private | Cloudflare R2 (separate bucket) |
 | **cloudflared** | Outbound-only tunnel from the VM to Cloudflare | Cloudflare Tunnel |
-| **Web server** | Serves the exported web build | nginx container on the VM behind the tunnel; Cloudflare's CDN caches the hashed assets |
+| **Web server** | Serves the web build under `/baldosa/` | nginx container on the VM behind the gateway; Cloudflare's CDN caches the hashed assets |
 
 ## 3. Server internals
 
@@ -73,7 +81,7 @@ when compile times or reuse demand it.
 flowchart TB
     subgraph http[HTTP layer · axum routers]
         r_data[data API<br/>world · chunks · tiles]
-        r_auth[auth]
+        r_auth[auth<br/>gateway headers → user]
         r_media[media<br/>upload slots · complete]
         r_screens[BUI screens<br/>/v1/ui/screens/*]
         r_actions[BUI actions<br/>/v1/ui/actions/*]
@@ -92,7 +100,7 @@ flowchart TB
     subgraph infra[Infrastructure]
         repo[repositories · hand-written SQL]
         store[object store · R2]
-        oidc[Google JWKS cache]
+        oidc[identity client<br/>internal API]
         jobs[sweeper task]
         pub[publisher task<br/>outbox → R2]
         imgw[image worker<br/>private → public bucket]
@@ -162,7 +170,7 @@ flowchart TB
 | Native shell | TypeScript, Lit, History API | SwiftUI `App`, `NavigationStack`, Universal Links |
 | Grid island | WebGL2 instanced quads, Pointer Events | Metal (`MTKView`), UIKit gesture recognisers |
 | BUI renderer | One Lit Web Component per BUI component | One SwiftUI `View` per BUI component |
-| Other islands | Google Identity Services, `<input type=file>` + canvas | GoogleSignIn-iOS, PhotosPicker + ImageIO |
+| Other islands | Platform sign-in link, `<input type=file>` + canvas | `ASWebAuthenticationSession` (platform sign-in), PhotosPicker + ImageIO |
 
 - The **camera** updates on every gesture event and drives the renderer directly — never through the UI
   framework's state/diffing — so panning stays at display refresh rate.
@@ -242,7 +250,7 @@ sequenceDiagram
 | Wall survives API outages | Bucket-first reads: browsing works read-only even if the VM is down ([ADR-0011](adr/0011-bucket-first-public-reads.md)) |
 | Smooth rendering | LOD (colours when far), UI-thread gestures, bounded caches, camera drives the GPU renderer directly (no UI-framework diffing per frame) |
 | Correct money | Double-entry ledger, DB-level constraints, idempotency keys, single transactions |
-| Small attack surface | No open inbound ports (tunnel), images re-encoded, server-issued sessions |
+| Small attack surface | No open inbound ports (tunnel), images re-encoded, one gateway deciding who is calling |
 | Recoverability | Nightly `pg_dump` to R2; images immutable in R2; infra in Git |
 | Cheap | One VM; Cloudflare free tier for CDN, TLS, tunnel, R2 (10 GB) |
 

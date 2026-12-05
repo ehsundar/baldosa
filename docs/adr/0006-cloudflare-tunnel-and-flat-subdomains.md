@@ -1,6 +1,6 @@
 # ADR-0006 · Cloudflare Tunnel and flat subdomains
 
-- **Status:** Proposed
+- **Status:** Tunnel accepted; flat subdomains superseded by [ADR-0017](0017-single-origin-path-routing.md)
 - **Date:** 2026-11-29
 
 ## Context

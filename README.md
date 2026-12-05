@@ -11,7 +11,7 @@ open any tile to read more.
 It is a hobby project for the author, friends, colleagues and family — not a commercial
 advertising platform (yet).
 
-- **Live (planned):** https://baldosa.ehsandar.dev
+- **Live (planned):** https://ehsandar.dev/baldosa/
 - **Status:** design phase — documentation only, no code yet.
 
 ```

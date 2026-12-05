@@ -13,7 +13,7 @@ Code comments explain *how*; these documents explain everything else.
 | 04 | [Data model](04-data-model.md) | Database tables and their relationships |
 | 05 | [Coins & rentals](05-coins-and-rentals.md) | The internal coin, the ledger, vouchers, renting tiles, expiry |
 | 06 | [API](06-api.md) | HTTP endpoints (draft) |
-| 07 | [Auth](07-auth.md) | Google sign-in on web and iOS, sessions, roles |
+| 07 | [Auth](07-auth.md) | How Baldosa learns who is signed in (gateway headers), roles, suspension |
 | 08 | [Media pipeline](08-media-pipeline.md) | Direct uploads to a private bucket, square crops, image worker, variants, accent colour |
 | 09 | [Infrastructure](09-infrastructure.md) | Hetzner, Cloudflare, DNS, TLS, deployment, backups, secrets |
 | 10 | [Development](10-development.md) | Repo layout, tooling, conventions, local setup |
@@ -22,6 +22,7 @@ Code comments explain *how*; these documents explain everything else.
 | 13 | [Published content](13-published-content.md) | Process on write, read from the bucket: layout, documents, publisher, unpublishing |
 | 14 | [Limits](14-limits.md) | Every upper cap in one place (generous defaults, config-driven) |
 | 15 | [Design system](15-design-system.md) | shadcn/ui design language: tokens and the `src/ui/` component library around the wall |
+| 16 | [Identity & gateway](16-identity.md) | The platform identity service, sign-in flows, sessions and tokens, the Caddy gateway, adding an app |
 
 ### Architecture Decision Records
 
@@ -35,7 +36,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0003](adr/0003-frontend-expo-skia.md) | Expo + React Native + Skia for web and iOS | Superseded by 0007 |
 | [0004](adr/0004-closed-loop-coins.md) | Closed-loop internal coins instead of real payments | Accepted |
 | [0005](adr/0005-wrapping-rectangular-world.md) | A wrapping rectangular world grown edge by edge | Accepted |
-| [0006](adr/0006-cloudflare-tunnel-and-flat-subdomains.md) | Cloudflare Tunnel and flat subdomains | Proposed |
+| [0006](adr/0006-cloudflare-tunnel-and-flat-subdomains.md) | Cloudflare Tunnel and flat subdomains | Tunnel accepted; subdomains superseded by 0017 |
 | [0007](adr/0007-native-clients.md) | Fully native client per platform | Accepted |
 | [0008](adr/0008-own-sdui-protocol.md) | Our own server-driven UI protocol (Baldosa UI) | Accepted |
 | [0009](adr/0009-sql-first-no-orm.md) | SQL first: no ORM, no query builder | Accepted |
@@ -45,6 +46,9 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md) | Ledger invariants enforced by Postgres, and idempotent UI actions | Accepted |
 | [0014](adr/0014-wireguard-vpn-on-the-vm.md) | Personal WireGuard VPN on the production VM | Accepted |
 | [0015](adr/0015-shadcn-design-language-lit-component-library.md) | shadcn/ui design language, as an in-repo Lit component library | Accepted |
+| [0016](adr/0016-platform-identity-service-and-gateway.md) | A platform identity service and an authenticating gateway | Accepted |
+| [0017](adr/0017-single-origin-path-routing.md) | One origin, apps on paths, through one Caddy gateway | Accepted |
+| [0018](adr/0018-shared-host-postgresql.md) | One PostgreSQL on the host for every app | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
@@ -59,6 +63,7 @@ Step-by-step procedures for operating the service.
 | [First-time server setup](runbooks/server-setup.md) | Provisioning the Hetzner VM and Cloudflare from scratch |
 | [Deploy](runbooks/deploy.md) | Shipping a new version |
 | [Backup & restore](runbooks/backup-restore.md) | Nightly backups; restoring after data loss |
+| [Platform](runbooks/platform.md) | Moving the VM to the platform layout; adding an app; identity operations |
 | [Admin operations](runbooks/admin-operations.md) | Granting coins, issuing vouchers, growing the world, hiding a tile |
 | [Personal VPN](../infra/vpn/README.md) | Setting up `vpn.ehsandar.dev` (WireGuard) and adding devices |
 

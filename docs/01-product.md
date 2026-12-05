@@ -99,8 +99,8 @@ N coins"). Prices are one coin a day, shown plainly with no urgency or upsell co
   rest are detail pictures in the tile sheet. Users crop each picture to a square in the app; the server
   processes it once and computes the accent colour.
 - Basic moderation: admin can hide a listing; members can report one.
-- Shareable deep links to coordinates: `https://baldosa.ehsandar.dev/@12,-4`.
-- Deployment to Hetzner + Cloudflare at `baldosa.ehsandar.dev`.
+- Shareable deep links to coordinates: `https://ehsandar.dev/baldosa/@12,-4`.
+- Deployment to Hetzner + Cloudflare at `ehsandar.dev/baldosa/`.
 
 ### 5.2 Next (v1.x)
 

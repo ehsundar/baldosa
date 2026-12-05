@@ -1,48 +1,41 @@
 # Runbook · Deploy
 
-Files: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) (API + backup images, VM),
-[`infra/docker-compose.yml`](../../infra/docker-compose.yml). One-time prerequisites (VM, secrets, Cloudflare)
-are in [server setup](server-setup.md); until they exist both workflows fail at their deploy step by design.
+Files: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml),
+[`infra/platform/docker-compose.yml`](../../infra/platform/docker-compose.yml) (gateway, identity, tunnel,
+backups) and [`infra/docker-compose.yml`](../../infra/docker-compose.yml) (Baldosa). One-time prerequisites
+are in [server setup](server-setup.md) and the [platform runbook](platform.md).
 
 ## Normal deploy (push to `main`)
 
-Pushing to `main` runs **deploy** whenever the push touches the server, the web app, contracts, compose, the
-tunnel ingress or the images ([Infrastructure §6](../09-infrastructure.md#6-cicd)); docs-only pushes deploy
-nothing. To deploy regardless, push a tag (`git tag v0.1.0 && git push origin v0.1.0`) or press *Run workflow*
-on **deploy** (on `main`; any other branch is refused). Then:
+Pushing to `main` runs **deploy** whenever the push touches the server, the identity service, the web app,
+contracts, `infra/platform/`, the Baldosa compose file or the images ([Infrastructure §6](../09-infrastructure.md#6-cicd));
+docs-only pushes deploy nothing. To deploy regardless, push a tag (`git tag v0.1.0 && git push origin v0.1.0`)
+or press *Run workflow* on **deploy** (on `main`; any other branch is refused). Then:
 
-1. **deploy** runs the server checks (`server.yml`), then builds `ghcr.io/<owner>/baldosa-api`,
-   `ghcr.io/<owner>/baldosa-web` (the web app, built with the production `VITE_API_BASE_URL`) and
-   `ghcr.io/<owner>/baldosa-backup` for `linux/amd64` and pushes `:<git-sha>`. (Untick *deploy* in a
-   manual run to only build and push.)
-2. It copies `infra/docker-compose.yml` and the tunnel ingress to `/opt/baldosa/` and, over SSH (host key
-   pinned by `SSH_KNOWN_HOSTS`), logs the VM in to ghcr.io with the job's token and runs:
+1. **deploy** runs the server and identity checks, then builds `identity`, `baldosa-api`, `baldosa-web`
+   (Vite base `/baldosa/`, API at `/baldosa/api`) and `baldosa-backup` for `linux/amd64` and pushes
+   `:<git-sha>` to `ghcr.io/<owner>/`. (Untick *deploy* in a manual run to only build and push.)
+2. It copies the platform compose file, Caddyfile and tunnel ingress to `/opt/platform/` and the Baldosa
+   compose file to `/opt/baldosa/`, logs the VM in to ghcr.io with the job's token and runs:
    ```bash
-   cd /opt/baldosa && export API_TAG=<git-sha> BACKUP_TAG=<git-sha> WEB_TAG=<git-sha> \
-     && docker compose pull api backup web && docker compose up -d --remove-orphans && docker image prune -f
+   cd /opt/platform && export IDENTITY_TAG=<sha> BACKUP_TAG=<sha> \
+     && docker compose pull identity backup && docker compose up -d --remove-orphans
+   # caddy and cloudflared restart only when the Caddyfile or ingress changed (checksum in /opt/platform/.applied)
+   cd /opt/baldosa && export API_TAG=<sha> WEB_TAG=<sha> \
+     && docker compose pull api web && docker compose up -d --remove-orphans
    ```
    then logs out of ghcr.io again.
-3. It polls `https://baldosa-api.ehsandar.dev/readyz` and `https://baldosa.ehsandar.dev/healthz` for up to
-   60 s and fails the job if either is not ready. Only when both succeed does it point `:latest` at the
+3. It polls `https://ehsandar.dev/auth/readyz`, `https://ehsandar.dev/baldosa/api/readyz` and
+   `https://ehsandar.dev/baldosa/` for up to 60 s. Only when all succeed does it point `:latest` at the
    deployed `:<git-sha>` (no rebuild).
-
-When `infra/cloudflared/config.yml` changed, the job also restarts `cloudflared` (compose does not notice a
-changed mounted file; the applied checksum is kept in `/opt/baldosa/cloudflared/.applied`).
 
 Migrations run automatically when the new API container starts.
 
-**After deploying M2** (the first release that publishes pre-built tile sheets,
-`l/{id}/r{rev}.bui-1.json`), rebuild the bucket projection once so listings published before M2 get their
-sheet:
+To rebuild the whole bucket projection (e.g. after a fresh database), run on the VM:
 
 ```bash
-# on the VM
 cd /opt/baldosa && docker compose exec api baldosa admin publish --all
 ```
-
-Until then the web shows a minimal native sheet for those tiles ([Published content §4](../13-published-content.md#4-server-driven-ui-on-static-files)).
-The same release renames the production session cookie to `__Host-baldosa_session` when
-`BALDOSA_AUTH__SESSION_COOKIE_DOMAIN` is unset, which signs web users out once.
 
 ## Deploy from a laptop (fallback, without GitHub Actions)
 
@@ -52,10 +45,11 @@ If Actions is unavailable, deploy the committed `HEAD` straight to the VM:
 just deploy-vm            # ssh alias `hetzner` by default; `just deploy-vm <host>` otherwise
 ```
 
-It copies `server/` and `infra/backup/` to `/opt/baldosa/src`, builds `baldosa-api:<short-sha>` and
-`baldosa-backup:<short-sha>` natively on the VM (a BuildKit container capped at 2.2 GB, low CPU priority: the
-host is shared), copies the compose file and tunnel ingress, runs `docker compose up -d` with the local image
-names and tags on the command line (`.env` is left alone) and waits up to 90 s for `/readyz`. A first build
+It copies the sources to `/opt/baldosa/src`, builds `identity`, `baldosa-api`, `baldosa-web` and
+`baldosa-backup` tagged `<short-sha>` natively on the VM (a BuildKit container capped at 2.2 GB, low CPU
+priority), copies the compose files, Caddyfile and tunnel ingress, runs `docker compose up -d` in
+`/opt/platform` and `/opt/baldosa` with the local image names and tags on the command line (`.env` files are
+left alone) and waits up to 90 s for `https://ehsandar.dev/baldosa/api/readyz`. A first build
 takes around 10–15 minutes; later ones reuse the BuildKit cache. A later bare `docker compose up -d` goes back
 to `.env`'s GHCR `:latest`.
 
@@ -85,6 +79,8 @@ workflow deployed successfully (it is never moved to an image that failed its sm
    *migrations are additive and backwards-compatible for one release* — makes this safe. If not, restore from
    backup (see [backup & restore](backup-restore.md)).
 4. Web rollback: the same, with `WEB_TAG=<git-sha> docker compose up -d web`.
+5. Identity rollback: `cd /opt/platform && IDENTITY_TAG=<git-sha> docker compose up -d identity` (same
+   migration rule; its database is `identity`).
 
 ## Local checks before a release
 

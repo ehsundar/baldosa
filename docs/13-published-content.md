@@ -276,7 +276,7 @@ alone drains the queue; `--status` shows its depth, failures and last error.
 ## 6. Bucket settings
 
 - **Public access** only through the custom domain `baldosa-cdn.ehsandar.dev` (not the `r2.dev` URL).
-- **CORS**: `GET`/`HEAD` from `https://baldosa.ehsandar.dev` and `http://localhost:5173`. Required for `fetch` of JSON
+- **CORS**: `GET`/`HEAD` from `https://ehsandar.dev`, `http://localhost:8000` and `http://localhost:5173`. Required for `fetch` of JSON
   and for using images as WebGL textures.
 - **Cache rule**: "Cache everything" on `baldosa-cdn.ehsandar.dev`, respecting object `Cache-Control`; 404 responses are not cached.
 - Write access only via the API's scoped R2 token.

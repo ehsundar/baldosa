@@ -34,8 +34,11 @@ baldosa/
 │   ├── migrations/                  # sqlx SQL migrations
 │   ├── .sqlx/                       # sqlx offline query cache (checked in)
 │   └── Dockerfile
+├── identity/                        # platform identity service (own Cargo workspace, docs/16-identity.md)
+│   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
+│   ├── migrations/  src/  .sqlx/  Dockerfile
 ├── clients/
-│   ├── web/                         # TypeScript + Vite + Lit + WebGL2
+│   ├── web/                         # TypeScript + Vite + Lit + WebGL2 (served under /baldosa/)
 │   │   └── src/
 │   │       ├── shell/               # router, layout (side panel / bottom sheet), auth state
 │   │       ├── grid/                # camera, gestures, LOD, caches, WebGL2 renderer, shaders
@@ -47,11 +50,13 @@ baldosa/
 │       ├── Baldosa/                 # App, Shell, Grid (Metal), BUI, Islands
 │       └── Packages/                # local SPM packages: BaldosaGrid, BaldosaBUI, BaldosaAPI
 ├── infra/
-│   ├── docker-compose.yml           # production: postgres, api, cloudflared, backup (project `baldosa-production`)
+│   ├── docker-compose.yml           # production Baldosa: api, web on the platform network (project `baldosa-production`)
 │   ├── .env.production.example      # template for /opt/baldosa/.env on the VM (placeholders only)
-│   ├── docker-compose.dev.yml       # local: postgres + minio (+ one-shot bucket init), project name `baldosa`
+│   ├── docker-compose.dev.yml       # local: postgres + minio + gateway (Caddy on :8000), project name `baldosa`
 │   ├── minio/init.sh                # creates baldosa-public (anonymous read) and baldosa-private
-│   ├── cloudflared/config.yml       # tunnel ingress (api + web hostnames), mounted by the compose file
+│   ├── platform/                    # /opt/platform: Caddyfile, compose (caddy, identity, cloudflared, backup),
+│   │                                #   tunnel ingress, .env.example, bootstrap.sh (one-time move of the VM)
+│   ├── postgres/                    # setup-host.sh (PostgreSQL on the VM), dev-init.sql (local identity db)
 │   ├── r2/                          # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
 │   ├── backup/                      # backup image: nightly pg_dump → R2, retention, restore, local rehearsal
 │   └── web/                         # web image: Dockerfile (Vite build → nginx) + nginx.conf (cache headers)
@@ -132,8 +137,10 @@ See the [local development runbook](runbooks/local-development.md).
 
 | Service | Local URL |
 |---|---|
-| API | `http://localhost:8080` |
-| Web client (Vite) | `http://localhost:5173` |
+| **Gateway (use this)** | `http://localhost:8000/baldosa/` (web), `/baldosa/api` (API), `/auth` (identity) |
+| API (direct, no identity headers) | `http://localhost:8080` |
+| Identity service | `http://localhost:8081` (public), `:8082` (internal) |
+| Web client (Vite, direct) | `http://localhost:5173/baldosa/` |
 | iOS client | Simulator → `http://localhost:8080` |
 | Postgres | `localhost:5432` |
 | MinIO (R2 stand-in) | `http://localhost:9000` (console `:9001`) |

@@ -99,7 +99,18 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   listing, sweep, media, check-ledger).
 - Backups: `just backup-rehearse`; production compose validation: `just prod-config`.
 
-## Production — live since 2026-12-04
+## Platform move — 2026-12-05 (built and tested locally, not yet on the VM)
+
+Sign-in moved to a platform identity service behind a Caddy gateway on one origin
+([ADR-0016](adr/0016-platform-identity-service-and-gateway.md), [ADR-0017](adr/0017-single-origin-path-routing.md),
+[ADR-0018](adr/0018-shared-host-postgresql.md), [Identity & gateway](16-identity.md)): Baldosa lives at
+`https://ehsandar.dev/baldosa/`, its API at `/baldosa/api`, sign-in at `/auth`. Verified locally through Caddy:
+dev sign-in, the session reaching the API as gateway headers, spoofed headers refused, CSRF, profile edits,
+"sign out everywhere", sign-out, and a browser round trip back to the screen that asked. Not verified: Google
+sign-in (needs the production client), the Docker images (built by CI), `setup-host.sh` and `bootstrap.sh` on
+the VM. To finish: the [platform runbook §1](runbooks/platform.md#1-moving-the-vm-to-the-platform-once).
+
+## Production — live since 2026-12-04 (subdomain layout, before the platform move)
 
 Running: the stack (`api`, `web`, `postgres`, `cloudflared`, `backup`) on the shared Hetzner VM behind the
 tunnel `baldosa-hetzner`; R2 buckets from `infra/r2/buckets.json`; repository `ehsundar/baldosa` (private) with
@@ -111,8 +122,9 @@ Still open for a human:
    workflow fixes). Until it succeeds the VM runs images built on the VM itself.
 2. **Scoped R2 tokens:** production uses a shared all-buckets key; create the `baldosa-api` and
    `baldosa-backup` tokens ([server setup §1](runbooks/server-setup.md)) and swap them into `.env`.
-3. **Google:** OAuth web client id → `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID`; admin emails →
-   `BALDOSA_AUTH__ADMIN_EMAILS`. Until then nobody can sign in.
+3. **Google:** web OAuth client with redirect URI `https://ehsandar.dev/auth/google/callback`; its id and
+   secret go to the identity service ([platform runbook](runbooks/platform.md)); admin emails →
+   `BALDOSA_AUTH__ADMIN_EMAILS`.
 4. **Backups:** confirm the first nightly dump in `baldosa-backups`, then rehearse a restore against R2
    ([backup & restore](runbooks/backup-restore.md)).
 5. **Hardening:** a `deploy` user instead of `root` for CI; branch protection on `main`.
@@ -130,8 +142,8 @@ Still open for a human:
 ## Known issues and limitations
 
 - **Rate limits partly enforced:** upload-slot and voucher-redeem limits (per user and per IP) are enforced;
-  `auth_google_per_ip`, `ui_actions_per_user` and `screens_per_user` are configured and validated but **not
-  enforced** yet. Add them before opening sign-up publicly.
+  `ui_actions_per_user` and `screens_per_user` are configured and validated but **not enforced** yet; the
+  identity service has no sign-in rate limit yet. Add them before opening sign-up publicly.
 - **No admin rental cancellation/refunds** (`admin.rental.cancel` and an Admin → Rentals screen) — documented as
   not built.
 - **No CDN purge** on moderation; with Cloudflare in front, a hidden listing's cached objects live until their

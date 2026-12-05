@@ -1,6 +1,6 @@
 # 06 · API (draft)
 
-**Summary.** One versioned HTTP API at `https://baldosa-api.ehsandar.dev/v1` with two faces:
+**Summary.** One versioned HTTP API at `https://ehsandar.dev/baldosa/api/v1` (through the platform gateway) with two faces:
 
 1. **Data API** — small, JSON, OpenAPI-described (`utoipa`): auth, image upload, config and health.
    **Public grid data is not served by the API at all**: clients read `world.json`, chunk and tile documents
@@ -20,7 +20,7 @@ plus a server-side CLI for automation.
 - JSON bodies, `snake_case` fields, UTF-8.
 - Coordinates in paths are integers and may be outside the world; the server canonicalises them.
 - Times are RFC 3339 UTC strings. Coin amounts are integers.
-- Auth: session cookie (web) or `Authorization: Bearer` (native). See [Auth](07-auth.md).
+- Base URL: `https://ehsandar.dev/baldosa/api` through the gateway. Auth: the platform session cookie (web) or `Authorization: Bearer <access JWT>` (native), checked by the gateway. See [Auth](07-auth.md).
 - Every UI action (`call` / `submit`) sends an `Idempotency-Key` header (visible ASCII, at most
   `limits.api.idempotency_key_max_bytes`); anything that moves coins requires it (400 without). See §3.
 - Every request sends `Baldosa-Client: <platform>/<version>`; UI API requests also send `Baldosa-UI` and
@@ -66,7 +66,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
   "cdn_base_url": "https://baldosa-cdn.ehsandar.dev",
   "min_client_versions": { "web": "0.0.0", "ios": "0.0.0" },
   "features": { "dev_auth": false },
-  "auth": { "google_web_client_id": null },
+  "auth": { "sign_in_url": "/auth/login?app=baldosa", "sign_out_url": "/auth/logout" },
   "grid": { "chunk_size": 32, "lod_thresholds_px": [24, 96, 384], "lod_hysteresis_percent": 10,
             "zoom_out_floor_dp": 4, "zoom_in_max_viewport_percent": 90 },
   "limits": {
@@ -84,8 +84,9 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 ```
 
 `cdn_base_url` has no trailing slash; locally it is `http://localhost:9000/baldosa-public` (MinIO).
-`auth.google_web_client_id` is the web OAuth client id for the Google button (`null` = no Google sign-in on
-web); `auth` is optional in the contract, and a client that does not get it shows no Google button.
+`auth.sign_in_url` is where clients send people to sign in (the `sign_in` island appends
+`&return_to=<path>`); `auth.sign_out_url` is `POST`ed to sign out. `auth` is optional in the contract; clients
+fall back to these defaults.
 `limits.images.variant_sizes_px` lists the published image variants `i/{image}/{size}.webp`, one per image
 LOD level: `variant_sizes_px[k]` is drawn at L(k + 1), so it has as many entries as
 `grid.lod_thresholds_px` (the server refuses to start otherwise; clients check it too).
@@ -97,27 +98,18 @@ optional in the contract (older servers lack it).
 
 ### 2.2 Auth
 
+Signing in and out happens at the platform identity service (`/auth/login`, `/auth/logout`;
+[Identity](16-identity.md)); the gateway tells the API who is calling ([Auth §2](07-auth.md#2-the-gateway-contract)).
+
 | Method | Path | Description |
 |---|---|---|
-| POST | `/v1/auth/nonce` | `{}` → `{nonce, expires_at}`: a single-use sign-in nonce for Google Identity Services ([Auth §2](07-auth.md#2-web-flow)); `Cache-Control: no-store` |
-| POST | `/v1/auth/google` | `{id_token, nonce?, client: "web"\|"ios"}` → `SignInResponse` (+ cookie on web, `session_token` on iOS). `nonce` (from `/v1/auth/nonce`) is required for `web` and consumed |
-| POST | `/v1/auth/dev` | `{email, display_name?, admin?, client?}` → `SignInResponse`. Only routed when `dev_auth` is on (404 otherwise) |
-| POST | `/v1/auth/logout` | Ends the current session, clears the cookie; `204`, idempotent. Alias: `/v1/auth/sign-out` |
-| GET | `/v1/auth/session` | `{user, expires_at}` when signed in, else `401` — the web cannot read its `HttpOnly` cookie |
+| GET | `/v1/auth/session` | `{user}` when signed in, else `401`: the web cannot read the platform's `HttpOnly` cookie |
 
 ```json
 {
-  "user": { "id": "0193…", "email": "ana@example.com", "display_name": "Ana", "avatar_url": null, "role": "member" },
-  "expires_at": "2026-12-30T10:00:00Z",
-  "session_token": "…"
+  "user": { "id": "0193…", "email": "ana@example.com", "display_name": "Ana", "avatar_url": null, "role": "member" }
 }
 ```
-
-`session_token` is only present for `client: "ios"`; web clients get the session cookie instead
-(`__Host-baldosa_session` in production, `baldosa_session` locally or with a cookie domain — [Auth §2](07-auth.md#2-web-flow)).
-Errors: `400` malformed body or a web sign-in without `nonce`, `401` invalid / expired / unverified ID token or
-an unknown / expired / already used nonce, `403` suspended account or missing
-`X-Baldosa-Client`, `503` Google sign-in not configured or Google's keys unreachable. See [Auth](07-auth.md).
 
 ### 2.3 Media (signed in)
 
@@ -157,7 +149,7 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | `/listing/edit?rental={id}` · `?listing={id}` · no query | Listing editor (`image_upload`, `colour_picker`, `tile_preview` islands); `?rental=` shows the listing on that rental when saved, no query makes an unattached listing | owner |
 | `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
 | `/wallet` | Balance, history (paginated), redeem voucher | member |
-| `/me` | Profile, sessions, sign out; links to "My tiles" and the wallet | member |
+| `/me` | Profile, platform account, sign out (here or everywhere); links to "My tiles" and the wallet | member |
 | `/me/tiles` | My tiles: live rentals (with grace warnings) and archived listings | member |
 | `/sign-in?then={route}` | Sign-in prompt (with `sign_in` island); after success navigates to `then` (an in-app route), else dismisses | public |
 | `/admin` | Admin home | admin |
@@ -184,7 +176,7 @@ is served from M4.
 | `listing.save` | `rental_id?, listing_id?, title, description, link_url, contact, image_ids[] (ordered; [0] = tile), accent_color?` | Creates/updates listing, attaches to rental, queues publish. `link_url`: `https://` only; colour stored upper case; images must be the owner's and not failed | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `profile.update` | `display_name` | | |
-| `session.revoke` / `session.revoke_all` | `session_id?` | Ends sessions | |
+| `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |
 | `admin.grant` | `user_id, amount, memo` | Mint → member | ✅ |
 | `admin.voucher.create` | `code?, amount, max_redemptions, expires_on? (YYYY-MM-DD, last valid day), note?` | Creates a voucher (code generated when empty) | |
 | `admin.voucher.disable` | `voucher_id` | Disables a voucher | |
@@ -194,7 +186,7 @@ is served from M4.
 | `admin.listing.hide` / `admin.listing.unhide` | `listing_id` | Moderation; hiding also resolves the listing's open reports | |
 | `admin.report.resolve` | `report_id` | Resolves a report without action | |
 | `admin.rental.cancel` | `rental_id, refund, memo` | Cancels, optional refund (not built yet) | ✅ |
-| `admin.user.suspend` / `admin.user.reactivate` | `user_id` | Suspend: sessions revoked, tiles off the wall, no sign-in. Admins cannot suspend themselves | |
+| `admin.user.suspend` / `admin.user.reactivate` | `user_id` | Suspend: tiles off the wall; the user browses Baldosa as a visitor. Admins cannot suspend themselves | |
 
 Rent, renew, save, hide and unhide return `invalidate` keys `tile:{x}:{y}`, `chunk:{cx}:{cy}`,
 `listing:{id}`, `wallet`, `my_tiles` as relevant, and `published` with the queued chunk versions
@@ -205,7 +197,7 @@ Lists paginate with `?before={cursor}` routes (`/wallet?before=…`, `/admin/aud
 
 **Idempotency.** Every action request with an `Idempotency-Key` from a signed-in user is run at most once per
 `(user, action, key)`: the result is stored, a retry with the same key and the same body gets the stored
-`ActionResult` again (e.g. a lost `session.revoke` response), the same key with a different body gets
+`ActionResult` again (e.g. a lost `profile.update` response), the same key with a different body gets
 `status: error, code: idempotency_key_reused`, and a retry while the first request still runs gets
 `code: request_in_progress`. A transport failure (4xx/5xx) releases the key. A claim left unfinished for
 `limits.api.idempotency_claim_secs` is taken over by the next retry; the abandoned request can then neither
@@ -237,7 +229,7 @@ baldosa admin publish --restore-missing  # bucket accident: write only the missi
 baldosa admin check-ledger          # exit 1 on any violation of the balance invariant
 ```
 
-There is no `user role` command: roles come only from `auth.admin_emails` on sign-in (decision log).
+There is no `user role` command: roles come only from `auth.admin_emails` (decision log).
 
 ## 5. Rate limits
 

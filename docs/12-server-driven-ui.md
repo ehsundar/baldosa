@@ -118,7 +118,7 @@ data, then render it" step on the client for SDUI screens. The server decides wh
   "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
   "toolbar": [
     { "type": "icon_button", "icon": "share", "label": "Share",
-      "action": { "type": "share", "url": "https://baldosa.ehsandar.dev/@3,-4" } }
+      "action": { "type": "share", "url": "https://ehsandar.dev/baldosa/@3,-4" } }
   ],
   "body": [ /* components */ ],
   "footer": [ /* sticky components, e.g. primary button */ ]
@@ -322,13 +322,13 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 | `/admin/...` | Admin area (admin only) | push |
 | `/announcement/{id}` | Announcement | sheet |
 
-- **Web**: routes are real URLs (`https://baldosa.ehsandar.dev/tile/3/-4`). The History API drives navigation;
+- **Web**: routes are real URLs (`https://ehsandar.dev/baldosa/tile/3/-4`). The History API drives navigation;
   reloading a deep URL renders the grid underneath and opens the sheet. The tile sheet follows the wall's
   selection, so selecting a tile keeps the `/@x,y` URL of [Grid §7.2](03-grid-and-rendering.md#72-deep-links)
   and `/tile/x/y` focuses and selects the tile; every other screen is pushed with its route (Back pops it,
   Escape or the close button dismisses it). Shell-only query parameters (`?fixture=`, `?bench=`) are never
   part of a route.
-- **iOS**: Universal Links for `baldosa.ehsandar.dev` map to the same routes; `NavigationStack` path holds routes.
+- **iOS**: Universal Links for `ehsandar.dev/baldosa/*` map to the same routes; `NavigationStack` path holds routes.
 - `GET /v1/ui/screens{route}` resolves any route (e.g. `/v1/ui/screens/tile/3/-4`).
 
 ## 7. Styling and theming

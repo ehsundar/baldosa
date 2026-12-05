@@ -1,0 +1,182 @@
+# 16 · Platform identity and the gateway
+
+**Summary.** One identity service (`identity/`) signs people in for every app on `ehsandar.dev`
+([ADR-0016](adr/0016-platform-identity-service-and-gateway.md)). Browsers get one platform session
+cookie; native apps get short-lived access JWTs and rotating refresh tokens. The Caddy gateway asks the
+identity service who is calling (`forward_auth`) and hands apps a user id in `X-Auth-*` headers
+([ADR-0017](adr/0017-single-origin-path-routing.md)). Apps keep only that id plus their own data.
+
+---
+
+## 1. Pieces
+
+```mermaid
+flowchart LR
+    B[Browser / app] -->|https://ehsandar.dev| CF[Cloudflare]
+    CF -->|tunnel| C[Caddy gateway]
+    C -->|/auth/*| IP[identity :8081 public]
+    C -->|forward_auth /verify| II[identity :8082 internal]
+    C -->|/baldosa/api/* + X-Auth-*| API[Baldosa API]
+    C -->|/baldosa/*| WEB[Baldosa web]
+    C -->|everything else| FX[Finexito]
+    API -->|/internal/users/…| II
+    IP & II --> DB[(host PostgreSQL: identity)]
+    API --> DB2[(host PostgreSQL: baldosa)]
+```
+
+| Listener | Paths | Reached by |
+|---|---|---|
+| public `:8081` | `/auth/login`, `/auth/google/*`, `/auth/dev`, `/auth/logout`, `/auth/session`, `/auth/authorize`, `/auth/token`, `/auth/.well-known/*`, `/auth/healthz`, `/auth/readyz` | browsers and apps, through the gateway |
+| internal `:8082` | `/verify`, `/internal/users/{id}`, `/internal/users/{id}/sign-out`, `/healthz` | the gateway and app containers on the `platform` network only; never routed |
+
+## 2. Data
+
+Database `identity` (`identity/migrations/`), SQL only (ADR-0009):
+
+| Table | Holds |
+|---|---|
+| `users` | Platform user id (UUID v7), email (unique, case-insensitive), `email_verified`, name, picture, status (`active` / `suspended`) |
+| `identities` | `(provider, subject)` → user: `google` (the Google `sub`) or `dev` |
+| `sessions` | `kind` `browser` or `native`; `app_id` (native); SHA-256 of the token and of the previous refresh token (reuse detection); sliding `expires_at`; `revoked_at` |
+| `login_flows` | A sign-in in progress: app, `return_to` or native redirect, Google `state`, PKCE verifier and nonce (hashed flow id in the `ehsandar_flow` cookie) |
+| `auth_codes` | Single-use native authorisation codes (hashed, 60 s) with the client's PKCE challenge |
+| `sign_in_events` | Audit trail: who, how, which app, from which address and user agent, and the outcome |
+
+Tokens, codes and flow ids are 32 random bytes; only their SHA-256 is stored.
+
+## 3. Apps
+
+Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (overridable with
+`IDENTITY_APPS__<ID>__<KEY>`):
+
+| Key | Meaning |
+|---|---|
+| `name` | Shown on the sign-in page ("Sign in to Baldosa") |
+| `path_prefix` | Browser sign-in may only return to same-origin paths under it (`/baldosa`, `/baldosa/@3,4`) |
+| `sign_in_methods` | Offered on the chooser, in order: `google`, and `dev` while `dev_auth` is on |
+| `skip_chooser` | Go straight to the first available method; also implied when only one method is available |
+| `redirect_uris` | Native redirect URIs, exact match (`dev.ehsandar.baldosa:/auth/callback`) |
+| `service_secret` | Bearer secret the app uses for `/internal/*`; production refuses an empty or `dev-` one |
+
+## 4. Browser sign-in
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant I as identity (/auth)
+    participant G as Google
+    B->>I: GET /auth/login?app=baldosa&return_to=/baldosa/@3,4
+    I->>I: check app and return_to; store login flow; Set-Cookie ehsandar_flow
+    I-->>B: chooser (or 303 to the only method)
+    B->>I: GET /auth/google/start
+    I-->>B: 303 to Google (state, PKCE S256, nonce, scope openid email profile)
+    B->>G: consent
+    G-->>B: 303 /auth/google/callback?code&state
+    B->>I: callback (flow cookie)
+    I->>G: POST token (code, client secret, PKCE verifier)
+    G-->>I: ID token
+    I->>I: check iss, aud, exp, nonce, email_verified; find or create user; new browser session
+    I-->>B: 303 return_to + Set-Cookie __Host-ehsandar_session (HttpOnly, Secure, SameSite=Lax)
+```
+
+- Google's `state` is the flow token itself, which must also be in this browser's `ehsandar_flow` cookie
+  (compared by SHA-256), so the callback only completes in the browser that started it. A flow expires
+  after `limits.login_flow_ttl_secs` and is single use.
+- The ID token comes straight from Google over TLS, so its claims are checked without verifying its signature (OIDC Core §3.1.3.7).
+- Users are found by Google subject, else by verified email (linking a dev identity), else created.
+- **Dev sign-in** (`dev_auth`, never in production): the chooser shows an email form posting to `/auth/dev`.
+- **Sign-out:** `POST /auth/logout[?everywhere=1][&return_to=…]` from the same origin. `fetch` with
+  `Accept: application/json` gets `204`; a form post is redirected to `return_to` (inside a registered app) or `/`.
+- `GET /auth/session` returns the signed-in platform user (or 401), for apps that need it in the browser.
+- Cookies are `__Host-` prefixed on https; over plain http (local development) they are named without the
+  prefix and without `Secure`.
+
+## 5. The gateway
+
+For every request under an app's API path Caddy calls `GET /verify?app=<id>` with the original headers:
+
+| Caller has | `/verify` answers | Caddy |
+|---|---|---|
+| a live platform session cookie | `200` + identity headers, `X-Auth-Via: cookie` | copies the headers, forwards |
+| `Authorization: Bearer <access JWT>` for this app | `200` + identity headers, `X-Auth-Via: bearer` | copies the headers, forwards |
+| nothing (or an expired cookie) | `200`, no headers | forwards anonymously |
+| an invalid or expired bearer token, or one for another app | `401 invalid_token` | returns the 401 |
+| `require=1` in the gateway route and no identity | `401 unauthenticated` | returns the 401 |
+
+Headers: `X-Auth-User-Id`, `X-Auth-Session-Id`, `X-Auth-Email`, `X-Auth-Name`, `X-Auth-Picture`
+(non-ASCII percent-encoded), `X-Auth-Via`. Caddy deletes all of them from the client's request first
+(`infra/platform/Caddyfile`), so only the identity service can set them. Results are cached in-process for
+`limits.verify_cache_secs` (30 s); sign-out, suspension and "sign out everywhere" evict at once.
+Browser sessions slide: a session used after `session_renew_after_secs` is extended to a full
+`session_lifetime_days`.
+
+Apps must be reachable only through the gateway (no published ports), and must treat the headers as the
+only proof of identity. Cookie-authenticated writes still need a CSRF defence in the app (Baldosa: the
+`X-Baldosa-Client` header, [Auth §2](07-auth.md#2-the-gateway-contract)).
+
+## 6. Native apps
+
+OAuth 2.1 authorisation code with PKCE (RFC 7636), public clients, no client secret:
+
+1. Open `GET /auth/authorize?client_id=<app>&redirect_uri=<registered>&response_type=code&code_challenge=…&code_challenge_method=S256&state=…`
+   in the system browser (`ASWebAuthenticationSession`). It signs in like §4 (the browser session is reused when there is one).
+2. The browser is sent to `redirect_uri?code=…&state=…`.
+3. `POST /auth/token` (form) `grant_type=authorization_code&client_id&code&redirect_uri&code_verifier` →
+   `{access_token, token_type: "Bearer", expires_in, refresh_token}`.
+4. Call the app's API with `Authorization: Bearer <access_token>`.
+5. `POST /auth/token` `grant_type=refresh_token&client_id&refresh_token` rotates the refresh token. Presenting
+   an already rotated refresh token revokes the session (theft detection).
+
+Access tokens are EdDSA (Ed25519) JWTs: `iss` `<public_origin>/auth`, `aud` the app id, `sub` the user id,
+`sid` the session id, `exp` after `access_token_ttl_secs` (15 min). Keys are published at
+`/auth/.well-known/jwks.json`; server metadata at `/auth/.well-known/oauth-authorization-server` (RFC 8414).
+The gateway still checks that the session behind a token is alive, so revocation is immediate.
+
+## 7. Signing keys
+
+`signing.private_key` is the base64 PKCS#8 of an Ed25519 key: `identity keygen`, or
+`openssl genpkey -algorithm ed25519 -outform DER | base64 -w0`. In development an empty key means a throwaway
+key per process. To rotate: generate a new key (`identity keygen` also prints its public key), put the
+*old* key's public key (printed when it was generated) into
+`signing.previous_public_keys`, deploy, and remove it after `access_token_ttl_secs`.
+
+## 8. Configuration
+
+`identity/config/default.toml` documents every key. Production (`IDENTITY_ENVIRONMENT=production`, set in
+`infra/platform/docker-compose.yml`) refuses `dev_auth`, an http `public_origin`, a missing signing key, pretty
+logs and weak service secrets. Secrets come from `/opt/platform/.env`: `IDENTITY_GOOGLE__CLIENT_SECRET`,
+`IDENTITY_SIGNING__PRIVATE_KEY`, the service secrets and `IDENTITY_DATABASE_URL`.
+
+Google Cloud console: one **Web** OAuth client with the authorised redirect URI
+`https://ehsandar.dev/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
+development, if you use Google locally). No JavaScript origins are needed.
+
+## 9. Internal API
+
+Bearer `service_secret` of the calling app, on the internal listener only:
+
+| Method | Path | |
+|---|---|---|
+| `GET` | `/internal/users/{id}` | `{id, email, name, picture, status, created_at}` |
+| `POST` | `/internal/users/{id}/sign-out` | Ends every session of the user (`204`) |
+
+## 10. Operations
+
+| Command | |
+|---|---|
+| `identity serve` | Both listeners (migrations run first unless `database.migrate_on_start = false`) |
+| `identity migrate` | Apply migrations and exit |
+| `identity keygen` | Print a new signing key |
+| `identity suspend <email>` / `identity restore <email>` | Suspend (ends every session) or restore a user |
+
+In production: `docker compose -f /opt/platform/docker-compose.yml run --rm identity suspend someone@example.com`.
+
+## 11. Adding an app
+
+1. Register it in `identity/config/default.toml` (`[apps.<id>]`) and set its service secret in `/opt/platform/.env`.
+2. Give it a database: `sudo infra/postgres/setup-host.sh --databases "<id>"` (adds `<id>` and `<id>_staging`).
+3. Run its containers on the external `platform` network, without published ports.
+4. Add a `handle /<id>/api/*` block with `forward_auth … uri /verify?app=<id>` and a `handle /<id>/*` block to
+   `infra/platform/Caddyfile`; build the app for the `/<id>` path prefix.
+5. Store the platform user id as the app's user key; send people to `/auth/login?app=<id>&return_to=/<id>/…`.

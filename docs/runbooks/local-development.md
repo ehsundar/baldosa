@@ -33,12 +33,14 @@
    ```bash
    just seed
    ```
-4. Run the API, and the web client if `clients/web` exists:
+4. Run the identity service, the API and the web client:
    ```bash
    just dev
    ```
-   Or run them separately: `just api` and, in a second terminal, `just web`.
-5. Open http://localhost:5173 (web) or check the API: `curl localhost:8080/healthz`.
+   Or run them separately: `just identity`, `just api` and `just web` in three terminals.
+5. Open http://localhost:8000/baldosa/ (through the gateway, as in production). Sign in with the dev form on
+   the platform sign-in page; list that email in `BALDOSA_AUTH__ADMIN_EMAILS` (`.env`) to be admin.
+   An existing dev volume from before the platform needs the identity database once: `just identity-db`.
 6. iOS (M5): open `clients/ios/Baldosa.xcodeproj`, choose the *Local* scheme (API at `http://localhost:8080`), run on a simulator.
 
 ## Local services
@@ -47,15 +49,17 @@ The compose project is named `baldosa`, so every git worktree shares the same co
 
 | Service | URL | Credentials (local only) |
 |---|---|---|
-| API | http://localhost:8080 | — |
-| Web client (Vite) | http://localhost:5173 | — |
-| Postgres 17 | `postgres://baldosa:baldosa@localhost:5432/baldosa` | `baldosa` / `baldosa` |
+| Gateway (Caddy) | http://localhost:8000 → `/auth`, `/baldosa/api`, `/baldosa/` | — |
+| API (direct; no identity headers, so everyone is a visitor) | http://localhost:8080 | — |
+| Identity service | http://localhost:8081 (public), :8082 (internal) | — |
+| Web client (Vite) | http://localhost:5173/baldosa/ | — |
+| Postgres 17 | `postgres://baldosa:baldosa@localhost:5432/baldosa` and `postgres://identity:identity@localhost:5432/identity` | `baldosa` / `baldosa`, `identity` / `identity` |
 | MinIO S3 API | http://localhost:9000 | `baldosa-dev` / `baldosa-dev-secret` |
 | MinIO console | http://localhost:9001 | same |
 | Local CDN (public bucket) | http://localhost:9000/baldosa-public | anonymous read |
 
 Buckets: `baldosa-public` (anonymous read, same key layout as R2) and `baldosa-private` (no anonymous
-access; browsers upload with presigned `PUT`, CORS allows `http://localhost:5173`).
+access; browsers upload with presigned `PUT`, CORS allows `http://localhost:8000` and `http://localhost:5173`).
 
 ## Configuration
 
@@ -67,29 +71,30 @@ supplies the local `DATABASE_URL` default to plain `cargo` commands.
 
 ## Google sign-in locally
 
-Add `http://localhost:5173` to the **Authorised JavaScript origins** of the web OAuth client and put the
-client id in `.env` as `BALDOSA_AUTH__GOOGLE_WEB_CLIENT_ID`; the API accepts it as an audience and publishes
-it to the web app in `GET /v1/config` (`auth.google_web_client_id`). Without a Google client, use the dev
-sign-in (`BALDOSA_DEV_AUTH=1`; `just dev` and `just api` set it): `POST /v1/auth/dev {"email": …, "admin": true}`.
+Optional: add `http://localhost:8000/auth/google/callback` to the **Authorised redirect URIs** of a web OAuth
+client and put its id and secret in `.env` as `IDENTITY_GOOGLE__CLIENT_ID` and `IDENTITY_GOOGLE__CLIENT_SECRET`.
+Without them the sign-in page offers only the dev form (`IDENTITY_DEV_AUTH=true`, set by `just dev` and
+`just identity`).
 
 ## Everyday commands
 
 | Command | Does |
 |---|---|
-| `just dev` | Infra up, migrate, API on :8080 and web on :5173 (API only if `clients/web` is missing) |
-| `just api` / `just web` | Run one side only |
-| `just infra-up` / `just infra-down` | Start / stop Postgres and MinIO (volumes are kept) |
+| `just dev` | Infra up, migrate, identity on :8081/:8082, API on :8080, web on :5173, all behind the gateway on :8000 |
+| `just identity` / `just api` / `just web` | Run one part only |
+| `just identity-db` | Create the identity role and database in an existing dev volume |
+| `just infra-up` / `just infra-down` | Start / stop Postgres, MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations (`baldosa migrate`) |
 | `just migration-add <name>` | New sequential SQL migration in `server/migrations/` |
 | `just db-reset` | Drop, recreate, migrate, seed |
 | `just seed` | Seed a demo world and publish it to MinIO (`just seed --reset` recreates it), see [Development §6](../10-development.md#6-seed-data) |
 | `just test` | Rust unit + integration tests (needs `just infra-up`), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `REQUIRE_MINIO_TESTS=1` makes that a failure |
-| `just check` | fmt + clippy + sqlx cache check + contracts diff + web typecheck/lint (same as CI) |
+| `just check` | fmt + clippy + sqlx cache checks (server and identity) + contracts diff + web typecheck/lint (same as CI) |
 | `just gen` | Regenerate `contracts/` from the server, then client types when `clients/web` exists |
 | `just gen-check` | Fail if committed `contracts/` differ from the generated ones |
 | `just sqlx-prepare` | Refresh the `server/.sqlx/` offline cache after changing a query (commit the result) |
 | `just docker-build` | Build the production API image (`server/Dockerfile`) as `baldosa-api:local` |
-| `just prod-config` | Validate `infra/docker-compose.yml` with the placeholder `infra/.env.production.example` |
+| `just prod-config` | Validate both production compose files with their placeholder env files |
 | `just backup-rehearse [key]` | Backup → MinIO → restore into a throwaway Postgres, compare row counts ([backup & restore](backup-restore.md#restore-rehearsal-local)) |
 
 The `baldosa` binary itself: `baldosa [serve]`, `baldosa migrate`, `baldosa gen-contracts [--check]`,

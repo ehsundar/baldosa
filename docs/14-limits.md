@@ -79,8 +79,9 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Cap | Default |
 |---|---|
 | JSON request body | **256 KB** |
-| Sessions per user | **20** (oldest evicted) |
-| Session lifetime | 30 days sliding |
+| Platform sessions per user | **30** (oldest evicted; identity service `limits.sessions_per_user`, [Identity](16-identity.md)) |
+| Platform session lifetime | 30 days sliding (browser), 60 days (native refresh); access tokens 15 min |
+| Signed-in user cache | 60 s (`auth.user_cache_secs`), 10 000 entries |
 | BUI screen document | < 100 KB (paginate lists beyond) |
 | List page size | 50 items |
 | `Idempotency-Key` | ≤ **200** bytes, visible ASCII |
@@ -92,7 +93,6 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 
 | Scope | Default |
 |---|---|
-| `POST /v1/auth/google` per IP | 30 / min |
 | Upload slot requests per user | 60 / hour |
 | `voucher.redeem` per user | 20 / hour |
 | `voucher.redeem` per client address (IPv6 by `/64`) | 60 / hour |
