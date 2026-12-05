@@ -146,7 +146,7 @@ schema's root is `BuiDocument = Screen | ActionResult | Theme`.
 
 Every component is a JSON object with a `type` discriminator, an optional `id`, and type-specific props.
 Layout is **semantic** (stacks, sections, rows) — no absolute positions, no pixel sizes except where noted.
-The exact props of every component are in `baldosa/contracts/bui.schema.json`; the tables below summarise them.
+The exact props of every component are in `bui/contracts/bui.schema.json`; the tables below summarise them.
 
 #### Layout
 
@@ -471,8 +471,8 @@ baldosa/server/crates/
 
 | Tool | Purpose |
 |---|---|
-| `baldosa/contracts/bui.schema.json` | Single contract; committed, diffed in PRs |
-| **Conformance fixtures** (`baldosa/contracts/bui-fixtures/*.json`) | Every component and action in every state; each client has a test that decodes and renders all fixtures (format below) |
+| `bui/contracts/bui.schema.json` | Single contract; committed, diffed in PRs |
+| **Conformance fixtures** (`bui/contracts/bui-fixtures/*.json`) | Every component and action in every state; each client has a test that decodes and renders all fixtures (format below) |
 | **Gallery screen** (`/dev/gallery`, admin/dev only) | All components on one screen — open on web and iOS side by side to compare. The web development build also answers `/dev/gallery` locally from the fixtures (every fixture as a screen; actions answer with a toast instead of reaching the API) |
 | Snapshot tests (Rust) | JSON of each production screen for representative inputs |
 | Snapshot tests (clients) | Rendered images of fixtures (iOS: swift-snapshot-testing; web: Playwright screenshots) |

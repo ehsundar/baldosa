@@ -20,12 +20,11 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── .env.example                     # local env (cp to .env, git-ignored)
 ├── docs/                            # shared docs and ADRs (this folder)
 ├── bui/                             # BUI, shared by every app (ADR-0020)
-│   └── rust/                        # crate `bui`: protocol types, builders, capabilities, validation, schema, fixtures
+│   ├── rust/                        # crate `bui`: protocol types, builders, capabilities, validation, schema, fixtures
+│   └── contracts/                   # generated, committed: bui.schema.json, bui-fixtures/ (one JSON per component/action/state)
 ├── baldosa/                         # the Baldosa app
 │   ├── contracts/                   # generated, committed, diffed in PRs
 │   │   ├── openapi.json             # data API
-│   │   ├── bui.schema.json          # Baldosa UI protocol
-│   │   ├── bui-fixtures/            # one JSON per component/action/state
 │   │   └── grid_vectors.json        # wrap / chunk / LOD / zoom-limit test vectors
 │   ├── server/
 │   │   ├── Cargo.toml               # workspace
@@ -70,9 +69,9 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 
 ```mermaid
 flowchart LR
-    rust[Rust types<br/>bui · baldosa-api] -- schemars --> bui[baldosa/contracts/bui.schema.json]
+    rust[Rust types<br/>bui · baldosa-api] -- schemars --> bui[bui/contracts/bui.schema.json]
     rust -- utoipa --> oas[baldosa/contracts/openapi.json]
-    rust -- gen-contracts --> fx[baldosa/contracts/bui-fixtures/]
+    rust -- bui-contracts --> fx[bui/contracts/bui-fixtures/]
     core[baldosa-core::grid] -- gen-contracts --> gv[baldosa/contracts/grid_vectors.json]
 
     bui -- quicktype --> ts[web: src/gen/*.ts]
@@ -87,17 +86,20 @@ flowchart LR
     gv --> it
 ```
 
-CI regenerates `baldosa/contracts/` from the server and **fails if the committed files differ**, so a contract
-change is always visible in review, and clients are rebuilt against it.
+CI regenerates `bui/contracts/` and `baldosa/contracts/` and **fails if the committed files differ**, so a
+contract change is always visible in review, and clients are rebuilt against it. `just gen` / `just gen-check`
+run both generators.
 
-The generator is a subcommand of the server binary: `baldosa gen-contracts [--check] [--out-dir DIR]`
-(`just gen` / `just gen-check`). It writes `openapi.json` (utoipa), `bui.schema.json` (schemars,
-JSON Schema 2020-12), the BUI conformance fixtures `bui-fixtures/*.json` + `index.json`
-([SDUI §14](12-server-driven-ui.md#14-tooling-and-testing)), `public/*.schema.json` and `grid_vectors.json`
+The shared BUI contracts come from the `bui` crate: `cargo run --bin bui-contracts [--check] [--out-dir DIR]`
+writes `bui.schema.json` (schemars, JSON Schema 2020-12) and the conformance fixtures
+`bui-fixtures/*.json` + `index.json` ([SDUI §14](12-server-driven-ui.md#14-tooling-and-testing)); fixture
+files the code no longer produces are deleted by `gen` and reported by `gen-check`. Baldosa's are a
+subcommand of its server binary: `baldosa gen-contracts [--check] [--out-dir DIR]` writes `openapi.json`
+(utoipa), `public/*.schema.json` and `grid_vectors.json`
 (cases computed by `baldosa-core::grid` from fixed inputs;
 format in [Grid §9](03-grid-and-rendering.md#9-shared-maths-and-conformance-vectors)) with object keys
 sorted recursively, two-space indentation and a trailing newline, so output is byte-for-byte
-deterministic. Fixture files the code no longer produces are deleted by `gen` and reported by `gen-check`.
+deterministic (`bui::contracts::render`).
 `baldosa-core/tests/grid_vectors.rs` also checks the committed vectors against the code, and
 `bui/rust/tests/fixtures.rs` checks the fixtures against the schema.
 

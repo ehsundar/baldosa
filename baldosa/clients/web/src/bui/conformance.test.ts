@@ -1,5 +1,5 @@
 /**
- * BUI conformance: renders every fixture in `contracts/bui-fixtures/index.json` and checks what its
+ * BUI conformance: renders every fixture in `bui/contracts/bui-fixtures/index.json` and checks what its
  * description says a renderer must show or do (docs/12-server-driven-ui.md §14).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

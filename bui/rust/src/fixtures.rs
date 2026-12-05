@@ -1,5 +1,5 @@
-//! Conformance fixtures (`docs/12-server-driven-ui.md` §14), written to `contracts/bui-fixtures/` by
-//! `baldosa gen-contracts`.
+//! Conformance fixtures (`docs/12-server-driven-ui.md` §14), written to `bui/contracts/bui-fixtures/` by
+//! `bui-contracts` ([`crate::contracts`]).
 //!
 //! Each fixture is one JSON document — a [`Screen`], an [`ActionResult`] or a [`Theme`] — and
 //! `index.json` lists them with their kind and a short description of the expected rendering or

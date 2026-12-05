@@ -4,7 +4,7 @@
 //! - every `compat.*` fixture is rejected by the schema (it simulates a newer server);
 //! - every component, action, island and `ActionResult` status of the schema appears in a fixture.
 //!
-//! The committed copies in `baldosa/contracts/` are checked by `baldosa gen-contracts --check`.
+//! The committed copies in `bui/contracts/` are checked by `contracts::tests`.
 
 use std::collections::BTreeSet;
 

@@ -37,7 +37,7 @@ function indexScreen(): Screen {
   const body: Component[] = [
     {
       type: 'text',
-      text: `${FIXTURES.length} conformance fixtures from contracts/bui-fixtures/.`,
+      text: `${FIXTURES.length} conformance fixtures from bui/contracts/bui-fixtures/.`,
       style: 'callout',
       tone: 'secondary',
     },

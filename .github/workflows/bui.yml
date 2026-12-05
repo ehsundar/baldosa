@@ -6,10 +6,12 @@ on:
     branches: [main]
     paths:
       - "bui/rust/**"
+      - "bui/contracts/**"
       - ".github/workflows/bui.yml"
   pull_request:
     paths:
       - "bui/rust/**"
+      - "bui/contracts/**"
       - ".github/workflows/bui.yml"
   # deploy.yml runs these checks before anything reaches the VM.
   workflow_call:
@@ -38,4 +40,11 @@ jobs:
           workspaces: bui/rust
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
+      # Includes contracts::tests::committed_contracts_match_the_code.
       - run: cargo test --locked
+      - name: Show contract diff on failure
+        if: failure()
+        run: |
+          cargo run --locked -q --bin bui-contracts
+          git diff --stat -- ../contracts
+          git diff -- ../contracts | head -200

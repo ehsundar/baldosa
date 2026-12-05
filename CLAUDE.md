@@ -38,7 +38,7 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
 - Rust: `cargo fmt`, `cargo clippy -- -D warnings`, no `unwrap()`/`expect()` outside tests and start-up,
   `thiserror` for domain errors, integers for money.
 - Grid maths must pass `baldosa/contracts/grid_vectors.json` on every platform. BUI renderers must pass
-  `baldosa/contracts/bui-fixtures/`. Contracts are generated from the server and committed.
+  `bui/contracts/bui-fixtures/`. Contracts are generated from the Rust code and committed (`just gen`).
 - Tests: domain → unit tests; repositories, screens, actions → integration tests against real Postgres
   (`sqlx::test`). Web → Vitest (+ Playwright where useful). iOS → XCTest / Swift Testing.
 - Local infra: `baldosa/infra/docker-compose.dev.yml` (Postgres + MinIO as the R2 stand-in). Never use real

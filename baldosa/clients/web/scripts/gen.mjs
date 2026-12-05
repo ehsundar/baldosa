@@ -1,8 +1,9 @@
-// Generates TypeScript types in src/gen/ from the server-owned contracts in ../../contracts/.
+// Generates TypeScript types in src/gen/ from the server-owned contracts in ../../contracts/ and the
+// shared BUI schema in ../../../bui/contracts/.
 //
 // - contracts/openapi.json           → src/gen/api.ts          (openapi-typescript)
 // - contracts/public/*.schema.json   → src/gen/public/<name>.ts (json-schema-to-typescript), if present
-// - contracts/bui.schema.json        → src/gen/bui.ts          (json-schema-to-typescript)
+// - bui/contracts/bui.schema.json    → src/gen/bui.ts          (json-schema-to-typescript)
 //
 // Output is deterministic and committed; CI re-runs `pnpm gen` and fails on a diff. `--check` does the
 // same locally without writing. Never edit src/gen/ by hand.
@@ -14,6 +15,7 @@ import { compile } from 'json-schema-to-typescript';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const contracts = resolve(here, '../../../contracts');
+const buiContracts = resolve(here, '../../../../bui/contracts');
 const out = resolve(here, '../src/gen');
 const check = process.argv.includes('--check');
 
@@ -81,13 +83,13 @@ function normaliseRefSiblings(node) {
   return out;
 }
 
-const buiPath = resolve(contracts, 'bui.schema.json');
+const buiPath = resolve(buiContracts, 'bui.schema.json');
 if (existsSync(buiPath)) {
   const schema = normaliseRefSiblings(JSON.parse(readFileSync(buiPath, 'utf8')));
   const ts = await compile(schema, 'BuiDocument', {
     bannerComment: '',
     additionalProperties: false,
-    cwd: contracts,
+    cwd: buiContracts,
     format: false,
     strictIndexSignatures: true,
     unreachableDefinitions: true,

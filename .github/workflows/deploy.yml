@@ -26,6 +26,7 @@ on:
       - "baldosa/clients/web/**"
       - "baldosa/contracts/**"
       - "bui/rust/**"
+      - "bui/contracts/**"
       - "identity/**"
       - "platform/**"
       - "landing/**"

@@ -18,8 +18,8 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
-    // The dev-only `/dev/gallery` imports the BUI fixtures from `contracts/`.
-    fs: { allow: ['.', '../../contracts'] },
+    // The dev-only `/dev/gallery` imports the BUI fixtures from `bui/contracts/`.
+    fs: { allow: ['.', '../../contracts', '../../../bui/contracts'] },
   },
   build: {
     target: 'es2023',

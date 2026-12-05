@@ -1,5 +1,5 @@
 /**
- * Convenience aliases over the generated BUI types (`src/gen/bui.ts`, from `contracts/bui.schema.json`)
+ * Convenience aliases over the generated BUI types (`src/gen/bui.ts`, from `bui/contracts/bui.schema.json`)
  * and the protocol constants this client implements (docs/12-server-driven-ui.md).
  */
 import type {

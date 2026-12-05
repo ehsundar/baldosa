@@ -3,9 +3,9 @@
 //! Baldosa's (`coin_amount`, `grid_focus`, the `tile_preview` and `grid_locator` islands, the theme's
 //! coin) and moves behind an app extension when Baldosa's web client migrates.
 //!
-//! The Rust types here are the single source of truth. `bui.schema.json` is generated from them with
-//! [`json_schema`] and the conformance fixtures with [`fixtures::all`]; both are written today by
-//! `baldosa gen-contracts` into `baldosa/contracts/`.
+//! The Rust types here are the single source of truth. `bui/contracts/bui.schema.json` is generated
+//! from them with [`json_schema`] and the conformance fixtures in `bui/contracts/bui-fixtures/` with
+//! [`fixtures::all`]; both are written by `cargo run --bin bui-contracts` ([`contracts`]).
 //!
 //! - [`Screen`] (§4.1), [`Component`] (§4.2), [`Native`] islands, [`Action`] (§4.3),
 //!   [`ActionResult`] (§4.4), [`Theme`] (§7), invalidation [`Key`]s (§8).
@@ -19,6 +19,7 @@ pub mod actions;
 pub mod builder;
 pub mod capabilities;
 pub mod components;
+pub mod contracts;
 pub mod fixtures;
 pub mod islands;
 pub mod result;

@@ -39,7 +39,7 @@ opens the tile sheet for it (public screen from the CDN + `/tile/{x}/{y}/actions
 `<bui-screen>` renders a screen document; every component is a light-DOM Lit element styled by the
 screen's shadow root, so inputs are real descendants of their `<form>`. Requests send `Baldosa-UI`,
 `Baldosa-Client: web/<version>` and `Baldosa-Islands: sign_in,tile_preview`, with the session cookie.
-`src/bui/conformance.test.ts` renders every fixture in `contracts/bui-fixtures/` and checks what its
+`src/bui/conformance.test.ts` renders every fixture in `bui/contracts/bui-fixtures/` and checks what its
 description says. In development, `/dev/gallery` shows every fixture (add `?fixture=64` to run without
 a server).
 

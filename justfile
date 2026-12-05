@@ -77,13 +77,15 @@ db-reset:
 seed *args:
     cd baldosa/server && cargo run -q --bin baldosa -- seed {{ args }}
 
-# Regenerate baldosa/contracts/ from the server (and the web client's types).
+# Regenerate the committed contracts (bui/contracts/, baldosa/contracts/) and the web client's types.
 gen:
+    cd bui/rust && cargo run -q --bin bui-contracts
     cd baldosa/server && cargo run -q --bin baldosa -- gen-contracts --out-dir ../contracts
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web gen; fi
 
 # Fail if the committed contracts differ from what the server generates.
 gen-check:
+    cd bui/rust && cargo run -q --bin bui-contracts -- --check
     cd baldosa/server && cargo run -q --bin baldosa -- gen-contracts --check --out-dir ../contracts
 
 # Refresh the sqlx offline query cache in baldosa/server/.sqlx (commit the result).
