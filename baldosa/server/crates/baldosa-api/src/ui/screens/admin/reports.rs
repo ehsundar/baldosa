@@ -2,7 +2,7 @@
 //! `/admin/reports/{id}`: read a report, hide or unhide the listing (`admin.listing.hide` /
 //! `admin.listing.unhide`), or resolve it without action (`admin.report.resolve`).
 
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 use uuid::Uuid;
 

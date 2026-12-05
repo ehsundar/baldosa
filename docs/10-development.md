@@ -19,6 +19,8 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── justfile                         # task runner: just dev, just test, just gen, just deploy …
 ├── .env.example                     # local env (cp to .env, git-ignored)
 ├── docs/                            # shared docs and ADRs (this folder)
+├── bui/                             # BUI, shared by every app (ADR-0020)
+│   └── rust/                        # crate `bui`: protocol types, builders, capabilities, validation, schema, fixtures
 ├── baldosa/                         # the Baldosa app
 │   ├── contracts/                   # generated, committed, diffed in PRs
 │   │   ├── openapi.json             # data API
@@ -32,7 +34,6 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   │   ├── config/default.toml      # server config defaults incl. [limits] (compiled in)
 │   │   ├── crates/
 │   │   │   ├── baldosa-core/        # pure domain: grid maths, pricing, ledger rules (no I/O)
-│   │   │   ├── baldosa-ui/          # BUI protocol types, builders, capabilities, schema export
 │   │   │   └── baldosa-api/         # axum app, screens, actions, repositories, R2, jobs, CLI (binary `baldosa`)
 │   │   │       └── src/db/queries/  # hand-written .sql files
 │   │   ├── migrations/              # sqlx SQL migrations
@@ -61,7 +62,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   └── deploy.sh                    # config, releases, rollback, run, smoke, status (`platform` on the VM)
 ├── landing/                         # the personal landing page (static)
 └── .github/workflows/
-    ├── server.yml  identity.yml  web.yml   # checks (also called by deploy.yml)
+    ├── server.yml  bui.yml  identity.yml  web.yml   # checks (also called by deploy.yml)
     └── deploy.yml                   # push to main / v* tag / manual: checks, binaries, web → VM, smoke test
 ```
 
@@ -69,7 +70,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 
 ```mermaid
 flowchart LR
-    rust[Rust types<br/>baldosa-ui · baldosa-api] -- schemars --> bui[baldosa/contracts/bui.schema.json]
+    rust[Rust types<br/>bui · baldosa-api] -- schemars --> bui[baldosa/contracts/bui.schema.json]
     rust -- utoipa --> oas[baldosa/contracts/openapi.json]
     rust -- gen-contracts --> fx[baldosa/contracts/bui-fixtures/]
     core[baldosa-core::grid] -- gen-contracts --> gv[baldosa/contracts/grid_vectors.json]
@@ -98,7 +99,7 @@ format in [Grid §9](03-grid-and-rendering.md#9-shared-maths-and-conformance-vec
 sorted recursively, two-space indentation and a trailing newline, so output is byte-for-byte
 deterministic. Fixture files the code no longer produces are deleted by `gen` and reported by `gen-check`.
 `baldosa-core/tests/grid_vectors.rs` also checks the committed vectors against the code, and
-`baldosa-ui/tests/fixtures.rs` the committed BUI schema and fixtures.
+`bui/rust/tests/fixtures.rs` checks the fixtures against the schema.
 
 ## 3. Tooling
 

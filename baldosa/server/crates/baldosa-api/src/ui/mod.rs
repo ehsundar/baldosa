@@ -24,7 +24,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
     response::{IntoResponse, Response},
 };
-use baldosa_ui::{
+use bui::{
     ActionResult, Capabilities, Params, Platform, Policy, Screen,
     build::*,
     capabilities::{HEADER_CLIENT, HEADER_ISLANDS, HEADER_UI},
@@ -257,12 +257,7 @@ fn check_result(config: &Config, result: &ActionResult) -> Result<(), ApiError> 
 
 /// The verdict on an invalid document: a 500 (generic error body), unless this is a release build
 /// and every issue is advisory, which is logged and served.
-fn enforce(
-    err: baldosa_ui::InvalidDocument,
-    strict: bool,
-    what: &str,
-    id: &str,
-) -> Result<(), ApiError> {
+fn enforce(err: bui::InvalidDocument, strict: bool, what: &str, id: &str) -> Result<(), ApiError> {
     if strict || !err.is_advisory_only() {
         return Err(ApiError::Internal(err.into()));
     }

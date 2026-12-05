@@ -2,7 +2,7 @@
 //! `docs/12-server-driven-ui.md` §4.2). `?then=<route>` navigates there after signing in; without it
 //! the sheet is dismissed.
 
-use baldosa_ui::{Screen, build::*, validate::check_route};
+use bui::{Screen, build::*, validate::check_route};
 use futures::future::BoxFuture;
 
 use crate::{

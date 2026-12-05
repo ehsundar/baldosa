@@ -1,6 +1,6 @@
 //! `/admin/audit`: every admin action, newest first, paginated.
 
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 use uuid::Uuid;
 

@@ -4,7 +4,7 @@
 
 use std::collections::HashSet;
 
-use baldosa_ui::{
+use bui::{
     Colour,
     validate::{UrlUse, check_url},
 };

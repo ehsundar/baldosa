@@ -43,7 +43,7 @@ pub fn generate() -> anyhow::Result<Vec<Contract>> {
         },
         Contract {
             file_name: "bui.schema.json".into(),
-            contents: render(baldosa_ui::json_schema())?,
+            contents: render(bui::json_schema())?,
         },
         Contract {
             file_name: "grid_vectors.json".into(),
@@ -58,10 +58,10 @@ pub fn generate() -> anyhow::Result<Vec<Contract>> {
 /// BUI conformance fixtures (`contracts/bui-fixtures/*.json`) and their manifest `index.json`
 /// (`docs/12-server-driven-ui.md` §14).
 pub fn bui_fixtures() -> anyhow::Result<Vec<Contract>> {
-    let fixtures = baldosa_ui::fixtures::all();
+    let fixtures = bui::fixtures::all();
     let mut out = vec![Contract {
         file_name: format!("{BUI_FIXTURES_DIR}/index.json"),
-        contents: render(baldosa_ui::fixtures::index(&fixtures))?,
+        contents: render(bui::fixtures::index(&fixtures))?,
     }];
     for f in fixtures {
         out.push(Contract {

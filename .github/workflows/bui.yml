@@ -1,0 +1,41 @@
+name: bui
+
+# The shared BUI crate (bui/rust, ADR-0020). Every app that depends on it runs its own checks too.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bui/rust/**"
+      - ".github/workflows/bui.yml"
+  pull_request:
+    paths:
+      - "bui/rust/**"
+      - ".github/workflows/bui.yml"
+  # deploy.yml runs these checks before anything reaches the VM.
+  workflow_call:
+
+concurrency:
+  group: bui-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    working-directory: bui/rust
+
+jobs:
+  check:
+    name: fmt · clippy · tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bui/rust
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked

@@ -16,7 +16,7 @@
 //! tile" leads to `/rent/{x}/{y}`, which offers the renewal.
 
 use baldosa_core::grid::format_deep_link;
-use baldosa_ui::{
+use bui::{
     Screen,
     build::*,
     validate::{UrlUse, check_url},

@@ -102,7 +102,7 @@ async fn seed_and_publish_to_minio(pool: PgPool) {
             let m = meta(&bucket, &sheet_key).await;
             assert_eq!(m.content_type.as_deref(), Some(JSON));
             assert_eq!(m.cache_control.as_deref(), Some(CACHE_IMMUTABLE));
-            let sheet: baldosa_ui::Screen = json(&bucket, &sheet_key).await;
+            let sheet: bui::Screen = json(&bucket, &sheet_key).await;
             assert_eq!(sheet.route, format!("/tile/{}/{}", tile.x, tile.y));
         }
     }

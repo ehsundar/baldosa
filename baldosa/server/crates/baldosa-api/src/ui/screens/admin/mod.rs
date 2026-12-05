@@ -6,7 +6,7 @@ pub mod users;
 pub mod vouchers;
 pub mod world;
 
-use baldosa_ui::{Key, Screen, build::*};
+use bui::{Key, Screen, build::*};
 use futures::future::BoxFuture;
 use uuid::Uuid;
 

@@ -95,6 +95,8 @@ check:
     cd baldosa/server && cargo fmt --all --check
     cd baldosa/server && cargo clippy --all-targets -- -D warnings
     cd baldosa/server && cargo sqlx prepare --workspace --check -- --all-targets
+    cd bui/rust && cargo fmt --check
+    cd bui/rust && cargo clippy --all-targets -- -D warnings
     cd identity && cargo fmt --all --check
     cd identity && cargo clippy --all-targets -- -D warnings
     cd identity && DATABASE_URL="{{ identity_db }}" cargo sqlx prepare --check -- --all-targets
@@ -104,12 +106,14 @@ check:
 # All tests: Rust (unit + integration against local Postgres) and, if present, web.
 test:
     cd baldosa/server && cargo test
+    cd bui/rust && cargo test
     cd identity && DATABASE_URL="{{ identity_db }}" cargo test
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web test; else echo "baldosa/clients/web not found: skipping web tests"; fi
 
 # Format Rust code.
 fmt:
     cd baldosa/server && cargo fmt --all
+    cd bui/rust && cargo fmt
 
 # --- Production (docs/09-infrastructure.md, docs/runbooks/deploy.md) ---------------------------------
 

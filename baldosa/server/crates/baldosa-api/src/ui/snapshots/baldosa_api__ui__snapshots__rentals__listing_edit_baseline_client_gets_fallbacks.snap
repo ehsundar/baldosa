@@ -1,6 +1,6 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "s.for_client(&baldosa_ui::Capabilities::baseline())"
+expression: "s.for_client(&bui::Capabilities::baseline())"
 ---
 {
   "bui": "1.0",

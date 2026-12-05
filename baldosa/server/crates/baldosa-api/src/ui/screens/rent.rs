@@ -15,7 +15,7 @@ use baldosa_core::{
     pricing::rental_price,
     rentals::{self as rules, Availability, Blocking, Phase},
 };
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 use time::OffsetDateTime;
 use uuid::Uuid;

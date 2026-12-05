@@ -87,7 +87,7 @@ flowchart TB
         r_actions[BUI actions<br/>/v1/ui/actions/*]
     end
 
-    subgraph ui[baldosa-ui · protocol types + builders]
+    subgraph ui[bui · shared protocol types + builders]
         builders[Screen builders<br/>capability filtering]
     end
 

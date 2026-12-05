@@ -1,7 +1,7 @@
 //! Ergonomic builders, so screens read like their layout:
 //!
 //! ```
-//! use baldosa_ui::{build::*, ui, Action, Key, TextStyle};
+//! use bui::{build::*, ui, Action, Key, TextStyle};
 //!
 //! let screen = Screen::sheet("wallet", "/wallet")
 //!     .title("Wallet")

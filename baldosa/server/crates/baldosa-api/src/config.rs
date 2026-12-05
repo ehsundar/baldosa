@@ -617,7 +617,7 @@ impl Config {
             &self.public.min_client_versions.web,
             &self.public.min_client_versions.ios,
         ] {
-            if v.parse::<baldosa_ui::AppVersion>().is_err() {
+            if v.parse::<bui::AppVersion>().is_err() {
                 return Err(ConfigError::Invalid(format!(
                     "public.min_client_versions entries must be `major.minor.patch`, got {v:?}"
                 )));

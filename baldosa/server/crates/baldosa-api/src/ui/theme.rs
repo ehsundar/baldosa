@@ -1,7 +1,7 @@
 //! Brand tokens (`GET /v1/ui/theme`, `docs/12-server-driven-ui.md` §7). Bump `version` whenever a
 //! token changes so clients refetch.
 
-use baldosa_ui::{BUI_VERSION, CoinTokens, Colour, Theme};
+use bui::{BUI_VERSION, CoinTokens, Colour, Theme};
 
 /// Theme version; clients cache the theme until it changes.
 pub const THEME_VERSION: u32 = 2;

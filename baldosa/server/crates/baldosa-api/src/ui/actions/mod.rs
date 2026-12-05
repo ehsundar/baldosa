@@ -11,7 +11,7 @@ pub mod rental;
 pub mod session;
 pub mod wallet;
 
-use baldosa_ui::{ActionResult, FormValue, Key, Params};
+use bui::{ActionResult, FormValue, Key, Params};
 use uuid::Uuid;
 
 use super::{Access, ActionRoute};

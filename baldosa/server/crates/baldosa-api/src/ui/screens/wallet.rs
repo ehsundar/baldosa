@@ -2,7 +2,7 @@
 //! `/wallet?before={posting}` is the next page of the history list.
 
 use baldosa_core::ledger::TransferKind;
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 
 use crate::{

@@ -9,7 +9,7 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
 ## Non-negotiable decisions (see `docs/adr/`)
 
 - **Server:** Rust, `axum`, `tokio`, PostgreSQL 17. Modular monolith: `baldosa-core` (pure domain, no I/O),
-  `baldosa-ui` (BUI protocol), `baldosa-api` (binary). — ADR-0002
+  `baldosa-api` (binary), and the shared `bui` crate (`bui/rust`, the BUI protocol). — ADR-0002, ADR-0020
 - **SQL only. No ORM, no query builder** (no Diesel, SeaORM, SeaQuery, `sqlx::QueryBuilder`). Use `sqlx`
   `query!`/`query_as!`/`query_file_as!` with hand-written SQL, bound parameters only, schema only via
   SQL migrations. — ADR-0009

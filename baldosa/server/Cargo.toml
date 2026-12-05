@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/baldosa-core", "crates/baldosa-ui", "crates/baldosa-api"]
+members = ["crates/baldosa-core", "crates/baldosa-api"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,7 +10,8 @@ publish = false
 
 [workspace.dependencies]
 baldosa-core = { path = "crates/baldosa-core" }
-baldosa-ui = { path = "crates/baldosa-ui" }
+# BUI, shared by every app (ADR-0020).
+bui = { path = "../../bui/rust" }
 
 anyhow = "1"
 aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client"] }

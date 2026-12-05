@@ -1,7 +1,7 @@
 //! `session.revoke_all {}` (`docs/07-auth.md` §4): "Sign out everywhere" ends every platform
 //! session of the user, on every device and app, at the identity service.
 
-use baldosa_ui::{Action, ActionResult, Params, Tone};
+use bui::{Action, ActionResult, Params, Tone};
 use futures::future::BoxFuture;
 
 use crate::{error::ApiError, ui::UiCtx};

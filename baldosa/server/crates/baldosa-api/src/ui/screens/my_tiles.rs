@@ -1,6 +1,6 @@
 //! `/me/tiles` ("My tiles", linked from `/me`): the member's live rentals and archived listings.
 
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 use time::OffsetDateTime;
 

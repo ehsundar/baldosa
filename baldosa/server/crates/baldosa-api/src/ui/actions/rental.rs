@@ -4,7 +4,7 @@
 //! wallet and "My tiles".
 
 use baldosa_core::{grid::chunk_of, rentals::RentalError};
-use baldosa_ui::{Action, ActionResult, FormValue, Key, Params, Tone};
+use bui::{Action, ActionResult, FormValue, Key, Params, Tone};
 use futures::future::BoxFuture;
 use time::OffsetDateTime;
 
@@ -176,7 +176,7 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                     // Set up the listing next, in place of the buy screen.
                     None => Action::navigate_as(
                         format!("/listing/edit?rental={}", r.rental.id),
-                        baldosa_ui::Presentation::Replace,
+                        bui::Presentation::Replace,
                     ),
                     Some(_) => Action::dismiss(),
                 };

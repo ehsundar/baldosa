@@ -1,7 +1,7 @@
 //! `/me`: profile, display name and sign-out (`docs/06-api.md` §3.1). Sessions and devices belong to
 //! the platform account (identity service).
 
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 
 use crate::{

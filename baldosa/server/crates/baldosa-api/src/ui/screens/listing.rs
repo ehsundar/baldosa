@@ -10,7 +10,7 @@
 //! field) and the preview the `tile_preview` island. `listing.save` checks submissions with the same
 //! form ([`editor_form`]).
 
-use baldosa_ui::{
+use bui::{
     Island, Screen,
     build::*,
     islands::{ColourPickerProps, ImageUploadProps, TilePreviewProps},

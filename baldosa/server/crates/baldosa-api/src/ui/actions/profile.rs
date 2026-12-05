@@ -1,7 +1,7 @@
 //! `profile.update {display_name}`: renames the signed-in user and republishes their tiles (the owner
 //! name is in every tile document they own).
 
-use baldosa_ui::{ActionResult, FormValue, Key, Params, Tone};
+use bui::{ActionResult, FormValue, Key, Params, Tone};
 use futures::future::BoxFuture;
 
 use crate::{

@@ -1,6 +1,6 @@
 //! `/report/{listing_id}`: a member reports a listing (`listing.report`, `docs/06-api.md` §3.2).
 
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 use uuid::Uuid;
 

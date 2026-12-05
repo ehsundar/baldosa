@@ -43,7 +43,7 @@ flowchart TB
     end
 
     subgraph server[Server · Rust]
-        screens[Screen builders<br/>baldosa-ui crate]
+        screens[Screen builders<br/>bui crate]
         actions[Action handlers]
     end
 
@@ -295,7 +295,7 @@ just written, so the grid fetches it without waiting for `world.json`. A client 
 
 - **Client-side validation** uses only the declarative rules (`required`, lengths, `pattern`, ranges) for instant feedback.
 - **Server-side validation is authoritative**; the same rule set is applied in Rust (`Form::check` in
-  `baldosa-ui`), then domain rules on top.
+  `bui`), then domain rules on top.
 - Lengths (`min_len`, `max_len`) count **Unicode code points** on every platform (JS `[...s].length`, Swift
   `s.unicodeScalars.count`, Rust `s.chars().count()`). Empty optional values are only checked by `required`.
 - `pattern` is anchored (`^…$`) and limited to the subset Rust `regex`, JavaScript and `NSRegularExpression`
@@ -392,7 +392,7 @@ Rules:
    Interactive: `button`, `icon_button`, `link`, `form`) — are frozen at 1.0 and must be implemented by every
    client. Island fallbacks and the pre-built public screens use only core components.
 
-Header parsing (`baldosa_ui::Capabilities::from_headers`):
+Header parsing (`bui::Capabilities::from_headers`):
 
 | Header | Format | Missing | Malformed / out of range |
 |---|---|---|---|
@@ -432,19 +432,19 @@ Header parsing (`baldosa_ui::Capabilities::from_headers`):
 ## 12. Server implementation (Rust)
 
 ```
+bui/rust/                    # crate `bui`, shared by every app (ADR-0020)
+├── src/screen.rs            # envelope, Screen::for_client
+├── src/components.rs        # enums/structs with serde + schemars derives
+├── src/islands.rs           # native islands and their props
+├── src/actions.rs
+├── src/result.rs            # ActionResult
+├── src/theme.rs
+├── src/values.rs            # Colour, Key, Icon, FormValue, DisplayValue
+├── src/builder.rs           # ergonomic builders: Screen::sheet("tile", "/tile/3/-4").title(..).body(ui![...])
+├── src/capabilities.rs      # header parsing
+├── src/validate.rs          # document checks + authoritative form checks
+└── src/fixtures.rs          # conformance fixtures (written by gen-contracts)
 baldosa/server/crates/
-├── baldosa-ui/              # BUI protocol: types, builders, capability filtering, JSON Schema export
-│   ├── src/screen.rs        # envelope, Screen::for_client
-│   ├── src/components.rs    # enums/structs with serde + schemars derives
-│   ├── src/islands.rs       # native islands and their props
-│   ├── src/actions.rs
-│   ├── src/result.rs        # ActionResult
-│   ├── src/theme.rs
-│   ├── src/values.rs        # Colour, Key, Icon, FormValue, DisplayValue
-│   ├── src/builder.rs       # ergonomic builders: Screen::sheet("tile", "/tile/3/-4").title(..).body(ui![...])
-│   ├── src/capabilities.rs  # header parsing
-│   ├── src/validate.rs      # document checks + authoritative form checks
-│   └── src/fixtures.rs      # conformance fixtures (written by gen-contracts)
 └── baldosa-api/
     └── src/ui/
         ├── screens/         # one module per screen: tile.rs, rent.rs, wallet.rs, admin/…
@@ -478,7 +478,7 @@ baldosa/server/crates/
 | Snapshot tests (clients) | Rendered images of fixtures (iOS: swift-snapshot-testing; web: Playwright screenshots) |
 | `just ui-preview <route>` | Prints the JSON for a route against the local database |
 
-**Fixture format.** Fixtures are generated from Rust (`baldosa_ui::fixtures`) by `just gen` and checked by
+**Fixture format.** Fixtures are generated from Rust (`bui::fixtures`) by `just gen` and checked by
 `just gen-check`. Each file holds one document (a screen, an `ActionResult` or the theme); `index.json` lists
 `{name, file, kind: screen|action_result|theme, conforms, description}` where `description` says what a
 renderer must show or do. Groups: `component.*` (one per component), `island.*` (one per island, with its

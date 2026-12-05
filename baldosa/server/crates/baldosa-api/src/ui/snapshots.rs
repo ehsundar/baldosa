@@ -3,7 +3,7 @@
 //! policy and adapted for both a full-capability and a baseline client.
 #![allow(clippy::unwrap_used)]
 
-use baldosa_ui::{Capabilities, Screen};
+use bui::{Capabilities, Screen};
 use time::macros::datetime;
 use uuid::Uuid;
 
@@ -702,7 +702,7 @@ mod rentals {
                 attach: false,
             },
         );
-        insta::assert_json_snapshot!(s.for_client(&baldosa_ui::Capabilities::baseline()));
+        insta::assert_json_snapshot!(s.for_client(&bui::Capabilities::baseline()));
     }
 
     #[test]

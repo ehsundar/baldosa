@@ -8,7 +8,7 @@
 use std::time::Duration;
 
 use baldosa_core::{ledger::LedgerError, voucher::VoucherError};
-use baldosa_ui::{ActionResult, Key, Params, Tone};
+use bui::{ActionResult, Key, Params, Tone};
 use futures::future::BoxFuture;
 
 use crate::{

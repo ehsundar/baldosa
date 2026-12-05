@@ -100,16 +100,14 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
         assert!(puts.contains(&format!("l/{id}/r1.bui-1.json")));
     }
     // The sheet is a baseline BUI screen for the tile (docs/13 §4).
-    let sheet: baldosa_ui::Screen = json(&store, &format!("l/{a}/r1.bui-1.json"));
+    let sheet: bui::Screen = json(&store, &format!("l/{a}/r1.bui-1.json"));
     assert_eq!(
         (sheet.id.as_str(), sheet.route.as_str()),
         ("tile", "/tile/3/1")
     );
     assert_eq!(sheet.title.as_deref(), Some("Ana's bakery"));
     assert_eq!(
-        sheet
-            .clone()
-            .for_client(&baldosa_ui::Capabilities::baseline()),
+        sheet.clone().for_client(&bui::Capabilities::baseline()),
         sheet
     );
 
@@ -120,7 +118,7 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
     assert_eq!(world.chunks.len(), 2);
     assert_eq!(world.chunks["0,0"], 2); // two listings placed: bumped twice
     assert_eq!(world.chunks["-1,-1"], 1);
-    assert_eq!(world.bui_baseline, baldosa_ui::BUI_VERSION);
+    assert_eq!(world.bui_baseline, bui::BUI_VERSION);
 
     let chunk: ChunkDocument = json(&store, "c/0_0/v2.json");
     assert_eq!((chunk.cx, chunk.cy, chunk.version), (0, 0, 2));

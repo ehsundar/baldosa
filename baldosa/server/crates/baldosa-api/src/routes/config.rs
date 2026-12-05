@@ -100,7 +100,7 @@ impl From<&Config> for ClientConfig {
     fn from(c: &Config) -> Self {
         let images = &c.limits.images;
         Self {
-            bui_version: baldosa_ui::BUI_VERSION.to_owned(),
+            bui_version: bui::BUI_VERSION.to_owned(),
             cdn_base_url: c.public.cdn_base_url.trim_end_matches('/').to_owned(),
             min_client_versions: c.public.min_client_versions.clone(),
             features: Features {

@@ -1,7 +1,7 @@
 //! `/admin/vouchers` (list), `/admin/vouchers/new` (create) and `/admin/vouchers/{id}` (details,
 //! disable, redemptions).
 
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 use time::OffsetDateTime;
 use uuid::Uuid;

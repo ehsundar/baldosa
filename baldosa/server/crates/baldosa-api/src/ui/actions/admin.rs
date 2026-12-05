@@ -8,7 +8,7 @@ use baldosa_core::{
     ledger::LedgerError,
     voucher::VoucherError,
 };
-use baldosa_ui::{Action, ActionResult, Key, Params, Presentation, Tone};
+use bui::{Action, ActionResult, Key, Params, Presentation, Tone};
 use futures::future::BoxFuture;
 use time::{Date, macros::format_description};
 

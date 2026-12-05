@@ -3,7 +3,7 @@
 //! (`admin.world.grow`); growth cannot be undone.
 
 use baldosa_core::grid::WorldBounds;
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 
 use crate::{

@@ -1,7 +1,7 @@
 //! `/admin/users?q=…` (search) and `/admin/users/{id}` (details, grant coins, suspend / reactivate,
 //! history).
 
-use baldosa_ui::{Screen, build::*};
+use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 use uuid::Uuid;
 

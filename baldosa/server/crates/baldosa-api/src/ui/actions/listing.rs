@@ -1,7 +1,7 @@
 //! `listing.save {listing_id?, rental_id?, title, description, link_url, contact, image_ids[],
 //! accent_color?}` and `listing.report {listing_id, reason}` (`docs/06-api.md` §3.2).
 
-use baldosa_ui::{Action, ActionResult, FormValue, Key, Params, Tone};
+use bui::{Action, ActionResult, FormValue, Key, Params, Tone};
 use futures::future::BoxFuture;
 use time::OffsetDateTime;
 
@@ -96,7 +96,7 @@ pub fn save<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionRe
                     // Keep editing the listing that now exists.
                     result = result.then(Action::navigate_as(
                         format!("/listing/edit?listing={}", saved.listing),
-                        baldosa_ui::Presentation::Replace,
+                        bui::Presentation::Replace,
                     ));
                 }
                 Ok(result)

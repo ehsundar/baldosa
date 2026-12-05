@@ -2,17 +2,14 @@
 //!
 //! - every conforming fixture validates against `bui.schema.json` and round-trips through the types;
 //! - every `compat.*` fixture is rejected by the schema (it simulates a newer server);
-//! - every component, action, island and `ActionResult` status of the schema appears in a fixture;
-//! - the committed `contracts/bui-fixtures/` and `contracts/bui.schema.json` match the code.
+//! - every component, action, island and `ActionResult` status of the schema appears in a fixture.
+//!
+//! The committed copies in `baldosa/contracts/` are checked by `baldosa gen-contracts --check`.
 
-use std::{collections::BTreeSet, fs, path::PathBuf};
+use std::collections::BTreeSet;
 
-use baldosa_ui::{BuiDocument, fixtures};
+use bui::{BuiDocument, fixtures};
 use serde_json::Value;
-
-fn contracts_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../contracts")
-}
 
 fn validator(schema: &Value) -> jsonschema::Validator {
     jsonschema::validator_for(schema).unwrap_or_else(|e| panic!("schema does not compile: {e}"))
@@ -26,7 +23,7 @@ fn errors(v: &jsonschema::Validator, doc: &Value) -> Vec<String> {
 
 #[test]
 fn fixtures_validate_against_the_schema_and_round_trip() {
-    let v = validator(&baldosa_ui::json_schema());
+    let v = validator(&bui::json_schema());
     for f in fixtures::all() {
         let errs = errors(&v, &f.document);
         if f.conforms {
@@ -70,7 +67,7 @@ fn collect(doc: &Value, prop: &str, out: &mut BTreeSet<String>) {
 
 #[test]
 fn fixtures_cover_every_component_action_island_and_status() {
-    let schema = baldosa_ui::json_schema();
+    let schema = bui::json_schema();
     let conforming: Vec<_> = fixtures::all().into_iter().filter(|f| f.conforms).collect();
     let mut types = BTreeSet::new();
     let mut islands = BTreeSet::new();
@@ -107,32 +104,5 @@ fn fixtures_cover_every_component_action_island_and_status() {
                 "missing {prefix}.{t}"
             );
         }
-    }
-}
-
-#[test]
-fn committed_contracts_match_the_code() {
-    let dir = contracts_dir();
-    let committed: Value =
-        serde_json::from_str(&fs::read_to_string(dir.join("bui.schema.json")).unwrap()).unwrap();
-    assert_eq!(committed, baldosa_ui::json_schema(), "run `just gen`");
-    let v = validator(&committed);
-
-    let all = fixtures::all();
-    let index: Value =
-        serde_json::from_str(&fs::read_to_string(dir.join("bui-fixtures/index.json")).unwrap())
-            .unwrap();
-    assert_eq!(index, fixtures::index(&all), "run `just gen`");
-    for f in &all {
-        let text = fs::read_to_string(dir.join("bui-fixtures").join(f.file_name()))
-            .unwrap_or_else(|e| panic!("{}: {e}", f.file_name()));
-        let doc: Value = serde_json::from_str(&text).unwrap();
-        assert_eq!(
-            doc,
-            f.document,
-            "{} is stale: run `just gen`",
-            f.file_name()
-        );
-        assert_eq!(v.is_valid(&doc), f.conforms, "{}", f.file_name());
     }
 }

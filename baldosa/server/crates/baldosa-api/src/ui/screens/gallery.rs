@@ -1,7 +1,7 @@
 //! `/dev/gallery`: every BUI conformance fixture as a screen, to compare renderers side by side
 //! (`docs/12-server-driven-ui.md` §14). Admins, or anyone while `dev_auth` is on.
 
-use baldosa_ui::{
+use bui::{
     Screen,
     build::*,
     fixtures::{self, FixtureKind},

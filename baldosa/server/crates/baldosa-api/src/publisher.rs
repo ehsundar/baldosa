@@ -77,7 +77,7 @@ pub enum PublishError {
     #[error("tile sheet for listing {listing}: {source}")]
     InvalidSheet {
         listing: Uuid,
-        source: baldosa_ui::InvalidDocument,
+        source: bui::InvalidDocument,
     },
     #[error("invalid publish job: {0}")]
     InvalidJob(String),
@@ -136,7 +136,7 @@ pub struct Publisher<S> {
     chunk_document_max: usize,
     /// URLs and validation policy of the pre-built tile sheets.
     sheet_urls: SheetUrls,
-    sheet_policy: baldosa_ui::Policy,
+    sheet_policy: bui::Policy,
 }
 
 impl<S: ObjectStore> Publisher<S> {
@@ -651,7 +651,7 @@ async fn world_document(conn: &mut sqlx::PgConnection) -> Result<WorldDocument, 
         world_version: world.version,
         bounds: world.bounds.into(),
         chunks: chunks.into_iter().map(|(c, v)| (c.key(), v)).collect(),
-        bui_baseline: baldosa_ui::BUI_VERSION.to_owned(),
+        bui_baseline: bui::BUI_VERSION.to_owned(),
         published_at: now.replace_nanosecond(0).unwrap_or(now),
     })
 }

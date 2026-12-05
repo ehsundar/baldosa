@@ -25,11 +25,13 @@ on:
       - "baldosa/server/**"
       - "baldosa/clients/web/**"
       - "baldosa/contracts/**"
+      - "bui/rust/**"
       - "identity/**"
       - "platform/**"
       - "landing/**"
       - ".github/workflows/deploy.yml"
       - ".github/workflows/server.yml"
+      - ".github/workflows/bui.yml"
       - ".github/workflows/identity.yml"
       - ".github/workflows/web.yml"
     tags: ["v*"]
@@ -57,6 +59,11 @@ jobs:
     name: server checks
     needs: ref-guard
     uses: ./.github/workflows/server.yml
+
+  bui-checks:
+    name: bui checks
+    needs: ref-guard
+    uses: ./.github/workflows/bui.yml
 
   identity-checks:
     name: identity checks
@@ -144,7 +151,7 @@ jobs:
 
   deploy:
     name: deploy to the VM + smoke test
-    needs: [server-checks, identity-checks, web-checks, binaries, web]
+    needs: [server-checks, bui-checks, identity-checks, web-checks, binaries, web]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
