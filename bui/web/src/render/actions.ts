@@ -153,11 +153,13 @@ async function submit(
   }
   const body = { ...(form?.values() ?? {}), ...extra };
   form?.setBusy(true);
+  let status: string | null;
   try {
-    await post(actionId, body, form, ctx);
+    status = await post(actionId, body, form, ctx);
   } finally {
     form?.setBusy(false);
   }
+  if (status === 'ok') form?.reset();
 }
 
 async function post(
@@ -165,7 +167,7 @@ async function post(
   body: Record<string, FormValue>,
   form: FormScope | null,
   ctx: ActionContext,
-): Promise<void> {
+): Promise<string | null> {
   const key = intentKey(ctx.source);
   let result: ActionResult;
   try {
@@ -176,7 +178,7 @@ async function post(
       if (err.status === 401) {
         pendingKeys.delete(ctx.source);
         ctx.host.signIn(null);
-        return;
+        return null;
       }
       const text =
         err.status === 429 ? RATE_LIMITED : err.status === 403 ? FORBIDDEN : GENERIC_ERROR;
@@ -184,10 +186,11 @@ async function post(
     } else {
       showBanner(danger(NETWORK_ERROR), form, ctx);
     }
-    return;
+    return null;
   }
   pendingKeys.delete(ctx.source);
   await applyResult(result, { ...ctx, form: form ?? ctx.form });
+  return result.status;
 }
 
 function showBanner(b: Banner | null, form: FormScope | null, ctx: ActionContext): void {

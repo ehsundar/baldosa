@@ -55,6 +55,8 @@ export interface FormScope {
   showFieldErrors(errors: Readonly<Record<string, string>>): string[];
   setBusy(busy: boolean): void;
   showBanner(banner: Banner | null): void;
+  /** Shows the document's values again (after a successful submit: quick add clears itself). */
+  reset(): void;
 }
 
 export interface ScreenScope {

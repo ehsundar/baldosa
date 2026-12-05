@@ -99,12 +99,14 @@ export function LinkNode({ node }: { node: ComponentOf<'link'> }) {
 }
 
 export function FormNode({ node }: { node: ComponentOf<'form'> }) {
-  const { store, busy, banner } = useFormStore(typeof node.id === 'string' ? node.id : null);
+  const { store, busy, banner, generation } = useFormStore(
+    typeof node.id === 'string' ? node.id : null,
+  );
   return (
     <FormProvider store={store} busy={busy}>
       <FormBody node={node} busy={busy}>
         {banner && <BannerNode node={banner} />}
-        <BuiChildren nodes={node.children} />
+        <BuiChildren key={generation} nodes={node.children} />
       </FormBody>
     </FormProvider>
   );

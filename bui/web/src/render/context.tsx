@@ -132,7 +132,11 @@ export class FormStore implements FormScope {
 
   constructor(
     readonly id: string | null,
-    private readonly ui: { setBusy(b: boolean): void; setBanner(b: Banner | null): void },
+    private readonly ui: {
+      setBusy(b: boolean): void;
+      setBanner(b: Banner | null): void;
+      reset(): void;
+    },
   ) {}
 
   register(name: string, field: FieldHandle): () => void {
@@ -189,6 +193,10 @@ export class FormStore implements FormScope {
   showBanner(banner: Banner | null): void {
     this.ui.setBanner(banner);
   }
+
+  reset(): void {
+    this.ui.reset();
+  }
 }
 
 /** Provides a form scope to its inputs and registers it with the screen under its `id`. */
@@ -196,16 +204,29 @@ export function useFormStore(id: string | null): {
   store: FormStore;
   busy: boolean;
   banner: Banner | null;
+  /** Bumped by `reset()`: the form's inputs remount with the document's values. */
+  generation: number;
 } {
   const scope = useScope();
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState<Banner | null>(null);
-  const store = useMemo(() => new FormStore(id, { setBusy, setBanner }), [id]);
+  const [generation, setGeneration] = useState(0);
+  const store = useMemo(
+    () =>
+      new FormStore(id, {
+        setBusy,
+        setBanner,
+        reset: () => {
+          setGeneration((g) => g + 1);
+        },
+      }),
+    [id],
+  );
   useEffect(() => {
     if (id !== null && scope instanceof ScreenScopeImpl) return scope.registerForm(id, store);
     return undefined;
   }, [id, scope, store]);
-  return { store, busy, banner };
+  return { store, busy, banner, generation };
 }
 
 export function FormProvider({
@@ -248,6 +269,13 @@ export function useField<T extends FormValue>(
   const form = useForm();
   const [value, setValue] = useState<T>(initial);
   const [error, setError] = useState<string | null>(null);
+  // A refetched document with a new value for this input shows it.
+  const [seen, setSeen] = useState(initial);
+  if (JSON.stringify(seen) !== JSON.stringify(initial)) {
+    setSeen(initial);
+    setValue(initial);
+    setError(null);
+  }
   const input = useRef<HTMLElement | null>(null);
   const bindInput = useCallback((el: HTMLElement | null) => {
     input.current = el;

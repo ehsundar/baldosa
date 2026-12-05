@@ -352,3 +352,22 @@ describe('BUI 1.1', () => {
     });
   });
 });
+
+describe('forms after a submit', () => {
+  it('show the document again after ok, and keep what was typed after invalid', async () => {
+    const host = show(screenFixture('action.submit'));
+    const field = (): HTMLInputElement => screen.getByLabelText('Voucher code');
+    host.nextResult = { status: 'invalid', field_errors: { code: 'Unknown code.' } };
+    await userEvent.type(field(), 'WRONG');
+    await click('Redeem');
+    await waitFor(() => {
+      expect(screen.getByText('Unknown code.')).toBeTruthy();
+    });
+    expect(field().value).toBe('WRONG');
+    host.nextResult = { status: 'ok' };
+    await click('Redeem');
+    await waitFor(() => {
+      expect(field().value).toBe('');
+    });
+  });
+});
