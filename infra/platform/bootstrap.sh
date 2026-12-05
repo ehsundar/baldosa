@@ -47,7 +47,14 @@ log() { printf 'bootstrap: %s\n' "$*" >&2; }
 
 db_url() { grep -E "postgres://$1:" "$creds" 2>/dev/null | tail -n 1 | awk '{print $2}'; }
 backup_password() { grep 'BACKUP_PGPASSWORD' "$creds" 2>/dev/null | tail -n 1 | awk '{print $NF}'; }
-old_value() { [[ -f /opt/baldosa/.env ]] && grep -E "^$1=" /opt/baldosa/.env | tail -n 1 | cut -d= -f2- || true; }
+# The pre-platform copy first: `cat >/opt/baldosa/.env` below truncates that file before its heredoc reads
+# the old values from it.
+old_value() {
+    local f
+    for f in /opt/baldosa/.env.pre-platform /opt/baldosa/.env; do
+        [[ -f "$f" ]] && { grep -E "^$1=" "$f" | tail -n 1 | cut -d= -f2- || true; return; }
+    done
+}
 
 # --- 2. environment files -------------------------------------------------------------------------
 install -d -m 755 /opt/platform /opt/platform/cloudflared /opt/baldosa
