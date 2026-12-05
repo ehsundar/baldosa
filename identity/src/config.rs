@@ -312,10 +312,12 @@ impl Config {
             if self.log.format == LogFormat::Pretty {
                 return invalid("log.format must be json in production".into());
             }
+            // An empty secret means the app has no internal API access (internal.rs never matches it).
             for (id, app) in &self.apps {
-                if app.service_secret.len() < 32 || app.service_secret.starts_with("dev-") {
+                let secret = &app.service_secret;
+                if !secret.is_empty() && (secret.len() < 32 || secret.starts_with("dev-")) {
                     return invalid(format!(
-                        "apps.{id}.service_secret must be a random secret of 32+ characters in production"
+                        "apps.{id}.service_secret must be empty or a random secret of 32+ characters in production"
                     ));
                 }
             }
@@ -351,6 +353,8 @@ mod tests {
         assert!(c.validate().is_err(), "the dev service secret is refused");
         c.apps.get_mut("baldosa").unwrap().service_secret = "s".repeat(40);
         c.validate().unwrap();
+        // Finexito has no internal API access, so no secret.
+        assert!(c.app("finexito").unwrap().service_secret.is_empty());
         c.dev_auth = true;
         assert!(c.validate().is_err());
     }
