@@ -19,6 +19,7 @@ import {
 import { Separator } from '../components/ui/separator';
 import { Skeleton } from '../components/ui/skeleton';
 import { Button } from '../components/ui/button';
+import { Checkbox } from '../components/ui/checkbox';
 import { cn } from '../lib/utils';
 import { safeColour } from '../protocol/format';
 import { safeMediaUrl } from '../protocol/media';
@@ -120,9 +121,51 @@ function RowLeading({ row }: { row: RowData }) {
       ) : null;
     }
     default:
+      // `check` is drawn by RowCheck, outside the row's button.
       return null;
   }
 }
+
+/** Checkbox colours per tone (a task's priority). */
+const CHECK_TONE = {
+  neutral: '',
+  info: 'border-info data-[state=checked]:border-info data-[state=checked]:bg-info',
+  positive: 'border-success data-[state=checked]:border-success data-[state=checked]:bg-success',
+  warning: 'border-warning data-[state=checked]:border-warning data-[state=checked]:bg-warning',
+  danger:
+    'border-destructive data-[state=checked]:border-destructive data-[state=checked]:bg-destructive',
+} as const;
+
+/**
+ * The `check` row leading (BUI 1.1): ticks at once, then runs its action; the server's answer (a
+ * refetch) settles the real state.
+ */
+function RowCheck({ row, check }: { row: RowData; check: Record<string, unknown> }) {
+  const [run, busy] = useAction();
+  const server = check.checked === true;
+  const [ticked, setTicked] = useState(server);
+  const [shown, setShown] = useState(server);
+  if (shown !== server) {
+    setShown(server);
+    setTicked(server);
+  }
+  return (
+    <ItemMedia className="self-center">
+      <Checkbox
+        checked={ticked}
+        disabled={busy}
+        aria-label={row.a11y_label ?? row.title}
+        className={cn('size-5 rounded-full', CHECK_TONE[enumOr(check.tone, TONES, 'neutral')])}
+        onCheckedChange={(v) => {
+          setTicked(v === true);
+          void run(check.action);
+        }}
+      />
+    </ItemMedia>
+  );
+}
+
+const INDENT = ['', 'ml-6', 'ml-12', 'ml-18', 'ml-24'] as const;
 
 function RowTrailing({ row }: { row: RowData }) {
   const theme = useTheme();
@@ -158,12 +201,25 @@ export function Row({
 }) {
   const [run, busy] = useAction();
   const action: unknown = row.action;
+  const check: unknown = row.leading;
+  const hasCheck = isObject(check) && check.type === 'check';
+  const badges = Array.isArray(row.badges) ? row.badges : [];
+  const indent = INDENT[Math.min(Math.max(Math.trunc(row.indent ?? 0) || 0, 0), 4)];
   const content = (
     <>
       <RowLeading row={row} />
       <ItemContent className="min-w-0">
         <ItemTitle className="break-words">{row.title}</ItemTitle>
         {typeof row.subtitle === 'string' && <ItemDescription>{row.subtitle}</ItemDescription>}
+        {badges.length > 0 && (
+          <div className="flex flex-wrap gap-1 pt-0.5">
+            {badges.map((b, i) => (
+              <Badge key={i} {...BADGE_TONE[enumOr(b.tone, TONES, 'neutral')]}>
+                {str(b.text)}
+              </Badge>
+            ))}
+          </div>
+        )}
       </ItemContent>
       <ItemActions>
         <RowTrailing row={row} />
@@ -176,28 +232,39 @@ export function Row({
       </ItemActions>
     </>
   );
+  const checkBox = hasCheck ? <RowCheck row={row} check={check} /> : null;
   if (!isObject(action)) {
     return (
       <Item
         variant={variant}
         size="sm"
+        className={indent}
         {...(row.a11y_label ? { role: 'group', 'aria-label': row.a11y_label } : {})}
       >
+        {checkBox}
         {content}
       </Item>
     );
   }
+  const button = (
+    <button
+      type="button"
+      className={cn(
+        'flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left disabled:opacity-60',
+        !hasCheck && 'w-full',
+      )}
+      aria-label={row.a11y_label ?? undefined}
+      disabled={busy}
+      onClick={() => void run(action)}
+    >
+      {content}
+    </button>
+  );
+  // A checkbox cannot sit inside the row's button: they stand side by side.
   return (
-    <Item variant={variant} size="sm" asChild>
-      <button
-        type="button"
-        className="w-full cursor-pointer text-left hover:bg-accent/50 disabled:opacity-60"
-        aria-label={row.a11y_label ?? undefined}
-        disabled={busy}
-        onClick={() => void run(action)}
-      >
-        {content}
-      </button>
+    <Item variant={variant} size="sm" className={cn('hover:bg-accent/50', indent)}>
+      {checkBox}
+      {button}
     </Item>
   );
 }

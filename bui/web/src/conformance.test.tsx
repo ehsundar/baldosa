@@ -315,3 +315,40 @@ describe('lists', () => {
     expect(callsTo(host, 'fetchScreen')).toEqual([['/wallet?cursor=c2']]);
   });
 });
+
+describe('BUI 1.1', () => {
+  it('ticks a task at once and runs the check action, beside the row button', async () => {
+    const host = show(screenFixture('state.task_rows'));
+    const box = screen.getByRole('checkbox', { name: 'Buy milk' });
+    expect(box.closest('button[type=button]:not([role=checkbox])')).toBeNull();
+    await userEvent.click(box);
+    expect(box.getAttribute('data-state')).toBe('checked');
+    expect(callsTo(host, 'postAction')[0]?.slice(0, 2)).toEqual([
+      'todos.task.complete',
+      { id: '1' },
+    ]);
+    await click(/^Buy milk/);
+    expect(callsTo(host, 'navigate')).toEqual([['/todos/tasks/1', null]]);
+  });
+
+  it('shows badges under the title', () => {
+    show(screenFixture('state.task_rows'));
+    expect(screen.getByText('home')).toBeTruthy();
+    expect(screen.getByText('errand')).toBeTruthy();
+  });
+
+  it('opens a menu and confirms its destructive item', async () => {
+    const host = show(screenFixture('component.menu'));
+    await click('Project menu');
+    await userEvent.click(await screen.findByRole('menuitem', { name: /Delete project/ }));
+    await waitFor(() => {
+      expect(callsTo(host, 'confirm')).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(callsTo(host, 'postAction')[0]?.slice(0, 2)).toEqual([
+        'todos.project.delete',
+        { id: '7' },
+      ]);
+    });
+  });
+});

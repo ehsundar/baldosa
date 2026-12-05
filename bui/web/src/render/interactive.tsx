@@ -2,7 +2,14 @@
  * Interactive components (docs/12-server-driven-ui.md §4.2): `button`, `icon_button`, `link`, `form`.
  */
 import type { SyntheticEvent } from 'react';
+import { Check } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
 import { Spinner } from '../components/ui/spinner';
 import {
   BUTTON_STYLES,
@@ -129,5 +136,44 @@ function FormBody({
       {/* Lets Return submit forms that have no submit button of their own. */}
       <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
     </form>
+  );
+}
+
+type MenuItemData = ComponentOf<'menu'>['items'][number];
+
+function MenuEntry({ item }: { item: MenuItemData }) {
+  const [go] = useConfirmedAction(item.confirm);
+  return (
+    <DropdownMenuItem
+      variant={item.destructive === true ? 'destructive' : 'default'}
+      onSelect={() => {
+        go(item.action);
+      }}
+    >
+      {knownIcon(item.icon) ? <BuiIcon icon={item.icon} /> : null}
+      <span className="flex-1">{str(item.label)}</span>
+      {item.checked === true && <Check aria-label="Selected" />}
+    </DropdownMenuItem>
+  );
+}
+
+/** `menu` (BUI 1.1): an icon button opening a dropdown of actions. */
+export function MenuNode({ node }: { node: ComponentOf<'menu'> }) {
+  const label = str(node.label);
+  const icon = knownIcon(node.icon) ? node.icon : 'more';
+  const items = Array.isArray(node.items) ? node.items : [];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" aria-label={label} title={label}>
+          <BuiIcon icon={icon} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-48">
+        {items.map((item, i) => (
+          <MenuEntry key={i} item={item} />
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

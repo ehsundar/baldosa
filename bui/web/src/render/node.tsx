@@ -19,7 +19,7 @@ import {
   TextNode,
 } from './content';
 import { ChoiceNode, HiddenNode, StepperNode, TextInputNode, ToggleNode } from './inputs';
-import { ButtonNode, FormNode, IconButtonNode, LinkNode } from './interactive';
+import { ButtonNode, FormNode, IconButtonNode, LinkNode, MenuNode } from './interactive';
 import {
   CardNode,
   DividerNode,
@@ -102,14 +102,13 @@ export function BuiNode({ node }: { node: unknown }): ReactNode {
       return <LinkNode node={c} />;
     case 'form':
       return <FormNode node={c} />;
+    case 'menu':
+      return <MenuNode node={c} />;
     case 'native': {
       const Island = islands[c.island];
       if (!Island) return <BuiNode node={c.fallback} />;
       return <Island props={c.props as never} node={c} />;
     }
-    default:
-      // BUI 1.1 components this renderer does not draw yet: the §9 fallback.
-      return <Fallback node={node} />;
   }
 }
 

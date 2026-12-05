@@ -1,6 +1,14 @@
 /** BUI's shared icon set (docs/12-server-driven-ui.md §4.2) drawn with lucide icons, as shadcn does. */
 import {
+  Archive,
   ArrowLeft,
+  Ellipsis,
+  Filter,
+  Folder,
+  Inbox,
+  Star,
+  Tag,
+  Undo2,
   Calendar,
   Check,
   ChevronRight,
@@ -83,6 +91,15 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   user: User,
   wallet: Wallet,
   warning: TriangleAlert,
+  // BUI 1.1
+  archive: Archive,
+  filter: Filter,
+  folder: Folder,
+  inbox: Inbox,
+  more: Ellipsis,
+  star: Star,
+  tag: Tag,
+  undo: Undo2,
 };
 
 /** Whether `name` is an icon this client knows (an unknown icon renders nothing, §9). */
