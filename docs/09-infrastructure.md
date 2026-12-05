@@ -150,13 +150,19 @@ with `BACKUP_KEEP_DAILY=30`), so a leaked token or a pruning bug cannot destroy 
 flowchart LR
     push[push / PR] --> chk[server.yml · identity.yml · web.yml<br/>fmt · clippy · tests · sqlx check<br/>tsc · lint · tests]
     trig[push to main · v* tag · manual run<br/>main or v* only] --> dchk[deploy.yml: server + identity checks]
-    dchk --> img[build + push<br/>identity · baldosa-api · baldosa-web · baldosa-backup :sha]
+    trig --> bin[compile baldosa · identity<br/>native release, rust-cache]
+    bin --> img[build + push<br/>identity · baldosa-api · baldosa-web · baldosa-backup :sha]
+    dchk --> dep
     img --> dep[ssh deploy<br/>copy compose files + Caddyfile + ingress<br/>platform up -d, then baldosa up -d]
     dep --> smoke[smoke test through the gateway<br/>/auth/readyz · /baldosa/api/readyz · /baldosa/]
     smoke --> latest[tag :latest<br/>= deployed :sha]
 ```
 
-- **Checks** run on every push and PR; deploys run them first (reusable workflows).
+- **Checks** run on every push and PR; deploys run them (reusable workflows) in parallel with the image
+  builds, and nothing reaches the VM until both are done. The Rust images do not compile in Docker in CI:
+  the binaries are built natively with a warm `rust-cache` and copied in (`--target prebuilt` of
+  `server/Dockerfile` and `identity/Dockerfile`); the default target still compiles inside Docker for local
+  builds, `just deploy-vm` and `bootstrap.sh`.
 - **Every push to `main` deploys** ([`deploy.yml`](../.github/workflows/deploy.yml), GitHub `production`
   environment), filtered by path: `server/`, `identity/`, `clients/web/`, `contracts/`, `infra/platform/`,
   the Baldosa compose file, `infra/backup/`, `infra/web/` and the workflows. Runs queue; other refs are refused.

@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
  && install -D -m 0755 target/release/baldosa /out/baldosa
 
 # ---------------------------------------------------------------------------------------------------
-FROM ${RUNTIME_IMAGE} AS runtime
+FROM ${RUNTIME_IMAGE} AS base
 
 # ca-certificates: TLS to R2 and other HTTPS endpoints. curl: the container healthcheck (/readyz).
 RUN apt-get update \
@@ -39,8 +39,6 @@ RUN apt-get update \
  && useradd --system --uid 10001 --gid baldosa --no-create-home --home-dir /nonexistent \
         --shell /usr/sbin/nologin baldosa
 
-COPY --from=build /out/baldosa /usr/local/bin/baldosa
-
 USER 10001:10001
 EXPOSE 8080
 
@@ -49,3 +47,14 @@ HEALTHCHECK --interval=15s --timeout=3s --start-period=30s --retries=3 \
 
 ENTRYPOINT ["baldosa"]
 CMD ["serve"]
+
+# ---------------------------------------------------------------------------------------------------
+# `--target prebuilt`: the CI deploy compiles the binary natively with a warm Rust cache and builds this
+# target with a context that holds only `baldosa` (.github/workflows/deploy.yml). Not built otherwise.
+FROM base AS prebuilt
+COPY --chmod=0755 baldosa /usr/local/bin/baldosa
+
+# ---------------------------------------------------------------------------------------------------
+# Default target: compile inside Docker (local builds, just deploy-vm, bootstrap.sh).
+FROM base AS runtime
+COPY --from=build /out/baldosa /usr/local/bin/baldosa

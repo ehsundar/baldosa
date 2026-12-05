@@ -12,9 +12,11 @@ contracts, `infra/platform/`, the Baldosa compose file or the images ([Infrastru
 docs-only pushes deploy nothing. To deploy regardless, push a tag (`git tag v0.1.0 && git push origin v0.1.0`)
 or press *Run workflow* on **deploy** (on `main`; any other branch is refused). Then:
 
-1. **deploy** runs the server and identity checks, then builds `identity`, `baldosa-api`, `baldosa-web`
-   (Vite base `/baldosa/`, API at `/baldosa/api`) and `baldosa-backup` for `linux/amd64` and pushes
-   `:<git-sha>` to `ghcr.io/<owner>/`. (Untick *deploy* in a manual run to only build and push.)
+1. **deploy** runs the server and identity checks and, in parallel, compiles `baldosa` and `identity`
+   natively (release, warm `rust-cache`) and builds `identity`, `baldosa-api` (both `--target prebuilt`:
+   the binary copied onto the runtime base), `baldosa-web` (Vite base `/baldosa/`, API at `/baldosa/api`)
+   and `baldosa-backup` for `linux/amd64` and pushes `:<git-sha>` to `ghcr.io/<owner>/`. The VM is only
+   touched once the checks have passed too. (Untick *deploy* in a manual run to only build and push.)
 2. It copies the platform compose file, Caddyfile and tunnel ingress to `/opt/platform/` and the Baldosa
    compose file to `/opt/baldosa/`, logs the VM in to ghcr.io with the job's token and runs:
    ```bash

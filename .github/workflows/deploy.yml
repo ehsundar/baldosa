@@ -3,10 +3,12 @@
 #
 # On every push to `main` that touches what runs on the VM (paths below), on a `v*` tag, or manually
 # (Actions → deploy → Run workflow); only from `main` or a `v*` tag (any other ref is refused). Runs the
-# server and identity checks, builds and pushes the identity, API, web and backup images to GHCR as
-# :<sha>, copies the compose files, Caddyfile and tunnel ingress to the VM, pulls and restarts
-# /opt/platform then /opt/baldosa over SSH, polls /readyz through the gateway, and only then moves
-# :latest to the deployed :<sha>.
+# server and identity checks while, in parallel, it compiles the two Rust binaries natively (warm
+# rust-cache) and builds and pushes the identity, API, web and backup images to GHCR as :<sha> (the Rust
+# images only copy the prebuilt binary in: `--target prebuilt`). Once the checks pass too, it copies
+# the compose files, Caddyfile and tunnel ingress to the VM, pulls and restarts /opt/platform then
+# /opt/baldosa over SSH, polls /readyz through the gateway, and only then moves :latest to the deployed
+# :<sha>.
 #
 # Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
@@ -66,9 +68,48 @@ jobs:
     needs: ref-guard
     uses: ./.github/workflows/identity.yml
 
+  binaries:
+    name: compile ${{ matrix.bin }}
+    needs: ref-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      SQLX_OFFLINE: "true"
+    strategy:
+      matrix:
+        include:
+          - bin: baldosa
+            dir: server
+          - bin: identity
+            dir: identity
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install toolchain (from rust-toolchain.toml)
+        working-directory: ${{ matrix.dir }}
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ${{ matrix.dir }}
+          # Release builds only; separate from the debug caches of the check jobs.
+          shared-key: release
+      # The runner (Ubuntu, glibc 2.39) is older than the runtime image (Debian trixie, glibc 2.41), so
+      # the binary runs there; TLS is rustls, no system OpenSSL.
+      - name: cargo build --release
+        working-directory: ${{ matrix.dir }}
+        run: cargo build --release --locked --bin ${{ matrix.bin }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bin-${{ matrix.bin }}
+          path: ${{ matrix.dir }}/target/release/${{ matrix.bin }}
+          retention-days: 3
+          if-no-files-found: error
+
   images:
     name: build + push ${{ matrix.name }}
-    needs: [ref-guard, checks, identity-checks]
+    # Not gated on the checks: an image pushed as :<sha> is not deployed (job `deploy` needs the checks).
+    needs: [ref-guard, binaries]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -78,11 +119,15 @@ jobs:
       matrix:
         include:
           - name: identity
-            context: identity
+            context: prebuilt
             file: identity/Dockerfile
+            target: prebuilt
+            bin: identity
           - name: baldosa-api
-            context: .
+            context: prebuilt
             file: server/Dockerfile
+            target: prebuilt
+            bin: baldosa
           - name: baldosa-backup
             context: infra/backup
             file: infra/backup/Dockerfile
@@ -91,6 +136,13 @@ jobs:
             file: infra/web/Dockerfile
     steps:
       - uses: actions/checkout@v5
+
+      - name: Prebuilt binary (Rust images)
+        if: matrix.bin
+        uses: actions/download-artifact@v4
+        with:
+          name: bin-${{ matrix.bin }}
+          path: prebuilt
 
       - name: Image name (GHCR needs a lower-case owner)
         id: img
@@ -108,6 +160,7 @@ jobs:
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
           # The VM is x86_64 (Hetzner CX-class).
           platforms: linux/amd64
           # Only the web image uses it: the API path on the platform origin, compiled into the bundle.
@@ -125,7 +178,7 @@ jobs:
 
   deploy:
     name: ssh deploy + smoke test
-    needs: images
+    needs: [images, checks, identity-checks]
     if: github.event_name == 'push' || inputs.deploy
     runs-on: ubuntu-latest
     timeout-minutes: 15
