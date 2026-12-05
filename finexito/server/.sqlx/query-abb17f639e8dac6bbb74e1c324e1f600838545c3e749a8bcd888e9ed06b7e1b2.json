@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sections SET project_id = $2, updated_at = now(),\n                position = (SELECT coalesce(max(position) + 1, 0) FROM sections WHERE project_id = $2)\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "abb17f639e8dac6bbb74e1c324e1f600838545c3e749a8bcd888e9ed06b7e1b2"
+}

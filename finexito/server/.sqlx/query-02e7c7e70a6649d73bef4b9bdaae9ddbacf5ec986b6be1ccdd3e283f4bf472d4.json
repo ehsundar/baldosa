@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE action_idempotency SET result = $5\n                 WHERE user_id = $1 AND action_id = $2 AND key = $3 AND claim_id = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "02e7c7e70a6649d73bef4b9bdaae9ddbacf5ec986b6be1ccdd3e283f4bf472d4"
+}

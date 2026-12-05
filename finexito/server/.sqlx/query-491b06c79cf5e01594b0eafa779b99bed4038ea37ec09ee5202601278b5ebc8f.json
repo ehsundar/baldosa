@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM action_idempotency\n                 WHERE user_id = $1 AND action_id = $2 AND key = $3 AND claim_id = $4\n                   AND result IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "491b06c79cf5e01594b0eafa779b99bed4038ea37ec09ee5202601278b5ebc8f"
+}

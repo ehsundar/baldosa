@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO task_labels (task_id, label_id)\n         SELECT $1, id FROM labels WHERE user_id = $2 AND id = ANY($3)\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "330a9eed64f8ccaec1f49aec24b92c7b1ff5ef48663e8e6c267b31768ec8643e"
+}

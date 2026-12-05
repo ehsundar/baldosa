@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tasks SET project_id = $2, updated_at = now() WHERE section_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "320364e8700ef9d864766ee0ca4faad90a91a28e4eb8150ff3c69e355c4bedff"
+}

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE projects SET name = coalesce($2, name), colour = coalesce($3, colour),\n                is_favourite = coalesce($4, is_favourite), sort = coalesce($5, sort), updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6b93fc2b86ed02249f9e73546c6e2e23ea4c19e4dded4d1f5a1dc0a4e71069b"
+}

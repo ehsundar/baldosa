@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tasks SET completed_at = now(), updated_at = now()\n         WHERE id = ANY($1) AND completed_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f83d8150f44cc3260671f0cdd5f2e558f6e6f6e3358854eed0f5cd1e976ed44e"
+}

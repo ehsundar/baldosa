@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE labels SET name = coalesce($2, name), colour = coalesce($3, colour),\n                is_favourite = coalesce($4, is_favourite), updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "187165ebc31ec3bd37d727689dbfaf20fc9ca7bb4e8717534483550a11039063"
+}

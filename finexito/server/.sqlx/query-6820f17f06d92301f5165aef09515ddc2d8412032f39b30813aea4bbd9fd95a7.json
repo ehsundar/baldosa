@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tasks SET content = coalesce($2, content), description = coalesce($3, description),\n                priority = coalesce($4, priority), updated_at = now()\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6820f17f06d92301f5165aef09515ddc2d8412032f39b30813aea4bbd9fd95a7"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO projects (user_id, name, is_inbox) VALUES ($1, 'Inbox', true)\n         ON CONFLICT (user_id) WHERE is_inbox DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2e192028761eef1350134e037d9190fa3552e79353a0c1149c0dd68f4c6c375d"
+}

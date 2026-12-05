@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE down AS (SELECT id, 1 AS d FROM projects WHERE id = $1\n             UNION ALL SELECT p.id, down.d + 1 FROM projects p JOIN down ON p.parent_id = down.id)\n           SELECT coalesce(array_agg(id), '{}') AS \"ids!\", coalesce(max(d), 0) AS \"height!\" FROM down",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ids!",
+        "type_info": "Int8Array",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "height!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "472dab7614b07d0eeb1b36bf0871b9e784d88ab3f18ee055fdea4020b878e8b8"
+}

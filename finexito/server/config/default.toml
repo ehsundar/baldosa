@@ -1,0 +1,58 @@
+# Finexito server configuration: defaults for local development (docs/17-finexito.md).
+#
+# Layers, later wins:
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. an optional TOML file named by `--config <path>` or FINEXITO_CONFIG
+#   3. environment variables: FINEXITO_<SECTION>__<KEY> (double underscore between levels),
+#      e.g. FINEXITO_LIMITS__TODOS__MAX_PROJECTS=1000. DATABASE_URL overrides database.url.
+#
+# Every cap lives under [limits]. No magic numbers in code.
+
+# "development" or "production". Production refuses pretty logs.
+environment = "development"
+
+[server]
+# Loopback only: the gateway (Caddy) is the way in and adds the identity headers.
+bind = "127.0.0.1:8083"
+
+[log]
+# "pretty" (development) or "json" (production).
+format = "pretty"
+filter = "info,finexito=debug,tower_http=info,sqlx=warn"
+
+[database]
+url = "postgres://finexito:finexito@localhost:5432/finexito"
+max_connections = 10
+acquire_timeout_secs = 5
+migrate_on_start = true
+
+[limits.todos]
+# Only to stop one account from hurting the server; real use never meets them.
+max_projects = 500
+max_sections_per_project = 50
+max_open_tasks_per_project = 5000
+max_labels = 500
+max_project_depth = 3
+max_task_depth = 4
+
+[limits.text]
+# Characters (Unicode code points).
+project_name = 120
+section_name = 500
+task_content = 500
+task_description = 16000
+label_name = 60
+quick_add = 1000
+search = 200
+
+[limits.api]
+# Largest request body, in bytes.
+body_bytes = 65536
+# Largest BUI screen document, in bytes (docs/12-server-driven-ui.md §15).
+bui_screen_bytes = 100000
+# Longest Idempotency-Key, in bytes.
+idempotency_key_max_bytes = 128
+# How long an action result is kept for replays.
+idempotency_ttl_secs = 86400
+# After this, an unfinished claim is considered abandoned and may be taken over.
+idempotency_claim_secs = 60

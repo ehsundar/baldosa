@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO favourite_filters (user_id, slug, position)\n         VALUES ($1, $2, (SELECT coalesce(max(position) + 1, 0) FROM favourite_filters WHERE user_id = $1))\n         ON CONFLICT (user_id, slug) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26763419b519d6029faa0f2525d4196cc24f60a334ab322c7efb0f6fd0bbd43e"
+}

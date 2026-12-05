@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE up AS (SELECT id, parent_id, 1 AS d FROM tasks WHERE id = $1\n             UNION ALL SELECT t.id, t.parent_id, up.d + 1 FROM tasks t JOIN up ON t.id = up.parent_id)\n           SELECT coalesce(max(d), 0) AS \"d!\" FROM up",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "d!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "12cdaab2550aed78c7d4a6dac0173ed5a4755d8d67d0bccb40409d4451297c6a"
+}

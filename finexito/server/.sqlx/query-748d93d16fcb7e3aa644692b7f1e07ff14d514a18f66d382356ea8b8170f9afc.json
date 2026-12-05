@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id, l.name, l.colour, l.is_favourite,\n                  (SELECT count(*) FROM task_labels tl JOIN tasks t ON t.id = tl.task_id\n                   WHERE tl.label_id = l.id AND t.completed_at IS NULL) AS \"open!\"\n           FROM labels l WHERE l.user_id = $1 ORDER BY l.position, l.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "labels",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "labels",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "colour",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "labels",
+            "name": "colour"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "is_favourite",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "labels",
+            "name": "is_favourite"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "open!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "748d93d16fcb7e3aa644692b7f1e07ff14d514a18f66d382356ea8b8170f9afc"
+}

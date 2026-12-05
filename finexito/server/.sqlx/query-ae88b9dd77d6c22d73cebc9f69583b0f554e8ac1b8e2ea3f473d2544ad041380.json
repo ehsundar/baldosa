@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT name AS \"name!\", route AS \"route!\" FROM (\n             SELECT name, '/todos/projects/' || id AS route FROM projects\n             WHERE user_id = $1 AND NOT is_archived AND NOT is_inbox AND name ILIKE $2\n             UNION ALL\n             SELECT p.name || ' / ' || s.name,\n                    CASE WHEN p.is_inbox THEN '/todos' ELSE '/todos/projects/' || p.id END\n             FROM sections s JOIN projects p ON p.id = s.project_id\n             WHERE s.user_id = $1 AND NOT s.is_archived AND NOT p.is_archived AND s.name ILIKE $2\n             UNION ALL\n             SELECT '#' || name, '/todos/labels/' || id FROM labels WHERE user_id = $1 AND name ILIKE $2\n           ) m",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "route!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "ae88b9dd77d6c22d73cebc9f69583b0f554e8ac1b8e2ea3f473d2544ad041380"
+}

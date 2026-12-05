@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.parent_id, p.name, p.colour, p.is_inbox, p.is_favourite, p.is_archived, p.sort,\n                  (SELECT count(*) FROM tasks t WHERE t.project_id = p.id AND t.completed_at IS NULL)\n                    AS \"open!\"\n           FROM projects p WHERE p.user_id = $1 ORDER BY p.is_inbox DESC, p.position, p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "colour",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "colour"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "is_inbox",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "is_inbox"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_favourite",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "is_favourite"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "is_archived",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "is_archived"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "sort",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "projects",
+            "name": "sort"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "open!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "01e31c9fc5b340aa3cbc0345c7624c8380ffc5609cf3efd02a4cfe0a171d7c1b"
+}
