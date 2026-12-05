@@ -33,7 +33,7 @@ advertising platform (yet).
 | Level of detail | Far away → one colour per tile; closer → thumbnails; closest → full pictures. | [Grid & rendering](docs/03-grid-and-rendering.md) |
 | Coins, not money | A closed-loop internal coin, gifted by the admin or via voucher codes. No real payments in v1. | [Coins & rentals](docs/05-coins-and-rentals.md) |
 | Rent a tile | Spend coins to rent a tile for a period; put up a picture, text, link and contact. | [Coins & rentals](docs/05-coins-and-rentals.md) |
-| Native clients | Web (TypeScript + WebGL2; React + shadcn/ui from the shared BUI package, static builds only — Baldosa still on Lit until it migrates) and iOS (Swift + SwiftUI + Metal). | [ADR-0007](docs/adr/0007-native-clients.md), [ADR-0020](docs/adr/0020-shared-bui-react-shadcn-static-web.md) |
+| Native clients | Web (TypeScript + WebGL2; React + shadcn/ui from the shared BUI package, static builds only) and iOS (Swift + SwiftUI + Metal). | [ADR-0007](docs/adr/0007-native-clients.md), [ADR-0020](docs/adr/0020-shared-bui-react-shadcn-static-web.md) |
 | Server-driven UI | Every screen around the grid is described by the server (our own *Baldosa UI* protocol) and rendered natively by each client. | [Server-driven UI](docs/12-server-driven-ui.md) |
 | Rust backend | `axum` + PostgreSQL on a Hetzner VM, behind Cloudflare. | [Architecture](docs/02-architecture.md) |
 | Process on write, read from the bucket | Images, accent colours, chunks and tile details are computed once when they change and published to R2; browsing never hits the server. | [Published content](docs/13-published-content.md) |
@@ -46,7 +46,7 @@ advertising platform (yet).
 | Server | Rust, `axum`, `tokio`, `sqlx` (plain SQL, no ORM), `utoipa` (OpenAPI), `schemars` (BUI schema), `tracing` |
 | Database | PostgreSQL 17 |
 | Object storage | Cloudflare R2 (free tier) at `baldosa-cdn.ehsandar.dev`: images and published JSON documents |
-| Web client | TypeScript, Vite, Lit Web Components, hand-written WebGL2 grid renderer |
+| Web client | TypeScript, Vite, hand-written WebGL2 grid renderer; screens drawn by `@ehsandar/bui` (React, shadcn/ui) |
 | iOS client | Swift 6, SwiftUI (iOS 17+), Metal grid renderer |
 | UI delivery | Baldosa UI (BUI): server-driven JSON screens rendered natively; grid and platform features as native islands |
 | Hosting | Hetzner Cloud VM (native Caddy, systemd services, host PostgreSQL), Cloudflare Tunnel, Cloudflare CDN cache, R2 |
@@ -62,7 +62,7 @@ One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019
 ├── docs/                  ← product, architecture, ADRs, runbooks (shared)
 ├── baldosa/
 │   ├── server/            ← Rust workspace (API, domain logic, migrations)
-│   ├── clients/web/       ← TypeScript + Lit + WebGL2
+│   ├── clients/web/       ← TypeScript + WebGL2 wall, React + @ehsandar/bui around it
 │   ├── clients/ios/       ← Swift + SwiftUI + Metal
 │   ├── contracts/         ← generated API / BUI contracts and test vectors
 │   └── infra/             ← local dev stack (Postgres, MinIO, gateway), R2 bucket rules

@@ -1,6 +1,8 @@
 # ADR-0020 · One shared BUI for every app: the protocol crate and a React + shadcn/ui library, static builds only
 
 - **Status:** Accepted
+- **Update 2026-12-05:** done in that order — Finexito's todo app is built on BUI, and Baldosa's web client
+  moved from Lit to `@ehsandar/bui` (its Lit renderer and `src/ui/` are gone).
 - **Date:** 2026-12-05
 
 ## Context

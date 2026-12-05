@@ -1,6 +1,6 @@
 # 12 · Server-driven UI (SDUI)
 
-**Summary.** Each client is fully native (web: TypeScript + Web Components + WebGL2; iOS: Swift +
+**Summary.** Each client is fully native (web: TypeScript + React + WebGL2; iOS: Swift +
 SwiftUI + Metal; Android later: Kotlin + Compose). To avoid building every screen three times, all
 screens **around** the grid are described by the server as JSON documents in our own small protocol,
 **Baldosa UI (BUI)**, and each client renders them with its own native controls. The grid itself, sign-in,
@@ -18,7 +18,7 @@ Decision record: [ADR-0008](adr/0008-own-sdui-protocol.md). Client strategy:
 **Goals**
 
 1. Build each product screen **once** (in Rust) and ship it to web and iOS (and Android later) without app releases.
-2. Keep a **native look and feel**: SwiftUI controls on iOS, semantic HTML / Web Components on web.
+2. Keep a **native look and feel**: SwiftUI controls on iOS, shadcn/ui (semantic HTML, Radix) on web.
 3. A **small, closed vocabulary** that one person can implement on each platform in days, not months.
 4. A **typed contract**: impossible to emit a document the clients cannot parse.
 5. **Graceful evolution**: older clients keep working when the server adds features.
@@ -336,7 +336,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 - The server never sends colours, fonts or sizes for ordinary components — only **semantic tokens**
   (`style: headline`, `tone: danger`, `spacing: m`).
 - Each client maps tokens to native styling through the [design system](15-design-system.md): Dynamic Type
-  and system colours on iOS, the shadcn-style tokens and the `src/ui/` component library on web ([Design system](15-design-system.md)).
+  and system colours on iOS, shadcn/ui in `@ehsandar/bui` on web ([Design system](15-design-system.md)).
 - Brand tokens (accent colour, corner radius, coin symbol) come from `GET /v1/ui/theme`, cached, versioned:
   `{ "bui", "version", "accent", "accent_dark", "corner_radius_dp", "coin": { "symbol", "name_singular", "name_plural" } }`.
   Clients re-fetch the theme when `version` changes.
@@ -467,7 +467,7 @@ baldosa/server/crates/
 | Concern | Web | iOS |
 |---|---|---|
 | Types | Generated from `bui.schema.json` (`json-schema-to-typescript` → `src/gen/bui.ts`) | Generated (`quicktype` → Swift `Codable`) |
-| Renderer | `@ehsandar/bui` (`bui/web`): one React component per BUI component on shadcn/ui, and the app shell. Baldosa's Lit `<bui-screen>` until it migrates | One SwiftUI `View` per component; `switch` over the enum |
+| Renderer | `@ehsandar/bui` (`bui/web`): one React component per BUI component on shadcn/ui, and the app shell (Baldosa builds its own from its pieces) | One SwiftUI `View` per component; `switch` over the enum |
 | Presentation | Side panel (≥ 900 px) or bottom sheet; History API | `NavigationStack`, `.sheet` with `presentationDetents` |
 | Islands | Registry `name → custom element`; web declares `sign_in`, `tile_preview`, `image_upload`, `colour_picker` (from M4) | Registry `name → View` |
 | Networking/cache | `fetch` + Cache Storage / IndexedDB | `URLSession` + `URLCache` + disk cache |

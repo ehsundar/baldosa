@@ -18,7 +18,7 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
   (`bui/`: the `bui` crate and the `@ehsandar/bui` web package); apps add only what is specific to them.
   **Never** Next.js or any server rendering / Node process in production, and never React Native, Expo,
   Flutter, Capacitor, Compose Multiplatform or PixiJS. Baldosa's grid stays hand-written WebGL2; iOS is
-  Swift 6 + SwiftUI + Metal. Baldosa's web client is still Lit until it migrates. — ADR-0007, ADR-0020
+  Swift 6 + SwiftUI + Metal. — ADR-0007, ADR-0020
 - **Server-driven UI (BUI)** for every screen around the grid; grid, sign-in, image upload, colour picker,
   tile preview are native islands. Data only — no scripts or expressions in BUI. — ADR-0008, `docs/12-server-driven-ui.md`
 - **Process on write, read from the bucket.** Public reads (world, chunks, tile docs, images) come from the

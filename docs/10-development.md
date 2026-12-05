@@ -41,7 +41,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   │   ├── migrations/              # sqlx SQL migrations
 │   │   └── .sqlx/                   # sqlx offline query cache (checked in)
 │   ├── clients/
-│   │   ├── web/                     # TypeScript + Vite + Lit + WebGL2 (served under /baldosa/)
+│   │   ├── web/                     # TypeScript + Vite + WebGL2 wall, React + @ehsandar/bui (served under /baldosa/)
 │   │   │   └── src/                 # shell/ grid/ bui/ islands/ gen/ (generated, do not edit)
 │   │   └── ios/                     # Swift + SwiftUI + Metal
 │   └── infra/
@@ -115,7 +115,7 @@ deterministic (`bui::contracts::render`).
 |---|---|
 | Rust | stable toolchain via `rust-toolchain.toml`; `cargo fmt`, `cargo clippy -D warnings`, `cargo nextest`, `insta` snapshots |
 | DB | `sqlx-cli` for migrations; `cargo sqlx prepare --check` in CI |
-| Web | Node LTS, `pnpm`, TypeScript strict, Vite, Lit, ESLint, Prettier, Vitest, Playwright |
+| Web | Node LTS, `pnpm` (one workspace at the root), TypeScript strict, Vite, React, Tailwind v4, shadcn/ui, ESLint, Prettier, Vitest + Testing Library, Playwright |
 | iOS | Xcode (latest stable), Swift 6 strict concurrency, SwiftLint, XCTest / Swift Testing, swift-snapshot-testing |
 | Codegen | `quicktype` (BUI → TS/Swift), `openapi-typescript`, `swift-openapi-generator` |
 | Tasks | `just` |

@@ -128,6 +128,15 @@ Still open for a human:
 7. **Roadmap "done when" criteria** that need people: "seeded tiles at 60 fps on the author's phone and laptop"
    (M1) and "ten friends have rented and filled tiles" (M4).
 
+## BUI shared by every app — 2026-12-05
+
+[ADR-0020](adr/0020-shared-bui-react-shadcn-static-web.md): BUI is shared — the protocol crate `bui` and its
+contracts (`bui/rust`, `bui/contracts`), the axum plumbing `bui-server` (`bui/server`), and the web package
+`@ehsandar/bui` (`bui/web`: shadcn/ui, the renderer, an app shell; `just gallery`). BUI 1.1 adds `menu`,
+checkbox rows, row badges and indent; 1.0 clients get fallbacks from the server. Finexito's todo app is
+rewritten on it ([Finexito](17-finexito.md)), and Baldosa's web client moved from Lit to it: the wall is
+unchanged, the shell, panel, dock and islands are React. Not deployed yet when this was written.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).

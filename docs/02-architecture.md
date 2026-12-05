@@ -5,7 +5,7 @@ identity service ([Identity & gateway](16-identity.md)); its database lives on t
 has no open inbound ports: Cloudflare Tunnel carries `https://ehsandar.dev` to the gateway, which routes
 `/auth` to the identity service and `/baldosa/…` to Baldosa. Pictures live in a Cloudflare
 R2 bucket and are served straight from Cloudflare's edge. Each client is native to its platform: a
-TypeScript + Web Components web app (static, on Cloudflare) and a Swift + SwiftUI iOS app. The grid is
+TypeScript + React web app (the WebGL2 wall plus the shared `@ehsandar/bui`) (static, on Cloudflare) and a Swift + SwiftUI iOS app. The grid is
 hand-drawn on the GPU (WebGL2 / Metal); every screen around it (sheets, forms, wallet, admin) is
 **server-driven**: the Rust server sends Baldosa UI (BUI) JSON documents that each client renders with
 its own native controls.
@@ -61,7 +61,7 @@ flowchart LR
 
 | Component | Responsibility | Tech |
 |---|---|---|
-| **Web client** (`baldosa/clients/web/`) | Native shell, grid (WebGL2), BUI renderer, web islands | TypeScript, Vite, Lit |
+| **Web client** (`baldosa/clients/web/`) | Native shell, grid (WebGL2), web islands; BUI renderer from `@ehsandar/bui` | TypeScript, Vite, React, shadcn/ui |
 | **iOS client** (`baldosa/clients/ios/`) | Native shell, grid (Metal), BUI renderer, iOS islands | Swift 6, SwiftUI, Metal |
 | **API server** (`baldosa/server/`) | Data API, BUI screens and actions, auth, ledger, rentals, image worker, sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
 | **Database** | All state except image bytes; database `baldosa` on the VM's PostgreSQL ([ADR-0018](adr/0018-shared-host-postgresql.md)) | PostgreSQL 17 |
@@ -150,7 +150,7 @@ flowchart TB
         end
         chunkcache[Chunk cache<br/>LRU by cx,cy,version]
         imgcache[Texture cache<br/>LRU, per-LOD atlases]
-        bui[BUI renderer<br/>Lit components · SwiftUI views]
+        bui[BUI renderer<br/>React components · SwiftUI views]
         islands[Other native islands<br/>sign-in, image upload,<br/>colour picker, tile preview]
         net[API client<br/>generated types]
     end
@@ -167,9 +167,9 @@ flowchart TB
 
 | Part | Web | iOS |
 |---|---|---|
-| Native shell | TypeScript, Lit, History API | SwiftUI `App`, `NavigationStack`, Universal Links |
+| Native shell | TypeScript, React, History API | SwiftUI `App`, `NavigationStack`, Universal Links |
 | Grid island | WebGL2 instanced quads, Pointer Events | Metal (`MTKView`), UIKit gesture recognisers |
-| BUI renderer | One Lit Web Component per BUI component | One SwiftUI `View` per BUI component |
+| BUI renderer | `@ehsandar/bui`: one React component per BUI component, on shadcn/ui | One SwiftUI `View` per BUI component |
 | Other islands | Platform sign-in link, `<input type=file>` + canvas | `ASWebAuthenticationSession` (platform sign-in), PhotosPicker + ImageIO |
 
 - The **camera** updates on every gesture event and drives the renderer directly — never through the UI

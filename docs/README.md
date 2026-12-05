@@ -21,7 +21,7 @@ Code comments explain *how*; these documents explain everything else.
 | 12 | [Server-driven UI](12-server-driven-ui.md) | The Baldosa UI protocol: components, actions, versioning, native islands |
 | 13 | [Published content](13-published-content.md) | Process on write, read from the bucket: layout, documents, publisher, unpublishing |
 | 14 | [Limits](14-limits.md) | Every upper cap in one place (generous defaults, config-driven) |
-| 15 | [Design system](15-design-system.md) | shadcn/ui design language: tokens and the `src/ui/` component library around the wall |
+| 15 | [Design system](15-design-system.md) | shadcn/ui in `@ehsandar/bui`: brand, tokens, components, Baldosa's chrome |
 | 16 | [Identity & gateway](16-identity.md) | The platform identity service, sign-in flows, sessions and tokens, the Caddy gateway, adding an app |
 | 17 | [Finexito](17-finexito.md) | The task manager at `/finexito`: screens, rules, what it took from the earlier Finexito |
 
