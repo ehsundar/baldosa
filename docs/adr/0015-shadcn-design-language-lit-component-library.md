@@ -19,7 +19,7 @@ form controls ([BUI](../12-server-driven-ui.md)).
 - Adopt shadcn/ui's **design language**: its token names and `neutral` OKLCH values, Tailwind v4's
   spacing, type, radius and shadow scales, and its component recipes (Button, Badge, Card, Input,
   Label, RadioGroup, Tabs list, Switch, Item, Alert, Sonner, Dialog, Sheet/Drawer, Skeleton, Avatar).
-- Re-implement them as a **Lit component library in `clients/web/src/ui/`**: one CSS module per
+- Re-implement them as a **Lit component library in `baldosa/clients/web/src/ui/`**: one CSS module per
   component plus `cva`-style class builders (`buttonVariants`, `badgeVariants`). No React, Radix,
   Tailwind or new runtime dependency.
 - Primary actions are neutral, as in shadcn; the server theme's accent becomes `--brand`, an accent for

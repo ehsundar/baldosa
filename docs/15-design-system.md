@@ -12,11 +12,11 @@ The system has three layers, and code may only use the layer below it:
 1. **Brand:** the inputs the server sends in `GET /v1/ui/theme`
    ([BUI §7](12-server-driven-ui.md#7-styling-and-theming)): the brand colour and the corner radius.
 2. **Tokens:** shadcn's colour roles and Tailwind v4's scales, plus a few Baldosa roles.
-3. **Components:** the component library in `clients/web/src/ui/`, built only from tokens. Screens,
+3. **Components:** the component library in `baldosa/clients/web/src/ui/`, built only from tokens. Screens,
    the BUI renderer, the shell and the islands use components and tokens, and never hard-code a
    colour, radius, size or shadow.
 
-The BUI layout (`clients/web/src/bui/styles.ts`) maps BUI semantic tokens (`spacing: m`,
+The BUI layout (`baldosa/clients/web/src/bui/styles.ts`) maps BUI semantic tokens (`spacing: m`,
 `style: headline`, `tone: danger`) onto the library. The iOS client (M5) maps the same tokens onto SwiftUI.
 
 ## 1. Brand
@@ -56,7 +56,7 @@ tones → `--success`, `--warning`, `--destructive`, `--muted-foreground`.
 
 ## 3. Components
 
-`clients/web/src/ui/` — one module per component: its CSS and, where it has variants, a class builder
+`baldosa/clients/web/src/ui/` — one module per component: its CSS and, where it has variants, a class builder
 in the style of shadcn's `cva` (`buttonVariants`, `badgeVariants`, from `cn.ts`'s `variants()`). Markup
 stays plain semantic HTML in the light DOM of whoever renders it, so inputs are real form controls.
 A shadow root adopts `ui` (tokens + every component) from `ui/index.ts`.
@@ -91,7 +91,7 @@ Rules:
 ## 4. The wall
 
 The wall uses the same neutral (zinc) palette so the wall and the panels read as one surface
-(`clients/web/src/grid/renderer.ts`): the wall and grid lines are zinc-950 `#09090B` (`--wall`), empty
+(`baldosa/clients/web/src/grid/renderer.ts`): the wall and grid lines are zinc-950 `#09090B` (`--wall`), empty
 tiles zinc-900 `#18181B`, an empty tile lifts as zinc-800 `#27272A`, and the selected tile has a
 near-white (zinc-200) outline. Tile shape, lift and LOD are specified in
 [Grid & rendering](03-grid-and-rendering.md).

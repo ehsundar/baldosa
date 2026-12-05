@@ -1,0 +1,44 @@
+# Nightly dump of every database on the host PostgreSQL to R2 (docs/runbooks/backup-restore.md), run by
+# platform-backup.timer. Connects as the OS user `backup` over the Unix socket (peer → role backup,
+# pg_read_all_data). Scripts: /opt/platform/backup (platform/backup). R2 settings: /etc/platform/backup.env.
+[Unit]
+Description=Back up every database to R2
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=backup
+Group=backup
+EnvironmentFile=/etc/platform/backup.env
+Environment=PGHOST=/var/run/postgresql
+Environment=PGUSER=backup
+Environment=PGDATABASE=postgres
+Environment=BACKUP_WORK_DIR=/var/lib/platform-backup
+StateDirectory=platform-backup
+ExecStart=/opt/platform/backup/entrypoint.sh backup
+Nice=10
+IOSchedulingClass=idle
+# Hardening: no privileges, read-only system, private /tmp, no new executables in memory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077

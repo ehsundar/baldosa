@@ -31,10 +31,10 @@ gantt
 - [x] Decide client strategy (native per platform) and SDUI approach (own protocol, BUI)
 - [x] GitHub Actions: `fmt` / `clippy` / `sqlx check` / `tsc` / lint (`.github/workflows/server.yml`, `web.yml`)
 - [ ] Git remote and `main` branch protection — *needs a human (GitHub account); see [STATUS](STATUS.md)*
-- [x] `server/` workspace skeleton: `baldosa-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
-- [x] `contracts/` generation and CI diff check
-- [x] `clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
-- [x] `infra/docker-compose.dev.yml`, `justfile`
+- [x] `baldosa/server/` workspace skeleton: `baldosa-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
+- [x] `baldosa/contracts/` generation and CI diff check
+- [x] `baldosa/clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
+- [x] `baldosa/infra/docker-compose.dev.yml`, `justfile`
 - [x] `[limits]` config section and `/v1/config` limits ([Limits](14-limits.md))
 - [x] Answer the open questions in [Product §8](01-product.md#8-open-questions)
 

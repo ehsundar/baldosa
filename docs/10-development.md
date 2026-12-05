@@ -1,85 +1,84 @@
 # 10 · Development
 
-**Summary.** A monorepo with a Rust workspace in `server/` and one native client per platform in
-`clients/`. The server owns every contract: the data API (OpenAPI) and the Baldosa UI protocol (JSON
+**Summary.** A monorepo: Baldosa (a Rust workspace in `baldosa/server/` and one native client per platform
+in `baldosa/clients/`), the platform identity service, the VM's configuration (`platform/`), Finexito's
+deploy and the landing page. The server owns every contract: the data API (OpenAPI) and the Baldosa UI protocol (JSON
 Schema). Clients generate their types from those contracts and prove conformance against shared
 fixtures. Local development uses Docker only for PostgreSQL (and MinIO as an R2 stand-in). A `justfile`
 at the root wraps common commands.
 
 ---
 
-## 1. Repository layout (target)
+## 1. Repository layout
+
+One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
 
 ```
-baldosa/
-├── README.md
-├── justfile                         # task runner: just dev, just test, just gen …
+./
+├── README.md  CLAUDE.md
+├── justfile                         # task runner: just dev, just test, just gen, just deploy …
 ├── .env.example                     # local env (cp to .env, git-ignored)
-├── docs/
-├── contracts/                       # generated, committed, diffed in PRs
-│   ├── openapi.json                 # data API
-│   ├── bui.schema.json              # Baldosa UI protocol
-│   ├── bui-fixtures/                # one JSON per component/action/state
-│   └── grid_vectors.json            # wrap / chunk / LOD / zoom-limit test vectors
-├── server/
-│   ├── Cargo.toml                   # workspace
-│   ├── rust-toolchain.toml          # stable channel + rustfmt, clippy
-│   ├── .cargo/config.toml           # local DATABASE_URL default for cargo / sqlx macros
-│   ├── config/default.toml          # server config defaults incl. [limits] (compiled in)
-│   ├── crates/
-│   │   ├── baldosa-core/            # pure domain: grid maths, pricing, ledger rules (no I/O)
-│   │   ├── baldosa-ui/              # BUI protocol types, builders, capabilities, schema export
-│   │   └── baldosa-api/             # axum app, screens, actions, repositories, R2, jobs, CLI (binary `baldosa`)
-│   │       └── src/db/queries/      # hand-written .sql files
-│   ├── migrations/                  # sqlx SQL migrations
-│   ├── .sqlx/                       # sqlx offline query cache (checked in)
-│   └── Dockerfile
+├── docs/                            # shared docs and ADRs (this folder)
+├── baldosa/                         # the Baldosa app
+│   ├── contracts/                   # generated, committed, diffed in PRs
+│   │   ├── openapi.json             # data API
+│   │   ├── bui.schema.json          # Baldosa UI protocol
+│   │   ├── bui-fixtures/            # one JSON per component/action/state
+│   │   └── grid_vectors.json        # wrap / chunk / LOD / zoom-limit test vectors
+│   ├── server/
+│   │   ├── Cargo.toml               # workspace
+│   │   ├── rust-toolchain.toml      # stable channel + rustfmt, clippy
+│   │   ├── .cargo/config.toml       # local DATABASE_URL default for cargo / sqlx macros
+│   │   ├── config/default.toml      # server config defaults incl. [limits] (compiled in)
+│   │   ├── crates/
+│   │   │   ├── baldosa-core/        # pure domain: grid maths, pricing, ledger rules (no I/O)
+│   │   │   ├── baldosa-ui/          # BUI protocol types, builders, capabilities, schema export
+│   │   │   └── baldosa-api/         # axum app, screens, actions, repositories, R2, jobs, CLI (binary `baldosa`)
+│   │   │       └── src/db/queries/  # hand-written .sql files
+│   │   ├── migrations/              # sqlx SQL migrations
+│   │   └── .sqlx/                   # sqlx offline query cache (checked in)
+│   ├── clients/
+│   │   ├── web/                     # TypeScript + Vite + Lit + WebGL2 (served under /baldosa/)
+│   │   │   └── src/                 # shell/ grid/ bui/ islands/ gen/ (generated, do not edit)
+│   │   └── ios/                     # Swift + SwiftUI + Metal
+│   └── infra/
+│       ├── docker-compose.dev.yml   # local: postgres + minio + gateway (Caddy on :8000), project `baldosa`
+│       ├── minio/init.sh            # creates baldosa-public (anonymous read) and baldosa-private
+│       ├── postgres/dev-init.sql    # the local identity database
+│       └── r2/                      # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
 ├── identity/                        # platform identity service (own Cargo workspace, docs/16-identity.md)
 │   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
-│   ├── migrations/  src/  .sqlx/  Dockerfile
-├── clients/
-│   ├── web/                         # TypeScript + Vite + Lit + WebGL2 (served under /baldosa/)
-│   │   └── src/
-│   │       ├── shell/               # router, layout (side panel / bottom sheet), auth state
-│   │       ├── grid/                # camera, gestures, LOD, caches, WebGL2 renderer, shaders
-│   │       ├── bui/                 # renderer: one Lit component per BUI component
-│   │       ├── islands/             # sign_in, image_upload, colour_picker, tile_preview …
-│   │       └── gen/                 # generated types (do not edit)
-│   └── ios/                         # Swift + SwiftUI + Metal
-│       ├── Baldosa.xcodeproj
-│       ├── Baldosa/                 # App, Shell, Grid (Metal), BUI, Islands
-│       └── Packages/                # local SPM packages: BaldosaGrid, BaldosaBUI, BaldosaAPI
-├── infra/
-│   ├── docker-compose.yml           # production Baldosa: api, web on the platform network (project `baldosa-production`)
-│   ├── .env.production.example      # template for /opt/baldosa/.env on the VM (placeholders only)
-│   ├── docker-compose.dev.yml       # local: postgres + minio + gateway (Caddy on :8000), project name `baldosa`
-│   ├── minio/init.sh                # creates baldosa-public (anonymous read) and baldosa-private
-│   ├── platform/                    # /opt/platform: Caddyfile, compose (caddy, identity, cloudflared, backup),
-│   │                                #   tunnel ingress, .env.example, bootstrap.sh (one-time move of the VM)
-│   ├── postgres/                    # setup-host.sh (PostgreSQL on the VM), dev-init.sql (local identity db)
-│   ├── r2/                          # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
-│   ├── backup/                      # backup image: nightly pg_dump → R2, retention, restore, local rehearsal
-│   └── web/                         # web image: Dockerfile (Vite build → nginx) + nginx.conf (cache headers)
+│   └── migrations/  src/  .sqlx/
+├── platform/                        # what runs the VM (docs/09-infrastructure.md)
+│   ├── caddy/                       # Caddyfile (production gateway), Caddyfile.dev, snippets.caddy
+│   ├── cloudflared/config.yml       # tunnel ingress
+│   ├── systemd/                     # identity, baldosa-api, cloudflared, platform-backup (+ timer)
+│   ├── env/                         # templates of the secret files in /etc/<service>/env
+│   ├── postgres/setup-host.sh       # PostgreSQL 17 on the VM: roles, databases, pg_hba, ufw
+│   ├── backup/                      # nightly pg_dump → R2, retention, restore, local rehearsal
+│   ├── vpn/                         # personal WireGuard VPN (ADR-0014)
+│   ├── setup.sh                     # idempotent host setup
+│   └── deploy.sh                    # config, releases, rollback, run, smoke, status (`platform` on the VM)
+├── finexito/                        # Finexito's production compose file + .env template (until its rewrite)
+├── landing/                         # the personal landing page (static)
 └── .github/workflows/
-    ├── server.yml
-    ├── web.yml
-    ├── deploy.yml                   # push to main / v* tag / manual: images → GHCR, ssh deploy, smoke test
-    └── ios.yml                      # build + tests on macOS runner (M5)
+    ├── server.yml  identity.yml  web.yml   # checks (also called by deploy.yml)
+    └── deploy.yml                   # push to main / v* tag / manual: checks, binaries, web → VM, smoke test
 ```
 
 ## 2. Contracts flow
 
 ```mermaid
 flowchart LR
-    rust[Rust types<br/>baldosa-ui · baldosa-api] -- schemars --> bui[contracts/bui.schema.json]
-    rust -- utoipa --> oas[contracts/openapi.json]
-    rust -- gen-contracts --> fx[contracts/bui-fixtures/]
-    core[baldosa-core::grid] -- gen-contracts --> gv[contracts/grid_vectors.json]
+    rust[Rust types<br/>baldosa-ui · baldosa-api] -- schemars --> bui[baldosa/contracts/bui.schema.json]
+    rust -- utoipa --> oas[baldosa/contracts/openapi.json]
+    rust -- gen-contracts --> fx[baldosa/contracts/bui-fixtures/]
+    core[baldosa-core::grid] -- gen-contracts --> gv[baldosa/contracts/grid_vectors.json]
 
     bui -- quicktype --> ts[web: src/gen/*.ts]
     bui -- quicktype --> sw[ios: BaldosaBUI/Generated/*.swift]
     oas -- openapi-typescript --> ts
-    pub[contracts/public/*.schema.json] -- json-schema-to-typescript --> ts
+    pub[baldosa/contracts/public/*.schema.json] -- json-schema-to-typescript --> ts
     oas -- swift-openapi-generator --> sw
 
     fx --> wt[web conformance tests]
@@ -88,7 +87,7 @@ flowchart LR
     gv --> it
 ```
 
-CI regenerates `contracts/` from the server and **fails if the committed files differ**, so a contract
+CI regenerates `baldosa/contracts/` from the server and **fails if the committed files differ**, so a contract
 change is always visible in review, and clients are rebuilt against it.
 
 The generator is a subcommand of the server binary: `baldosa gen-contracts [--check] [--out-dir DIR]`
@@ -175,7 +174,7 @@ debug build (WebP encoding of the 1024 px variants); re-runs take seconds. `seed
 
 Layers, later wins:
 
-1. `server/config/default.toml`, compiled into the binary (so it is always complete). It holds every cap
+1. `baldosa/server/config/default.toml`, compiled into the binary (so it is always complete). It holds every cap
    from [Limits](14-limits.md) under `[limits.*]`, plus the top-level `environment` and `dev_auth` keys
    and `[server]`, `[auth]`, `[log]`, `[database]`, `[storage]`, `[public]`, `[grid]`, `[world]` (size of the
    world created on first start-up) and `[publisher]` (poll interval, minimum idle wait, batch size,

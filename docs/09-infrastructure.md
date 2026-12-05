@@ -1,74 +1,80 @@
 # 09 · Infrastructure
 
-**Summary.** A single Hetzner Cloud VM runs two Docker Compose projects and one PostgreSQL. The **platform**
-(`/opt/platform`): the Caddy gateway, the identity service, `cloudflared` and the nightly backup of every
-database. **Baldosa** (`/opt/baldosa`): `api` and `web`. PostgreSQL 17 runs on the host itself, one
-database per app ([ADR-0018](adr/0018-shared-host-postgresql.md)). The VM exposes **no** public HTTP ports:
-Cloudflare Tunnel carries `ehsandar.dev` to the gateway, which routes by path
-([ADR-0017](adr/0017-single-origin-path-routing.md)). Images and backups live in R2. A deploy workflow (on
-every push to `main`, a `v*` tag, or by hand) builds the images, pushes them to GHCR and deploys them over SSH.
+**Summary.** One Hetzner Cloud VM serves everything on `ehsandar.dev`
+([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)). Cloudflare is the only way in: the
+Cloudflare Tunnel carries every hostname to **one native Caddy** on `127.0.0.1:8000`, which routes each path
+to **a process on loopback or a static directory** ([ADR-0017](adr/0017-single-origin-path-routing.md)). The
+Rust services (identity, baldosa-api) are **systemd units**, not containers; web builds are directories
+Caddy serves itself; **only Python runs in containers** (Finexito, until its rewrite). PostgreSQL 17 runs on
+the host, one database per app ([ADR-0018](adr/0018-shared-host-postgresql.md)). Images and backups live in
+R2. The deploy workflow builds binaries and web builds, copies them to the VM as releases and switches a
+`current` symlink. Everything that configures the VM is in [`platform/`](../platform/).
 
 ---
 
 ## 1. Hostnames and paths
 
-| Hostname / path | Points to | Purpose |
+| Hostname / path | Goes to | Purpose |
 |---|---|---|
-| `ehsandar.dev/auth/*` | Tunnel → `caddy:80` → `identity:8081` | Platform sign-in ([Identity](16-identity.md)) |
-| `ehsandar.dev/baldosa/api/*` | Tunnel → Caddy (`forward_auth` → `identity:8082/verify`) → `baldosa-api:8080`, prefix stripped | Baldosa API |
-| `ehsandar.dev/baldosa/*` | Tunnel → Caddy → `baldosa-web:8080` (nginx; SPA: unknown paths such as `/baldosa/@12,-4` serve `index.html`), hashed `/baldosa/assets/` cached at Cloudflare's edge | Baldosa web app |
-| `ehsandar.dev/*` (anything else) | Tunnel → Caddy → `finexito:3000` | Finexito |
-| `baldosa.ehsandar.dev`, `baldosa-api.ehsandar.dev` | Tunnel → Caddy: `308` to `/baldosa/…`, `/baldosa/api/…` | Old links |
+| `ehsandar.dev/auth/*` | `identity` on `127.0.0.1:8081` | Platform sign-in ([Identity](16-identity.md)) |
+| `ehsandar.dev/baldosa/api/*` | `forward_auth` → `identity` `:8082/verify`, then `baldosa-api` on `127.0.0.1:8080`, prefix stripped | Baldosa API (HTTP and WebSocket) |
+| `ehsandar.dev/baldosa/*` | static `/srv/www/baldosa/current` (SPA: unknown paths such as `/baldosa/@12,-4` serve `index.html`; `/baldosa/assets/*` immutable for a year, the shell `no-cache`) | Baldosa web app |
+| `ehsandar.dev/api/media/*` | static `/srv/finexito/storage/public` | Finexito public uploads |
+| `ehsandar.dev/api/*` | Finexito backend container, `127.0.0.1:8100` (private files via `X-Accel-Redirect` from `/srv/finexito/storage/private`) | Finexito API |
+| `ehsandar.dev/*` (anything else) | Finexito frontend container, `127.0.0.1:8101` | Finexito (until it moves to `/finexito/`; then `/` is the landing page, `/srv/www/landing/current`) |
+| `www.ehsandar.dev`, `baldosa.ehsandar.dev`, `baldosa-api.ehsandar.dev` | `308` to `ehsandar.dev`, `/baldosa/…`, `/baldosa/api/…` | Old links |
 | `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads: `world.json`, chunks, tile documents, images |
-| `vpn.ehsandar.dev` | VM public IP, **DNS only** (not proxied) | Owner's personal WireGuard VPN, UDP 51820; see [`infra/vpn/`](../infra/vpn/README.md) and [ADR-0014](adr/0014-wireguard-vpn-on-the-vm.md) |
+| `vpn.ehsandar.dev` | VM public IP, **DNS only** (not proxied) | Owner's personal WireGuard VPN, UDP 51820; see [`platform/vpn/`](../platform/vpn/README.md) and [ADR-0014](adr/0014-wireguard-vpn-on-the-vm.md) |
 
-DNS: `ehsandar.dev` and the old Baldosa hostnames are proxied CNAMEs to the tunnel
-(`<tunnel id>.cfargotunnel.com`). TLS ends at Cloudflare; inside the tunnel the gateway serves plain HTTP.
+DNS: every web hostname is a proxied CNAME to the tunnel (`<tunnel id>.cfargotunnel.com`; `cloudflared
+tunnel route dns -f hetzner <host>` once an A record of the same name is deleted). TLS ends at Cloudflare;
+the tunnel's ingress ([`platform/cloudflared/config.yml`](../platform/cloudflared/config.yml)) sends every
+hostname to `http://127.0.0.1:8000`, and the gateway ([`platform/caddy/Caddyfile`](../platform/caddy/Caddyfile))
+picks the route by host and path.
 
-## 2. Deployment topology
+## 2. Topology
 
 ```mermaid
 flowchart TB
     subgraph gh[GitHub]
-        repo[repo] --> ci[Actions]
-        ci --> ghcr[(GHCR images)]
+        repo[repo] --> ci[Actions: checks, binaries, web build]
     end
 
     subgraph cfz[Cloudflare]
-        dns[DNS + TLS + WAF]
+        dns[DNS + TLS + WAF + cache]
         r2i[(R2 baldosa-public)]
-        r2p[(R2 baldosa-private<br/>uploads + originals)]
+        r2p[(R2 baldosa-private)]
         r2b[(R2 baldosa-backups)]
     end
 
-    subgraph vm[Hetzner VM · Ubuntu LTS]
-        subgraph plat[/opt/platform · network platform 172.30.0.0/24/]
-            cfd[cloudflared]
-            gw[caddy]
-            idp[identity]
-            bk[backup]
+    subgraph vm[Hetzner VM · Ubuntu 26.04]
+        cfd[cloudflared<br/>systemd]
+        gw[Caddy :8000<br/>systemd]
+        idp[identity :8081/:8082<br/>systemd]
+        api[baldosa-api :8080<br/>systemd]
+        www[/srv/www/baldosa · landing/]
+        subgraph dk[Docker: Python only]
+            fxb[finexito backend :8100<br/>worker · cron]
+            fxf[finexito frontend :8101]
         end
-        subgraph bal[/opt/baldosa/]
-            api[baldosa-api]
-            web[baldosa-web]
-        end
-        fx[finexito]
-        pg[(PostgreSQL 17 on the host<br/>identity · baldosa · finexito · *_staging)]
+        bk[platform-backup.timer]
+        pg[(PostgreSQL 17<br/>identity · baldosa · finexito · *_staging)]
     end
 
-    ci -- ssh: compose pull && up -d --> vm
+    ci -- ssh: bundle → platform/deploy.sh --> vm
     dns <--> cfd
     cfd --> gw
     gw --> idp
     gw --> api
-    gw --> web
-    gw --> fx
-    api --> pg
-    idp --> pg
-    fx --> pg
+    gw --> www
+    gw --> fxb
+    gw --> fxf
+    api -- socket, peer --> pg
+    idp -- socket, peer --> pg
+    fxb -- TCP 172.30.0.1 --> pg
+    bk -- socket, peer --> pg
     api --> r2i
     api --> r2p
-    bk --> pg
     bk --> r2b
 ```
 
@@ -77,112 +83,106 @@ flowchart TB
 | Item | Choice |
 |---|---|
 | Type | CX22-class (2 vCPU, 4 GB RAM, 40 GB disk) |
-| OS | Ubuntu 24.04 LTS, unattended security upgrades |
-| Access | SSH key only, non-root `deploy` user, password login disabled |
-| Firewall | Hetzner Cloud Firewall: inbound **22/tcp** and **51820/udp** (WireGuard); everything else closed. ufw on the host keeps 5432 open only to the `platform` network and the VPN |
-| PostgreSQL | 17 from the PGDG apt repository, on the host, set up by [`infra/postgres/setup-host.sh`](../infra/postgres/setup-host.sh): a role and database per app and per staging copy, `sameuser` in `pg_hba.conf`, a `backup` role. Containers reach it at `172.30.0.1:5432` |
-| VPN | WireGuard `wg0` + VPN-only `unbound` on the host, configured by [`infra/vpn/setup.sh`](../infra/vpn/README.md); from the VPN, `psql -h 10.77.77.1` reaches the databases |
-| Runtime | Docker Engine + Compose plugin |
+| OS | Ubuntu 26.04 LTS, unattended security upgrades |
+| Access | SSH key only; CI deploys as `root` (a narrower `deploy` user is a follow-up) |
+| Firewall | ufw: inbound **22/tcp** and **51820/udp** (WireGuard) only; 5432 open only to the container bridge and the VPN. No HTTP port: the tunnel dials out. The Hetzner Cloud Firewall, if one is attached, should allow the same and nothing more |
+| Set-up | [`platform/setup.sh`](../platform/setup.sh) (idempotent): Caddy and cloudflared from their apt repositories, rclone, PostgreSQL ([`platform/postgres/setup-host.sh`](../platform/postgres/setup-host.sh)), service users, directories, secret files from templates, ufw, then `deploy.sh config` |
+| PostgreSQL | 17 from PGDG: a role and database per app and per staging copy. Native services connect over `/var/run/postgresql` with **`peer`** authentication (OS user = role, no password); containers use TCP to `172.30.0.1:5432` with a password (`/root/platform-db-credentials`); `sameuser` everywhere |
+| VPN | WireGuard `wg0` + VPN-only `unbound`, [`platform/vpn/setup.sh`](../platform/vpn/README.md); from the VPN, `psql -h 10.77.77.1` reaches the databases |
 | Backups | Hetzner snapshots weekly + nightly dumps of every database to R2 |
 
-## 4. Compose services
+## 4. What runs
 
-**Platform** ([`infra/platform/docker-compose.yml`](../infra/platform/docker-compose.yml), project `platform`, creates the network `platform`):
-
-| Service | Image | Notes |
+| Unit / container | What | Notes |
 |---|---|---|
-| `caddy` | `caddy:2.10` | [`infra/platform/Caddyfile`](../infra/platform/Caddyfile): path routing, `forward_auth`, strips client `X-Auth-*` headers, sets `CF-Connecting-IP` to the resolved client. No published port |
-| `identity` | `ghcr.io/<owner>/identity:<sha>` ([`identity/Dockerfile`](../identity/Dockerfile), non-root, read-only root fs) | Public :8081, internal :8082; healthcheck `/auth/healthz` |
-| `cloudflared` | `cloudflare/cloudflared:<pinned>` | Tunnel `baldosa-hetzner`, locally managed; ingress [`infra/platform/cloudflared/config.yml`](../infra/platform/cloudflared/config.yml): every hostname → `http://caddy:80` |
-| `backup` | `ghcr.io/<owner>/baldosa-backup:<sha>` ([`infra/backup/`](../infra/backup/)) | Nightly 03:00 UTC: `pg_dump -Fc` of each database in `BACKUP_DATABASES` → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly; unhealthy after 26 h without a successful backup |
+| `caddy.service` | Gateway (apt package, `/etc/caddy/Caddyfile` + `snippets.caddy`) | `127.0.0.1:8000`; admin API on `localhost:2019` for `systemctl reload caddy`. Strips client `X-Auth-*` headers; sets `CF-Connecting-IP` to the resolved client |
+| `cloudflared.service` | Tunnel `hetzner` ([unit](../platform/systemd/cloudflared.service)) | Locally managed ingress `/etc/cloudflared/config.yml`; `TUNNEL_TOKEN` in `/etc/cloudflared/env`; metrics on `127.0.0.1:20241` |
+| `identity.service` | `/opt/identity/current/identity serve` ([unit](../platform/systemd/identity.service)) | User `identity`; `127.0.0.1:8081` public, `:8082` internal; health `/auth/readyz` |
+| `baldosa-api.service` | `/opt/baldosa/current/baldosa serve` ([unit](../platform/systemd/baldosa-api.service)) | User `baldosa`; `127.0.0.1:8080`; health `/readyz`; migrations at start-up; publisher, image worker and sweeper in-process |
+| `platform-backup.timer` → `.service` | [`platform/backup/`](../platform/backup/) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
+| `postgresql@17-main` | The database server | see §3 |
+| Finexito ([`finexito/compose.yml`](../finexito/compose.yml), `/opt/finexito`) | `backend` (gunicorn), `worker`, `cron`, `frontend` (Next.js), one-shot `migrate` | Images `ghcr.io/ehsundar/finexito-*` (public), tag pinned in the compose file; published on `127.0.0.1` only; bridge `finexito` 172.30.0.0/24; uploads in `/srv/finexito/storage` |
 
-**Baldosa** ([`infra/docker-compose.yml`](../infra/docker-compose.yml), project `baldosa-production`, on the external network `platform`):
+Native units run hardened: their own user, `ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`, no
+capabilities, `@system-service` syscall filter, `MemoryDenyWriteExecute`, a `MemoryMax`. Logs go to the
+journal (`journalctl -u baldosa-api`); container logs to Docker's rotated JSON files.
 
-| Service | Image | Notes |
-|---|---|---|
-| `api` (`baldosa-api`) | `ghcr.io/<owner>/baldosa-api:<sha>` ([`server/Dockerfile`](../server/Dockerfile): Debian slim, non-root, read-only root fs) | `DATABASE_URL` to the host PostgreSQL; healthcheck `/readyz` |
-| `web` (`baldosa-web`) | `ghcr.io/<owner>/baldosa-web:<sha>` ([`infra/web/Dockerfile`](../infra/web/Dockerfile)) | Serves the build under `/baldosa/` ([`infra/web/nginx.conf`](../infra/web/nginx.conf)): `/baldosa/assets/*` immutable for a year, `index.html` `no-cache`; healthcheck `/healthz` |
-
-All services: `restart: unless-stopped`, Docker log rotation, `no-new-privileges` and dropped capabilities.
-Secrets live only in `/opt/platform/.env` and `/opt/baldosa/.env` on the VM (mode 600; templates
-[`infra/platform/.env.example`](../infra/platform/.env.example) and
-[`infra/.env.production.example`](../infra/.env.production.example)), database passwords also in
-`/root/platform-db-credentials`, and in GitHub Actions secrets — never in Git.
+**Releases.** `identity` and `baldosa-api` live in `/opt/<app>/releases/<sha>/`, web builds in
+`/srv/www/<app>/releases/<sha>/`; `current` is a symlink. `platform/deploy.sh release` unpacks, switches the
+symlink, restarts and checks health, and switches back if the check fails; the newest five releases are kept.
+On the VM the script is also the command `platform` (`platform status`, `platform rollback baldosa-api`,
+`platform run baldosa-api admin world`, `platform smoke`).
 
 ## 5. Configuration and secrets
 
-The API reads `server/config/default.toml` (compiled in) overridden by `BALDOSA_<SECTION>__<KEY>`
+The API reads `baldosa/server/config/default.toml` (compiled in) overridden by `BALDOSA_<SECTION>__<KEY>`
 environment variables plus `DATABASE_URL`; the identity service does the same with `IDENTITY_` ([Identity §8](16-identity.md#8-configuration)).
+Fixed production settings are `Environment=` lines in the units; secrets are in one file per service, mode
+600, never in Git (templates in [`platform/env/`](../platform/env/)).
 
-| Variable | Read by | Where | Secret? |
-|---|---|---|---|
-| `BALDOSA_DATABASE_URL` → `DATABASE_URL` (`postgres://baldosa:…@172.30.0.1:5432/baldosa`) | api | `/opt/baldosa/.env` | yes |
-| `BALDOSA_ENVIRONMENT=production`, `BALDOSA_LOG__FORMAT=json`, `BALDOSA_AUTH__IDENTITY_INTERNAL_URL=http://identity:8082` | api | compose file (fixed) | no |
-| `BALDOSA_SERVER__TRUST_CF_CONNECTING_IP=true` (client address for rate limits; Caddy sets the header) | api | compose file (fixed) | no |
-| `BALDOSA_AUTH__SERVICE_SECRET` (same value as `BALDOSA_SERVICE_SECRET` in the platform `.env`) | api | `/opt/baldosa/.env` | yes |
-| `BALDOSA_AUTH__ADMIN_EMAILS` | api | `/opt/baldosa/.env` | no (private) |
-| `BALDOSA_PUBLIC__WEB_BASE_URL=https://ehsandar.dev/baldosa` (share links; must be `https`) | api | compose default | no |
-| `BALDOSA_STORAGE__*` (R2 endpoint, keys, buckets), `BALDOSA_PUBLIC__CDN_BASE_URL` | api | `/opt/baldosa/.env` | keys yes |
-| `API_IMAGE`, `WEB_IMAGE` (+ `_TAG`) | compose | `/opt/baldosa/.env` (tags pinned by the deploy) | no |
-| `IDENTITY_DATABASE_URL`, `IDENTITY_GOOGLE__CLIENT_SECRET`, `IDENTITY_SIGNING__PRIVATE_KEY`, `BALDOSA_SERVICE_SECRET` | identity | `/opt/platform/.env` | yes |
-| `IDENTITY_GOOGLE__CLIENT_ID` | identity | `/opt/platform/.env` | no |
-| `CLOUDFLARE_TUNNEL_TOKEN` | cloudflared | `/opt/platform/.env` | yes |
-| `BACKUP_PGPASSWORD`, `BACKUP_DATABASES`, `R2_BACKUP_*` | backup | `/opt/platform/.env` | keys yes |
-| `IDENTITY_IMAGE`, `BACKUP_IMAGE` (+ `_TAG`) | compose | `/opt/platform/.env` | no |
-| `SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS` | CI (`deploy.yml`) | GitHub `production` environment secrets | yes |
-| `PLATFORM_URL` (optional override of `https://ehsandar.dev` for the public check) | CI | GitHub `production` environment variables | no |
+| Where | Holds | Template |
+|---|---|---|
+| unit `identity.service` | environment `production`, JSON logs, binds, public origin `https://ehsandar.dev`, client IP header, `DATABASE_URL` (socket, peer), Baldosa's sign-in methods | — |
+| `/etc/identity/env` | Google client id and secret, signing key, `IDENTITY_APPS__BALDOSA__SERVICE_SECRET` | [`identity.env.example`](../platform/env/identity.env.example) |
+| unit `baldosa-api.service` | environment `production`, JSON logs, bind, `TRUST_CF_CONNECTING_IP`, identity internal URL, web and CDN base URLs, CORS origin, `DATABASE_URL` (socket, peer) | — |
+| `/etc/baldosa/env` | `BALDOSA_AUTH__SERVICE_SECRET` (same value as identity's), admin emails, R2 endpoint, keys and bucket names | [`baldosa.env.example`](../platform/env/baldosa.env.example) |
+| `/etc/cloudflared/env` | `TUNNEL_TOKEN` | [`cloudflared.env.example`](../platform/env/cloudflared.env.example) |
+| `/etc/platform/backup.env` | `BACKUP_DATABASES`, R2 backup endpoint, keys, bucket, retention | [`backup.env.example`](../platform/env/backup.env.example) |
+| `/opt/finexito/.env` | Every Django setting and secret, `FINEXITO_DB_PASSWORD` | [`finexito/.env.example`](../finexito/.env.example) |
+| GitHub `production` environment | `SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS`; optional variable `PLATFORM_URL` | — |
 
-`BALDOSA_DEV_AUTH` and `IDENTITY_DEV_AUTH` must never be set in production; with the environment set to
-`production` both services refuse to start when they are, and on other unsafe settings (development keys
-and secrets, `http` URLs, pretty logs).
+`systemd` gives `EnvironmentFile=` precedence over `Environment=`, so a secret file must not repeat a fixed
+setting. `BALDOSA_DEV_AUTH` and `IDENTITY_DEV_AUTH` must never be set in production; with the environment
+`production` both services refuse to start when they are, and on other unsafe settings (development keys and
+secrets, `http` URLs, pretty logs).
 
 The buckets — names, public domain, CORS, lifecycle and lock rules — are described in
-[`infra/r2/buckets.json`](../infra/r2/buckets.json) and applied with `just r2-apply` (wrangler); change
-the file, never the dashboard. CORS allows `https://ehsandar.dev` (and the local origins). R2 API tokens
-are scoped per bucket with the least privilege: the API's token can only read/write the public and private
-media buckets. The backup token is an "Object Read & Write" token scoped to `baldosa-backups` only; add an
-R2 **bucket lock** on `baldosa-backups`, prefix `pg/`, for slightly less than the daily window (e.g. 28 days
-with `BACKUP_KEEP_DAILY=30`), so a leaked token or a pruning bug cannot destroy recent dumps.
+[`baldosa/infra/r2/buckets.json`](../baldosa/infra/r2/buckets.json) and applied with `just r2-apply`
+(wrangler); change the file, never the dashboard. CORS allows `https://ehsandar.dev` (and the local origins).
+R2 API tokens are scoped per bucket with the least privilege. The backup bucket has a **bucket lock** on
+`pg/` for slightly less than the daily window, so a leaked token or a pruning bug cannot destroy recent
+dumps — which also means a second backup on the same day cannot overwrite that day's object.
 
 ## 6. CI/CD
 
 ```mermaid
 flowchart LR
     push[push / PR] --> chk[server.yml · identity.yml · web.yml<br/>fmt · clippy · tests · sqlx check<br/>tsc · lint · tests]
-    trig[push to main · v* tag · manual run<br/>main or v* only] --> dchk[deploy.yml: server + identity checks]
+    trig[push to main · v* tag · manual run<br/>main or v* only] --> dchk[deploy.yml: the three checks]
     trig --> bin[compile baldosa · identity<br/>native release, rust-cache]
-    bin --> img[build + push<br/>identity · baldosa-api · baldosa-web · baldosa-backup :sha]
+    trig --> web[build baldosa-web<br/>Vite, base /baldosa/]
     dchk --> dep
-    img --> dep[ssh deploy<br/>copy compose files + Caddyfile + ingress<br/>platform up -d, then baldosa up -d]
-    dep --> smoke[smoke test through the gateway, on the VM<br/>/auth/readyz · /baldosa/api/readyz · /baldosa/<br/>public URL: warning only]
-    smoke --> latest[tag :latest<br/>= deployed :sha]
+    bin --> dep
+    web --> dep[bundle: platform/ finexito/ landing/ + tarballs<br/>scp → /opt/platform/src]
+    dep --> cfg[deploy.sh config<br/>gateway · tunnel · units · Finexito]
+    cfg --> rel[deploy.sh release ×4<br/>identity · baldosa-api · baldosa-web · landing]
+    rel --> smoke[smoke through the gateway<br/>+ public check]
 ```
 
-- **Checks** run on every push and PR; deploys run them (reusable workflows) in parallel with the image
-  builds, and nothing reaches the VM until both are done. The Rust images do not compile in Docker in CI:
-  the binaries are built natively with a warm `rust-cache` and copied in (`--target prebuilt` of
-  `server/Dockerfile` and `identity/Dockerfile`); the default target still compiles inside Docker for local
-  builds, `just deploy-vm` and `bootstrap.sh`.
+- **Checks** run on every push and PR; the deploy runs them (reusable workflows) in parallel with the
+  builds, and nothing reaches the VM until all are green.
 - **Every push to `main` deploys** ([`deploy.yml`](../.github/workflows/deploy.yml), GitHub `production`
-  environment), filtered by path: `server/`, `identity/`, `clients/web/`, `contracts/`, `infra/platform/`,
-  the Baldosa compose file, `infra/backup/`, `infra/web/` and the workflows. Runs queue; other refs are refused.
-- **Deploy** copies the compose files, Caddyfile and tunnel ingress, then `docker compose pull && up -d` in
-  `/opt/platform` (Caddy and cloudflared restart only when their config changed) and in `/opt/baldosa`.
-  Migrations run at start-up.
+  environment), filtered by path: `baldosa/server/`, `baldosa/clients/web/`, `baldosa/contracts/`,
+  `identity/`, `platform/`, `finexito/`, `landing/` and the workflows. Runs queue; other refs are refused.
+  `just deploy` starts it by hand.
+- **Binaries** are compiled on the Ubuntu runner; it must be no newer than the VM's OS (glibc). TLS is rustls,
+  so libc is the only dependency.
+- **Config** (`deploy.sh config`): the Caddyfile is validated before it replaces the old one and Caddy only
+  reloads when it changed; cloudflared and the services restart only when their unit or config changed;
+  Finexito's containers are brought up to the pinned tag.
 - **Web** is built with `VITE_API_BASE_URL=/baldosa/api` (same origin) and Vite `base: '/baldosa/'`.
-- **Pulling private images**: the job's short-lived `GITHUB_TOKEN` (`packages: read`) is passed on stdin for
-  the pull; no registry credential stays on the VM.
-- **Fallback without Actions**: `just deploy-vm` builds all four images on the VM and restarts both stacks.
-- **First move to this layout**: [`infra/platform/bootstrap.sh`](../infra/platform/bootstrap.sh), see the
-  [Platform runbook](runbooks/platform.md).
-- **Rollback**: redeploy the previous image tags ([Deploy runbook](runbooks/deploy.md)).
+- **Without Actions**: `just deploy-config` pushes `platform/`, `finexito/` and `landing/` from a clean
+  checkout and applies them; binaries are only built in CI.
+- **Rollback**: `just rollback <app>` (or `platform rollback <app>` on the VM) — see the
+  [Deploy runbook](runbooks/deploy.md).
 
 ## 7. Observability
 
 | Need | v1 approach |
 |---|---|
-| Logs | `tracing` JSON to stdout → `docker logs`; Docker log rotation (`max-size 10m`, `max-file 5`) |
-| Uptime | Free external check (e.g. UptimeRobot / Better Stack) on `/healthz`, alerts by email |
+| Logs | `tracing` JSON to the journal (`journalctl -u baldosa-api -u identity`); Finexito: `docker compose logs` in `/opt/finexito` |
+| Uptime | Free external check (e.g. UptimeRobot / Better Stack) on `/baldosa/api/readyz`, alerts by email |
+| Backups | `systemctl list-timers platform-backup.timer`, `journalctl -u platform-backup`; alerting on failure is a follow-up |
 | Errors | Optional: Sentry free tier for both server and app |
 | Metrics | Later: Prometheus endpoint `/metrics` if needed |
 

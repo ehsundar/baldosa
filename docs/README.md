@@ -47,8 +47,9 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0014](adr/0014-wireguard-vpn-on-the-vm.md) | Personal WireGuard VPN on the production VM | Accepted |
 | [0015](adr/0015-shadcn-design-language-lit-component-library.md) | shadcn/ui design language, as an in-repo Lit component library | Accepted |
 | [0016](adr/0016-platform-identity-service-and-gateway.md) | A platform identity service and an authenticating gateway | Accepted |
-| [0017](adr/0017-single-origin-path-routing.md) | One origin, apps on paths, through one Caddy gateway | Accepted |
-| [0018](adr/0018-shared-host-postgresql.md) | One PostgreSQL on the host for every app | Accepted |
+| [0017](adr/0017-single-origin-path-routing.md) | One origin, apps on paths, through one Caddy gateway | Accepted; hosting superseded by 0019 |
+| [0018](adr/0018-shared-host-postgresql.md) | One PostgreSQL on the host for every app | Accepted; container access superseded by 0019 |
+| [0019](adr/0019-native-processes-one-caddy-monorepo.md) | Native processes behind one Caddy, containers only for Python, one repository | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
@@ -65,7 +66,7 @@ Step-by-step procedures for operating the service.
 | [Backup & restore](runbooks/backup-restore.md) | Nightly backups; restoring after data loss |
 | [Platform](runbooks/platform.md) | Moving the VM to the platform layout; adding an app; identity operations |
 | [Admin operations](runbooks/admin-operations.md) | Granting coins, issuing vouchers, growing the world, hiding a tile |
-| [Personal VPN](../infra/vpn/README.md) | Setting up `vpn.ehsandar.dev` (WireGuard) and adding devices |
+| [Personal VPN](../platform/vpn/README.md) | Setting up `vpn.ehsandar.dev` (WireGuard) and adding devices |
 
 ## Conventions for these documents
 

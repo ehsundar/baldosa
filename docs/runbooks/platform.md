@@ -1,64 +1,53 @@
 # Runbook · Platform
 
-The platform is what every app on `ehsandar.dev` shares: the Caddy gateway, the identity service, the
-Cloudflare tunnel, PostgreSQL on the host and the backups ([ADR-0016](../adr/0016-platform-identity-service-and-gateway.md),
+The platform is what every app on `ehsandar.dev` shares: the tunnel, the Caddy gateway, the identity
+service, PostgreSQL on the host and the backups ([ADR-0016](../adr/0016-platform-identity-service-and-gateway.md),
 [ADR-0017](../adr/0017-single-origin-path-routing.md), [ADR-0018](../adr/0018-shared-host-postgresql.md),
+[ADR-0019](../adr/0019-native-processes-one-caddy-monorepo.md), [Infrastructure](../09-infrastructure.md),
 [Identity & gateway](../16-identity.md)).
 
-| Where | What |
+| Where (on the VM) | What |
 |---|---|
-| `/opt/platform` | `docker-compose.yml`, `Caddyfile`, `cloudflared/config.yml`, `.env` (mode 600) |
-| `/opt/baldosa` | Baldosa's `docker-compose.yml` and `.env` |
-| host PostgreSQL 17 | databases `identity`, `baldosa`, `finexito` and their `_staging` copies; `/root/platform-db-credentials` |
+| `/opt/platform/src` | The deployed `platform/`, `finexito/`, `landing/`; `platform` = `platform/deploy.sh` |
+| `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/*.service` | Installed by `platform config` |
+| `/etc/identity/env`, `/etc/baldosa/env`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets, mode 600 |
+| `/opt/identity`, `/opt/baldosa`, `/srv/www/{baldosa,landing}` | Releases and `current` |
+| `/opt/finexito` | Finexito's `compose.yml` and `.env` |
+| host PostgreSQL 17 | `identity`, `baldosa`, `finexito` and their `_staging` copies; container/VPN passwords in `/root/platform-db-credentials` |
 
-## 1. Moving the VM to the platform (once)
+## 1. A new VM
 
-There are no real users yet, so nothing is migrated: the old Baldosa database container is retired and every
-database starts empty. **[human]** steps need your accounts.
-
-1. **[human] Google Cloud** → the web OAuth client → *Authorised redirect URIs*: add
-   `https://ehsandar.dev/auth/google/callback`. Note the client id and secret.
-2. On the VM, from an up-to-date checkout (the branch with the platform; `just deploy-vm` leaves one in
-   `/opt/baldosa/src`), find Finexito's app container (`docker ps`) and run:
-   ```bash
-   sudo GOOGLE_CLIENT_ID=… GOOGLE_CLIENT_SECRET=… infra/platform/bootstrap.sh --finexito-container <name> --finexito-port 3000
-   ```
-   It installs and configures PostgreSQL, writes both `.env` files (moving the old one to
-   `/opt/baldosa/.env.pre-platform`), stops the old `postgres`, `cloudflared` and `backup` containers, builds
-   the images, starts both stacks and checks `/auth/readyz`, `/baldosa/api/readyz` and `/baldosa/` from inside
-   the `platform` network. Re-running it is safe.
-3. **[human] Cloudflare DNS**: replace the apex `A`/`AAAA` records of `ehsandar.dev` with a proxied `CNAME` to
-   `eb1763a1-303d-42ad-aa6e-e321810a5d33.cfargotunnel.com` (or `cloudflared tunnel route dns -f baldosa-hetzner ehsandar.dev`).
-   The old `baldosa` and `baldosa-api` records already point at the tunnel.
-4. Check from anywhere: `https://ehsandar.dev/` (Finexito), `https://ehsandar.dev/baldosa/` (sign in with
-   Google), `https://baldosa.ehsandar.dev/` (redirects).
-5. Retire Finexito's own Caddy (ports 80/443 are no longer used) and point Finexito at
-   `postgres://finexito:…@172.30.0.1:5432/finexito`; remove its database container when it is happy.
-6. **[human] R2**: `just r2-apply` so the buckets' CORS allows `https://ehsandar.dev` (image uploads).
-7. Later, when nothing needs them: `docker volume rm baldosa-production_pgdata baldosa-production_backups`.
+[Server setup](server-setup.md) walks through it: create the VM, `platform/setup.sh`, fill in the secret
+files, point DNS at the tunnel, run the deploy workflow.
 
 ## 2. Day to day
 
 | Task | Command (on the VM) |
 |---|---|
-| Logs | `cd /opt/platform && docker compose logs -f caddy identity` |
-| Suspend / restore a person everywhere | `cd /opt/platform && docker compose run --rm identity suspend someone@example.com` (`restore`) |
+| What runs | `platform status` (or `just vm-status` from a laptop) |
+| Check every route | `platform smoke` |
+| Logs | `journalctl -u baldosa-api -u identity -f`; `journalctl -u caddy -u cloudflared`; Finexito: `cd /opt/finexito && docker compose logs -f backend` |
+| Restart a service | `systemctl restart baldosa-api` (or `identity`, `caddy`, `cloudflared`) |
+| Suspend / restore a person everywhere | `platform run identity suspend someone@example.com` (`restore`) |
+| Baldosa admin | `platform run baldosa-api admin …` ([admin operations](admin-operations.md)) |
 | Who signed in | `sudo -u postgres psql identity -c "SELECT at, app_id, provider, outcome, ip FROM sign_in_events ORDER BY at DESC LIMIT 50"` |
 | A database shell | `sudo -u postgres psql baldosa` (or, from the VPN, `psql -h 10.77.77.1 -U baldosa baldosa`) |
-| Backups now | `cd /opt/platform && docker compose run --rm backup backup` |
-| Restore one database | Stop the app; `docker compose run --rm -v /tmp:/restore backup fetch pg/baldosa/YYYY/MM/DD.dump /restore/baldosa.dump`; then `sudo -u postgres dropdb --force baldosa && sudo -u postgres createdb --owner=baldosa baldosa && sudo -u postgres pg_restore --no-owner --role=baldosa -d baldosa /tmp/baldosa.dump`; start the app ([backup & restore](backup-restore.md)) |
+| Backups | `systemctl list-timers platform-backup.timer`; `journalctl -u platform-backup` ([backup & restore](backup-restore.md)) |
 
 ## 3. Adding an app
 
 See [Identity §11](../16-identity.md#11-adding-an-app): register it in the identity config, give it a database
-(`sudo infra/postgres/setup-host.sh --databases "<id>"`), put its containers on the `platform` network, add its
-routes to `infra/platform/Caddyfile` and deploy.
+(`sudo platform/postgres/setup-host.sh --databases "<id>"`), run it on loopback (a systemd unit in
+`platform/systemd/` with an OS user named like its role, or containers publishing on `127.0.0.1`), add its
+path rules to `platform/caddy/Caddyfile`, its release to `platform/deploy.sh` and `deploy.yml`, and deploy.
 
 ## 4. Rotating secrets
 
 | Secret | How |
 |---|---|
 | Signing key | [Identity §7](../16-identity.md#7-signing-keys) |
-| Service secret of an app | New `openssl rand -hex 32` in both `.env` files (`BALDOSA_SERVICE_SECRET`, `BALDOSA_AUTH__SERVICE_SECRET`), restart identity and the app |
-| Google client secret | Google Cloud console → new secret → `/opt/platform/.env` → `docker compose up -d identity` |
-| Database password | `sudo infra/postgres/setup-host.sh --rotate <role>` |
+| Service secret of an app | New `openssl rand -hex 32` in `/etc/identity/env` (`IDENTITY_APPS__BALDOSA__SERVICE_SECRET`) and `/etc/baldosa/env` (`BALDOSA_AUTH__SERVICE_SECRET`); `systemctl restart identity baldosa-api` |
+| Google client secret | Google Cloud console → new secret → `/etc/identity/env` → `systemctl restart identity` |
+| Tunnel token | Zero Trust → Networks → Tunnels → `hetzner` → refresh → `/etc/cloudflared/env` → `systemctl restart cloudflared` |
+| R2 keys | `/etc/baldosa/env` or `/etc/platform/backup.env`; `systemctl restart baldosa-api` (the backup reads its file at each run) |
+| Database password (containers, VPN) | `sudo platform/postgres/setup-host.sh --rotate <role>`, then the app's `.env`. Native services have none (peer) |

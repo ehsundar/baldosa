@@ -1,11 +1,11 @@
 # Runbook · Local development
 
-> Status: server side is real as of M0. Web client commands work once `clients/web` exists; iOS from M5.
+> Status: server side is real as of M0. Web client commands work once `baldosa/clients/web` exists; iOS from M5.
 
 ## Prerequisites (macOS)
 
 1. Docker runtime (Docker Desktop or OrbStack).
-2. Rust via `rustup` (`server/rust-toolchain.toml` pins the stable channel).
+2. Rust via `rustup` (`baldosa/server/rust-toolchain.toml` pins the stable channel).
 3. Node LTS + `pnpm` (`corepack enable`).
 4. Tools:
    ```bash
@@ -41,7 +41,7 @@
 5. Open http://localhost:8000/baldosa/ (through the gateway, as in production). Sign in with the dev form on
    the platform sign-in page; list that email in `BALDOSA_AUTH__ADMIN_EMAILS` (`.env`) to be admin.
    An existing dev volume from before the platform needs the identity database once: `just identity-db`.
-6. iOS (M5): open `clients/ios/Baldosa.xcodeproj`, choose the *Local* scheme (API at `http://localhost:8080`), run on a simulator.
+6. iOS (M5): open `baldosa/clients/ios/Baldosa.xcodeproj`, choose the *Local* scheme (API at `http://localhost:8080`), run on a simulator.
 
 ## Local services
 
@@ -63,10 +63,10 @@ access; browsers upload with presigned `PUT`, CORS allows `http://localhost:8000
 
 ## Configuration
 
-The server reads `server/config/default.toml` (compiled in), then an optional file given by `--config FILE`
+The server reads `baldosa/server/config/default.toml` (compiled in), then an optional file given by `--config FILE`
 or `BALDOSA_CONFIG`, then environment variables `BALDOSA_<SECTION>__<KEY>` (double underscore between levels),
 e.g. `BALDOSA_LOG__FORMAT=json`, `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`, `BALDOSA_DEV_AUTH=1`.
-`DATABASE_URL` is read as-is. `just` loads `.env` from the repository root; `server/.cargo/config.toml`
+`DATABASE_URL` is read as-is. `just` loads `.env` from the repository root; `baldosa/server/.cargo/config.toml`
 supplies the local `DATABASE_URL` default to plain `cargo` commands.
 
 ## Google sign-in locally
@@ -85,16 +85,17 @@ Without them the sign-in page offers only the dev form (`IDENTITY_DEV_AUTH=true`
 | `just identity-db` | Create the identity role and database in an existing dev volume |
 | `just infra-up` / `just infra-down` | Start / stop Postgres, MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations (`baldosa migrate`) |
-| `just migration-add <name>` | New sequential SQL migration in `server/migrations/` |
+| `just migration-add <name>` | New sequential SQL migration in `baldosa/server/migrations/` |
 | `just db-reset` | Drop, recreate, migrate, seed |
 | `just seed` | Seed a demo world and publish it to MinIO (`just seed --reset` recreates it), see [Development §6](../10-development.md#6-seed-data) |
 | `just test` | Rust unit + integration tests (needs `just infra-up`), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `REQUIRE_MINIO_TESTS=1` makes that a failure |
 | `just check` | fmt + clippy + sqlx cache checks (server and identity) + contracts diff + web typecheck/lint (same as CI) |
-| `just gen` | Regenerate `contracts/` from the server, then client types when `clients/web` exists |
-| `just gen-check` | Fail if committed `contracts/` differ from the generated ones |
-| `just sqlx-prepare` | Refresh the `server/.sqlx/` offline cache after changing a query (commit the result) |
-| `just docker-build` | Build the production API image (`server/Dockerfile`) as `baldosa-api:local` |
-| `just prod-config` | Validate both production compose files with their placeholder env files |
+| `just gen` | Regenerate `baldosa/contracts/` from the server, then client types when `baldosa/clients/web` exists |
+| `just gen-check` | Fail if committed `baldosa/contracts/` differ from the generated ones |
+| `just sqlx-prepare` | Refresh the `baldosa/server/.sqlx/` offline cache after changing a query (commit the result) |
+| `just caddy-check` | Validate the production and local Caddyfiles and Finexito's compose file |
+| `just deploy` / `just deploy-config` | Run the deploy workflow on `main` / push only `platform/`, `finexito/`, `landing/` to the VM ([deploy](deploy.md)) |
+| `just vm-status` / `just rollback <app>` | What runs on the VM / point an app back at its previous release |
 | `just backup-rehearse [key]` | Backup → MinIO → restore into a throwaway Postgres, compare row counts ([backup & restore](backup-restore.md#restore-rehearsal-local)) |
 
 The `baldosa` binary itself: `baldosa [serve]`, `baldosa migrate`, `baldosa gen-contracts [--check]`,
@@ -104,5 +105,5 @@ The `baldosa` binary itself: `baldosa [serve]`, `baldosa migrate`, `baldosa gen-
 
 - **A `query!` macro fails to compile:** the database must be running and migrated (`just infra-up && just migrate`),
   or build offline from the committed cache with `SQLX_OFFLINE=true`.
-- **`just check` fails at `sqlx prepare --check`:** run `just sqlx-prepare` and commit `server/.sqlx/`.
+- **`just check` fails at `sqlx prepare --check`:** run `just sqlx-prepare` and commit `baldosa/server/.sqlx/`.
 - **Port already in use:** another worktree may already run the shared containers; `just infra-up` reuses them.

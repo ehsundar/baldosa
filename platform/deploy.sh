@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# Installs what runs on the VM (ADR-0019, docs/runbooks/deploy.md). Run as root on the VM; the deploy
+# workflow copies a checkout's platform/, finexito/ and landing/ plus the release tarballs to
+# /opt/platform/src over SSH and calls it. On the VM it is also the command `platform` (setup.sh links
+# /usr/local/sbin/platform here), e.g. `platform status`, `platform run baldosa-api admin world`.
+#
+#   deploy.sh config <repo dir>             gateway (Caddy), tunnel ingress, systemd units, backup
+#                                           scripts, Finexito's compose file; reloads only what changed
+#   deploy.sh release <app> <id> <tarball>  unpack a release, point `current` at it, restart, check;
+#                                           a failed check points `current` back and restarts again
+#   deploy.sh rollback <app>                point `current` at the previous release and restart
+#   deploy.sh run <app> <args…>             run the app's binary once, as its service user with its
+#                                           unit's environment (e.g. run baldosa-api admin publish --all)
+#   deploy.sh smoke                         check every app through the gateway
+#   deploy.sh status                        current release of each app, service states
+#
+# Apps: identity, baldosa-api (native binaries), baldosa-web, landing (static directories served by
+# Caddy). A binary tarball holds the one executable; a web tarball holds the build's files at its root.
+# Releases live in <root>/releases/<id> (id = commit sha); the newest five are kept.
+set -euo pipefail
+
+[[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
+log() { printf 'deploy: %s\n' "$*" >&2; }
+die() { log "error: $*"; exit 1; }
+
+keep_releases=5
+gateway=http://127.0.0.1:8000
+public_host=ehsandar.dev
+
+# app → root dir, executable (empty for static), unit, health URL
+app_root() {
+    case "$1" in
+        identity) echo /opt/identity ;;
+        baldosa-api) echo /opt/baldosa ;;
+        baldosa-web) echo /srv/www/baldosa ;;
+        landing) echo /srv/www/landing ;;
+        *) die "unknown app '$1' (identity | baldosa-api | baldosa-web | landing)" ;;
+    esac
+}
+app_bin() { case "$1" in identity) echo identity ;; baldosa-api) echo baldosa ;; *) echo "" ;; esac; }
+app_unit() { case "$1" in identity) echo identity ;; baldosa-api) echo baldosa-api ;; *) echo "" ;; esac; }
+app_health() {
+    case "$1" in
+        identity) echo http://127.0.0.1:8081/auth/readyz ;;
+        baldosa-api) echo http://127.0.0.1:8080/readyz ;;
+        *) echo "" ;;
+    esac
+}
+
+# install SRC DST MODE: copies when different; exit 0 if it changed something.
+install_changed() {
+    if [[ -f "$2" ]] && cmp -s "$1" "$2"; then return 1; fi
+    install -D -m "$3" "$1" "$2"
+    log "installed $2"
+}
+
+wait_http() { # url [host header] [seconds]
+    local url="$1" host="${2:-}" secs="${3:-60}" i
+    for ((i = 0; i < secs; i += 2)); do
+        if curl -fs -o /dev/null --max-time 3 ${host:+-H "Host: $host"} "$url"; then return 0; fi
+        sleep 2
+    done
+    return 1
+}
+
+# --- config ---------------------------------------------------------------------------------------
+config() {
+    local repo="${1:?usage: deploy.sh config <repo dir>}" p="$1/platform" changed_units=0 f
+
+    # Gateway: validate the new files together (imports are relative) before they replace the old.
+    local staged
+    staged="$(mktemp -d)"
+    cp "$p/caddy/Caddyfile" "$p/caddy/snippets.caddy" "$staged/"
+    caddy validate --adapter caddyfile --config "$staged/Caddyfile" >/dev/null 2>&1 \
+        || { caddy validate --adapter caddyfile --config "$staged/Caddyfile"; die "Caddyfile is invalid"; }
+    local caddy_changed=0
+    install_changed "$staged/snippets.caddy" /etc/caddy/snippets.caddy 644 && caddy_changed=1
+    install_changed "$staged/Caddyfile" /etc/caddy/Caddyfile 644 && caddy_changed=1
+    rm -rf "$staged"
+    if ! systemctl is-active -q caddy; then
+        systemctl enable -q --now caddy
+    elif [[ "$caddy_changed" == 1 ]]; then
+        systemctl reload caddy
+        log "caddy reloaded"
+    fi
+
+    # Units.
+    for f in "$p"/systemd/*.service "$p"/systemd/*.timer; do
+        install_changed "$f" "/etc/systemd/system/$(basename "$f")" 644 && changed_units=1
+    done
+    [[ "$changed_units" == 1 ]] && systemctl daemon-reload
+
+    # Backup scripts and timer.
+    for f in "$p"/backup/*.sh; do
+        install_changed "$f" "/opt/platform/backup/$(basename "$f")" 755 || true
+    done
+    systemctl enable -q --now platform-backup.timer
+
+    # Tunnel.
+    local tunnel_changed=0
+    install_changed "$p/cloudflared/config.yml" /etc/cloudflared/config.yml 644 && tunnel_changed=1
+    if ! systemctl is-active -q cloudflared || [[ "$tunnel_changed" == 1 || "$changed_units" == 1 ]]; then
+        systemctl enable -q cloudflared
+        systemctl restart cloudflared
+        log "cloudflared (re)started"
+    fi
+
+    # Native services pick up changed units; they start once they have a release.
+    local app unit
+    for app in identity baldosa-api; do
+        unit="$(app_unit "$app")"
+        if [[ -e "$(app_root "$app")/current" ]]; then
+            systemctl enable -q "$unit"
+            if ! systemctl is-active -q "$unit" || [[ "$changed_units" == 1 ]]; then
+                systemctl restart "$unit"
+                wait_http "$(app_health "$app")" || die "$unit is not healthy after a restart"
+            fi
+        fi
+    done
+
+    # Finexito (containers).
+    install_changed "$repo/finexito/compose.yml" /opt/finexito/compose.yml 644 || true
+    if [[ -f /opt/finexito/.env ]] && ! grep -q CHANGE_ME /opt/finexito/.env; then
+        (cd /opt/finexito && docker compose up -d --remove-orphans --quiet-pull)
+        wait_http http://127.0.0.1:8100/api/healthz/ backend 120 || die "finexito backend is not healthy"
+        docker image prune -f >/dev/null
+    else
+        log "skipping Finexito: /opt/finexito/.env is missing or still a template"
+    fi
+}
+
+# --- releases -------------------------------------------------------------------------------------
+point_current() { # root id
+    ln -sfn "releases/$2" "$1/current.next"
+    mv -T "$1/current.next" "$1/current"
+}
+
+restart_and_check() { # app
+    local unit health
+    unit="$(app_unit "$1")"
+    [[ -n "$unit" ]] || return 0
+    health="$(app_health "$1")"
+    systemctl enable -q "$unit"
+    systemctl restart "$unit"
+    wait_http "$health"
+}
+
+prune() { # root
+    local root="$1" current previous r
+    current="$(readlink "$root/current" 2>/dev/null || true)"
+    previous="$(cat "$root/.previous" 2>/dev/null || true)"
+    # shellcheck disable=SC2012
+    ls -1t "$root/releases" | tail -n +$((keep_releases + 1)) | while read -r r; do
+        [[ "releases/$r" == "$current" || "releases/$r" == "$previous" ]] && continue
+        rm -rf "${root:?}/releases/$r"
+        log "pruned $root/releases/$r"
+    done
+}
+
+release() {
+    local app="${1:?usage: deploy.sh release <app> <id> <tarball>}" id="${2:?release id}" tarball="${3:?tarball}"
+    [[ "$id" =~ ^[A-Za-z0-9._-]+$ ]] || die "odd release id '$id'"
+    [[ -f "$tarball" ]] || die "no tarball at $tarball"
+    local root bin dir previous
+    root="$(app_root "$app")"
+    bin="$(app_bin "$app")"
+    dir="$root/releases/$id"
+
+    install -d -m 755 "$root/releases"
+    rm -rf "$dir.unpack"
+    install -d -m 755 "$dir.unpack"
+    tar -xzf "$tarball" -C "$dir.unpack" --no-same-owner
+    if [[ -n "$bin" ]]; then
+        [[ -f "$dir.unpack/$bin" ]] || die "$tarball has no $bin"
+        chmod 755 "$dir.unpack/$bin"
+    else
+        [[ -f "$dir.unpack/index.html" ]] || die "$tarball has no index.html"
+        find "$dir.unpack" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
+    fi
+    chown -R root:root "$dir.unpack"
+    rm -rf "$dir"
+    mv "$dir.unpack" "$dir"
+
+    previous="$(readlink "$root/current" 2>/dev/null || true)"
+    if [[ "$previous" != "releases/$id" ]]; then
+        printf '%s\n' "$previous" >"$root/.previous"
+    fi
+    point_current "$root" "$id"
+    log "$app → $id"
+
+    if ! restart_and_check "$app"; then
+        log "$app $id failed its health check"
+        journalctl -u "$(app_unit "$app")" -n 40 --no-pager >&2 || true
+        if [[ -n "$previous" && "$previous" != "releases/$id" ]]; then
+            point_current "$root" "${previous#releases/}"
+            restart_and_check "$app" && log "rolled back to ${previous#releases/}"
+        fi
+        exit 1
+    fi
+    prune "$root"
+}
+
+rollback() {
+    local app="${1:?usage: deploy.sh rollback <app>}" root previous current
+    root="$(app_root "$app")"
+    previous="$(cat "$root/.previous" 2>/dev/null || true)"
+    [[ -n "$previous" && -d "$root/$previous" ]] || die "no previous release of $app"
+    current="$(readlink "$root/current")"
+    point_current "$root" "${previous#releases/}"
+    printf '%s\n' "$current" >"$root/.previous"
+    restart_and_check "$app" || die "$app is not healthy after the rollback"
+    log "$app → ${previous#releases/}"
+}
+
+run() {
+    local app="${1:?usage: deploy.sh run <identity|baldosa-api> <args…>}" unit bin user envfile e
+    shift
+    unit="$(app_unit "$app")"; bin="$(app_bin "$app")"
+    [[ -n "$unit" ]] || die "$app has no binary"
+    user="$(systemctl show -P User "$unit")"
+    envfile="/etc/$(basename "$(app_root "$app")")/env"
+    local -a props=(-p "User=$user" -p "EnvironmentFile=$envfile")
+    # The unit's fixed settings; systemd prints them shell-quoted (root-owned unit files only).
+    local -a envs=()
+    eval "envs=($(systemctl show -P Environment "$unit"))"
+    for e in "${envs[@]}"; do props+=(-E "$e"); done
+    exec systemd-run --quiet --wait --pipe --collect "${props[@]}" "$(app_root "$app")/current/$bin" "$@"
+}
+
+smoke() {
+    local path failed=0
+    for path in /auth/readyz /baldosa/api/readyz /baldosa/ /; do
+        if wait_http "$gateway$path" "$public_host" 30; then
+            log "ok   $path"
+        else
+            log "FAIL $path"
+            failed=1
+        fi
+    done
+    return "$failed"
+}
+
+status() {
+    local app root
+    for app in identity baldosa-api baldosa-web landing; do
+        root="$(app_root "$app")"
+        printf '%-12s %s\n' "$app" "$(readlink "$root/current" 2>/dev/null || echo '(none)')"
+    done
+    systemctl --no-pager --plain list-units caddy.service cloudflared.service identity.service \
+        baldosa-api.service postgresql@17-main.service platform-backup.timer
+    docker compose -f /opt/finexito/compose.yml ps 2>/dev/null || true
+}
+
+cmd="${1:-}"
+[[ $# -gt 0 ]] && shift
+case "$cmd" in
+    config) config "$@" ;;
+    release) release "$@" ;;
+    rollback) rollback "$@" ;;
+    run) run "$@" ;;
+    smoke) smoke ;;
+    status) status ;;
+    *) die "usage: deploy.sh config|release|rollback|run|smoke|status (see the header)" ;;
+esac

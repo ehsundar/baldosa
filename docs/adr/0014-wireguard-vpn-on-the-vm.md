@@ -23,7 +23,7 @@ Cloudflare Tunnel keeps its IP out of public DNS. The VPN is personal infrastruc
 4. Clients use a VPN-only, DNSSEC-validating `unbound` on `10.77.77.1`, forwarding over DNS-over-TLS.
 5. Every peer has a pre-shared key in addition to its key pair. No private key is ever committed; device
    keys are generated on the device where the client allows it.
-6. All configuration and its documentation live in `infra/vpn/`, applied by an idempotent `setup.sh`.
+6. All configuration and its documentation live in `platform/vpn/`, applied by an idempotent `setup.sh`.
 
 ## Alternatives considered
 

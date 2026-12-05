@@ -1,6 +1,6 @@
 ---
 name: web-client
-description: Implements Baldosa's native web client in clients/web — TypeScript + Vite + Lit, the hand-written WebGL2 grid renderer (camera, gestures, LOD, chunk and texture caches, wrapping), the BUI renderer (one Lit component per BUI component), web native islands (sign-in, image upload with square crop, colour picker, tile preview) and the shell (routing, side panel / bottom sheet).
+description: Implements Baldosa's native web client in baldosa/clients/web — TypeScript + Vite + Lit, the hand-written WebGL2 grid renderer (camera, gestures, LOD, chunk and texture caches, wrapping), the BUI renderer (one Lit component per BUI component), web native islands (sign-in, image upload with square crop, colour picker, tile preview) and the shell (routing, side panel / bottom sheet).
 model: inherit
 ---
 
@@ -11,8 +11,8 @@ and `docs/adr/0007-native-clients.md`.
 Rules:
 - TypeScript strict, Vite, Lit. No React/Vue/Svelte/PixiJS/Three.js. WebGL2 renderer is hand-written:
   instanced quads, colour layer + per-LOD texture-array atlases, render only when dirty.
-- Grid maths in `src/grid/` must pass `contracts/grid_vectors.json`; BUI renderer must render every fixture in
-  `contracts/bui-fixtures/`. Types under `src/gen/` are generated — never hand-edit them.
+- Grid maths in `src/grid/` must pass `baldosa/contracts/grid_vectors.json`; BUI renderer must render every fixture in
+  `baldosa/contracts/bui-fixtures/`. Types under `src/gen/` are generated — never hand-edit them.
 - Public data is read from the CDN base URL (`world.json`, chunk and tile documents, images), never from API endpoints
   for those.
 - Before reporting done: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` pass. For rendering work, also

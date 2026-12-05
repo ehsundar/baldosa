@@ -4,15 +4,15 @@ on:
   push:
     branches: [main]
     paths:
-      - "server/**"
-      - "contracts/**"
+      - "baldosa/server/**"
+      - "baldosa/contracts/**"
       - ".github/workflows/server.yml"
   pull_request:
     paths:
-      - "server/**"
-      - "contracts/**"
+      - "baldosa/server/**"
+      - "baldosa/contracts/**"
       - ".github/workflows/server.yml"
-  # deploy.yml runs these checks before it pushes any image.
+  # deploy.yml runs these checks before anything reaches the VM.
   workflow_call:
 
 concurrency:
@@ -27,14 +27,14 @@ env:
 
 defaults:
   run:
-    working-directory: server
+    working-directory: baldosa/server
 
 jobs:
   lint:
     name: fmt · clippy (offline sqlx)
     runs-on: ubuntu-latest
     env:
-      # Compile-time query checks come from the committed server/.sqlx cache; no database needed.
+      # Compile-time query checks come from the committed baldosa/server/.sqlx cache; no database needed.
       SQLX_OFFLINE: "true"
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +42,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: server
+          workspaces: baldosa/server
       - run: cargo fmt --all --check
       - run: cargo clippy --all-targets --locked -- -D warnings
 
@@ -71,7 +71,7 @@ jobs:
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: server
+          workspaces: baldosa/server
       - name: Cache sqlx-cli
         id: sqlx-cache
         uses: actions/cache@v4
@@ -91,8 +91,8 @@ jobs:
       - name: Start MinIO (local S3 for the publisher and media tests)
         working-directory: ${{ github.workspace }}
         run: |
-          docker compose -f infra/docker-compose.dev.yml up -d --wait minio
-          docker compose -f infra/docker-compose.dev.yml run --rm minio-init
+          docker compose -f baldosa/infra/docker-compose.dev.yml up -d --wait minio
+          docker compose -f baldosa/infra/docker-compose.dev.yml run --rm minio-init
       - name: Tests (unit + integration against Postgres and MinIO)
         env:
           # MinIO tests skip when it is unreachable locally; in CI that must be a failure.

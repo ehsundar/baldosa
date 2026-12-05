@@ -1,14 +1,16 @@
-# Production deploy of the platform (gateway, identity service, tunnel, backups) and Baldosa (API, web
-# app) (docs/09-infrastructure.md §6, docs/runbooks/deploy.md, docs/runbooks/platform.md).
+# Production deploy (ADR-0019, docs/09-infrastructure.md §6, docs/runbooks/deploy.md).
 #
 # On every push to `main` that touches what runs on the VM (paths below), on a `v*` tag, or manually
-# (Actions → deploy → Run workflow); only from `main` or a `v*` tag (any other ref is refused). Runs the
-# server and identity checks while, in parallel, it compiles the two Rust binaries natively (warm
-# rust-cache) and builds and pushes the identity, API, web and backup images to GHCR as :<sha> (the Rust
-# images only copy the prebuilt binary in: `--target prebuilt`). Once the checks pass too, it copies
-# the compose files, Caddyfile and tunnel ingress to the VM, pulls and restarts /opt/platform then
-# /opt/baldosa over SSH, checks /readyz through the gateway on the VM, and only then moves :latest to the deployed
-# :<sha>.
+# (Actions → deploy → Run workflow, or `just deploy`); only from `main` or a `v*` tag. In parallel it
+# runs the server, identity and web checks, compiles the two Rust binaries natively (warm rust-cache) and
+# builds the Baldosa web app. Once everything is green it copies one bundle to the VM — platform/,
+# finexito/, landing/ and the release tarballs — and runs platform/deploy.sh there: `config` (gateway,
+# tunnel, units, Finexito's containers; only what changed reloads), then a release of identity,
+# baldosa-api, baldosa-web and landing (each points `current` at the new release, restarts, checks
+# health and rolls itself back on failure), then a smoke test through the gateway.
+#
+# No images: binaries and static files only. Finexito's images (public on GHCR) are pinned in
+# finexito/compose.yml.
 #
 # Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
@@ -17,26 +19,21 @@ name: deploy
 
 on:
   workflow_dispatch:
-    inputs:
-      deploy:
-        description: "Deploy to the VM after pushing the images (untick to only build and push)"
-        type: boolean
-        default: true
   push:
     branches: [main]
     # Only changes to what runs on the VM; docs-only commits do not restart production.
     paths:
-      - "server/**"
-      - "infra/docker-compose.yml"
-      - "infra/platform/**"
+      - "baldosa/server/**"
+      - "baldosa/clients/web/**"
+      - "baldosa/contracts/**"
       - "identity/**"
-      - "infra/backup/**"
-      - "infra/web/**"
-      - "clients/web/**"
-      - "contracts/**"
+      - "platform/**"
+      - "finexito/**"
+      - "landing/**"
       - ".github/workflows/deploy.yml"
       - ".github/workflows/server.yml"
       - ".github/workflows/identity.yml"
+      - ".github/workflows/web.yml"
     tags: ["v*"]
 
 permissions:
@@ -58,7 +55,7 @@ jobs:
             *) echo "::error::deploy runs only from main or a v* tag, not $GITHUB_REF"; exit 1 ;;
           esac
 
-  checks:
+  server-checks:
     name: server checks
     needs: ref-guard
     uses: ./.github/workflows/server.yml
@@ -67,6 +64,11 @@ jobs:
     name: identity checks
     needs: ref-guard
     uses: ./.github/workflows/identity.yml
+
+  web-checks:
+    name: web checks
+    needs: ref-guard
+    uses: ./.github/workflows/web.yml
 
   binaries:
     name: compile ${{ matrix.bin }}
@@ -81,8 +83,10 @@ jobs:
       matrix:
         include:
           - bin: baldosa
-            dir: server
+            app: baldosa-api
+            dir: baldosa/server
           - bin: identity
+            app: identity
             dir: identity
     steps:
       - uses: actions/checkout@v5
@@ -94,103 +98,74 @@ jobs:
           workspaces: ${{ matrix.dir }}
           # Release builds only; separate from the debug caches of the check jobs.
           shared-key: release
-      # The runner (Ubuntu, glibc 2.39) is older than the runtime image (Debian trixie, glibc 2.41), so
-      # the binary runs there; TLS is rustls, no system OpenSSL.
+      # The runner (Ubuntu 24.04, glibc 2.39) is no newer than the VM (Ubuntu 26.04, glibc 2.43), so the
+      # binary runs there; TLS is rustls, so the only dependency is libc.
       - name: cargo build --release
         working-directory: ${{ matrix.dir }}
         run: cargo build --release --locked --bin ${{ matrix.bin }}
+      - name: Release tarball
+        run: tar -czf ${{ matrix.app }}.tar.gz -C ${{ matrix.dir }}/target/release ${{ matrix.bin }}
       - uses: actions/upload-artifact@v4
         with:
-          name: bin-${{ matrix.bin }}
-          path: ${{ matrix.dir }}/target/release/${{ matrix.bin }}
-          retention-days: 3
+          name: release-${{ matrix.app }}
+          path: ${{ matrix.app }}.tar.gz
+          retention-days: 7
           if-no-files-found: error
 
-  images:
-    name: build + push ${{ matrix.name }}
-    # Not gated on the checks: an image pushed as :<sha> is not deployed (job `deploy` needs the checks).
-    needs: [ref-guard, binaries]
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      matrix:
-        include:
-          - name: identity
-            context: prebuilt
-            file: identity/Dockerfile
-            target: prebuilt
-            bin: identity
-          - name: baldosa-api
-            context: prebuilt
-            file: server/Dockerfile
-            target: prebuilt
-            bin: baldosa
-          - name: baldosa-backup
-            context: infra/backup
-            file: infra/backup/Dockerfile
-          - name: baldosa-web
-            context: .
-            file: infra/web/Dockerfile
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Prebuilt binary (Rust images)
-        if: matrix.bin
-        uses: actions/download-artifact@v4
-        with:
-          name: bin-${{ matrix.bin }}
-          path: prebuilt
-
-      - name: Image name (GHCR needs a lower-case owner)
-        id: img
-        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-buildx-action@v3
-
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - uses: docker/build-push-action@v6
-        with:
-          context: ${{ matrix.context }}
-          file: ${{ matrix.file }}
-          target: ${{ matrix.target }}
-          # The VM is x86_64 (Hetzner CX-class).
-          platforms: linux/amd64
-          # Only the web image uses it: the API path on the platform origin, compiled into the bundle.
-          build-args: |
-            VITE_API_BASE_URL=/baldosa/api
-          push: true
-          # :latest moves only after a successful deploy and smoke test (job `latest`).
-          tags: |
-            ${{ steps.img.outputs.ref }}:${{ github.sha }}
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
-
-  deploy:
-    name: ssh deploy + smoke test
-    needs: [images, checks, identity-checks]
-    if: github.event_name == 'push' || inputs.deploy
+  web:
+    name: build baldosa-web
+    needs: ref-guard
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: baldosa/clients/web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: baldosa/clients/web/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: baldosa/clients/web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Build (served at /baldosa/, API on the same origin)
+        env:
+          VITE_API_BASE_URL: /baldosa/api
+        run: pnpm build
+      - name: Release tarball
+        run: tar -czf "$GITHUB_WORKSPACE/baldosa-web.tar.gz" -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-baldosa-web
+          path: baldosa-web.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy:
+    name: deploy to the VM + smoke test
+    needs: [server-checks, identity-checks, web-checks, binaries, web]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     environment: production
-    permissions:
-      contents: read
-      # The VM pulls the private images with this job's short-lived token (logged out after the pull).
-      packages: read
     env:
       PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
     steps:
       - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: releases
+          merge-multiple: true
+
+      - name: Bundle
+        run: |
+          tar -czf releases/landing.tar.gz -C landing --exclude README.md .
+          tar -czf bundle.tar.gz platform finexito landing releases
+          ls -l releases bundle.tar.gz
 
       - name: SSH key and pinned host key
         env:
@@ -202,103 +177,34 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      - name: Copy the compose files, Caddyfile and tunnel ingress
+      - name: Copy, configure, release, smoke test
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
-            "mkdir -p /opt/platform/cloudflared /opt/baldosa"
-          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
-            infra/platform/docker-compose.yml infra/platform/Caddyfile "$SSH_USER@$SSH_HOST:/opt/platform/"
-          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
-            infra/platform/cloudflared/config.yml "$SSH_USER@$SSH_HOST:/opt/platform/cloudflared/config.yml"
-          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
-            infra/docker-compose.yml "$SSH_USER@$SSH_HOST:/opt/baldosa/docker-compose.yml"
+          ssh_vm() { ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" "$@"; }
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes bundle.tar.gz \
+            "$SSH_USER@$SSH_HOST:/tmp/deploy-$GITHUB_SHA.tar.gz"
+          ssh_vm "set -euo pipefail
+            b=/tmp/deploy-$GITHUB_SHA.tar.gz; trap 'rm -f \$b' EXIT
+            rm -rf /opt/platform/src.next && mkdir -p /opt/platform/src.next
+            tar -xzf \$b -C /opt/platform/src.next --no-same-owner
+            rm -rf /opt/platform/src && mv /opt/platform/src.next /opt/platform/src
+            d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
+            \$d config /opt/platform/src
+            \$d release identity $GITHUB_SHA \$r/identity.tar.gz
+            \$d release baldosa-api $GITHUB_SHA \$r/baldosa-api.tar.gz
+            \$d release baldosa-web $GITHUB_SHA \$r/baldosa-web.tar.gz
+            \$d release landing $GITHUB_SHA \$r/landing.tar.gz
+            rm -rf \$r
+            \$d smoke"
 
-      - name: Pull and restart
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Public check
         run: |
-          # The token travels on stdin (never on a command line) and is valid only while this job runs;
-          # the VM logs out of ghcr.io again whatever happens, so no registry credential stays there.
-          printf '%s' "$GHCR_TOKEN" | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
-            "set -e; trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT \
-             && docker login ghcr.io -u '${GITHUB_ACTOR}' --password-stdin >/dev/null \
-             && owner=ghcr.io/${GITHUB_REPOSITORY_OWNER,,} \
-             && cd /opt/platform \
-             && export IDENTITY_IMAGE=\$owner/identity IDENTITY_TAG=${GITHUB_SHA} \
-                       BACKUP_IMAGE=\$owner/baldosa-backup BACKUP_TAG=${GITHUB_SHA} \
-             && docker compose pull identity backup \
-             && docker compose up -d --remove-orphans \
-             && { sha=\$(cat Caddyfile cloudflared/config.yml | sha256sum); \
-                  [ \"\$sha\" = \"\$(cat .applied 2>/dev/null)\" ] \
-                  || { docker compose restart caddy cloudflared && printf '%s\\n' \"\$sha\" > .applied; }; } \
-             && cd /opt/baldosa \
-             && export API_IMAGE=\$owner/baldosa-api API_TAG=${GITHUB_SHA} \
-                       WEB_IMAGE=\$owner/baldosa-web WEB_TAG=${GITHUB_SHA} \
-             && docker compose pull api web \
-             && docker compose up -d --remove-orphans \
-             && docker image prune -f"
-
-      - name: Smoke test through the gateway on the VM (identity, API, web; up to 60 s)
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-        run: |
-          # From inside the Caddy container, so it tests what this deploy started (routing, forward_auth,
-          # upstreams) whatever public DNS says. The public check is the next step.
-          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" \
-            'cd /opt/platform && for i in $(seq 1 30); do
-               ok=1
-               for p in /auth/readyz /baldosa/api/readyz /baldosa/; do
-                 docker compose exec -T caddy wget -q -O /dev/null --header "Host: ehsandar.dev" \
-                   "http://127.0.0.1:80$p" 2>/dev/null || { ok=0; break; }
-               done
-               [ "$ok" = 1 ] && { echo "ready after ~$((i * 2)) s"; exit 0; }
-               sleep 2
-             done
-             echo "not ready within 60 s: /auth/readyz, /baldosa/api/readyz, /baldosa/"; exit 1'
-
-      - name: Public check (warning only until ehsandar.dev points at the tunnel)
-        run: |
-          for p in /auth/readyz /baldosa/api/readyz /baldosa/; do
-            curl -fsS -o /dev/null "$PLATFORM_URL$p" \
-              || echo "::warning::$PLATFORM_URL$p is not served through the platform gateway yet (apex DNS → tunnel, docs/runbooks/platform.md §1)"
+          for p in /auth/readyz /baldosa/api/readyz /baldosa/ /; do
+            curl -fsS -o /dev/null "$PLATFORM_URL$p" || { echo "::error::$PLATFORM_URL$p failed"; exit 1; }
           done
 
       - name: Remove the key
         if: always()
         run: rm -f ~/.ssh/deploy_key
-
-  latest:
-    name: tag ${{ matrix.name }}:latest
-    needs: deploy
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      packages: write
-    strategy:
-      matrix:
-        name: [identity, baldosa-api, baldosa-backup, baldosa-web]
-    steps:
-      - name: Image name (GHCR needs a lower-case owner)
-        id: img
-        run: echo "ref=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-buildx-action@v3
-
-      - uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Point :latest at the deployed image (no rebuild)
-        run: |
-          docker buildx imagetools create \
-            --tag "${{ steps.img.outputs.ref }}:latest" \
-            "${{ steps.img.outputs.ref }}:${GITHUB_SHA}"

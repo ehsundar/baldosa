@@ -8,14 +8,14 @@
 .env
 .env.*
 !.env.example
-!infra/.env.production.example
+!**/.env.example
 
 # Rust
-server/target/
+target/
 
 # Node / web client
 node_modules/
-clients/web/dist/
+dist/
 *.tsbuildinfo
 .claude/worktrees/
 

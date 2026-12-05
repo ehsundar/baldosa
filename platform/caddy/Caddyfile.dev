@@ -1,0 +1,32 @@
+# The local gateway (baldosa/infra/docker-compose.dev.yml, service `gateway`): the same path rules as
+# production (Caddyfile), but every upstream is a dev server on the host machine and the Baldosa web
+# app is Vite's dev server rather than a static directory. http://localhost:8000/baldosa/
+{
+	admin off
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+import snippets.caddy
+
+http://localhost:8000 {
+	import identity_headers
+	encode zstd gzip
+
+	handle /auth/* {
+		reverse_proxy host.docker.internal:8081
+	}
+
+	import authed_api /baldosa/api baldosa host.docker.internal:8082 host.docker.internal:8080
+	redir /baldosa /baldosa/ 308
+	handle /baldosa/* {
+		reverse_proxy host.docker.internal:5173
+	}
+
+	# The landing page or anything else you run on :3000.
+	handle {
+		reverse_proxy host.docker.internal:3000
+	}
+}

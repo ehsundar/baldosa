@@ -49,7 +49,7 @@ nothing to invalidate except `world.json`, which expires in seconds.
 
 ## 3. Documents
 
-Document shapes are generated from the server as JSON Schemas in `contracts/public/`
+Document shapes are generated from the server as JSON Schemas in `baldosa/contracts/public/`
 (`world.schema.json`, `chunk.schema.json`, `listing.schema.json`). Ids are UUIDs in their standard
 hyphenated form (the shortened `01JD8Q…` below is illustrative). Accent colours are upper-case `#RRGGBB`.
 

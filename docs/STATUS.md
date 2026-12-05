@@ -1,7 +1,7 @@
 # Build status
 
 **As of 2026-12-01.** Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
-deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
+deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `baldosa/infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
 Cloudflare/R2, Google) is listed below. iOS (M5) was out of scope for this build.
 
 Quality bar at the last commit:
@@ -11,8 +11,8 @@ Quality bar at the last commit:
 | `just check` (fmt, clippy `-D warnings`, `sqlx prepare --check`, contracts diff, web typecheck + ESLint + Prettier) | green |
 | `just test` — Rust (unit + `sqlx::test` integration against Postgres, MinIO integration) | 429 passed, 0 failed, 0 ignored |
 | `just test` — web (Vitest) | 357 passed |
-| Grid vectors (`contracts/grid_vectors.json`, 1 189 cases) | pass bit-exactly in Rust and TypeScript |
-| BUI fixtures (`contracts/bui-fixtures/`, 70 documents) | pass in the server (schema + round trip) and the web renderer |
+| Grid vectors (`baldosa/contracts/grid_vectors.json`, 1 189 cases) | pass bit-exactly in Rust and TypeScript |
+| BUI fixtures (`baldosa/contracts/bui-fixtures/`, 70 documents) | pass in the server (schema + round trip) and the web renderer |
 | `baldosa admin check-ledger` on the seeded database | "ledger OK" |
 | Frame time, seeded 64 × 64 world, live API + MinIO, headless Chrome (Apple A18 Pro, ANGLE Metal), 2880 × 1800 at DPR 2, 600-frame pan/zoom across LOD 1–3 | **3.1 ms mean, 3.7 ms p95**, rAF steady at 16.67 ms (60 fps). Earlier runs: 3.5–3.8 ms mean, 6.4–7.6 ms p95. Synthetic 256 × 256 world: 2.8–4.4 ms mean, 4.6–5.1 ms p95. |
 | End-to-end in headless Chrome against the real local stack | dev sign-in → `/rent/x/y` → pay (ledger debited) → listing editor → upload + square crop → presigned `PUT` to MinIO → image worker (variants + accent) → save → tile appears on the wall with its published tile sheet |
@@ -20,14 +20,14 @@ Quality bar at the last commit:
 ## What is done, per milestone
 
 ### M0 · Foundations — done
-- Rust workspace `server/` (`baldosa-core` pure domain, `baldosa-ui` BUI protocol, `baldosa-api` binary `baldosa`),
-  layered config (`server/config/default.toml` + `BALDOSA_*` env), every cap in `[limits]`, `/healthz`, `/readyz`,
+- Rust workspace `baldosa/server/` (`baldosa-core` pure domain, `baldosa-ui` BUI protocol, `baldosa-api` binary `baldosa`),
+  layered config (`baldosa/server/config/default.toml` + `BALDOSA_*` env), every cap in `[limits]`, `/healthz`, `/readyz`,
   `/v1/config`, tracing, embedded migrations, production config guard (`environment = "production"` refuses dev
   auth, dev keys, `http://`/localhost URLs).
-- `contracts/` generated from the server (`just gen`, CI diff check): `openapi.json`, `bui.schema.json`,
+- `baldosa/contracts/` generated from the server (`just gen`, CI diff check): `openapi.json`, `bui.schema.json`,
   `bui-fixtures/`, `grid_vectors.json`, `public/*.schema.json`.
 - Web skeleton: TypeScript strict + Vite + Lit + hand-written WebGL2.
-- `infra/docker-compose.dev.yml` (Postgres 17 + MinIO with `baldosa-public`/`baldosa-private`), `justfile`.
+- `baldosa/infra/docker-compose.dev.yml` (Postgres 17 + MinIO with `baldosa-public`/`baldosa-private`), `justfile`.
 - CI workflows: `.github/workflows/server.yml`, `web.yml` (never run on GitHub — no remote).
 
 ### M1 · Read-only wall — done locally; deploy prepared, not executed
@@ -38,7 +38,7 @@ Quality bar at the last commit:
   `baldosa admin publish --all | --restore-missing | --status`; `just seed` (64 × 64 world, 9 users, 300 listings).
 - WebGL2 renderer: instanced quads, per-LOD texture-array atlases, LRU caches, pan/pinch/wheel/inertia,
   rubber-band zoom limits, seamless wrapping, deep links `/@x,y`, render-on-dirty.
-- Production `infra/docker-compose.yml`, `server/Dockerfile` (non-root, read-only FS), Cloudflare Tunnel config,
+- Production `infra/docker-compose.yml`, `baldosa/server/Dockerfile` (non-root, read-only FS), Cloudflare Tunnel config,
   backup container (nightly `pg_dump`, retention), deploy workflow; **restore rehearsed locally**
   (`just backup-rehearse`).
 
@@ -85,7 +85,7 @@ cp .env.example .env                     # local defaults; no secrets needed
 just infra-up                            # Postgres 17 + MinIO, creates baldosa-public / baldosa-private
 just migrate                             # apply migrations
 just seed                                # 64 × 64 world, admin@baldosa.test + 8 members, 300 paid rentals
-(cd clients/web && pnpm install)
+(cd baldosa/clients/web && pnpm install)
 just dev                                 # API on :8080 (dev sign-in on) + web on http://localhost:5173
 ```
 
@@ -93,42 +93,37 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   to spend, at one coin a day) or `admin@baldosa.test` (admin).
 - Local CDN: `http://localhost:9000/baldosa-public/world.json`; MinIO console `http://localhost:9001`
   (`baldosa-dev` / `baldosa-dev-secret`, dev only).
-- Checks: `just check`, `just test`. Contracts: `just gen`. Frame times: `cd clients/web && pnpm bench --live`
+- Checks: `just check`, `just test`. Contracts: `just gen`. Frame times: `cd baldosa/clients/web && pnpm bench --live`
   (needs `just api` + `just seed`) or `pnpm bench` (synthetic fixture world).
 - Admin CLI: `cd server && cargo run --bin baldosa -- admin --help` (publish, world, grant, voucher, user,
   listing, sweep, media, check-ledger).
-- Backups: `just backup-rehearse`; production compose validation: `just prod-config`.
+- Backups: `just backup-rehearse`; gateway and Finexito compose validation: `just caddy-check`.
 
-## Platform move — 2026-12-05 (built and tested locally, not yet on the VM)
+## Production — native layout since 2026-12-05
 
-Sign-in moved to a platform identity service behind a Caddy gateway on one origin
-([ADR-0016](adr/0016-platform-identity-service-and-gateway.md), [ADR-0017](adr/0017-single-origin-path-routing.md),
-[ADR-0018](adr/0018-shared-host-postgresql.md), [Identity & gateway](16-identity.md)): Baldosa lives at
-`https://ehsandar.dev/baldosa/`, its API at `/baldosa/api`, sign-in at `/auth`. Verified locally through Caddy:
-dev sign-in, the session reaching the API as gateway headers, spoofed headers refused, CSRF, profile edits,
-"sign out everywhere", sign-out, and a browser round trip back to the screen that asked. Not verified: Google
-sign-in (needs the production client), the Docker images (built by CI), `setup-host.sh` and `bootstrap.sh` on
-the VM. To finish: the [platform runbook §1](runbooks/platform.md#1-moving-the-vm-to-the-platform-once).
-
-## Production — live since 2026-12-04 (subdomain layout, before the platform move)
-
-Running: the stack (`api`, `web`, `postgres`, `cloudflared`, `backup`) on the shared Hetzner VM behind the
-tunnel `baldosa-hetzner`; R2 buckets from `infra/r2/buckets.json`; repository `ehsundar/baldosa` (private) with
-the `production` environment's SSH secrets; every push to `main` deploys ([deploy](runbooks/deploy.md)).
+Live at `https://ehsandar.dev` ([Infrastructure](09-infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
+Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and baldosa-api as systemd
+units, Baldosa's web build as a static directory, Finexito (containers, apex `/` and `/api/*`) until its
+rewrite. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
+nightly backup is a systemd timer. Verified on 2026-12-05: every public route, the redirects of the old
+hostnames, cache headers, release / rollback on the VM, admin commands through `platform run`, and a backup
+run up to the upload (the day's keys already existed under the bucket lock).
 
 Still open for a human:
 
-1. **First GitHub deploy:** push `main` and watch `deploy` (CI has not run on GitHub yet; expect small
-   workflow fixes). Until it succeeds the VM runs images built on the VM itself.
-2. **Scoped R2 tokens:** production uses a shared all-buckets key; create the `baldosa-api` and
-   `baldosa-backup` tokens ([server setup §1](runbooks/server-setup.md)) and swap them into `.env`.
-3. **Google:** web OAuth client with redirect URI `https://ehsandar.dev/auth/google/callback`; its id and
-   secret go to the identity service ([platform runbook](runbooks/platform.md)); admin emails →
-   `BALDOSA_AUTH__ADMIN_EMAILS`.
-4. **Backups:** confirm the first nightly dump in `baldosa-backups`, then rehearse a restore against R2
-   ([backup & restore](runbooks/backup-restore.md)).
-5. **Hardening:** a `deploy` user instead of `root` for CI; branch protection on `main`.
-6. **Roadmap "done when" criteria** that need people: "seeded tiles at 60 fps on the author's phone and laptop"
+1. **First GitHub deploy of this layout:** push `main` and watch `deploy` (`just deploy`). The VM runs the
+   binaries of `b482d28`, taken from that deploy's images.
+2. **Backups:** confirm tonight's dumps in `baldosa-backups` (`journalctl -u platform-backup`), then rehearse
+   a restore against R2 ([backup & restore](runbooks/backup-restore.md)).
+3. **Scoped R2 tokens:** production uses a shared all-buckets key; create the `baldosa-api` and
+   `baldosa-backup` tokens ([server setup §1](runbooks/server-setup.md)) and swap them into `/etc/baldosa/env`
+   and `/etc/platform/backup.env`.
+4. **Old secrets:** the previous `.env` files are in `/root/pre-native/` on the VM; delete them once nothing
+   is missing.
+5. **Hardening:** a `deploy` user instead of `root` for CI; branch protection on `main`; an alert when the
+   backup timer fails.
+6. **Landing:** Finexito holds `/` until it is rewritten under `/finexito/`; then route `/` to `landing/`.
+7. **Roadmap "done when" criteria** that need people: "seeded tiles at 60 fps on the author's phone and laptop"
    (M1) and "ten friends have rented and filled tiles" (M4).
 
 ## Decisions taken
@@ -166,7 +161,7 @@ Still open for a human:
 
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
-3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `contracts/openapi.json`),
+3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `baldosa/contracts/openapi.json`),
    `BaldosaGrid` (Metal, must pass `grid_vectors.json`), `BaldosaBUI` (SwiftUI, must pass `bui-fixtures/`), iOS
    islands, Sign in with Apple, TestFlight. The server already serves bearer sessions, `client: "ios"` sign-in
    and platform-neutral contracts.

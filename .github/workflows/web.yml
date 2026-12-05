@@ -4,25 +4,27 @@ on:
   push:
     branches: [main]
     paths:
-      - 'clients/web/**'
-      - 'contracts/**'
+      - 'baldosa/clients/web/**'
+      - 'baldosa/contracts/**'
       - '.github/workflows/web.yml'
   pull_request:
     paths:
-      - 'clients/web/**'
-      - 'contracts/**'
+      - 'baldosa/clients/web/**'
+      - 'baldosa/contracts/**'
       - '.github/workflows/web.yml'
+  # deploy.yml runs these checks before anything reaches the VM.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: web-${{ github.ref }}
+  group: web-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 defaults:
   run:
-    working-directory: clients/web
+    working-directory: baldosa/clients/web
 
 jobs:
   check:
@@ -34,13 +36,13 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           # Version comes from the `packageManager` field.
-          package_json_file: clients/web/package.json
+          package_json_file: baldosa/clients/web/package.json
 
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: clients/web/pnpm-lock.yaml
+          cache-dependency-path: baldosa/clients/web/pnpm-lock.yaml
 
       - name: Install
         run: pnpm install --frozen-lockfile

@@ -1,0 +1,23 @@
+# Cloudflare Tunnel ingress (ADR-0019, docs/09-infrastructure.md §1). Installed as
+# /etc/cloudflared/config.yml by platform/deploy.sh; cloudflared runs natively (platform/systemd/
+# cloudflared.service) and authenticates with TUNNEL_TOKEN from /etc/cloudflared/env.
+#
+# Every hostname goes to the gateway on 127.0.0.1:8000; TLS ends at Cloudflare and no HTTP port is open
+# on the VM. DNS for each hostname is a proxied CNAME to <tunnel id>.cfargotunnel.com
+# (`cloudflared tunnel route dns -f hetzner <host>`). The tunnel id is not a secret.
+
+tunnel: eb1763a1-303d-42ad-aa6e-e321810a5d33
+
+ingress:
+  - hostname: ehsandar.dev
+    service: http://127.0.0.1:8000
+    originRequest:
+      connectTimeout: 10s
+      keepAliveTimeout: 90s
+  - hostname: www.ehsandar.dev
+    service: http://127.0.0.1:8000
+  - hostname: baldosa.ehsandar.dev
+    service: http://127.0.0.1:8000
+  - hostname: baldosa-api.ehsandar.dev
+    service: http://127.0.0.1:8000
+  - service: http_status:404

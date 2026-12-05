@@ -1,0 +1,11 @@
+# Every day at 03:00 UTC; a run missed while the VM was down happens at the next boot.
+[Unit]
+Description=Nightly database backup
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

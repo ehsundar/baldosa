@@ -27,7 +27,7 @@ flowchart LR
 | Listener | Paths | Reached by |
 |---|---|---|
 | public `:8081` | `/auth/login`, `/auth/google/*`, `/auth/dev`, `/auth/logout`, `/auth/session`, `/auth/authorize`, `/auth/token`, `/auth/.well-known/*`, `/auth/healthz`, `/auth/readyz` | browsers and apps, through the gateway |
-| internal `:8082` | `/verify`, `/internal/users/{id}`, `/internal/users/{id}/sign-out`, `/healthz` | the gateway and app containers on the `platform` network only; never routed |
+| internal `:8082` | `/verify`, `/internal/users/{id}`, `/internal/users/{id}/sign-out`, `/healthz` | the gateway and apps, on `127.0.0.1` only; never routed |
 
 ## 2. Data
 
@@ -106,7 +106,7 @@ For every request under an app's API path Caddy calls `GET /verify?app=<id>` wit
 
 Headers: `X-Auth-User-Id`, `X-Auth-Session-Id`, `X-Auth-Email`, `X-Auth-Name`, `X-Auth-Picture`
 (non-ASCII percent-encoded), `X-Auth-Via`. Caddy deletes all of them from the client's request first
-(`infra/platform/Caddyfile`), so only the identity service can set them. Results are cached in-process for
+(`platform/caddy/Caddyfile`), so only the identity service can set them. Results are cached in-process for
 `limits.verify_cache_secs` (30 s); sign-out, suspension and "sign out everywhere" evict at once.
 Browser sessions slide: a session used after `session_renew_after_secs` is extended to a full
 `session_lifetime_days`.
@@ -144,9 +144,10 @@ key per process. To rotate: generate a new key (`identity keygen` also prints it
 ## 8. Configuration
 
 `identity/config/default.toml` documents every key. Production (`IDENTITY_ENVIRONMENT=production`, set in
-`infra/platform/docker-compose.yml`) refuses `dev_auth`, an http `public_origin`, a missing signing key, pretty
-logs and weak service secrets. Secrets come from `/opt/platform/.env`: `IDENTITY_GOOGLE__CLIENT_SECRET`,
-`IDENTITY_SIGNING__PRIVATE_KEY`, the service secrets and `IDENTITY_DATABASE_URL`.
+`platform/systemd/identity.service`) refuses `dev_auth`, an http `public_origin`, a missing signing key, pretty
+logs and weak service secrets. Secrets come from `/etc/identity/env`: `IDENTITY_GOOGLE__CLIENT_SECRET`,
+`IDENTITY_SIGNING__PRIVATE_KEY`, and the service secrets. The database is reached over the Unix socket with `peer` authentication
+(`DATABASE_URL` in the unit), so there is no database password ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
 
 Google Cloud console: one **Web** OAuth client with the authorised redirect URI
 `https://ehsandar.dev/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
@@ -170,13 +171,16 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 | `identity keygen` | Print a new signing key |
 | `identity suspend <email>` / `identity restore <email>` | Suspend (ends every session) or restore a user |
 
-In production: `docker compose -f /opt/platform/docker-compose.yml run --rm identity suspend someone@example.com`.
+In production: `platform run identity suspend someone@example.com`.
 
 ## 11. Adding an app
 
-1. Register it in `identity/config/default.toml` (`[apps.<id>]`) and set its service secret in `/opt/platform/.env`.
-2. Give it a database: `sudo infra/postgres/setup-host.sh --databases "<id>"` (adds `<id>` and `<id>_staging`).
-3. Run its containers on the external `platform` network, without published ports.
-4. Add a `handle /<id>/api/*` block with `forward_auth … uri /verify?app=<id>` and a `handle /<id>/*` block to
-   `infra/platform/Caddyfile`; build the app for the `/<id>` path prefix.
+1. Register it in `identity/config/default.toml` (`[apps.<id>]`) and set its service secret (`IDENTITY_APPS__<ID>__SERVICE_SECRET`) in `/etc/identity/env`.
+2. Give it a database: `sudo platform/postgres/setup-host.sh --databases "<id>"` (adds `<id>` and `<id>_staging`).
+3. Run it on loopback: a native systemd unit in `platform/systemd/` (Rust; an OS user named like its
+   database role, so `peer` authentication works), or containers publishing on `127.0.0.1` only (Python)
+   ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
+4. In `platform/caddy/Caddyfile` add `import authed_api /<id>/api <id> 127.0.0.1:8082 127.0.0.1:<port>` and a
+   `handle_path /<id>/* { import spa /srv/www/<id>/current }` block; build the web app for the `/<id>` path
+   prefix and add it as a release in `platform/deploy.sh` and `.github/workflows/deploy.yml`.
 5. Store the platform user id as the app's user key; send people to `/auth/login?app=<id>&return_to=/<id>/…`.

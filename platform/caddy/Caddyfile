@@ -1,0 +1,98 @@
+# The platform gateway: one native Caddy, the only way in (ADR-0019, docs/09-infrastructure.md).
+#
+#   Cloudflare (TLS, WAF, cache) → cloudflared → this Caddy on 127.0.0.1:8000 → a path rule → either a
+#   process on 127.0.0.1 or a static directory under /srv/www.
+#
+# Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
+# reload. Ports (all loopback): identity 8081 (public) / 8082 (internal), baldosa-api 8080, Finexito
+# backend 8100 / frontend 8101 (containers).
+{
+	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
+	http_port 8000
+	auto_https off
+	default_bind 127.0.0.1 [::1]
+	servers {
+		# cloudflared connects from loopback; it sets CF-Connecting-IP and X-Forwarded-Proto.
+		trusted_proxies static private_ranges
+		client_ip_headers CF-Connecting-IP
+	}
+}
+
+import snippets.caddy
+
+http://ehsandar.dev {
+	import identity_headers
+	import security_headers
+	encode zstd gzip
+
+	# --- Identity (docs/16-identity.md) -------------------------------------------------------------
+	handle /auth/* {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	# --- Baldosa -------------------------------------------------------------------------------------
+	import authed_api /baldosa/api baldosa 127.0.0.1:8082 127.0.0.1:8080
+	redir /baldosa /baldosa/ 308
+	handle_path /baldosa/* {
+		import spa /srv/www/baldosa/current
+	}
+
+	# --- Finexito (containers, finexito/compose.yml) -------------------------------------------------
+	# It owns the apex until it is rewritten under /finexito; then the landing page (landing/,
+	# /srv/www/landing/current) takes `/`.
+
+	# Public uploads, straight from disk: random names that never change, so a found file is cached
+	# for good; the headers stop a file doing anything when opened.
+	handle_path /api/media/* {
+		root * /srv/finexito/storage/public
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		header X-Content-Type-Options nosniff
+		header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+		file_server
+	}
+
+	# Uploads: buffered here, so a slow client ties up Caddy rather than a gunicorn worker. The cap
+	# matches FINEXITO_STORAGE_MAX_UPLOAD_BYTES.
+	handle /api/v1/storage/uploads/* {
+		request_body {
+			max_size 25MiB
+		}
+		reverse_proxy 127.0.0.1:8100 {
+			request_buffers 25MiB
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8100 {
+			# A private upload: Django has checked the signed link and names the file; Caddy sends it
+			# from the private directory, which no route exposes.
+			@private header X-Accel-Redirect *
+			handle_response @private {
+				root * /srv/finexito/storage/private
+				rewrite * {rp.header.X-Accel-Redirect}
+				copy_response_headers {
+					include Cache-Control Content-Security-Policy X-Content-Type-Options
+				}
+				file_server
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8101
+	}
+}
+
+# Old hostnames move to the apex for good.
+http://www.ehsandar.dev {
+	redir https://ehsandar.dev{uri} 308
+}
+
+http://baldosa.ehsandar.dev {
+	redir https://ehsandar.dev/baldosa{uri} 308
+}
+
+http://baldosa-api.ehsandar.dev {
+	redir https://ehsandar.dev/baldosa/api{uri} 308
+}

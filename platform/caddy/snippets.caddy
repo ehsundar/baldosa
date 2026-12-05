@@ -1,0 +1,56 @@
+# Snippets shared by the production gateway (Caddyfile) and the local one (Caddyfile.dev).
+
+# Never trust identity headers from the outside world: only forward_auth may set them. One client
+# address for every app, as the gateway resolved it (CF-Connecting-IP from cloudflared).
+(identity_headers) {
+	request_header -X-Auth-User-Id
+	request_header -X-Auth-Session-Id
+	request_header -X-Auth-Email
+	request_header -X-Auth-Name
+	request_header -X-Auth-Picture
+	request_header -X-Auth-Via
+	request_header CF-Connecting-IP {client_ip}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}
+
+# An app's API behind the platform sign-in: forward_auth asks identity (internal listener) who the
+# caller is, then the prefix is stripped.
+#   import authed_api <prefix> <app id> <identity internal> <upstream>
+(authed_api) {
+	handle {args[0]}/* {
+		forward_auth {args[2]} {
+			uri /verify?app={args[1]}
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Via
+		}
+		uri strip_prefix {args[0]}
+		reverse_proxy {args[3]}
+	}
+}
+
+# A single-page app built for its path and served from a directory (a release, see platform/deploy.sh).
+# Use inside `handle_path <prefix>/*`. Hashed assets are cached for a year (only when the file exists:
+# a 404 must never be cached as immutable); any other path is the app shell, revalidated every load.
+#   import spa <root dir>
+(spa) {
+	root * {args[0]}
+	handle /assets/* {
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		@missing not file
+		header @missing Cache-Control "no-store"
+		file_server
+	}
+	handle {
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -13,7 +13,7 @@ recorded in the audit log.
 From the CLI (a retried command with the same `--idempotency-key` is a no-op):
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin grant --email ana@example.com --amount 200 --memo "Welcome, Ana!"
+platform run baldosa-api admin grant --email ana@example.com --amount 200 --memo "Welcome, Ana!"
 ```
 
 ## Create a voucher
@@ -28,9 +28,9 @@ cd /opt/baldosa && docker compose exec api baldosa admin grant --email ana@examp
 From the CLI:
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin voucher create --amount 100 --max 20 --expires 2027-01-31 --note family
-cd /opt/baldosa && docker compose exec api baldosa admin voucher list
-cd /opt/baldosa && docker compose exec api baldosa admin voucher disable SOL-TEJA-4821
+platform run baldosa-api admin voucher create --amount 100 --max 20 --expires 2027-01-31 --note family
+platform run baldosa-api admin voucher list
+platform run baldosa-api admin voucher disable SOL-TEJA-4821
 ```
 
 There is no automatic welcome bonus (`coins.welcome_bonus = 0`): hand out a voucher instead.
@@ -49,8 +49,8 @@ Notes: growth cannot be undone (the world never shrinks). Grow in modest steps â
 From the CLI (the in-app screen previews the new bounds before you confirm):
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin world            # show bounds and version
-cd /opt/baldosa && docker compose exec api baldosa admin world grow --east 8 --south 4
+platform run baldosa-api admin world            # show bounds and version
+platform run baldosa-api admin world grow --east 8 --south 4
 ```
 
 Each edge grows by at most `limits.world.grow_per_edge_max` tiles, up to `limits.world.max_width/height`.
@@ -68,8 +68,8 @@ The change is recorded in `world_changes` and the running publisher republishes 
 From the CLI:
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin listing hide <listing_id>
-cd /opt/baldosa && docker compose exec api baldosa admin listing unhide <listing_id>
+platform run baldosa-api admin listing hide <listing_id>
+platform run baldosa-api admin listing unhide <listing_id>
 ```
 
 ## Rentals that ended
@@ -78,7 +78,7 @@ The sweeper inside `serve` moves rentals whose paid period ended into their grac
 the wall at once in any case) and expires them after `pricing.grace_days`. To run one pass by hand:
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin sweep
+platform run baldosa-api admin sweep
 ```
 
 ## Suspend a user
@@ -88,9 +88,9 @@ cannot sign in. **Reactivate** restores sign-in and puts their tiles back (moder
 hidden). You cannot suspend yourself. CLI:
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin user suspend ana@example.com
-cd /opt/baldosa && docker compose exec api baldosa admin user reactivate ana@example.com   # alias: reinstate
-cd /opt/baldosa && docker compose exec api baldosa admin user show ana@example.com
+platform run baldosa-api admin user suspend ana@example.com
+platform run baldosa-api admin user reactivate ana@example.com   # alias: reinstate
+platform run baldosa-api admin user show ana@example.com
 ```
 
 A running server may serve a suspended user's cached session for up to `auth.session_cache_secs` after a CLI
@@ -103,7 +103,7 @@ Admin â†’ Audit log lists every grant, voucher change and suspension (the CLI sh
 books (all postings sum to zero, every balance equals its postings, no negative wallet, voucher counts match):
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin check-ledger
+platform run baldosa-api admin check-ledger
 ```
 
 It exits 1 and prints each violation if anything is off. The database refuses unbalanced transfers and direct
@@ -112,10 +112,10 @@ or post a correcting transfer, never edit `accounts.balance`.
 
 ## Emergency: take the site read-only
 
-Set `READ_ONLY=true` in `/opt/baldosa/.env` and run:
+Set `READ_ONLY=true` in `/etc/baldosa/env` and run:
 
 ```bash
-cd /opt/baldosa && docker compose up -d api
+systemctl restart baldosa-api
 ```
 
 All mutations return `503 read_only`; browsing keeps working.
@@ -126,18 +126,18 @@ Check the publisher queue, then restore or rebuild if needed (both are safe to r
 write objects derived from the database and never rewrite an existing immutable key):
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin publish --status
+platform run baldosa-api admin publish --status
 ```
 
 Objects missing from the bucket (deleted by accident): write back only what is missing.
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin publish --restore-missing
+platform run baldosa-api admin publish --restore-missing
 ```
 
 Everything must be regenerated (document schema change, new BUI major version, database restore):
 every chunk and tile detail is republished under a new version.
 
 ```bash
-cd /opt/baldosa && docker compose exec api baldosa admin publish --all
+platform run baldosa-api admin publish --all
 ```

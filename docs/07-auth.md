@@ -81,7 +81,7 @@ token lives in the Keychain. Sign-in stays a **native island** (`sign_in`) in se
 
 ## 6. Configuration
 
-Server config keys (TOML in `server/config/default.toml`; environment overrides `BALDOSA_<SECTION>__<KEY>`):
+Server config keys (TOML in `baldosa/server/config/default.toml`; environment overrides `BALDOSA_<SECTION>__<KEY>`):
 
 | Key (env var) | Purpose |
 |---|---|

@@ -1,95 +1,78 @@
 # Runbook · Deploy
 
 Files: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml),
-[`infra/platform/docker-compose.yml`](../../infra/platform/docker-compose.yml) (gateway, identity, tunnel,
-backups) and [`infra/docker-compose.yml`](../../infra/docker-compose.yml) (Baldosa). One-time prerequisites
-are in [server setup](server-setup.md) and the [platform runbook](platform.md).
+[`platform/deploy.sh`](../../platform/deploy.sh) (runs on the VM; there it is the command `platform`),
+[`platform/caddy/Caddyfile`](../../platform/caddy/Caddyfile), [`platform/systemd/`](../../platform/systemd/),
+[`finexito/compose.yml`](../../finexito/compose.yml). Layout and reasons: [Infrastructure](../09-infrastructure.md),
+[ADR-0019](../adr/0019-native-processes-one-caddy-monorepo.md). One-time prerequisites: [server setup](server-setup.md).
 
 ## Normal deploy (push to `main`)
 
-Pushing to `main` runs **deploy** whenever the push touches the server, the identity service, the web app,
-contracts, `infra/platform/`, the Baldosa compose file or the images ([Infrastructure §6](../09-infrastructure.md#6-cicd));
-docs-only pushes deploy nothing. To deploy regardless, push a tag (`git tag v0.1.0 && git push origin v0.1.0`)
-or press *Run workflow* on **deploy** (on `main`; any other branch is refused). Then:
+Pushing to `main` runs **deploy** whenever the push touches Baldosa's server, web app or contracts,
+`identity/`, `platform/`, `finexito/`, `landing/` or the workflows ([Infrastructure §6](../09-infrastructure.md#6-cicd));
+docs-only pushes deploy nothing. To deploy regardless: `just deploy` (runs the workflow on `main`), a `v*` tag,
+or *Run workflow* in the Actions tab (any branch other than `main` is refused). Then:
 
-1. **deploy** runs the server and identity checks and, in parallel, compiles `baldosa` and `identity`
-   natively (release, warm `rust-cache`) and builds `identity`, `baldosa-api` (both `--target prebuilt`:
-   the binary copied onto the runtime base), `baldosa-web` (Vite base `/baldosa/`, API at `/baldosa/api`)
-   and `baldosa-backup` for `linux/amd64` and pushes `:<git-sha>` to `ghcr.io/<owner>/`. The VM is only
-   touched once the checks have passed too. (Untick *deploy* in a manual run to only build and push.)
-2. It copies the platform compose file, Caddyfile and tunnel ingress to `/opt/platform/` and the Baldosa
-   compose file to `/opt/baldosa/`, logs the VM in to ghcr.io with the job's token and runs:
+1. **Checks and builds, in parallel.** The server, identity and web checks run; `baldosa` and `identity`
+   compile natively (release, warm `rust-cache`) into `baldosa-api.tar.gz` and `identity.tar.gz`; the web
+   app builds (Vite base `/baldosa/`, API at `/baldosa/api`) into `baldosa-web.tar.gz`. Nothing touches the
+   VM until all of them are green.
+2. **One bundle to the VM.** `platform/`, `finexito/`, `landing/` and the tarballs are copied to
+   `/opt/platform/src` (replaced whole), and the job runs there:
    ```bash
-   cd /opt/platform && export IDENTITY_TAG=<sha> BACKUP_TAG=<sha> \
-     && docker compose pull identity backup && docker compose up -d --remove-orphans
-   # caddy and cloudflared restart only when the Caddyfile or ingress changed (checksum in /opt/platform/.applied)
-   cd /opt/baldosa && export API_TAG=<sha> WEB_TAG=<sha> \
-     && docker compose pull api web && docker compose up -d --remove-orphans
+   platform config /opt/platform/src           # gateway, tunnel, units, backup scripts, Finexito
+   platform release identity    <sha> identity.tar.gz
+   platform release baldosa-api <sha> baldosa-api.tar.gz
+   platform release baldosa-web <sha> baldosa-web.tar.gz
+   platform release landing     <sha> landing.tar.gz
+   platform smoke                              # /auth/readyz, /baldosa/api/readyz, /baldosa/, / via the gateway
    ```
-   then logs out of ghcr.io again.
-3. It checks `/auth/readyz`, `/baldosa/api/readyz` and `/baldosa/` through the gateway from inside the
-   Caddy container on the VM, for up to 60 s, so the result does not depend on public DNS. Only when all
-   succeed does it point `:latest` at the deployed `:<git-sha>` (no rebuild). It then tries the same paths
-   on `https://ehsandar.dev` and only warns if they fail (until the apex points at the tunnel).
+   `config` reloads Caddy only when the Caddyfile changed (after `caddy validate`), restarts cloudflared and
+   the services only when their unit or ingress changed, and brings Finexito's containers to the pinned tag.
+   Each `release` unpacks into `releases/<sha>`, points `current` at it, restarts the service and waits for
+   its health check (up to 60 s); on failure it points `current` back, restarts the old release and fails the
+   job.
+3. **Public check** of the same paths on `https://ehsandar.dev`.
 
-Migrations run automatically when the new API container starts.
+Migrations run when the new `baldosa-api` / `identity` starts. To rebuild the whole bucket projection (e.g.
+after a fresh database), on the VM: `platform run baldosa-api admin publish --all`.
 
-To rebuild the whole bucket projection (e.g. after a fresh database), run on the VM:
-
-```bash
-cd /opt/baldosa && docker compose exec api baldosa admin publish --all
-```
-
-## Deploy from a laptop (fallback, without GitHub Actions)
-
-If Actions is unavailable, deploy the committed `HEAD` straight to the VM:
+## Configuration only (without Actions)
 
 ```bash
-just deploy-vm            # ssh alias `hetzner` by default; `just deploy-vm <host>` otherwise
+just deploy-config        # ssh alias `hetzner`; needs platform/, finexito/, landing/ committed
 ```
 
-It copies the sources to `/opt/baldosa/src`, builds `identity`, `baldosa-api`, `baldosa-web` and
-`baldosa-backup` tagged `<short-sha>` natively on the VM (a BuildKit container capped at 2.2 GB, low CPU
-priority), copies the compose files, Caddyfile and tunnel ingress, runs `docker compose up -d` in
-`/opt/platform` and `/opt/baldosa` with the local image names and tags on the command line (`.env` files are
-left alone) and waits up to 90 s for `https://ehsandar.dev/baldosa/api/readyz`. A first build
-takes around 10–15 minutes; later ones reuse the BuildKit cache. A later bare `docker compose up -d` goes back
-to `.env`'s GHCR `:latest`.
+It copies `platform/`, `finexito/` and `landing/` to `/opt/platform/src` and runs `platform config` and
+`platform smoke`. Binaries and web builds are only built by the workflow (they must be built on Linux).
 
-Rollback to an image built this way:
-`ssh hetzner 'cd /opt/baldosa && API_IMAGE=baldosa-api API_TAG=<short-sha> docker compose up -d api'`.
+## Finexito
 
-## Manual deploy of a specific version
-
-```bash
-ssh <user>@<server> 'cd /opt/baldosa && API_TAG=<git-sha> docker compose up -d api'
-ssh <user>@<server> 'cd /opt/baldosa && WEB_TAG=<git-sha> docker compose up -d web'
-```
-
-Images of earlier deploys stay on the VM (only dangling images are pruned). An image that is no longer there
-must be pulled, which needs a temporary `docker login ghcr.io` with a read-only token (`read:packages`)
-followed by `docker logout ghcr.io`.
-
-(`docker-compose.yml` uses `image: ${API_IMAGE}:${API_TAG:-latest}`, with `API_IMAGE=ghcr.io/<owner>/baldosa-api`
-in `.env`.) A later bare `docker compose up -d` goes back to `:latest`, which is the last image the deploy
-workflow deployed successfully (it is never moved to an image that failed its smoke test).
+Its images come from the Finexito repository and are public on GHCR. To deploy another build, change the
+default of `FINEXITO_TAG` in `finexito/compose.yml` and push (or `just deploy-config`). Its settings and
+secrets are in `/opt/finexito/.env`; after changing them: `cd /opt/finexito && docker compose up -d`.
 
 ## Rollback
 
-1. Find the last good SHA (GitHub Actions history, or `docker image ls` on the VM).
-2. Deploy it manually as above.
-3. **If the bad release ran a migration**, the old code must be compatible with the new schema. Our rule —
-   *migrations are additive and backwards-compatible for one release* — makes this safe. If not, restore from
-   backup (see [backup & restore](backup-restore.md)).
-4. Web rollback: the same, with `WEB_TAG=<git-sha> docker compose up -d web`.
-5. Identity rollback: `cd /opt/platform && IDENTITY_TAG=<git-sha> docker compose up -d identity` (same
-   migration rule; its database is `identity`).
+```bash
+just rollback baldosa-api          # or identity | baldosa-web | landing; on the VM: platform rollback <app>
+just vm-status                     # current release of each app
+```
+
+`rollback` points `current` at the previous release (kept in `<root>/.previous`) and restarts; running it
+again goes forward again. Older releases are in `/opt/<app>/releases/` and `/srv/www/<app>/releases/` (the
+newest five); to go further back, on the VM: `ln -sfn releases/<sha> /opt/baldosa/current && systemctl
+restart baldosa-api`.
+
+**If the bad release ran a migration**, the old code must be compatible with the new schema. Our rule —
+*migrations are additive and backwards-compatible for one release* — makes this safe. If not, restore from
+backup ([backup & restore](backup-restore.md)).
 
 ## Local checks before a release
 
 ```bash
-just docker-build      # the API image builds from server/Dockerfile (SQLX_OFFLINE)
-just prod-config       # the production compose file validates with placeholder values
+just check             # what CI checks
+just caddy-check       # both Caddyfiles and Finexito's compose file validate
 just backup-rehearse   # backup → MinIO → restore → identical row counts
 ```
 

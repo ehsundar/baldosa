@@ -1,6 +1,6 @@
 # ADR-0017 · One origin, apps on paths, through one Caddy gateway
 
-- **Status:** Accepted (supersedes the subdomain part of ADR-0006)
+- **Status:** Accepted (supersedes the subdomain part of ADR-0006); hosting superseded by [ADR-0019](0019-native-processes-one-caddy-monorepo.md)
 - **Date:** 2026-12-05
 
 ## Context
@@ -13,7 +13,7 @@ DNS record and route per service. Finexito already served the apex with its own 
 ## Decision
 
 Everything is served from **`https://ehsandar.dev`**, routed by path in one Caddy gateway
-(`infra/platform/Caddyfile`):
+(`platform/caddy/Caddyfile`):
 
 | Path | Upstream |
 |---|---|

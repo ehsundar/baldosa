@@ -146,7 +146,7 @@ schema's root is `BuiDocument = Screen | ActionResult | Theme`.
 
 Every component is a JSON object with a `type` discriminator, an optional `id`, and type-specific props.
 Layout is **semantic** (stacks, sections, rows) — no absolute positions, no pixel sizes except where noted.
-The exact props of every component are in `contracts/bui.schema.json`; the tables below summarise them.
+The exact props of every component are in `baldosa/contracts/bui.schema.json`; the tables below summarise them.
 
 #### Layout
 
@@ -432,7 +432,7 @@ Header parsing (`baldosa_ui::Capabilities::from_headers`):
 ## 12. Server implementation (Rust)
 
 ```
-server/crates/
+baldosa/server/crates/
 ├── baldosa-ui/              # BUI protocol: types, builders, capability filtering, JSON Schema export
 │   ├── src/screen.rs        # envelope, Screen::for_client
 │   ├── src/components.rs    # enums/structs with serde + schemars derives
@@ -471,8 +471,8 @@ server/crates/
 
 | Tool | Purpose |
 |---|---|
-| `contracts/bui.schema.json` | Single contract; committed, diffed in PRs |
-| **Conformance fixtures** (`contracts/bui-fixtures/*.json`) | Every component and action in every state; each client has a test that decodes and renders all fixtures (format below) |
+| `baldosa/contracts/bui.schema.json` | Single contract; committed, diffed in PRs |
+| **Conformance fixtures** (`baldosa/contracts/bui-fixtures/*.json`) | Every component and action in every state; each client has a test that decodes and renders all fixtures (format below) |
 | **Gallery screen** (`/dev/gallery`, admin/dev only) | All components on one screen — open on web and iOS side by side to compare. The web development build also answers `/dev/gallery` locally from the fixtures (every fixture as a screen; actions answer with a toast instead of reaching the API) |
 | Snapshot tests (Rust) | JSON of each production screen for representative inputs |
 | Snapshot tests (clients) | Rendered images of fixtures (iOS: swift-snapshot-testing; web: Playwright screenshots) |

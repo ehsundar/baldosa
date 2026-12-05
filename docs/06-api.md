@@ -58,7 +58,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 | GET | `/readyz` | DB reachable, migrations applied | none |
 | GET | `/v1/openapi.json` | Data API contract | 5 min |
 
-`GET /v1/config` (schema `ClientConfig` in `contracts/openapi.json`; values are the defaults):
+`GET /v1/config` (schema `ClientConfig` in `baldosa/contracts/openapi.json`; values are the defaults):
 
 ```json
 {
@@ -158,7 +158,7 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | `/admin/world` | Bounds, grow world (preview, then confirm) | admin |
 | `/admin/reports?after={id}`, `/admin/reports/{id}` | Open reports (oldest first), report details: hide / unhide the listing, resolve | admin |
 | `/admin/audit` | Audit log | admin |
-| `/dev/gallery`, `/dev/gallery/{fixture}` | Every conforming BUI screen fixture (`contracts/bui-fixtures/`) | admin, or anyone while `dev_auth` is on |
+| `/dev/gallery`, `/dev/gallery/{fixture}` | Every conforming BUI screen fixture (`baldosa/contracts/bui-fixtures/`) | admin, or anyone while `dev_auth` is on |
 
 Member screens answer `401` when signed out and admin screens `403` for members (transport-level, §1); the
 client then shows `/sign-in`. Screens carry a strong `ETag` and `Cache-Control: private, no-cache`
@@ -213,7 +213,7 @@ All caps (text lengths, images per listing, upload sizes, rentals, rate limits) 
 ## 4. Admin CLI
 
 For scripting and emergencies the server binary has subcommands that call the same services
-(run via `docker compose exec api baldosa …`):
+(on the VM: `platform run baldosa-api …`, [Admin operations](runbooks/admin-operations.md)):
 
 ```
 baldosa admin grant --email ana@example.com --amount 200 --memo "Welcome" [--idempotency-key K]

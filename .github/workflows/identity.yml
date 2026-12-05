@@ -10,7 +10,7 @@ on:
     paths:
       - "identity/**"
       - ".github/workflows/identity.yml"
-  # deploy.yml runs these checks before it pushes any image.
+  # deploy.yml runs these checks before anything reaches the VM.
   workflow_call:
 
 concurrency:

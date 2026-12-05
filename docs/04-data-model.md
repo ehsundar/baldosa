@@ -308,6 +308,6 @@ taken over can neither overwrite nor delete the newer claim.
 
 ## 4. Migrations
 
-- `sqlx migrate` with plain, forward-only SQL files in `server/migrations/`, named `NNNN_description.sql`.
+- `sqlx migrate` with plain, forward-only SQL files in `baldosa/server/migrations/`, named `NNNN_description.sql`.
 - Migrations run automatically at server start-up, inside a transaction, before the HTTP listener binds.
 - Never edit a migration that has reached production; add a new one.

@@ -11,7 +11,7 @@ open any tile to read more.
 It is a hobby project for the author, friends, colleagues and family — not a commercial
 advertising platform (yet).
 
-- **Live (planned):** https://ehsandar.dev/baldosa/
+- **Live:** https://ehsandar.dev/baldosa/
 - **Status:** design phase — documentation only, no code yet.
 
 ```
@@ -49,20 +49,27 @@ advertising platform (yet).
 | Web client | TypeScript, Vite, Lit Web Components, hand-written WebGL2 grid renderer |
 | iOS client | Swift 6, SwiftUI (iOS 17+), Metal grid renderer |
 | UI delivery | Baldosa UI (BUI): server-driven JSON screens rendered natively; grid and platform features as native islands |
-| Hosting | Hetzner Cloud VM (Docker Compose: API, web, Postgres), Cloudflare Tunnel, Cloudflare CDN cache, R2 |
+| Hosting | Hetzner Cloud VM (native Caddy, systemd services, host PostgreSQL), Cloudflare Tunnel, Cloudflare CDN cache, R2 |
 | Auth | Google ID tokens verified by the server → server-side sessions |
 
-## Repository layout (planned)
+## Repository layout
+
+One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019-native-processes-one-caddy-monorepo.md)):
 
 ```
-baldosa/
+./
 ├── README.md              ← you are here
-├── docs/                  ← product, architecture, ADRs, runbooks
-├── server/                ← Rust workspace (API, domain logic, migrations)
-├── clients/
-│   ├── web/               ← TypeScript + Lit + WebGL2
-│   └── ios/               ← Swift + SwiftUI + Metal
-├── infra/                 ← docker-compose, cloudflared, backup scripts
+├── docs/                  ← product, architecture, ADRs, runbooks (shared)
+├── baldosa/
+│   ├── server/            ← Rust workspace (API, domain logic, migrations)
+│   ├── clients/web/       ← TypeScript + Lit + WebGL2
+│   ├── clients/ios/       ← Swift + SwiftUI + Metal
+│   ├── contracts/         ← generated API / BUI contracts and test vectors
+│   └── infra/             ← local dev stack (Postgres, MinIO, gateway), R2 bucket rules
+├── identity/              ← platform sign-in service (Rust)
+├── platform/              ← the VM: Caddy gateway, tunnel, systemd units, PostgreSQL, backups, VPN, deploy
+├── finexito/              ← Finexito's production deploy (containers) until its rewrite
+├── landing/               ← the personal landing page
 └── .github/workflows/     ← CI / CD
 ```
 
