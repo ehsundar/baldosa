@@ -139,3 +139,14 @@ describe('Router', () => {
     expect(t.router.current()?.kind).toBe('view');
   });
 });
+
+describe('wall URLs', () => {
+  it('are the root and deep links, never screen routes', async () => {
+    const { onWallUrl } = await import('./controller');
+    expect(onWallUrl('/')).toBe(true);
+    expect(onWallUrl('/@3,-4')).toBe(true);
+    expect(onWallUrl('/@3,-4,48z')).toBe(true);
+    expect(onWallUrl('/rent/-1/-2')).toBe(false);
+    expect(onWallUrl('/wallet')).toBe(false);
+  });
+});

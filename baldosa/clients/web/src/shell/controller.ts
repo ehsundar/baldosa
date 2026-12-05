@@ -14,7 +14,7 @@ import type { Confirm, IslandProps, Theme, Toast } from '@ehsandar/bui';
 import { ApiClient, type SessionUser } from '../api';
 import { withBase, scopedHistory, scopedLocation } from '../base-path';
 import { authUrls, env, loadClientConfig, type ClientConfig } from '../config';
-import { formatDeepLink } from '../grid/deeplink';
+import { formatDeepLink, parseDeepLinkPath } from '../grid/deeplink';
 import { FIXTURE_API_BASE, FIXTURE_MAX_SIZE, FixtureWorld } from '../grid/fixture';
 import type { Tile } from '../grid/math';
 import { drawingBufferSize } from '../grid/view';
@@ -41,6 +41,11 @@ import { buiMajor, loadTileSheet } from './tile-sheet';
 /** `location` and `history` as the shell sees them: paths inside the app, without `/baldosa`. */
 const appLocation = scopedLocation(location);
 const appHistory = scopedHistory(history);
+
+/** Whether the address bar shows the wall (`/` or a `/@x,y` deep link) rather than a screen. */
+export function onWallUrl(path: string = appLocation.pathname): boolean {
+  return path === '/' || parseDeepLinkPath(path) !== null;
+}
 
 /** How long the tile sheet waits for the tile's chunk before showing an error. */
 export const TILE_CHUNK_WAIT_MS = 8000;
@@ -200,8 +205,11 @@ export class ShellController {
       },
       onViewChange: (centre, zoomDp) => {
         this.centre = centre;
-        if (!this.wall?.selection && !this.navigator?.hasScreens)
+        // Only a wall address follows the view: a screen's URL (also while it is still loading after a
+        // reload or deep link) stays as it is.
+        if (!this.wall?.selection && !this.navigator?.hasScreens && onWallUrl()) {
           this.router?.viewChanged(centre, zoomDp);
+        }
       },
       onStatus: (message) => {
         this.showError(message);
