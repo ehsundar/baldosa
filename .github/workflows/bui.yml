@@ -1,17 +1,22 @@
 name: bui
 
-# The shared BUI crate (bui/rust, ADR-0020). Every app that depends on it runs its own checks too.
+# BUI, shared by every app (ADR-0020): the crate (bui/rust) and the web package (bui/web). Every app that
+# depends on them runs its own checks too.
 on:
   push:
     branches: [main]
     paths:
-      - "bui/rust/**"
-      - "bui/contracts/**"
+      - "bui/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/bui.yml"
   pull_request:
     paths:
-      - "bui/rust/**"
-      - "bui/contracts/**"
+      - "bui/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/bui.yml"
   # deploy.yml runs these checks before anything reaches the VM.
   workflow_call:
@@ -23,14 +28,13 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
-defaults:
-  run:
-    working-directory: bui/rust
-
 jobs:
-  check:
-    name: fmt · clippy · tests
+  rust:
+    name: crate · fmt · clippy · tests · contracts
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bui/rust
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (from rust-toolchain.toml)
@@ -48,3 +52,31 @@ jobs:
           cargo run --locked -q --bin bui-contracts
           git diff --stat -- ../contracts
           git diff -- ../contracts | head -200
+
+  web:
+    name: web · types · lint · tests · build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: bui/web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          # Version comes from the root `packageManager` field.
+          package_json_file: package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Generated types are up to date
+        run: pnpm gen:check
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm test
+      # Builds the gallery: proves Tailwind and the bundler compile every component.
+      - run: pnpm build

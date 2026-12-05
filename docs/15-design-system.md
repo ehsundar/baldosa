@@ -1,5 +1,25 @@
 # 15. Design system
 
+**Every app: `@ehsandar/bui`** ([ADR-0020](adr/0020-shared-bui-react-shadcn-static-web.md)). The shared web package
+(`bui/web/`) is real [shadcn/ui](https://ui.shadcn.com) on React, Radix and Tailwind CSS v4, built statically with Vite:
+
+- **Tokens:** `bui/web/src/styles.css`, shadcn's `neutral` theme (light, and dark following the system) plus BUI's roles
+  `--brand`, `--success`, `--warning`, `--info`. The server theme (`GET /v1/ui/theme`) sets `--brand` and `--radius`.
+- **Components:** `bui/web/src/components/ui/`, copied from shadcn (`pnpm -C bui/web ui:add <name>`) and imported with
+  relative paths. A new look is a new variant there.
+- **BUI → shadcn:** `bui/web/src/render/styles.ts` is the one map from BUI's semantic tokens to classes: text styles
+  `title/headline/body/callout/caption/mono`, tones (text, badge, alert, toast), button styles
+  `primary/secondary/destructive/plain` → `default/outline/destructive/ghost`. `row`/`list` are shadcn Items,
+  `section` a muted heading over a bordered card, `empty_state` Empty, `banner` Alert, `choice` ToggleGroup
+  (segmented) / RadioGroup cards (list) / Select (menu), `toggle` Switch, confirmations AlertDialog, toasts Sonner,
+  sheets Sheet (right ≥ 900 px, bottom below), full-screen screens Dialog.
+- **Shell chrome:** a sidebar with the app's nav and the account menu on wide screens; a top bar and a bottom nav
+  on narrow ones.
+- **Showcase:** `just gallery` renders every conformance fixture.
+
+The rest of this document describes **Baldosa's Lit library**, in use until Baldosa's web client moves to
+`@ehsandar/bui`.
+
 The look and feel of everything around the wall: panels, sheets, forms, buttons, toasts and dialogs,
 plus the wall's own neutral colours. Baldosa follows the design language of
 [shadcn/ui](https://ui.shadcn.com) — neutral greys, thin borders, small shadows, `rounded-md` controls,

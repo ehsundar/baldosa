@@ -462,7 +462,7 @@ baldosa/server/crates/
 | Concern | Web | iOS |
 |---|---|---|
 | Types | Generated from `bui.schema.json` (`json-schema-to-typescript` → `src/gen/bui.ts`) | Generated (`quicktype` → Swift `Codable`) |
-| Renderer | `<bui-screen>` and one Lit Web Component per BUI component | One SwiftUI `View` per component; `switch` over the enum |
+| Renderer | `@ehsandar/bui` (`bui/web`): one React component per BUI component on shadcn/ui, and the app shell. Baldosa's Lit `<bui-screen>` until it migrates | One SwiftUI `View` per component; `switch` over the enum |
 | Presentation | Side panel (≥ 900 px) or bottom sheet; History API | `NavigationStack`, `.sheet` with `presentationDetents` |
 | Islands | Registry `name → custom element`; web declares `sign_in`, `tile_preview`, `image_upload`, `colour_picker` (from M4) | Registry `name → View` |
 | Networking/cache | `fetch` + Cache Storage / IndexedDB | `URLSession` + `URLCache` + disk cache |

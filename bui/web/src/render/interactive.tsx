@@ -1,0 +1,133 @@
+/**
+ * Interactive components (docs/12-server-driven-ui.md §4.2): `button`, `icon_button`, `link`, `form`.
+ */
+import type { SyntheticEvent } from 'react';
+import { Button } from '../components/ui/button';
+import { Spinner } from '../components/ui/spinner';
+import {
+  BUTTON_STYLES,
+  enumOr,
+  isObject,
+  str,
+  type ComponentOf,
+  type Confirm,
+} from '../protocol/types';
+import { FormProvider, useAction, useBuiEnv, useFormBusy, useFormStore } from './context';
+import { BannerNode } from './content';
+import { BuiIcon, knownIcon } from './icons';
+import { BuiChildren } from './node';
+import { BUTTON_VARIANT } from './styles';
+
+/** Runs `action`, asking first when the component has a `confirm`. */
+function useConfirmedAction(
+  confirm: Confirm | null | undefined,
+): [(action: unknown) => void, boolean] {
+  const { host } = useBuiEnv();
+  const [run, busy] = useAction();
+  const go = (action: unknown) => {
+    void (async () => {
+      if (isObject(confirm) && !(await host.confirm(confirm))) return;
+      await run(action);
+    })();
+  };
+  return [go, busy];
+}
+
+export function ButtonNode({ node }: { node: ComponentOf<'button'> }) {
+  const [go, busy] = useConfirmedAction(node.confirm);
+  const style = enumOr(node.style, BUTTON_STYLES, 'secondary');
+  // A submit button inside its form also waits while that form is submitting from elsewhere (Return).
+  const formBusy = useFormBusy() && isObject(node.action) && node.action.type === 'submit';
+  return (
+    <Button
+      type="button"
+      variant={BUTTON_VARIANT[style]}
+      data-style={style}
+      disabled={node.disabled === true || busy || formBusy}
+      aria-label={node.a11y_label ?? undefined}
+      aria-busy={busy || undefined}
+      onClick={() => {
+        go(node.action);
+      }}
+    >
+      {busy ? <Spinner /> : knownIcon(node.icon) ? <BuiIcon icon={node.icon} /> : null}
+      {str(node.label)}
+    </Button>
+  );
+}
+
+export function IconButtonNode({ node }: { node: ComponentOf<'icon_button'> }) {
+  const [go, busy] = useConfirmedAction(node.confirm);
+  const label = str(node.label);
+  const icon = knownIcon(node.icon);
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size={icon ? 'icon' : 'default'}
+      aria-label={label}
+      title={label}
+      disabled={node.disabled === true || busy}
+      onClick={() => {
+        go(node.action);
+      }}
+    >
+      {icon ? <BuiIcon icon={node.icon} /> : label}
+    </Button>
+  );
+}
+
+export function LinkNode({ node }: { node: ComponentOf<'link'> }) {
+  const [run] = useAction();
+  return (
+    <button
+      type="button"
+      className="inline cursor-pointer self-start text-sm text-brand underline-offset-4 hover:underline"
+      aria-label={node.a11y_label ?? undefined}
+      onClick={() => void run(node.action)}
+    >
+      {str(node.label)}
+    </button>
+  );
+}
+
+export function FormNode({ node }: { node: ComponentOf<'form'> }) {
+  const { store, busy, banner } = useFormStore(typeof node.id === 'string' ? node.id : null);
+  return (
+    <FormProvider store={store} busy={busy}>
+      <FormBody node={node} busy={busy}>
+        {banner && <BannerNode node={banner} />}
+        <BuiChildren nodes={node.children} />
+      </FormBody>
+    </FormProvider>
+  );
+}
+
+function FormBody({
+  node,
+  busy,
+  children,
+}: {
+  node: ComponentOf<'form'>;
+  busy: boolean;
+  children: React.ReactNode;
+}) {
+  const [run] = useAction();
+  const onSubmit = (e: SyntheticEvent) => {
+    e.preventDefault();
+    // Implicit submission (Return) runs the form's `submit` action, if it has one.
+    if (!busy && isObject(node.submit)) void run(node.submit);
+  };
+  return (
+    <form
+      noValidate
+      className="flex flex-col gap-4"
+      aria-busy={busy || undefined}
+      onSubmit={onSubmit}
+    >
+      {children}
+      {/* Lets Return submit forms that have no submit button of their own. */}
+      <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
+    </form>
+  );
+}

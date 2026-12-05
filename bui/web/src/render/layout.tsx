@@ -1,0 +1,338 @@
+/**
+ * Layout components: `vstack`, `hstack`, `section`, `list` (with pagination), `row`, `spacer`,
+ * `divider`, `card` (docs/12-server-driven-ui.md §4.2), on shadcn's Item, Card and Separator.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, ExternalLink } from 'lucide-react';
+import { Badge } from '../components/ui/badge';
+import { Card, CardContent } from '../components/ui/card';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+} from '../components/ui/item';
+import { Separator } from '../components/ui/separator';
+import { Skeleton } from '../components/ui/skeleton';
+import { Button } from '../components/ui/button';
+import { cn } from '../lib/utils';
+import { safeColour } from '../protocol/format';
+import { safeMediaUrl } from '../protocol/media';
+import {
+  ALIGNS,
+  SPACINGS,
+  TEXT_TONES,
+  TONES,
+  enumOr,
+  isObject,
+  str,
+  type ComponentOf,
+  type RowData,
+} from '../protocol/types';
+import { useAction, useBuiEnv, useTheme } from './context';
+import { BuiIcon } from './icons';
+import { BuiChildren, BuiNode } from './node';
+import { BADGE_TONE, TEXT_TONE } from './styles';
+import { BuiAvatar, DisplayValue, Swatch } from './values';
+
+export const GAP = {
+  none: 'gap-0',
+  xs: 'gap-1',
+  s: 'gap-2',
+  m: 'gap-3',
+  l: 'gap-5',
+  xl: 'gap-8',
+} as const;
+const ALIGN = { start: 'items-start', centre: 'items-center', end: 'items-end' } as const;
+const H_ALIGN = { start: 'items-start', centre: 'items-center', end: 'items-end' } as const;
+
+export function StackNode({ node }: { node: ComponentOf<'vstack'> | ComponentOf<'hstack'> }) {
+  const spacing = enumOr(node.spacing, SPACINGS, 'm');
+  const align = enumOr(node.align, ALIGNS, 'start');
+  const horizontal = node.type === 'hstack';
+  return (
+    <div
+      className={cn(
+        'flex min-w-0',
+        horizontal ? 'flex-row flex-wrap' : 'flex-col',
+        GAP[spacing],
+        horizontal ? H_ALIGN[align] : align === 'start' ? 'items-stretch' : ALIGN[align],
+      )}
+    >
+      <BuiChildren nodes={node.children} />
+    </div>
+  );
+}
+
+export function SectionNode({ node }: { node: ComponentOf<'section'> }) {
+  const hasChildren = Array.isArray(node.children) && node.children.length > 0;
+  return (
+    <section className="flex flex-col gap-2">
+      {typeof node.title === 'string' && (
+        <h2 className="px-1 text-sm font-medium text-muted-foreground">{node.title}</h2>
+      )}
+      {hasChildren && (
+        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground">
+          <BuiChildren nodes={node.children} />
+        </div>
+      )}
+      {typeof node.footer === 'string' && (
+        <p className="px-1 text-xs text-muted-foreground">{node.footer}</p>
+      )}
+    </section>
+  );
+}
+
+function RowLeading({ row }: { row: RowData }) {
+  const l: unknown = row.leading;
+  if (!isObject(l)) return null;
+  switch (l.type) {
+    case 'icon':
+      return (
+        <ItemMedia variant="icon">
+          <BuiIcon icon={l.icon} />
+        </ItemMedia>
+      );
+    case 'image': {
+      const src = safeMediaUrl(l.url);
+      return src ? (
+        <ItemMedia variant="image">
+          <img src={src} alt={str(l.alt)} loading="lazy" />
+        </ItemMedia>
+      ) : null;
+    }
+    case 'avatar':
+      return (
+        <ItemMedia>
+          <BuiAvatar name={str(l.name)} url={l.url} size="small" />
+        </ItemMedia>
+      );
+    case 'colour': {
+      const c = safeColour(l.colour);
+      return c ? (
+        <ItemMedia>
+          <Swatch colour={c} className="size-6" />
+        </ItemMedia>
+      ) : null;
+    }
+    default:
+      return null;
+  }
+}
+
+function RowTrailing({ row }: { row: RowData }) {
+  const theme = useTheme();
+  const t: unknown = row.trailing;
+  if (!isObject(t)) return null;
+  switch (t.type) {
+    case 'text':
+      return (
+        <span className={cn('text-sm', TEXT_TONE[enumOr(t.tone, TEXT_TONES, 'default')])}>
+          {str(t.text)}
+        </span>
+      );
+    case 'value':
+      return (
+        <span className="text-sm">
+          <DisplayValue value={t.value} theme={theme} signedCoins />
+        </span>
+      );
+    case 'badge':
+      return <Badge {...BADGE_TONE[enumOr(t.tone, TONES, 'neutral')]}>{str(t.text)}</Badge>;
+    default:
+      return null;
+  }
+}
+
+/** One row (also used for `list.rows`, which carry no `type`). */
+export function Row({
+  row,
+  variant = 'default',
+}: {
+  row: RowData;
+  variant?: 'default' | 'outline';
+}) {
+  const [run, busy] = useAction();
+  const action: unknown = row.action;
+  const content = (
+    <>
+      <RowLeading row={row} />
+      <ItemContent className="min-w-0">
+        <ItemTitle className="break-words">{row.title}</ItemTitle>
+        {typeof row.subtitle === 'string' && <ItemDescription>{row.subtitle}</ItemDescription>}
+      </ItemContent>
+      <ItemActions>
+        <RowTrailing row={row} />
+        {isObject(action) && action.type === 'navigate' && (
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+        )}
+        {isObject(action) && action.type === 'open_url' && (
+          <ExternalLink className="size-4 text-muted-foreground" aria-label="Opens in a new tab" />
+        )}
+      </ItemActions>
+    </>
+  );
+  if (!isObject(action)) {
+    return (
+      <Item
+        variant={variant}
+        size="sm"
+        {...(row.a11y_label ? { role: 'group', 'aria-label': row.a11y_label } : {})}
+      >
+        {content}
+      </Item>
+    );
+  }
+  return (
+    <Item variant={variant} size="sm" asChild>
+      <button
+        type="button"
+        className="w-full cursor-pointer text-left hover:bg-accent/50 disabled:opacity-60"
+        aria-label={row.a11y_label ?? undefined}
+        disabled={busy}
+        onClick={() => void run(action)}
+      >
+        {content}
+      </button>
+    </Item>
+  );
+}
+
+export function RowNode({ node }: { node: ComponentOf<'row'> }) {
+  return <Row row={node} variant="outline" />;
+}
+
+/** Skeleton rows shown while a page loads (`placeholder_rows`). */
+export const DEFAULT_PLACEHOLDER_ROWS = 3;
+
+/** Finds the first `list` with `id` anywhere in a component tree. */
+export function findList(nodes: unknown, id: string): ComponentOf<'list'> | null {
+  if (!Array.isArray(nodes)) return null;
+  for (const n of nodes) {
+    if (!isObject(n)) continue;
+    if (n.type === 'list' && n.id === id) return n as unknown as ComponentOf<'list'>;
+    for (const key of ['children', 'body', 'footer']) {
+      const found = findList(n[key], id);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+export function ListNode({ node }: { node: ComponentOf<'list'> }) {
+  const { host } = useBuiEnv();
+  const [rows, setRows] = useState<RowData[]>(() => (Array.isArray(node.rows) ? node.rows : []));
+  const [next, setNext] = useState<string | null>(typeof node.next === 'string' ? node.next : null);
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const end = useRef<HTMLDivElement | null>(null);
+
+  // A refetched screen brings a new list: start again from its rows.
+  const [shown, setShown] = useState(node);
+  if (shown !== node) {
+    setShown(node);
+    setRows(Array.isArray(node.rows) ? node.rows : []);
+    setNext(typeof node.next === 'string' ? node.next : null);
+    setFailed(false);
+  }
+
+  const loadNext = async () => {
+    const id = node.id;
+    if (next === null || loading || typeof id !== 'string') return;
+    setLoading(true);
+    setFailed(false);
+    try {
+      const screen = await host.fetchScreen(next);
+      const page = findList(screen.body, id);
+      setRows((r) => [...r, ...(page?.rows ?? [])]);
+      setNext(typeof page?.next === 'string' ? page.next : null);
+    } catch {
+      setFailed(true);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const el = end.current;
+    if (!el || next === null || failed || typeof IntersectionObserver === 'undefined')
+      return undefined;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) void loadNext();
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  });
+
+  if (rows.length === 0 && next === null) return node.empty ? <BuiNode node={node.empty} /> : null;
+  const placeholders = node.placeholder_rows ?? DEFAULT_PLACEHOLDER_ROWS;
+  return (
+    <div className="flex flex-col gap-2">
+      <ItemGroup className="rounded-lg border bg-card" aria-busy={loading}>
+        {rows.map((r, i) => (
+          <div key={r.id ?? i}>
+            {i > 0 && <ItemSeparator />}
+            <Row row={r} />
+          </div>
+        ))}
+        {loading &&
+          Array.from({ length: placeholders }, (_, i) => (
+            <div key={`s${i}`} className="px-4 py-3" aria-hidden="true">
+              <Skeleton className="h-5 w-2/3" />
+            </div>
+          ))}
+      </ItemGroup>
+      {next !== null && !loading && (
+        <div ref={end}>
+          {failed && (
+            <Button variant="ghost" size="sm" onClick={() => void loadNext()}>
+              Couldn’t load more. Try again
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SpacerNode() {
+  return <div className="flex-1" aria-hidden="true" />;
+}
+
+export function DividerNode() {
+  return <Separator />;
+}
+
+export function CardNode({ node }: { node: ComponentOf<'card'> }) {
+  const [run, busy] = useAction();
+  const body = (
+    <CardContent className="flex flex-col gap-3">
+      <BuiChildren nodes={node.children} />
+    </CardContent>
+  );
+  if (!isObject(node.action)) return <Card className="py-4">{body}</Card>;
+  const action = node.action;
+  return (
+    <Card
+      role="button"
+      tabIndex={0}
+      aria-disabled={busy}
+      className="cursor-pointer py-4 transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+      onClick={() => void run(action)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          void run(action);
+        }
+      }}
+    >
+      {body}
+    </Card>
+  );
+}

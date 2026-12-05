@@ -1,0 +1,309 @@
+/**
+ * BUI conformance (docs/12-server-driven-ui.md §14): every fixture in `bui/contracts/bui-fixtures/`
+ * renders, and the behaviours their descriptions promise hold.
+ */
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { BuiEnvProvider, type IslandRegistry } from './render/context';
+import { BuiScreen } from './render/screen';
+import { applyResult } from './render/actions';
+import { HttpError } from './protocol/api';
+import { DEFAULT_THEME, UPDATE_TO_SEE, UPDATE_TO_USE, type Screen } from './protocol/types';
+import { callsTo, fakeHost, type FakeHost } from './testing/fake-host';
+import { FIXTURES, fixture, screenFixture } from './testing/fixtures';
+
+function show(doc: Screen, host: FakeHost = fakeHost(), islands: IslandRegistry = {}) {
+  render(
+    <BuiEnvProvider env={{ host, theme: DEFAULT_THEME, islands }}>
+      <BuiScreen screen={doc} />
+    </BuiEnvProvider>,
+  );
+  return host;
+}
+
+const click = async (name: string | RegExp) => {
+  await userEvent.click(screen.getByRole('button', { name }));
+};
+
+describe('every fixture', () => {
+  it('loads the whole set', () => {
+    expect(FIXTURES.length).toBeGreaterThan(60);
+  });
+
+  for (const f of FIXTURES.filter((x) => x.kind === 'screen')) {
+    it(`renders ${f.name}`, () => {
+      show(f.doc);
+      // Only the compat fixtures without a fallback may need the "update the app" placeholder.
+      const placeholders = screen.queryAllByText(UPDATE_TO_SEE);
+      if (f.conforms) expect(placeholders).toHaveLength(0);
+    });
+  }
+});
+
+describe('content', () => {
+  it('formats rows, values and coins', () => {
+    show(screenFixture('component.row'));
+    expect(screen.getByRole('img', { name: 'Ana Pérez' }).textContent).toContain('AP');
+    expect(screen.getByRole('group', { name: 'Sessions: 3 active' })).toBeTruthy();
+  });
+
+  it('formats key values natively', () => {
+    show(screenFixture('component.key_value'));
+    expect(screen.getByText('12,345')).toBeTruthy();
+    expect(screen.getByText('#E8590C')).toBeTruthy();
+  });
+
+  it('shows signed coin amounts', () => {
+    show(screenFixture('component.coin_amount'));
+    expect(screen.getByText('+300 ¢')).toBeTruthy();
+    expect(screen.getByText('−120 ¢')).toBeTruthy();
+  });
+
+  it('renders an empty list as its empty state', () => {
+    show(screenFixture('state.empty'));
+    expect(screen.getByText('No history')).toBeTruthy();
+  });
+});
+
+describe('fallbacks (§9)', () => {
+  it('renders an unknown component’s fallback', () => {
+    show(screenFixture('compat.unknown_component_with_fallback'));
+    expect(screen.getByText('Photos: 3')).toBeTruthy();
+  });
+
+  it('shows the placeholder for an unknown component without fallback', () => {
+    show(screenFixture('compat.unknown_component'));
+    expect(screen.getByText(UPDATE_TO_SEE)).toBeTruthy();
+  });
+
+  it('runs an unknown action’s fallback', async () => {
+    const host = show(screenFixture('compat.unknown_action_with_fallback'));
+    await click('Buzz');
+    expect(callsTo(host, 'navigate')).toEqual([['/wallet', null]]);
+  });
+
+  it('tells the user to update for an unknown action without fallback', async () => {
+    const host = show(screenFixture('compat.unknown_action'));
+    await userEvent.click(screen.getAllByRole('button')[0]!);
+    expect(host.toasts.map((t) => t.text)).toContain(UPDATE_TO_USE);
+  });
+
+  it('renders an island’s fallback when the app lacks it, the island when it has it', () => {
+    show(screenFixture('island.grid_locator'));
+    expect(screen.queryByTestId('locator')).toBeNull();
+    const islands: IslandRegistry = { grid_locator: () => <div data-testid="locator" /> };
+    show(screenFixture('island.grid_locator'), fakeHost(), islands);
+    expect(screen.getByTestId('locator')).toBeTruthy();
+  });
+
+  it('uses defaults for unknown enum values', () => {
+    show(screenFixture('compat.unknown_props_and_values'));
+    for (const b of screen.getAllByRole('button')) {
+      if (b.dataset.style) expect(b.dataset.style).toBe('secondary');
+    }
+  });
+});
+
+describe('actions (§4.3)', () => {
+  it('calls with params and an idempotency key', async () => {
+    const host = show(screenFixture('action.call'));
+    await click('Rent for 30 days');
+    const [call] = callsTo(host, 'postAction');
+    expect(call?.slice(0, 2)).toEqual(['rental.create', { days: 30, x: 3, y: -4 }]);
+    expect(call?.[2]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it('reuses the idempotency key when the first attempt got no answer', async () => {
+    const host = show(screenFixture('action.call'));
+    host.nextResult = new TypeError('network');
+    await click('Rent for 30 days');
+    host.nextResult = { status: 'ok' };
+    await click('Rent for 30 days');
+    const keys = callsTo(host, 'postAction').map((c) => c[2]);
+    expect(keys[0]).toBe(keys[1]);
+    await click('Rent for 30 days');
+    expect(callsTo(host, 'postAction')[2]?.[2]).not.toBe(keys[0]);
+  });
+
+  it('submits hidden values with their types', async () => {
+    const host = show(screenFixture('component.hidden'));
+    await click('Save');
+    expect(callsTo(host, 'postAction')[0]?.slice(0, 2)).toEqual([
+      'listing.save',
+      { rental_id: 'r-1', x: 3, agree: true, tags: ['a', 'b'] },
+    ]);
+  });
+
+  it('submits on Return through the form’s submit action', async () => {
+    const host = show(screenFixture('component.form'));
+    await userEvent.type(screen.getByLabelText('Display name'), '{Enter}');
+    expect(callsTo(host, 'postAction')[0]?.slice(0, 2)).toEqual([
+      'profile.update',
+      { display_name: 'Ana' },
+    ]);
+  });
+
+  it('blocks a submit that breaks the declarative rules, then sends it, also from the footer', async () => {
+    const host = show(screenFixture('action.submit'));
+    await click('Redeem');
+    expect(callsTo(host, 'postAction')).toHaveLength(0);
+    expect(screen.getByText('Voucher code is required.')).toBeTruthy();
+    await userEvent.type(screen.getByLabelText('Voucher code'), 'WELCOME');
+    await click('Redeem (footer)');
+    expect(callsTo(host, 'postAction')[0]?.slice(0, 2)).toEqual([
+      'voucher.redeem',
+      { code: 'WELCOME', source: 'footer' },
+    ]);
+  });
+
+  it('asks before opening an untrusted link, not a trusted one', async () => {
+    const host = show(screenFixture('action.open_url'));
+    host.confirmAnswer = false;
+    await click('Visit website');
+    expect(callsTo(host, 'openUrl')).toHaveLength(0);
+    await click('Help');
+    expect(callsTo(host, 'openUrl')).toEqual([['https://baldosa.test/help']]);
+    expect(callsTo(host, 'confirm')).toHaveLength(1);
+  });
+
+  it('copies and toasts', async () => {
+    const host = show(screenFixture('action.copy'));
+    await click('Copy code');
+    expect(callsTo(host, 'copy')).toEqual([['WELCOME-2026']]);
+    expect(host.toasts.map((t) => t.text)).toEqual(['Code copied']);
+  });
+
+  it('sends a 401 to sign-in', async () => {
+    const host = show(screenFixture('action.call'));
+    host.nextResult = new HttpError(401, 'unauthenticated', '401');
+    await click('Rent for 30 days');
+    expect(callsTo(host, 'signIn')).toEqual([[null]]);
+  });
+
+  it('confirms before a destructive button', async () => {
+    const host = show(screenFixture('action.sign_out'));
+    host.confirmAnswer = false;
+    await click('Sign out');
+    expect(callsTo(host, 'signOut')).toHaveLength(0);
+    host.confirmAnswer = true;
+    await click('Sign out');
+    expect(callsTo(host, 'signOut')).toHaveLength(1);
+  });
+});
+
+describe('results (§4.4)', () => {
+  const resultDoc = (name: string) => {
+    const f = fixture(name);
+    if (f.kind !== 'action_result') throw new Error(name);
+    return f.doc;
+  };
+
+  it('ok: toast, invalidate, follow-up', async () => {
+    const host = fakeHost();
+    await applyResult(resultDoc('result.ok'), { host, scope: null, form: null, source: {} });
+    expect(host.toasts).toHaveLength(1);
+    expect(callsTo(host, 'invalidate')[0]?.[0]).toEqual(['tile:3:-4', 'chunk:0:-1', 'wallet']);
+  });
+
+  it('invalid: errors under fields, banner on the form, focus on the first field', async () => {
+    // The text-field fixture's form, with a submit button added.
+    const base = screenFixture('component.text_field');
+    const form = base.body?.[0];
+    if (form?.type !== 'form') throw new Error('expected a form');
+    const doc: Screen = {
+      ...base,
+      body: [
+        {
+          ...form,
+          children: [
+            ...(form.children ?? []),
+            {
+              type: 'button',
+              label: 'Save',
+              style: 'primary',
+              action: { type: 'submit', action_id: 'listing.save' },
+            },
+          ],
+        },
+      ],
+    };
+    const host = show(doc);
+    host.nextResult = {
+      status: 'invalid',
+      field_errors: { title: 'Title must be 80 characters or fewer.', nowhere: 'Elsewhere.' },
+      banner: { tone: 'danger', text: 'Please fix the highlighted fields.' },
+    };
+    await click('Save');
+    await waitFor(() => {
+      expect(screen.getByText('Title must be 80 characters or fewer.')).toBeTruthy();
+    });
+    expect(document.activeElement).toBe(screen.getByLabelText('Title'));
+    // The form's banner carries the error that has no field on screen.
+    const banner = screen
+      .getByText('Please fix the highlighted fields. Elsewhere.')
+      .closest('[role=alert]');
+    expect(banner).toBeTruthy();
+  });
+
+  it('unknown status: banner only', async () => {
+    const host = fakeHost();
+    const banners: unknown[] = [];
+    await applyResult(resultDoc('compat.unknown_status'), {
+      host,
+      scope: {
+        screen: screenFixture('component.text'),
+        findForm: () => null,
+        showBanner: (b) => banners.push(b),
+      },
+      form: null,
+      source: {},
+    });
+    expect(banners).toHaveLength(1);
+    expect(host.calls.filter((c) => c.method !== 'toast')).toHaveLength(0);
+  });
+
+  it('replace swaps the screen', async () => {
+    const host = fakeHost();
+    const current = screenFixture('component.text');
+    await applyResult(resultDoc('result.replace'), {
+      host,
+      scope: { screen: current, findForm: () => null, showBanner: () => undefined },
+      form: null,
+      source: {},
+    });
+    expect(callsTo(host, 'replace')[0]?.[0]).toBe(current);
+  });
+});
+
+describe('lists', () => {
+  it('fetches the next page when its end scrolls into view', async () => {
+    const doc = screenFixture('state.loading');
+    const host = fakeHost();
+    host.screens.set('/wallet?cursor=c2', {
+      ...doc,
+      body: [{ type: 'list', id: 'history', rows: [{ title: 'Third row' }] }],
+    });
+    let trigger: ((entries: { isIntersecting: boolean }[]) => void) | null = null;
+    globalThis.IntersectionObserver = class {
+      constructor(cb: (entries: { isIntersecting: boolean }[]) => void) {
+        trigger = cb;
+      }
+      observe(): void {
+        // The test triggers the callback itself.
+      }
+      disconnect(): void {
+        // Nothing to release.
+      }
+    } as unknown as typeof IntersectionObserver;
+    show(doc, host);
+    await act(async () => {
+      trigger?.([{ isIntersecting: true }]);
+      await Promise.resolve();
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Third row')).toBeTruthy();
+    });
+    expect(callsTo(host, 'fetchScreen')).toEqual([['/wallet?cursor=c2']]);
+  });
+});

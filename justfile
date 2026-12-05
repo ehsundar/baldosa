@@ -48,6 +48,10 @@ identity-db:
 web:
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web dev; else echo "baldosa/clients/web does not exist yet"; exit 1; fi
 
+# The BUI gallery on http://localhost:5180: every conformance fixture rendered by @ehsandar/bui.
+gallery:
+    pnpm -C bui/web dev
+
 # Start Postgres, MinIO and the gateway (shared by every worktree: compose project `baldosa`) and create
 # the buckets.
 infra-up:
@@ -81,11 +85,13 @@ seed *args:
 gen:
     cd bui/rust && cargo run -q --bin bui-contracts
     cd baldosa/server && cargo run -q --bin baldosa -- gen-contracts --out-dir ../contracts
+    pnpm -C bui/web gen
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web gen; fi
 
 # Fail if the committed contracts differ from what the server generates.
 gen-check:
     cd bui/rust && cargo run -q --bin bui-contracts -- --check
+    pnpm -C bui/web gen:check
     cd baldosa/server && cargo run -q --bin baldosa -- gen-contracts --check --out-dir ../contracts
 
 # Refresh the sqlx offline query cache in baldosa/server/.sqlx (commit the result).
@@ -99,6 +105,7 @@ check:
     cd baldosa/server && cargo sqlx prepare --workspace --check -- --all-targets
     cd bui/rust && cargo fmt --check
     cd bui/rust && cargo clippy --all-targets -- -D warnings
+    pnpm -C bui/web typecheck && pnpm -C bui/web lint
     cd identity && cargo fmt --all --check
     cd identity && cargo clippy --all-targets -- -D warnings
     cd identity && DATABASE_URL="{{ identity_db }}" cargo sqlx prepare --check -- --all-targets
@@ -109,6 +116,7 @@ check:
 test:
     cd baldosa/server && cargo test
     cd bui/rust && cargo test
+    pnpm -C bui/web test
     cd identity && DATABASE_URL="{{ identity_db }}" cargo test
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web test; else echo "baldosa/clients/web not found: skipping web tests"; fi
 

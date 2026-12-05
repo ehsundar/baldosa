@@ -17,10 +17,12 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ./
 ├── README.md  CLAUDE.md
 ├── justfile                         # task runner: just dev, just test, just gen, just deploy …
+├── package.json  pnpm-workspace.yaml  pnpm-lock.yaml   # web workspace: bui/web and the apps on it
 ├── .env.example                     # local env (cp to .env, git-ignored)
 ├── docs/                            # shared docs and ADRs (this folder)
 ├── bui/                             # BUI, shared by every app (ADR-0020)
 │   ├── rust/                        # crate `bui`: protocol types, builders, capabilities, validation, schema, fixtures
+│   ├── web/                         # @ehsandar/bui: shadcn/ui components, BUI renderer, app shell (React, Vite)
 │   └── contracts/                   # generated, committed: bui.schema.json, bui-fixtures/ (one JSON per component/action/state)
 ├── baldosa/                         # the Baldosa app
 │   ├── contracts/                   # generated, committed, diffed in PRs
