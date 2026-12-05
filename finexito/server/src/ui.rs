@@ -6,7 +6,7 @@
 //!   Idempotency-Key)`. Input the user can fix is an `invalid` result; transport failures are HTTP errors.
 //! - `GET /v1/ui/theme` → the theme.
 //!
-//! The same plumbing lives in Baldosa's `baldosa-api::ui`; it moves into BUI once both settle.
+//! The plumbing (headers, ETags, document checks, idempotency) is `bui_server`, shared with Baldosa.
 
 use std::collections::BTreeMap;
 
@@ -14,16 +14,11 @@ use axum::{
     Json,
     body::Bytes,
     extract::{Path, Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use bui::{
-    ActionResult, Capabilities, Colour, Params, Policy, Theme,
-    capabilities::{HEADER_CLIENT, HEADER_ISLANDS, HEADER_UI},
-    theme::CoinTokens,
-};
-use serde::Serialize;
-use sha2::{Digest, Sha256};
+use bui::{ActionResult, Colour, Params, Policy, Theme, theme::CoinTokens};
+use bui_server::idempotency::{Claim, Store, run_once};
 use uuid::Uuid;
 
 use crate::{
@@ -54,76 +49,11 @@ impl Ctx {
     }
 }
 
-/// Parses the capability headers (400 when malformed, §9).
-fn capabilities(headers: &HeaderMap) -> Result<Capabilities, ApiError> {
-    let get = |name: &str| -> Result<Option<&str>, ApiError> {
-        headers
-            .get(name)
-            .map(|v| {
-                v.to_str()
-                    .map_err(|_| ApiError::InvalidRequest(format!("{name} must be ASCII")))
-            })
-            .transpose()
-    };
-    Capabilities::from_headers(get(HEADER_UI)?, get(HEADER_ISLANDS)?, get(HEADER_CLIENT)?)
-        .map_err(|e| ApiError::InvalidRequest(e.to_string()))
-}
-
 fn policy(config: &Config) -> Policy {
     Policy {
         max_document_bytes: config.limits.api.bui_screen_bytes,
         insecure_media_hosts: Vec::new(),
     }
-}
-
-/// A strong ETag over the serialised body.
-fn etag(body: &[u8]) -> String {
-    let digest = Sha256::digest(body);
-    let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-    format!("\"{hex}\"")
-}
-
-fn matches_etag(headers: &HeaderMap, tag: &str) -> bool {
-    headers
-        .get_all(header::IF_NONE_MATCH)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(','))
-        .map(str::trim)
-        .any(|t| t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag)
-}
-
-/// JSON with an `ETag`; `304 Not Modified` when `If-None-Match` matches.
-fn cached_json<T: Serialize>(request: &HeaderMap, doc: &T) -> Result<Response, ApiError> {
-    let body = serde_json::to_vec(doc).map_err(|e| ApiError::Internal(e.into()))?;
-    let tag = etag(&body);
-    let tag_value =
-        HeaderValue::from_str(&tag).map_err(|e| ApiError::Internal(anyhow::anyhow!(e)))?;
-    let mut resp = if matches_etag(request, &tag) {
-        StatusCode::NOT_MODIFIED.into_response()
-    } else {
-        (
-            [(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            )],
-            body,
-        )
-            .into_response()
-    };
-    let h = resp.headers_mut();
-    h.insert(header::ETAG, tag_value);
-    h.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("private, no-cache"),
-    );
-    h.insert(
-        header::VARY,
-        HeaderValue::from_static(
-            "Cookie, Authorization, Baldosa-UI, Baldosa-Islands, Baldosa-Client",
-        ),
-    );
-    Ok(resp)
 }
 
 /// `GET /v1/ui/screens` (the app's home).
@@ -144,22 +74,21 @@ pub async fn get_screen(
     Query(query): Query<BTreeMap<String, String>>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let caps = capabilities(&headers)?;
+    let caps = bui_server::http::capabilities(&headers)?;
     let viewer = viewer.ok_or(ApiError::Unauthenticated)?;
     let path = format!("/{}", route.trim_matches('/'));
     let ctx = Ctx { state, viewer };
     let screen = todos::screens::build(&ctx, &path, &query)
         .await?
         .for_client(&caps);
-    screen
-        .validate(&policy(ctx.config()))
+    bui_server::documents::check(screen.validate(&policy(ctx.config())), "screen", &screen.id)
         .map_err(|e| ApiError::Internal(e.into()))?;
-    cached_json(&headers, &screen)
+    Ok(bui_server::http::screen_json(&headers, &screen)?)
 }
 
 /// `GET /v1/ui/theme`.
 pub async fn get_theme(headers: HeaderMap) -> Result<Response, ApiError> {
-    cached_json(&headers, &theme())
+    Ok(bui_server::http::screen_json(&headers, &theme())?)
 }
 
 /// Finexito's brand: an indigo accent; it has no coins, so their words are generic.
@@ -186,7 +115,7 @@ pub async fn post_action(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<Response, ApiError> {
-    let caps = capabilities(&headers)?;
+    let caps = bui_server::http::capabilities(&headers)?;
     let viewer = viewer.ok_or(ApiError::Unauthenticated)?;
     if !todos::actions::exists(&action_id) {
         return Err(ApiError::NotFound);
@@ -198,14 +127,16 @@ pub async fn post_action(
             ApiError::InvalidRequest(format!("the body must be a flat JSON object: {e}"))
         })?
     };
-    let key = idempotency_key(&headers, &state.config)?;
+    let key = bui_server::http::idempotency_key(
+        &headers,
+        state.config.limits.api.idempotency_key_max_bytes,
+    )?;
     let ctx = Ctx { state, viewer };
     let mut result = run_idempotent(&ctx, &action_id, key.as_deref(), params).await?;
     if let ActionResult::Replace { screen, .. } = &mut result {
         **screen = screen.as_ref().clone().for_client(&caps);
     }
-    result
-        .validate(&policy(ctx.config()))
+    bui_server::documents::check(result.validate(&policy(ctx.config())), "action result", "")
         .map_err(|e| ApiError::Internal(e.into()))?;
     Ok((
         [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
@@ -226,37 +157,110 @@ async fn run(ctx: &Ctx, action_id: &str, params: Params) -> Result<ActionResult,
     }
 }
 
-/// The `Idempotency-Key` header: visible ASCII up to `limits.api.idempotency_key_max_bytes`.
-fn idempotency_key(headers: &HeaderMap, config: &Config) -> Result<Option<String>, ApiError> {
-    let Some(v) = headers.get("idempotency-key") else {
-        return Ok(None);
-    };
-    let max = config.limits.api.idempotency_key_max_bytes;
-    let v = v
-        .to_str()
-        .ok()
-        .map(str::trim)
-        .filter(|k| k.len() <= max && k.bytes().all(|b| b.is_ascii_graphic()))
-        .ok_or_else(|| {
-            ApiError::InvalidRequest(format!(
-                "Idempotency-Key must be up to {max} visible ASCII characters"
-            ))
-        })?;
-    Ok((!v.is_empty()).then(|| v.to_owned()))
+/// Action results in `action_idempotency`, with Finexito's SQL.
+struct IdempotencyStore<'a> {
+    db: &'a sqlx::PgPool,
+    ttl_secs: i64,
+    claim_secs: i64,
 }
 
-fn request_hash(action_id: &str, params: &Params) -> Result<Vec<u8>, ApiError> {
-    let body = serde_json::to_vec(params).map_err(|e| ApiError::Internal(e.into()))?;
-    let mut h = Sha256::new();
-    h.update(action_id.as_bytes());
-    h.update([0]);
-    h.update(&body);
-    Ok(h.finalize().to_vec())
+impl Store for IdempotencyStore<'_> {
+    type Error = ApiError;
+
+    async fn claim(
+        &self,
+        user: Uuid,
+        action: &str,
+        key: &str,
+        hash: &[u8],
+    ) -> Result<Claim, ApiError> {
+        let claim_id = Uuid::now_v7();
+        let claimed = sqlx::query_scalar!(
+            r#"INSERT INTO action_idempotency (user_id, action_id, key, request_hash, claim_id)
+               VALUES ($1, $2, $3, $4, $7)
+               ON CONFLICT (user_id, action_id, key) DO UPDATE
+                 SET request_hash = EXCLUDED.request_hash, result = NULL, created_at = now(),
+                     claim_id = EXCLUDED.claim_id
+                 WHERE action_idempotency.created_at < now() - make_interval(secs => $5::bigint)
+                    OR (action_idempotency.result IS NULL
+                        AND action_idempotency.created_at < now() - make_interval(secs => $6::bigint))
+               RETURNING claim_id"#,
+            user,
+            action,
+            key,
+            hash,
+            self.ttl_secs,
+            self.claim_secs,
+            claim_id
+        )
+        .fetch_optional(self.db)
+        .await?;
+        if let Some(id) = claimed {
+            return Ok(Claim::Claimed(id));
+        }
+        let row = sqlx::query!(
+            r#"SELECT request_hash, result FROM action_idempotency
+               WHERE user_id = $1 AND action_id = $2 AND key = $3"#,
+            user,
+            action,
+            key
+        )
+        .fetch_optional(self.db)
+        .await?;
+        Ok(match row {
+            Some(r) if r.request_hash != hash => Claim::Conflict,
+            Some(r) => r.result.map_or(Claim::InProgress, Claim::Done),
+            // Swept between the two statements: the client may simply retry.
+            None => Claim::InProgress,
+        })
+    }
+
+    async fn store(
+        &self,
+        user: Uuid,
+        action: &str,
+        key: &str,
+        claim: Uuid,
+        result: &serde_json::Value,
+    ) -> Result<bool, ApiError> {
+        Ok(sqlx::query!(
+            "UPDATE action_idempotency SET result = $5
+             WHERE user_id = $1 AND action_id = $2 AND key = $3 AND claim_id = $4",
+            user,
+            action,
+            key,
+            claim,
+            result
+        )
+        .execute(self.db)
+        .await?
+        .rows_affected()
+            == 1)
+    }
+
+    async fn release(
+        &self,
+        user: Uuid,
+        action: &str,
+        key: &str,
+        claim: Uuid,
+    ) -> Result<bool, ApiError> {
+        Ok(sqlx::query!(
+            "DELETE FROM action_idempotency
+             WHERE user_id = $1 AND action_id = $2 AND key = $3 AND claim_id = $4 AND result IS NULL",
+            user,
+            action,
+            key,
+            claim
+        )
+        .execute(self.db)
+        .await?
+        .rows_affected()
+            == 1)
+    }
 }
 
-/// Runs an action at most once per `(user, action, key)`: a retry with the same key and body replays
-/// the stored result, the same key with another body is an `idempotency_key_reused` error, and a retry
-/// while the first still runs is `request_in_progress`. Transport failures release the key.
+/// Runs the action at most once per `(user, action, key)` (`bui_server::idempotency`).
 async fn run_idempotent(
     ctx: &Ctx,
     action_id: &str,
@@ -267,89 +271,13 @@ async fn run_idempotent(
         return run(ctx, action_id, params).await;
     };
     let limits = &ctx.config().limits.api;
-    let hash = request_hash(action_id, &params)?;
-    let user = ctx.user();
-    let claim_id = Uuid::now_v7();
-    let claimed = sqlx::query_scalar!(
-        r#"INSERT INTO action_idempotency (user_id, action_id, key, request_hash, claim_id)
-           VALUES ($1, $2, $3, $4, $7)
-           ON CONFLICT (user_id, action_id, key) DO UPDATE
-             SET request_hash = EXCLUDED.request_hash, result = NULL, created_at = now(),
-                 claim_id = EXCLUDED.claim_id
-             WHERE action_idempotency.created_at < now() - make_interval(secs => $5::bigint)
-                OR (action_idempotency.result IS NULL
-                    AND action_idempotency.created_at < now() - make_interval(secs => $6::bigint))
-           RETURNING claim_id"#,
-        user,
-        action_id,
-        key,
-        hash,
-        limits.idempotency_ttl_secs,
-        limits.idempotency_claim_secs,
-        claim_id
-    )
-    .fetch_optional(ctx.db())
-    .await?;
-    if claimed.is_none() {
-        let row = sqlx::query!(
-            r#"SELECT request_hash, result FROM action_idempotency
-               WHERE user_id = $1 AND action_id = $2 AND key = $3"#,
-            user,
-            action_id,
-            key
-        )
-        .fetch_optional(ctx.db())
-        .await?;
-        return Ok(match row {
-            Some(r) if r.request_hash != hash => ActionResult::error(
-                "idempotency_key_reused",
-                "That request was already sent with different details.",
-            ),
-            Some(r) => match r.result {
-                Some(stored) => {
-                    serde_json::from_value(stored).map_err(|e| ApiError::Internal(e.into()))?
-                }
-                None => in_progress(),
-            },
-            None => in_progress(),
-        });
-    }
-    match run(ctx, action_id, params).await {
-        Ok(result) => {
-            let stored = serde_json::to_value(&result).map_err(|e| ApiError::Internal(e.into()))?;
-            sqlx::query!(
-                "UPDATE action_idempotency SET result = $5
-                 WHERE user_id = $1 AND action_id = $2 AND key = $3 AND claim_id = $4",
-                user,
-                action_id,
-                key,
-                claim_id,
-                stored
-            )
-            .execute(ctx.db())
-            .await?;
-            Ok(result)
-        }
-        Err(e) => {
-            sqlx::query!(
-                "DELETE FROM action_idempotency
-                 WHERE user_id = $1 AND action_id = $2 AND key = $3 AND claim_id = $4
-                   AND result IS NULL",
-                user,
-                action_id,
-                key,
-                claim_id
-            )
-            .execute(ctx.db())
-            .await?;
-            Err(e)
-        }
-    }
-}
-
-fn in_progress() -> ActionResult {
-    ActionResult::error(
-        "request_in_progress",
-        "That is still being done. Try again in a moment.",
-    )
+    let store = IdempotencyStore {
+        db: ctx.db(),
+        ttl_secs: limits.idempotency_ttl_secs,
+        claim_secs: limits.idempotency_claim_secs,
+    };
+    run_once(&store, ctx.user(), action_id, key, params, |p| {
+        run(ctx, action_id, p)
+    })
+    .await
 }

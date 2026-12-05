@@ -1,6 +1,6 @@
 name: bui
 
-# BUI, shared by every app (ADR-0020): the crate (bui/rust) and the web package (bui/web). Every app that
+# BUI, shared by every app (ADR-0020): the crates (bui/rust, bui/server) and the web package (bui/web). Every app that
 # depends on them runs its own checks too.
 on:
   push:
@@ -29,6 +29,23 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  server:
+    name: bui-server · fmt · clippy · tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bui/server
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bui/server
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+
   rust:
     name: crate · fmt · clippy · tests · contracts
     runs-on: ubuntu-latest

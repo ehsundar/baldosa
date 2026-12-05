@@ -1,0 +1,29 @@
+[package]
+name = "bui-server"
+description = "Serving BUI from axum: capability headers, ETags, document checks and idempotent actions, shared by every app (ADR-0020)."
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+# Standalone crate (no workspace): apps depend on it by path, e.g. `bui-server = { path = "../../bui/server" }`.
+# It holds no SQL: apps store idempotency records themselves (`idempotency::Store`).
+
+[dependencies]
+bui = { path = "../rust" }
+axum = { version = "0.8", default-features = false }
+serde = "1"
+serde_json = "1"
+sha2 = "0.11"
+tracing = "0.1"
+uuid = { version = "1", features = ["v7"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

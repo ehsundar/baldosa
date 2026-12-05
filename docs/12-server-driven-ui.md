@@ -444,6 +444,11 @@ bui/rust/                    # crate `bui`, shared by every app (ADR-0020)
 ├── src/capabilities.rs      # header parsing
 ├── src/validate.rs          # document checks + authoritative form checks
 └── src/fixtures.rs          # conformance fixtures (written by gen-contracts)
+bui/server/                  # crate `bui-server`: serving BUI from axum, shared by every app
+├── src/http.rs              # capability headers, Idempotency-Key, ETag / If-None-Match, JSON responses
+├── src/routes.rs            # route patterns with {captures}
+├── src/documents.rs         # serve or refuse a document that failed validation
+└── src/idempotency.rs       # run an action at most once per (user, action, key) over the app's Store
 baldosa/server/crates/
 └── baldosa-api/
     └── src/ui/

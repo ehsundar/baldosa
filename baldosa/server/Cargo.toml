@@ -12,6 +12,7 @@ publish = false
 baldosa-core = { path = "crates/baldosa-core" }
 # BUI, shared by every app (ADR-0020).
 bui = { path = "../../bui/rust" }
+bui-server = { path = "../../bui/server" }
 
 anyhow = "1"
 aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client"] }

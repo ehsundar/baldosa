@@ -12,6 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 bui = { path = "../../bui/rust" }
+bui-server = { path = "../../bui/server" }
 
 anyhow = "1"
 axum = "0.8"

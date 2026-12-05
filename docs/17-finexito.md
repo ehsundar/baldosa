@@ -103,6 +103,4 @@ dev volume needs `just dev-dbs` once. Tests: `cd finexito/server && cargo test` 
 
 ## 7. Open questions
 
-- The BUI server plumbing (route registry, capability parsing, ETags, idempotent actions) is duplicated from
-  `baldosa-api::ui`; extract it into a shared crate next to `bui`.
 - A toast action (Undo) and drag-to-reorder would be BUI 1.2 additions.

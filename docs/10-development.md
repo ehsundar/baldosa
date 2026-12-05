@@ -22,6 +22,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── docs/                            # shared docs and ADRs (this folder)
 ├── bui/                             # BUI, shared by every app (ADR-0020)
 │   ├── rust/                        # crate `bui`: protocol types, builders, capabilities, validation, schema, fixtures
+│   ├── server/                      # crate `bui-server`: headers, ETags, document checks, idempotent actions (axum)
 │   ├── web/                         # @ehsandar/bui: shadcn/ui components, BUI renderer, app shell (React, Vite)
 │   └── contracts/                   # generated, committed: bui.schema.json, bui-fixtures/ (one JSON per component/action/state)
 ├── baldosa/                         # the Baldosa app

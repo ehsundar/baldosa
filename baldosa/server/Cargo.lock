@@ -530,6 +530,7 @@ dependencies = [
  "baldosa-core",
  "base64 0.22.1",
  "bui",
+ "bui-server",
  "clap",
  "figment",
  "futures",
@@ -620,6 +621,19 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "bui-server"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bui",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

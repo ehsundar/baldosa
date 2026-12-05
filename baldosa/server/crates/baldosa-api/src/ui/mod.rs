@@ -21,17 +21,13 @@ use axum::{
     Extension, Json,
     body::Bytes,
     extract::{ConnectInfo, Path, Query, State},
-    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, Uri, header},
     response::{IntoResponse, Response},
 };
-use bui::{
-    ActionResult, Capabilities, Params, Platform, Policy, Screen,
-    build::*,
-    capabilities::{HEADER_CLIENT, HEADER_ISLANDS, HEADER_UI},
-};
+use bui::{ActionResult, Capabilities, Params, Platform, Policy, Screen, build::*};
+use bui_server::idempotency::Claim;
 use futures::future::BoxFuture;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 
 use crate::{
     app::AppState,
@@ -39,7 +35,7 @@ use crate::{
     config::Config,
     error::ApiError,
     ratelimit,
-    repo::idempotency::{self, Claim},
+    repo::idempotency,
     routes::config::cache_control,
 };
 
@@ -158,42 +154,11 @@ pub struct ActionRoute {
     pub run: ActionRun,
 }
 
-/// Matches `path` (no query) against `pattern`, returning the captures.
-pub fn match_route(pattern: &str, path: &str) -> Option<BTreeMap<String, String>> {
-    let mut p = pattern.split('/');
-    let mut s = path.split('/');
-    let mut captures = BTreeMap::new();
-    loop {
-        match (p.next(), s.next()) {
-            (None, None) => return Some(captures),
-            (Some(pat), Some(seg)) => {
-                if let Some(name) = pat.strip_prefix('{').and_then(|n| n.strip_suffix('}')) {
-                    if seg.is_empty() {
-                        return None;
-                    }
-                    captures.insert(name.to_owned(), seg.to_owned());
-                } else if pat != seg {
-                    return None;
-                }
-            }
-            _ => return None,
-        }
-    }
-}
+pub use bui_server::routes::match_route;
 
 /// Parses the capability headers (400 when malformed, `docs/12-server-driven-ui.md` §9).
 pub fn capabilities(headers: &HeaderMap) -> Result<Capabilities, ApiError> {
-    let get = |name: &str| -> Result<Option<&str>, ApiError> {
-        headers
-            .get(name)
-            .map(|v| {
-                v.to_str()
-                    .map_err(|_| ApiError::InvalidRequest(format!("{name} must be ASCII")))
-            })
-            .transpose()
-    };
-    Capabilities::from_headers(get(HEADER_UI)?, get(HEADER_ISLANDS)?, get(HEADER_CLIENT)?)
-        .map_err(|e| ApiError::InvalidRequest(e.to_string()))
+    Ok(bui_server::http::capabilities(headers)?)
 }
 
 /// `true` when the client declared a version below its platform's minimum (§9 rule 4).
@@ -240,49 +205,16 @@ pub fn policy(config: &Config) -> Policy {
     }
 }
 
-/// Validates a screen. Debug builds refuse any issue (bugs surface in development and tests);
-/// release builds refuse URL, route and structural errors too and only log-and-serve advisory issues
-/// such as the size cap (`docs/12-server-driven-ui.md` §15).
+/// Validates a screen: debug builds refuse any issue, release builds only log-and-serve advisory ones
+/// (`bui_server::documents`, `docs/12-server-driven-ui.md` §15).
 fn check_screen(config: &Config, screen: &Screen) -> Result<(), ApiError> {
-    screen
-        .validate(&policy(config))
-        .or_else(|err| enforce(err, cfg!(debug_assertions), "screen", &screen.id))
+    bui_server::documents::check(screen.validate(&policy(config)), "screen", &screen.id)
+        .map_err(|e| ApiError::Internal(e.into()))
 }
 
 fn check_result(config: &Config, result: &ActionResult) -> Result<(), ApiError> {
-    result
-        .validate(&policy(config))
-        .or_else(|err| enforce(err, cfg!(debug_assertions), "action result", ""))
-}
-
-/// The verdict on an invalid document: a 500 (generic error body), unless this is a release build
-/// and every issue is advisory, which is logged and served.
-fn enforce(err: bui::InvalidDocument, strict: bool, what: &str, id: &str) -> Result<(), ApiError> {
-    if strict || !err.is_advisory_only() {
-        return Err(ApiError::Internal(err.into()));
-    }
-    tracing::error!(what, id, %err, "serving a BUI document with advisory issues");
-    Ok(())
-}
-
-/// Headers that change a screen: the session and the capability headers.
-const VARY: &str = "Cookie, Authorization, Baldosa-UI, Baldosa-Islands, Baldosa-Client";
-
-/// A strong ETag over the serialised body.
-pub fn etag(body: &[u8]) -> String {
-    let digest = Sha256::digest(body);
-    let hex: String = digest[..16].iter().map(|b| format!("{b:02x}")).collect();
-    format!("\"{hex}\"")
-}
-
-fn matches_etag(headers: &HeaderMap, tag: &str) -> bool {
-    headers
-        .get_all(header::IF_NONE_MATCH)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(','))
-        .map(|t| t.trim())
-        .any(|t| t == "*" || t.strip_prefix("W/").unwrap_or(t) == tag)
+    bui_server::documents::check(result.validate(&policy(config)), "action result", "")
+        .map_err(|e| ApiError::Internal(e.into()))
 }
 
 /// JSON with `ETag`; `304 Not Modified` when `If-None-Match` matches.
@@ -292,29 +224,7 @@ fn cached_json<T: Serialize>(
     cache: HeaderValue,
     vary: Option<&'static str>,
 ) -> Result<Response, ApiError> {
-    let body = serde_json::to_vec(doc).map_err(|e| ApiError::Internal(e.into()))?;
-    let tag = etag(&body);
-    let tag_value =
-        HeaderValue::from_str(&tag).map_err(|e| ApiError::Internal(anyhow::anyhow!(e)))?;
-    let mut resp = if matches_etag(request, &tag) {
-        StatusCode::NOT_MODIFIED.into_response()
-    } else {
-        (
-            [(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
-            )],
-            body,
-        )
-            .into_response()
-    };
-    let h = resp.headers_mut();
-    h.insert(header::ETAG, tag_value);
-    h.insert(header::CACHE_CONTROL, cache);
-    if let Some(vary) = vary {
-        h.insert(header::VARY, HeaderValue::from_static(vary));
-    }
-    Ok(resp)
+    Ok(bui_server::http::cached_json(request, doc, cache, vary)?)
 }
 
 /// `GET /v1/ui/screens/{route…}`.
@@ -353,7 +263,7 @@ pub async fn get_screen(
         &headers,
         &screen,
         HeaderValue::from_static("private, no-cache"),
-        Some(VARY),
+        Some(bui_server::http::VARY),
     )
 }
 
@@ -404,38 +314,63 @@ pub async fn post_action(
         .into_response())
 }
 
-/// Header carrying the client's per-intent key (`docs/12-server-driven-ui.md` §4.3).
-pub const IDEMPOTENCY_KEY: &str = "idempotency-key";
-
-/// The `Idempotency-Key` header: visible ASCII, at most `limits.api.idempotency_key_max_bytes`
-/// (400 otherwise); absent or blank is `None`.
+/// The `Idempotency-Key` header, up to `limits.api.idempotency_key_max_bytes` (400 otherwise).
 fn idempotency_key(headers: &HeaderMap, config: &Config) -> Result<Option<String>, ApiError> {
-    let Some(v) = headers.get(IDEMPOTENCY_KEY) else {
-        return Ok(None);
-    };
-    let max = config.limits.api.idempotency_key_max_bytes;
-    let v = v
-        .to_str()
-        .ok()
-        .map(str::trim)
-        .filter(|k| k.len() <= max && k.bytes().all(|b| b.is_ascii_graphic()))
-        .ok_or_else(|| {
-            ApiError::InvalidRequest(format!(
-                "Idempotency-Key must be up to {max} visible ASCII characters"
-            ))
-        })?;
-    Ok((!v.is_empty()).then(|| v.to_owned()))
+    Ok(bui_server::http::idempotency_key(
+        headers,
+        config.limits.api.idempotency_key_max_bytes,
+    )?)
 }
 
-/// SHA-256 of the action id and the canonical body (`Params` is ordered, so equal bodies serialise
-/// identically).
-fn request_hash(action_id: &str, params: &Params) -> Result<Vec<u8>, ApiError> {
-    let body = serde_json::to_vec(params).map_err(|e| ApiError::Internal(e.into()))?;
-    let mut h = Sha256::new();
-    h.update(action_id.as_bytes());
-    h.update([0]);
-    h.update(&body);
-    Ok(h.finalize().to_vec())
+/// Action results in `action_idempotency` (`repo::idempotency`).
+struct IdempotencyStore<'a> {
+    db: &'a sqlx::PgPool,
+    ttl_secs: i64,
+    claim_secs: i64,
+}
+
+impl bui_server::idempotency::Store for IdempotencyStore<'_> {
+    type Error = ApiError;
+
+    async fn claim(
+        &self,
+        user: uuid::Uuid,
+        action: &str,
+        key: &str,
+        hash: &[u8],
+    ) -> Result<Claim, ApiError> {
+        Ok(idempotency::claim(
+            self.db,
+            user,
+            action,
+            key,
+            hash,
+            self.ttl_secs,
+            self.claim_secs,
+        )
+        .await?)
+    }
+
+    async fn store(
+        &self,
+        user: uuid::Uuid,
+        action: &str,
+        key: &str,
+        claim: uuid::Uuid,
+        result: &serde_json::Value,
+    ) -> Result<bool, ApiError> {
+        Ok(idempotency::store(self.db, user, action, key, claim, result).await?)
+    }
+
+    async fn release(
+        &self,
+        user: uuid::Uuid,
+        action: &str,
+        key: &str,
+        claim: uuid::Uuid,
+    ) -> Result<bool, ApiError> {
+        Ok(idempotency::release(self.db, user, action, key, claim).await?)
+    }
 }
 
 /// Runs an action at most once per `(user, action, Idempotency-Key)`: a retry with the same key and
@@ -452,59 +387,15 @@ async fn run_idempotent(
     };
     let api = &ctx.config().limits.api;
     let secs = |s: u64| i64::try_from(s).unwrap_or(i64::MAX);
-    let hash = request_hash(entry.id, &params)?;
-    let db = &ctx.state.db;
-    let claim_id = match idempotency::claim(
-        db,
-        user.user_id,
-        entry.id,
-        key,
-        &hash,
-        secs(api.idempotency_ttl_secs),
-        secs(api.idempotency_claim_secs),
-    )
-    .await?
-    {
-        Claim::Claimed(id) => id,
-        Claim::Done(stored) => {
-            return serde_json::from_value(stored).map_err(|e| ApiError::Internal(e.into()));
-        }
-        Claim::InProgress => {
-            return Ok(ActionResult::error(
-                "request_in_progress",
-                "This is still being processed. Try again in a moment.",
-            ));
-        }
-        Claim::Conflict => {
-            return Ok(ActionResult::error(
-                "idempotency_key_reused",
-                "This request was already sent with different values. Please try again.",
-            ));
-        }
+    let store = IdempotencyStore {
+        db: &ctx.state.db,
+        ttl_secs: secs(api.idempotency_ttl_secs),
+        claim_secs: secs(api.idempotency_claim_secs),
     };
-    match (entry.run)(ctx, params).await {
-        Ok(result) => {
-            let stored = serde_json::to_value(&result).map_err(|e| ApiError::Internal(e.into()))?;
-            if !idempotency::store(db, user.user_id, entry.id, key, claim_id, &stored).await? {
-                // Ran past `idempotency_claim_secs` and a retry took the key over: its result wins.
-                tracing::warn!(
-                    action = entry.id,
-                    "idempotency claim was taken over; result not stored"
-                );
-            }
-            Ok(result)
-        }
-        Err(err) => {
-            match idempotency::release(db, user.user_id, entry.id, key, claim_id).await {
-                Ok(true) => {}
-                Ok(false) => {
-                    tracing::debug!(action = entry.id, "idempotency claim already taken over")
-                }
-                Err(e) => tracing::warn!(error = %e, "cannot release an idempotency key"),
-            }
-            Err(err)
-        }
-    }
+    bui_server::idempotency::run_once(&store, user.user_id, entry.id, key, params, |p| {
+        (entry.run)(ctx, p)
+    })
+    .await
 }
 
 /// Deletes expired idempotency records every `limits.api.idempotency_sweep_secs` until `shutdown`.
@@ -549,31 +440,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn routes_match_literals_and_captures() {
-        let m = match_route("/tile/{x}/{y}/actions", "/tile/3/-4/actions").unwrap();
-        assert_eq!(m["x"], "3");
-        assert_eq!(m["y"], "-4");
-        assert!(match_route("/tile/{x}/{y}/actions", "/tile/3/-4").is_none());
-        assert!(match_route("/tile/{x}/{y}/actions", "/tile//-4/actions").is_none());
-        assert!(match_route("/me", "/me").unwrap().is_empty());
-        assert!(match_route("/me", "/me/x").is_none());
-    }
-
-    #[test]
-    fn etags_are_strong_and_if_none_match_is_lenient() {
-        let tag = etag(b"{}");
-        assert!(tag.starts_with('"') && tag.ends_with('"') && tag.len() == 34);
-        let mut h = HeaderMap::new();
-        h.insert(
-            header::IF_NONE_MATCH,
-            format!("\"x\", W/{tag}").parse().unwrap(),
-        );
-        assert!(matches_etag(&h, &tag));
-        h.insert(header::IF_NONE_MATCH, "\"other\"".parse().unwrap());
-        assert!(!matches_etag(&h, &tag));
-    }
-
-    #[test]
     fn old_clients_need_an_update() {
         let mut config = Config::defaults().unwrap();
         config.public.min_client_versions.web = "1.2.0".into();
@@ -591,48 +457,6 @@ mod tests {
             serde_json::to_string(&s)
                 .unwrap()
                 .contains("https://baldosa.ehsandar.dev")
-        );
-    }
-
-    #[test]
-    fn release_builds_refuse_unsafe_documents_and_serve_oversized_ones() {
-        let config = Config::defaults().unwrap();
-        let tiny = Policy {
-            max_document_bytes: 10,
-            ..policy(&config)
-        };
-        let oversized = Screen::root("big", "/big").body(ui![text("a long enough body")]);
-        let unsafe_link = Screen::root("bad", "/bad")
-            .body(ui![button("Go", Action::open_url("javascript:alert(1)"))]);
-        let bad_route =
-            Screen::root("bad", "/bad").body(ui![button("Go", Action::navigate("//evil.example"))]);
-        // Release (not strict): advisory only → served; URL/route violations → 500.
-        assert!(
-            enforce(
-                oversized.validate(&tiny).unwrap_err(),
-                false,
-                "screen",
-                "big"
-            )
-            .is_ok()
-        );
-        for doc in [&unsafe_link, &bad_route] {
-            let err = doc.validate(&policy(&config)).unwrap_err();
-            let refused = enforce(err, false, "screen", "bad").unwrap_err();
-            assert_eq!(
-                refused.status(),
-                axum::http::StatusCode::INTERNAL_SERVER_ERROR
-            );
-        }
-        // Debug (strict): everything is refused.
-        assert!(
-            enforce(
-                oversized.validate(&tiny).unwrap_err(),
-                true,
-                "screen",
-                "big"
-            )
-            .is_err()
         );
     }
 

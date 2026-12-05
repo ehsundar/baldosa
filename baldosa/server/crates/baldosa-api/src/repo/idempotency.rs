@@ -6,19 +6,7 @@
 use sqlx::{PgExecutor, types::Json};
 use uuid::Uuid;
 
-/// What a request finds when it tries to claim its key.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Claim {
-    /// The key is ours under this claim id: run the action, then [`store`] its result (or
-    /// [`release`] on failure) with the same id.
-    Claimed(Uuid),
-    /// The same request already finished: replay this result.
-    Done(serde_json::Value),
-    /// The same request is still running.
-    InProgress,
-    /// The key was used for a different request.
-    Conflict,
-}
+pub use bui_server::idempotency::Claim;
 
 /// Claims the key for this request. Expired records (older than `ttl_secs`) and abandoned claims
 /// (unfinished after `claim_secs`) are taken over.

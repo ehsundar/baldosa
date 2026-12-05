@@ -118,6 +118,8 @@ check:
     cd baldosa/server && cargo sqlx prepare --workspace --check -- --all-targets
     cd bui/rust && cargo fmt --check
     cd bui/rust && cargo clippy --all-targets -- -D warnings
+    cd bui/server && cargo fmt --check
+    cd bui/server && cargo clippy --all-targets -- -D warnings
     pnpm -C bui/web typecheck && pnpm -C bui/web lint
     cd identity && cargo fmt --all --check
     cd identity && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
@@ -133,6 +135,7 @@ check:
 test:
     cd baldosa/server && cargo test
     cd bui/rust && cargo test
+    cd bui/server && cargo test
     pnpm -C bui/web test
     cd identity && DATABASE_URL="{{ identity_db }}" cargo test
     cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo test
@@ -142,6 +145,7 @@ test:
 fmt:
     cd baldosa/server && cargo fmt --all
     cd bui/rust && cargo fmt
+    cd bui/server && cargo fmt
     cd finexito/server && cargo fmt
 
 # --- Production (docs/09-infrastructure.md, docs/runbooks/deploy.md) ---------------------------------

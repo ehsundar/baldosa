@@ -22,6 +22,18 @@ pub enum ApiError {
     Internal(#[from] anyhow::Error),
 }
 
+impl From<serde_json::Error> for ApiError {
+    fn from(e: serde_json::Error) -> Self {
+        Self::Internal(e.into())
+    }
+}
+
+impl From<bui_server::http::BadHeader> for ApiError {
+    fn from(e: bui_server::http::BadHeader) -> Self {
+        Self::InvalidRequest(e.0)
+    }
+}
+
 impl From<sqlx::Error> for ApiError {
     fn from(e: sqlx::Error) -> Self {
         Self::Internal(e.into())
