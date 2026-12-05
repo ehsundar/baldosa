@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Screen } from '../protocol/types';
 import { canGoBack, dependents, entry, place, visible } from './stack';
 import { stripBase, withBase, normaliseBase } from './base-path';
+import { activeNavRoute } from './app';
 
 const doc = (route: string, keys: string[] = []): Screen => ({
   bui: '1.0',
@@ -54,5 +55,18 @@ describe('base path', () => {
     expect(withBase('/', base)).toBe('/finexito/');
     expect(withBase('/todos?x=1', base)).toBe('/finexito/todos?x=1');
     expect(withBase('https://example.org', base)).toBe('https://example.org');
+  });
+});
+
+describe('nav', () => {
+  it('highlights the longest matching item', () => {
+    const nav = [
+      { label: 'Inbox', route: '/todos' },
+      { label: 'Browse', route: '/todos/browse' },
+    ];
+    expect(activeNavRoute(nav, '/todos')).toBe('/todos');
+    expect(activeNavRoute(nav, '/todos/browse?q=x')).toBe('/todos/browse');
+    expect(activeNavRoute(nav, '/todos/tasks/3')).toBe('/todos');
+    expect(activeNavRoute(nav, '/elsewhere')).toBeNull();
   });
 });

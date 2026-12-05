@@ -397,7 +397,8 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const layers = visible(stack);
   const page = layers[0];
   const overlays = layers.slice(1);
-  const pageRoute = page?.route ?? '/';
+  // The nav follows the first page of the stack: the one the nav (or a deep link) opened.
+  const pageRoute = stack[0]?.route ?? '/';
 
   const back = (e: Entry): ReactNode =>
     canGoBack(stack, e) ? (
@@ -661,11 +662,26 @@ function Overlay({
   );
 }
 
-function isActive(item: NavItem, route: string): boolean {
-  const path = route.split('?')[0] ?? route;
+function matches(item: NavItem, path: string): boolean {
   return item.route === '/'
     ? path === '/'
     : path === item.route || path.startsWith(`${item.route}/`);
+}
+
+/** The nav item for a route: the one with the longest route that matches it (`/todos/browse`
+ * beats `/todos`). */
+export function activeNavRoute(nav: readonly NavItem[], route: string): string | null {
+  const path = route.split('?')[0] ?? route;
+  let best: NavItem | null = null;
+  for (const item of nav) {
+    if (matches(item, path) && (best === null || item.route.length > best.route.length))
+      best = item;
+  }
+  return best?.route ?? null;
+}
+
+function isActive(item: NavItem, route: string, nav: readonly NavItem[]): boolean {
+  return activeNavRoute(nav, route) === item.route;
 }
 
 function Sidebar({
@@ -689,7 +705,7 @@ function Sidebar({
             key={item.route}
             item={item}
             base={normaliseBase(config.basePath)}
-            active={isActive(item, route)}
+            active={isActive(item, route, nav)}
             host={host}
           />
         ))}
@@ -765,7 +781,7 @@ function BottomNav({ config, route, host }: { config: AppConfig; route: string; 
           key={item.route}
           item={item}
           base={normaliseBase(config.basePath)}
-          active={isActive(item, route)}
+          active={isActive(item, route, nav)}
           host={host}
           compact
         />
