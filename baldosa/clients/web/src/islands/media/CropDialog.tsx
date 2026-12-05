@@ -112,6 +112,26 @@ function CropContent({
   const tile = useRef<HTMLCanvasElement | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const { image, minCropPx } = request;
+  // The stage canvas as state: Radix mounts the portal a render after this component, so the canvas
+  // appears later than the first effects; its width is 0 while the dialog animates in.
+  const [stageEl, setStageEl] = useState<HTMLCanvasElement | null>(null);
+  const [stageWidth, setStageWidth] = useState(0);
+  const bindStage = (el: HTMLCanvasElement | null) => {
+    stage.current = el;
+    setStageEl(el);
+  };
+
+  useEffect(() => {
+    const canvas = stageEl;
+    if (!canvas || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => {
+      setStageWidth(canvas.clientWidth);
+    });
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+    };
+  }, [stageEl]);
 
   const geometry = (): { edge: number; view: number; margin: number } | null => {
     const edge = stage.current?.clientWidth ?? 0;
@@ -162,7 +182,7 @@ function CropContent({
       tc.clearRect(0, 0, tp, tp);
       tc.drawImage(image.source, crop.x, crop.y, crop.size, crop.size, 0, 0, tp, tp);
     }
-  }, [crop, image]);
+  }, [crop, image, stageEl, stageWidth]);
 
   const pan = (dxView: number, dyView: number) => {
     const g = geometry();
@@ -246,7 +266,7 @@ function CropContent({
       </DialogHeader>
       <div className="aspect-square w-full overflow-hidden rounded-md bg-black">
         <canvas
-          ref={stage}
+          ref={bindStage}
           tabIndex={0}
           role="img"
           aria-roledescription="crop area"
