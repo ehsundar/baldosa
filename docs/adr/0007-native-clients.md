@@ -1,6 +1,6 @@
 # ADR-0007 · Fully native client per platform
 
-- **Status:** Accepted — supersedes [ADR-0003](0003-frontend-expo-skia.md)
+- **Status:** Accepted — supersedes [ADR-0003](0003-frontend-expo-skia.md); web UI toolkit superseded by [ADR-0020](0020-shared-bui-react-shadcn-static-web.md)
 - **Date:** 2026-11-29
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0015 · shadcn/ui design language, as an in-repo Lit component library
 
-- **Status:** Accepted
+- **Status:** Superseded by [ADR-0020](0020-shared-bui-react-shadcn-static-web.md)
 - **Date:** 2026-12-04
 
 ## Context

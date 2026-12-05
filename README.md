@@ -33,7 +33,7 @@ advertising platform (yet).
 | Level of detail | Far away → one colour per tile; closer → thumbnails; closest → full pictures. | [Grid & rendering](docs/03-grid-and-rendering.md) |
 | Coins, not money | A closed-loop internal coin, gifted by the admin or via voucher codes. No real payments in v1. | [Coins & rentals](docs/05-coins-and-rentals.md) |
 | Rent a tile | Spend coins to rent a tile for a period; put up a picture, text, link and contact. | [Coins & rentals](docs/05-coins-and-rentals.md) |
-| Native clients | Web (TypeScript + Web Components + WebGL2) and iOS (Swift + SwiftUI + Metal), each built with its platform's own tools. | [ADR-0007](docs/adr/0007-native-clients.md) |
+| Native clients | Web (TypeScript + WebGL2; React + shadcn/ui from the shared BUI package, static builds only — Baldosa still on Lit until it migrates) and iOS (Swift + SwiftUI + Metal). | [ADR-0007](docs/adr/0007-native-clients.md), [ADR-0020](docs/adr/0020-shared-bui-react-shadcn-static-web.md) |
 | Server-driven UI | Every screen around the grid is described by the server (our own *Baldosa UI* protocol) and rendered natively by each client. | [Server-driven UI](docs/12-server-driven-ui.md) |
 | Rust backend | `axum` + PostgreSQL on a Hetzner VM, behind Cloudflare. | [Architecture](docs/02-architecture.md) |
 | Process on write, read from the bucket | Images, accent colours, chunks and tile details are computed once when they change and published to R2; browsing never hits the server. | [Published content](docs/13-published-content.md) |

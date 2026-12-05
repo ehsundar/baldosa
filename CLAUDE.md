@@ -13,9 +13,11 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
 - **SQL only. No ORM, no query builder** (no Diesel, SeaORM, SeaQuery, `sqlx::QueryBuilder`). Use `sqlx`
   `query!`/`query_as!`/`query_file_as!` with hand-written SQL, bound parameters only, schema only via
   SQL migrations. — ADR-0009
-- **Native clients only (Baldosa).** Web: TypeScript + Vite + Lit + hand-written WebGL2. iOS: Swift 6 + SwiftUI + Metal.
-  **Never** React, React Native, Expo, Flutter, Capacitor, Compose Multiplatform, PixiJS (unless an ADR says so). — ADR-0007.
-  Other apps choose their own web stack; a shared design system across apps is still to be decided.
+- **Web (every app): React + Vite + Tailwind v4 + shadcn/ui, static builds only.** Shared pieces live in BUI
+  (`bui/`: the `bui` crate and the `@ehsandar/bui` web package); apps add only what is specific to them.
+  **Never** Next.js or any server rendering / Node process in production, and never React Native, Expo,
+  Flutter, Capacitor, Compose Multiplatform or PixiJS. Baldosa's grid stays hand-written WebGL2; iOS is
+  Swift 6 + SwiftUI + Metal. Baldosa's web client is still Lit until it migrates. — ADR-0007, ADR-0020
 - **Server-driven UI (BUI)** for every screen around the grid; grid, sign-in, image upload, colour picker,
   tile preview are native islands. Data only — no scripts or expressions in BUI. — ADR-0008, `docs/12-server-driven-ui.md`
 - **Process on write, read from the bucket.** Public reads (world, chunks, tile docs, images) come from the

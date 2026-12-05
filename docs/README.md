@@ -37,7 +37,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0004](adr/0004-closed-loop-coins.md) | Closed-loop internal coins instead of real payments | Accepted |
 | [0005](adr/0005-wrapping-rectangular-world.md) | A wrapping rectangular world grown edge by edge | Accepted |
 | [0006](adr/0006-cloudflare-tunnel-and-flat-subdomains.md) | Cloudflare Tunnel and flat subdomains | Tunnel accepted; subdomains superseded by 0017 |
-| [0007](adr/0007-native-clients.md) | Fully native client per platform | Accepted |
+| [0007](adr/0007-native-clients.md) | Fully native client per platform | Accepted; web UI toolkit superseded by 0020 |
 | [0008](adr/0008-own-sdui-protocol.md) | Our own server-driven UI protocol (Baldosa UI) | Accepted |
 | [0009](adr/0009-sql-first-no-orm.md) | SQL first: no ORM, no query builder | Accepted |
 | [0010](adr/0010-future-monetisation-options.md) | Future monetisation options (coin packages, Telegram Stars) | Deferred |
@@ -45,11 +45,12 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0012](adr/0012-direct-private-uploads-and-async-processing.md) | Direct uploads to a private bucket, server-side processing, square images | Accepted |
 | [0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md) | Ledger invariants enforced by Postgres, and idempotent UI actions | Accepted |
 | [0014](adr/0014-wireguard-vpn-on-the-vm.md) | Personal WireGuard VPN on the production VM | Accepted |
-| [0015](adr/0015-shadcn-design-language-lit-component-library.md) | shadcn/ui design language, as an in-repo Lit component library | Accepted |
+| [0015](adr/0015-shadcn-design-language-lit-component-library.md) | shadcn/ui design language, as an in-repo Lit component library | Superseded by 0020 |
 | [0016](adr/0016-platform-identity-service-and-gateway.md) | A platform identity service and an authenticating gateway | Accepted |
 | [0017](adr/0017-single-origin-path-routing.md) | One origin, apps on paths, through one Caddy gateway | Accepted; hosting superseded by 0019 |
 | [0018](adr/0018-shared-host-postgresql.md) | One PostgreSQL on the host for every app | Accepted; container access superseded by 0019 |
 | [0019](adr/0019-native-processes-one-caddy-monorepo.md) | Native processes behind one Caddy, containers only for Python, one repository | Accepted |
+| [0020](adr/0020-shared-bui-react-shadcn-static-web.md) | One shared BUI for every app: the protocol crate and a React + shadcn/ui library, static builds only | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
