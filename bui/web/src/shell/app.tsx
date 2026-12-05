@@ -352,7 +352,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
         return config.appAction?.(action) ?? false;
       },
     }),
-    [api, base, authPath, commit, config, fetchFn, refetch, signIn],
+    [api, askConfirm, base, authPath, commit, config, fetchFn, refetch, signIn],
   );
 
   const env = useMemo(
