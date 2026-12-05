@@ -1,0 +1,14 @@
+{
+  "command": "dev",
+  "root": "/Users/ehsandaramir/Work/ehsundar/baldosa/clients/web",
+  "configFile": null,
+  "mode": "development",
+  "pid": 66247,
+  "startTime": "darwin:Fri Dec  4 21:51:01 2026",
+  "urls": {
+    "local": [
+      "http://localhost:5173/"
+    ],
+    "network": []
+  }
+}

@@ -2,6 +2,9 @@
 
 - **Status:** Accepted (supersedes the hosting parts of ADR-0017 and ADR-0018)
 - **Date:** 2026-12-05
+- **Update 2026-12-05:** the old Finexito build could not move under `/finexito/` (root paths compiled in), so it
+  was taken offline until its rewrite in this repository; `finexito/` was removed, the landing page serves `/`, and
+  no containers run. Rule 5 stands for any future Python service.
 
 ## Context
 

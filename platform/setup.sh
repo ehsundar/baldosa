@@ -45,10 +45,8 @@ for user in identity baldosa cloudflared; do
     fi
 done
 
-install -d -m 755 /opt/identity/releases /opt/baldosa/releases /opt/platform /opt/finexito
+install -d -m 755 /opt/identity/releases /opt/baldosa/releases /opt/platform
 install -d -m 755 /srv/www /srv/www/baldosa/releases /srv/www/landing/releases
-# Finexito's uploads: written by the container user (uid 1000, gid 999), read by Caddy.
-install -d -m 755 -o 1000 -g 999 /srv/finexito/storage /srv/finexito/storage/public /srv/finexito/storage/private
 
 secret_file() { # template destination
     local template="$1" dest="$2"
@@ -63,7 +61,6 @@ secret_file "$here/env/identity.env.example" /etc/identity/env
 secret_file "$here/env/baldosa.env.example" /etc/baldosa/env
 secret_file "$here/env/cloudflared.env.example" /etc/cloudflared/env
 secret_file "$here/env/backup.env.example" /etc/platform/backup.env
-secret_file "$repo/finexito/.env.example" /opt/finexito/.env
 
 # --- firewall: no public HTTP(S); the tunnel dials out --------------------------------------------
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then

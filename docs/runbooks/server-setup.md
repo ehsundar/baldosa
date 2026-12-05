@@ -8,7 +8,7 @@ VM (the procedure doubles as disaster recovery).
 > Cloud, GitHub secrets and anything typed on the VM. Where a step is a CLI command (`just r2-apply`, the
 > `cloudflared tunnel` commands), it runs under a human's own login (`wrangler login`, `cloudflared tunnel login`). The repository only ships the files these steps use:
 > [`platform/`](../../platform/) (gateway, tunnel ingress, systemd units, secret templates, `setup.sh`,
-> `deploy.sh`), [`finexito/`](../../finexito/) and the [deploy](../../.github/workflows/deploy.yml) workflow.
+> `deploy.sh`) and the [deploy](../../.github/workflows/deploy.yml) workflow.
 > Layout: [Infrastructure](../09-infrastructure.md), [ADR-0019](../adr/0019-native-processes-one-caddy-monorepo.md).
 
 Before starting, check the files locally: `just caddy-check`, `just backup-rehearse`.
@@ -38,8 +38,6 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
    ```bash
    cloudflared tunnel create hetzner
    cloudflared tunnel route dns -f hetzner ehsandar.dev
-   cloudflared tunnel route dns hetzner baldosa.ehsandar.dev       # old links, redirected
-   cloudflared tunnel route dns hetzner baldosa-api.ehsandar.dev   # old links, redirected
    cloudflared tunnel route dns -f hetzner www.ehsandar.dev        # redirected to the apex
    cloudflared tunnel token hetzner | ssh <server> \
      'umask 077; printf "TUNNEL_TOKEN=%s\n" "$(cat)" > /etc/cloudflared/env'
@@ -73,11 +71,11 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
    ```bash
    apt install unattended-upgrades && dpkg-reconfigure -plow unattended-upgrades
    ```
-4. Install Docker Engine + Compose plugin (official apt repository) — only Finexito's containers use it.
+4. Docker is not needed (no containers run); install it only when an app needs containers.
 5. Copy the repository's platform files to the VM and run the set-up (idempotent):
    ```bash
    # from a laptop, in a checkout
-   ssh <server> mkdir -p /opt/platform/src && rsync -az platform finexito landing <server>:/opt/platform/src/
+   ssh <server> mkdir -p /opt/platform/src && rsync -az platform landing <server>:/opt/platform/src/
    ssh <server> /opt/platform/src/platform/setup.sh
    ```
    It installs Caddy, cloudflared, rclone and PostgreSQL 17 (roles and databases; container/VPN passwords in
@@ -87,9 +85,8 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
    `/etc/identity/env` (Google client, `identity keygen` signing key — run the binary from the first release,
    or `cargo run -- keygen` in `identity/` — and a service secret from `openssl rand -hex 32`),
    `/etc/baldosa/env` (the same service secret, R2 keys, admin emails), `/etc/cloudflared/env` (§1.3),
-   `/etc/platform/backup.env`, `/opt/finexito/.env` (its `FINEXITO_DB_PASSWORD` from
-   `/root/platform-db-credentials`). Never set `BALDOSA_DEV_AUTH` or `IDENTITY_DEV_AUTH`. Copy them into the
-   password manager. Then `platform config /opt/platform/src` (starts cloudflared and Finexito).
+   `/etc/platform/backup.env`. Never set `BALDOSA_DEV_AUTH` or `IDENTITY_DEV_AUTH`. Copy them into the
+   password manager. Then `platform config /opt/platform/src` (starts cloudflared).
 7. Record the host key for CI: `ssh-keyscan -t ed25519 <server-ip>` (compare its fingerprint with the
    Hetzner console) → `SSH_KNOWN_HOSTS`.
 8. Run the **deploy** workflow (§4, then `just deploy`): it releases identity, baldosa-api, the web app and
@@ -107,8 +104,8 @@ is a follow-up), `SSH_DEPLOY_KEY` (a dedicated key, its public half in that user
 
 ## 5. Final checks [human]
 
-- [ ] `platform smoke` on the VM passes; `https://ehsandar.dev/baldosa/` loads the app;
-      `https://baldosa.ehsandar.dev/@1,2` redirects to `/baldosa/@1,2`.
+- [ ] `platform smoke` on the VM passes; `https://ehsandar.dev/` shows the landing page and
+      `https://ehsandar.dev/baldosa/` loads the app.
 - [ ] Sign-in works (Google, through `/auth/login?app=baldosa`); your account is admin.
 - [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served; an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.
 - [ ] `systemctl stop baldosa-api`: the wall still loads and browses (read-only); start it again.

@@ -4,8 +4,7 @@
 #   process on 127.0.0.1 or a static directory under /srv/www.
 #
 # Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
-# reload. Ports (all loopback): identity 8081 (public) / 8082 (internal), baldosa-api 8080, Finexito
-# backend 8100 / frontend 8101 (containers).
+# reload. Ports (all loopback): identity 8081 (public) / 8082 (internal), baldosa-api 8080.
 {
 	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
 	http_port 8000
@@ -37,62 +36,15 @@ http://ehsandar.dev {
 		import spa /srv/www/baldosa/current
 	}
 
-	# --- Finexito (containers, finexito/compose.yml) -------------------------------------------------
-	# It owns the apex until it is rewritten under /finexito; then the landing page (landing/,
-	# /srv/www/landing/current) takes `/`.
-
-	# Public uploads, straight from disk: random names that never change, so a found file is cached
-	# for good; the headers stop a file doing anything when opened.
-	handle_path /api/media/* {
-		root * /srv/finexito/storage/public
-		@found file
-		header @found Cache-Control "public, max-age=31536000, immutable"
-		header X-Content-Type-Options nosniff
-		header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+	# --- Landing page (landing/) -------------------------------------------------------------------
+	# Everything no app claims. Apps to come (Finexito's rewrite at /finexito) go above this block.
+	handle {
+		root * /srv/www/landing/current
+		header Cache-Control "no-cache"
 		file_server
 	}
-
-	# Uploads: buffered here, so a slow client ties up Caddy rather than a gunicorn worker. The cap
-	# matches FINEXITO_STORAGE_MAX_UPLOAD_BYTES.
-	handle /api/v1/storage/uploads/* {
-		request_body {
-			max_size 25MiB
-		}
-		reverse_proxy 127.0.0.1:8100 {
-			request_buffers 25MiB
-		}
-	}
-
-	handle /api/* {
-		reverse_proxy 127.0.0.1:8100 {
-			# A private upload: Django has checked the signed link and names the file; Caddy sends it
-			# from the private directory, which no route exposes.
-			@private header X-Accel-Redirect *
-			handle_response @private {
-				root * /srv/finexito/storage/private
-				rewrite * {rp.header.X-Accel-Redirect}
-				copy_response_headers {
-					include Cache-Control Content-Security-Policy X-Content-Type-Options
-				}
-				file_server
-			}
-		}
-	}
-
-	handle {
-		reverse_proxy 127.0.0.1:8101
-	}
 }
 
-# Old hostnames move to the apex for good.
 http://www.ehsandar.dev {
 	redir https://ehsandar.dev{uri} 308
-}
-
-http://baldosa.ehsandar.dev {
-	redir https://ehsandar.dev/baldosa{uri} 308
-}
-
-http://baldosa-api.ehsandar.dev {
-	redir https://ehsandar.dev/baldosa/api{uri} 308
 }

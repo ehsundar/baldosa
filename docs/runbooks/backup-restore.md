@@ -15,7 +15,7 @@ from `/etc/platform/backup.env` ([ADR-0019](../adr/0019-native-processes-one-cad
 | Image originals | Objects in R2 (Cloudflare-durable); variants can be regenerated from them | `baldosa-private` `originals/…` | While referenced + 30 days |
 | Image variants | Immutable objects in R2; re-creatable from originals | `baldosa-public` `i/…` | While referenced + 30 days |
 | Published documents | Not backed up — regenerated from the database with `baldosa admin publish --all` (after a database restore) or `--restore-missing` (objects lost from the bucket) | `baldosa-public` | — |
-| Config | `/etc/{identity,baldosa,cloudflared}/env`, `/etc/platform/backup.env`, `/opt/finexito/.env` | Password manager (manual copy after each change) | — |
+| Config | `/etc/{identity,baldosa,cloudflared}/env`, `/etc/platform/backup.env` | Password manager (manual copy after each change) | — |
 | VM | Hetzner snapshot weekly | Hetzner | 4 |
 
 ## Commands (on the VM)
@@ -45,7 +45,7 @@ A failed run shows as a failed unit (`systemctl --failed`); alerting on it is a 
 ## Restore (production) [human]
 
 > Stop writes first so nothing is lost or duplicated. Example: `baldosa`; the same for `identity`
-> (stop `identity`) or `finexito` (`cd /opt/finexito && docker compose stop`).
+> (stop `identity`).
 
 1. Fetch the dump and stop the app:
    ```bash

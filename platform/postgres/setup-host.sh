@@ -10,7 +10,7 @@
 #   - native services (identity, baldosa-api, the backup) connect over the Unix socket with `peer`
 #     authentication: the OS user of the service is the role, so they hold no database password;
 #   - listens on every address, but pg_hba.conf admits over TCP only the container network
-#     (172.30.0.0/24, finexito/compose.yml), the WireGuard VPN (10.77.77.0/24) and loopback, with a
+#     (172.30.0.0/24, for containers when an app needs them), the WireGuard VPN (10.77.77.0/24) and loopback, with a
 #     password, and each role only into the database of the same name (`sameuser`); ufw keeps 5432
 #     closed to the internet;
 #   - creates, per name, a login role and a database it owns, plus `<name>_staging`; CONNECT is revoked
@@ -32,7 +32,7 @@ done
 
 [[ $EUID -eq 0 ]] || { echo "run as root (sudo)" >&2; exit 1; }
 
-# The container network (finexito/compose.yml); the host is its gateway.
+# A container bridge for apps that need containers (none today); the host is its gateway.
 platform_subnet="172.30.0.0/24"
 platform_host="172.30.0.1"
 vpn_subnet="10.77.77.0/24"

@@ -4,13 +4,12 @@
 # (Actions → deploy → Run workflow, or `just deploy`); only from `main` or a `v*` tag. In parallel it
 # runs the server, identity and web checks, compiles the two Rust binaries natively (warm rust-cache) and
 # builds the Baldosa web app. Once everything is green it copies one bundle to the VM — platform/,
-# finexito/, landing/ and the release tarballs — and runs platform/deploy.sh there: `config` (gateway,
-# tunnel, units, Finexito's containers; only what changed reloads), then a release of identity,
+# landing/ and the release tarballs — and runs platform/deploy.sh there: `config` (gateway, tunnel,
+# units; only what changed reloads), then a release of identity,
 # baldosa-api, baldosa-web and landing (each points `current` at the new release, restarts, checks
 # health and rolls itself back on failure), then a smoke test through the gateway.
 #
-# No images: binaries and static files only. Finexito's images (public on GHCR) are pinned in
-# finexito/compose.yml.
+# No images and no containers: binaries and static files only.
 #
 # Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
@@ -28,7 +27,6 @@ on:
       - "baldosa/contracts/**"
       - "identity/**"
       - "platform/**"
-      - "finexito/**"
       - "landing/**"
       - ".github/workflows/deploy.yml"
       - ".github/workflows/server.yml"
@@ -164,7 +162,7 @@ jobs:
       - name: Bundle
         run: |
           tar -czf releases/landing.tar.gz -C landing --exclude README.md .
-          tar -czf bundle.tar.gz platform finexito landing releases
+          tar -czf bundle.tar.gz platform landing releases
           ls -l releases bundle.tar.gz
 
       - name: SSH key and pinned host key

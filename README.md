@@ -68,7 +68,6 @@ One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019
 │   └── infra/             ← local dev stack (Postgres, MinIO, gateway), R2 bucket rules
 ├── identity/              ← platform sign-in service (Rust)
 ├── platform/              ← the VM: Caddy gateway, tunnel, systemd units, PostgreSQL, backups, VPN, deploy
-├── finexito/              ← Finexito's production deploy (containers) until its rewrite
 ├── landing/               ← the personal landing page
 └── .github/workflows/     ← CI / CD
 ```

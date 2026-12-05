@@ -1,8 +1,8 @@
 # 10 · Development
 
 **Summary.** A monorepo: Baldosa (a Rust workspace in `baldosa/server/` and one native client per platform
-in `baldosa/clients/`), the platform identity service, the VM's configuration (`platform/`), Finexito's
-deploy and the landing page. The server owns every contract: the data API (OpenAPI) and the Baldosa UI protocol (JSON
+in `baldosa/clients/`), the platform identity service, the VM's configuration (`platform/`) and the
+landing page. The server owns every contract: the data API (OpenAPI) and the Baldosa UI protocol (JSON
 Schema). Clients generate their types from those contracts and prove conformance against shared
 fixtures. Local development uses Docker only for PostgreSQL (and MinIO as an R2 stand-in). A `justfile`
 at the root wraps common commands.
@@ -59,7 +59,6 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── vpn/                         # personal WireGuard VPN (ADR-0014)
 │   ├── setup.sh                     # idempotent host setup
 │   └── deploy.sh                    # config, releases, rollback, run, smoke, status (`platform` on the VM)
-├── finexito/                        # Finexito's production compose file + .env template (until its rewrite)
 ├── landing/                         # the personal landing page (static)
 └── .github/workflows/
     ├── server.yml  identity.yml  web.yml   # checks (also called by deploy.yml)

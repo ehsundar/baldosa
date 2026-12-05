@@ -8,11 +8,10 @@ service, PostgreSQL on the host and the backups ([ADR-0016](../adr/0016-platform
 
 | Where (on the VM) | What |
 |---|---|
-| `/opt/platform/src` | The deployed `platform/`, `finexito/`, `landing/`; `platform` = `platform/deploy.sh` |
+| `/opt/platform/src` | The deployed `platform/` and `landing/`; `platform` = `platform/deploy.sh` |
 | `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/*.service` | Installed by `platform config` |
 | `/etc/identity/env`, `/etc/baldosa/env`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets, mode 600 |
 | `/opt/identity`, `/opt/baldosa`, `/srv/www/{baldosa,landing}` | Releases and `current` |
-| `/opt/finexito` | Finexito's `compose.yml` and `.env` |
 | host PostgreSQL 17 | `identity`, `baldosa`, `finexito` and their `_staging` copies; container/VPN passwords in `/root/platform-db-credentials` |
 
 ## 1. A new VM
@@ -26,7 +25,7 @@ files, point DNS at the tunnel, run the deploy workflow.
 |---|---|
 | What runs | `platform status` (or `just vm-status` from a laptop) |
 | Check every route | `platform smoke` |
-| Logs | `journalctl -u baldosa-api -u identity -f`; `journalctl -u caddy -u cloudflared`; Finexito: `cd /opt/finexito && docker compose logs -f backend` |
+| Logs | `journalctl -u baldosa-api -u identity -f`; `journalctl -u caddy -u cloudflared` |
 | Restart a service | `systemctl restart baldosa-api` (or `identity`, `caddy`, `cloudflared`) |
 | Suspend / restore a person everywhere | `platform run identity suspend someone@example.com` (`restore`) |
 | Baldosa admin | `platform run baldosa-api admin …` ([admin operations](admin-operations.md)) |

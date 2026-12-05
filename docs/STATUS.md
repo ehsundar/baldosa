@@ -97,14 +97,14 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   (needs `just api` + `just seed`) or `pnpm bench` (synthetic fixture world).
 - Admin CLI: `cd server && cargo run --bin baldosa -- admin --help` (publish, world, grant, voucher, user,
   listing, sweep, media, check-ledger).
-- Backups: `just backup-rehearse`; gateway and Finexito compose validation: `just caddy-check`.
+- Backups: `just backup-rehearse`; gateway validation: `just caddy-check`.
 
 ## Production — native layout since 2026-12-05
 
 Live at `https://ehsandar.dev` ([Infrastructure](09-infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
 Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and baldosa-api as systemd
-units, Baldosa's web build as a static directory, Finexito (containers, apex `/` and `/api/*`) until its
-rewrite. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
+units, Baldosa's web build and the landing page (`/`) as static directories. No containers: Finexito is
+offline until it is rewritten in this repository. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
 nightly backup is a systemd timer. Verified on 2026-12-05: every public route, the redirects of the old
 hostnames, cache headers, release / rollback on the VM, admin commands through `platform run`, and a backup
 run up to the upload (the day's keys already existed under the bucket lock).
@@ -122,7 +122,8 @@ Still open for a human:
    is missing.
 5. **Hardening:** a `deploy` user instead of `root` for CI; branch protection on `main`; an alert when the
    backup timer fails.
-6. **Landing:** Finexito holds `/` until it is rewritten under `/finexito/`; then route `/` to `landing/`.
+6. **Old hostnames:** delete the DNS records `baldosa.ehsandar.dev` and `baldosa-api.ehsandar.dev` (no longer
+   in the tunnel or the gateway).
 7. **Roadmap "done when" criteria** that need people: "seeded tiles at 60 fps on the author's phone and laptop"
    (M1) and "ten friends have rented and filled tiles" (M4).
 

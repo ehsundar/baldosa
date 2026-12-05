@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Installs what runs on the VM (ADR-0019, docs/runbooks/deploy.md). Run as root on the VM; the deploy
-# workflow copies a checkout's platform/, finexito/ and landing/ plus the release tarballs to
+# workflow copies a checkout's platform/ and landing/ plus the release tarballs to
 # /opt/platform/src over SSH and calls it. On the VM it is also the command `platform` (setup.sh links
 # /usr/local/sbin/platform here), e.g. `platform status`, `platform run baldosa-api admin world`.
 #
 #   deploy.sh config <repo dir>             gateway (Caddy), tunnel ingress, systemd units, backup
-#                                           scripts, Finexito's compose file; reloads only what changed
+#                                           scripts; reloads only what changed
 #   deploy.sh release <app> <id> <tarball>  unpack a release, point `current` at it, restart, check;
 #                                           a failed check points `current` back and restarts again
 #   deploy.sh rollback <app>                point `current` at the previous release and restart
@@ -117,16 +117,6 @@ config() {
             fi
         fi
     done
-
-    # Finexito (containers).
-    install_changed "$repo/finexito/compose.yml" /opt/finexito/compose.yml 644 || true
-    if [[ -f /opt/finexito/.env ]] && ! grep -q CHANGE_ME /opt/finexito/.env; then
-        (cd /opt/finexito && docker compose up -d --remove-orphans --quiet-pull)
-        wait_http http://127.0.0.1:8100/api/healthz/ backend 120 || die "finexito backend is not healthy"
-        docker image prune -f >/dev/null
-    else
-        log "skipping Finexito: /opt/finexito/.env is missing or still a template"
-    fi
 }
 
 # --- releases -------------------------------------------------------------------------------------
@@ -248,7 +238,6 @@ status() {
     done
     systemctl --no-pager --plain list-units caddy.service cloudflared.service identity.service \
         baldosa-api.service postgresql@17-main.service platform-backup.timer
-    docker compose -f /opt/finexito/compose.yml ps 2>/dev/null || true
 }
 
 cmd="${1:-}"

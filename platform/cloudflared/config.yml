@@ -16,8 +16,4 @@ ingress:
       keepAliveTimeout: 90s
   - hostname: www.ehsandar.dev
     service: http://127.0.0.1:8000
-  - hostname: baldosa.ehsandar.dev
-    service: http://127.0.0.1:8000
-  - hostname: baldosa-api.ehsandar.dev
-    service: http://127.0.0.1:8000
   - service: http_status:404

@@ -1,4 +1,4 @@
-# Task runner for the whole repository (Baldosa, identity, the platform, Finexito's deploy, the landing). `just` lists recipes; see docs/10-development.md and docs/runbooks/local-development.md.
+# Task runner for the whole repository (Baldosa, identity, the platform, the landing page). `just` lists recipes; see docs/10-development.md and docs/runbooks/local-development.md.
 
 set dotenv-load := true
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -125,25 +125,22 @@ caddy-check:
     for f in Caddyfile Caddyfile.dev; do
         docker run --rm -v "$PWD/platform/caddy:/etc/caddy:ro" caddy:2.10 caddy validate --adapter caddyfile --config /etc/caddy/$f 2>&1 | tail -n 1
     done
-    tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-    cp finexito/compose.yml "$tmp/compose.yml"; cp finexito/.env.example "$tmp/.env"
-    docker compose -f "$tmp/compose.yml" config --quiet && echo "finexito/compose.yml: OK"
 
 # Deploy main from GitHub Actions (the only way binaries reach the VM; they are built on Linux there).
 deploy ref="main":
     gh workflow run deploy.yml --ref {{ ref }}
     @echo "watch: gh run watch \$(gh run list --workflow deploy.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 
-# Push only the platform configuration (gateway, tunnel, units, backup scripts, Finexito's compose file)
-# from this checkout to the VM and apply it. Needs a clean working tree.
+# Push only the platform configuration (gateway, tunnel, units, backup scripts) and the landing page's
+# files from this checkout to the VM and apply it. Needs a clean working tree.
 deploy-config host="hetzner":
     #!/usr/bin/env bash
     set -euo pipefail
-    test -z "$(git status --porcelain -- platform finexito landing)" || { echo "commit platform/, finexito/ and landing/ first"; exit 1; }
-    rsync -az --delete platform finexito landing {{ host }}:/opt/platform/src/
+    test -z "$(git status --porcelain -- platform landing)" || { echo "commit platform/ and landing/ first"; exit 1; }
+    rsync -az --delete platform landing {{ host }}:/opt/platform/src/
     ssh {{ host }} '/opt/platform/src/platform/deploy.sh config /opt/platform/src && /opt/platform/src/platform/deploy.sh smoke'
 
-# What runs on the VM: current release of each app, service states, Finexito's containers.
+# What runs on the VM: current release of each app and the service states.
 vm-status host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh status
 
