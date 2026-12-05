@@ -28,13 +28,13 @@ pub fn listing_key(listing: Uuid, rev: i32) -> String {
 }
 
 /// `l/{listing_id}/r{rev}.bui-{major}.json`: the pre-built public tile sheet (`docs/13-published-content.md`
-/// §4) for BUI major version `major` of [`bui::BUI_VERSION`]. Clients derive `major` from
+/// §4) for BUI major version `major` of [`bui::BUI_BASELINE`]. Clients derive `major` from
 /// `world.json`'s `bui_baseline` and `listing` + `rev` from the chunk tile.
 pub fn listing_sheet_key(listing: Uuid, rev: i32) -> String {
-    let major = bui::BUI_VERSION
+    let major = bui::BUI_BASELINE
         .split('.')
         .next()
-        .unwrap_or(bui::BUI_VERSION);
+        .unwrap_or(bui::BUI_BASELINE);
     format!("{}r{rev}.bui-{major}.json", listing_prefix(listing))
 }
 

@@ -51,6 +51,16 @@ pub struct Fixture {
     /// Expected rendering / behaviour, for humans writing the client test.
     pub description: &'static str,
     pub document: Value,
+    /// The BUI version that introduced what this fixture exercises. A renderer that implements an
+    /// older version renders it by the §9 fallback rules instead.
+    pub since: &'static str,
+}
+
+impl Fixture {
+    fn since(mut self, version: &'static str) -> Self {
+        self.since = version;
+        self
+    }
 }
 
 impl Fixture {
@@ -83,6 +93,7 @@ pub fn index(fixtures: &[Fixture]) -> Value {
             "kind": f.kind.as_str(),
             "conforms": f.conforms,
             "description": f.description,
+            "since": f.since,
         })).collect::<Vec<_>>(),
     })
 }
@@ -112,6 +123,7 @@ fn fx(name: &'static str, description: &'static str, s: Screen) -> Fixture {
         conforms: true,
         description,
         document: doc(&s),
+        since: crate::BUI_BASELINE,
     }
 }
 
@@ -122,6 +134,7 @@ fn result(name: &'static str, description: &'static str, r: ActionResult) -> Fix
         conforms: true,
         description,
         document: doc(&r),
+        since: crate::BUI_BASELINE,
     }
 }
 
@@ -137,6 +150,7 @@ fn compat(
         conforms: false,
         description,
         document,
+        since: crate::BUI_BASELINE,
     }
 }
 
@@ -174,6 +188,7 @@ pub fn all() -> Vec<Fixture> {
                       on cards, sheets and buttons, coins written as `300 ¢` with the accessible name \"300 coins\" \
                       (\"1 coin\").",
         document: doc(&theme()),
+        since: crate::BUI_BASELINE,
     });
     out.extend(compat_fixtures());
     out
@@ -649,6 +664,40 @@ fn components() -> Vec<Fixture> {
             )
             .on_submit(Action::submit("profile.update"))]),
         ),
+        fx(
+            "component.menu",
+            "BUI 1.1. A toolbar ⋯ button (accessible name \"Project menu\") opens a menu: \"Rename\" (navigates to \
+             /todos/projects/7/rename as a sheet), colour items with the current one (\"Blue\") ticked, and a \
+             destructive \"Delete project\" that asks for confirmation before calling todos.project.delete. A 1.0 \
+             client gets the items as plain buttons.",
+            screen("component.menu", "menu").toolbar(ui![menu(
+                "Project menu",
+                vec![
+                    menu_item(
+                        "Rename",
+                        Action::navigate_as("/todos/projects/7/rename", Presentation::Sheet)
+                    )
+                    .icon(Icon::Edit),
+                    menu_item(
+                        "Blue",
+                        Action::call("todos.project.update").param("colour", "blue")
+                    )
+                    .checked(true),
+                    menu_item(
+                        "Green",
+                        Action::call("todos.project.update").param("colour", "green")
+                    ),
+                    menu_item(
+                        "Delete project",
+                        Action::call("todos.project.delete").param("id", "7")
+                    )
+                    .icon(Icon::Delete)
+                    .destructive()
+                    .confirm(confirm("Delete this project?", "Delete", "Cancel").destructive()),
+                ]
+            )]),
+        )
+        .since("1.1"),
     ]
 }
 
@@ -998,6 +1047,28 @@ fn states() -> Vec<Fixture> {
     let long = "Baldosa is a wrapping, zoomable wall of square tiles that people rent with internal coins. ".repeat(12);
     vec![
         fx(
+            "state.task_rows",
+            "BUI 1.1. A list of tasks: each row starts with a checkbox (ticking runs todos.task.complete or \
+             todos.task.reopen with the task id); the first box is in the danger tone (priority 1), the second \
+             ticked. Labels \"home\" and \"errand\" show as badges under the first title; the sub-task row is \
+             indented one level. A 1.0 client shows a check icon on the ticked row and no box on the others.",
+            screen("state.task_rows", "Inbox").body(ui![list(vec![
+                row("Buy milk")
+                    .check(false, Action::call("todos.task.complete").param("id", "1"))
+                    .check_tone(Tone::Danger)
+                    .badge(badge("home", Tone::Info))
+                    .badge(badge("errand", Tone::Neutral))
+                    .action(Action::navigate("/todos/tasks/1")),
+                row("Call the bank")
+                    .check(true, Action::call("todos.task.reopen").param("id", "2"))
+                    .action(Action::navigate("/todos/tasks/2")),
+                row("Sub-task")
+                    .check(false, Action::call("todos.task.complete").param("id", "3"))
+                    .indent(1),
+            ])]),
+        )
+        .since("1.1"),
+        fx(
             "state.empty",
             "A screen with no rows: the list shows its empty_state (history icon, \"No history\"), and a section \
              with no children renders only its title.",
@@ -1078,6 +1149,7 @@ fn states() -> Vec<Fixture> {
                     ])
                     .footer(ui![button("A primary button with a label long enough to need two lines", Action::dismiss()).primary()]),
             ),
+            since: crate::BUI_BASELINE,
         },
         fx(
             "state.nested_layout",

@@ -49,8 +49,12 @@ pub use theme::{CoinTokens, Theme};
 pub use validate::{FieldErrors, InvalidDocument, Policy, Severity};
 pub use values::{Colour, DateStyle, DisplayValue, FormValue, Icon, Key};
 
-/// The BUI protocol version this server builds documents for.
-pub const BUI_VERSION: &str = "1.0";
+/// The BUI protocol version this server builds documents for ([`BuiVersion::CURRENT`]).
+pub const BUI_VERSION: &str = "1.1";
+
+/// The version every client speaks: what pre-built public documents are written for, and what a
+/// request without `Baldosa-UI` gets ([`Capabilities::baseline`]).
+pub const BUI_BASELINE: &str = "1.0";
 
 /// Any top-level BUI document: what `GET /v1/ui/screens/…` (a [`Screen`]), `POST /v1/ui/actions/…`
 /// (an [`ActionResult`]) and `GET /v1/ui/theme` (a [`Theme`]) return. The schema's root, so generated
@@ -69,7 +73,7 @@ pub fn json_schema() -> serde_json::Value {
     if let Some(obj) = schema.as_object_mut() {
         obj.insert(
             "description".into(),
-            "Baldosa UI (BUI) 1.0 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md."
+            "BUI 1.1 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md."
                 .into(),
         );
     }

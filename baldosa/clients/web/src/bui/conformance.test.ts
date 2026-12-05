@@ -20,6 +20,7 @@ import {
 } from './test-harness';
 import { DEFAULT_THEME } from './theme';
 import {
+  BUI_VERSION,
   COMPONENT_TYPES,
   UPDATE_TO_SEE,
   UPDATE_TO_USE,
@@ -229,8 +230,10 @@ describe('every screen fixture renders its content', () => {
           const squash = (t: string): string => t.replace(/\s+/gu, '');
           expect(squash(text), `${f.name}: "${expected}"`).toContain(squash(expected));
         }
-        // Conforming documents never need the "update the app" placeholder.
-        if (f.conforms) expect(text).not.toContain(UPDATE_TO_SEE);
+        // Conforming documents of a version this client implements never need the placeholder.
+        if (f.conforms && Number(f.since) <= Number(BUI_VERSION)) {
+          expect(text).not.toContain(UPDATE_TO_SEE);
+        }
       });
     }
   }

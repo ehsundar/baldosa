@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(listing::screen(&config(), &EditorView\n{\n    listing: None, images: Vec::new(), rental: Some(rental(false)), attach:\n    true,\n}))"
 ---
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "listing_edit",
   "route": "/listing/edit?rental=01930000-0000-7000-8000-0000000002bc",
   "title": "New listing",

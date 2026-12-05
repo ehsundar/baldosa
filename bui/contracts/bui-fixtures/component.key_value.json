@@ -58,7 +58,7 @@
       "type": "key_value"
     }
   ],
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "component.key_value",
   "presentation": "push",
   "route": "/dev/gallery/component.key_value",

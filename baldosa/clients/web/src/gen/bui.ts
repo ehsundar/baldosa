@@ -2,7 +2,7 @@
 // contracts, then run `pnpm gen`.
 
 /**
- * Baldosa UI (BUI) 1.0 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.
+ * BUI 1.1 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.
  */
 export type BuiDocument = (Screen | ActionResult | Theme)
 /**
@@ -64,6 +64,8 @@ type: "icon_button"
 type: "link"
 }) | (Form & {
 type: "form"
+}) | (Menu & {
+type: "menu"
 }) | (Native & {
 type: "native"
 }))
@@ -172,12 +174,20 @@ url?: (string | null)
 } | {
 colour: Colour
 type: "colour"
+} | {
+action: Action
+checked: boolean
+/**
+ * Tone of badges, banners and toasts.
+ */
+tone?: ("neutral" | "info" | "positive" | "warning" | "danger")
+type: "check"
 })
 /**
  * The shared icon set, named by semantic keys (§7). iOS maps them to SF Symbols, web to an SVG sprite.
  * An icon name a client does not know renders as no icon (labels always stay visible or spoken).
  */
-export type Icon = ("add" | "admin" | "back" | "calendar" | "check" | "chevron_right" | "clock" | "close" | "coin" | "colour" | "copy" | "delete" | "edit" | "error" | "external" | "flag" | "gift" | "grid" | "hide" | "history" | "image" | "info" | "link" | "location" | "lock" | "mail" | "menu" | "phone" | "refresh" | "search" | "settings" | "share" | "show" | "sign_in" | "sign_out" | "ticket" | "user" | "wallet" | "warning")
+export type Icon = ("add" | "admin" | "back" | "calendar" | "check" | "chevron_right" | "clock" | "close" | "coin" | "colour" | "copy" | "delete" | "edit" | "error" | "external" | "flag" | "gift" | "grid" | "hide" | "history" | "image" | "info" | "link" | "location" | "lock" | "mail" | "menu" | "phone" | "refresh" | "search" | "settings" | "share" | "show" | "sign_in" | "sign_out" | "ticket" | "user" | "wallet" | "warning" | "archive" | "filter" | "folder" | "inbox" | "more" | "star" | "tag" | "undo")
 /**
  * A `#RRGGBB` colour. The only colours BUI carries are content (tile accents, swatches), never styling.
  */
@@ -400,11 +410,31 @@ export interface Row {
  */
 a11y_label?: (string | null)
 action?: (Action | null)
+/**
+ * Small badges under the title, e.g. a task's labels. BUI 1.1; older clients ignore them.
+ */
+badges?: Badge[]
 id?: (string | null)
+/**
+ * Indentation level for nested items (a sub-task), `0`–[`MAX_ROW_INDENT`]. BUI 1.1; older clients
+ * ignore it.
+ */
+indent?: number
 leading?: (RowLeading | null)
 subtitle?: (string | null)
 title: string
 trailing?: (RowTrailing | null)
+}
+/**
+ * `badge`.
+ */
+export interface Badge {
+id?: (string | null)
+text: string
+/**
+ * Tone of badges, banners and toasts.
+ */
+tone?: ("neutral" | "info" | "positive" | "warning" | "danger")
 }
 /**
  * `spacer`.
@@ -486,17 +516,6 @@ id?: (string | null)
  */
 placeholder?: (Colour | null)
 url: string
-}
-/**
- * `badge`.
- */
-export interface Badge {
-id?: (string | null)
-text: string
-/**
- * Tone of badges, banners and toasts.
- */
-tone?: ("neutral" | "info" | "positive" | "warning" | "danger")
 }
 /**
  * `avatar`: `url` when present, else initials from `name`.
@@ -846,6 +865,39 @@ children?: Component[]
  */
 id: string
 submit?: (Action | null)
+}
+/**
+ * `menu`: a button (`icon`, `label` as its accessible name) that opens a list of actions.
+ */
+export interface Menu {
+/**
+ * The shared icon set, named by semantic keys (§7). iOS maps them to SF Symbols, web to an SVG sprite.
+ * An icon name a client does not know renders as no icon (labels always stay visible or spoken).
+ */
+icon?: ("add" | "admin" | "back" | "calendar" | "check" | "chevron_right" | "clock" | "close" | "coin" | "colour" | "copy" | "delete" | "edit" | "error" | "external" | "flag" | "gift" | "grid" | "hide" | "history" | "image" | "info" | "link" | "location" | "lock" | "mail" | "menu" | "phone" | "refresh" | "search" | "settings" | "share" | "show" | "sign_in" | "sign_out" | "ticket" | "user" | "wallet" | "warning" | "archive" | "filter" | "folder" | "inbox" | "more" | "star" | "tag" | "undo")
+id?: (string | null)
+items: MenuItem[]
+/**
+ * Accessible name of the button; shown as text if the icon is unknown.
+ */
+label: string
+}
+/**
+ * One entry of a `menu`.
+ */
+export interface MenuItem {
+action: Action
+/**
+ * Shown with a tick: the current choice in a menu of options (a colour, a sort order).
+ */
+checked?: boolean
+confirm?: (Confirm | null)
+/**
+ * Shown in the danger colour (delete, leave).
+ */
+destructive?: boolean
+icon?: (Icon | null)
+label: string
 }
 /**
  * Props of `tile_preview`.

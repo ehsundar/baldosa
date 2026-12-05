@@ -16,7 +16,7 @@ use thiserror::Error;
 
 use crate::{
     actions::{Action, Params},
-    components::{Button, Component, Form, Row, RowLeading, TextRules},
+    components::{Button, Component, Form, MAX_ROW_INDENT, Row, RowLeading, TextRules},
     islands::Island,
     result::ActionResult,
     screen::Screen,
@@ -327,8 +327,12 @@ impl Screen {
     /// Checks the document (see module docs). Returns every issue found.
     pub fn validate(&self, policy: &Policy) -> Result<(), InvalidDocument> {
         let mut v = Validator::new(policy);
-        if self.bui != crate::BUI_VERSION {
-            v.issue("bui", format!("version must be {}", crate::BUI_VERSION));
+        match self.bui.parse::<crate::BuiVersion>() {
+            Ok(ver) if ver >= crate::BuiVersion::V1_0 && ver <= crate::BuiVersion::CURRENT => {}
+            _ => v.issue(
+                "bui",
+                format!("version must be 1.0 to {}", crate::BUI_VERSION),
+            ),
         }
         if self.id.is_empty() {
             v.issue("id", "must not be empty");
@@ -574,6 +578,15 @@ impl<'p> Validator<'p> {
     }
 
     fn row(&mut self, path: &str, r: &Row, form: Option<&str>) {
+        if let Some(RowLeading::Check { action, .. }) = &r.leading {
+            self.action(&format!("{path}.leading.action"), action, form);
+        }
+        if r.indent > MAX_ROW_INDENT {
+            self.issue(path, format!("indent must be at most {MAX_ROW_INDENT}"));
+        }
+        for (i, b) in r.badges.iter().enumerate() {
+            self.label(&format!("{path}.badges[{i}]"), &b.text);
+        }
         if let Some(RowLeading::Image { url, .. } | RowLeading::Avatar { url: Some(url), .. }) =
             &r.leading
         {
@@ -725,6 +738,17 @@ impl<'p> Validator<'p> {
             Component::Link(l) => {
                 self.label(path, &l.label);
                 self.link_action(&format!("{path}.action"), &l.action);
+            }
+            Component::Menu(m) => {
+                self.label(path, &m.label);
+                if m.items.is_empty() {
+                    self.issue(path, "a menu needs at least one item");
+                }
+                for (i, item) in m.items.iter().enumerate() {
+                    let p = format!("{path}.items[{i}]");
+                    self.label(&p, &item.label);
+                    self.action(&format!("{p}.action"), &item.action, form);
+                }
             }
             Component::Native(n) => {
                 match &n.island {

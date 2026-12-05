@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
 ---
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "my_tiles",
   "route": "/me/tiles",
   "title": "My tiles",

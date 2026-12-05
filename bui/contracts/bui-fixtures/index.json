@@ -1,495 +1,581 @@
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "fixtures": [
     {
       "conforms": true,
       "description": "Three vstacks one after another: spacing none / m / xl (gaps grow), and a centre-aligned stack whose two short texts are horizontally centred.",
       "file": "component.vstack.json",
       "kind": "screen",
-      "name": "component.vstack"
+      "name": "component.vstack",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A row with an avatar, a name and a badge side by side, vertically centred, small gaps; then an end-aligned hstack with two buttons.",
       "file": "component.hstack.json",
       "kind": "screen",
-      "name": "component.hstack"
+      "name": "component.hstack",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Two grouped sections: \"Listing\" with two texts and footer text \"Shown on the tile sheet.\" below the group; then an untitled section with one row.",
       "file": "component.section.json",
       "kind": "screen",
-      "name": "component.section"
+      "name": "component.section",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A list of three rows: an icon row with trailing coins (+300 ¢, positive sign shown), a picture row with a trailing badge, and a colour row with a disclosure chevron that navigates to /tile/3/-4.",
       "file": "component.list.json",
       "kind": "screen",
-      "name": "component.list"
+      "name": "component.list",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Standalone rows: title only; title + subtitle + trailing secondary text; an avatar row (initials \"AP\") opening https://example.org with an external-link mark; a row with an explicit accessible label.",
       "file": "component.row.json",
       "kind": "screen",
-      "name": "component.row"
+      "name": "component.row",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "An hstack with \"Left\" at the start and \"Right\" pushed to the end by a flexible spacer.",
       "file": "component.spacer.json",
       "kind": "screen",
-      "name": "component.spacer"
+      "name": "component.spacer",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Two texts separated by a thin horizontal line.",
       "file": "component.divider.json",
       "kind": "screen",
-      "name": "component.divider"
+      "name": "component.divider",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Two cards: one with a headline and body text; one tappable as a whole (button semantics) that navigates to /wallet.",
       "file": "component.card.json",
       "kind": "screen",
-      "name": "component.card"
+      "name": "component.card",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "One text per style (title, headline, body, callout, caption, mono) then one per tone (default, secondary, positive, warning, danger), using native type scale and semantic colours.",
       "file": "component.text.json",
       "kind": "screen",
-      "name": "component.text"
+      "name": "component.text",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "One paragraph: \"Read the \" + **rules** (bold) + \" and \" + *privacy notice* (italic, a link opening https://example.org/privacy after showing the destination) + \". Questions? \" + \"Contact us\" (a link navigating to /me). Markup characters like <b> and ** appear literally.",
       "file": "component.rich_text.json",
       "kind": "screen",
-      "name": "component.rich_text"
+      "name": "component.rich_text",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Three images: square (1:1, orange placeholder while loading), wide (16:9) and original ratio; all with alt text; the last is decorative (empty alt, hidden from assistive technology).",
       "file": "component.image.json",
       "kind": "screen",
-      "name": "component.image"
+      "name": "component.image",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Five badges in an hstack, one per tone: neutral, info, positive, warning, danger.",
       "file": "component.badge.json",
       "kind": "screen",
-      "name": "component.badge"
+      "name": "component.badge",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Avatars: small/medium/large with initials \"AP\" (no URL), then a medium avatar with a picture.",
       "file": "component.avatar.json",
       "kind": "screen",
-      "name": "component.avatar"
+      "name": "component.avatar",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Label/value pairs formatted natively: text, number with grouping (12,345), coins (300 ¢), date only, date and time, relative time, and a colour (swatch + #E8590C). Times are UTC instants shown in the device time zone.",
       "file": "component.key_value.json",
       "kind": "screen",
-      "name": "component.key_value"
+      "name": "component.key_value",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Coin amounts with the theme symbol: 1,250 ¢ as a title; +300 ¢ positive and signed; −120 ¢ danger and signed; 0 ¢ plain.",
       "file": "component.coin_amount.json",
       "kind": "screen",
-      "name": "component.coin_amount"
+      "name": "component.coin_amount",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Two swatches: #E8590C labelled \"Accent\", and #1C7ED6 showing its hex code as the label.",
       "file": "component.colour_swatch.json",
       "kind": "screen",
-      "name": "component.colour_swatch"
+      "name": "component.colour_swatch",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Centred empty state: wallet icon, title \"No transactions yet\", message, and a primary \"Redeem a voucher\" button navigating to /wallet/redeem.",
       "file": "component.empty_state.json",
       "kind": "screen",
-      "name": "component.empty_state"
+      "name": "component.empty_state",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Four banners: neutral (no tone colour), info with a title, warning with a \"Renew\" button, danger.",
       "file": "component.banner.json",
       "kind": "screen",
-      "name": "component.banner"
+      "name": "component.banner",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A form with text fields: required title (max 80, help text, prefilled), email keyboard with no autocapitalisation, URL keyboard with a pattern (https only) and placeholder, number keyboard, and a voucher code field with character capitalisation and min length 4.",
       "file": "component.text_field.json",
       "kind": "screen",
-      "name": "component.text_field"
+      "name": "component.text_field",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A form with a 6-line text area (max 2,000 characters, placeholder) and a words-capitalised area without a line hint.",
       "file": "component.text_area.json",
       "kind": "screen",
-      "name": "component.text_area"
+      "name": "component.text_area",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Three required choices: segmented (7/30/90 days, 30 selected), list with detail prices (nothing selected) and a menu.",
       "file": "component.choice.json",
       "kind": "screen",
-      "name": "component.choice"
+      "name": "component.choice",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A form with two switches: \"Email reminders\" on, \"Show on map\" off.",
       "file": "component.toggle.json",
       "kind": "screen",
-      "name": "component.toggle"
+      "name": "component.toggle",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A form with a stepper \"Days\" at 30 within 1–365 (step 1) and \"Copies\" at 10 within 0–100 (step 5).",
       "file": "component.stepper.json",
       "kind": "screen",
-      "name": "component.stepper"
+      "name": "component.stepper",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Nothing visible except the \"Save\" button; submitting sends {\"rental_id\":\"r-1\",\"x\":3,\"agree\":true,\"tags\":[\"a\",\"b\"]} to /v1/ui/actions/listing.save.",
       "file": "component.hidden.json",
       "kind": "screen",
-      "name": "component.hidden"
+      "name": "component.hidden",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Buttons in each style (primary, secondary, destructive, plain), one with a leading icon, one with an accessible label, and a destructive button that first shows a confirmation dialog (title, message, \"Hide\" in destructive style, \"Cancel\").",
       "file": "component.button.json",
       "kind": "screen",
-      "name": "component.button"
+      "name": "component.button",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A toolbar with share and close icon buttons (labels are accessible names / tooltips), and in the body a delete icon button with a confirmation dialog.",
       "file": "component.icon_button.json",
       "kind": "screen",
-      "name": "component.icon_button"
+      "name": "component.icon_button",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Two inline links: \"Terms\" (opens https://example.org/terms after showing the destination) and \"Your profile\" (navigates to /me).",
       "file": "component.link.json",
       "kind": "screen",
-      "name": "component.link"
+      "name": "component.link",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A form with a required display name field (value \"Ana\") and a primary \"Save\" button; Return in the field submits too (form.submit). Submitting POSTs {\"display_name\": \"Ana\"} to /v1/ui/actions/profile.update with an idempotency key.",
       "file": "component.form.json",
       "kind": "screen",
-      "name": "component.form"
+      "name": "component.form",
+      "since": "1.0"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.1. A toolbar ⋯ button (accessible name \"Project menu\") opens a menu: \"Rename\" (navigates to /todos/projects/7/rename as a sheet), colour items with the current one (\"Blue\") ticked, and a destructive \"Delete project\" that asks for confirmation before calling todos.project.delete. A 1.0 client gets the items as plain buttons.",
+      "file": "component.menu.json",
+      "kind": "screen",
+      "name": "component.menu",
+      "since": "1.1"
     },
     {
       "conforms": true,
       "description": "A tile preview drawn by the grid renderer: the picture over accent #E8590C, live-updating from the form's image_upload / colour_picker. Without the island: a square image with the same picture.",
       "file": "island.tile_preview.json",
       "kind": "screen",
-      "name": "island.tile_preview"
+      "name": "island.tile_preview",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "In a form: the native ordered picture list with two existing images (first marked as the tile), add / reorder / remove controls, up to 10 images, square crop of at least 256 px, files up to 25 MB of JPEG, PNG or WebP. Submitting sends image_ids as an ordered array. Without the island: a warning banner \"Update the app to change the pictures.\" and the current ids are kept by a hidden input.",
       "file": "island.image_upload.json",
       "kind": "screen",
-      "name": "island.image_upload"
+      "name": "island.image_upload",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "In a form: a native colour picker labelled \"Accent colour\" showing #E8590C; it writes \"#RRGGBB\" to accent_color. Without the island: a text field accent_color with pattern ^#[0-9A-Fa-f]{6}$.",
       "file": "island.colour_picker.json",
       "kind": "screen",
-      "name": "island.colour_picker"
+      "name": "island.colour_picker",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "The platform's Google sign-in button; after signing in the client navigates to /me (and refetches visible screens). Without the island: a warning banner.",
       "file": "island.sign_in.json",
       "kind": "screen",
-      "name": "island.sign_in"
+      "name": "island.sign_in",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A mini-map centred on tile (3, -4); tapping it runs grid_focus to that tile. Without the island: an info banner with a \"Show on the grid\" button doing the same grid_focus.",
       "file": "island.grid_locator.json",
       "kind": "screen",
-      "name": "island.grid_locator"
+      "name": "island.grid_locator",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "\"Open wallet\" fetches GET /v1/ui/screens/wallet and shows it with its own presentation; \"Edit as sheet\" overrides the presentation to sheet.",
       "file": "action.navigate.json",
       "kind": "screen",
-      "name": "action.navigate"
+      "name": "action.navigate",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "\"Close\" closes the current sheet (or pops the pushed screen).",
       "file": "action.dismiss.json",
       "kind": "screen",
-      "name": "action.dismiss"
+      "name": "action.dismiss",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Redeem form. The inline \"Redeem\" button POSTs {\"code\": …} to /v1/ui/actions/voucher.redeem; the footer button submits the same form by id with extra {\"source\":\"footer\"} merged in. Both send an Idempotency-Key; while in flight the button is disabled with progress; client-side rules (required, min 4) block submission with inline errors first.",
       "file": "action.submit.json",
       "kind": "screen",
-      "name": "action.submit"
+      "name": "action.submit",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "\"Rent for 30 days\" POSTs {\"x\":3,\"y\":-4,\"days\":30} to /v1/ui/actions/rental.create with an Idempotency-Key, without any form.",
       "file": "action.call.json",
       "kind": "screen",
-      "name": "action.call"
+      "name": "action.call",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Four links out: an untrusted https URL (client shows the destination and asks first), a trusted one (opens directly), a mailto: and a tel: URL (handed to the system).",
       "file": "action.open_url.json",
       "kind": "screen",
-      "name": "action.open_url"
+      "name": "action.open_url",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "\"Share\" opens the native share sheet (Web Share API, or copy-link fallback on web) with the URL and text.",
       "file": "action.share.json",
       "kind": "screen",
-      "name": "action.share"
+      "name": "action.share",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "\"Copy code\" puts WELCOME-2026 on the clipboard and shows the toast \"Code copied\".",
       "file": "action.copy.json",
       "kind": "screen",
-      "name": "action.copy"
+      "name": "action.copy",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "The screen depends on keys wallet and me. \"Refresh\" refetches every visible screen whose refresh.keys include wallet or tile:3:-4 (so this one, via wallet); the grid refetches nothing (no chunk keys).",
       "file": "action.refresh.json",
       "kind": "screen",
-      "name": "action.refresh"
+      "name": "action.refresh",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Three buttons close all sheets and fly the camera to tile (3, -4): without zoom (keep the current zoom), at overview (colour level) and close (largest picture level).",
       "file": "action.grid_focus.json",
       "kind": "screen",
-      "name": "action.grid_focus"
+      "name": "action.grid_focus",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "\"Sign in\" starts the native sign-in flow; on success it navigates to /rent/3/-4. \"Sign in only\" has no follow-up.",
       "file": "action.sign_in.json",
       "kind": "screen",
-      "name": "action.sign_in"
+      "name": "action.sign_in",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "\"Sign out\" asks for confirmation, then signs out natively and returns to the grid.",
       "file": "action.sign_out.json",
       "kind": "screen",
-      "name": "action.sign_out"
+      "name": "action.sign_out",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Shows the positive toast, invalidates tile:3:-4, chunk:0:-1 and wallet (refetch visible screens; the grid fetches chunk 0,-1 at version 43 at once), then replaces the current screen with the listing editor.",
       "file": "result.ok.json",
       "kind": "action_result",
-      "name": "result.ok"
+      "name": "result.ok",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Nothing visible happens (no toast, no refetch, no follow-up); a submitting button returns to normal.",
       "file": "result.ok_minimal.json",
       "kind": "action_result",
-      "name": "result.ok_minimal"
+      "name": "result.ok_minimal",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Shows a neutral toast \"Saved\", refetches screens depending on me, and closes the current sheet.",
       "file": "result.ok_dismiss.json",
       "kind": "action_result",
-      "name": "result.ok_dismiss"
+      "name": "result.ok_dismiss",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Keeps form state; shows \"Title must be 80 characters or fewer.\" under the title input and the danger banner at the top of the form; focus moves to the title field. The link_url error appears under that field.",
       "file": "result.invalid.json",
       "kind": "action_result",
-      "name": "result.invalid"
+      "name": "result.invalid",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Shows the danger banner \"You need 300 coins; you have 120.\" with an \"Open wallet\" button (navigates to /wallet when tapped); form state and the screen stay; screens depending on wallet are refetched.",
       "file": "result.error.json",
       "kind": "action_result",
-      "name": "result.error"
+      "name": "result.error",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Shows the danger banner \"Someone rented this tile a moment ago.\", refetches tile:3:-4 and chunk:0:-1, and closes the sheet.",
       "file": "result.error_then.json",
       "kind": "action_result",
-      "name": "result.error_then"
+      "name": "result.error_then",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Swaps the current screen in place for the returned rent screen (same navigation depth, no animation beyond a cross-fade) and shows the info toast.",
       "file": "result.replace.json",
       "kind": "action_result",
-      "name": "result.replace"
+      "name": "result.replace",
+      "since": "1.0"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.1. A list of tasks: each row starts with a checkbox (ticking runs todos.task.complete or todos.task.reopen with the task id); the first box is in the danger tone (priority 1), the second ticked. Labels \"home\" and \"errand\" show as badges under the first title; the sub-task row is indented one level. A 1.0 client shows a check icon on the ticked row and no box on the others.",
+      "file": "state.task_rows.json",
+      "kind": "screen",
+      "name": "state.task_rows",
+      "since": "1.1"
     },
     {
       "conforms": true,
       "description": "A screen with no rows: the list shows its empty_state (history icon, \"No history\"), and a section with no children renders only its title.",
       "file": "state.empty.json",
       "kind": "screen",
-      "name": "state.empty"
+      "name": "state.empty",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A titled screen with no toolbar, body or footer: the client shows only the title bar.",
       "file": "state.empty_body.json",
       "kind": "screen",
-      "name": "state.empty_body"
+      "name": "state.empty_body",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "An error screen: danger banner with title \"Something went wrong\" and a \"Try again\" button that refreshes the key wallet.",
       "file": "state.error.json",
       "kind": "screen",
-      "name": "state.error"
+      "name": "state.error",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A paginated list of two rows with next=/wallet?cursor=c2: as the end scrolls into view the client shows 3 skeleton rows while it fetches the next page and appends the rows of the list with id \"history\" from the response.",
       "file": "state.loading.json",
       "kind": "screen",
-      "name": "state.loading"
+      "name": "state.loading",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Disabled controls are visible but inert and announced as disabled: a text field, text area, choice, toggle, stepper, a primary button and an icon button.",
       "file": "state.disabled.json",
       "kind": "screen",
-      "name": "state.disabled"
+      "name": "state.disabled",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Long content wraps and never truncates or overflows horizontally: a long title, a ~1,000 character paragraph, an unbroken 110-character word, long row titles/subtitles and a long button label (wraps or grows), long key_value labels and values.",
       "file": "state.long_text.json",
       "kind": "screen",
-      "name": "state.long_text"
+      "name": "state.long_text",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Deep nesting renders without clipping: section > card > vstack > hstack (avatar + vstack of texts + spacer + badge) > …, then a card inside a card with a nested key_value and button.",
       "file": "state.nested_layout.json",
       "kind": "screen",
-      "name": "state.nested_layout"
+      "name": "state.nested_layout",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Every envelope field: a sheet (medium and large detents; side panel ≥ 900 px on web) titled \"Ehsan's bakery\", refetched on appear and when tile:3:-4 is invalidated, a share icon button in the toolbar, a body and a sticky footer with a primary button.",
       "file": "screen.envelope.json",
       "kind": "screen",
-      "name": "screen.envelope"
+      "name": "screen.envelope",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Presented full screen (cover on iOS, full-viewport panel on web) with a close button.",
       "file": "screen.presentation_full_screen.json",
       "kind": "screen",
-      "name": "screen.presentation_full_screen"
+      "name": "screen.presentation_full_screen",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Root screen shown when the client is below the minimum version: centred empty state with a refresh icon, message and a primary \"Update\" button opening the store URL directly (trusted).",
       "file": "screen.update_required.json",
       "kind": "screen",
-      "name": "screen.update_required"
+      "name": "screen.update_required",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "A pre-built public tile sheet as published to the bucket (baseline: core components and actions only): picture, title, description, link, contact, owner and share button. The API's viewer-specific screen (/tile/3/-4/actions) adds toolbar and footer items.",
       "file": "screen.public_tile.json",
       "kind": "screen",
-      "name": "screen.public_tile"
+      "name": "screen.public_tile",
+      "since": "1.0"
     },
     {
       "conforms": true,
       "description": "Brand tokens: accent #E8590C (light) / #FF8A3D (dark) as the tint colour, 12 dp corner radius on cards, sheets and buttons, coins written as `300 ¢` with the accessible name \"300 coins\" (\"1 coin\").",
       "file": "theme.json",
       "kind": "theme",
-      "name": "theme"
+      "name": "theme",
+      "since": "1.0"
     },
     {
       "conforms": false,
       "description": "A component type this client does not know (\"carousel\") renders its fallback: the text \"Photos: 3\". Text before and after renders normally.",
       "file": "compat.unknown_component_with_fallback.json",
       "kind": "screen",
-      "name": "compat.unknown_component_with_fallback"
+      "name": "compat.unknown_component_with_fallback",
+      "since": "1.0"
     },
     {
       "conforms": false,
       "description": "An unknown component type without a fallback renders a small native \"Update the app to see this.\" placeholder; no crash, the rest of the screen renders.",
       "file": "compat.unknown_component.json",
       "kind": "screen",
-      "name": "compat.unknown_component"
+      "name": "compat.unknown_component",
+      "since": "1.0"
     },
     {
       "conforms": false,
       "description": "Tapping the button whose action type is unknown (\"vibrate\") runs the action's fallback: navigate to /wallet.",
       "file": "compat.unknown_action_with_fallback.json",
       "kind": "screen",
-      "name": "compat.unknown_action_with_fallback"
+      "name": "compat.unknown_action_with_fallback",
+      "since": "1.0"
     },
     {
       "conforms": false,
       "description": "Tapping the button whose action type is unknown and has no fallback shows the native \"Update the app to use this.\" message; nothing else happens.",
       "file": "compat.unknown_action.json",
       "kind": "screen",
-      "name": "compat.unknown_action"
+      "name": "compat.unknown_action",
+      "since": "1.0"
     },
     {
       "conforms": false,
       "description": "A native island this client does not know (\"purchase\") renders its fallback banner \"Update the app to buy coins.\"",
       "file": "compat.unknown_island.json",
       "kind": "screen",
-      "name": "compat.unknown_island"
+      "name": "compat.unknown_island",
+      "since": "1.0"
     },
     {
       "conforms": false,
       "description": "Unknown props are ignored and unknown enum values fall back to the prop's default: the text renders in body style, default tone (\"style\":\"display\", \"tone\":\"neon\" unknown); the button renders secondary (\"style\":\"glow\" unknown) and works; the stack uses spacing m. The icon_button with an unknown icon shows its label as text.",
       "file": "compat.unknown_props_and_values.json",
       "kind": "screen",
-      "name": "compat.unknown_props_and_values"
+      "name": "compat.unknown_props_and_values",
+      "since": "1.0"
     },
     {
       "conforms": false,
       "description": "An ActionResult with an unknown status is treated as an error: the banner is shown, nothing else (no toast, no invalidation, no follow-up) runs.",
       "file": "compat.unknown_status.json",
       "kind": "action_result",
-      "name": "compat.unknown_status"
+      "name": "compat.unknown_status",
+      "since": "1.0"
     }
   ],
   "format": "Each entry names a JSON file in this directory holding one BUI document of the given kind (screen, action_result or theme). Renderers decode and render every screen, feed every action_result to their result handler and apply the theme, then compare with the description (and their own snapshots). Fixtures with conforms=false simulate a newer server: they do not match bui.schema.json and must still decode leniently and follow the fallback rules. Media URLs use the reserved .test domain: stub them and show the placeholder."

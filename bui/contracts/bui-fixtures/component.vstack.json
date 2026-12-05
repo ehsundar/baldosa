@@ -77,7 +77,7 @@
       "type": "vstack"
     }
   ],
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "component.vstack",
   "presentation": "push",
   "route": "/dev/gallery/component.vstack",

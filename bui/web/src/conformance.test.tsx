@@ -9,7 +9,13 @@ import { BuiEnvProvider, type IslandRegistry } from './render/context';
 import { BuiScreen } from './render/screen';
 import { applyResult } from './render/actions';
 import { HttpError } from './protocol/api';
-import { DEFAULT_THEME, UPDATE_TO_SEE, UPDATE_TO_USE, type Screen } from './protocol/types';
+import {
+  BUI_VERSION,
+  DEFAULT_THEME,
+  UPDATE_TO_SEE,
+  UPDATE_TO_USE,
+  type Screen,
+} from './protocol/types';
 import { callsTo, fakeHost, type FakeHost } from './testing/fake-host';
 import { FIXTURES, fixture, screenFixture } from './testing/fixtures';
 
@@ -36,7 +42,9 @@ describe('every fixture', () => {
       show(f.doc);
       // Only the compat fixtures without a fallback may need the "update the app" placeholder.
       const placeholders = screen.queryAllByText(UPDATE_TO_SEE);
-      if (f.conforms) expect(placeholders).toHaveLength(0);
+      // …and fixtures newer than the version this renderer implements.
+      if (f.conforms && Number(f.since) <= Number(BUI_VERSION))
+        expect(placeholders).toHaveLength(0);
     });
   }
 });

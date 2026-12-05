@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(sign_in::screen(&ctx(Some(user(Role::Member))), None))"
 ---
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "sign_in",
   "route": "/sign-in",
   "title": "Sign in",

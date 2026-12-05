@@ -7,7 +7,8 @@ import type { Icon } from '../gen/bui';
 
 const p = (d: string): SVGTemplateResult => svg`<path d=${d}></path>`;
 
-const ICONS: Readonly<Record<Icon, SVGTemplateResult>> = {
+/** The icons this client draws: BUI 1.0's set. Newer names render no icon (§9 rule 3). */
+const ICONS: Readonly<Partial<Record<Icon, SVGTemplateResult>>> = {
   add: p('M12 5v14M5 12h14'),
   admin: svg`${p('M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6z')}${p('M9 12l2 2 4-4')}`,
   back: p('M15 5l-7 7 7 7'),

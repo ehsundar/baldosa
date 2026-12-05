@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(update_required_screen(&c, &caps))"
 ---
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "update_required",
   "route": "/update-required",
   "title": "Update required",

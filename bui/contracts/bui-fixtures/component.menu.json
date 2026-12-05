@@ -1,0 +1,64 @@
+{
+  "bui": "1.1",
+  "id": "component.menu",
+  "presentation": "push",
+  "route": "/dev/gallery/component.menu",
+  "title": "menu",
+  "toolbar": [
+    {
+      "icon": "more",
+      "items": [
+        {
+          "action": {
+            "presentation": "sheet",
+            "route": "/todos/projects/7/rename",
+            "type": "navigate"
+          },
+          "icon": "edit",
+          "label": "Rename"
+        },
+        {
+          "action": {
+            "action_id": "todos.project.update",
+            "params": {
+              "colour": "blue"
+            },
+            "type": "call"
+          },
+          "checked": true,
+          "label": "Blue"
+        },
+        {
+          "action": {
+            "action_id": "todos.project.update",
+            "params": {
+              "colour": "green"
+            },
+            "type": "call"
+          },
+          "label": "Green"
+        },
+        {
+          "action": {
+            "action_id": "todos.project.delete",
+            "params": {
+              "id": "7"
+            },
+            "type": "call"
+          },
+          "confirm": {
+            "cancel_label": "Cancel",
+            "confirm_label": "Delete",
+            "destructive": true,
+            "title": "Delete this project?"
+          },
+          "destructive": true,
+          "icon": "delete",
+          "label": "Delete project"
+        }
+      ],
+      "label": "Project menu",
+      "type": "menu"
+    }
+  ]
+}

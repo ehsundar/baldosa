@@ -3,7 +3,11 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{capabilities::Capabilities, components::Component, values::Key};
+use crate::{
+    capabilities::{BuiVersion, Capabilities},
+    components::{Align, Button, ButtonStyle, Component, Menu, Row, RowLeading, Spacing, Stack},
+    values::{Icon, Key},
+};
 
 /// A BUI screen document: layout and data for one route.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -99,17 +103,63 @@ impl Screen {
     }
 }
 
-/// Replaces undeclared islands by their fallback, recursively.
+/// Fits a component tree to the client, recursively (§9 rule 2): undeclared islands become their
+/// fallback, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
+/// buttons, a `check` row leading a `check` icon (or nothing). Props added in 1.1 (`row.badges`,
+/// `row.indent`) and new icon names stay: older clients ignore them.
 pub fn adapt(c: &mut Component, caps: &Capabilities) {
+    let v1_0 = !caps.supports(BuiVersion::V1_1);
     loop {
         let replacement = match c {
             Component::Native(n) if !caps.has_island(n.island.kind()) => (*n.fallback).clone(),
+            Component::Menu(m) if v1_0 => menu_as_buttons(m),
             _ => break,
         };
         *c = replacement;
     }
+    if v1_0 {
+        match c {
+            Component::Row(r) => downgrade_row(r),
+            Component::List(l) => l.rows.iter_mut().for_each(downgrade_row),
+            _ => {}
+        }
+    }
     for child in c.children_mut() {
         adapt(child, caps);
+    }
+}
+
+fn menu_as_buttons(m: &Menu) -> Component {
+    Component::VStack(Stack {
+        id: m.id.clone(),
+        spacing: Spacing::Xs,
+        align: Align::Start,
+        children: m
+            .items
+            .iter()
+            .map(|i| {
+                Component::Button(Button {
+                    id: None,
+                    label: i.label.clone(),
+                    style: if i.destructive {
+                        ButtonStyle::Destructive
+                    } else {
+                        ButtonStyle::Plain
+                    },
+                    action: i.action.clone(),
+                    confirm: i.confirm.clone(),
+                    icon: i.icon,
+                    disabled: false,
+                    a11y_label: None,
+                })
+            })
+            .collect(),
+    })
+}
+
+fn downgrade_row(r: &mut Row) {
+    if let Some(RowLeading::Check { checked, .. }) = &r.leading {
+        r.leading = checked.then_some(RowLeading::Icon { icon: Icon::Check });
     }
 }
 
@@ -181,5 +231,59 @@ mod tests {
         }));
         let names: Vec<_> = s.walk().iter().map(|c| c.type_name()).collect();
         assert_eq!(names, ["vstack", "native", "banner", "text"]);
+    }
+
+    #[test]
+    fn one_oh_clients_get_menus_as_buttons_and_checks_as_icons() {
+        use crate::build::*;
+        let screen = Screen::push("t", "/t")
+            .toolbar(ui![menu(
+                "More",
+                vec![
+                    menu_item("Rename", Action::navigate("/rename")),
+                    menu_item("Delete", Action::call("x.delete")).destructive(),
+                ]
+            )])
+            .body(ui![list(vec![
+                row("Open")
+                    .check(false, Action::call("x.complete"))
+                    .indent(1),
+                row("Done").check(true, Action::call("x.reopen")),
+            ])]);
+
+        let full = screen.clone().for_client(&Capabilities::full());
+        assert_eq!(full, screen);
+
+        let old = screen.for_client(&Capabilities::baseline());
+        let Component::VStack(buttons) = &old.toolbar[0] else {
+            panic!("menu not rewritten: {:?}", old.toolbar[0]);
+        };
+        let styles: Vec<_> = buttons
+            .children
+            .iter()
+            .map(|c| match c {
+                Component::Button(b) => (b.label.as_str(), b.style),
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(
+            styles,
+            [
+                ("Rename", ButtonStyle::Plain),
+                ("Delete", ButtonStyle::Destructive)
+            ]
+        );
+        let Component::List(l) = &old.body[0] else {
+            panic!()
+        };
+        assert_eq!(l.rows[0].leading, None);
+        assert_eq!(
+            l.rows[0].indent, 1,
+            "1.1 props stay: older clients ignore them"
+        );
+        assert_eq!(
+            l.rows[1].leading,
+            Some(RowLeading::Icon { icon: Icon::Check })
+        );
     }
 }

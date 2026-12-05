@@ -34,8 +34,10 @@ pub struct BuiVersion {
 impl BuiVersion {
     /// BUI 1.0: the frozen core every client implements.
     pub const V1_0: Self = Self::new(1, 0);
+    /// BUI 1.1: `menu`, the `check` row leading, row `badges` and `indent`, more icons.
+    pub const V1_1: Self = Self::new(1, 1);
     /// The highest version this server builds documents for.
-    pub const CURRENT: Self = Self::V1_0;
+    pub const CURRENT: Self = Self::V1_1;
 
     pub const fn new(major: u16, minor: u16) -> Self {
         Self { major, minor }

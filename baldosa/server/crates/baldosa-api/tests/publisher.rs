@@ -118,7 +118,7 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
     assert_eq!(world.chunks.len(), 2);
     assert_eq!(world.chunks["0,0"], 2); // two listings placed: bumped twice
     assert_eq!(world.chunks["-1,-1"], 1);
-    assert_eq!(world.bui_baseline, bui::BUI_VERSION);
+    assert_eq!(world.bui_baseline, bui::BUI_BASELINE);
 
     let chunk: ChunkDocument = json(&store, "c/0_0/v2.json");
     assert_eq!((chunk.cx, chunk.cy, chunk.version), (0, 0, 2));

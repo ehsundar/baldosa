@@ -141,11 +141,20 @@ pub enum Icon {
     User,
     Wallet,
     Warning,
+    // BUI 1.1 (older clients render no icon for these, §9).
+    Archive,
+    Filter,
+    Folder,
+    Inbox,
+    More,
+    Star,
+    Tag,
+    Undo,
 }
 
 impl Icon {
     /// Every icon, in declaration order (used by the gallery and fixtures).
-    pub const ALL: [Icon; 39] = [
+    pub const ALL: [Icon; 47] = [
         Icon::Add,
         Icon::Admin,
         Icon::Back,
@@ -185,6 +194,14 @@ impl Icon {
         Icon::User,
         Icon::Wallet,
         Icon::Warning,
+        Icon::Archive,
+        Icon::Filter,
+        Icon::Folder,
+        Icon::Inbox,
+        Icon::More,
+        Icon::Star,
+        Icon::Tag,
+        Icon::Undo,
     ];
 }
 

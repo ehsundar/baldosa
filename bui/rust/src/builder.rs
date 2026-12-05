@@ -261,7 +261,7 @@ component_from!(
     KeyValue => KeyValue, CoinAmount => CoinAmount, ColourSwatch => ColourSwatch,
     EmptyState => EmptyState, Banner => Banner, TextField => TextField, TextArea => TextArea,
     Choice => Choice, Toggle => Toggle, Stepper => Stepper, Hidden => Hidden, Button => Button,
-    IconButton => IconButton, Link => Link, Form => Form, Native => Native,
+    IconButton => IconButton, Link => Link, Form => Form, Native => Native, Menu => Menu,
 );
 
 macro_rules! with_id {
@@ -304,6 +304,7 @@ with_id!(
     IconButton,
     Link,
     Native,
+    Menu,
 );
 
 // --- Layout -----------------------------------------------------------------------------------
@@ -453,6 +454,85 @@ impl Row {
 
     pub fn a11y_label(mut self, s: impl Into<String>) -> Self {
         self.a11y_label = Some(s.into());
+        self
+    }
+
+    /// A checkbox before the title that runs `action` when toggled (BUI 1.1).
+    pub fn check(self, checked: bool, action: Action) -> Self {
+        self.leading(RowLeading::Check {
+            checked,
+            action,
+            tone: Tone::Neutral,
+        })
+    }
+
+    /// The tone of the row's checkbox (set after [`Row::check`]).
+    pub fn check_tone(mut self, t: Tone) -> Self {
+        if let Some(RowLeading::Check { tone, .. }) = &mut self.leading {
+            *tone = t;
+        }
+        self
+    }
+
+    /// A badge under the title (BUI 1.1).
+    pub fn badge(mut self, b: Badge) -> Self {
+        self.badges.push(b);
+        self
+    }
+
+    /// Nesting level, capped at [`MAX_ROW_INDENT`] (BUI 1.1).
+    pub fn indent(mut self, level: u8) -> Self {
+        self.indent = level.min(MAX_ROW_INDENT);
+        self
+    }
+}
+
+/// A `⋯` menu (BUI 1.1); `label` is the button's accessible name.
+pub fn menu(label: impl Into<String>, items: Vec<MenuItem>) -> Menu {
+    Menu {
+        id: None,
+        label: label.into(),
+        icon: Icon::More,
+        items,
+    }
+}
+
+impl Menu {
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = icon;
+        self
+    }
+}
+
+pub fn menu_item(label: impl Into<String>, action: Action) -> MenuItem {
+    MenuItem {
+        label: label.into(),
+        icon: None,
+        action,
+        confirm: None,
+        destructive: false,
+        checked: false,
+    }
+}
+
+impl MenuItem {
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn confirm(mut self, c: Confirm) -> Self {
+        self.confirm = Some(c);
+        self
+    }
+
+    pub fn destructive(mut self) -> Self {
+        self.destructive = true;
+        self
+    }
+
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = checked;
         self
     }
 }
@@ -1082,7 +1162,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
             json!({
-                "bui": "1.0", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
+                "bui": "1.1", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",

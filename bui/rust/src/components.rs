@@ -89,6 +89,11 @@ pub enum Component {
     /// Groups inputs; their values are submitted by `submit` actions targeting it.
     Form(Form),
 
+    // --- BUI 1.1 ------------------------------------------------------------------------------
+    /// A compact menu of actions behind one button (the `⋯` of a row or a toolbar). BUI 1.1: older
+    /// clients get its items as plain buttons ([`crate::screen::adapt`]).
+    Menu(Menu),
+
     // --- Native islands -----------------------------------------------------------------------
     /// A hand-written native piece with a mandatory core fallback.
     Native(Native),
@@ -126,6 +131,7 @@ impl Component {
             Self::IconButton(_) => "icon_button",
             Self::Link(_) => "link",
             Self::Form(_) => "form",
+            Self::Menu(_) => "menu",
             Self::Native(_) => "native",
         }
     }
@@ -160,6 +166,7 @@ impl Component {
             Self::IconButton(c) => c.id.as_deref(),
             Self::Link(c) => c.id.as_deref(),
             Self::Form(c) => Some(&c.id),
+            Self::Menu(c) => c.id.as_deref(),
             Self::Native(c) => c.id.as_deref(),
         }
     }
@@ -208,7 +215,7 @@ impl Component {
     /// Core components (§9 rule 5) are every BUI 1.0 component except native islands: frozen at 1.0
     /// and implemented by every client. Island fallbacks and the pre-built public screens use only these.
     pub fn is_core(&self) -> bool {
-        !matches!(self, Self::Native(_))
+        !matches!(self, Self::Native(_) | Self::Menu(_))
     }
 }
 
@@ -345,6 +352,20 @@ pub struct Row {
     /// Overrides the accessible label derived from title and subtitle.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub a11y_label: Option<String>,
+    /// Small badges under the title, e.g. a task's labels. BUI 1.1; older clients ignore them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub badges: Vec<Badge>,
+    /// Indentation level for nested items (a sub-task), `0`–[`MAX_ROW_INDENT`]. BUI 1.1; older clients
+    /// ignore it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub indent: u8,
+}
+
+/// The deepest `row.indent`.
+pub const MAX_ROW_INDENT: u8 = 4;
+
+fn is_zero(n: &u8) -> bool {
+    *n == 0
 }
 
 /// What a row shows before its title.
@@ -366,6 +387,15 @@ pub enum RowLeading {
     },
     Colour {
         colour: Colour,
+    },
+    /// A checkbox that runs `action` when toggled (ticking a task off, undoing it). The row's title is
+    /// its accessible label; `tone` colours the box (a task's priority). BUI 1.1: older clients get a
+    /// `check` icon when `checked`, else nothing.
+    Check {
+        checked: bool,
+        action: Action,
+        #[serde(default)]
+        tone: Tone,
     },
 }
 
@@ -909,4 +939,41 @@ mod tests {
             json!({ "type": "list", "rows": [{ "title": "A" }] })
         );
     }
+}
+
+// --- BUI 1.1 ----------------------------------------------------------------------------------
+
+/// `menu`: a button (`icon`, `label` as its accessible name) that opens a list of actions.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Menu {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// Accessible name of the button; shown as text if the icon is unknown.
+    pub label: String,
+    #[serde(default = "Menu::default_icon")]
+    pub icon: Icon,
+    pub items: Vec<MenuItem>,
+}
+
+impl Menu {
+    fn default_icon() -> Icon {
+        Icon::More
+    }
+}
+
+/// One entry of a `menu`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct MenuItem {
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<Icon>,
+    pub action: Action,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<Confirm>,
+    /// Shown in the danger colour (delete, leave).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub destructive: bool,
+    /// Shown with a tick: the current choice in a menu of options (a colour, a sort order).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub checked: bool,
 }

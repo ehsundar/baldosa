@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(rent::screen(&config(),\n&view(Availability::Reserved { until }, None, 0)))"
 ---
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "rent",
   "route": "/rent/3/-4",
   "title": "Tile 3, -4",

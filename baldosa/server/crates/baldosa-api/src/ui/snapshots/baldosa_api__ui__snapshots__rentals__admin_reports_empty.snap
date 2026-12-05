@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(reports::list_screen(\"/admin/reports\", &[], None))"
 ---
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "admin_reports",
   "route": "/admin/reports",
   "title": "Reports",

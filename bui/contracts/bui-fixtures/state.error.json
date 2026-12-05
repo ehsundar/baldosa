@@ -17,7 +17,7 @@
       "type": "banner"
     }
   ],
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "state.error",
   "presentation": "push",
   "refresh": {

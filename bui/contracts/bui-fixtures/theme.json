@@ -1,7 +1,7 @@
 {
   "accent": "#E8590C",
   "accent_dark": "#FF8A3D",
-  "bui": "1.0",
+  "bui": "1.1",
   "coin": {
     "name_plural": "coins",
     "name_singular": "coin",

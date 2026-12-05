@@ -24,7 +24,7 @@
       "type": "native"
     }
   ],
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "island.grid_locator",
   "presentation": "push",
   "route": "/dev/gallery/island.grid_locator",

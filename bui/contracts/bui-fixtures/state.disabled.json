@@ -66,7 +66,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "state.disabled",
   "presentation": "push",
   "route": "/dev/gallery/state.disabled",

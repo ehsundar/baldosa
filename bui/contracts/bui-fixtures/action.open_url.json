@@ -38,7 +38,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "action.open_url",
   "presentation": "push",
   "route": "/dev/gallery/action.open_url",

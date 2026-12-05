@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(report::screen(&config(), id(500), \"Ana's bakery\"))"
 ---
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "report",
   "route": "/report/01930000-0000-7000-8000-0000000001f4",
   "title": "Report listing",

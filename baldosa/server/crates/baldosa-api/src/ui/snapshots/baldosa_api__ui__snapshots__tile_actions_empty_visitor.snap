@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(tile::actions_screen(3, -4, None, None))"
 ---
 {
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "tile_actions",
   "route": "/tile/3/-4/actions",
   "presentation": "sheet",

@@ -1228,6 +1228,20 @@
           "type": "object"
         },
         {
+          "$ref": "#/$defs/Menu",
+          "description": "A compact menu of actions behind one button (the `⋯` of a row or a toolbar). BUI 1.1: older\nclients get its items as plain buttons ([`crate::screen::adapt`]).",
+          "properties": {
+            "type": {
+              "const": "menu",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/$defs/Native",
           "description": "A hand-written native piece with a mandatory core fallback.",
           "properties": {
@@ -1605,7 +1619,15 @@
         "ticket",
         "user",
         "wallet",
-        "warning"
+        "warning",
+        "archive",
+        "filter",
+        "folder",
+        "inbox",
+        "more",
+        "star",
+        "tag",
+        "undo"
       ],
       "type": "string"
     },
@@ -1875,6 +1897,80 @@
       },
       "type": "object"
     },
+    "Menu": {
+      "description": "`menu`: a button (`icon`, `label` as its accessible name) that opens a list of actions.",
+      "properties": {
+        "icon": {
+          "$ref": "#/$defs/Icon",
+          "default": "more"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/MenuItem"
+          },
+          "type": "array"
+        },
+        "label": {
+          "description": "Accessible name of the button; shown as text if the icon is unknown.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "items"
+      ],
+      "type": "object"
+    },
+    "MenuItem": {
+      "description": "One entry of a `menu`.",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/Action"
+        },
+        "checked": {
+          "description": "Shown with a tick: the current choice in a menu of options (a colour, a sort order).",
+          "type": "boolean"
+        },
+        "confirm": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confirm"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "destructive": {
+          "description": "Shown in the danger colour (delete, leave).",
+          "type": "boolean"
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Icon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "action"
+      ],
+      "type": "object"
+    },
     "Native": {
       "description": "`{\"type\": \"native\", \"island\": …, \"props\": {…}, \"fallback\": {…}}`.\n\nA client that does not implement `island` (or does not know it) renders `fallback`. The server also\nreplaces islands the client did not declare in `Baldosa-Islands` with their fallback before sending\n([`crate::Screen::for_client`]). A fallback must contain only core components (no `native`).",
       "oneOf": [
@@ -2069,11 +2165,25 @@
             }
           ]
         },
+        "badges": {
+          "description": "Small badges under the title, e.g. a task's labels. BUI 1.1; older clients ignore them.",
+          "items": {
+            "$ref": "#/$defs/Badge"
+          },
+          "type": "array"
+        },
         "id": {
           "type": [
             "string",
             "null"
           ]
+        },
+        "indent": {
+          "description": "Indentation level for nested items (a sub-task), `0`–[`MAX_ROW_INDENT`]. BUI 1.1; older clients\nignore it.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         },
         "leading": {
           "anyOf": [
@@ -2185,6 +2295,31 @@
           "required": [
             "type",
             "colour"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A checkbox that runs `action` when toggled (ticking a task off, undoing it). The row's title is\nits accessible label; `tone` colours the box (a task's priority). BUI 1.1: older clients get a\n`check` icon when `checked`, else nothing.",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/Action"
+            },
+            "checked": {
+              "type": "boolean"
+            },
+            "tone": {
+              "$ref": "#/$defs/Tone",
+              "default": "neutral"
+            },
+            "type": {
+              "const": "check",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "checked",
+            "action"
           ],
           "type": "object"
         }
@@ -2880,6 +3015,6 @@
       "$ref": "#/$defs/Theme"
     }
   ],
-  "description": "Baldosa UI (BUI) 1.0 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.",
+  "description": "BUI 1.1 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.",
   "title": "BuiDocument"
 }

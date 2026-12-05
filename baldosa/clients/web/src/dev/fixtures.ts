@@ -10,6 +10,8 @@ export interface FixtureInfo {
   readonly kind: 'screen' | 'action_result' | 'theme';
   readonly conforms: boolean;
   readonly description: string;
+  /** The BUI version the fixture exercises; newer than this client means §9 fallbacks apply. */
+  readonly since: string;
 }
 
 export interface Fixture extends FixtureInfo {

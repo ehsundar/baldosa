@@ -651,7 +651,7 @@ async fn world_document(conn: &mut sqlx::PgConnection) -> Result<WorldDocument, 
         world_version: world.version,
         bounds: world.bounds.into(),
         chunks: chunks.into_iter().map(|(c, v)| (c.key(), v)).collect(),
-        bui_baseline: bui::BUI_VERSION.to_owned(),
+        bui_baseline: bui::BUI_BASELINE.to_owned(),
         published_at: now.replace_nanosecond(0).unwrap_or(now),
     })
 }

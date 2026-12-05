@@ -107,6 +107,9 @@ export function BuiNode({ node }: { node: unknown }): ReactNode {
       if (!Island) return <BuiNode node={c.fallback} />;
       return <Island props={c.props as never} node={c} />;
     }
+    default:
+      // BUI 1.1 components this renderer does not draw yet: the §9 fallback.
+      return <Fallback node={node} />;
   }
 }
 

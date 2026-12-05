@@ -1,0 +1,78 @@
+{
+  "body": [
+    {
+      "rows": [
+        {
+          "action": {
+            "route": "/todos/tasks/1",
+            "type": "navigate"
+          },
+          "badges": [
+            {
+              "text": "home",
+              "tone": "info"
+            },
+            {
+              "text": "errand",
+              "tone": "neutral"
+            }
+          ],
+          "leading": {
+            "action": {
+              "action_id": "todos.task.complete",
+              "params": {
+                "id": "1"
+              },
+              "type": "call"
+            },
+            "checked": false,
+            "tone": "danger",
+            "type": "check"
+          },
+          "title": "Buy milk"
+        },
+        {
+          "action": {
+            "route": "/todos/tasks/2",
+            "type": "navigate"
+          },
+          "leading": {
+            "action": {
+              "action_id": "todos.task.reopen",
+              "params": {
+                "id": "2"
+              },
+              "type": "call"
+            },
+            "checked": true,
+            "tone": "neutral",
+            "type": "check"
+          },
+          "title": "Call the bank"
+        },
+        {
+          "indent": 1,
+          "leading": {
+            "action": {
+              "action_id": "todos.task.complete",
+              "params": {
+                "id": "3"
+              },
+              "type": "call"
+            },
+            "checked": false,
+            "tone": "neutral",
+            "type": "check"
+          },
+          "title": "Sub-task"
+        }
+      ],
+      "type": "list"
+    }
+  ],
+  "bui": "1.1",
+  "id": "state.task_rows",
+  "presentation": "push",
+  "route": "/dev/gallery/state.task_rows",
+  "title": "Inbox"
+}

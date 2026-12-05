@@ -67,7 +67,7 @@
       "type": "text"
     }
   ],
-  "bui": "1.0",
+  "bui": "1.1",
   "id": "component.text",
   "presentation": "push",
   "route": "/dev/gallery/component.text",

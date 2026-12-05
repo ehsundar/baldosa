@@ -83,6 +83,9 @@ function renderNode(node: unknown, ctx: RenderContext, depth: number): Out {
         return html`<bui-native .node=${c} .ctx=${ctx} .content=${rendered}></bui-native>`;
       return fallbackOf(c, ctx, depth);
     }
+    default:
+      // Components newer than this client's BUI 1.0 (the server rewrites them for 1.0 clients).
+      return fallbackOf(node, ctx, depth);
   }
 }
 
