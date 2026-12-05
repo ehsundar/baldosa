@@ -12,9 +12,9 @@
  *
  * Responses are parsed defensively; anything malformed is a `DocumentError`.
  */
-import { DocumentError, type ApiClient } from '../../bui/api';
-import { safeColour } from '../../bui/format';
-import { safeMediaUrl } from '../../bui/values';
+import { DocumentError, type ApiClient } from '../../api';
+import { safeColour } from '@ehsandar/bui';
+import { safeMediaUrl } from '@ehsandar/bui';
 import type { Crop } from './crop';
 
 export interface UploadSlot {

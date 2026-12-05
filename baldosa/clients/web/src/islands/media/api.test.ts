@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiClient, DocumentError, HttpError } from '../../bui/api';
+import { ApiClient, DocumentError, HttpError } from '../../api';
 import { httpMediaApi, imageUrl, parseImageInfo, parseSubmitted, parseUploadSlot } from './api';
 
 describe('media response parsing', () => {

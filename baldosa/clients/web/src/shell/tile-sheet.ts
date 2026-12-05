@@ -13,8 +13,11 @@
  * A part is an ordinary screen: its `toolbar` items are appended to the sheet's, its `footer` replaces
  * the sheet's, its `refresh.keys` are added, and its body and presentation are ignored.
  */
-import { HttpError, fetchPublicScreen, type ApiClient } from '../bui/api';
-import { BUI_MAJOR, BUI_VERSION, type Component, type Screen } from '../bui/types';
+import { HttpError, fetchPublicScreen, type ApiClient } from '../api';
+import { BUI_VERSION, type Component, type Screen } from '@ehsandar/bui';
+
+/** BUI major version of the pre-built public tile sheet when `world.json` does not say. */
+export const BUI_MAJOR = 1;
 import type { ChunkTile } from '../grid/docs';
 
 export interface TileRef {

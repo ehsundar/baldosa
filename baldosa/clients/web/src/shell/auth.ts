@@ -3,7 +3,7 @@
  * identity service on the same origin; its session is an `HttpOnly` cookie the page cannot read, so
  * the shell asks `GET /v1/auth/session` at start-up. Tokens are never stored by the web client.
  */
-import { HttpError, type ApiClient, type SessionUser } from '../bui/api';
+import { HttpError, type ApiClient, type SessionUser } from '../api';
 
 /** `undefined` while the first session check is pending. */
 export type AuthState = SessionUser | null | undefined;

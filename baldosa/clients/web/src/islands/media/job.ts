@@ -14,7 +14,7 @@
  * `processing` with `slow` set, and {@link ImageJob.checkAgain} polls once more. The image id is
  * known from `completing` on, so a still-processing picture can already be saved with the listing.
  */
-import { DocumentError, HttpError } from '../../bui/api';
+import { DocumentError, HttpError } from '../../api';
 import type { Crop } from './crop';
 import type { ImageInfo, MediaApi, UploadSlot } from './api';
 import { PutError, type PutFn } from './put';

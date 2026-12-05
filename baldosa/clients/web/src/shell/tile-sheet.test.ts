@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiClient } from '../bui/api';
-import type { Screen } from '../bui/types';
+import { ApiClient } from '../api';
+import type { Screen } from '@ehsandar/bui';
 import { fixture } from '../dev/fixtures';
 import {
   buiMajor,

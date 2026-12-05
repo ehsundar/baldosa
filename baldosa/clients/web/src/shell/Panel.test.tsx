@@ -1,0 +1,68 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import { BuiEnvProvider, DEFAULT_THEME, type BuiHost, type Screen } from '@ehsandar/bui';
+import type { Entry } from './navigator';
+import { Panel, detentsOf } from './Panel';
+
+function entry(key: number, title: string, presentation: Entry['presentation'] = 'sheet'): Entry {
+  const screen: Screen = { bui: '1.1', id: title, route: `/${title}`, presentation, title };
+  return {
+    key,
+    kind: 'screen',
+    route: `/${title}`,
+    presentation,
+    screen,
+    status: 'ready',
+    error: null,
+    pushed: true,
+    tile: null,
+  };
+}
+
+function show(entries: Entry[], wide: boolean) {
+  const handlers = { onBack: vi.fn(), onClose: vi.fn(), onRetry: vi.fn() };
+  render(
+    <BuiEnvProvider env={{ host: {} as BuiHost, theme: DEFAULT_THEME, islands: {} }}>
+      <Panel entries={entries} busy={false} wide={wide} {...handlers} />
+    </BuiEnvProvider>,
+  );
+  return handlers;
+}
+
+describe('panel', () => {
+  it('is a side panel on wide screens: Back below the top screen, Close always', async () => {
+    const h = show([entry(1, 'tile'), entry(2, 'wallet', 'push')], true);
+    expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull();
+    // The lower screen stays mounted but hidden.
+    expect(
+      screen.getByRole('heading', { name: 'tile', hidden: true }).closest('[hidden]'),
+    ).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(h.onBack).toHaveBeenCalledTimes(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(h.onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('is a bottom sheet on narrow screens that opens fully from its handle', async () => {
+    show([entry(1, 'tile')], false);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog.className).toContain('h-1/2');
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeTruthy();
+    expect(dialog.className).not.toContain('h-1/2');
+  });
+
+  it('shows root screens full screen without Close', () => {
+    show([entry(1, 'update', 'root')], false);
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull();
+  });
+
+  it('ignores detents it does not know', () => {
+    const e = entry(1, 'tile');
+    if (e.screen) e.screen = { ...e.screen, detents: ['large', 'huge' as never] };
+    expect(detentsOf(e)).toEqual(['large']);
+    expect(detentsOf(null)).toEqual(['medium', 'large']);
+  });
+});

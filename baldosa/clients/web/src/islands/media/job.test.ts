@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { HttpError } from '../../bui/api';
+import { HttpError } from '../../api';
 import type { ImageInfo } from './api';
 import { ImageJob, PROCESSING_FAILED, describeError, type JobDeps, type JobState } from './job';
 import { PutError, type PutFn, type PutRequest } from './put';

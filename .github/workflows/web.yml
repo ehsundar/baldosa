@@ -6,13 +6,19 @@ on:
     paths:
       - 'baldosa/clients/web/**'
       - 'baldosa/contracts/**'
-      - 'bui/contracts/**'
+      - 'bui/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.github/workflows/web.yml'
   pull_request:
     paths:
       - 'baldosa/clients/web/**'
       - 'baldosa/contracts/**'
-      - 'bui/contracts/**'
+      - 'bui/**'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
       - '.github/workflows/web.yml'
   # deploy.yml runs these checks before anything reaches the VM.
   workflow_call:
@@ -37,14 +43,14 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          # Version comes from the `packageManager` field.
-          package_json_file: baldosa/clients/web/package.json
+          # Version comes from the root `packageManager` field (one workspace for every web package).
+          package_json_file: package.json
 
       - uses: actions/setup-node@v5
         with:
           node-version: 24
           cache: pnpm
-          cache-dependency-path: baldosa/clients/web/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install
         run: pnpm install --frozen-lockfile

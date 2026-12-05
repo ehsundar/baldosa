@@ -31,7 +31,10 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
         {showHeader && (
           <header className="flex min-h-12 items-center gap-1 pb-2">
             {leading}
-            <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight">
+            <h1
+              tabIndex={-1}
+              className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight outline-none"
+            >
               {hideTitle ? '' : (screen.title ?? '')}
             </h1>
             {hasToolbar && (

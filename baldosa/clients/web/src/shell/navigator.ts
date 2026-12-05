@@ -9,21 +9,23 @@
  *   state `{ baldosa: 'screen', depth }`, `depth` = its 1-based position among screen entries, so
  *   Back pops it and Forward / reload restores it.
  */
-import type { GridZoom, Presentation } from '../gen/bui';
-import { runAction } from '../bui/actions';
-import { DocumentError, HttpError, isRoute, type ApiClient } from '../bui/api';
-import { dependsOn, ScreenCache } from '../bui/cache';
-import type { BuiHost } from '../bui/host';
 import {
-  BUI_VERSION,
-  GENERIC_ERROR,
   type Action,
   type ActionResult,
+  BUI_VERSION,
+  type BuiHost,
   type Confirm,
+  enumOr,
   type FormValue,
+  GENERIC_ERROR,
+  type GridZoom,
+  type Presentation,
+  runAction,
   type Screen,
   type Toast,
-} from '../bui/types';
+} from '@ehsandar/bui';
+import { DocumentError, HttpError, isRoute, type ApiClient } from '../api';
+import { dependsOn, ScreenCache } from './cache';
 import { parseDeepLinkPath } from '../grid/deeplink';
 import type { Tile } from '../grid/math';
 import type { AuthController } from './auth';
@@ -391,6 +393,16 @@ export class Navigator implements BuiHost {
 
   published(versions: Readonly<Record<string, number>>): void {
     this.wall?.published(versions);
+  }
+
+  /** Baldosa's own action types: `grid_focus` flies the wall to a tile (docs/12 §4.3). */
+  appAction(action: Action): boolean {
+    if (action.type !== 'grid_focus') return false;
+    if (Number.isInteger(action.x) && Number.isInteger(action.y)) {
+      const zoom = enumOr<GridZoom | 'none'>(action.zoom, ['overview', 'medium', 'close'], 'none');
+      this.gridFocus(action.x, action.y, zoom === 'none' ? null : zoom);
+    }
+    return true;
   }
 
   gridFocus(x: number, y: number, zoom: GridZoom | null): void {

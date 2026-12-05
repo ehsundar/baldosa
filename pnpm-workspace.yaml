@@ -1,7 +1,7 @@
-# Web packages that share @ehsandar/bui (ADR-0020). Baldosa's Lit client (baldosa/clients/web) keeps its
-# own workspace until it migrates.
+# Web packages: the shared @ehsandar/bui and the apps built on it (ADR-0020).
 packages:
   - bui/web
+  - baldosa/clients/web
   - finexito/web
 
 allowBuilds:

@@ -29,6 +29,19 @@ export interface IslandFieldSource {
   islandField(): IslandField;
 }
 
+/**
+ * Makes `el` (an island's root element) a source of its current field for listeners that connect
+ * later (`currentIslandFields`); returns the undo.
+ */
+export function bindIslandField(el: HTMLElement, current: () => IslandField): () => void {
+  el.setAttribute('data-island-field', '');
+  Object.assign(el, { islandField: current });
+  return () => {
+    el.removeAttribute('data-island-field');
+    Reflect.deleteProperty(el, 'islandField');
+  };
+}
+
 /** Where linked islands meet: the enclosing `<form>`, else the root (screen shadow root). */
 export function linkScope(el: Element): EventTarget & ParentNode {
   const form = el.closest('form');

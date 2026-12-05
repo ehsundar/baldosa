@@ -6,7 +6,7 @@
  * side is a visitor's: `/v1/auth/session` answers 401 and an empty tile's actions part offers sign-in.
  * Deterministic: the same N always yields the same world.
  */
-import type { Screen } from '../bui/types';
+import type { Screen } from '@ehsandar/bui';
 import type { ClientConfig } from '../config';
 import type { ChunkDoc, ChunkTile, WorldDoc } from './docs';
 import { chunkKey, chunkOf, type Bounds } from './math';

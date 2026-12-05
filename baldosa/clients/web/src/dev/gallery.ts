@@ -11,7 +11,7 @@ import {
   type Component,
   type FormValue,
   type Screen,
-} from '../bui/types';
+} from '@ehsandar/bui';
 import { FIXTURES, type Fixture } from './fixtures';
 
 export const GALLERY_ROUTE = '/dev/gallery';

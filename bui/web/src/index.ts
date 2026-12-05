@@ -41,4 +41,4 @@ export {
 } from './protocol/format';
 export { allowedUrl, safeMediaUrl } from './protocol/media';
 export { checkChoice, checkStepper, checkText, codePointLength } from './protocol/validate';
-export type { Detent, GridZoom } from './gen/bui';
+export type { BuiDocument, Detent, GridZoom } from './gen/bui';

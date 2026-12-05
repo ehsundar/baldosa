@@ -1,0 +1,10 @@
+@import '@ehsandar/bui/styles.css';
+
+/* Baldosa's own role: the wall behind the tiles, zinc-950 (docs/15-design-system.md §4). Dark in both
+   schemes: the wall is always dark. */
+:root {
+  --wall: #09090b;
+}
+
+/* The app's own sources, for Tailwind. */
+@source './';

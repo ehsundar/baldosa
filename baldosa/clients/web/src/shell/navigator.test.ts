@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyResult } from '../bui/actions';
-import { ApiClient, type SessionUser } from '../bui/api';
-import type { Screen } from '../bui/types';
+import { applyResult } from '@ehsandar/bui';
+import { ApiClient, type SessionUser } from '../api';
+import type { Screen } from '@ehsandar/bui';
 import { AuthController } from './auth';
 import type { Tile } from '../grid/math';
 import { Navigator, SIGN_IN_ROUTE, screenSearch, urlForRoute, type WallPort } from './navigator';
