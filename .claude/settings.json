@@ -34,13 +34,6 @@
       "Bash(find:*)"
     ],
     "deny": [
-      "Bash(git push:*)",
-      "Bash(git remote:*)",
-      "Bash(git reset --hard:*)",
-      "Bash(git clean:*)",
-      "Bash(sudo:*)",
-      "Bash(rm -rf /:*)",
-      "Bash(rm -rf ~:*)",
       "Read(./.env)",
       "Read(./**/.env)"
     ]
