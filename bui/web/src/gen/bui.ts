@@ -2,7 +2,7 @@
 // run `just gen`.
 
 /**
- * BUI 1.1 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.
+ * BUI 1.2 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.
  */
 export type BuiDocument = (Screen | ActionResult | Theme)
 /**
@@ -66,6 +66,8 @@ type: "link"
 type: "form"
 }) | (Menu & {
 type: "menu"
+}) | (Embed & {
+type: "embed"
 }) | (Native & {
 type: "native"
 }))
@@ -898,6 +900,85 @@ confirm?: (Confirm | null)
 destructive?: boolean
 icon?: (Icon | null)
 label: string
+}
+/**
+ * `embed`: the `body` of the screen at `route`, fetched from the same API as the enclosing screen
+ * (`GET /v1/ui/screens{route}`) and drawn in place. The embedded screen's title, toolbar, footer and
+ * presentation are ignored; an `embed` inside embedded content renders its fallback (one level only).
+ * While loading the client shows a skeleton; on any failure, the `fallback`.
+ */
+export interface Embed {
+/**
+ * Shown by clients without BUI 1.2, and when the content cannot be loaded. Core components only.
+ */
+fallback: ((Stack & {
+type: "vstack"
+}) | (Stack & {
+type: "hstack"
+}) | (Section & {
+type: "section"
+}) | (List & {
+type: "list"
+}) | (Row & {
+type: "row"
+}) | (Spacer & {
+type: "spacer"
+}) | (Divider & {
+type: "divider"
+}) | (Card & {
+type: "card"
+}) | (Text & {
+type: "text"
+}) | (RichText & {
+type: "rich_text"
+}) | (Image & {
+type: "image"
+}) | (Badge & {
+type: "badge"
+}) | (Avatar & {
+type: "avatar"
+}) | (KeyValue & {
+type: "key_value"
+}) | (CoinAmount & {
+type: "coin_amount"
+}) | (ColourSwatch & {
+type: "colour_swatch"
+}) | (EmptyState & {
+type: "empty_state"
+}) | (Banner & {
+type: "banner"
+}) | (TextField & {
+type: "text_field"
+}) | (TextArea & {
+type: "text_area"
+}) | (Choice & {
+type: "choice"
+}) | (Toggle & {
+type: "toggle"
+}) | (Stepper & {
+type: "stepper"
+}) | (Hidden & {
+type: "hidden"
+}) | (Button & {
+type: "button"
+}) | (IconButton & {
+type: "icon_button"
+}) | (Link & {
+type: "link"
+}) | (Form & {
+type: "form"
+}) | (Menu & {
+type: "menu"
+}) | (Embed & {
+type: "embed"
+}) | (Native & {
+type: "native"
+}))
+id?: (string | null)
+/**
+ * The route to fetch, in the enclosing screen's API (e.g. `/pages/blocks/listing-tips`).
+ */
+route: string
 }
 /**
  * Props of `tile_preview`.

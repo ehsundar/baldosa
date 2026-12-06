@@ -262,6 +262,7 @@ component_from!(
     EmptyState => EmptyState, Banner => Banner, TextField => TextField, TextArea => TextArea,
     Choice => Choice, Toggle => Toggle, Stepper => Stepper, Hidden => Hidden, Button => Button,
     IconButton => IconButton, Link => Link, Form => Form, Native => Native, Menu => Menu,
+    Embed => Embed,
 );
 
 macro_rules! with_id {
@@ -305,6 +306,7 @@ with_id!(
     Link,
     Native,
     Menu,
+    Embed,
 );
 
 // --- Layout -----------------------------------------------------------------------------------
@@ -1135,6 +1137,15 @@ pub fn native(island: Island, fallback: impl Into<Component>) -> Native {
     }
 }
 
+/// An `embed` of the screen at `route` (BUI 1.2) with its core-only `fallback`.
+pub fn embed(route: impl Into<String>, fallback: impl Into<Component>) -> Embed {
+    Embed {
+        id: None,
+        route: route.into(),
+        fallback: Box::new(fallback.into()),
+    }
+}
+
 /// Typed `published` map helper for tests and handlers.
 pub fn published(entries: impl IntoIterator<Item = ((i32, i32), i64)>) -> BTreeMap<String, i64> {
     entries
@@ -1162,7 +1173,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
             json!({
-                "bui": "1.1", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
+                "bui": "1.2", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",

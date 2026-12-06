@@ -18,6 +18,7 @@ import {
   RichTextNode,
   TextNode,
 } from './content';
+import { EmbedNode } from './embed';
 import { ChoiceNode, HiddenNode, StepperNode, TextInputNode, ToggleNode } from './inputs';
 import { ButtonNode, FormNode, IconButtonNode, LinkNode, MenuNode } from './interactive';
 import {
@@ -104,6 +105,8 @@ export function BuiNode({ node }: { node: unknown }): ReactNode {
       return <FormNode node={c} />;
     case 'menu':
       return <MenuNode node={c} />;
+    case 'embed':
+      return <EmbedNode node={c} />;
     case 'native': {
       const Island = islands[c.island];
       if (!Island) return <BuiNode node={c.fallback} />;

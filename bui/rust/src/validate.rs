@@ -514,6 +514,23 @@ impl<'p> Validator<'p> {
         }
     }
 
+    /// A fallback (of an island or an `embed`) may only use core components.
+    fn core_only(&mut self, path: &str, fallback: &Component) {
+        let mut stack = vec![fallback];
+        while let Some(f) = stack.pop() {
+            if !f.is_core() {
+                self.issue(
+                    path,
+                    format!(
+                        "fallbacks may only use core components, not {}",
+                        f.type_name()
+                    ),
+                );
+            }
+            stack.extend(f.children());
+        }
+    }
+
     fn label(&mut self, path: &str, label: &str) {
         if label.trim().is_empty() {
             self.issue(path, "label must not be empty");
@@ -750,6 +767,14 @@ impl<'p> Validator<'p> {
                     self.action(&format!("{p}.action"), &item.action, form);
                 }
             }
+            Component::Embed(e) => {
+                if let Err(err) = check_route(&e.route) {
+                    self.issue(&format!("{path}.route"), err);
+                }
+                self.core_only(&format!("{path}.fallback"), &e.fallback);
+                self.component(&format!("{path}.fallback"), &e.fallback, form);
+                return;
+            }
             Component::Native(n) => {
                 match &n.island {
                     Island::TilePreview(p) => {
@@ -781,19 +806,7 @@ impl<'p> Validator<'p> {
                     }
                     Island::GridLocator(_) => {}
                 }
-                let mut stack = vec![n.fallback.as_ref()];
-                while let Some(f) = stack.pop() {
-                    if !f.is_core() {
-                        self.issue(
-                            &format!("{path}.fallback"),
-                            format!(
-                                "fallbacks may only use core components, not {}",
-                                f.type_name()
-                            ),
-                        );
-                    }
-                    stack.extend(f.children());
-                }
+                self.core_only(&format!("{path}.fallback"), &n.fallback);
                 // A fallback replaces the island in place, so it is validated in the same context,
                 // except that inputs inside it are not required (an island may stand in for a field).
                 self.component(&format!("{path}.fallback"), &n.fallback, form);

@@ -1,5 +1,5 @@
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "fixtures": [
     {
       "conforms": true,
@@ -232,6 +232,14 @@
       "kind": "screen",
       "name": "component.menu",
       "since": "1.1"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.2. A heading \"Add your listing\", then the body of the screen at /pages/blocks/listing-tips fetched from the same API and drawn in place (a skeleton while it loads). If it cannot be loaded, or the client does not implement 1.2, the fallback: a link \"What a listing gets you\" that navigates to /pages/listing/features.",
+      "file": "component.embed.json",
+      "kind": "screen",
+      "name": "component.embed",
+      "since": "1.2"
     },
     {
       "conforms": true,

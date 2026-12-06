@@ -27,7 +27,7 @@
       "type": "coin_amount"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "component.coin_amount",
   "presentation": "push",
   "route": "/dev/gallery/component.coin_amount",

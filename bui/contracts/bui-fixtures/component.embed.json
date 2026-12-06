@@ -1,0 +1,28 @@
+{
+  "body": [
+    {
+      "style": "headline",
+      "text": "Add your listing",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "fallback": {
+        "action": {
+          "route": "/pages/listing/features",
+          "type": "navigate"
+        },
+        "label": "What a listing gets you",
+        "type": "link"
+      },
+      "id": "listing-tips",
+      "route": "/pages/blocks/listing-tips",
+      "type": "embed"
+    }
+  ],
+  "bui": "1.2",
+  "id": "component.embed",
+  "presentation": "push",
+  "route": "/dev/gallery/component.embed",
+  "title": "embed"
+}

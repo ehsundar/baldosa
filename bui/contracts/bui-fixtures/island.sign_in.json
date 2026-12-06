@@ -25,7 +25,7 @@
       "type": "native"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "island.sign_in",
   "presentation": "push",
   "route": "/dev/gallery/island.sign_in",

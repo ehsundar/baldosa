@@ -371,3 +371,36 @@ describe('forms after a submit', () => {
     });
   });
 });
+
+describe('embed (BUI 1.2)', () => {
+  const tips: Screen = {
+    bui: '1.2',
+    id: 'tips',
+    route: '/pages/blocks/listing-tips',
+    presentation: 'push',
+    title: 'Ignored title',
+    body: [
+      { type: 'text', text: 'Pick a square picture.', style: 'body', tone: 'default' },
+      {
+        type: 'embed',
+        route: '/pages/deeper',
+        fallback: { type: 'text', text: 'Nested fallback', style: 'body', tone: 'default' },
+      },
+    ],
+  };
+
+  it("draws the fetched screen's body in place, one level deep", async () => {
+    const host = fakeHost();
+    host.screens.set(tips.route, tips);
+    show(screenFixture('component.embed'), host);
+    expect(await screen.findByText('Pick a square picture.')).toBeTruthy();
+    expect(screen.queryByText('Ignored title')).toBeNull();
+    expect(screen.getByText('Nested fallback')).toBeTruthy();
+    expect(callsTo(host, 'fetchScreen')).toEqual([['/pages/blocks/listing-tips']]);
+  });
+
+  it('shows the fallback when the content cannot be loaded', async () => {
+    show(screenFixture('component.embed'));
+    expect(await screen.findByText('What a listing gets you')).toBeTruthy();
+  });
+});

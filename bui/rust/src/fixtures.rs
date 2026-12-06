@@ -698,6 +698,25 @@ fn components() -> Vec<Fixture> {
             )]),
         )
         .since("1.1"),
+        fx(
+            "component.embed",
+            "BUI 1.2. A heading \"Add your listing\", then the body of the screen at /pages/blocks/listing-tips fetched \
+             from the same API and drawn in place (a skeleton while it loads). If it cannot be loaded, or the client \
+             does not implement 1.2, the fallback: a link \"What a listing gets you\" that navigates to \
+             /pages/listing/features.",
+            screen("component.embed", "embed").body(ui![
+                text("Add your listing").style(TextStyle::Headline),
+                embed(
+                    "/pages/blocks/listing-tips",
+                    link(
+                        "What a listing gets you",
+                        Action::navigate("/pages/listing/features")
+                    ),
+                )
+                .id("listing-tips"),
+            ]),
+        )
+        .since("1.2"),
     ]
 }
 

@@ -94,6 +94,11 @@ pub enum Component {
     /// clients get its items as plain buttons ([`crate::screen::adapt`]).
     Menu(Menu),
 
+    // --- BUI 1.2 ------------------------------------------------------------------------------
+    /// Another screen's `body`, fetched from the same API and drawn in place (content from the CRM
+    /// through a `/pages/` mount, ADR-0021). BUI 1.2: older clients get its `fallback`.
+    Embed(Embed),
+
     // --- Native islands -----------------------------------------------------------------------
     /// A hand-written native piece with a mandatory core fallback.
     Native(Native),
@@ -132,6 +137,7 @@ impl Component {
             Self::Link(_) => "link",
             Self::Form(_) => "form",
             Self::Menu(_) => "menu",
+            Self::Embed(_) => "embed",
             Self::Native(_) => "native",
         }
     }
@@ -167,6 +173,7 @@ impl Component {
             Self::Link(c) => c.id.as_deref(),
             Self::Form(c) => Some(&c.id),
             Self::Menu(c) => c.id.as_deref(),
+            Self::Embed(c) => c.id.as_deref(),
             Self::Native(c) => c.id.as_deref(),
         }
     }
@@ -195,6 +202,7 @@ impl Component {
             Self::Form(c) => c.children.iter().collect(),
             Self::List(c) => c.empty.iter().map(AsRef::as_ref).collect(),
             Self::Native(n) => vec![&n.fallback],
+            Self::Embed(e) => vec![&e.fallback],
             _ => Vec::new(),
         }
     }
@@ -208,6 +216,7 @@ impl Component {
             Self::Form(c) => c.children.iter_mut().collect(),
             Self::List(c) => c.empty.iter_mut().map(AsMut::as_mut).collect(),
             Self::Native(n) => vec![&mut n.fallback],
+            Self::Embed(e) => vec![&mut e.fallback],
             _ => Vec::new(),
         }
     }
@@ -215,7 +224,7 @@ impl Component {
     /// Core components (§9 rule 5) are every BUI 1.0 component except native islands: frozen at 1.0
     /// and implemented by every client. Island fallbacks and the pre-built public screens use only these.
     pub fn is_core(&self) -> bool {
-        !matches!(self, Self::Native(_) | Self::Menu(_))
+        !matches!(self, Self::Native(_) | Self::Menu(_) | Self::Embed(_))
     }
 }
 
@@ -976,4 +985,20 @@ pub struct MenuItem {
     /// Shown with a tick: the current choice in a menu of options (a colour, a sort order).
     #[serde(default, skip_serializing_if = "is_false")]
     pub checked: bool,
+}
+
+// --- BUI 1.2 ----------------------------------------------------------------------------------
+
+/// `embed`: the `body` of the screen at `route`, fetched from the same API as the enclosing screen
+/// (`GET /v1/ui/screens{route}`) and drawn in place. The embedded screen's title, toolbar, footer and
+/// presentation are ignored; an `embed` inside embedded content renders its fallback (one level only).
+/// While loading the client shows a skeleton; on any failure, the `fallback`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Embed {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The route to fetch, in the enclosing screen's API (e.g. `/pages/blocks/listing-tips`).
+    pub route: String,
+    /// Shown by clients without BUI 1.2, and when the content cannot be loaded. Core components only.
+    pub fallback: Box<Component>,
 }

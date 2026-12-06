@@ -36,8 +36,10 @@ impl BuiVersion {
     pub const V1_0: Self = Self::new(1, 0);
     /// BUI 1.1: `menu`, the `check` row leading, row `badges` and `indent`, more icons.
     pub const V1_1: Self = Self::new(1, 1);
+    /// BUI 1.2: `embed`.
+    pub const V1_2: Self = Self::new(1, 2);
     /// The highest version this server builds documents for.
-    pub const CURRENT: Self = Self::V1_1;
+    pub const CURRENT: Self = Self::V1_2;
 
     pub const fn new(major: u16, minor: u16) -> Self {
         Self { major, minor }

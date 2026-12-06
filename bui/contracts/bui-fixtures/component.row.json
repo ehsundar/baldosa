@@ -41,7 +41,7 @@
       "type": "row"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "component.row",
   "presentation": "push",
   "route": "/dev/gallery/component.row",

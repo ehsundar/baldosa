@@ -15,7 +15,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "action.sign_out",
   "presentation": "push",
   "route": "/dev/gallery/action.sign_out",

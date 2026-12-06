@@ -27,7 +27,7 @@ export type {
 };
 
 /** Highest BUI version this client implements (`Baldosa-UI` header, §9). */
-export const BUI_VERSION = '1.1';
+export const BUI_VERSION = '1.2';
 
 export type ComponentType = Component['type'];
 export type ComponentOf<T extends ComponentType> = Extract<Component, { type: T }>;
@@ -70,6 +70,7 @@ export const COMPONENT_TYPES: ReadonlySet<string> = new Set<ComponentType>([
   'link',
   'form',
   'menu',
+  'embed',
   'native',
 ]);
 

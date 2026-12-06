@@ -1242,6 +1242,20 @@
           "type": "object"
         },
         {
+          "$ref": "#/$defs/Embed",
+          "description": "Another screen's `body`, fetched from the same API and drawn in place (content from the CRM\nthrough a `/pages/` mount, ADR-0021). BUI 1.2: older clients get its `fallback`.",
+          "properties": {
+            "type": {
+              "const": "embed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/$defs/Native",
           "description": "A hand-written native piece with a mandatory core fallback.",
           "properties": {
@@ -1421,6 +1435,30 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "Embed": {
+      "description": "`embed`: the `body` of the screen at `route`, fetched from the same API as the enclosing screen\n(`GET /v1/ui/screens{route}`) and drawn in place. The embedded screen's title, toolbar, footer and\npresentation are ignored; an `embed` inside embedded content renders its fallback (one level only).\nWhile loading the client shows a skeleton; on any failure, the `fallback`.",
+      "properties": {
+        "fallback": {
+          "$ref": "#/$defs/Component",
+          "description": "Shown by clients without BUI 1.2, and when the content cannot be loaded. Core components only."
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "route": {
+          "description": "The route to fetch, in the enclosing screen's API (e.g. `/pages/blocks/listing-tips`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "route",
+        "fallback"
+      ],
       "type": "object"
     },
     "EmptyState": {
@@ -3015,6 +3053,6 @@
       "$ref": "#/$defs/Theme"
     }
   ],
-  "description": "BUI 1.1 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.",
+  "description": "BUI 1.2 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.",
   "title": "BuiDocument"
 }

@@ -39,7 +39,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "component.hidden",
   "presentation": "push",
   "route": "/dev/gallery/component.hidden",

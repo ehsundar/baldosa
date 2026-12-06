@@ -103,15 +103,17 @@ impl Screen {
     }
 }
 
-/// Fits a component tree to the client, recursively (§9 rule 2): undeclared islands become their
-/// fallback, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
+/// Fits a component tree to the client, recursively (§9 rule 2): undeclared islands and, below 1.2,
+/// `embed`s become their fallback, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
 /// buttons, a `check` row leading a `check` icon (or nothing). Props added in 1.1 (`row.badges`,
 /// `row.indent`) and new icon names stay: older clients ignore them.
 pub fn adapt(c: &mut Component, caps: &Capabilities) {
     let v1_0 = !caps.supports(BuiVersion::V1_1);
+    let below_1_2 = !caps.supports(BuiVersion::V1_2);
     loop {
         let replacement = match c {
             Component::Native(n) if !caps.has_island(n.island.kind()) => (*n.fallback).clone(),
+            Component::Embed(e) if below_1_2 => (*e.fallback).clone(),
             Component::Menu(m) if v1_0 => menu_as_buttons(m),
             _ => break,
         };
@@ -285,5 +287,32 @@ mod tests {
             l.rows[1].leading,
             Some(RowLeading::Icon { icon: Icon::Check })
         );
+    }
+
+    #[test]
+    fn clients_below_1_2_get_embeds_as_their_fallback() {
+        use crate::build::*;
+        let screen = Screen::push("t", "/t").body(ui![embed(
+            "/pages/blocks/tips",
+            link("Tips", Action::navigate("/pages/tips")),
+        )]);
+        assert_eq!(screen.clone().for_client(&Capabilities::full()), screen);
+        let mut caps = Capabilities::baseline();
+        caps.version = BuiVersion::V1_1;
+        let old = screen.for_client(&caps);
+        assert!(matches!(&old.body[0], Component::Link(l) if l.label == "Tips"));
+    }
+
+    #[test]
+    fn embeds_need_a_route_and_a_core_fallback() {
+        use crate::build::*;
+        let bad = Screen::push("t", "/t").body(ui![
+            embed("no-slash", text("x")),
+            embed("/ok", embed("/nested", text("y"))),
+        ]);
+        let issues = bad.validate(&crate::fixtures::policy()).unwrap_err();
+        let text = format!("{issues:?}");
+        assert!(text.contains("route"), "{text}");
+        assert!(text.contains("core components, not embed"), "{text}");
     }
 }

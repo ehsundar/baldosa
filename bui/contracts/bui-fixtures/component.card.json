@@ -39,7 +39,7 @@
       "type": "card"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "component.card",
   "presentation": "push",
   "route": "/dev/gallery/component.card",

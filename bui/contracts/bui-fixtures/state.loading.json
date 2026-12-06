@@ -29,7 +29,7 @@
       "type": "list"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "state.loading",
   "presentation": "push",
   "route": "/dev/gallery/state.loading",

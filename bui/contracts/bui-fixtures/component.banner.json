@@ -30,7 +30,7 @@
       "type": "banner"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "component.banner",
   "presentation": "push",
   "route": "/dev/gallery/component.banner",

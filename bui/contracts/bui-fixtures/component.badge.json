@@ -33,7 +33,7 @@
       "type": "hstack"
     }
   ],
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "component.badge",
   "presentation": "push",
   "route": "/dev/gallery/component.badge",
