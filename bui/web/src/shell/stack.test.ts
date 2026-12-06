@@ -62,8 +62,10 @@ describe('nav', () => {
   it('highlights the longest matching item', () => {
     const nav = [
       { label: 'Inbox', route: '/todos' },
+      { label: 'New task', route: '/todos/add', opens: 'sheet' as const },
       { label: 'Browse', route: '/todos/browse' },
     ];
+    expect(activeNavRoute(nav, '/todos/add')).toBe('/todos');
     expect(activeNavRoute(nav, '/todos')).toBe('/todos');
     expect(activeNavRoute(nav, '/todos/browse?q=x')).toBe('/todos/browse');
     expect(activeNavRoute(nav, '/todos/tasks/3')).toBe('/todos');

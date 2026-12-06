@@ -15,6 +15,7 @@ createApp({
   version: __FINEXITO_VERSION__,
   nav: [
     { label: 'Inbox', route: '/todos', icon: 'inbox' },
+    { label: 'New task', route: '/todos/add', icon: 'add', opens: 'sheet' },
     { label: 'Browse', route: '/todos/browse', icon: 'search' },
   ],
 });

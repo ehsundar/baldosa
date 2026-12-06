@@ -56,6 +56,9 @@ export interface NavItem {
   readonly route: string;
   /** A BUI icon name (`docs/12-server-driven-ui.md` §4.2). */
   readonly icon?: string;
+  /** An action rather than a place (e.g. "New task"): opens the route as the server presents it (a
+   * sheet over the current page), is never highlighted, and stands out in the bottom bar. */
+  readonly opens?: 'sheet';
 }
 
 export interface AppConfig {
@@ -603,6 +606,7 @@ export function activeNavRoute(nav: readonly NavItem[], route: string): string |
   const path = route.split('?')[0] ?? route;
   let best: NavItem | null = null;
   for (const item of nav) {
+    if (item.opens) continue;
     if (matches(item, path) && (best === null || item.route.length > best.route.length))
       best = item;
   }
@@ -659,6 +663,7 @@ function NavLink({
   host: BuiHost;
   compact?: boolean;
 }) {
+  const action = item.opens === 'sheet';
   return (
     <a
       href={withBase(item.route, base)}
@@ -666,16 +671,23 @@ function NavLink({
       onClick={(e) => {
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
         e.preventDefault();
-        void host.navigate(item.route, 'root');
+        void host.navigate(item.route, action ? null : 'root');
       }}
       className={cn(
         compact
-          ? 'flex flex-1 flex-col items-center gap-1 py-2 text-xs text-muted-foreground aria-[current=page]:text-foreground'
+          ? 'group flex flex-1 flex-col items-center gap-1 py-2 text-xs text-muted-foreground aria-[current=page]:text-foreground'
           : 'flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-sidebar-accent aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium',
       )}
     >
-      {item.icon && <BuiIcon icon={item.icon} className="size-4" />}
-      {item.label}
+      {item.icon &&
+        (compact && action ? (
+          <span className="-mt-1 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm group-active:opacity-90">
+            <BuiIcon icon={item.icon} className="size-5" />
+          </span>
+        ) : (
+          <BuiIcon icon={item.icon} className="size-4" />
+        ))}
+      <span className={cn(compact && action && 'sr-only')}>{item.label}</span>
     </a>
   );
 }
