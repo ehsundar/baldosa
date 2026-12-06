@@ -12,7 +12,7 @@ service, PostgreSQL on the host and the backups ([ADR-0016](../adr/0016-platform
 | `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/*.service` | Installed by `platform config` |
 | `/etc/identity/env`, `/etc/baldosa/env`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets, mode 600 |
 | `/opt/identity`, `/opt/baldosa`, `/srv/www/{baldosa,landing}` | Releases and `current` |
-| host PostgreSQL 17 | `identity`, `baldosa`, `finexito` and their `_staging` copies (Finexito's is the rewrite's, docs/17-finexito.md); container/VPN passwords in `/root/platform-db-credentials` |
+| host PostgreSQL 17 | `identity`, `baldosa`, `finexito`, `crm` and their `_staging` copies (Finexito's is the rewrite's, docs/17-finexito.md); container/VPN passwords in `/root/platform-db-credentials` |
 
 ## 1. A new VM
 

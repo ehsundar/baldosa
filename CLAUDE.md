@@ -2,7 +2,8 @@
 
 This repository holds everything served on `ehsandar.dev` (ADR-0019): **Baldosa** (`baldosa/`: a wrapping,
 zoomable wall of square tiles that people rent with internal coins), the platform sign-in service
-(`identity/`), **Finexito** (`finexito/`: a task manager, `docs/17-finexito.md`), the shared server-driven
+(`identity/`), **Finexito** (`finexito/`: a task manager, `docs/17-finexito.md`), the **CRM** (`crm/`: pages, the
+blog and content other apps mount or embed, `docs/18-crm.md`), the shared server-driven
 UI **BUI** (`bui/`), the VM's configuration (`platform/`) and the landing page (`landing/`). `docs/` is the
 source of truth. Read `docs/README.md` first,
 then the docs relevant to your task. The decisions below are Baldosa's unless they say otherwise.
@@ -25,6 +26,11 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
   public bucket; Postgres is the source of truth; a publisher writes the projection via an outbox. — ADR-0011
 - **Uploads** go directly to the private bucket via presigned `PUT`; clients send a square crop; the image
   worker publishes variants. First image of a listing = tile. — ADR-0012
+- **Admin access is a platform role** (`admin`, `<app>.<role>`) granted in identity and sent as `X-Auth-Roles`;
+  apps check it in every admin screen and action. Admin APIs are BUI like everything else. — ADR-0022
+- **Content belongs to the CRM.** Apps show it at `/<app>/pages/…` (gateway mount, so `/pages/` is reserved in
+  every app) and inside screens with BUI's `embed`; never hard-code marketing or help copy that should change
+  without a release. — ADR-0021
 - **Coins** are a closed-loop, double-entry ledger with integer amounts and idempotency keys. No real payments. — ADR-0004
 - **All caps** live in the `[limits]` config, per `docs/14-limits.md`. No magic numbers in code.
 - **Hosting (all apps):** Cloudflare → tunnel → one native Caddy (`platform/caddy/Caddyfile`); each path goes

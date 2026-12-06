@@ -4,7 +4,7 @@
 ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)). Cloudflare is the only way in: the
 Cloudflare Tunnel carries every hostname to **one native Caddy** on `127.0.0.1:8000`, which routes each path
 to **a process on loopback or a static directory** ([ADR-0017](adr/0017-single-origin-path-routing.md)). The
-Rust services (identity, baldosa-api, finexito) are **systemd units**, not containers; web builds are
+Rust services (identity, baldosa-api, finexito, crm) are **systemd units**, not containers; web builds are
 directories Caddy serves itself; **only Python would run in containers**, and today nothing does. PostgreSQL 17 runs on
 the host, one database per app ([ADR-0018](adr/0018-shared-host-postgresql.md)). Images and backups live in
 R2. The deploy workflow builds binaries and web builds, copies them to the VM as releases and switches a
@@ -51,9 +51,10 @@ flowchart TB
         idp[identity :8081/:8082<br/>systemd]
         api[baldosa-api :8080<br/>systemd]
         fx[finexito :8083<br/>systemd]
-        www[/srv/www/baldosa · finexito · landing/]
+        crm[crm :8084<br/>systemd]
+        www[/srv/www/baldosa · finexito · crm · landing/]
         bk[platform-backup.timer]
-        pg[(PostgreSQL 17<br/>identity · baldosa · finexito · *_staging)]
+        pg[(PostgreSQL 17<br/>identity · baldosa · finexito · crm · *_staging)]
     end
 
     ci -- ssh: bundle → platform/deploy.sh --> vm
@@ -89,19 +90,20 @@ flowchart TB
 
 | Unit / container | What | Notes |
 |---|---|---|
-| `caddy.service` | Gateway (apt package, `/etc/caddy/Caddyfile` + `snippets.caddy`) | `127.0.0.1:8000`; admin API on `localhost:2019` for `systemctl reload caddy`. Strips client `X-Auth-*` headers; sets `CF-Connecting-IP` to the resolved client |
+| `caddy.service` | Gateway (apt package, `/etc/caddy/Caddyfile` + `snippets.caddy`) | `127.0.0.1:8000`; admin API on `localhost:2019` for `systemctl reload caddy`. Strips client `X-Auth-*` headers (including `X-Auth-Roles`); sends `/<app>/api/v1/ui/screens/pages/*` to the CRM (`crm_pages`); sets `CF-Connecting-IP` to the resolved client |
 | `cloudflared.service` | Tunnel `hetzner` ([unit](../platform/systemd/cloudflared.service)) | Locally managed ingress `/etc/cloudflared/config.yml`; `TUNNEL_TOKEN` in `/etc/cloudflared/env`; metrics on `127.0.0.1:20241` |
 | `identity.service` | `/opt/identity/current/identity serve` ([unit](../platform/systemd/identity.service)) | User `identity`; `127.0.0.1:8081` public, `:8082` internal; health `/auth/readyz` |
 | `baldosa-api.service` | `/opt/baldosa/current/baldosa serve` ([unit](../platform/systemd/baldosa-api.service)) | User `baldosa`; `127.0.0.1:8080`; health `/readyz`; migrations at start-up; publisher, image worker and sweeper in-process |
 | `finexito.service` | `/opt/finexito/current/finexito serve` ([unit](../platform/systemd/finexito.service)) | User `finexito`; `127.0.0.1:8083`; health `/healthz`; migrations at start-up; no secrets ([Finexito](17-finexito.md)) |
+| `crm.service` | `/opt/crm/current/crm serve` ([unit](../platform/systemd/crm.service)) | User `crm`; `127.0.0.1:8084`; health `/healthz`; migrations at start-up; no secrets; also answers every app's `/pages/` mount ([CRM](18-crm.md)) |
 | `platform-backup.timer` → `.service` | [`platform/backup/`](../platform/backup/) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
-| `postgresql@17-main` | The database server; databases `identity`, `baldosa`, `finexito` | see §3 |
+| `postgresql@17-main` | The database server; databases `identity`, `baldosa`, `finexito`, `crm` | see §3 |
 
 Native units run hardened: their own user, `ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`, no
 capabilities, `@system-service` syscall filter, `MemoryDenyWriteExecute`, a `MemoryMax`. Logs go to the
 journal (`journalctl -u baldosa-api`). Docker is installed but disabled: no containers run.
 
-**Releases.** `identity`, `baldosa-api` and `finexito-api` live in `/opt/<app>/releases/<sha>/`, web builds in
+**Releases.** `identity`, `baldosa-api`, `finexito-api` and `crm-api` live in `/opt/<app>/releases/<sha>/`, web builds in
 `/srv/www/<app>/releases/<sha>/`; `current` is a symlink. `platform/deploy.sh release` unpacks, switches the
 symlink, restarts and checks health, and switches back if the check fails; the newest five releases are kept.
 On the VM the script is also the command `platform` (`platform status`, `platform rollback baldosa-api`,

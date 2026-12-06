@@ -139,6 +139,19 @@ unchanged, the shell, panel, dock and islands are React. Live since 2026-12-06: 
 (its migration created its tables next to the old app's, which are left in place), Baldosa's React client at
 `/baldosa`.
 
+## CRM and platform roles — 2026-12-06
+
+[ADR-0021](adr/0021-crm-content-service-mounts-and-embeds.md), [ADR-0022](adr/0022-platform-roles.md),
+[CRM](18-crm.md): the content service `crm/` (server on :8084, web app at `/crm/`) with spaces, pages,
+posts and fragments, Markdown and BUI blocks, drafts and revisions, and BUI admin screens and actions for
+editors. Apps show its pages at `/<app>/pages/…` through a gateway mount (`crm_pages`, Baldosa and Finexito)
+and pieces inside their screens with BUI 1.2's `embed` (web renderer done; Baldosa's buy screen and listing
+editor embed CRM fragments). The identity service keeps platform roles (`identity grant`), sent to apps as
+`X-Auth-Roles`; the CRM needs `admin` or `crm.editor`, Baldosa also accepts `admin` / `baldosa.admin`.
+Showcase content: `just crm-seed`. Verified locally end to end through the gateway (mounts, embeds, 1.1
+fallbacks, roles 401/403/200). **Not deployed yet**: needs the `crm` database on the VM
+(`setup-host.sh`), the identity migration, and a deploy; the admin site's own look is still to come.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).

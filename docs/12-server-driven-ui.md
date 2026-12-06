@@ -223,6 +223,24 @@ documented prop schema like any component. **Every island usage must declare a `
 core components (no nested `native`). Input islands (`image_upload`, `colour_picker`) must sit inside a form;
 their fallback may be a `hidden` input that keeps the current value.
 
+#### Later additions (BUI 1.1, 1.2)
+
+Additions are not core: the server rewrites them for older clients (`Screen::for_client`), so they never
+see them.
+
+| Type | Since | Purpose | Older clients get |
+|---|---|---|---|
+| `menu` | 1.1 | `label` (accessible name), `icon` (default `more`), `items[{label, icon, action, confirm, destructive, checked}]` behind one button | the items as plain buttons |
+| `row.leading` `check`, `row.badges`, `row.indent` | 1.1 | A checkbox row, badges after the title, nesting (0–4) | a `check` icon (or nothing); the props are ignored |
+| `embed` | 1.2 | `route`, required core-only `fallback`: the **body** of the screen at `route`, fetched from the same API as the enclosing screen and drawn in place ([ADR-0021](adr/0021-crm-content-service-mounts-and-embeds.md)) | its `fallback` |
+
+**`embed` rules.** The embedded screen's title, toolbar, footer, presentation and refresh keys are ignored.
+An `embed` inside embedded content renders its fallback (one level only). The client shows a skeleton while it
+loads and the `fallback` on any failure (404, network, invalid document); a refetched host screen refetches
+the embed and keeps the old content meanwhile. Actions inside embedded content are the host's: `navigate`
+routes resolve in the host app, `call`/`submit` go to the host's API. Its main use is content from the CRM
+through the gateway's `/pages/` mount (`/pages/blocks/listing-tips`, [CRM](18-crm.md)).
+
 #### Icons
 
 `icon` values come from one shared set (§7): `add`, `admin`, `back`, `calendar`, `check`, `chevron_right`,
@@ -321,6 +339,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 | `/me` | Profile, sessions, sign out | push |
 | `/admin/...` | Admin area (admin only) | push |
 | `/announcement/{id}` | Announcement | sheet |
+| `/pages/{path}` | Content from the CRM, through the gateway mount (every app; [CRM](18-crm.md)) | push |
 
 - **Web**: routes are real URLs (`https://ehsandar.dev/baldosa/tile/3/-4`). The History API drives navigation;
   reloading a deep URL renders the grid underneath and opens the sheet. The tile sheet follows the wall's
@@ -365,7 +384,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 Every request carries:
 
 ```
-Baldosa-UI: 1.2                          # highest BUI version the client implements
+Baldosa-UI: 1.2                          # highest BUI version the client implements (the server builds 1.2)
 Baldosa-Client: ios/1.4.0 (build 87)     # platform/app version
 Baldosa-Islands: image_upload,colour_picker,tile_preview,sign_in
 ```

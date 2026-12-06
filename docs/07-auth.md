@@ -70,9 +70,12 @@ token lives in the Keychain. Sign-in stays a **native island** (`sign_in`) in se
 | Grant coins, manage vouchers | | | ✅ |
 | Grow world, moderate, cancel rentals | | | ✅ |
 
-- **Admins** are the emails in `auth.admin_emails` (`BALDOSA_AUTH__ADMIN_EMAILS`), compared case-insensitively
-  whenever a user is resolved; removing an email demotes on the next request (after the cache). `baldosa serve`
-  also syncs stored roles at start-up. No UI can grant admin. Locally, list your dev email there.
+- **Admins** are people with the platform role `admin` or `baldosa.admin` (`X-Auth-Roles`,
+  [ADR-0022](adr/0022-platform-roles.md); `identity grant <email> baldosa.admin`) or an email in
+  `auth.admin_emails` (`BALDOSA_AUTH__ADMIN_EMAILS`, compared case-insensitively; kept as a bootstrap). Both are
+  re-read whenever a user is resolved, and the user cache compares roles, so a revoked role demotes on the next
+  request. `baldosa serve` syncs stored roles with the email list at start-up; a role-based admin is promoted
+  again on their next request. No UI can grant admin yet. Locally, list your dev email or grant the role.
 - **Suspension** (admin screen or `baldosa admin suspend`) is Baldosa's own: a suspended user browses as a
   visitor (member screens `401`, no writes). Suspending in the identity service ends every platform session.
 - **Sessions** belong to the identity service. `/me` → "Sign out everywhere" (`session.revoke_all`) calls its

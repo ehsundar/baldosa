@@ -89,6 +89,17 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Admin user search query | ≤ **100** chars (a longer `?q=` is a 404) |
 | Published chunk document | < 256 KB (≈ 1 024 tiles × ~200 B) |
 
+**CRM** (`crm/server/config/default.toml`, `[limits.content]`, [CRM](18-crm.md)):
+
+| Cap | Default |
+|---|---|
+| Blocks per page | **100** |
+| Markdown block | 50 000 characters |
+| `bui` block | 20 000 bytes of JSON |
+| Title / summary / path | 160 / 400 / 160 characters; ≤ 6 path segments |
+| Blog page / admin list / recent changes / revisions listed | 20 / 100 / 20 / 50 |
+| Request body | 256 KB (`[limits.api]`, with the BUI, idempotency caps of the other apps) |
+
 ## 7. Rate limits
 
 | Scope | Default |

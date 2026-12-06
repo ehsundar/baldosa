@@ -88,7 +88,7 @@ sequenceDiagram
 - **Dev sign-in** (`dev_auth`, never in production): the chooser shows an email form posting to `/auth/dev`.
 - **Sign-out:** `POST /auth/logout[?everywhere=1][&return_to=…]` from the same origin. `fetch` with
   `Accept: application/json` gets `204`; a form post is redirected to `return_to` (inside a registered app) or `/`.
-- `GET /auth/session` returns the signed-in platform user (or 401), for apps that need it in the browser.
+- `GET /auth/session` returns the signed-in platform user with their `roles` (or 401), for apps that need it in the browser.
 - Cookies are `__Host-` prefixed on https; over plain http (local development) they are named without the
   prefix and without `Secure`.
 
@@ -105,7 +105,8 @@ For every request under an app's API path Caddy calls `GET /verify?app=<id>` wit
 | `require=1` in the gateway route and no identity | `401 unauthenticated` | returns the 401 |
 
 Headers: `X-Auth-User-Id`, `X-Auth-Session-Id`, `X-Auth-Email`, `X-Auth-Name`, `X-Auth-Picture`
-(non-ASCII percent-encoded), `X-Auth-Via`. Caddy deletes all of them from the client's request first
+(non-ASCII percent-encoded), `X-Auth-Via`, and `X-Auth-Roles` (the user's platform roles, comma-separated and
+sorted, absent when there are none; §12). Caddy deletes all of them from the client's request first
 (`platform/caddy/Caddyfile`), so only the identity service can set them. Results are cached in-process for
 `limits.verify_cache_secs` (30 s); sign-out, suspension and "sign out everywhere" evict at once.
 Browser sessions slide: a session used after `session_renew_after_secs` is extended to a full
@@ -159,7 +160,7 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 
 | Method | Path | |
 |---|---|---|
-| `GET` | `/internal/users/{id}` | `{id, email, name, picture, status, created_at}` |
+| `GET` | `/internal/users/{id}` | `{id, email, name, picture, status, created_at, roles}` |
 | `POST` | `/internal/users/{id}/sign-out` | Ends every session of the user (`204`) |
 
 ## 10. Operations
@@ -170,6 +171,7 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 | `identity migrate` | Apply migrations and exit |
 | `identity keygen` | Print a new signing key |
 | `identity suspend <email>` / `identity restore <email>` | Suspend (ends every session) or restore a user |
+| `identity grant <email> <role>` / `identity revoke <email> <role>` / `identity roles <email>` | Platform roles (§12); apps see a change within `limits.verify_cache_secs` |
 
 In production: `platform run identity suspend someone@example.com`.
 
@@ -186,5 +188,27 @@ Finexito ([Finexito](17-finexito.md)) is the worked example.
 4. In `platform/caddy/Caddyfile` (and `Caddyfile.dev`) add `import authed_api /<id>/api <id> 127.0.0.1:8082 127.0.0.1:<port>` and a
    `handle_path /<id>/* { import spa /srv/www/<id>/current }` block; add the binary and the web build as
    releases in `platform/deploy.sh` and `.github/workflows/deploy.yml`.
-5. Store the platform user id as the app's user key. The web app is `createApp({ appId: '<id>', … })` from
+5. To show CRM content under `/<id>/pages/…`, add `import crm_pages /<id> <id> 127.0.0.1:8082 127.0.0.1:8084`
+   before the app's `authed_api` line, and a space for it in the CRM ([CRM](18-crm.md)).
+6. Store the platform user id as the app's user key. The web app is `createApp({ appId: '<id>', … })` from
    `@ehsandar/bui` ([BUI](../bui/README.md)), which sends people to `/auth/login?app=<id>&return_to=/<id>/…`.
+7. Admin screens and actions are BUI on the app's own API, gated by platform roles (§12).
+
+## 12. Platform roles
+
+Extra access is a role on the one platform user ([ADR-0022](adr/0022-platform-roles.md)), never a second
+account or sign-in. Table `user_roles (user_id, role, granted_at, granted_by)`; a role is `admin` (everything,
+everywhere) or `<app>.<role>` in lower-case words.
+
+| Role | Grants |
+|---|---|
+| `admin` | Every app's admin screens and actions |
+| `crm.editor` | Editing and publishing content in the CRM ([CRM](18-crm.md)) |
+| `baldosa.admin` | Baldosa's admin (the same as an email in `auth.admin_emails`, [Auth](07-auth.md)) |
+
+`/verify` sends them as `X-Auth-Roles`; the gateway strips that header from clients like every `X-Auth-*`
+header, so apps trust it exactly as much as the user id. Each app maps roles to what they allow and checks
+them in every admin screen and action. Grant and revoke with the CLI (§10); in production
+`platform run identity grant someone@example.com crm.editor`. A change reaches running apps within
+`limits.verify_cache_secs` (30 s), since the CLI cannot evict the service's cache.
+
