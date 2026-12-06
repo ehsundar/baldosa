@@ -24,6 +24,7 @@ Code comments explain *how*; these documents explain everything else.
 | 15 | [Design system](15-design-system.md) | shadcn/ui in `@ehsandar/bui`: brand, tokens, components, Baldosa's chrome |
 | 16 | [Identity & gateway](16-identity.md) | The platform identity service, sign-in flows, sessions and tokens, the Caddy gateway, adding an app |
 | 17 | [Finexito](17-finexito.md) | The task manager at `/finexito`: screens, rules, what it took from the earlier Finexito |
+| 18 | [CRM (content)](18-crm.md) | The content service at `/crm`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
 
 ### Architecture Decision Records
 
@@ -52,6 +53,8 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0018](adr/0018-shared-host-postgresql.md) | One PostgreSQL on the host for every app | Accepted; container access superseded by 0019 |
 | [0019](adr/0019-native-processes-one-caddy-monorepo.md) | Native processes behind one Caddy, containers only for Python, one repository | Accepted |
 | [0020](adr/0020-shared-bui-react-shadcn-static-web.md) | One shared BUI for every app: the protocol crate and a React + shadcn/ui library, static builds only | Accepted |
+| [0021](adr/0021-crm-content-service-mounts-and-embeds.md) | A content service (CRM) whose pages other apps mount and embed | Accepted |
+| [0022](adr/0022-platform-roles.md) | Platform roles: admin access is a grant on the one platform user | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
