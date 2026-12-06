@@ -105,7 +105,7 @@ Live at `https://ehsandar.dev` ([Infrastructure](09-infrastructure.md), [ADR-001
 Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and baldosa-api as systemd
 units, Baldosa's web build and the landing page (`/`) as static directories. No containers. Finexito's
 rewrite (Rust server + `@ehsandar/bui` web app at `/finexito`, [Finexito](17-finexito.md)) is in the
-repository and deploys with the rest; it was not yet live when this was written. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
+repository and deploys with the rest; live since 2026-12-06. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
 nightly backup is a systemd timer. Verified on 2026-12-05: every public route, the redirects of the old
 hostnames, cache headers, release / rollback on the VM, admin commands through `platform run`, and a backup
 run up to the upload (the day's keys already existed under the bucket lock).
@@ -135,7 +135,9 @@ contracts (`bui/rust`, `bui/contracts`), the axum plumbing `bui-server` (`bui/se
 `@ehsandar/bui` (`bui/web`: shadcn/ui, the renderer, an app shell; `just gallery`). BUI 1.1 adds `menu`,
 checkbox rows, row badges and indent; 1.0 clients get fallbacks from the server. Finexito's todo app is
 rewritten on it ([Finexito](17-finexito.md)), and Baldosa's web client moved from Lit to it: the wall is
-unchanged, the shell, panel, dock and islands are React. Not deployed yet when this was written.
+unchanged, the shell, panel, dock and islands are React. Live since 2026-12-06: Finexito at `/finexito`
+(its migration created its tables next to the old app's, which are left in place), Baldosa's React client at
+`/baldosa`.
 
 ## Decisions taken
 
