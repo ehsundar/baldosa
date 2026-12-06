@@ -3,7 +3,7 @@
 # docs/runbooks/platform.md). Idempotent: safe to re-run; existing roles keep their passwords unless
 # --rotate ROLE is given. Run by platform/setup.sh.
 #
-#   sudo platform/postgres/setup-host.sh [--databases "identity baldosa finexito ..."] [--rotate ROLE]
+#   sudo platform/postgres/setup-host.sh [--databases "identity baldosa finexito crm ..."] [--rotate ROLE]
 #
 # What it does (Ubuntu 24.04 or later):
 #   - installs postgresql-17 from the PostgreSQL apt repository (PGDG);
@@ -20,7 +20,7 @@
 #     containers and the VPN; nothing secret is printed.
 set -euo pipefail
 
-databases="identity baldosa finexito"
+databases="identity baldosa finexito crm"
 rotate=""
 while [[ $# -gt 0 ]]; do
     case "$1" in

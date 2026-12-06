@@ -5,7 +5,7 @@
 #   sudo platform/setup.sh
 #
 # It installs Caddy, cloudflared, rclone and PostgreSQL 17 (platform/postgres/setup-host.sh), creates a
-# system user per native service (identity, baldosa, finexito, cloudflared; `backup` already exists), the release
+# system user per native service (identity, baldosa, finexito, crm, cloudflared; `backup` already exists), the release
 # and web directories, empty secret files from the templates in platform/env/ (never overwriting real
 # ones), closes HTTP(S) in ufw (Cloudflare Tunnel is the only way in), and finally runs
 # `platform/deploy.sh config` to install the gateway, tunnel and units. Releases (binaries, web builds)
@@ -38,15 +38,15 @@ apt-get install -y -q caddy cloudflared rclone curl ca-certificates
 "$here/postgres/setup-host.sh"
 
 # --- users and directories ------------------------------------------------------------------------
-for user in identity baldosa finexito cloudflared; do
+for user in identity baldosa finexito crm cloudflared; do
     if ! id "$user" >/dev/null 2>&1; then
         useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
         log "created system user $user"
     fi
 done
 
-install -d -m 755 /opt/identity/releases /opt/baldosa/releases /opt/finexito/releases /opt/platform
-install -d -m 755 /srv/www /srv/www/baldosa/releases /srv/www/finexito/releases /srv/www/landing/releases
+install -d -m 755 /opt/identity/releases /opt/baldosa/releases /opt/finexito/releases /opt/crm/releases /opt/platform
+install -d -m 755 /srv/www /srv/www/baldosa/releases /srv/www/finexito/releases /srv/www/crm/releases /srv/www/landing/releases
 
 secret_file() { # template destination
     local template="$1" dest="$2"

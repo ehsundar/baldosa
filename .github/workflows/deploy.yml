@@ -31,12 +31,14 @@ on:
       - "pnpm-workspace.yaml"
       - "identity/**"
       - "finexito/**"
+      - "crm/**"
       - "platform/**"
       - "landing/**"
       - ".github/workflows/deploy.yml"
       - ".github/workflows/server.yml"
       - ".github/workflows/bui.yml"
       - ".github/workflows/finexito.yml"
+      - ".github/workflows/crm.yml"
       - ".github/workflows/identity.yml"
       - ".github/workflows/web.yml"
     tags: ["v*"]
@@ -75,6 +77,11 @@ jobs:
     needs: ref-guard
     uses: ./.github/workflows/finexito.yml
 
+  crm-checks:
+    name: crm checks
+    needs: ref-guard
+    uses: ./.github/workflows/crm.yml
+
   identity-checks:
     name: identity checks
     needs: ref-guard
@@ -106,6 +113,9 @@ jobs:
           - bin: finexito
             app: finexito-api
             dir: finexito/server
+          - bin: crm
+            app: crm-api
+            dir: crm/server
     steps:
       - uses: actions/checkout@v5
       - name: Install toolchain (from rust-toolchain.toml)
@@ -192,9 +202,39 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
+  crm-web:
+    name: build crm-web
+    needs: ref-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: crm/web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Build (served at /crm/, API on the same origin)
+        run: pnpm build
+      - name: Release tarball
+        run: tar -czf "$GITHUB_WORKSPACE/crm-web.tar.gz" -C dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-crm-web
+          path: crm-web.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
   deploy:
     name: deploy to the VM + smoke test
-    needs: [server-checks, bui-checks, finexito-checks, identity-checks, web-checks, binaries, web, finexito-web]
+    needs: [server-checks, bui-checks, finexito-checks, crm-checks, identity-checks, web-checks, binaries, web, finexito-web, crm-web]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -245,15 +285,17 @@ jobs:
             \$d release baldosa-api $GITHUB_SHA \$r/baldosa-api.tar.gz
             \$d release baldosa-web $GITHUB_SHA \$r/baldosa-web.tar.gz
             \$d release landing $GITHUB_SHA \$r/landing.tar.gz
-            # Last, so a failing Finexito release never holds up the others.
+            # Last, so a failing Finexito or CRM release never holds up the others.
             \$d release finexito-api $GITHUB_SHA \$r/finexito-api.tar.gz
             \$d release finexito-web $GITHUB_SHA \$r/finexito-web.tar.gz
+            \$d release crm-api $GITHUB_SHA \$r/crm-api.tar.gz
+            \$d release crm-web $GITHUB_SHA \$r/crm-web.tar.gz
             rm -rf \$r
             \$d smoke"
 
       - name: Public check
         run: |
-          for p in /auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /; do
+          for p in /auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /crm/api/healthz /crm/ /; do
             curl -fsS -o /dev/null "$PLATFORM_URL$p" || { echo "::error::$PLATFORM_URL$p failed"; exit 1; }
           done
           # Browsers only read the wall from the bucket if its CORS rules allow the site's origin
