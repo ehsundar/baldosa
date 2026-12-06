@@ -513,3 +513,30 @@ async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPo
         .unwrap();
     assert_eq!(swept, 2);
 }
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn platform_roles_grant_admin(pool: PgPool) {
+    let app = app(&pool);
+    let get = |roles: &'static str| {
+        let mut b = screen("/admin", Some("mod@example.com"));
+        if !roles.is_empty() {
+            b = b.header("x-auth-roles", roles);
+        }
+        b.body(Body::empty()).unwrap()
+    };
+    assert_eq!(send(&app, get("")).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        send(&app, get("crm.editor")).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(&app, get("baldosa.admin")).await.status,
+        StatusCode::OK
+    );
+    // Revoking the role demotes on the next request (the cache compares roles).
+    assert_eq!(send(&app, get("")).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(
+        send(&app, get("crm.editor,admin")).await.status,
+        StatusCode::OK
+    );
+}

@@ -1,8 +1,9 @@
 //! Authentication (`docs/07-auth.md`): sign-in belongs to the platform identity service and the
 //! gateway; this module maps the gateway's identity onto Baldosa's own user (profile, role, coins).
 //!
-//! The role comes from `auth.admin_emails` every time the user is resolved (config is the only way to
-//! grant admin) and is synced at start-up, so removing an email from the list demotes at once.
+//! The role is `admin` when the email is in `auth.admin_emails` or the platform grants `admin` or
+//! `baldosa.admin` (ADR-0022, `X-Auth-Roles`), re-read every time the user is resolved. Start-up syncs
+//! stored roles with the email list; a role-based admin is promoted again on their next request.
 //! Suspended Baldosa users act as visitors.
 
 pub mod identity;
@@ -20,9 +21,13 @@ use crate::{
     repo::users::{self, Role, User as UserRecord},
 };
 
-/// `admin` iff the email is listed in `auth.admin_emails`.
-pub fn role_for(config: &Config, email: &str) -> Role {
-    if config.auth.is_admin_email(email) {
+/// Platform roles that make a Baldosa admin.
+pub const ADMIN_ROLES: [&str; 2] = ["admin", "baldosa.admin"];
+
+/// `admin` iff the email is listed in `auth.admin_emails` or a platform role grants it.
+pub fn role_for(config: &Config, email: &str, roles: &[String]) -> Role {
+    if config.auth.is_admin_email(email) || roles.iter().any(|r| ADMIN_ROLES.contains(&r.as_str()))
+    {
         Role::Admin
     } else {
         Role::Member
@@ -70,7 +75,7 @@ pub async fn upsert_platform_user(
     config: &Config,
     id: &GatewayIdentity,
 ) -> Result<UserRecord, ApiError> {
-    let role = role_for(config, &id.email);
+    let role = role_for(config, &id.email, &id.roles);
     // Only https avatars can be shown in BUI documents.
     let avatar = id
         .picture
@@ -147,7 +152,19 @@ mod tests {
     fn admin_role_comes_from_config_case_insensitively() {
         let mut c = Config::defaults().unwrap();
         c.auth.admin_emails = vec!["Boss@Example.com".into()];
-        assert_eq!(role_for(&c, "boss@example.com"), Role::Admin);
-        assert_eq!(role_for(&c, "other@example.com"), Role::Member);
+        assert_eq!(role_for(&c, "boss@example.com", &[]), Role::Admin);
+        assert_eq!(role_for(&c, "other@example.com", &[]), Role::Member);
+        assert_eq!(
+            role_for(&c, "other@example.com", &["baldosa.admin".into()]),
+            Role::Admin
+        );
+        assert_eq!(
+            role_for(&c, "other@example.com", &["admin".into()]),
+            Role::Admin
+        );
+        assert_eq!(
+            role_for(&c, "other@example.com", &["crm.editor".into()]),
+            Role::Member
+        );
     }
 }

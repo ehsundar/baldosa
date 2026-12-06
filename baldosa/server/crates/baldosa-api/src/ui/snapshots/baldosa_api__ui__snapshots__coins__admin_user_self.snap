@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(users::detail_screen(&config(), &me, 0, &[], Some(5), None, true))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin_user",
   "route": "/admin/users/01930000-0000-7000-8000-000000000001?before=5",
   "title": "Ana Pérez",

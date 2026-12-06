@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(wallet::screen(&config(), \"/wallet\", 0, &[], None))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "wallet",
   "route": "/wallet",
   "title": "Wallet",

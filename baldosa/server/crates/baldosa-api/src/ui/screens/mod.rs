@@ -164,3 +164,18 @@ pub fn split_page<T>(mut rows: Vec<T>, page: usize) -> (Vec<T>, bool) {
     rows.truncate(page);
     (rows, more)
 }
+
+/// Content from the CRM (ADR-0021): the body of `/pages/{path}` (the gateway's mount) drawn in place
+/// by BUI 1.2 clients; older clients, or a CRM that cannot answer, show a link to `fallback_route`.
+pub fn crm_content(path: &str, fallback_label: &str, fallback_route: &str) -> bui::Component {
+    use bui::build::*;
+    embed(
+        format!("/pages/{path}"),
+        link(fallback_label, bui::Action::navigate(fallback_route)),
+    )
+    .id(format!("crm-{}", path.replace('/', "-")))
+    .into()
+}
+
+/// The CRM page describing what a listing gets you.
+pub const LISTING_FEATURES: &str = "/pages/listing/features";

@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(world::preview_screen(before, after, [0, 4, 8, 0]))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin_world_preview",
   "route": "/admin/world",
   "title": "Grow the world?",

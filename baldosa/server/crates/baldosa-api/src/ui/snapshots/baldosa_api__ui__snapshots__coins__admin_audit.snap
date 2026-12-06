@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(audit::screen(None, &rows, Some(\"/admin/audit?before=1\".into())))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin_audit",
   "route": "/admin/audit",
   "title": "Audit log",

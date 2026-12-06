@@ -5,7 +5,8 @@
 //! - **Trust:** the API is reachable only through the gateway, which drops any `X-Auth-*` header a
 //!   client sends before asking the identity service. Nothing else here proves who the caller is.
 //! - **Users:** the platform user id is `users.id`. The first request of a new id creates the Baldosa
-//!   user (and its welcome bonus); email, avatar and role follow the identity on every change. Look-ups
+//!   user (and its welcome bonus); email, avatar and role (from `auth.admin_emails` or the platform
+//!   roles `admin` / `baldosa.admin`, ADR-0022) follow the identity on every change. Look-ups
 //!   are cached in-process for `auth.user_cache_secs`; profile edits and suspension evict at once.
 //! - **Suspended** Baldosa users act as visitors.
 //! - **CSRF:** a state-changing request (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a
@@ -46,6 +47,8 @@ pub const EMAIL_HEADER: &str = "x-auth-email";
 pub const NAME_HEADER: &str = "x-auth-name";
 pub const PICTURE_HEADER: &str = "x-auth-picture";
 pub const VIA_HEADER: &str = "x-auth-via";
+/// Platform roles (ADR-0022), comma-separated: `admin` and `baldosa.admin` make a Baldosa admin.
+pub const ROLES_HEADER: &str = "x-auth-roles";
 
 /// The signed-in user behind a request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -78,6 +81,8 @@ pub struct GatewayIdentity {
     pub name: Option<String>,
     pub picture: Option<String>,
     pub bearer: bool,
+    /// Platform roles (ADR-0022).
+    pub roles: Vec<String>,
 }
 
 fn header<'h>(headers: &'h HeaderMap, name: &str) -> Option<&'h str> {
@@ -123,12 +128,22 @@ pub fn gateway_identity(headers: &HeaderMap) -> Option<GatewayIdentity> {
         name: header(headers, NAME_HEADER).map(percent_decode),
         picture: header(headers, PICTURE_HEADER).map(percent_decode),
         bearer: header(headers, VIA_HEADER) == Some("bearer"),
+        roles: header(headers, ROLES_HEADER)
+            .map(|r| {
+                r.split(',')
+                    .map(str::trim)
+                    .filter(|r| !r.is_empty())
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
 struct Cached {
     user: UserRecord,
     picture: Option<String>,
+    roles: Vec<String>,
     at: Instant,
 }
 
@@ -161,7 +176,10 @@ impl UserCache {
         id: &GatewayIdentity,
     ) -> Result<Option<SessionUser>, ApiError> {
         let hit = self.lock().get(&id.user_id).and_then(|c| {
-            (c.at.elapsed() < self.ttl && c.user.email == id.email && c.picture == id.picture)
+            (c.at.elapsed() < self.ttl
+                && c.user.email == id.email
+                && c.picture == id.picture
+                && c.roles == id.roles)
                 .then(|| c.user.clone())
         });
         let user = match hit {
@@ -181,6 +199,7 @@ impl UserCache {
                     Cached {
                         user: u.clone(),
                         picture: id.picture.clone(),
+                        roles: id.roles.clone(),
                         at: Instant::now(),
                     },
                 );

@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "s.for_client(&bui::Capabilities::baseline())"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "listing_edit",
   "route": "/listing/edit?listing=01930000-0000-7000-8000-0000000001f4",
   "title": "Edit listing",
@@ -120,6 +120,20 @@ expression: "s.for_client(&bui::Capabilities::baseline())"
         "type": "submit",
         "action_id": "listing.save"
       }
+    },
+    {
+      "type": "section",
+      "title": "Tips",
+      "children": [
+        {
+          "type": "link",
+          "label": "What a listing gets you",
+          "action": {
+            "type": "navigate",
+            "route": "/pages/listing/features"
+          }
+        }
+      ]
     }
   ],
   "footer": [

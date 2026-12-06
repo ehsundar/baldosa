@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "theme::theme()"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "version": 2,
   "accent": "#2B4FD8",
   "accent_dark": "#8FA8FF",

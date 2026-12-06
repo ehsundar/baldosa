@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(rent::screen(&config(), &v))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "rent",
   "route": "/rent/3/-4",
   "title": "Tile 3, -4",

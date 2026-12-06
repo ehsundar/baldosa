@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(admin::home())"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin",
   "route": "/admin",
   "title": "Admin",

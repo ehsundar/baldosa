@@ -289,6 +289,11 @@ fn free(config: &Config, v: &RentView, s: Screen) -> Screen {
         ))
         .into(),
     );
+    body.push(super::crm_content(
+        "blocks/why-a-tile",
+        "What a listing gets you",
+        super::LISTING_FEATURES,
+    ));
     s.body(body).footer(ui![button(
         "Buy",
         Action::submit_form("rental.create", RENT_FORM)

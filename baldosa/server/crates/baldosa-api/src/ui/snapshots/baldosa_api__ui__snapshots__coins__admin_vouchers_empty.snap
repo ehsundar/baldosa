@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(vouchers::list_screen(None, &[], None, NOW))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin_vouchers",
   "route": "/admin/vouchers",
   "title": "Vouchers",

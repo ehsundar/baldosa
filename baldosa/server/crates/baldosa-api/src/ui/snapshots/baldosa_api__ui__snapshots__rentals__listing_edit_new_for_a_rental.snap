@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(listing::screen(&config(), &EditorView\n{\n    listing: None, images: Vec::new(), rental: Some(rental(false)), attach:\n    true,\n}))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "listing_edit",
   "route": "/listing/edit?rental=01930000-0000-7000-8000-0000000002bc",
   "title": "New listing",
@@ -186,6 +186,25 @@ expression: "checked(listing::screen(&config(), &EditorView\n{\n    listing: Non
         "type": "submit",
         "action_id": "listing.save"
       }
+    },
+    {
+      "type": "section",
+      "title": "Tips",
+      "children": [
+        {
+          "type": "embed",
+          "id": "crm-blocks-listing-tips",
+          "route": "/pages/blocks/listing-tips",
+          "fallback": {
+            "type": "link",
+            "label": "What a listing gets you",
+            "action": {
+              "type": "navigate",
+              "route": "/pages/listing/features"
+            }
+          }
+        }
+      ]
     }
   ],
   "footer": [

@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(rent::screen(&config(), &view(Availability::Free, None, 1_200)))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "rent",
   "route": "/rent/3/-4",
   "title": "Tile 3, -4",
@@ -114,6 +114,19 @@ expression: "checked(rent::screen(&config(), &view(Availability::Free, None, 1_2
       "text": "You pay now and the tile is yours at once. On its reset date it leaves the wall; you then have 3 days to extend before anyone else can buy it. Coins are not refunded.",
       "style": "caption",
       "tone": "secondary"
+    },
+    {
+      "type": "embed",
+      "id": "crm-blocks-why-a-tile",
+      "route": "/pages/blocks/why-a-tile",
+      "fallback": {
+        "type": "link",
+        "label": "What a listing gets you",
+        "action": {
+          "type": "navigate",
+          "route": "/pages/listing/features"
+        }
+      }
     }
   ],
   "footer": [

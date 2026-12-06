@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(world::screen(&config(), before, 3))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin_world",
   "route": "/admin/world",
   "title": "World",

@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(vouchers::detail_screen(&voucher(1, false, 1), &[r], None, None, NOW))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin_voucher",
   "route": "/admin/vouchers/01930000-0000-7000-8000-00000000012d",
   "title": "SOL-TEJA-4821",

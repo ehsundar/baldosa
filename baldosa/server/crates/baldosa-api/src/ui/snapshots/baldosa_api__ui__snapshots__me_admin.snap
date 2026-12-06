@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(me::screen(&config(), &user(Role::Admin)))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "me",
   "route": "/me",
   "title": "Your profile",

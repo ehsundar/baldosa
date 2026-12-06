@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(users::list_screen(&config(), \"a p\", None, &rows,\nSome(format!(\"/admin/users?q=a%20p&before={}\", id(2)))))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin_users",
   "route": "/admin/users?q=a%20p",
   "title": "Users",

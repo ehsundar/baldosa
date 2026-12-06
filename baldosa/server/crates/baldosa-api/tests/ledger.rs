@@ -901,6 +901,7 @@ async fn welcome_bonus_is_paid_once_when_configured(pool: PgPool) {
         name: None,
         picture: None,
         bearer: false,
+        roles: Vec::new(),
     };
     let ana = baldosa_api::auth::upsert_platform_user(&pool, &c, &platform("ana@example.com"))
         .await

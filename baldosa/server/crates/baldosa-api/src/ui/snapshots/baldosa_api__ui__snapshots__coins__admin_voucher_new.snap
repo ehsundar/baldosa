@@ -3,7 +3,7 @@ source: crates/baldosa-api/src/ui/snapshots.rs
 expression: "checked(vouchers::new_screen(&config()))"
 ---
 {
-  "bui": "1.1",
+  "bui": "1.2",
   "id": "admin_voucher_new",
   "route": "/admin/vouchers/new",
   "title": "New voucher",
