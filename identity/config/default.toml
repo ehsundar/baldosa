@@ -104,3 +104,12 @@ skip_chooser = false
 redirect_uris = []
 # Empty: Finexito does not call the internal API.
 service_secret = ""
+
+[apps.crm]
+name = "ehsandar.dev"
+path_prefix = "/crm"
+sign_in_methods = ["google", "dev"]
+skip_chooser = false
+redirect_uris = []
+# Empty: the CRM does not call the internal API (roles come in X-Auth-Roles).
+service_secret = ""

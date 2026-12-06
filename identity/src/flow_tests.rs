@@ -635,3 +635,65 @@ async fn jwks_and_metadata_are_published(db: PgPool) {
             .contains("\"issuer\":\"http://localhost:8000/auth\"")
     );
 }
+
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn granted_roles_reach_the_gateway_and_the_session(db: PgPool) {
+    let h = harness(db.clone(), |_| {});
+    let session = browser_sign_in(&h, "ana", "/baldosa").await;
+    assert_eq!(
+        crate::repo::roles_by_email(&db, "ana@example.com")
+            .await
+            .unwrap()
+            .map(|(_, r)| r),
+        Some(vec![])
+    );
+    assert!(
+        crate::repo::grant_role(&db, "ANA@example.com", "crm.editor", "test")
+            .await
+            .unwrap()
+            .is_some()
+    );
+    crate::repo::grant_role(&db, "ana@example.com", "admin", "test")
+        .await
+        .unwrap();
+    // Granting twice is harmless; unknown emails are reported.
+    crate::repo::grant_role(&db, "ana@example.com", "admin", "test")
+        .await
+        .unwrap();
+    assert!(
+        crate::repo::grant_role(&db, "nobody@example.com", "admin", "test")
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let v = verify(&h, "app=crm", Some(&session), None).await;
+    assert_eq!(v.status, StatusCode::OK);
+    assert_eq!(v.header("x-auth-roles"), Some("admin,crm.editor"));
+
+    let me = send(
+        &h.public,
+        get("/auth/session", &[("ehsandar_session", &session)]),
+    )
+    .await;
+    assert!(
+        me.body.contains(r#""roles":["admin","crm.editor"]"#),
+        "{}",
+        me.body
+    );
+
+    assert!(
+        crate::repo::revoke_role(&db, "ana@example.com", "admin")
+            .await
+            .unwrap()
+    );
+    assert!(
+        !crate::repo::revoke_role(&db, "ana@example.com", "admin")
+            .await
+            .unwrap()
+    );
+    // A fresh harness has an empty verify cache.
+    let h2 = harness(db, |_| {});
+    let v = verify(&h2, "app=crm", Some(&session), None).await;
+    assert_eq!(v.header("x-auth-roles"), Some("crm.editor"));
+}

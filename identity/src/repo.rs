@@ -138,6 +138,81 @@ pub async fn set_status_by_email(
     Ok(id)
 }
 
+/// `true` for a well-formed role name: `admin`, or `<app>.<role>` (lower-case words), as the table's
+/// check constraint.
+pub fn is_role_name(role: &str) -> bool {
+    let word = |w: &str| {
+        (1..=32).contains(&w.len())
+            && w.as_bytes()[0].is_ascii_lowercase()
+            && w.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    };
+    let mut parts = role.split('.');
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(a), None, _) => word(a),
+        (Some(a), Some(b), None) => word(a) && word(b),
+        _ => false,
+    }
+}
+
+/// The user's roles, sorted.
+pub async fn roles_of(db: &PgPool, user: Uuid) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT role FROM user_roles WHERE user_id = $1 ORDER BY role",
+        user
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Grants `role` to the user with this email (idempotent); the user's id when found.
+pub async fn grant_role(
+    db: &PgPool,
+    email: &str,
+    role: &str,
+    granted_by: &str,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"INSERT INTO user_roles (user_id, role, granted_by)
+           SELECT id, $2, $3 FROM users WHERE lower(email) = lower($1)
+           ON CONFLICT (user_id, role) DO UPDATE SET role = EXCLUDED.role
+           RETURNING user_id"#,
+        email,
+        role,
+        granted_by,
+    )
+    .fetch_optional(db)
+    .await
+}
+
+/// Revokes `role` from the user with this email; whether the user had it.
+pub async fn revoke_role(db: &PgPool, email: &str, role: &str) -> Result<bool, sqlx::Error> {
+    let r = sqlx::query!(
+        "DELETE FROM user_roles WHERE role = $2
+          AND user_id = (SELECT id FROM users WHERE lower(email) = lower($1))",
+        email,
+        role,
+    )
+    .execute(db)
+    .await?;
+    Ok(r.rows_affected() > 0)
+}
+
+/// The id and roles of the user with this email.
+pub async fn roles_by_email(
+    db: &PgPool,
+    email: &str,
+) -> Result<Option<(Uuid, Vec<String>)>, sqlx::Error> {
+    let Some(id) =
+        sqlx::query_scalar!("SELECT id FROM users WHERE lower(email) = lower($1)", email)
+            .fetch_optional(db)
+            .await?
+    else {
+        return Ok(None);
+    };
+    Ok(Some((id, roles_of(db, id).await?)))
+}
+
 /// A live session and its user, as the gateway sees it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LiveSession {
@@ -150,6 +225,8 @@ pub struct LiveSession {
     pub email: String,
     pub name: Option<String>,
     pub picture_url: Option<String>,
+    /// Platform roles (ADR-0022), sorted.
+    pub roles: Vec<String>,
 }
 
 pub struct NewSession<'a> {
@@ -210,7 +287,8 @@ pub async fn live_session_by_token(
     sqlx::query_as!(
         LiveSession,
         r#"SELECT s.id AS session_id, s.kind, s.app_id, s.expires_at, s.last_seen_at,
-                  u.id AS user_id, u.email, u.name, u.picture_url
+                  u.id AS user_id, u.email, u.name, u.picture_url,
+                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "roles!"
              FROM sessions s JOIN users u ON u.id = s.user_id
             WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL
               AND s.expires_at > now() AND u.status = 'active'"#,
@@ -226,7 +304,8 @@ pub async fn live_session_by_id(db: &PgPool, id: Uuid) -> Result<Option<LiveSess
     sqlx::query_as!(
         LiveSession,
         r#"SELECT s.id AS session_id, s.kind, s.app_id, s.expires_at, s.last_seen_at,
-                  u.id AS user_id, u.email, u.name, u.picture_url
+                  u.id AS user_id, u.email, u.name, u.picture_url,
+                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "roles!"
              FROM sessions s JOIN users u ON u.id = s.user_id
             WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.status = 'active'"#,
         id,
@@ -277,7 +356,7 @@ pub async fn revoke_all(conn: &mut PgConnection, user_id: Uuid) -> Result<u64, s
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refresh {
     /// Rotated: the session and its new expiry.
-    Rotated(LiveSession),
+    Rotated(Box<LiveSession>),
     /// An already-rotated token came back: the session is revoked (it may have been stolen).
     Reused,
     Invalid,
@@ -323,7 +402,7 @@ pub async fn rotate_refresh(
     };
     tx.commit().await?;
     Ok(match live_session_by_id(db, id).await? {
-        Some(s) => Refresh::Rotated(s),
+        Some(s) => Refresh::Rotated(Box::new(s)),
         None => Refresh::Invalid,
     })
 }
@@ -492,5 +571,29 @@ pub async fn record_event(db: &PgPool, e: &Event<'_>) {
     .await;
     if let Err(err) = r {
         tracing::warn!(error = %err, "recording a sign-in event failed");
+    }
+}
+
+#[cfg(test)]
+mod role_tests {
+    use super::is_role_name;
+
+    #[test]
+    fn role_names() {
+        for ok in ["admin", "crm.editor", "baldosa.admin", "a1_b"] {
+            assert!(is_role_name(ok), "{ok}");
+        }
+        for bad in [
+            "",
+            "Admin",
+            "crm.",
+            ".x",
+            "a.b.c",
+            "1x",
+            "crm editor",
+            "crm-editor",
+        ] {
+            assert!(!is_role_name(bad), "{bad}");
+        }
     }
 }

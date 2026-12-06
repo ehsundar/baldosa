@@ -544,7 +544,7 @@ pub async fn session(
         Some(s) => (
             no_store,
             Json(serde_json::json!({
-                "user": { "id": s.user_id, "email": s.email, "name": s.name, "picture": s.picture_url },
+                "user": { "id": s.user_id, "email": s.email, "name": s.name, "picture": s.picture_url, "roles": s.roles },
                 "session": { "id": s.session_id },
             })),
         )

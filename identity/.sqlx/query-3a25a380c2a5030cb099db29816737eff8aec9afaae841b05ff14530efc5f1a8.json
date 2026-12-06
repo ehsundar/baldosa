@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_roles (user_id, role, granted_by)\n           SELECT id, $2, $3 FROM users WHERE lower(email) = lower($1)\n           ON CONFLICT (user_id, role) DO UPDATE SET role = EXCLUDED.role\n           RETURNING user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "user_roles",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3a25a380c2a5030cb099db29816737eff8aec9afaae841b05ff14530efc5f1a8"
+}

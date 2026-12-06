@@ -37,6 +37,8 @@ pub const NAME: &str = "x-auth-name";
 pub const PICTURE: &str = "x-auth-picture";
 /// `cookie` or `bearer`: apps keep their CSRF rule for cookie-authenticated writes.
 pub const VIA: &str = "x-auth-via";
+/// Platform roles (ADR-0022), comma-separated and sorted; absent when the user has none.
+pub const ROLES: &str = "x-auth-roles";
 
 /// In-process cache of resolved sessions, keyed by a hash of the credential.
 pub struct VerifyCache {
@@ -162,6 +164,9 @@ fn identity_headers(s: &LiveSession, via: &'static str) -> HeaderMap {
         put(PICTURE, p.clone());
     }
     put(VIA, via.to_owned());
+    if !s.roles.is_empty() {
+        put(ROLES, s.roles.join(","));
+    }
     h
 }
 

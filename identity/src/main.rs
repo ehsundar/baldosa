@@ -40,6 +40,13 @@ enum Command {
     Suspend { email: String },
     /// Restore a suspended user by email.
     Restore { email: String },
+    /// Grant a platform role (`admin`, `crm.editor`, `baldosa.admin`…) to a user by email (ADR-0022).
+    /// Running services see it within limits.verify_cache_secs.
+    Grant { email: String, role: String },
+    /// Revoke a platform role from a user by email.
+    Revoke { email: String, role: String },
+    /// List a user's platform roles.
+    Roles { email: String },
 }
 
 #[tokio::main]
@@ -73,6 +80,28 @@ async fn main() -> anyhow::Result<()> {
             repo::set_status_by_email(&db, &email, "active").await?,
             "restored",
         ),
+        Command::Grant { email, role } => {
+            anyhow::ensure!(
+                repo::is_role_name(&role),
+                "a role is `admin` or `<app>.<role>` in lower-case words"
+            );
+            report(
+                repo::grant_role(&db, &email, &role, "cli").await?,
+                &format!("granted {role} to"),
+            );
+        }
+        Command::Revoke { email, role } => {
+            if repo::revoke_role(&db, &email, &role).await? {
+                println!("revoked {role}");
+            } else {
+                println!("no user with that email has {role}");
+            }
+        }
+        Command::Roles { email } => match repo::roles_by_email(&db, &email).await? {
+            Some((id, roles)) if roles.is_empty() => println!("user {id} has no roles"),
+            Some((id, roles)) => println!("user {id}: {}", roles.join(", ")),
+            None => println!("no user with that email"),
+        },
         Command::Serve => serve(config, db).await?,
         Command::Keygen => {}
     }

@@ -38,12 +38,19 @@ pub async fn user(
             "Unknown service secret.",
         );
     };
-    match repo::user_by_id(&state.db, id).await {
-        Ok(Some(u)) => {
+    let found = async {
+        match repo::user_by_id(&state.db, id).await? {
+            Some(u) => Ok(Some((repo::roles_of(&state.db, id).await?, u))),
+            None => Ok::<_, sqlx::Error>(None),
+        }
+    }
+    .await;
+    match found {
+        Ok(Some((roles, u))) => {
             tracing::debug!(%app, user = %id, "profile read");
             Json(serde_json::json!({
                 "id": u.id, "email": u.email, "name": u.name, "picture": u.picture_url,
-                "status": u.status, "created_at": u.created_at.unix_timestamp(),
+                "status": u.status, "created_at": u.created_at.unix_timestamp(), "roles": roles,
             }))
             .into_response()
         }

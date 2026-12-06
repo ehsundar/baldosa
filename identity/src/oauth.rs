@@ -237,7 +237,7 @@ async fn token_inner(
             )
             .await?
             {
-                Refresh::Rotated(s) => s,
+                Refresh::Rotated(s) => *s,
                 Refresh::Reused => {
                     tracing::warn!(app = %f.client_id, "refresh token replayed: session revoked");
                     return Err(TokenError::Grant("refresh token already used; signed out"));
