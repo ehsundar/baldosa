@@ -149,8 +149,9 @@ and pieces inside their screens with BUI 1.2's `embed` (web renderer done; Baldo
 editor embed CRM fragments). The identity service keeps platform roles (`identity grant`), sent to apps as
 `X-Auth-Roles`; the CRM needs `admin` or `crm.editor`, Baldosa also accepts `admin` / `baldosa.admin`.
 Showcase content: `just crm-seed`. Verified locally end to end through the gateway (mounts, embeds, 1.1
-fallbacks, roles 401/403/200). **Not deployed yet**: needs the `crm` database on the VM
-(`setup-host.sh`), the identity migration, and a deploy; the admin site's own look is still to come.
+fallbacks, roles 401/403/200). Live since 2026-12-06 at `/crm/`
+(database `crm` created and added to the nightly backup, showcase content seeded); the admin site's own look
+is still to come, and editors need a role granted (`platform run identity grant <email> crm.editor`).
 
 ## Decisions taken
 
