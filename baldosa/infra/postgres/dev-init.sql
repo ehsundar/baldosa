@@ -1,4 +1,4 @@
--- Local development only (infra/docker-compose.dev.yml): the identity service's and Finexito's roles and
+-- Local development only (infra/docker-compose.dev.yml): the identity service's, Finexito's and the CRM's roles and
 -- databases next to Baldosa's, as on the production host (ADR-0018). Runs on a fresh volume; for an
 -- existing volume run `just dev-dbs` (safe to repeat). These credentials are not secrets and are never
 -- used elsewhere. CREATEDB lets `sqlx::test` create a database per test.
@@ -10,3 +10,7 @@ SELECT 'CREATE ROLE finexito LOGIN CREATEDB PASSWORD ''finexito'''
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'finexito') \gexec
 SELECT 'CREATE DATABASE finexito OWNER finexito'
 WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'finexito') \gexec
+SELECT 'CREATE ROLE crm LOGIN CREATEDB PASSWORD ''crm'''
+WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'crm') \gexec
+SELECT 'CREATE DATABASE crm OWNER crm'
+WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = 'crm') \gexec

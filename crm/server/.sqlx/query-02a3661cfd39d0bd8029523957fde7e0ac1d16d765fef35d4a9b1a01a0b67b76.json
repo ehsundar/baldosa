@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pages SET kind = $2, title = $3, summary = $4, blocks = $5,\n                            version = version + 1, updated_at = now()\n                      WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "02a3661cfd39d0bd8029523957fde7e0ac1d16d765fef35d4a9b1a01a0b67b76"
+}

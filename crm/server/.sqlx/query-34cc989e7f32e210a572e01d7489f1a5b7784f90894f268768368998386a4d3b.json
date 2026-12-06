@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pages SET published_revision_id = $2, published_version = version,\n                    first_published_at = COALESCE(first_published_at, now())\n              WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "34cc989e7f32e210a572e01d7489f1a5b7784f90894f268768368998386a4d3b"
+}

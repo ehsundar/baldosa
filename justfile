@@ -1,4 +1,4 @@
-# Task runner for the whole repository (Baldosa, identity, the platform, the landing page). `just` lists recipes; see docs/10-development.md and docs/runbooks/local-development.md.
+# Task runner for the whole repository (Baldosa, Finexito, the CRM, identity, the platform, the landing page). `just` lists recipes; see docs/10-development.md and docs/runbooks/local-development.md.
 
 set dotenv-load := true
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -13,11 +13,12 @@ web_pkg := "baldosa/clients/web/package.json"
 default:
     @just --list
 
-# Identity service and Finexito databases (local; their migrations run when they start).
+# Identity service, Finexito and CRM databases (local; their migrations run when they start).
 identity_db := "postgres://identity:identity@localhost:5432/identity"
 finexito_db := "postgres://finexito:finexito@localhost:5432/finexito"
+crm_db := "postgres://crm:crm@localhost:5432/crm"
 
-# Run everything locally behind the gateway on http://localhost:8000/baldosa/ and /finexito/: infra, migrations, the
+# Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/ and /crm/: infra, migrations, the
 # identity service (:8081/:8082, dev sign-in on), the API on :8080 and the web client on :5173.
 # BALDOSA_DEV_AUTH=1 (dev tools in the API) unless the environment already sets it.
 dev: infra-up migrate
@@ -27,7 +28,9 @@ dev: infra-up migrate
     (cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve) &
     (cd baldosa/server && BALDOSA_DEV_AUTH="${BALDOSA_DEV_AUTH:-1}" cargo run --bin baldosa -- serve) &
     (cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo run -- serve) &
+    (cd crm/server && DATABASE_URL="{{ crm_db }}" cargo run -- serve) &
     pnpm -C finexito/web dev &
+    pnpm -C crm/web dev &
     if [ -f {{ web_pkg }} ]; then
         pnpm -C baldosa/clients/web dev &
     else
@@ -48,11 +51,29 @@ finexito:
     pnpm -C finexito/web dev &
     wait
 
+# Run only the CRM's server (:8084) and web app (:5175); through the gateway: http://localhost:8000/crm/
+# (and every app's /pages/…). Load the showcase content once with `just crm-seed`.
+crm:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
+    (cd crm/server && DATABASE_URL="{{ crm_db }}" cargo run -- serve) &
+    pnpm -C crm/web dev &
+    wait
+
+# Load the CRM's showcase content (crm/server/seed/) and publish it; `just crm-seed --overwrite` replaces it.
+crm-seed *args:
+    cd crm/server && DATABASE_URL="{{ crm_db }}" cargo run -q -- seed {{ args }}
+
+# Grant a platform role (admin, crm.editor, baldosa.admin…) to a user of the local identity service.
+grant email role:
+    cd identity && DATABASE_URL="{{ identity_db }}" cargo run -q -- grant {{ email }} {{ role }}
+
 # Run only the identity service (:8081 public, :8082 internal), with the dev sign-in.
 identity:
     cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve
 
-# Create the identity and Finexito roles and databases in an existing dev volume (fresh volumes get them
+# Create the identity, Finexito and CRM roles and databases in an existing dev volume (fresh volumes get them
 # automatically; safe to repeat).
 dev-dbs:
     {{ compose }} exec -T postgres psql -U baldosa -d baldosa -v ON_ERROR_STOP=1 < baldosa/infra/postgres/dev-init.sql
@@ -128,6 +149,10 @@ check:
     cd finexito/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
     cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo sqlx prepare --check -- --all-targets
     pnpm -C finexito/web typecheck && pnpm -C finexito/web lint
+    cd crm/server && cargo fmt --check
+    cd crm/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
+    cd crm/server && DATABASE_URL="{{ crm_db }}" cargo sqlx prepare --check -- --all-targets
+    pnpm -C crm/web typecheck && pnpm -C crm/web lint
     just gen-check
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web typecheck && pnpm -C baldosa/clients/web lint; else echo "baldosa/clients/web not found: skipping web checks"; fi
 
@@ -139,6 +164,7 @@ test:
     pnpm -C bui/web test
     cd identity && DATABASE_URL="{{ identity_db }}" cargo test
     cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo test
+    cd crm/server && DATABASE_URL="{{ crm_db }}" cargo test
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web test; else echo "baldosa/clients/web not found: skipping web tests"; fi
 
 # Format Rust code.
@@ -147,6 +173,7 @@ fmt:
     cd bui/rust && cargo fmt
     cd bui/server && cargo fmt
     cd finexito/server && cargo fmt
+    cd crm/server && cargo fmt
 
 # --- Production (docs/09-infrastructure.md, docs/runbooks/deploy.md) ---------------------------------
 
@@ -181,7 +208,8 @@ deploy-config host="hetzner":
 vm-status host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh status
 
-# Point an app (identity | baldosa-api | baldosa-web | landing) back at its previous release.
+# Point an app (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | crm-api | crm-web | landing)
+# back at its previous release.
 rollback app host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh rollback {{ app }}
 

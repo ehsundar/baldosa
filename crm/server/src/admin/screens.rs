@@ -1,0 +1,670 @@
+//! Admin screens (editors only).
+//!
+//! | Route | Presentation | Shows |
+//! |---|---|---|
+//! | `/admin` | root | spaces with page counts; recent changes |
+//! | `/admin/spaces/{space}` | push | the space's pages with their state |
+//! | `/admin/spaces/{space}/new` | sheet | a new page: kind, path, title, summary |
+//! | `/admin/pages/{id}` | push | the editor: state, details, blocks, publish |
+//! | `/admin/pages/{id}/details` | sheet | kind, path, title, summary |
+//! | `/admin/pages/{id}/blocks/{n}`, `…/blocks/new?type=` | sheet | one block; move, delete |
+//! | `/admin/pages/{id}/preview` | push | the draft as readers would see it |
+//! | `/admin/pages/{id}/revisions` | push | published revisions |
+//! | `/admin/revisions/{id}` | push | one revision; restore it to the draft |
+
+use std::collections::BTreeMap;
+
+use bui::{
+    Action, ChoiceStyle, Component, DateStyle, DisplayValue, Icon, Presentation, Screen, TextStyle,
+    TextTone, Tone, build::*,
+};
+use uuid::Uuid;
+
+use super::key;
+use crate::{
+    content::{
+        Block, Kind, SITE, excerpt,
+        render::{self, PageView, page_key, rfc3339},
+        repo,
+    },
+    error::ApiError,
+    ui::Ctx,
+};
+
+/// The pattern of a path, for instant feedback (the server checks again).
+const PATH_PATTERN: &str = "^[a-z0-9]+(-[a-z0-9]+)*(/[a-z0-9]+(-[a-z0-9]+)*)*$";
+
+pub async fn build(
+    ctx: &Ctx,
+    path: &str,
+    query: &BTreeMap<String, String>,
+) -> Result<Screen, ApiError> {
+    ctx.editor()?;
+    let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+    let uuid = |s: &str| s.parse::<Uuid>().map_err(|_| ApiError::NotFound);
+    match segments.as_slice() {
+        ["admin"] => home(ctx).await,
+        ["admin", "spaces", space] => space_pages(ctx, space).await,
+        ["admin", "spaces", space, "new"] => new_page(ctx, space).await,
+        ["admin", "pages", id] => editor(ctx, uuid(id)?).await,
+        ["admin", "pages", id, "details"] => details(ctx, uuid(id)?).await,
+        ["admin", "pages", id, "blocks", "new"] => {
+            let kind = query.get("type").map_or("markdown", String::as_str);
+            block_editor(ctx, uuid(id)?, None, kind).await
+        }
+        ["admin", "pages", id, "blocks", n] => {
+            let n: usize = n.parse().map_err(|_| ApiError::NotFound)?;
+            block_editor(ctx, uuid(id)?, Some(n), "").await
+        }
+        ["admin", "pages", id, "preview"] => preview(ctx, uuid(id)?).await,
+        ["admin", "pages", id, "revisions"] => revisions(ctx, uuid(id)?).await,
+        ["admin", "revisions", id] => revision(ctx, uuid(id)?).await,
+        _ => Err(ApiError::NotFound),
+    }
+}
+
+async fn page_or_404(ctx: &Ctx, id: Uuid) -> Result<repo::Page, ApiError> {
+    repo::page(ctx.db(), id).await?.ok_or(ApiError::NotFound)
+}
+
+fn state_badge(published: bool, changes: bool) -> bui::Badge {
+    match (published, changes) {
+        (false, _) => badge("Draft", Tone::Neutral),
+        (true, true) => badge("Changed", Tone::Warning),
+        (true, false) => badge("Live", Tone::Positive),
+    }
+}
+
+async fn home(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let limit = ctx.config().limits.content.audit_entries;
+    let spaces = repo::spaces(ctx.db()).await?;
+    let audit = repo::recent_audit(ctx.db(), limit).await?;
+    let space_rows = spaces
+        .into_iter()
+        .map(|s| {
+            row(s.name)
+                .subtitle(s.description)
+                .trailing_text(format!("{} pages · {} live", s.pages, s.published))
+                .action(Action::navigate(format!("/admin/spaces/{}", s.id)))
+        })
+        .collect();
+    let audit_rows = audit
+        .into_iter()
+        .map(|a| {
+            let mut r = row(a.summary)
+                .subtitle(a.email.unwrap_or_else(|| "seed".into()))
+                .trailing_value(DisplayValue::datetime(rfc3339(a.at), DateStyle::Relative));
+            if let Some(page) = a.page_id {
+                r = r.action(Action::navigate(format!("/admin/pages/{page}")));
+            }
+            r
+        })
+        .collect();
+    Ok(Screen::root("crm_admin", "/admin")
+        .title("Content")
+        .refresh_on([key()])
+        .body(ui![
+            section("Spaces", ui![list(space_rows)]),
+            section(
+                "Recent changes",
+                ui![list(audit_rows).empty(empty_state("Nothing changed yet").icon(Icon::History))]
+            ),
+        ]))
+}
+
+async fn space_pages(ctx: &Ctx, space: &str) -> Result<Screen, ApiError> {
+    let s = repo::space(ctx.db(), space)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let limit = ctx.config().limits.content.admin_page_size;
+    let pages = repo::pages_in_space(ctx.db(), &s.id, limit).await?;
+    let where_shown = if s.mounted {
+        format!(
+            "Pages show inside the app at {}/pages/…; fragments are embedded with the route /pages/<path>.",
+            s.base_path
+        )
+    } else {
+        format!(
+            "Pages show at {}/<path>; posts are listed on {}/blog.",
+            s.base_path, s.base_path
+        )
+    };
+    let rows = pages
+        .into_iter()
+        .map(|p| {
+            let kind = Kind::parse(&p.kind).map_or("Page", Kind::label);
+            row(p.title)
+                .subtitle(format!("{kind} · {}", p.path))
+                .badge(state_badge(
+                    p.published_version.is_some(),
+                    p.published_version != Some(p.version),
+                ))
+                .action(Action::navigate(format!("/admin/pages/{}", p.id)))
+        })
+        .collect();
+    Ok(
+        Screen::push("crm_admin_space", format!("/admin/spaces/{}", s.id))
+            .title(s.name)
+            .refresh_on([key()])
+            .toolbar(ui![icon_button(
+                Icon::Add,
+                "New page",
+                Action::navigate_as(format!("/admin/spaces/{}/new", s.id), Presentation::Sheet)
+            )])
+            .body(ui![
+                text(where_shown)
+                    .style(TextStyle::Callout)
+                    .tone(TextTone::Secondary),
+                list(rows).empty(empty_state("No pages yet").icon(Icon::Edit).button(button(
+                    "New page",
+                    Action::navigate_as(format!("/admin/spaces/{}/new", s.id), Presentation::Sheet)
+                ))),
+            ]),
+    )
+}
+
+fn kind_choice(value: Kind) -> bui::Choice {
+    choice(
+        "kind",
+        "Kind",
+        Kind::ALL
+            .into_iter()
+            .map(|k| option(k.as_str(), k.label()))
+            .collect(),
+    )
+    .style(ChoiceStyle::Segmented)
+    .value(value.as_str())
+    .required()
+}
+
+fn meta_fields(ctx: &Ctx, path: &str, title: &str, summary: &str) -> Vec<Component> {
+    let l = &ctx.config().limits.content;
+    let max = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    ui![
+        text_field("path", "Path")
+            .value(path)
+            .placeholder("listing/features")
+            .help("Lower-case words joined by - and segments by /.")
+            .autocapitalise(bui::Autocapitalise::None)
+            .required()
+            .max_len(max(l.path_chars))
+            .pattern(
+                PATH_PATTERN,
+                "Use lower-case letters and digits, words joined by - and segments by /."
+            ),
+        text_field("title", "Title")
+            .value(title)
+            .required()
+            .max_len(max(l.title_chars)),
+        text_area("summary", "Summary")
+            .value(summary)
+            .help("Shown on the blog and under a post's title.")
+            .max_len(max(l.summary_chars))
+            .lines(3),
+    ]
+}
+
+async fn new_page(ctx: &Ctx, space: &str) -> Result<Screen, ApiError> {
+    let s = repo::space(ctx.db(), space)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let default_kind = if s.id == SITE { Kind::Post } else { Kind::Page };
+    let mut children = ui![hidden("space", s.id.as_str()), kind_choice(default_kind)];
+    children.extend(meta_fields(ctx, "", "", ""));
+    Ok(
+        Screen::sheet("crm_admin_new", format!("/admin/spaces/{}/new", s.id))
+            .title(format!("New in {}", s.name))
+            .body(ui![
+                form("page", children).on_submit(Action::submit("admin.page.create"))
+            ])
+            .footer(ui![button(
+                "Create",
+                Action::submit_form("admin.page.create", "page")
+            )
+            .primary()]),
+    )
+}
+
+async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let config = ctx.config();
+    let p = page_or_404(ctx, id).await?;
+    let space = repo::space(ctx.db(), &p.space_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let kind = Kind::parse(&p.kind).unwrap_or(Kind::Page);
+    let route = space.route_of(&p.path);
+
+    let mut menu_items = vec![
+        menu_item(
+            "Edit details",
+            Action::navigate_as(format!("/admin/pages/{id}/details"), Presentation::Sheet),
+        )
+        .icon(Icon::Edit),
+        menu_item(
+            "Preview draft",
+            Action::navigate(format!("/admin/pages/{id}/preview")),
+        )
+        .icon(Icon::Show),
+        menu_item(
+            format!("Revisions ({})", p.revisions),
+            Action::navigate(format!("/admin/pages/{id}/revisions")),
+        )
+        .icon(Icon::History),
+    ];
+    if p.is_published() {
+        menu_items.push(
+            menu_item(
+                "Unpublish",
+                Action::call("admin.page.unpublish").param("id", id.to_string()),
+            )
+            .icon(Icon::Hide)
+            .confirm(
+                confirm("Unpublish this page?", "Unpublish", "Cancel")
+                    .message("Readers will get “not found” until it is published again."),
+            ),
+        );
+    }
+    menu_items.push(
+        menu_item(
+            "Delete",
+            Action::call("admin.page.delete").param("id", id.to_string()),
+        )
+        .icon(Icon::Delete)
+        .destructive()
+        .confirm(
+            confirm("Delete this page?", "Delete", "Cancel")
+                .message("The draft and every revision are deleted. This cannot be undone.")
+                .destructive(),
+        ),
+    );
+
+    let state = match (p.is_published(), p.has_changes()) {
+        (false, _) => {
+            banner(Tone::Neutral, "Not published: only editors can see it.").title("Draft")
+        }
+        (true, true) => banner(
+            Tone::Warning,
+            "The draft has changes readers do not see yet.",
+        )
+        .title("Changed since publishing"),
+        (true, false) => banner(Tone::Positive, "Readers see this version.").title("Live"),
+    };
+    let mut facts = vec![
+        ("Space".to_owned(), DisplayValue::text(space.name.clone())),
+        ("Kind".to_owned(), DisplayValue::text(kind.label())),
+        (
+            "Address".to_owned(),
+            DisplayValue::text(format!("{}{route}", space.base_path)),
+        ),
+        (
+            "Draft version".to_owned(),
+            DisplayValue::number(p.version.into()),
+        ),
+        (
+            "Updated".to_owned(),
+            DisplayValue::datetime(rfc3339(p.updated_at), DateStyle::Relative),
+        ),
+    ];
+    if let Some(n) = p.published_number {
+        facts.insert(
+            4,
+            ("Live revision".to_owned(), DisplayValue::number(n.into())),
+        );
+    }
+    if let Some(e) = &p.updated_by_email {
+        facts.push(("By".to_owned(), DisplayValue::text(e.clone())));
+    }
+
+    let mut links = Vec::new();
+    if p.is_published() && kind != Kind::Fragment {
+        links.push(
+            row("Open the live page")
+                .icon(Icon::External)
+                .action(Action::open_url_trusted(space.url_of(config, &p.path))),
+        );
+    }
+    if kind == Kind::Fragment {
+        links.push(
+            row("Copy the embed route")
+                .subtitle(route.clone())
+                .icon(Icon::Copy)
+                .action(Action::copy(route.clone(), "Embed route copied")),
+        );
+    }
+
+    let max = config.limits.content.excerpt_chars;
+    let block_rows = p
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| {
+            row(format!("{} · {}", i + 1, block_label(b)))
+                .subtitle(excerpt(b, max))
+                .action(Action::navigate_as(
+                    format!("/admin/pages/{id}/blocks/{i}"),
+                    Presentation::Sheet,
+                ))
+        })
+        .collect();
+    let add = |t: &str, label: &str, icon: Icon| {
+        row(label).icon(icon).action(Action::navigate_as(
+            format!("/admin/pages/{id}/blocks/new?type={t}"),
+            Presentation::Sheet,
+        ))
+    };
+
+    let mut body = ui![state, key_value(facts)];
+    if !links.is_empty() {
+        body.push(list(links).into());
+    }
+    body.push(
+        section(
+            "Blocks",
+            ui![list(block_rows).empty(
+                empty_state("No blocks yet")
+                    .icon(Icon::Edit)
+                    .message("Add Markdown for prose, a BUI component for anything else.")
+            )],
+        )
+        .into(),
+    );
+    body.push(
+        section(
+            "Add a block",
+            ui![list(vec![
+                add("markdown", "Markdown", Icon::Edit),
+                add("bui", "BUI component", Icon::Grid),
+                add("fragment", "Fragment of this space", Icon::Link),
+            ])],
+        )
+        .into(),
+    );
+    let mut publish = button(
+        if p.is_published() {
+            "Publish changes"
+        } else {
+            "Publish"
+        },
+        Action::call("admin.page.publish")
+            .param("id", id.to_string())
+            .param("version", i64::from(p.version)),
+    )
+    .primary()
+    .icon(Icon::Check);
+    if !p.has_changes() {
+        publish = publish.disabled();
+    }
+    Ok(Screen::push("crm_admin_page", format!("/admin/pages/{id}"))
+        .title(p.title.clone())
+        .refresh_on([key(), page_key(id)])
+        .toolbar(ui![menu("Page menu", menu_items)])
+        .body(body)
+        .footer(ui![publish]))
+}
+
+fn block_label(b: &Block) -> &'static str {
+    match b {
+        Block::Markdown { .. } => "Markdown",
+        Block::Bui { .. } => "BUI component",
+        Block::Fragment { .. } => "Fragment",
+    }
+}
+
+async fn details(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let p = page_or_404(ctx, id).await?;
+    let mut children = ui![
+        hidden("id", id.to_string()),
+        hidden("version", i64::from(p.version)),
+        kind_choice(Kind::parse(&p.kind).unwrap_or(Kind::Page)),
+    ];
+    children.extend(meta_fields(ctx, &p.path, &p.title, &p.summary));
+    Ok(
+        Screen::sheet("crm_admin_details", format!("/admin/pages/{id}/details"))
+            .title("Details")
+            .refresh_on([page_key(id)])
+            .body(ui![
+                form("details", children).on_submit(Action::submit("admin.page.update"))
+            ])
+            .footer(ui![button(
+                "Save",
+                Action::submit_form("admin.page.update", "details")
+            )
+            .primary()]),
+    )
+}
+
+async fn block_editor(
+    ctx: &Ctx,
+    id: Uuid,
+    index: Option<usize>,
+    new_type: &str,
+) -> Result<Screen, ApiError> {
+    let l = &ctx.config().limits.content;
+    let p = page_or_404(ctx, id).await?;
+    let existing = match index {
+        Some(i) => Some(p.blocks.get(i).ok_or(ApiError::NotFound)?),
+        None => None,
+    };
+    let kind: &str = match existing {
+        Some(b) => b.type_name(),
+        None => new_type,
+    };
+    let max = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let field: Component = match (kind, existing) {
+        ("markdown", b) => {
+            let value = match b {
+                Some(Block::Markdown { text }) => text.as_str(),
+                _ => "",
+            };
+            text_area("text", "Markdown")
+                .value(value)
+                .help("Headings, **bold**, *italic*, [links](/pages/x), lists, > quotes, code, ![images](https://…) and ---.")
+                .required()
+                .max_len(max(l.markdown_chars))
+                .lines(16)
+                .into()
+        }
+        ("bui", b) => {
+            let value = match b {
+                Some(Block::Bui { component }) => {
+                    serde_json::to_string_pretty(component).unwrap_or_default()
+                }
+                _ => String::new(),
+            };
+            text_area("json", "BUI component (JSON)")
+                .value(value)
+                .placeholder(r#"{"type": "banner", "tone": "info", "text": "…"}"#)
+                .help("One component of bui/contracts/bui.schema.json; no forms or inputs.")
+                .required()
+                .lines(16)
+                .into()
+        }
+        ("fragment", b) => {
+            let value = match b {
+                Some(Block::Fragment { path }) => path.as_str(),
+                _ => "",
+            };
+            text_field("path", "Fragment path")
+                .value(value)
+                .placeholder("blocks/listing-tips")
+                .help("A fragment of this space; its published blocks are included here.")
+                .autocapitalise(bui::Autocapitalise::None)
+                .required()
+                .pattern(
+                    PATH_PATTERN,
+                    "Use lower-case letters and digits, words joined by - and segments by /.",
+                )
+                .into()
+        }
+        _ => return Err(ApiError::NotFound),
+    };
+    let index_value = index.map_or(-1, |i| i64::try_from(i).unwrap_or(-1));
+    let route = match index {
+        Some(i) => format!("/admin/pages/{id}/blocks/{i}"),
+        None => format!("/admin/pages/{id}/blocks/new?type={kind}"),
+    };
+    let mut screen = Screen::sheet("crm_admin_block", route)
+        .title(match index {
+            Some(i) => format!("Block {}", i + 1),
+            None => "New block".to_owned(),
+        })
+        .detents([bui::Detent::Large])
+        .body(ui![form(
+            "block",
+            ui![
+                hidden("id", id.to_string()),
+                hidden("version", i64::from(p.version)),
+                hidden("index", index_value),
+                hidden("type", kind),
+                field,
+            ]
+        )
+        .on_submit(Action::submit("admin.block.save"))])
+        .footer(ui![button(
+            "Save",
+            Action::submit_form("admin.block.save", "block")
+        )
+        .primary()]);
+    if let Some(i) = index {
+        let call = |action: &str| {
+            Action::call(action)
+                .param("id", id.to_string())
+                .param("version", i64::from(p.version))
+                .param("index", index_value)
+        };
+        let mut items = Vec::new();
+        if i > 0 {
+            items.push(menu_item(
+                "Move up",
+                call("admin.block.move").param("direction", "up"),
+            ));
+        }
+        if i + 1 < p.blocks.len() {
+            items.push(menu_item(
+                "Move down",
+                call("admin.block.move").param("direction", "down"),
+            ));
+        }
+        items.push(
+            menu_item("Delete block", call("admin.block.delete"))
+                .icon(Icon::Delete)
+                .destructive()
+                .confirm(confirm("Delete this block?", "Delete", "Cancel").destructive()),
+        );
+        screen = screen.toolbar(ui![menu("Block menu", items)]);
+    }
+    Ok(screen)
+}
+
+async fn preview(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let p = page_or_404(ctx, id).await?;
+    let space = repo::space(ctx.db(), &p.space_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let includes = render::includes(ctx.db(), &space.id, &p.blocks).await?;
+    let notice = match p.published_number {
+        Some(n) => format!("Draft preview. Readers see revision {n}."),
+        None => "Draft preview. Not published yet.".to_owned(),
+    };
+    let screen = render::page_screen(
+        ctx.config(),
+        &PageView {
+            space: &space,
+            path: &p.path,
+            route: format!("/admin/pages/{id}/preview"),
+            presentation: Presentation::Push,
+            page_id: id,
+            kind: Kind::parse(&p.kind).unwrap_or(Kind::Page),
+            title: &p.title,
+            summary: &p.summary,
+            blocks: &p.blocks,
+            first_published_at: None,
+            notice: Some(notice),
+            shareable: false,
+        },
+        &includes,
+    );
+    Ok(screen)
+}
+
+async fn revisions(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let p = page_or_404(ctx, id).await?;
+    let limit = ctx.config().limits.content.revisions_listed;
+    let rows = repo::revisions(ctx.db(), id, limit)
+        .await?
+        .into_iter()
+        .map(|r| {
+            let mut row = row(format!("Revision {}", r.number))
+                .subtitle(format!(
+                    "{} · {}",
+                    r.title,
+                    r.published_by_email.unwrap_or_else(|| "seed".into())
+                ))
+                .trailing_value(DisplayValue::datetime(
+                    rfc3339(r.published_at),
+                    DateStyle::DateTime,
+                ))
+                .action(Action::navigate(format!("/admin/revisions/{}", r.id)));
+            if r.live {
+                row = row.badge(badge("Live", Tone::Positive));
+            }
+            row
+        })
+        .collect();
+    Ok(Screen::push(
+        "crm_admin_revisions",
+        format!("/admin/pages/{id}/revisions"),
+    )
+    .title(format!("Revisions of {}", p.title))
+    .refresh_on([key(), page_key(id)])
+    .body(ui![list(rows).empty(
+        empty_state("Never published")
+            .icon(Icon::History)
+            .message("Each publish keeps a revision you can go back to.")
+    )]))
+}
+
+async fn revision(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let r = repo::revision(ctx.db(), id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let p = page_or_404(ctx, r.page_id).await?;
+    let space = repo::space(ctx.db(), &p.space_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let includes = render::includes(ctx.db(), &space.id, &r.blocks).await?;
+    let mut notice = format!("Revision {}.", r.number);
+    if r.live {
+        notice.push_str(" Readers see this one.");
+    }
+    let screen = render::page_screen(
+        ctx.config(),
+        &PageView {
+            space: &space,
+            path: &p.path,
+            route: format!("/admin/revisions/{id}"),
+            presentation: Presentation::Push,
+            page_id: p.id,
+            kind: Kind::parse(&r.kind).unwrap_or(Kind::Page),
+            title: &r.title,
+            summary: &r.summary,
+            blocks: &r.blocks,
+            first_published_at: Some(r.published_at),
+            notice: Some(notice),
+            shareable: false,
+        },
+        &includes,
+    );
+    Ok(screen.footer(ui![button(
+        "Restore to the draft",
+        Action::call("admin.revision.restore")
+            .param("revision", id.to_string())
+            .param("version", i64::from(p.version))
+    )
+    .icon(Icon::History)
+    .confirm(
+        confirm("Restore this revision?", "Restore", "Cancel").message(
+            "The draft's kind, title, summary and blocks are replaced. Publish to show it."
+        )
+    )]))
+}

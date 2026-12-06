@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.path, r.blocks AS \"blocks: Json<Vec<Block>>\"\n             FROM pages p JOIN page_revisions r ON r.id = p.published_revision_id\n            WHERE p.space_id = $1 AND p.path = ANY($2) AND r.kind = 'fragment'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "blocks: Json<Vec<Block>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "page_revisions",
+            "name": "blocks"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c7345af3204f7f04783616a08e5ce3a74e10f72ed7e25d053f76a8e284c55e7c"
+}
