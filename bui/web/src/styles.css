@@ -125,4 +125,35 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Everything you can click shows the pointer, in every app: Tailwind v4 dropped it for buttons, so it
+     is set here once rather than on each component (docs/15-design-system.md). A component that needs
+     another cursor (grab, crosshair) says so with a utility, which wins over this layer. Guarded by
+     src/cursor.test.ts. */
+  :where(
+    button,
+    [role='button'],
+    [role='tab'],
+    [role='link'],
+    [role='menuitem'],
+    [role='menuitemcheckbox'],
+    [role='menuitemradio'],
+    [role='option'],
+    [role='checkbox'],
+    [role='radio'],
+    [role='switch'],
+    a[href],
+    summary,
+    select,
+    label[for],
+    input[type='checkbox'],
+    input[type='radio'],
+    input[type='file'],
+    input[type='color'],
+    input[type='range']
+  ) {
+    cursor: pointer;
+  }
+  :where(:disabled, [aria-disabled='true'], [data-disabled]) {
+    cursor: not-allowed;
+  }
 }
