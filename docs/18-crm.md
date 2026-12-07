@@ -5,8 +5,9 @@ the site's pages and blog at `https://ehsandar.dev/crm/`, and pages and snippets
 their own. Content lives in **spaces** (`site`, `baldosa`, `finexito`); a page is Markdown and BUI blocks,
 edited as a draft and published as immutable revisions. Apps show a CRM page at their own path through a
 **gateway mount** (`/baldosa/pages/listing/features`) and a piece of one inside their screens with the BUI
-1.2 **`embed`** component. Admin screens and actions are BUI on the same API, for editors only: people with
-the platform role `admin` or `crm.editor` ([ADR-0022](adr/0022-platform-roles.md)). The admin site's own look
+1.2 **`embed`** component. Admin screens and actions are BUI on the same API, for people with the
+permissions: every action needs `crm.<action id>` and the admin screens `crm.admin.view`
+([ADR-0023](adr/0023-permissions-per-action.md); the role `crm.editor` grants `crm.admin.*`). The admin site's own look
 comes later; its screens already work in any BUI client (`/crm/admin`).
 
 ## 1. Pieces
@@ -79,7 +80,7 @@ environment because BUI links must be `https`.
 
 ## 4. Admin (BUI, editors only)
 
-Screens under `/admin` (401 signed out, 403 without `admin` or `crm.editor`):
+Screens under `/admin` need `crm.admin.view` (401 signed out, 403 without it):
 
 | Route | Presentation | Shows |
 |---|---|---|
@@ -92,7 +93,8 @@ Screens under `/admin` (401 signed out, 403 without `admin` or `crm.editor`):
 | `/admin/pages/{id}/preview` | push | The draft as readers would see it |
 | `/admin/pages/{id}/revisions`, `/admin/revisions/{id}` | push | Revisions; one revision with **Restore to the draft** |
 
-Actions (all re-check the role; draft writes carry the `version` the editor saw, and another version is an
+Actions each need `crm.<action id>` (`crm.admin.page.publish`…; without it an `error` with code
+`forbidden`), so a role can allow editing without publishing. Draft writes carry the `version` the editor saw, and another version is an
 `error` with code `stale` that reloads the editor):
 
 | Action | Params | Does |

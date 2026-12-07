@@ -34,7 +34,7 @@ Through the gateway at `/finexito/api` (prefix stripped), the same shape as ever
 | Route | What |
 |---|---|
 | `GET /v1/ui/screens{route}` | A screen adapted to the client (`Baldosa-UI`), with `ETag`; every screen needs sign-in (401 otherwise) |
-| `POST /v1/ui/actions/{id}` | An action; idempotent per `(user, action, Idempotency-Key)`; writes need `X-Baldosa-Client` (CSRF) |
+| `POST /v1/ui/actions/{id}` | An action; needs the permission `finexito.<id>` (`member` grants `finexito.todos.*`, [ADR-0023](adr/0023-permissions-per-action.md)); idempotent per `(user, action, Idempotency-Key)`; writes need `X-Baldosa-Client` (CSRF) |
 | `GET /v1/ui/theme` | Indigo accent, 10 dp radius |
 | `GET /healthz` | Database reachable |
 

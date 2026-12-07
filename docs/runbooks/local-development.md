@@ -86,7 +86,7 @@ Without them the sign-in page offers only the dev form (`IDENTITY_DEV_AUTH=true`
 | `just identity` / `just api` / `just web` | Run one part only |
 | `just dev-dbs` | Create the identity, Finexito and CRM roles and databases in an existing dev volume (safe to repeat) |
 | `just crm` / `just crm-seed` | Run only the CRM (:8084, web :5175) / load and publish its showcase content |
-| `just grant <email> <role>` | Grant a platform role (`admin`, `crm.editor`, `baldosa.admin`) in the local identity service |
+| `just grant <email> <role>` | Grant a role (`admin`, `crm.editor`, `baldosa.admin`, `member`) in the local identity service; `cd identity && cargo run -- roles` lists them |
 | `just infra-up` / `just infra-down` | Start / stop Postgres, MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations (`baldosa migrate`) |
 | `just migration-add <name>` | New sequential SQL migration in `baldosa/server/migrations/` |

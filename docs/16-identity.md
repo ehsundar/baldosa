@@ -105,8 +105,8 @@ For every request under an app's API path Caddy calls `GET /verify?app=<id>` wit
 | `require=1` in the gateway route and no identity | `401 unauthenticated` | returns the 401 |
 
 Headers: `X-Auth-User-Id`, `X-Auth-Session-Id`, `X-Auth-Email`, `X-Auth-Name`, `X-Auth-Picture`
-(non-ASCII percent-encoded), `X-Auth-Via`, and `X-Auth-Roles` (the user's platform roles, comma-separated and
-sorted, absent when there are none; §12). Caddy deletes all of them from the client's request first
+(non-ASCII percent-encoded), `X-Auth-Via`, and `X-Auth-Permissions` (the permission patterns the user's roles
+grant in this app, comma-separated and sorted, absent when there are none; §12). Caddy deletes all of them from the client's request first
 (`platform/caddy/Caddyfile`), so only the identity service can set them. Results are cached in-process for
 `limits.verify_cache_secs` (30 s); sign-out, suspension and "sign out everywhere" evict at once.
 Browser sessions slide: a session used after `session_renew_after_secs` is extended to a full
@@ -171,7 +171,7 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 | `identity migrate` | Apply migrations and exit |
 | `identity keygen` | Print a new signing key |
 | `identity suspend <email>` / `identity restore <email>` | Suspend (ends every session) or restore a user |
-| `identity grant <email> <role>` / `identity revoke <email> <role>` / `identity roles <email>` | Platform roles (§12); apps see a change within `limits.verify_cache_secs` |
+| `identity grant <email> <role>` / `identity revoke <email> <role>` / `identity roles [<email>]` | Roles and permissions (§12); apps see a change within `limits.verify_cache_secs` |
 
 In production: `platform run identity suspend someone@example.com`.
 
@@ -192,23 +192,42 @@ Finexito ([Finexito](17-finexito.md)) is the worked example.
    before the app's `authed_api` line, and a space for it in the CRM ([CRM](18-crm.md)).
 6. Store the platform user id as the app's user key. The web app is `createApp({ appId: '<id>', … })` from
    `@ehsandar/bui` ([BUI](../bui/README.md)), which sends people to `/auth/login?app=<id>&return_to=/<id>/…`.
-7. Admin screens and actions are BUI on the app's own API, gated by platform roles (§12).
+7. Every action checks `<id>.<action id>` against `X-Auth-Permissions` (`bui_server::permissions`); add the
+   customer-facing ones to `member` and the rest to an admin role (§12).
 
-## 12. Platform roles
+## 12. Permissions and roles
 
-Extra access is a role on the one platform user ([ADR-0022](adr/0022-platform-roles.md)), never a second
-account or sign-in. Table `user_roles (user_id, role, granted_at, granted_by)`; a role is `admin` (everything,
-everywhere) or `<app>.<role>` in lower-case words.
+What each person can do ([ADR-0023](adr/0023-permissions-per-action.md)):
 
-| Role | Grants |
-|---|---|
-| `admin` | Every app's admin screens and actions |
-| `crm.editor` | Editing and publishing content in the CRM ([CRM](18-crm.md)) |
-| `baldosa.admin` | Baldosa's admin (the same as an email in `auth.admin_emails`, [Auth](07-auth.md)) |
+- **Every action needs a permission** named after it, `<app>.<action id>` (`baldosa.rental.create`,
+  `finexito.todos.quick_add`, `crm.admin.page.publish`); admin screens need `<app>.admin.view`. Apps check it
+  in their action dispatcher, so new actions are covered automatically.
+- **Roles are sets of permission patterns**, in `[roles.<name>]` of `config/default.toml`: a permission,
+  a prefix with `.*`, or `*`.
+- **People get roles** (`user_roles`); every new user gets `default_roles`.
 
-`/verify` sends them as `X-Auth-Roles`; the gateway strips that header from clients like every `X-Auth-*`
-header, so apps trust it exactly as much as the user id. Each app maps roles to what they allow and checks
-them in every admin screen and action. Grant and revoke with the CLI (§10); in production
-`platform run identity grant someone@example.com crm.editor`. A change reaches running apps within
-`limits.verify_cache_secs` (30 s), since the CLI cannot evict the service's cache.
+| Role | Permissions | Who |
+|---|---|---|
+| `member` (default) | the customer-facing actions: `baldosa.profile.update`, `.session.revoke_all`, `.voucher.redeem`, `.rental.create`, `.rental.renew`, `.listing.save`, `.listing.report`, `.media.upload`; `finexito.todos.*` | everyone who signs in |
+| `admin` | `*` | the owner |
+| `crm.editor` | `crm.admin.*` | people who edit content |
+| `baldosa.admin` | `baldosa.admin.*` | Baldosa's moderators |
 
+`/verify?app=<id>` turns the user's roles into the patterns that concern that app and sends them as
+`X-Auth-Permissions`; the gateway strips that header from clients like every `X-Auth-*` header. Apps never
+see role names.
+
+**Recipes.** Switch something off for one person: revoke `member` and grant a role without it (define one
+if needed). Switch a feature on for a few people: put its permission in a new role (`beta`) and grant that.
+Change what a role holds: edit `[roles.*]` and deploy identity.
+
+```
+identity roles                              # every role and its permissions
+identity roles someone@example.com          # their roles, and what they grant in each app
+identity grant someone@example.com crm.editor
+identity revoke someone@example.com member
+```
+
+In production prefix them with `platform run` (`platform run identity roles`). Granting refuses roles that
+are not defined. A change reaches running apps within `limits.verify_cache_secs` (30 s), since the CLI cannot
+evict the service's cache.

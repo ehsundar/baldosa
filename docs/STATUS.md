@@ -147,7 +147,8 @@ posts and fragments, Markdown and BUI blocks, drafts and revisions, and BUI admi
 editors. Apps show its pages at `/<app>/pages/…` through a gateway mount (`crm_pages`, Baldosa and Finexito)
 and pieces inside their screens with BUI 1.2's `embed` (web renderer done; Baldosa's buy screen and listing
 editor embed CRM fragments). The identity service keeps platform roles (`identity grant`), sent to apps as
-`X-Auth-Roles`; the CRM needs `admin` or `crm.editor`, Baldosa also accepts `admin` / `baldosa.admin`.
+permissions (since 2026-12-07, [ADR-0023](adr/0023-permissions-per-action.md): every action of every app
+needs `<app>.<action id>`, roles are sets of permissions, everyone gets `member`).
 Showcase content: `just crm-seed`. Verified locally end to end through the gateway (mounts, embeds, 1.1
 fallbacks, roles 401/403/200). Live since 2026-12-06 at `/crm/`
 (database `crm` created and added to the nightly backup, showcase content seeded); the admin site's own look

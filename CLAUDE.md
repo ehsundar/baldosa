@@ -26,8 +26,10 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
   public bucket; Postgres is the source of truth; a publisher writes the projection via an outbox. — ADR-0011
 - **Uploads** go directly to the private bucket via presigned `PUT`; clients send a square crop; the image
   worker publishes variants. First image of a listing = tile. — ADR-0012
-- **Admin access is a platform role** (`admin`, `<app>.<role>`) granted in identity and sent as `X-Auth-Roles`;
-  apps check it in every admin screen and action. Admin APIs are BUI like everything else. — ADR-0022
+- **Every action needs a permission**, `<app>.<action id>` (admin screens `<app>.admin.view`), checked in the
+  app's action dispatcher against `X-Auth-Permissions`. Roles are sets of permission patterns in identity's
+  config (`[roles.*]`); people get roles; everyone gets `member`. A new action needs its permission added to a
+  role. Admin APIs are BUI like everything else. — ADR-0022, ADR-0023
 - **Content belongs to the CRM.** Apps show it at `/<app>/pages/…` (gateway mount, so `/pages/` is reserved in
   every app) and inside screens with BUI's `embed`; never hard-code marketing or help copy that should change
   without a release. — ADR-0021
