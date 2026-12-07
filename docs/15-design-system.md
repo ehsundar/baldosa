@@ -62,6 +62,13 @@ Rules:
 - Content in panels sits in cards and outlined lists; a form inside a section is not boxed again.
 - Tiles stay square-cornered wherever they appear (tile preview, crop preview), as on the wall.
 - Every interactive element has a visible focus ring; controls grow to 44 px under `pointer: coarse`.
+- Everything clickable shows the pointer cursor, disabled controls `not-allowed`. This is one base rule in
+  `bui/web/src/styles.css` (buttons, links, tabs, menu items, options, checkboxes, switches, `summary`…), so
+  apps and new components get it for free. Never write `cursor-default` on something clickable, and put click
+  handlers on a `button` or link, not a `div`: `bui/web/src/cursor.test.ts` fails on both, across every app.
+  A different cursor on purpose (the wall's grab, the colour field's crosshair) is a utility class.
+- The site is one installable web app: every app's `index.html` links the shared icons and
+  `/manifest.webmanifest` from `landing/` (see its README).
 
 ## 4. The wall
 
