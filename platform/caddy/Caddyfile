@@ -54,10 +54,13 @@ http://ehsandar.dev {
 	}
 
 	# --- Landing page (landing/) -------------------------------------------------------------------
-	# Everything no app claims. New apps go above this block.
+	# Everything no app claims. New apps go above this block. Also the site's icons and its web app
+	# manifest (/favicon.ico, /icons/*, /manifest.webmanifest), linked from every app's pages.
 	handle {
 		root * /srv/www/landing/current
 		header Cache-Control "no-cache"
+		@manifest path /manifest.webmanifest
+		header @manifest Content-Type "application/manifest+json"
 		file_server
 	}
 }

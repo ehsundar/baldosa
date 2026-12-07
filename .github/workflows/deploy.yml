@@ -252,7 +252,7 @@ jobs:
 
       - name: Bundle
         run: |
-          tar -czf releases/landing.tar.gz -C landing --exclude README.md .
+          tar -czf releases/landing.tar.gz -C landing --exclude README.md --exclude icons/generate.py .
           tar -czf bundle.tar.gz platform landing releases
           ls -l releases bundle.tar.gz
 
