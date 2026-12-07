@@ -3,7 +3,8 @@
 //! through the gateway, which drops any `X-Auth-*` header a client sends).
 //!
 //! - Content is public: screens work without a viewer.
-//! - Editing needs a platform role (ADR-0022) from `X-Auth-Roles`: `admin` or `crm.editor`.
+//! - Every action needs the permission `crm.<action id>` and the admin screens `crm.admin.view`
+//!   (ADR-0023), from `X-Auth-Permissions`.
 //! - The platform user id is `users.id`; the row is created on first sight.
 //! - **CSRF:** a write (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a bearer token must
 //!   carry a non-empty `X-Baldosa-Client` header, which a cross-site form cannot send.
@@ -16,32 +17,33 @@ use axum::{
 };
 use uuid::Uuid;
 
+use bui_server::permissions::{self, Permissions};
+
 use crate::{app::AppState, error::ApiError};
 
 pub const CSRF_HEADER: &str = "x-baldosa-client";
 pub const USER_ID_HEADER: &str = "x-auth-user-id";
 pub const EMAIL_HEADER: &str = "x-auth-email";
 pub const VIA_HEADER: &str = "x-auth-via";
-pub const ROLES_HEADER: &str = "x-auth-roles";
 
-/// Roles that may edit content.
-pub const EDITOR_ROLES: [&str; 2] = ["admin", "crm.editor"];
+/// This app's id: permissions are `crm.<…>`.
+pub const APP: &str = "crm";
+
+/// Opening the admin screens.
+pub const ADMIN_VIEW: &str = "crm.admin.view";
 
 /// The signed-in user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Viewer {
     pub user_id: Uuid,
     pub email: String,
-    /// Platform roles, as the gateway sent them.
-    pub roles: Vec<String>,
+    /// What the gateway says this user may do here.
+    pub permissions: Permissions,
 }
 
 impl Viewer {
-    /// May see the admin screens and run `admin.*` actions.
-    pub fn can_edit(&self) -> bool {
-        self.roles
-            .iter()
-            .any(|r| EDITOR_ROLES.contains(&r.as_str()))
+    pub fn can(&self, permission: &str) -> bool {
+        self.permissions.allows(permission)
     }
 }
 
@@ -79,15 +81,7 @@ pub fn gateway_viewer(headers: &HeaderMap) -> Option<Viewer> {
     Some(Viewer {
         user_id: header(headers, USER_ID_HEADER)?.parse().ok()?,
         email: percent_decode(header(headers, EMAIL_HEADER)?),
-        roles: header(headers, ROLES_HEADER)
-            .map(|r| {
-                r.split(',')
-                    .map(str::trim)
-                    .filter(|r| !r.is_empty())
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default(),
+        permissions: Permissions::from_header(header(headers, permissions::HEADER)),
     })
 }
 
@@ -148,18 +142,14 @@ mod tests {
             Some(Viewer {
                 user_id: id,
                 email: "ana+x@example.com".into(),
-                roles: vec![],
+                permissions: Permissions::default(),
             })
         );
-        assert!(!gateway_viewer(&h).unwrap().can_edit());
-        h.insert(
-            ROLES_HEADER,
-            HeaderValue::from_static("baldosa.admin, crm.editor"),
-        );
+        assert!(!gateway_viewer(&h).unwrap().can(ADMIN_VIEW));
+        h.insert(permissions::HEADER, HeaderValue::from_static("crm.admin.*"));
         let v = gateway_viewer(&h).unwrap();
-        assert_eq!(v.roles, ["baldosa.admin", "crm.editor"]);
-        assert!(v.can_edit());
-        h.insert(ROLES_HEADER, HeaderValue::from_static("baldosa.admin"));
-        assert!(!gateway_viewer(&h).unwrap().can_edit());
+        assert!(v.can(ADMIN_VIEW));
+        assert!(v.can("crm.admin.page.publish"));
+        assert!(!v.can("baldosa.admin.view"));
     }
 }

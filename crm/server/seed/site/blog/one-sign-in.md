@@ -1,11 +1,15 @@
 +++
 kind = "post"
 title = "One sign-in, more access"
-summary = "Admins sign in like everyone else; what they may do is a role on the same account."
+summary = "Admins sign in like everyone else; what anyone may do is a set of permissions on the same account."
 +++
-There is no separate admin login. The identity service that signs everybody in also keeps **roles**: `admin` for everything, or one app's role such as `crm.editor`.
+There is no separate admin login. The identity service that signs everybody in also decides what each person may do.
 
-The gateway passes them to every app with the user's identity, and each app decides what a role allows. Editing these pages needs `crm.editor`; moderating tiles needs `baldosa.admin`.
+- **Every action has a permission**, named after it: buying a tile needs `baldosa.rental.create`, publishing a page `crm.admin.page.publish`.
+- **Roles are sets of permissions.** Everyone gets `member`, which holds the everyday actions of every app; `crm.editor` holds the content admin; `admin` holds everything.
+- **People get roles.** Switching something off for one person means giving them a role without it; switching a new feature on for a few means a role with it.
+
+The gateway sends each app only the permissions that concern it, and the app checks one before every action.
 
 ```
 identity grant someone@example.com crm.editor

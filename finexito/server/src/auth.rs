@@ -3,6 +3,8 @@
 //! through the gateway, which drops any `X-Auth-*` header a client sends).
 //!
 //! - The platform user id is `users.id`; the row is created on first sight.
+//! - Every action needs the permission `finexito.<action id>` (ADR-0023), from `X-Auth-Permissions`;
+//!   identity's `member` role grants `finexito.todos.*`.
 //! - **CSRF:** a write (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a bearer token must
 //!   carry a non-empty `X-Baldosa-Client` header, which a cross-site form cannot send.
 
@@ -14,6 +16,8 @@ use axum::{
 };
 use uuid::Uuid;
 
+use bui_server::permissions::{self, Permissions};
+
 use crate::{app::AppState, error::ApiError};
 
 pub const CSRF_HEADER: &str = "x-baldosa-client";
@@ -21,11 +25,22 @@ pub const USER_ID_HEADER: &str = "x-auth-user-id";
 pub const EMAIL_HEADER: &str = "x-auth-email";
 pub const VIA_HEADER: &str = "x-auth-via";
 
+/// This app's id: permissions are `finexito.<…>`.
+pub const APP: &str = "finexito";
+
 /// The signed-in user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Viewer {
     pub user_id: Uuid,
     pub email: String,
+    /// What the gateway says this user may do here.
+    pub permissions: Permissions,
+}
+
+impl Viewer {
+    pub fn can(&self, permission: &str) -> bool {
+        self.permissions.allows(permission)
+    }
 }
 
 fn header<'h>(headers: &'h HeaderMap, name: &str) -> Option<&'h str> {
@@ -62,6 +77,7 @@ pub fn gateway_viewer(headers: &HeaderMap) -> Option<Viewer> {
     Some(Viewer {
         user_id: header(headers, USER_ID_HEADER)?.parse().ok()?,
         email: percent_decode(header(headers, EMAIL_HEADER)?),
+        permissions: Permissions::from_header(header(headers, permissions::HEADER)),
     })
 }
 
@@ -121,7 +137,8 @@ mod tests {
             gateway_viewer(&h),
             Some(Viewer {
                 user_id: id,
-                email: "ana+x@example.com".into()
+                email: "ana+x@example.com".into(),
+                permissions: Permissions::default(),
             })
         );
     }

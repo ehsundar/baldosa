@@ -16,6 +16,9 @@ environment = "development"
 # Dev-only sign-in by email (no password) on the chooser page. Never in production.
 dev_auth = false
 
+# Roles every new user gets (ADR-0023); the roles themselves are at the end of this file.
+default_roles = ["member"]
+
 [server]
 # Public listener: everything under /auth that browsers and apps reach through the gateway.
 bind = "0.0.0.0:8081"
@@ -111,5 +114,38 @@ path_prefix = "/crm"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false
 redirect_uris = []
-# Empty: the CRM does not call the internal API (roles come in X-Auth-Roles).
+# Empty: the CRM does not call the internal API (permissions come in X-Auth-Permissions).
 service_secret = ""
+
+# Roles (ADR-0023, docs/16-identity.md §12): named sets of permissions. Every action an app runs needs
+# the permission `<app>.<action id>`; a pattern ending in `.*` grants everything under it, `*` grants
+# everything. People get roles with `identity grant <email> <role>`; every new user gets
+# `default_roles`. To switch something off for one person, give them a role without it instead of
+# `member`; to switch something on for a few, give them an extra role with it. (`default_roles` is a
+# top-level key, near the start of this file.)
+
+[roles.member]
+description = "Everyone who signs in: the customer-facing actions of every app."
+permissions = [
+    "baldosa.profile.update",
+    "baldosa.session.revoke_all",
+    "baldosa.voucher.redeem",
+    "baldosa.rental.create",
+    "baldosa.rental.renew",
+    "baldosa.listing.save",
+    "baldosa.listing.report",
+    "baldosa.media.upload",
+    "finexito.todos.*",
+]
+
+[roles.admin]
+description = "Everything, in every app."
+permissions = ["*"]
+
+[roles."crm.editor"]
+description = "Edit and publish content in the CRM."
+permissions = ["crm.admin.*"]
+
+[roles."baldosa.admin"]
+description = "Baldosa's admin: users, coins, vouchers, moderation, the world."
+permissions = ["baldosa.admin.*"]

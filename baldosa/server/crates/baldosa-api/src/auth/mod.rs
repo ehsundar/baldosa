@@ -1,14 +1,17 @@
 //! Authentication (`docs/07-auth.md`): sign-in belongs to the platform identity service and the
 //! gateway; this module maps the gateway's identity onto Baldosa's own user (profile, role, coins).
 //!
-//! The role is `admin` when the email is in `auth.admin_emails` or the platform grants `admin` or
-//! `baldosa.admin` (ADR-0022, `X-Auth-Roles`), re-read every time the user is resolved. Start-up syncs
-//! stored roles with the email list; a role-based admin is promoted again on their next request.
+//! Permissions come from the gateway (`X-Auth-Permissions`, ADR-0023): every action needs
+//! `baldosa.<action id>`, the admin screens `baldosa.admin.view`. An email in `auth.admin_emails` gets
+//! `baldosa.*` as a bootstrap. The stored role is `admin` for whoever has `baldosa.admin.view`,
+//! re-read every time the user is resolved; start-up syncs it with the email list, and a
+//! permission-based admin is promoted again on their next request.
 //! Suspended Baldosa users act as visitors.
 
 pub mod identity;
 pub mod session;
 
+use bui_server::permissions::Permissions;
 use sqlx::PgPool;
 
 pub use session::{Admin, GatewayIdentity, MaybeUser, SessionUser, User};
@@ -21,13 +24,19 @@ use crate::{
     repo::users::{self, Role, User as UserRecord},
 };
 
-/// Platform roles that make a Baldosa admin.
-pub const ADMIN_ROLES: [&str; 2] = ["admin", "baldosa.admin"];
+/// The permissions of a gateway identity here: the gateway's, plus `baldosa.*` for an email in
+/// `auth.admin_emails`.
+pub fn permissions_for(config: &Config, id: &GatewayIdentity) -> Permissions {
+    let mut p = id.permissions.clone();
+    if config.auth.is_admin_email(&id.email) {
+        p.extend(["baldosa.*"]);
+    }
+    p
+}
 
-/// `admin` iff the email is listed in `auth.admin_emails` or a platform role grants it.
-pub fn role_for(config: &Config, email: &str, roles: &[String]) -> Role {
-    if config.auth.is_admin_email(email) || roles.iter().any(|r| ADMIN_ROLES.contains(&r.as_str()))
-    {
+/// `admin` iff these permissions open the admin screens.
+pub fn role_for(permissions: &Permissions) -> Role {
+    if permissions.allows(session::ADMIN_VIEW) {
         Role::Admin
     } else {
         Role::Member
@@ -75,7 +84,7 @@ pub async fn upsert_platform_user(
     config: &Config,
     id: &GatewayIdentity,
 ) -> Result<UserRecord, ApiError> {
-    let role = role_for(config, &id.email, &id.roles);
+    let role = role_for(&permissions_for(config, id));
     // Only https avatars can be shown in BUI documents.
     let avatar = id
         .picture
@@ -152,19 +161,21 @@ mod tests {
     fn admin_role_comes_from_config_case_insensitively() {
         let mut c = Config::defaults().unwrap();
         c.auth.admin_emails = vec!["Boss@Example.com".into()];
-        assert_eq!(role_for(&c, "boss@example.com", &[]), Role::Admin);
-        assert_eq!(role_for(&c, "other@example.com", &[]), Role::Member);
-        assert_eq!(
-            role_for(&c, "other@example.com", &["baldosa.admin".into()]),
-            Role::Admin
-        );
-        assert_eq!(
-            role_for(&c, "other@example.com", &["admin".into()]),
-            Role::Admin
-        );
-        assert_eq!(
-            role_for(&c, "other@example.com", &["crm.editor".into()]),
-            Role::Member
-        );
+        let id = |email: &str, perms: &str| GatewayIdentity {
+            user_id: uuid::Uuid::nil(),
+            session_id: uuid::Uuid::nil(),
+            email: email.into(),
+            name: None,
+            picture: None,
+            bearer: false,
+            permissions: Permissions::from_header(Some(perms)),
+        };
+        let role = |email: &str, perms: &str| role_for(&permissions_for(&c, &id(email, perms)));
+        assert_eq!(role("boss@example.com", ""), Role::Admin);
+        assert_eq!(role("other@example.com", ""), Role::Member);
+        assert_eq!(role("other@example.com", "baldosa.admin.*"), Role::Admin);
+        assert_eq!(role("other@example.com", "*"), Role::Admin);
+        assert_eq!(role("other@example.com", "baldosa.rental.*"), Role::Member);
+        assert!(permissions_for(&c, &id("boss@example.com", "")).allows("baldosa.admin.grant"));
     }
 }

@@ -9,7 +9,7 @@
 	request_header -X-Auth-Name
 	request_header -X-Auth-Picture
 	request_header -X-Auth-Via
-	request_header -X-Auth-Roles
+	request_header -X-Auth-Permissions
 	request_header CF-Connecting-IP {client_ip}
 }
 
@@ -29,7 +29,7 @@
 	handle {args[0]}/* {
 		forward_auth {args[2]} {
 			uri /verify?app={args[1]}
-			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Via X-Auth-Roles
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Via X-Auth-Permissions
 		}
 		uri strip_prefix {args[0]}
 		reverse_proxy {args[3]}
@@ -44,7 +44,7 @@
 	handle {args[0]}/api/v1/ui/screens/pages/* {
 		forward_auth {args[2]} {
 			uri /verify?app={args[1]}
-			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Via X-Auth-Roles
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Via X-Auth-Permissions
 		}
 		uri replace {args[0]}/api/v1/ui/screens/pages/ /v1/ui/screens/mounts/{args[1]}/pages/ 1
 		reverse_proxy {args[3]}

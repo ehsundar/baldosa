@@ -65,7 +65,7 @@ crm:
 crm-seed *args:
     cd crm/server && DATABASE_URL="{{ crm_db }}" cargo run -q -- seed {{ args }}
 
-# Grant a platform role (admin, crm.editor, baldosa.admin…) to a user of the local identity service.
+# Grant a role (admin, crm.editor, baldosa.admin, member; identity/config/default.toml) to a local user.
 grant email role:
     cd identity && DATABASE_URL="{{ identity_db }}" cargo run -q -- grant {{ email }} {{ role }}
 

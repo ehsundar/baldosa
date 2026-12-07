@@ -354,6 +354,7 @@ pub async fn complete(
             name: name.as_deref(),
             picture: id.picture.as_deref(),
         },
+        &config.default_roles,
     )
     .await?;
     let ev = |outcome| Event {

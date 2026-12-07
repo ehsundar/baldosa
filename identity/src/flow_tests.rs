@@ -637,27 +637,33 @@ async fn jwks_and_metadata_are_published(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
-async fn granted_roles_reach_the_gateway_and_the_session(db: PgPool) {
+async fn roles_grant_permissions_per_app(db: PgPool) {
     let h = harness(db.clone(), |_| {});
     let session = browser_sign_in(&h, "ana", "/baldosa").await;
+    // A new user is a member: customer-facing permissions, only this app's.
     assert_eq!(
         crate::repo::roles_by_email(&db, "ana@example.com")
             .await
             .unwrap()
             .map(|(_, r)| r),
-        Some(vec![])
+        Some(vec!["member".to_owned()])
     );
+    let v = verify(&h, "app=baldosa", Some(&session), None).await;
+    let perms = v.header("x-auth-permissions").unwrap();
+    assert!(perms.contains("baldosa.rental.create"), "{perms}");
     assert!(
-        crate::repo::grant_role(&db, "ANA@example.com", "crm.editor", "test")
-            .await
-            .unwrap()
-            .is_some()
+        !perms.contains("finexito") && !perms.contains("admin"),
+        "{perms}"
     );
-    crate::repo::grant_role(&db, "ana@example.com", "admin", "test")
+    let v = verify(&h, "app=crm", Some(&session), None).await;
+    assert!(v.header("x-auth-permissions").is_none());
+
+    crate::repo::grant_role(&db, "ANA@example.com", "crm.editor", "test")
         .await
+        .unwrap()
         .unwrap();
     // Granting twice is harmless; unknown emails are reported.
-    crate::repo::grant_role(&db, "ana@example.com", "admin", "test")
+    crate::repo::grant_role(&db, "ana@example.com", "crm.editor", "test")
         .await
         .unwrap();
     assert!(
@@ -666,34 +672,34 @@ async fn granted_roles_reach_the_gateway_and_the_session(db: PgPool) {
             .unwrap()
             .is_none()
     );
-
+    // A fresh harness has an empty verify cache.
+    let h = harness(db.clone(), |_| {});
     let v = verify(&h, "app=crm", Some(&session), None).await;
-    assert_eq!(v.status, StatusCode::OK);
-    assert_eq!(v.header("x-auth-roles"), Some("admin,crm.editor"));
-
+    assert_eq!(v.header("x-auth-permissions"), Some("crm.admin.*"));
     let me = send(
         &h.public,
         get("/auth/session", &[("ehsandar_session", &session)]),
     )
     .await;
     assert!(
-        me.body.contains(r#""roles":["admin","crm.editor"]"#),
+        me.body.contains(r#""roles":["crm.editor","member"]"#),
         "{}",
         me.body
     );
 
+    // Revoking `member` switches the customer-facing actions off for this person.
     assert!(
-        crate::repo::revoke_role(&db, "ana@example.com", "admin")
+        crate::repo::revoke_role(&db, "ana@example.com", "member")
             .await
             .unwrap()
     );
     assert!(
-        !crate::repo::revoke_role(&db, "ana@example.com", "admin")
+        !crate::repo::revoke_role(&db, "ana@example.com", "member")
             .await
             .unwrap()
     );
-    // A fresh harness has an empty verify cache.
-    let h2 = harness(db, |_| {});
-    let v = verify(&h2, "app=crm", Some(&session), None).await;
-    assert_eq!(v.header("x-auth-roles"), Some("crm.editor"));
+    let h = harness(db, |_| {});
+    let v = verify(&h, "app=baldosa", Some(&session), None).await;
+    assert!(v.header("x-auth-user-id").is_some());
+    assert!(v.header("x-auth-permissions").is_none());
 }

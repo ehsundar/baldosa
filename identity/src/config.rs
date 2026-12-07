@@ -49,6 +49,34 @@ pub struct Config {
     pub signing: SigningConfig,
     pub limits: Limits,
     pub apps: BTreeMap<String, AppConfig>,
+    /// Roles every new user gets (ADR-0023): normally `member`, the customer-facing permissions.
+    pub default_roles: Vec<String>,
+    /// Roles: named sets of permission patterns (ADR-0023).
+    pub roles: BTreeMap<String, RoleConfig>,
+}
+
+/// A role: what it is for, and the permission patterns it grants (`baldosa.rental.create`,
+/// `crm.admin.*`, `*`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoleConfig {
+    pub description: String,
+    pub permissions: Vec<String>,
+}
+
+/// `*`, or dotted lower-case words (`[a-z][a-z0-9_]*`), optionally ending in `.*` (the same grammar
+/// as `bui_server::permissions::is_pattern`).
+pub fn is_permission_pattern(s: &str) -> bool {
+    if s == "*" {
+        return true;
+    }
+    let body = s.strip_suffix(".*").unwrap_or(s);
+    !body.is_empty()
+        && body.split('.').all(|w| {
+            w.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+                && w.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        })
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -256,8 +284,45 @@ impl Config {
             .collect()
     }
 
+    /// The permission patterns `roles` grant inside `app` (`*`, or patterns starting with
+    /// `<app>.`), sorted and without duplicates: what the gateway sends that app. Unknown roles
+    /// (removed from the config since they were granted) grant nothing.
+    pub fn permissions_for(&self, roles: &[String], app: &str) -> Vec<String> {
+        let prefix = format!("{app}.");
+        let mut out: Vec<String> = roles
+            .iter()
+            .filter_map(|r| self.roles.get(r))
+            .flat_map(|r| r.permissions.iter())
+            .filter(|p| *p == "*" || p.starts_with(&prefix))
+            .cloned()
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         let invalid = |m: String| Err(ConfigError::Invalid(m));
+        for (name, role) in &self.roles {
+            if !crate::repo::is_role_name(name) {
+                return invalid(format!(
+                    "role name {name:?} must be `name` or `app.name` in lower-case words"
+                ));
+            }
+            for p in &role.permissions {
+                let app = p.split('.').next().unwrap_or("");
+                if !is_permission_pattern(p) || (p != "*" && !self.apps.contains_key(app)) {
+                    return invalid(format!(
+                        "roles.{name}: {p:?} must be `*` or a pattern starting with a registered app id"
+                    ));
+                }
+            }
+        }
+        for r in &self.default_roles {
+            if !self.roles.contains_key(r) {
+                return invalid(format!("default_roles names an undefined role {r:?}"));
+            }
+        }
         let origin = &self.server.public_origin;
         let rest = origin
             .strip_prefix("https://")
@@ -328,6 +393,26 @@ impl Config {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn roles_grant_permission_patterns_per_app() {
+        let c = Config::defaults().unwrap();
+        assert_eq!(c.default_roles, ["member"]);
+        let member = c.permissions_for(&["member".into()], "baldosa");
+        assert!(member.contains(&"baldosa.rental.create".to_owned()));
+        assert!(member.iter().all(|p| p.starts_with("baldosa.")));
+        assert_eq!(c.permissions_for(&["admin".into()], "crm"), ["*"]);
+        assert_eq!(
+            c.permissions_for(&["crm.editor".into(), "gone".into()], "crm"),
+            ["crm.admin.*"]
+        );
+        assert!(
+            c.permissions_for(&["crm.editor".into()], "baldosa")
+                .is_empty()
+        );
+        assert!(is_permission_pattern("baldosa.admin.*"));
+        assert!(!is_permission_pattern("baldosa.*.x"));
+    }
+
     use super::*;
 
     #[test]

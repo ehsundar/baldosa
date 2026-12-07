@@ -1,4 +1,4 @@
-//! Admin screens (editors only).
+//! Admin screens (permission `crm.admin.view`).
 //!
 //! | Route | Presentation | Shows |
 //! |---|---|---|
@@ -39,7 +39,7 @@ pub async fn build(
     path: &str,
     query: &BTreeMap<String, String>,
 ) -> Result<Screen, ApiError> {
-    ctx.editor()?;
+    ctx.require(crate::auth::ADMIN_VIEW)?;
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     let uuid = |s: &str| s.parse::<Uuid>().map_err(|_| ApiError::NotFound);
     match segments.as_slice() {

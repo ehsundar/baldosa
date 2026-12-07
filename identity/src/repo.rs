@@ -32,9 +32,11 @@ pub struct IdentityClaim<'a> {
 
 /// The user behind an external account: by provider subject, else the user with that (verified)
 /// email, else a new user. Name, picture and email are refreshed from the provider on every sign-in.
+/// A new user gets `default_roles`.
 pub async fn upsert_user(
     conn: &mut PgConnection,
     claim: &IdentityClaim<'_>,
+    default_roles: &[String],
 ) -> Result<User, sqlx::Error> {
     let linked = sqlx::query_scalar!(
         "SELECT user_id FROM identities WHERE provider = $1 AND subject = $2 FOR UPDATE",
@@ -63,6 +65,14 @@ pub async fn upsert_user(
                         claim.email,
                         claim.name,
                         claim.picture,
+                    )
+                    .execute(&mut *conn)
+                    .await?;
+                    sqlx::query!(
+                        "INSERT INTO user_roles (user_id, role, granted_by)
+                         SELECT $1, role, 'default' FROM unnest($2::text[]) AS role",
+                        id,
+                        default_roles,
                     )
                     .execute(&mut *conn)
                     .await?;
@@ -225,7 +235,7 @@ pub struct LiveSession {
     pub email: String,
     pub name: Option<String>,
     pub picture_url: Option<String>,
-    /// Platform roles (ADR-0022), sorted.
+    /// Platform roles (ADR-0022, ADR-0023), sorted.
     pub roles: Vec<String>,
 }
 

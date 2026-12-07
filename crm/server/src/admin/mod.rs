@@ -1,6 +1,7 @@
 //! Content administration as BUI (docs/18-crm.md §5, ADR-0021 decision 4): screens under `/admin`
-//! and `admin.*` actions, built like any other screen and action, for editors only (ADR-0022:
-//! `admin` or `crm.editor`). Every action re-checks the role; hiding a button is never the boundary.
+//! and `admin.*` actions, built like any other screen and action. The screens need `crm.admin.view`,
+//! each action `crm.<action id>` (ADR-0023; the role `crm.editor` grants `crm.admin.*`). Hiding a button
+//! is never the boundary.
 
 pub mod actions;
 pub mod screens;

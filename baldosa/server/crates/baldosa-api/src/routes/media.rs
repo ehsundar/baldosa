@@ -178,6 +178,9 @@ pub async fn post_upload(
     User(user): User,
     ApiJson(body): ApiJson<CreateUpload>,
 ) -> Result<Response, ApiError> {
+    if !user.can(crate::auth::session::MEDIA_UPLOAD) {
+        return Err(ApiError::Forbidden);
+    }
     let limits = &state.config.limits.images;
     let format = media::check_upload_request(
         &body.content_type,
@@ -335,6 +338,9 @@ pub async fn post_complete(
     Path(id): Path<Uuid>,
     ApiJson(body): ApiJson<CompleteUpload>,
 ) -> Result<Response, ApiError> {
+    if !user.can(crate::auth::session::MEDIA_UPLOAD) {
+        return Err(ApiError::Forbidden);
+    }
     let limits = &state.config.limits.images;
     let crop = body.crop.map(|c| check_crop(&state, c)).transpose()?;
     let private = state.storage.private();
@@ -567,6 +573,9 @@ pub async fn post_recrop(
     Path(id): Path<Uuid>,
     ApiJson(body): ApiJson<Recrop>,
 ) -> Result<Response, ApiError> {
+    if !user.can(crate::auth::session::MEDIA_UPLOAD) {
+        return Err(ApiError::Forbidden);
+    }
     let crop = check_crop(&state, body.crop)?;
     let mut tx = state.db.begin().await?;
     uploads::lock_owner(&mut tx, user.user_id).await?;

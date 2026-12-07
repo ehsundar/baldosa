@@ -18,29 +18,29 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// Who is calling: nobody, or a user with these roles.
+/// Who is calling: nobody, or a user with these permission patterns.
 #[derive(Clone)]
 struct Who {
     id: Option<Uuid>,
-    roles: &'static str,
+    permissions: &'static str,
 }
 
 const VISITOR: Who = Who {
     id: None,
-    roles: "",
+    permissions: "",
 };
 
 fn member() -> Who {
     Who {
         id: Some(Uuid::now_v7()),
-        roles: "baldosa.admin",
+        permissions: "baldosa.admin.*",
     }
 }
 
 fn editor() -> Who {
     Who {
         id: Some(Uuid::now_v7()),
-        roles: "crm.editor",
+        permissions: "crm.admin.*",
     }
 }
 
@@ -69,8 +69,8 @@ fn with_identity(mut b: axum::http::request::Builder, who: &Who) -> axum::http::
         b = b
             .header("x-auth-user-id", id.to_string())
             .header("x-auth-email", "ana@example.com");
-        if !who.roles.is_empty() {
-            b = b.header("x-auth-roles", who.roles);
+        if !who.permissions.is_empty() {
+            b = b.header("x-auth-permissions", who.permissions);
         }
     }
     b
@@ -188,7 +188,7 @@ async fn admin_needs_an_editor_role(pool: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
     let admin = Who {
         id: Some(Uuid::now_v7()),
-        roles: "admin",
+        permissions: "*",
     };
     let home = screen(&pool, &admin, "/admin").await;
     assert_eq!(
@@ -202,8 +202,18 @@ async fn admin_needs_an_editor_role(pool: PgPool) {
     let body = json!({"space": "site", "kind": "page", "path": "x", "title": "X"});
     let (status, _) = act_raw(&pool, &VISITOR, "admin.page.create", body.clone()).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let (status, _) = act_raw(&pool, &member(), "admin.page.create", body.clone()).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, refused) = act_raw(&pool, &member(), "admin.page.create", body.clone()).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(refused["status"], "error");
+    assert_eq!(refused["code"], "forbidden");
+    // One permission, one action: a publisher-only person cannot create pages.
+    let publisher = Who {
+        id: Some(Uuid::now_v7()),
+        permissions: "crm.admin.view,crm.admin.page.publish",
+    };
+    screen(&pool, &publisher, "/admin").await;
+    let (_, refused) = act_raw(&pool, &publisher, "admin.page.create", body.clone()).await;
+    assert_eq!(refused["code"], "forbidden");
     let (status, _) = act_raw(&pool, &editor(), "admin.nope", body).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 

@@ -48,6 +48,12 @@ pub fn uid(email: &str) -> Uuid {
 /// The platform session the fake gateway reports.
 pub const SESSION: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0100);
 
+/// The permissions identity's `member` role grants in Baldosa (identity/config/default.toml): what
+/// every signed-in test user has. Admin tests sign in as an email in `auth.admin_emails`.
+pub const MEMBER_PERMISSIONS: &str = "baldosa.profile.update,baldosa.session.revoke_all,\
+baldosa.voucher.redeem,baldosa.rental.create,baldosa.rental.renew,baldosa.listing.save,\
+baldosa.listing.report,baldosa.media.upload";
+
 /// Requests "through the gateway": the `X-Auth-*` headers the identity service adds for a signed-in
 /// person. The credential the tests pass around is simply the email.
 pub trait SignedInAs {
@@ -61,6 +67,7 @@ impl SignedInAs for axum::http::request::Builder {
             .header("x-auth-session-id", SESSION.to_string())
             .header("x-auth-email", email)
             .header("x-auth-via", "cookie")
+            .header("x-auth-permissions", MEMBER_PERMISSIONS)
     }
 }
 

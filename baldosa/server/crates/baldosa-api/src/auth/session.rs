@@ -6,7 +6,7 @@
 //!   client sends before asking the identity service. Nothing else here proves who the caller is.
 //! - **Users:** the platform user id is `users.id`. The first request of a new id creates the Baldosa
 //!   user (and its welcome bonus); email, avatar and role (from `auth.admin_emails` or the platform
-//!   roles `admin` / `baldosa.admin`, ADR-0022) follow the identity on every change. Look-ups
+//!   permission `baldosa.admin.view`, ADR-0023) follow the identity on every change. Look-ups
 //!   are cached in-process for `auth.user_cache_secs`; profile edits and suspension evict at once.
 //! - **Suspended** Baldosa users act as visitors.
 //! - **CSRF:** a state-changing request (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a
@@ -25,6 +25,7 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
+use bui_server::permissions::{self, Permissions};
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
@@ -47,8 +48,12 @@ pub const EMAIL_HEADER: &str = "x-auth-email";
 pub const NAME_HEADER: &str = "x-auth-name";
 pub const PICTURE_HEADER: &str = "x-auth-picture";
 pub const VIA_HEADER: &str = "x-auth-via";
-/// Platform roles (ADR-0022), comma-separated: `admin` and `baldosa.admin` make a Baldosa admin.
-pub const ROLES_HEADER: &str = "x-auth-roles";
+/// This app's id: every action needs `baldosa.<action id>` (ADR-0023).
+pub const APP: &str = "baldosa";
+/// Opening the admin screens; whoever has it is a Baldosa admin.
+pub const ADMIN_VIEW: &str = "baldosa.admin.view";
+/// Uploading and re-cropping pictures (`/v1/media/…`).
+pub const MEDIA_UPLOAD: &str = "baldosa.media.upload";
 
 /// The signed-in user behind a request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,11 +65,18 @@ pub struct SessionUser {
     pub display_name: String,
     pub avatar_url: Option<String>,
     pub role: Role,
+    /// What the gateway says this user may do here (ADR-0023), plus `baldosa.*` for an email in
+    /// `auth.admin_emails`.
+    pub permissions: Permissions,
 }
 
 impl SessionUser {
     pub fn is_admin(&self) -> bool {
         self.role == Role::Admin
+    }
+
+    pub fn can(&self, permission: &str) -> bool {
+        self.permissions.allows(permission)
     }
 }
 
@@ -81,8 +93,8 @@ pub struct GatewayIdentity {
     pub name: Option<String>,
     pub picture: Option<String>,
     pub bearer: bool,
-    /// Platform roles (ADR-0022).
-    pub roles: Vec<String>,
+    /// Permission patterns for Baldosa (ADR-0023).
+    pub permissions: Permissions,
 }
 
 fn header<'h>(headers: &'h HeaderMap, name: &str) -> Option<&'h str> {
@@ -128,22 +140,14 @@ pub fn gateway_identity(headers: &HeaderMap) -> Option<GatewayIdentity> {
         name: header(headers, NAME_HEADER).map(percent_decode),
         picture: header(headers, PICTURE_HEADER).map(percent_decode),
         bearer: header(headers, VIA_HEADER) == Some("bearer"),
-        roles: header(headers, ROLES_HEADER)
-            .map(|r| {
-                r.split(',')
-                    .map(str::trim)
-                    .filter(|r| !r.is_empty())
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default(),
+        permissions: Permissions::from_header(header(headers, permissions::HEADER)),
     })
 }
 
 struct Cached {
     user: UserRecord,
     picture: Option<String>,
-    roles: Vec<String>,
+    permissions: Permissions,
     at: Instant,
 }
 
@@ -179,7 +183,7 @@ impl UserCache {
             (c.at.elapsed() < self.ttl
                 && c.user.email == id.email
                 && c.picture == id.picture
-                && c.roles == id.roles)
+                && c.permissions == id.permissions)
                 .then(|| c.user.clone())
         });
         let user = match hit {
@@ -199,7 +203,7 @@ impl UserCache {
                     Cached {
                         user: u.clone(),
                         picture: id.picture.clone(),
-                        roles: id.roles.clone(),
+                        permissions: id.permissions.clone(),
                         at: Instant::now(),
                     },
                 );
@@ -213,6 +217,7 @@ impl UserCache {
             display_name: user.display_name,
             avatar_url: user.avatar_url,
             role: user.role,
+            permissions: super::permissions_for(config, id),
         }))
     }
 

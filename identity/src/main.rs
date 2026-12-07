@@ -40,13 +40,14 @@ enum Command {
     Suspend { email: String },
     /// Restore a suspended user by email.
     Restore { email: String },
-    /// Grant a platform role (`admin`, `crm.editor`, `baldosa.admin`…) to a user by email (ADR-0022).
-    /// Running services see it within limits.verify_cache_secs.
+    /// Grant a role defined under [roles] (`member`, `admin`, `crm.editor`…) to a user by email
+    /// (ADR-0023). Running services see it within limits.verify_cache_secs.
     Grant { email: String, role: String },
-    /// Revoke a platform role from a user by email.
+    /// Revoke a role from a user by email.
     Revoke { email: String, role: String },
-    /// List a user's platform roles.
-    Roles { email: String },
+    /// Without an email: every role and its permissions. With one: that user's roles and what they
+    /// grant in each app.
+    Roles { email: Option<String> },
 }
 
 #[tokio::main]
@@ -82,8 +83,8 @@ async fn main() -> anyhow::Result<()> {
         ),
         Command::Grant { email, role } => {
             anyhow::ensure!(
-                repo::is_role_name(&role),
-                "a role is `admin` or `<app>.<role>` in lower-case words"
+                config.roles.contains_key(&role),
+                "no role {role:?} in the configuration; `identity roles` lists them"
             );
             report(
                 repo::grant_role(&db, &email, &role, "cli").await?,
@@ -97,9 +98,28 @@ async fn main() -> anyhow::Result<()> {
                 println!("no user with that email has {role}");
             }
         }
-        Command::Roles { email } => match repo::roles_by_email(&db, &email).await? {
+        Command::Roles { email: None } => {
+            for (name, role) in &config.roles {
+                let default = if config.default_roles.contains(name) {
+                    " (default)"
+                } else {
+                    ""
+                };
+                println!("{name}{default}: {}", role.description);
+                println!("    {}", role.permissions.join(", "));
+            }
+        }
+        Command::Roles { email: Some(email) } => match repo::roles_by_email(&db, &email).await? {
             Some((id, roles)) if roles.is_empty() => println!("user {id} has no roles"),
-            Some((id, roles)) => println!("user {id}: {}", roles.join(", ")),
+            Some((id, roles)) => {
+                println!("user {id}: {}", roles.join(", "));
+                for app in config.apps.keys() {
+                    let p = config.permissions_for(&roles, app);
+                    if !p.is_empty() {
+                        println!("    {app}: {}", p.join(", "));
+                    }
+                }
+            }
             None => println!("no user with that email"),
         },
         Command::Serve => serve(config, db).await?,

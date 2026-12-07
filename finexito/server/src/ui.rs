@@ -120,6 +120,20 @@ pub async fn post_action(
     if !todos::actions::exists(&action_id) {
         return Err(ApiError::NotFound);
     }
+    // Every action needs `finexito.<action id>` (ADR-0023); without it the user sees a banner.
+    if !viewer.can(&bui_server::permissions::for_action(
+        crate::auth::APP,
+        &action_id,
+    )) {
+        return Ok((
+            [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(ActionResult::error(
+                "forbidden",
+                "You don't have permission to do this.",
+            )),
+        )
+            .into_response());
+    }
     let params: Params = if body.iter().all(u8::is_ascii_whitespace) {
         Params::new()
     } else {

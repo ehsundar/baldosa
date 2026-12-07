@@ -6,10 +6,12 @@
 //! - [`documents`]: whether a document that failed validation may still be served.
 //! - [`idempotency`]: running an action at most once per `(user, action, key)` (§4.3), over a
 //!   [`idempotency::Store`] the app implements with its own SQL.
+//! - [`permissions`]: the caller's permissions from `X-Auth-Permissions` (ADR-0023).
 //!
-//! Screens, actions, access rules and errors stay in the app.
+//! Screens, actions, which permission each needs, and errors stay in the app.
 
 pub mod documents;
 pub mod http;
 pub mod idempotency;
+pub mod permissions;
 pub mod routes;

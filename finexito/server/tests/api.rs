@@ -47,6 +47,7 @@ fn screen_req(user: &User, route: &str, bui: &str) -> Request<Body> {
     Request::get(format!("/v1/ui/screens{route}"))
         .header("x-auth-user-id", user.id.to_string())
         .header("x-auth-email", "ana@example.com")
+        .header("x-auth-permissions", "finexito.todos.*")
         .header("baldosa-ui", bui)
         .header("baldosa-client", "web/0.1.0")
         .body(Body::empty())
@@ -69,6 +70,7 @@ async fn act_with_key(
     let mut req = Request::post(format!("/v1/ui/actions/{action}"))
         .header("x-auth-user-id", user.id.to_string())
         .header("x-auth-email", "ana@example.com")
+        .header("x-auth-permissions", "finexito.todos.*")
         .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.1")
         .header("content-type", "application/json");
@@ -414,4 +416,23 @@ async fn bui_1_0_clients_get_buttons_and_icons_instead_of_menus_and_checkboxes(p
     let new = screen(&pool, &ana, "/todos").await.to_string();
     assert!(new.contains(r#""type":"menu""#));
     assert!(new.contains(r#""type":"check""#));
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn actions_need_their_permission(pool: PgPool) {
+    let quick_add = |perms: &'static str| {
+        Request::post("/v1/ui/actions/todos.quick_add")
+            .header("x-auth-user-id", Uuid::now_v7().to_string())
+            .header("x-auth-email", "a@b.c")
+            .header("x-auth-permissions", perms)
+            .header("x-baldosa-client", "web")
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"text":"Buy milk"}"#))
+            .unwrap()
+    };
+    let (status, refused) = send(app(pool.clone()), quick_add("finexito.todos.search")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(refused["code"], "forbidden");
+    let (_, done) = send(app(pool), quick_add("finexito.todos.quick_add")).await;
+    assert_eq!(done["status"], "ok", "{done}");
 }

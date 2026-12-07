@@ -1,4 +1,4 @@
-//! Admin actions (editors only; [`crate::ui`] checks the role before any of these run). Each runs in
+//! Admin actions ([`crate::ui`] checks each one's permission, `crm.<action id>`, before it runs). Each runs in
 //! one transaction and records an audit entry. Draft writes name the `version` they saw: a different
 //! one is a `stale` error that reloads the editor.
 
@@ -42,7 +42,7 @@ fn blog_key() -> Key {
 }
 
 pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, ActionError> {
-    let user = ctx.editor()?.user_id;
+    let user = ctx.signed_in()?.user_id;
     let mut tx = ctx.db().begin().await?;
     let c: &mut PgConnection = &mut tx;
     let result = match action_id {

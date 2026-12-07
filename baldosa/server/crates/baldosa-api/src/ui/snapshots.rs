@@ -31,6 +31,7 @@ fn user(role: Role) -> SessionUser {
         display_name: "Ana Pérez".into(),
         avatar_url: Some("https://lh3.googleusercontent.com/a/ana".into()),
         role,
+        permissions: bui_server::permissions::Permissions::new(["baldosa.*"]),
     }
 }
 

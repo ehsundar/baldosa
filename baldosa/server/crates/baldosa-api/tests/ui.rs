@@ -515,28 +515,64 @@ async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPo
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn platform_roles_grant_admin(pool: PgPool) {
+async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
     let app = app(&pool);
-    let get = |roles: &'static str| {
-        let mut b = screen("/admin", Some("mod@example.com"));
-        if !roles.is_empty() {
-            b = b.header("x-auth-roles", roles);
-        }
-        b.body(Body::empty()).unwrap()
+    let as_user = |b: axum::http::request::Builder, perms: &'static str| {
+        b.header("x-auth-user-id", common::uid("mod@example.com").to_string())
+            .header("x-auth-email", "mod@example.com")
+            .header("x-auth-permissions", perms)
     };
-    assert_eq!(send(&app, get("")).await.status, StatusCode::FORBIDDEN);
+    let admin_screen = |perms: &'static str| {
+        as_user(
+            Request::get("/v1/ui/screens/admin")
+                .header("baldosa-ui", "1.0")
+                .header("baldosa-client", "web/0.1.0"),
+            perms,
+        )
+        .body(Body::empty())
+        .unwrap()
+    };
     assert_eq!(
-        send(&app, get("crm.editor")).await.status,
+        send(&app, admin_screen("")).await.status,
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        send(&app, get("baldosa.admin")).await.status,
-        StatusCode::OK
+        send(&app, admin_screen("crm.admin.*")).await.status,
+        StatusCode::FORBIDDEN
     );
-    // Revoking the role demotes on the next request (the cache compares roles).
-    assert_eq!(send(&app, get("")).await.status, StatusCode::FORBIDDEN);
     assert_eq!(
-        send(&app, get("crm.editor,admin")).await.status,
+        send(&app, admin_screen("baldosa.admin.*")).await.status,
         StatusCode::OK
     );
+    // Losing the permission demotes on the next request (the cache compares permissions).
+    assert_eq!(
+        send(&app, admin_screen("")).await.status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(send(&app, admin_screen("*")).await.status, StatusCode::OK);
+
+    // A customer-facing action without its permission: a banner, nothing done.
+    let redeem = |perms: &'static str| {
+        as_user(Request::post("/v1/ui/actions/voucher.redeem"), perms)
+            .header("x-baldosa-client", "web")
+            .header("baldosa-ui", "1.0")
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"code":"NOPE-NOPE-NOPE"}"#))
+            .unwrap()
+    };
+    let refused = send(&app, redeem("baldosa.rental.create")).await;
+    assert_eq!(refused.status, StatusCode::OK);
+    assert_eq!(refused.body["code"], "forbidden");
+    let tried = send(&app, redeem("baldosa.voucher.redeem")).await;
+    assert_ne!(tried.body["code"], "forbidden", "{}", tried.body);
+
+    // Uploads need baldosa.media.upload.
+    let upload = as_user(Request::post("/v1/media/uploads"), "baldosa.rental.create")
+        .header("x-baldosa-client", "web")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            r#"{"content_type":"image/jpeg","size_bytes":1000}"#,
+        ))
+        .unwrap();
+    assert_eq!(send(&app, upload).await.status, StatusCode::FORBIDDEN);
 }

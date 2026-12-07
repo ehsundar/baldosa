@@ -37,8 +37,9 @@ pub const NAME: &str = "x-auth-name";
 pub const PICTURE: &str = "x-auth-picture";
 /// `cookie` or `bearer`: apps keep their CSRF rule for cookie-authenticated writes.
 pub const VIA: &str = "x-auth-via";
-/// Platform roles (ADR-0022), comma-separated and sorted; absent when the user has none.
-pub const ROLES: &str = "x-auth-roles";
+/// The permission patterns the user's roles grant in the app being verified (ADR-0023),
+/// comma-separated and sorted; absent when there are none.
+pub const PERMISSIONS: &str = "x-auth-permissions";
 
 /// In-process cache of resolved sessions, keyed by a hash of the credential.
 pub struct VerifyCache {
@@ -128,7 +129,10 @@ pub async fn verify(
         },
     };
     match resolved {
-        Some((s, via)) => (StatusCode::OK, identity_headers(&s, via)).into_response(),
+        Some((s, via)) => {
+            let permissions = state.config.permissions_for(&s.roles, &q.app);
+            (StatusCode::OK, identity_headers(&s, via, &permissions)).into_response()
+        }
         None if required => json_error(
             StatusCode::UNAUTHORIZED,
             "unauthenticated",
@@ -147,7 +151,7 @@ fn unavailable(e: &sqlx::Error) -> Response {
     )
 }
 
-fn identity_headers(s: &LiveSession, via: &'static str) -> HeaderMap {
+fn identity_headers(s: &LiveSession, via: &'static str, permissions: &[String]) -> HeaderMap {
     let mut h = HeaderMap::new();
     let mut put = |name: &'static str, value: String| {
         if let Ok(v) = HeaderValue::from_str(&tokens::header_safe(&value)) {
@@ -164,8 +168,8 @@ fn identity_headers(s: &LiveSession, via: &'static str) -> HeaderMap {
         put(PICTURE, p.clone());
     }
     put(VIA, via.to_owned());
-    if !s.roles.is_empty() {
-        put(ROLES, s.roles.join(","));
+    if !permissions.is_empty() {
+        put(PERMISSIONS, permissions.join(","));
     }
     h
 }

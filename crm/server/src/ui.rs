@@ -6,7 +6,8 @@
 //!   Idempotency-Key)`. Input the user can fix is an `invalid` result; transport failures are HTTP errors.
 //! - `GET /v1/ui/theme` → the theme.
 //!
-//! Content screens are public; `/admin/…` screens and every action need an editor (ADR-0022).
+//! Content screens are public; `/admin/…` screens need `crm.admin.view` and every action
+//! `crm.<action id>` (ADR-0023).
 //! The plumbing (headers, ETags, document checks, idempotency) is `bui_server`, shared with Baldosa.
 
 use std::collections::BTreeMap;
@@ -46,12 +47,18 @@ impl Ctx {
         &self.state.db
     }
 
-    /// The signed-in editor: 401 when signed out, 403 without an editor role.
-    pub fn editor(&self) -> Result<&Viewer, ApiError> {
-        match &self.viewer {
-            None => Err(ApiError::Unauthenticated),
-            Some(v) if v.can_edit() => Ok(v),
-            Some(_) => Err(ApiError::Forbidden),
+    /// The signed-in user (401 otherwise).
+    pub fn signed_in(&self) -> Result<&Viewer, ApiError> {
+        self.viewer.as_ref().ok_or(ApiError::Unauthenticated)
+    }
+
+    /// The signed-in user with `permission`: 401 when signed out, 403 without it.
+    pub fn require(&self, permission: &str) -> Result<&Viewer, ApiError> {
+        let v = self.signed_in()?;
+        if v.can(permission) {
+            Ok(v)
+        } else {
+            Err(ApiError::Forbidden)
         }
     }
 }
@@ -123,7 +130,22 @@ pub async fn post_action(
         return Err(ApiError::NotFound);
     }
     let ctx = Ctx { state, viewer };
-    let user = ctx.editor()?.user_id;
+    // Every action needs `crm.<action id>` (ADR-0023); without it the user sees a banner.
+    let viewer = ctx.signed_in()?;
+    if !viewer.can(&bui_server::permissions::for_action(
+        crate::auth::APP,
+        &action_id,
+    )) {
+        return Ok((
+            [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+            Json(ActionResult::error(
+                "forbidden",
+                "You don't have permission to do this.",
+            )),
+        )
+            .into_response());
+    }
+    let user = viewer.user_id;
     let params: Params = if body.iter().all(u8::is_ascii_whitespace) {
         Params::new()
     } else {
