@@ -1,6 +1,6 @@
 # ADR-0022 · Platform roles: admin access is a grant on the one platform user
 
-- **Status:** Accepted
+- **Status:** Accepted; decisions 2 and 3 (roles sent to apps, apps map roles) superseded by [ADR-0023](0023-permissions-per-action.md)
 - **Date:** 2026-12-06
 
 ## Context
