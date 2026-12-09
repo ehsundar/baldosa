@@ -289,7 +289,7 @@ fn free(config: &Config, v: &RentView, s: Screen) -> Screen {
         ))
         .into(),
     );
-    body.push(super::crm_content(
+    body.push(super::cms_content(
         "blocks/why-a-tile",
         "What a listing gets you",
         super::LISTING_FEATURES,

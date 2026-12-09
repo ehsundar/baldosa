@@ -1,6 +1,6 @@
 /**
  * `embed` (BUI 1.2, ADR-0021): the `body` of the screen at `route`, fetched from the same API as the
- * enclosing screen and drawn in place. Content from the CRM reaches every app this way, through the
+ * enclosing screen and drawn in place. Content from the CMS reaches every app this way, through the
  * gateway's `/pages/` mount. One level only: an `embed` inside embedded content renders its fallback.
  * A skeleton shows while it loads; any failure shows the fallback. A refetched host screen (a new node)
  * refetches the embed, keeping the old content on screen meanwhile.

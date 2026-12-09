@@ -94,7 +94,7 @@ expression: "checked(rent::screen(&config(), &v))"
     },
     {
       "type": "embed",
-      "id": "crm-blocks-why-a-tile",
+      "id": "cms-blocks-why-a-tile",
       "route": "/pages/blocks/why-a-tile",
       "fallback": {
         "type": "link",

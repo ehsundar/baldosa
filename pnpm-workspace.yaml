@@ -3,7 +3,7 @@ packages:
   - bui/web
   - baldosa/clients/web
   - finexito/web
-  - crm/web
+  - cms/web
 
 allowBuilds:
   esbuild: false

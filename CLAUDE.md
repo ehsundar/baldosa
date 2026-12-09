@@ -2,8 +2,8 @@
 
 This repository holds everything served on `ehsandar.dev` (ADR-0019): **Baldosa** (`baldosa/`: a wrapping,
 zoomable wall of square tiles that people rent with internal coins), the platform sign-in service
-(`identity/`), **Finexito** (`finexito/`: a task manager, `docs/17-finexito.md`), the **CRM** (`crm/`: pages, the
-blog and content other apps mount or embed, `docs/18-crm.md`), the shared server-driven
+(`identity/`), **Finexito** (`finexito/`: a task manager, `docs/17-finexito.md`), the **CMS** (`cms/`: pages, the
+blog and content other apps mount or embed, `docs/18-cms.md`), the shared server-driven
 UI **BUI** (`bui/`), the VM's configuration (`platform/`) and the landing page (`landing/`). `docs/` is the
 source of truth. Read `docs/README.md` first,
 then the docs relevant to your task. The decisions below are Baldosa's unless they say otherwise.
@@ -30,7 +30,7 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
   app's action dispatcher against `X-Auth-Permissions`. Roles are sets of permission patterns in identity's
   config (`[roles.*]`); people get roles; everyone gets `member`. A new action needs its permission added to a
   role. Admin APIs are BUI like everything else. — ADR-0022, ADR-0023
-- **Content belongs to the CRM.** Apps show it at `/<app>/pages/…` (gateway mount, so `/pages/` is reserved in
+- **Content belongs to the CMS.** Apps show it at `/<app>/pages/…` (gateway mount, so `/pages/` is reserved in
   every app) and inside screens with BUI's `embed`; never hard-code marketing or help copy that should change
   without a release. — ADR-0021
 - **Coins** are a closed-loop, double-entry ledger with integer amounts and idempotency keys. No real payments. — ADR-0004

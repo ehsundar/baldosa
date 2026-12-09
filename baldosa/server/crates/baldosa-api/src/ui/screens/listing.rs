@@ -295,7 +295,7 @@ pub fn screen(config: &Config, v: &EditorView) -> Screen {
     body.push(
         section(
             "Tips",
-            vec![super::crm_content(
+            vec![super::cms_content(
                 "blocks/listing-tips",
                 "What a listing gets you",
                 super::LISTING_FEATURES,

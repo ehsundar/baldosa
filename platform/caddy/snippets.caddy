@@ -36,11 +36,11 @@
 	}
 }
 
-# An app's content pages, owned by the CRM (ADR-0021): the app's screen routes under /pages/ are
-# answered by the CRM as /v1/ui/screens/mounts/<app>/pages/…, with the same identity as the app's API.
+# An app's content pages, owned by the CMS (ADR-0021): the app's screen routes under /pages/ are
+# answered by the CMS as /v1/ui/screens/mounts/<app>/pages/…, with the same identity as the app's API.
 # Import it before the app's authed_api (a more specific path wins anyway).
-#   import crm_pages <app path> <app id> <identity internal> <crm upstream>
-(crm_pages) {
+#   import cms_pages <app path> <app id> <identity internal> <cms upstream>
+(cms_pages) {
 	handle {args[0]}/api/v1/ui/screens/pages/* {
 		forward_auth {args[2]} {
 			uri /verify?app={args[1]}

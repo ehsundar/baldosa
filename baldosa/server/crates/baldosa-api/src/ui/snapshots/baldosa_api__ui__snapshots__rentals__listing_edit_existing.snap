@@ -202,7 +202,7 @@ expression: "checked(listing::screen(&config(), &EditorView\n{\n    listing: Som
       "children": [
         {
           "type": "embed",
-          "id": "crm-blocks-listing-tips",
+          "id": "cms-blocks-listing-tips",
           "route": "/pages/blocks/listing-tips",
           "fallback": {
             "type": "link",

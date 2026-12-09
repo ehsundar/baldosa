@@ -16,14 +16,14 @@ people later. And it must stay small.
 ## Decision
 
 1. **Every action needs a permission named after it:** `<app>.<action id>` (`baldosa.rental.create`,
-   `finexito.todos.quick_add`, `crm.admin.page.publish`). Admin screens need `<app>.admin.view`; a write
+   `finexito.todos.quick_add`, `cms.admin.page.publish`). Admin screens need `<app>.admin.view`; a write
    endpoint outside BUI names its own (`baldosa.media.upload`). The check is in each app's one action
    dispatcher, so a new action is covered without anyone remembering to add a check. Without the permission an
    action answers a BUI `error` (`forbidden`, "You don't have permission to do this."); a screen answers 403.
    Reading public content needs no permission.
 2. **A role is a named set of permission patterns**, defined in identity's configuration (`[roles.<name>]`
    in `identity/config/default.toml`, reviewed and deployed like code). A pattern is a permission, a prefix
-   with `.*` (`crm.admin.*`), or `*`.
+   with `.*` (`cms.admin.*`), or `*`.
 3. **People get roles** (`user_roles`, `identity grant/revoke`). Every new user gets `default_roles`
    (`member`: the customer-facing permissions of every app); existing users got `member` by migration.
    To switch something off for one person, give them a role without it instead of `member`; to switch a
@@ -32,7 +32,7 @@ people later. And it must stay small.
    that concern that app (`*` or `<id>.…`) and sends them as `X-Auth-Permissions`. Caddy strips the header
    from clients. Apps only ever ask "is this permission allowed" (`bui_server::permissions`); they never see
    role names.
-5. Roles from ADR-0022 keep their names: `admin` (`*`), `crm.editor` (`crm.admin.*`), `baldosa.admin`
+5. Roles from ADR-0022 keep their names: `admin` (`*`), `cms.editor` (`cms.admin.*`), `baldosa.admin`
    (`baldosa.admin.*`). Baldosa's `auth.admin_emails` stays a bootstrap that grants `baldosa.*`.
 
 ## Alternatives considered

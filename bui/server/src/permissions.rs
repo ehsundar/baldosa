@@ -1,5 +1,5 @@
 //! Permissions (ADR-0023): every action an app runs needs one, named `<app>.<action id>`
-//! (`baldosa.rental.create`, `crm.admin.page.publish`). The identity service turns a user's roles into
+//! (`baldosa.rental.create`, `cms.admin.page.publish`). The identity service turns a user's roles into
 //! permission patterns and the gateway sends the ones for this app in `X-Auth-Permissions`
 //! (comma-separated): an exact name, `<prefix>.*` (that prefix and everything under it) or `*`.
 //! Apps only ask [`Permissions::allows`]; they never look at roles.
@@ -81,21 +81,21 @@ mod tests {
 
     #[test]
     fn patterns_match_names_prefixes_and_everything() {
-        let p = Permissions::from_header(Some("baldosa.rental.*, crm.admin.view ,bad pattern,"));
-        assert_eq!(p.patterns(), ["baldosa.rental.*", "crm.admin.view"]);
+        let p = Permissions::from_header(Some("baldosa.rental.*, cms.admin.view ,bad pattern,"));
+        assert_eq!(p.patterns(), ["baldosa.rental.*", "cms.admin.view"]);
         assert!(p.allows("baldosa.rental.create"));
         assert!(
             !p.allows("baldosa.rental"),
             "a prefix needs something under it"
         );
         assert!(!p.allows("baldosa.rentals.create"));
-        assert!(p.allows("crm.admin.view"));
-        assert!(!p.allows("crm.admin.page.create"));
+        assert!(p.allows("cms.admin.view"));
+        assert!(!p.allows("cms.admin.page.create"));
         assert!(Permissions::new(["*"]).allows("anything.at.all"));
         assert!(!Permissions::from_header(None).allows("baldosa.rental.create"));
         assert_eq!(
-            for_action("crm", "admin.page.create"),
-            "crm.admin.page.create"
+            for_action("cms", "admin.page.create"),
+            "cms.admin.page.create"
         );
         for bad in ["", ".x", "x.", "X.y", "x.*.y", "1x", "x-y"] {
             assert!(!is_pattern(bad), "{bad}");

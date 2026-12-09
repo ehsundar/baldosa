@@ -12,7 +12,7 @@ service, PostgreSQL on the host and the backups ([ADR-0016](../adr/0016-platform
 | `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/*.service` | Installed by `platform config` |
 | `/etc/identity/env`, `/etc/baldosa/env`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets, mode 600 |
 | `/opt/identity`, `/opt/baldosa`, `/srv/www/{baldosa,landing}` | Releases and `current` |
-| host PostgreSQL 17 | `identity`, `baldosa`, `finexito`, `crm` and their `_staging` copies (Finexito's is the rewrite's, docs/17-finexito.md); container/VPN passwords in `/root/platform-db-credentials` |
+| host PostgreSQL 17 | `identity`, `baldosa`, `finexito`, `cms` and their `_staging` copies (Finexito's is the rewrite's, docs/17-finexito.md); container/VPN passwords in `/root/platform-db-credentials` |
 
 ## 1. A new VM
 
@@ -50,3 +50,28 @@ path rules to `platform/caddy/Caddyfile`, its release to `platform/deploy.sh` an
 | Tunnel token | Zero Trust → Networks → Tunnels → `hetzner` → refresh → `/etc/cloudflared/env` → `systemctl restart cloudflared` |
 | R2 keys | `/etc/baldosa/env` or `/etc/platform/backup.env`; `systemctl restart baldosa-api` (the backup reads its file at each run) |
 | Database password (containers, VPN) | `sudo platform/postgres/setup-host.sh --rotate <role>`, then the app's `.env`. Native services have none (peer) |
+
+## 5. One-off: CRM → CMS switch-over
+
+The content service was renamed from `crm` to `cms` ([decision log](../decision-log.md), 2026-12-09). Production
+still runs the old names until a human does this once. There are no real users and the content is only the
+showcase seed, so nothing is migrated: the new service starts empty and is seeded again.
+
+1. **Before pushing**, on the VM, give the CMS its database (idempotent; the old checkout's script takes any
+   name): `sudo /opt/platform/src/platform/postgres/setup-host.sh --databases cms`, then stop the old
+   service, which holds port 8084 that `cms.service` needs: `systemctl disable --now crm.service`.
+2. Edit `/etc/platform/backup.env`: `BACKUP_DATABASES="identity baldosa finexito cms"`.
+3. Push `main` and let `deploy` run. Its `platform config` step creates the `cms` user,
+   `/opt/cms/releases`, installs `cms.service` and the new Caddyfile (`/cms/`, `cms_pages`); the releases put
+   `cms-api` and `cms-web` in place, and identity's migration `0004_cms_roles.sql` renames granted `crm.*`
+   roles to `cms.*`. `platform smoke` must pass `/cms/api/healthz` and `/cms/`.
+4. Seed the content: `platform run cms-api seed` (the VM's `just cms-seed`), then check a page, e.g.
+   `/baldosa/pages/…`.
+5. Retire the old service and its leftovers (`platform config` never removes units):
+   ```sh
+   rm /etc/systemd/system/crm.service; systemctl daemon-reload   # stopped in step 1
+   for n in crm crm_staging; do sudo -u postgres dropdb --if-exists $n; sudo -u postgres dropuser --if-exists $n; done
+   rm -rf /opt/crm /srv/www/crm /etc/crm
+   userdel crm
+   ```
+6. Check `platform status` lists `cms-api` and no `crm`, and that the next `platform-backup` run dumps `cms`.

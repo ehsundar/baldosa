@@ -95,7 +95,7 @@ pub enum Component {
     Menu(Menu),
 
     // --- BUI 1.2 ------------------------------------------------------------------------------
-    /// Another screen's `body`, fetched from the same API and drawn in place (content from the CRM
+    /// Another screen's `body`, fetched from the same API and drawn in place (content from the CMS
     /// through a `/pages/` mount, ADR-0021). BUI 1.2: older clients get its `fallback`.
     Embed(Embed),
 

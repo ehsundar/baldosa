@@ -89,7 +89,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Admin user search query | ≤ **100** chars (a longer `?q=` is a 404) |
 | Published chunk document | < 256 KB (≈ 1 024 tiles × ~200 B) |
 
-**CRM** (`crm/server/config/default.toml`, `[limits.content]`, [CRM](18-crm.md)):
+**CMS** (`cms/server/config/default.toml`, `[limits.content]`, [CMS](18-cms.md)):
 
 | Cap | Default |
 |---|---|

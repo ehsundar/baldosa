@@ -188,8 +188,8 @@ Finexito ([Finexito](17-finexito.md)) is the worked example.
 4. In `platform/caddy/Caddyfile` (and `Caddyfile.dev`) add `import authed_api /<id>/api <id> 127.0.0.1:8082 127.0.0.1:<port>` and a
    `handle_path /<id>/* { import spa /srv/www/<id>/current }` block; add the binary and the web build as
    releases in `platform/deploy.sh` and `.github/workflows/deploy.yml`.
-5. To show CRM content under `/<id>/pages/…`, add `import crm_pages /<id> <id> 127.0.0.1:8082 127.0.0.1:8084`
-   before the app's `authed_api` line, and a space for it in the CRM ([CRM](18-crm.md)).
+5. To show CMS content under `/<id>/pages/…`, add `import cms_pages /<id> <id> 127.0.0.1:8082 127.0.0.1:8084`
+   before the app's `authed_api` line, and a space for it in the CMS ([CMS](18-cms.md)).
 6. Store the platform user id as the app's user key. The web app is `createApp({ appId: '<id>', … })` from
    `@ehsandar/bui` ([BUI](../bui/README.md)), which sends people to `/auth/login?app=<id>&return_to=/<id>/…`.
 7. Every action checks `<id>.<action id>` against `X-Auth-Permissions` (`bui_server::permissions`); add the
@@ -200,7 +200,7 @@ Finexito ([Finexito](17-finexito.md)) is the worked example.
 What each person can do ([ADR-0023](adr/0023-permissions-per-action.md)):
 
 - **Every action needs a permission** named after it, `<app>.<action id>` (`baldosa.rental.create`,
-  `finexito.todos.quick_add`, `crm.admin.page.publish`); admin screens need `<app>.admin.view`. Apps check it
+  `finexito.todos.quick_add`, `cms.admin.page.publish`); admin screens need `<app>.admin.view`. Apps check it
   in their action dispatcher, so new actions are covered automatically.
 - **Roles are sets of permission patterns**, in `[roles.<name>]` of `config/default.toml`: a permission,
   a prefix with `.*`, or `*`.
@@ -210,7 +210,7 @@ What each person can do ([ADR-0023](adr/0023-permissions-per-action.md)):
 |---|---|---|
 | `member` (default) | the customer-facing actions: `baldosa.profile.update`, `.session.revoke_all`, `.voucher.redeem`, `.rental.create`, `.rental.renew`, `.listing.save`, `.listing.report`, `.media.upload`; `finexito.todos.*` | everyone who signs in |
 | `admin` | `*` | the owner |
-| `crm.editor` | `crm.admin.*` | people who edit content |
+| `cms.editor` | `cms.admin.*` | people who edit content |
 | `baldosa.admin` | `baldosa.admin.*` | Baldosa's moderators |
 
 `/verify?app=<id>` turns the user's roles into the patterns that concern that app and sends them as
@@ -224,7 +224,7 @@ Change what a role holds: edit `[roles.*]` and deploy identity.
 ```
 identity roles                              # every role and its permissions
 identity roles someone@example.com          # their roles, and what they grant in each app
-identity grant someone@example.com crm.editor
+identity grant someone@example.com cms.editor
 identity revoke someone@example.com member
 ```
 

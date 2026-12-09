@@ -5,7 +5,7 @@
 #
 # Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
 # reload. Ports (all loopback): identity 8081 (public) / 8082 (internal), baldosa-api 8080, finexito 8083,
-# crm 8084.
+# cms 8084.
 {
 	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
 	http_port 8000
@@ -31,7 +31,7 @@ http://ehsandar.dev {
 	}
 
 	# --- Baldosa -------------------------------------------------------------------------------------
-	import crm_pages /baldosa baldosa 127.0.0.1:8082 127.0.0.1:8084
+	import cms_pages /baldosa baldosa 127.0.0.1:8082 127.0.0.1:8084
 	import authed_api /baldosa/api baldosa 127.0.0.1:8082 127.0.0.1:8080
 	redir /baldosa /baldosa/ 308
 	handle_path /baldosa/* {
@@ -39,18 +39,18 @@ http://ehsandar.dev {
 	}
 
 	# --- Finexito (docs/17-finexito.md) --------------------------------------------------------------
-	import crm_pages /finexito finexito 127.0.0.1:8082 127.0.0.1:8084
+	import cms_pages /finexito finexito 127.0.0.1:8082 127.0.0.1:8084
 	import authed_api /finexito/api finexito 127.0.0.1:8082 127.0.0.1:8083
 	redir /finexito /finexito/ 308
 	handle_path /finexito/* {
 		import spa /srv/www/finexito/current
 	}
 
-	# --- CRM: pages, blog, admin screens (docs/18-crm.md) ----------------------------------------------
-	import authed_api /crm/api crm 127.0.0.1:8082 127.0.0.1:8084
-	redir /crm /crm/ 308
-	handle_path /crm/* {
-		import spa /srv/www/crm/current
+	# --- CMS: pages, blog, admin screens (docs/18-cms.md) ----------------------------------------------
+	import authed_api /cms/api cms 127.0.0.1:8082 127.0.0.1:8084
+	redir /cms /cms/ 308
+	handle_path /cms/* {
+		import spa /srv/www/cms/current
 	}
 
 	# --- Landing page (landing/) -------------------------------------------------------------------

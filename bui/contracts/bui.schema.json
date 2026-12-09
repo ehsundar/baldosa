@@ -1243,7 +1243,7 @@
         },
         {
           "$ref": "#/$defs/Embed",
-          "description": "Another screen's `body`, fetched from the same API and drawn in place (content from the CRM\nthrough a `/pages/` mount, ADR-0021). BUI 1.2: older clients get its `fallback`.",
+          "description": "Another screen's `body`, fetched from the same API and drawn in place (content from the CMS\nthrough a `/pages/` mount, ADR-0021). BUI 1.2: older clients get its `fallback`.",
           "properties": {
             "type": {
               "const": "embed",

@@ -1,3 +1,0 @@
-[env]
-# Local default for the sqlx macros; CI and `just` set their own.
-DATABASE_URL = { value = "postgres://crm:crm@localhost:5432/crm", force = false }

@@ -56,7 +56,7 @@ pub struct Config {
 }
 
 /// A role: what it is for, and the permission patterns it grants (`baldosa.rental.create`,
-/// `crm.admin.*`, `*`).
+/// `cms.admin.*`, `*`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoleConfig {
@@ -400,13 +400,13 @@ mod tests {
         let member = c.permissions_for(&["member".into()], "baldosa");
         assert!(member.contains(&"baldosa.rental.create".to_owned()));
         assert!(member.iter().all(|p| p.starts_with("baldosa.")));
-        assert_eq!(c.permissions_for(&["admin".into()], "crm"), ["*"]);
+        assert_eq!(c.permissions_for(&["admin".into()], "cms"), ["*"]);
         assert_eq!(
-            c.permissions_for(&["crm.editor".into(), "gone".into()], "crm"),
-            ["crm.admin.*"]
+            c.permissions_for(&["cms.editor".into(), "gone".into()], "cms"),
+            ["cms.admin.*"]
         );
         assert!(
-            c.permissions_for(&["crm.editor".into()], "baldosa")
+            c.permissions_for(&["cms.editor".into()], "baldosa")
                 .is_empty()
         );
         assert!(is_permission_pattern("baldosa.admin.*"));

@@ -537,7 +537,7 @@ async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        send(&app, admin_screen("crm.admin.*")).await.status,
+        send(&app, admin_screen("cms.admin.*")).await.status,
         StatusCode::FORBIDDEN
     );
     assert_eq!(

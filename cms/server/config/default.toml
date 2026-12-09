@@ -1,0 +1,63 @@
+# CMS server configuration: defaults for local development (docs/18-cms.md).
+#
+# Layers, later wins:
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. an optional TOML file named by `--config <path>` or CMS_CONFIG
+#   3. environment variables: CMS_<SECTION>__<KEY> (double underscore between levels),
+#      e.g. CMS_LIMITS__CONTENT__BLOCKS_PER_PAGE=200. DATABASE_URL overrides database.url.
+#
+# Every cap lives under [limits]. No magic numbers in code.
+
+# "development" or "production". Production refuses pretty logs.
+environment = "development"
+# The platform's public address: share links, links between apps in content, and which `https`
+# links are our own (opened without asking). BUI allows only `https` links, so local development
+# keeps the real origin too.
+public_origin = "https://ehsandar.dev"
+
+[server]
+# Loopback only: the gateway (Caddy) is the way in and adds the identity headers.
+bind = "127.0.0.1:8084"
+
+[log]
+# "pretty" (development) or "json" (production).
+format = "pretty"
+filter = "info,cms=debug,tower_http=info,sqlx=warn"
+
+[database]
+url = "postgres://cms:cms@localhost:5432/cms"
+max_connections = 10
+acquire_timeout_secs = 5
+migrate_on_start = true
+
+[limits.content]
+# Blocks in one page.
+blocks_per_page = 100
+# Characters (Unicode code points) of one Markdown block.
+markdown_chars = 50000
+# Bytes of one `bui` block's JSON.
+bui_block_bytes = 20000
+# Characters of a title, a summary and a path; segments in a path.
+title_chars = 160
+summary_chars = 400
+path_chars = 160
+path_segments = 6
+# Posts per blog page; pages per admin list; audit entries on the admin home; revisions listed.
+blog_page_size = 20
+admin_page_size = 100
+audit_entries = 20
+revisions_listed = 50
+# Characters of a block's excerpt in the admin editor.
+excerpt_chars = 120
+
+[limits.api]
+# Largest request body, in bytes (a Markdown block of markdown_chars fits).
+body_bytes = 262144
+# Largest BUI screen document, in bytes (docs/12-server-driven-ui.md §15).
+bui_screen_bytes = 100000
+# Longest Idempotency-Key, in bytes.
+idempotency_key_max_bytes = 128
+# How long an action result is kept for replays.
+idempotency_ttl_secs = 86400
+# After this, an unfinished claim is considered abandoned and may be taken over.
+idempotency_claim_secs = 60

@@ -1,0 +1,49 @@
+# The CMS (docs/18-cms.md), a native process (ADR-0019): content pages, the blog and admin screens as BUI
+# on 127.0.0.1:8084 behind the gateway (/cms/api, and every app's /pages/ mount). Binary: /opt/cms/current/cms
+# (a release, platform/deploy.sh). It holds no secrets; /etc/cms/env is optional (overrides only).
+[Unit]
+Description=CMS (content service)
+After=network-online.target postgresql.service identity.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=cms
+Group=cms
+ExecStart=/opt/cms/current/cms serve
+EnvironmentFile=-/etc/cms/env
+Environment=CMS_ENVIRONMENT=production
+Environment=CMS_LOG__FORMAT=json
+Environment=CMS_SERVER__BIND=127.0.0.1:8084
+# The host PostgreSQL over its Unix socket; peer authentication (the OS user is the role).
+Environment=DATABASE_URL=postgres://cms@localhost/cms?host=/var/run/postgresql
+Restart=always
+RestartSec=2
+TimeoutStopSec=30
+MemoryMax=256M
+# Hardening: no privileges, read-only system, private /tmp, no new executables in memory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -364,7 +364,7 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0))
 
-  crm/web:
+  cms/web:
     dependencies:
       '@ehsandar/bui':
         specifier: workspace:*

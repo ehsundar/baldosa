@@ -40,7 +40,7 @@ enum Command {
     Suspend { email: String },
     /// Restore a suspended user by email.
     Restore { email: String },
-    /// Grant a role defined under [roles] (`member`, `admin`, `crm.editor`…) to a user by email
+    /// Grant a role defined under [roles] (`member`, `admin`, `cms.editor`…) to a user by email
     /// (ADR-0023). Running services see it within limits.verify_cache_secs.
     Grant { email: String, role: String },
     /// Revoke a role from a user by email.

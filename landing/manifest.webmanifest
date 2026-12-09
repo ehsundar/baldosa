@@ -18,6 +18,6 @@
   "shortcuts": [
     { "name": "Baldosa", "url": "/baldosa/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Finexito", "url": "/finexito/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Blog", "url": "/crm/blog", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Blog", "url": "/cms/blog", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }

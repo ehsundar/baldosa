@@ -655,15 +655,15 @@ async fn roles_grant_permissions_per_app(db: PgPool) {
         !perms.contains("finexito") && !perms.contains("admin"),
         "{perms}"
     );
-    let v = verify(&h, "app=crm", Some(&session), None).await;
+    let v = verify(&h, "app=cms", Some(&session), None).await;
     assert!(v.header("x-auth-permissions").is_none());
 
-    crate::repo::grant_role(&db, "ANA@example.com", "crm.editor", "test")
+    crate::repo::grant_role(&db, "ANA@example.com", "cms.editor", "test")
         .await
         .unwrap()
         .unwrap();
     // Granting twice is harmless; unknown emails are reported.
-    crate::repo::grant_role(&db, "ana@example.com", "crm.editor", "test")
+    crate::repo::grant_role(&db, "ana@example.com", "cms.editor", "test")
         .await
         .unwrap();
     assert!(
@@ -674,15 +674,15 @@ async fn roles_grant_permissions_per_app(db: PgPool) {
     );
     // A fresh harness has an empty verify cache.
     let h = harness(db.clone(), |_| {});
-    let v = verify(&h, "app=crm", Some(&session), None).await;
-    assert_eq!(v.header("x-auth-permissions"), Some("crm.admin.*"));
+    let v = verify(&h, "app=cms", Some(&session), None).await;
+    assert_eq!(v.header("x-auth-permissions"), Some("cms.admin.*"));
     let me = send(
         &h.public,
         get("/auth/session", &[("ehsandar_session", &session)]),
     )
     .await;
     assert!(
-        me.body.contains(r#""roles":["crm.editor","member"]"#),
+        me.body.contains(r#""roles":["cms.editor","member"]"#),
         "{}",
         me.body
     );

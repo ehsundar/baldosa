@@ -47,15 +47,15 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   └── infra/
 │       ├── docker-compose.dev.yml   # local: postgres + minio + gateway (Caddy on :8000), project `baldosa`
 │       ├── minio/init.sh            # creates baldosa-public (anonymous read) and baldosa-private
-│       ├── postgres/dev-init.sql    # the local identity, Finexito and CRM databases
+│       ├── postgres/dev-init.sql    # the local identity, Finexito and CMS databases
 │       └── r2/                      # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
 ├── finexito/                        # the task manager (docs/17-finexito.md)
 │   ├── server/                      # crate `finexito`: axum, hand-written SQL, BUI screens and actions
 │   └── web/                         # createApp from @ehsandar/bui (served under /finexito/)
-├── crm/                             # content: pages, blog, mounts and embeds (docs/18-crm.md)
-│   ├── server/                      # crate `crm`: axum, hand-written SQL, Markdown → BUI, admin screens
-│   │   └── seed/                    # showcase content (`just crm-seed`)
-│   └── web/                         # createApp from @ehsandar/bui (served under /crm/)
+├── cms/                             # content: pages, blog, mounts and embeds (docs/18-cms.md)
+│   ├── server/                      # crate `cms`: axum, hand-written SQL, Markdown → BUI, admin screens
+│   │   └── seed/                    # showcase content (`just cms-seed`)
+│   └── web/                         # createApp from @ehsandar/bui (served under /cms/)
 ├── identity/                        # platform identity service (own Cargo workspace, docs/16-identity.md)
 │   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
 │   └── migrations/  src/  .sqlx/

@@ -1,6 +1,6 @@
 """Draws the site's icons (no dependencies): python3 -I landing/icons/generate.py
 
-The mark is four rounded tiles in a 2 x 2 grid on dark ink: Baldosa's cobalt, the CRM's teal, the coin
+The mark is four rounded tiles in a 2 x 2 grid on dark ink: Baldosa's cobalt, the CMS's teal, the coin
 saffron and white, i.e. several apps on one site. Geometry is in a 512 x 512 box, the same as icon.svg.
 Writes, next to this file: icon-192.png, icon-512.png (rounded, purpose "any"), maskable-512.png and
 apple-touch-icon.png (full bleed: the platform rounds them), and ../favicon.ico (16 + 32 px).
@@ -14,7 +14,7 @@ from pathlib import Path
 INK = (0x18, 0x18, 0x1B)
 TILES = [
     ((128, 128), (0x2B, 0x4F, 0xD8)),  # cobalt (Baldosa)
-    ((268, 128), (0x14, 0xB8, 0xA6)),  # teal (the CRM)
+    ((268, 128), (0x14, 0xB8, 0xA6)),  # teal (the CMS)
     ((128, 268), (0xF5, 0xA5, 0x24)),  # saffron (coins)
     ((268, 268), (0xFA, 0xFA, 0xFA)),  # white
 ]

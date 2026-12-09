@@ -108,13 +108,13 @@ redirect_uris = []
 # Empty: Finexito does not call the internal API.
 service_secret = ""
 
-[apps.crm]
+[apps.cms]
 name = "ehsandar.dev"
-path_prefix = "/crm"
+path_prefix = "/cms"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false
 redirect_uris = []
-# Empty: the CRM does not call the internal API (permissions come in X-Auth-Permissions).
+# Empty: the CMS does not call the internal API (permissions come in X-Auth-Permissions).
 service_secret = ""
 
 # Roles (ADR-0023, docs/16-identity.md §12): named sets of permissions. Every action an app runs needs
@@ -142,9 +142,9 @@ permissions = [
 description = "Everything, in every app."
 permissions = ["*"]
 
-[roles."crm.editor"]
-description = "Edit and publish content in the CRM."
-permissions = ["crm.admin.*"]
+[roles."cms.editor"]
+description = "Edit and publish content in the CMS."
+permissions = ["cms.admin.*"]
 
 [roles."baldosa.admin"]
 description = "Baldosa's admin: users, coins, vouchers, moderation, the world."
