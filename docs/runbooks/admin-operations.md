@@ -1,6 +1,7 @@
 # Runbook · Admin operations
 
-All of these are available in the in-app **Admin** screens (server-driven, so identical on web and iOS) and via the admin CLI (`baldosa admin …`, see [API §4](../06-api.md#4-admin-cli)). Every action is
+All of these are available on the **admin site** at `https://ehsandar.dev/admin/` (Baldosa's section;
+[Admin site](../19-admin.md)), in Baldosa's own Admin screens (server-driven, so identical on web and iOS) and via the admin CLI (`baldosa admin …`, see [API §4](../06-api.md#4-admin-cli)). Every action is
 recorded in the audit log.
 
 ## Gift coins to someone

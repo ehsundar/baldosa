@@ -84,6 +84,12 @@ form_body_max_bytes = 16384
 user_agent_max = 512
 # The browser keeps the session cookie this long; the server-side sliding expiry is what counts.
 cookie_max_age_days = 400
+# The admin site's Platform section (ADR-0024): rows per list, recent items on a person or the
+# overview, longest search, largest screen document.
+admin_page_size = 100
+admin_recent = 10
+admin_search_max = 100
+admin_screen_bytes = 200000
 
 # Registered apps (docs/16-identity.md §3). The key is the app id used in URLs (?app=baldosa).
 #   path_prefix       browser sign-in may only return to same-origin paths under it
@@ -91,6 +97,21 @@ cookie_max_age_days = 400
 #   skip_chooser      go straight to the first available method
 #   redirect_uris     native (code + PKCE) redirect URIs, exact match
 #   service_secret    bearer secret for the internal API (IDENTITY_APPS__<ID>__SERVICE_SECRET)
+#   api               its API through the gateway, for the admin site (default `<path_prefix>/api`)
+#
+# The admin site (/admin/) lists every app here and asks each for its admin section (ADR-0024); an
+# app without one is simply not shown. Removing an app's block removes it from the admin site too.
+# The admin site itself (/admin/, ADR-0024). Its own section, the platform's people and roles, is
+# served by this service at /auth/admin.
+[apps.platform]
+name = "Admin"
+path_prefix = "/admin"
+sign_in_methods = ["google", "dev"]
+skip_chooser = false
+redirect_uris = []
+service_secret = ""
+api = "/auth/admin"
+
 [apps.baldosa]
 name = "Baldosa"
 path_prefix = "/baldosa"
@@ -149,3 +170,13 @@ permissions = ["cms.admin.*"]
 [roles."baldosa.admin"]
 description = "Baldosa's admin: users, coins, vouchers, moderation, the world."
 permissions = ["baldosa.admin.*"]
+
+[roles."finexito.admin"]
+description = "Finexito's admin: how the app is used (counts only)."
+permissions = ["finexito.admin.*"]
+
+# Granting and revoking is limited to roles within the granter's own permissions, and suspending to
+# people with no more power than the admin (ADR-0024), so this role cannot make anyone an `admin`.
+[roles."platform.admin"]
+description = "The platform's people and roles: suspend, restore, sign out, grant and revoke roles."
+permissions = ["platform.admin.*"]

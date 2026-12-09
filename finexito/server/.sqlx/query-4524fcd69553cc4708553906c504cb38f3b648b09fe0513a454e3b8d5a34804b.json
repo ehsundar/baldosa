@@ -1,0 +1,63 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             (SELECT count(*) FROM users) AS \"people!\",\n             (SELECT count(*) FROM users WHERE created_at > now() - interval '7 days') AS \"new_people!\",\n             (SELECT count(*) FROM projects WHERE NOT is_inbox AND NOT is_archived) AS \"projects!\",\n             (SELECT count(*) FROM tasks WHERE completed_at IS NULL) AS \"open!\",\n             (SELECT count(*) FROM tasks WHERE completed_at IS NOT NULL) AS \"done!\",\n             (SELECT count(*) FROM tasks WHERE created_at > now() - interval '7 days') AS \"added_week!\",\n             (SELECT count(*) FROM tasks WHERE completed_at > now() - interval '7 days') AS \"done_week!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "people!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "new_people!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "projects!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "open!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "done!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "added_week!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "done_week!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4524fcd69553cc4708553906c504cb38f3b648b09fe0513a454e3b8d5a34804b"
+}

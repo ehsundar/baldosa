@@ -22,6 +22,7 @@ use bui_server::idempotency::{Claim, Store, run_once};
 use uuid::Uuid;
 
 use crate::{
+    admin,
     app::AppState,
     auth::{MaybeViewer, Viewer},
     config::Config,
@@ -66,7 +67,15 @@ pub async fn get_root_screen(
     get_screen(state, viewer, Path(String::new()), query, headers).await
 }
 
-/// `GET /v1/ui/screens/{route…}`. Every screen is a member's.
+/// `GET /v1/admin`: Finexito's section of the admin site, as this caller may see it (ADR-0024).
+pub async fn get_admin_section(MaybeViewer(viewer): MaybeViewer) -> Response {
+    bui_server::admin::respond(
+        &admin::admin_section(),
+        viewer.as_ref().map(|v| &v.permissions),
+    )
+}
+
+/// `GET /v1/ui/screens/{route…}`. Every screen is a member's; `/admin…` needs `finexito.admin.view`.
 pub async fn get_screen(
     State(state): State<AppState>,
     MaybeViewer(viewer): MaybeViewer,
@@ -78,9 +87,12 @@ pub async fn get_screen(
     let viewer = viewer.ok_or(ApiError::Unauthenticated)?;
     let path = format!("/{}", route.trim_matches('/'));
     let ctx = Ctx { state, viewer };
-    let screen = todos::screens::build(&ctx, &path, &query)
-        .await?
-        .for_client(&caps);
+    let screen = if bui_server::admin::is_admin_route(&path) {
+        admin::build(&ctx, &path).await?
+    } else {
+        todos::screens::build(&ctx, &path, &query).await?
+    }
+    .for_client(&caps);
     bui_server::documents::check(screen.validate(&policy(ctx.config())), "screen", &screen.id)
         .map_err(|e| ApiError::Internal(e.into()))?;
     Ok(bui_server::http::screen_json(&headers, &screen)?)

@@ -53,6 +53,13 @@ http://ehsandar.dev {
 		import spa /srv/www/cms/current
 	}
 
+	# --- Admin site (docs/19-admin.md): a static shell; each app serves its own section through its API
+	# above, and the platform's comes from identity under /auth/admin. -----------------------------------
+	redir /admin /admin/ 308
+	handle_path /admin/* {
+		import spa /srv/www/admin/current
+	}
+
 	# --- Landing page (landing/) -------------------------------------------------------------------
 	# Everything no app claims. New apps go above this block. Also the site's icons and its web app
 	# manifest (/favicon.ico, /icons/*, /manifest.webmanifest), linked from every app's pages.

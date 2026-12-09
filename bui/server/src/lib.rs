@@ -8,8 +8,11 @@
 //!   [`idempotency::Store`] the app implements with its own SQL.
 //! - [`permissions`]: the caller's permissions from `X-Auth-Permissions` (ADR-0023).
 //!
+//! - [`admin`]: the admin kit, an app's section of the admin site (ADR-0024).
+//!
 //! Screens, actions, which permission each needs, and errors stay in the app.
 
+pub mod admin;
 pub mod documents;
 pub mod http;
 pub mod idempotency;

@@ -1,5 +1,6 @@
 //! Finexito: a personal task manager whose screens are BUI documents (docs/17-finexito.md).
 
+pub mod admin;
 pub mod app;
 pub mod auth;
 pub mod config;

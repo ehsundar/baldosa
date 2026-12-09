@@ -14,7 +14,7 @@
 #   deploy.sh smoke                         check every app through the gateway
 #   deploy.sh status                        current release of each app, service states
 #
-# Apps: identity, baldosa-api, finexito-api, cms-api (native binaries), baldosa-web, finexito-web, cms-web, landing (static
+# Apps: identity, baldosa-api, finexito-api, cms-api (native binaries), baldosa-web, finexito-web, cms-web, admin-web, landing (static
 # directories served by Caddy). A binary tarball holds the one executable; a web tarball holds the build's files at its root.
 # Releases live in <root>/releases/<id> (id = commit sha); the newest five are kept.
 set -euo pipefail
@@ -37,8 +37,9 @@ app_root() {
         finexito-web) echo /srv/www/finexito ;;
         cms-api) echo /opt/cms ;;
         cms-web) echo /srv/www/cms ;;
+        admin-web) echo /srv/www/admin ;;
         landing) echo /srv/www/landing ;;
-        *) die "unknown app '$1' (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | cms-api | cms-web | landing)" ;;
+        *) die "unknown app '$1' (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | cms-api | cms-web | admin-web | landing)" ;;
     esac
 }
 app_bin() {
@@ -239,7 +240,7 @@ run() {
 
 smoke() {
     local path failed=0
-    for path in /auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /cms/api/healthz /cms/ /; do
+    for path in /auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /cms/api/healthz /cms/ /admin/ /; do
         if wait_http "$gateway$path" "$public_host" 30; then
             log "ok   $path"
         else
@@ -252,7 +253,7 @@ smoke() {
 
 status() {
     local app root
-    for app in identity baldosa-api baldosa-web finexito-api finexito-web cms-api cms-web landing; do
+    for app in identity baldosa-api baldosa-web finexito-api finexito-web cms-api cms-web admin-web landing; do
         root="$(app_root "$app")"
         printf '%-12s %s\n' "$app" "$(readlink "$root/current" 2>/dev/null || echo '(none)')"
     done

@@ -3,6 +3,14 @@
  * protocol client. shadcn components are imported from `@ehsandar/bui/components/ui/<name>`.
  */
 export { createApp, BuiApp, type AppConfig, type NavItem } from './shell/app';
+export { inApp, inward, mountOf, outward, type Mount } from './shell/mounts';
+export {
+  createAdminApp,
+  AdminApp,
+  type AdminConfig,
+  type RegisteredApp,
+  type Section as AdminSection,
+} from './admin/admin';
 export { BuiScreen, type BuiScreenProps } from './render/screen';
 export { BuiNode, BuiChildren, UpdatePlaceholder } from './render/node';
 export {

@@ -8,7 +8,8 @@ edited as a draft and published as immutable revisions. Apps show a CMS page at 
 1.2 **`embed`** component. Admin screens and actions are BUI on the same API, for people with the
 permissions: every action needs `cms.<action id>` and the admin screens `cms.admin.view`
 ([ADR-0023](adr/0023-permissions-per-action.md); the role `cms.editor` grants `cms.admin.*`). The admin site's own look
-comes later; its screens already work in any BUI client (`/cms/admin`).
+comes later; its screens work in any BUI client (`/cms/admin`) and in the admin site's CMS section
+([Admin site](19-admin.md)).
 
 ## 1. Pieces
 
@@ -135,6 +136,5 @@ gateway: `http://localhost:8000/cms/`, and every app's `/pages/…`. An existing
 
 - Publishing content to the public bucket ([ADR-0011](adr/0011-bucket-first-public-reads.md)) once traffic
   needs it; today every view reaches the CMS (with strong `ETag`s).
-- The admin site's shell (`/admin`, mounting each app's admin screens) and a screen to grant roles.
 - Images: uploads through the media pipeline instead of `https` links.
 - Rich editing (a Markdown preview island) and scheduled publishing.

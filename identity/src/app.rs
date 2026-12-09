@@ -12,6 +12,7 @@ use sqlx::PgPool;
 use tower_http::{limit::RequestBodyLimitLayer, trace::TraceLayer};
 
 use crate::{
+    admin,
     config::Config,
     gateway::{self, VerifyCache},
     google::GoogleExchange,
@@ -67,6 +68,11 @@ pub fn public_router(state: AppState) -> Router {
             "/auth/.well-known/oauth-authorization-server",
             get(oauth::metadata),
         )
+        // The admin site's registry and the platform's admin section (ADR-0024).
+        .route("/auth/admin/apps", get(admin::apps))
+        .route("/auth/admin/v1/admin", get(admin::section))
+        .route("/auth/admin/v1/ui/screens/{*route}", get(admin::screen))
+        .route("/auth/admin/v1/ui/actions/{action_id}", post(admin::action))
         .route("/auth/healthz", get(healthz))
         .route("/auth/readyz", get(readyz))
         .route("/healthz", get(healthz))

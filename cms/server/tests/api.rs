@@ -375,3 +375,18 @@ async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
     let home = screen(&pool, &ed, "/admin").await;
     assert!(texts(&home).contains("Deleted baldosa/help/coins"));
 }
+
+/// The admin site asks the CMS for its section (ADR-0024): editors get it, others a 403, visitors 401.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_admin_section_is_for_editors(pool: PgPool) {
+    let get = |who: Who| {
+        let b = with_identity(Request::get("/v1/admin"), &who);
+        send(&pool, b.body(Body::empty()).unwrap())
+    };
+    let (status, body) = get(editor()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["app"], "cms");
+    assert_eq!(body["entries"][0]["route"], "/admin");
+    assert_eq!(get(member()).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(get(VISITOR).await.0, StatusCode::UNAUTHORIZED);
+}

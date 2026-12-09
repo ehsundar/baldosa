@@ -73,6 +73,14 @@ pub async fn get_root_screen(
     get_screen(state, viewer, Path(String::new()), query, headers).await
 }
 
+/// `GET /v1/admin`: the CMS's section of the admin site, as this caller may see it (ADR-0024).
+pub async fn get_admin_section(MaybeViewer(viewer): MaybeViewer) -> Response {
+    bui_server::admin::respond(
+        &admin::admin_section(),
+        viewer.as_ref().map(|v| &v.permissions),
+    )
+}
+
 /// `GET /v1/ui/screens/{route…}`: content for anyone, `/admin/…` for editors.
 pub async fn get_screen(
     State(state): State<AppState>,

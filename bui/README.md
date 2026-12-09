@@ -7,9 +7,9 @@ own: its screens and actions, and the odd native island.
 | Path | What it is |
 |---|---|
 | `rust/` | Crate `bui`: protocol types, builders, validation, capability negotiation, JSON Schema, fixtures |
-| `server/` | Crate `bui-server`: serving BUI from axum: capability headers, ETags, document checks, idempotent actions over an app's own `Store` |
+| `server/` | Crate `bui-server`: serving BUI from axum: capability headers, ETags, document checks, idempotent actions over an app's own `Store`, permissions, and the admin kit (`admin`: an app's section of the admin site) |
 | `contracts/` | Generated and committed: `bui.schema.json` and `bui-fixtures/` (the conformance fixtures) |
-| `web/` | Package `@ehsandar/bui`: shadcn/ui components, the BUI renderer and the app shell (React, Tailwind v4) |
+| `web/` | Package `@ehsandar/bui`: shadcn/ui components, the BUI renderer, the app shell (with mounts) and the admin site (`createAdminApp`) (React, Tailwind v4) |
 
 The protocol is specified in [docs/12-server-driven-ui.md](../docs/12-server-driven-ui.md) and the look in
 [docs/15-design-system.md](../docs/15-design-system.md).

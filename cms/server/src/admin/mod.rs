@@ -11,6 +11,14 @@ use uuid::Uuid;
 
 use crate::error::{ActionError, ApiError, invalid};
 
+/// The CMS's section of the admin site (ADR-0024, `bui_server::admin`). A new admin screen gets its
+/// entry here, next to the screen.
+pub fn admin_section() -> bui_server::admin::Section {
+    bui_server::admin::Section::new(crate::auth::APP, "CMS")
+        .icon(bui::Icon::Folder)
+        .entry("Content", "/admin", bui::Icon::Folder)
+}
+
 /// The invalidation key every admin screen lists.
 pub fn key() -> Key {
     Key("cms_admin".to_owned())
@@ -49,4 +57,12 @@ pub fn int(p: &Params, name: &str) -> Result<i64, ActionError> {
 pub fn version(p: &Params) -> Result<i32, ActionError> {
     i32::try_from(int(p, "version")?)
         .map_err(|_| ApiError::InvalidRequest("version out of range".into()).into())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_admin_section_is_well_formed() {
+        super::admin_section().check().unwrap();
+    }
 }

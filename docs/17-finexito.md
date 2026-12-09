@@ -94,13 +94,21 @@ project, labels, nesting depths, text lengths, body and document sizes, idempote
   sign-in, content pages and jobs.
 - Drag-and-drop ordering and the board view: order is the position tasks were added in (or the project's sort).
 
-## 6. Running it
+## 6. Admin
+
+Finexito's section of the admin site ([Admin site](19-admin.md)) is `src/admin.rs`: `/admin` (people, tasks
+open and completed, this week's activity, projects) and `/admin/people` (each person's email, when they
+joined and how many tasks they have open and completed, newest first, at most `limits.admin.people_shown`).
+Counts only: admins never see what anyone wrote. The screens need `finexito.admin.view` (role
+`finexito.admin`); there are no admin actions yet.
+
+## 7. Running it
 
 `just dev` runs everything; `just finexito` only the server (:8083) and web app (:5174). Through the local
 gateway: `http://localhost:8000/finexito/` (sign in with the identity service's dev sign-in). An existing
 dev volume needs `just dev-dbs` once. Tests: `cd finexito/server && cargo test` (Postgres through
 `sqlx::test`).
 
-## 7. Open questions
+## 8. Open questions
 
 - A toast action (Undo) and drag-to-reorder would be BUI 1.2 additions.

@@ -4,6 +4,7 @@ packages:
   - baldosa/clients/web
   - finexito/web
   - cms/web
+  - admin/web
 
 allowBuilds:
   esbuild: false

@@ -57,6 +57,10 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 | `skip_chooser` | Go straight to the first available method; also implied when only one method is available |
 | `redirect_uris` | Native redirect URIs, exact match (`dev.ehsandar.baldosa:/auth/callback`) |
 | `service_secret` | Bearer secret the app uses for `/internal/*`; empty means no internal access (Finexito); production refuses a short or `dev-` one |
+| `api` | The app's API through the gateway, for the admin site (§13); default `<path_prefix>/api` |
+
+`[apps.platform]` is the admin site itself (`/admin/`, [Admin site](19-admin.md)); its API is this service's
+`/auth/admin`. Every registered app is offered to the admin site; removing an app's block removes it there too.
 
 ## 4. Browser sign-in
 
@@ -194,6 +198,8 @@ Finexito ([Finexito](17-finexito.md)) is the worked example.
    `@ehsandar/bui` ([BUI](../bui/README.md)), which sends people to `/auth/login?app=<id>&return_to=/<id>/…`.
 7. Every action checks `<id>.<action id>` against `X-Auth-Permissions` (`bui_server::permissions`); add the
    customer-facing ones to `member` and the rest to an admin role (§12).
+8. For a section on the admin site, build `/admin…` screens and serve `GET /v1/admin` with
+   `bui_server::admin` ([Admin site §4](19-admin.md#4-adding-admin-to-an-app-the-kit)); nothing else changes.
 
 ## 12. Permissions and roles
 
@@ -212,6 +218,8 @@ What each person can do ([ADR-0023](adr/0023-permissions-per-action.md)):
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
 | `baldosa.admin` | `baldosa.admin.*` | Baldosa's moderators |
+| `finexito.admin` | `finexito.admin.*` | who may see how Finexito is used (counts only) |
+| `platform.admin` | `platform.admin.*` | who may manage people and roles on the admin site (§13) |
 
 `/verify?app=<id>` turns the user's roles into the patterns that concern that app and sends them as
 `X-Auth-Permissions`; the gateway strips that header from clients like every `X-Auth-*` header. Apps never
@@ -230,4 +238,39 @@ identity revoke someone@example.com member
 
 In production prefix them with `platform run` (`platform run identity roles`). Granting refuses roles that
 are not defined. A change reaches running apps within `limits.verify_cache_secs` (30 s), since the CLI cannot
-evict the service's cache.
+evict the service's cache (a cached session is re-read from the database once it is that old, however busy
+it is). The same changes made on the admin site (§13) apply at once.
+
+## 13. The platform admin section
+
+The admin site ([Admin site](19-admin.md), [ADR-0024](adr/0024-admin-site-assembled-from-app-sections.md))
+gets its list of apps and its own section from this service, on the public listener under `/auth/admin`
+(the gateway's `/auth/*` rule; the service reads the session cookie itself):
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /auth/admin/apps` | signed in | `{apps: [{id, name, path, api}]}`, the admin site first |
+| `GET /auth/admin/v1/admin` | 401 / 403 / 200 | The section (`bui_server::admin`): Overview, People, Roles, Sign-ins |
+| `GET /auth/admin/v1/ui/screens/admin…` | `platform.admin.view` | BUI screens (below) |
+| `POST /auth/admin/v1/ui/actions/{id}` | `platform.<id>` | BUI actions; need `X-Baldosa-Client` and our origin (CSRF) |
+
+| Screen | Shows |
+|---|---|
+| `/admin` | Counts (people, signed in this week, suspended, live sessions), registered apps, recent admin actions |
+| `/admin/people?q=` | Search by email or name; the newest `admin_page_size` |
+| `/admin/people/{id}` | Facts, roles (grant, revoke), sign out everywhere, suspend / restore, recent sign-ins, admin actions about them |
+| `/admin/people/{id}/grant` | Sheet: the roles this admin may grant them |
+| `/admin/roles` | Every role, its permissions and how many people have it |
+| `/admin/sign-ins` | The latest sign-in events |
+
+Actions: `admin.people.search`, `admin.person.suspend` (also ends every session), `admin.person.restore`,
+`admin.person.sign_out`, `admin.role.grant`, `admin.role.revoke`. Each one sets a state, so it is idempotent
+by nature (an `Idempotency-Key` is accepted, not stored); each writes `admin_audit` (who, what, about whom)
+and evicts the person from the verify cache so apps see the change at once.
+
+**No escalation.** A role can be granted or revoked only by someone whose own patterns cover every pattern of
+the role (`platform.admin` cannot make anyone an `admin` or a `cms.editor`); a person can be acted on only by
+someone whose patterns cover every pattern of that person's roles, not counting `default_roles` (so a
+`platform.admin` manages members but not editors or admins); default roles can be granted and revoked by
+anyone allowed to grant. Nobody changes their own account on the admin site; the `identity` command is the
+way round all of this. Limits: `admin_page_size`, `admin_recent`, `admin_search_max`, `admin_screen_bytes`.

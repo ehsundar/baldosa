@@ -703,3 +703,326 @@ async fn roles_grant_permissions_per_app(db: PgPool) {
     assert!(v.header("x-auth-user-id").is_some());
     assert!(v.header("x-auth-permissions").is_none());
 }
+
+/// A BUI request to the admin section as the browser sends it.
+fn admin_req(
+    method: &str,
+    uri: &str,
+    session: Option<&str>,
+    body: Option<serde_json::Value>,
+) -> Request<Body> {
+    let mut b = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("baldosa-ui", "1.2")
+        .header("baldosa-client", "web/0.1.0");
+    if let Some(s) = session {
+        b = b.header(header::COOKIE, format!("ehsandar_session={s}"));
+    }
+    match body {
+        Some(json) => b
+            .header("x-baldosa-client", "web")
+            .header("sec-fetch-site", "same-origin")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(json.to_string()))
+            .unwrap(),
+        None => b.body(Body::empty()).unwrap(),
+    }
+}
+
+async fn admin_action(
+    h: &Harness,
+    session: &str,
+    id: &str,
+    body: serde_json::Value,
+) -> serde_json::Value {
+    let r = send(
+        &h.public,
+        admin_req(
+            "POST",
+            &format!("/auth/admin/v1/ui/actions/{id}"),
+            Some(session),
+            Some(body),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{id}: {}", r.body);
+    serde_json::from_str(&r.body).unwrap()
+}
+
+async fn user_id(db: &PgPool, email: &str) -> uuid::Uuid {
+    crate::repo::roles_by_email(db, email)
+        .await
+        .unwrap()
+        .unwrap()
+        .0
+}
+
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPool) {
+    let h = harness(db.clone(), |_| {});
+    let ana = browser_sign_in(&h, "ana", "/baldosa").await;
+    let ben = browser_sign_in(&h, "ben", "/baldosa").await;
+    let boss = browser_sign_in(&h, "boss", "/baldosa").await;
+    let root = browser_sign_in(&h, "root", "/baldosa").await;
+    for (who, role) in [
+        ("boss", "platform.admin"),
+        ("ben", "cms.editor"),
+        ("root", "admin"),
+    ] {
+        crate::repo::grant_role(&db, &format!("{who}@example.com"), role, "test")
+            .await
+            .unwrap()
+            .unwrap();
+    }
+    let (ana_id, ben_id, boss_id) = (
+        user_id(&db, "ana@example.com").await,
+        user_id(&db, "ben@example.com").await,
+        user_id(&db, "boss@example.com").await,
+    );
+
+    // The registry: anyone signed in, the admin site first, each app's API.
+    let get = |uri: &str, s: Option<&str>| admin_req("GET", uri, s, None);
+    assert_eq!(
+        send(&h.public, get("/auth/admin/apps", None)).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let apps = send(&h.public, get("/auth/admin/apps", Some(&ana))).await;
+    let apps: serde_json::Value = serde_json::from_str(&apps.body).unwrap();
+    assert_eq!(apps["apps"][0]["id"], "platform");
+    assert_eq!(apps["apps"][0]["api"], "/auth/admin");
+    let baldosa = apps["apps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == "baldosa")
+        .unwrap();
+    assert_eq!(baldosa["api"], "/baldosa/api");
+    assert_eq!(baldosa["path"], "/baldosa");
+
+    // The section and its screens: Platform admins only.
+    assert_eq!(
+        send(&h.public, get("/auth/admin/v1/admin", None))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(&h.public, get("/auth/admin/v1/admin", Some(&ana)))
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    let section = send(&h.public, get("/auth/admin/v1/admin", Some(&boss))).await;
+    assert_eq!(section.status, StatusCode::OK, "{}", section.body);
+    assert!(section.body.contains("/admin/people"));
+    for route in [
+        "/admin".to_owned(),
+        "/admin/people".to_owned(),
+        "/admin/people?q=an".to_owned(),
+        format!("/admin/people/{ana_id}"),
+        format!("/admin/people/{ana_id}/grant"),
+        format!("/admin/people/{ben_id}"),
+        format!("/admin/people/{boss_id}"),
+        "/admin/roles".to_owned(),
+        "/admin/sign-ins".to_owned(),
+    ] {
+        let uri = format!("/auth/admin/v1/ui/screens{route}");
+        let r = send(&h.public, get(&uri, Some(&boss))).await;
+        assert_eq!(r.status, StatusCode::OK, "{route}: {}", r.body);
+        assert_eq!(
+            send(&h.public, get(&uri, Some(&ana))).await.status,
+            StatusCode::FORBIDDEN,
+            "{route}"
+        );
+    }
+    let r = send(
+        &h.public,
+        get(
+            &format!("/auth/admin/v1/ui/screens/admin/people/{ben_id}/grant"),
+            Some(&boss),
+        ),
+    )
+    .await;
+    assert_eq!(
+        r.status,
+        StatusCode::FORBIDDEN,
+        "ben has more access than boss: {}",
+        r.body
+    );
+    let missing = format!(
+        "/auth/admin/v1/ui/screens/admin/people/{}",
+        uuid::Uuid::now_v7()
+    );
+    assert_eq!(
+        send(&h.public, get(&missing, Some(&boss))).await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // Writes need our client header (CSRF).
+    let mut forged = admin_req(
+        "POST",
+        "/auth/admin/v1/ui/actions/admin.person.suspend",
+        Some(&boss),
+        Some(serde_json::json!({ "id": ana_id })),
+    );
+    forged.headers_mut().remove("x-baldosa-client");
+    assert_eq!(send(&h.public, forged).await.status, StatusCode::FORBIDDEN);
+
+    // Suspending ends ana's sessions at once, even with the gateway's cache warm.
+    assert!(
+        verify(&h, "app=baldosa", Some(&ana), None)
+            .await
+            .header("x-auth-user-id")
+            .is_some()
+    );
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.person.suspend",
+        serde_json::json!({ "id": ana_id }),
+    )
+    .await;
+    assert_eq!(r["status"], "ok", "{r}");
+    assert_eq!(
+        verify(&h, "app=baldosa&require=1", Some(&ana), None)
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.person.restore",
+        serde_json::json!({ "id": ana_id }),
+    )
+    .await;
+    assert_eq!(r["status"], "ok", "{r}");
+    let audit: i64 = sqlx::query_scalar("SELECT count(*) FROM admin_audit WHERE subject_id = $1")
+        .bind(ana_id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(audit, 2);
+    // Restoring does not bring the ended sessions back: ana signs in again.
+    assert_eq!(
+        verify(&h, "app=baldosa&require=1", Some(&ana), None)
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let ana = browser_sign_in(&h, "ana", "/baldosa").await;
+
+    // No escalation: boss cannot hand out cms.editor, touch ben (an editor) or change their own account.
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.role.grant",
+        serde_json::json!({ "id": ana_id, "role": "cms.editor" }),
+    )
+    .await;
+    assert_eq!(r["status"], "error", "{r}");
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.person.suspend",
+        serde_json::json!({ "id": ben_id }),
+    )
+    .await;
+    assert_eq!(r["status"], "error", "{r}");
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.person.sign_out",
+        serde_json::json!({ "id": boss_id }),
+    )
+    .await;
+    assert_eq!(r["status"], "error", "{r}");
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.role.grant",
+        serde_json::json!({ "id": ana_id, "role": "nope" }),
+    )
+    .await;
+    assert_eq!(r["status"], "invalid", "{r}");
+    // Default roles are no power: boss may revoke and grant `member`.
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.role.revoke",
+        serde_json::json!({ "id": ana_id, "role": "member" }),
+    )
+    .await;
+    assert_eq!(r["status"], "ok", "{r}");
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.role.grant",
+        serde_json::json!({ "id": ana_id, "role": "member" }),
+    )
+    .await;
+    assert_eq!(r["status"], "ok", "{r}");
+
+    // An `admin` may grant anything, and the app sees it at once.
+    let r = admin_action(
+        &h,
+        &root,
+        "admin.role.grant",
+        serde_json::json!({ "id": ana_id, "role": "cms.editor" }),
+    )
+    .await;
+    assert_eq!(r["status"], "ok", "{r}");
+    assert_eq!(
+        verify(&h, "app=cms", Some(&ana), None)
+            .await
+            .header("x-auth-permissions"),
+        Some("cms.admin.*")
+    );
+
+    // A member cannot run actions; search opens the list.
+    let r = admin_req(
+        "POST",
+        "/auth/admin/v1/ui/actions/admin.person.suspend",
+        Some(&ana),
+        Some(serde_json::json!({ "id": boss_id })),
+    );
+    assert_eq!(send(&h.public, r).await.status, StatusCode::FORBIDDEN);
+    let r = admin_action(
+        &h,
+        &boss,
+        "admin.people.search",
+        serde_json::json!({ "q": "ana p" }),
+    )
+    .await;
+    assert_eq!(r["then"]["route"], "/admin/people?q=ana%20p", "{r}");
+    let _ = ben;
+}
+
+/// A person who keeps using the site still gets role changes within `verify_cache_secs`: the gateway's
+/// cache is not refreshed by hits.
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn cached_sessions_pick_up_role_changes_while_in_use(db: PgPool) {
+    let h = harness(db.clone(), |c| c.limits.verify_cache_secs = 1);
+    let ana = browser_sign_in(&h, "ana", "/baldosa").await;
+    assert!(
+        verify(&h, "app=cms", Some(&ana), None)
+            .await
+            .header("x-auth-permissions")
+            .is_none()
+    );
+    crate::repo::grant_role(&db, "ana@example.com", "cms.editor", "test")
+        .await
+        .unwrap()
+        .unwrap();
+    // Busy: a request every 200 ms for 1.4 s, longer than the cache lives.
+    let mut seen = None;
+    for _ in 0..7 {
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        seen = verify(&h, "app=cms", Some(&ana), None)
+            .await
+            .header("x-auth-permissions")
+            .map(str::to_owned);
+    }
+    assert_eq!(seen.as_deref(), Some("cms.admin.*"));
+}

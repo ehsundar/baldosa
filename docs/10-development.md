@@ -69,6 +69,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── vpn/                         # personal WireGuard VPN (ADR-0014)
 │   ├── setup.sh                     # idempotent host setup
 │   └── deploy.sh                    # config, releases, rollback, run, smoke, status (`platform` on the VM)
+├── admin/web/                        # the admin site at /admin/ (docs/19-admin.md): createAdminApp, nothing app-specific
 ├── landing/                         # the personal landing page (static)
 └── .github/workflows/
     ├── server.yml  bui.yml  identity.yml  web.yml   # checks (also called by deploy.yml)

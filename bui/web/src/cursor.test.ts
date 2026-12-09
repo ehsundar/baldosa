@@ -8,7 +8,13 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const repo = join(__dirname, '..', '..', '..');
-const roots = ['bui/web/src', 'baldosa/clients/web/src', 'finexito/web/src', 'cms/web/src'];
+const roots = [
+  'bui/web/src',
+  'baldosa/clients/web/src',
+  'finexito/web/src',
+  'cms/web/src',
+  'admin/web/src',
+];
 
 function sources(dir: string): string[] {
   let out: string[] = [];

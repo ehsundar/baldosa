@@ -18,7 +18,7 @@ identity_db := "postgres://identity:identity@localhost:5432/identity"
 finexito_db := "postgres://finexito:finexito@localhost:5432/finexito"
 cms_db := "postgres://cms:cms@localhost:5432/cms"
 
-# Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/ and /cms/: infra, migrations, the
+# Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /cms/ and /admin/: infra, migrations, the
 # identity service (:8081/:8082, dev sign-in on), the API on :8080 and the web client on :5173.
 # BALDOSA_DEV_AUTH=1 (dev tools in the API) unless the environment already sets it.
 dev: infra-up migrate
@@ -31,6 +31,7 @@ dev: infra-up migrate
     (cd cms/server && DATABASE_URL="{{ cms_db }}" cargo run -- serve) &
     pnpm -C finexito/web dev &
     pnpm -C cms/web dev &
+    pnpm -C admin/web dev &
     if [ -f {{ web_pkg }} ]; then
         pnpm -C baldosa/clients/web dev &
     else
@@ -61,11 +62,17 @@ cms:
     pnpm -C cms/web dev &
     wait
 
+# Run only the admin site's shell (:5176); through the gateway: http://localhost:8000/admin/. It shows the
+# section of every app that is running (`just dev` runs them all); grant yourself `admin` with `just grant`.
+admin:
+    pnpm -C admin/web dev
+
 # Load the CMS's showcase content (cms/server/seed/) and publish it; `just cms-seed --overwrite` replaces it.
 cms-seed *args:
     cd cms/server && DATABASE_URL="{{ cms_db }}" cargo run -q -- seed {{ args }}
 
-# Grant a role (admin, cms.editor, baldosa.admin, member; identity/config/default.toml) to a local user.
+# Grant a role (admin, platform.admin, cms.editor, baldosa.admin, finexito.admin, member;
+# identity/config/default.toml) to a local user.
 grant email role:
     cd identity && DATABASE_URL="{{ identity_db }}" cargo run -q -- grant {{ email }} {{ role }}
 
@@ -153,6 +160,7 @@ check:
     cd cms/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
     cd cms/server && DATABASE_URL="{{ cms_db }}" cargo sqlx prepare --check -- --all-targets
     pnpm -C cms/web typecheck && pnpm -C cms/web lint
+    pnpm -C admin/web typecheck && pnpm -C admin/web lint
     just gen-check
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web typecheck && pnpm -C baldosa/clients/web lint; else echo "baldosa/clients/web not found: skipping web checks"; fi
 
@@ -208,7 +216,7 @@ deploy-config host="hetzner":
 vm-status host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh status
 
-# Point an app (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | cms-api | cms-web | landing)
+# Point an app (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | cms-api | cms-web | admin-web | landing)
 # back at its previous release.
 rollback app host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh rollback {{ app }}

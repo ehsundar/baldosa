@@ -349,6 +349,10 @@ Routes are path-like strings shared by every platform and by the web URL bar:
   part of a route.
 - **iOS**: Universal Links for `ehsandar.dev/baldosa/*` map to the same routes; `NavigationStack` path holds routes.
 - `GET /v1/ui/screens{route}` resolves any route (e.g. `/v1/ui/screens/tile/3/-4`).
+- **Mounts** (web shell): one shell can show another app's routes under a prefix of its own. The admin site
+  ([Admin site](19-admin.md)) shows each app's `/admin/<rest>` at `/admin/<app>/<rest>`, fetching from that
+  app's API and keeping its actions and invalidation keys to it. Documents are unchanged: they always carry
+  the app's own routes.
 
 ## 7. Styling and theming
 

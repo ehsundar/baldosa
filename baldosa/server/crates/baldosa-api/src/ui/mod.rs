@@ -228,6 +228,14 @@ fn cached_json<T: Serialize>(
 }
 
 /// `GET /v1/ui/screens/{route…}`.
+/// `GET /v1/admin`: Baldosa's section of the admin site, as this caller may see it (ADR-0024).
+pub async fn get_admin_section(MaybeUser(viewer): MaybeUser) -> Response {
+    bui_server::admin::respond(
+        &screens::admin::admin_section(),
+        viewer.as_ref().map(|u| &u.permissions),
+    )
+}
+
 pub async fn get_screen(
     State(state): State<AppState>,
     MaybeUser(viewer): MaybeUser,

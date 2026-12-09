@@ -3,12 +3,13 @@
  * app's API, and the shell provides the chrome (nav, account menu), the screen stack (pages, sheets,
  * full-screen dialogs), toasts, confirmations and platform sign-in (docs/16-identity.md §4).
  *
- * An app is `createApp(config)` plus whatever islands and app actions it adds.
+ * An app is `createApp(config)` plus whatever islands and app actions it adds. A shell can also draw
+ * other apps' screens under its own routes (`mounts`, the admin site: ADR-0024).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast as sonner } from 'sonner';
-import { ArrowLeft, LogIn, LogOut, X } from 'lucide-react';
+import { ArrowLeft, LogIn, LogOut, Menu, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog';
 import {
@@ -31,7 +32,7 @@ import {
   type Screen,
   type Theme,
 } from '../protocol/types';
-import { BuiEnvProvider, type IslandRegistry } from '../render/context';
+import { BuiEnvProvider, type BuiEnv, type IslandRegistry } from '../render/context';
 import type { BuiHost } from '../render/host';
 import { BuiIcon } from '../render/icons';
 import { BuiScreen } from '../render/screen';
@@ -40,6 +41,7 @@ import { useConfirm } from './confirm';
 import { useThemeStyle } from './theme';
 import { showToast } from './toast';
 import { normaliseBase, stripBase, withBase } from './base-path';
+import { inApp, inward, mountOf, outward, type Mount } from './mounts';
 import {
   canGoBack,
   dependents,
@@ -59,6 +61,11 @@ export interface NavItem {
   /** An action rather than a place (e.g. "New task"): opens the route as the server presents it (a
    * sheet over the current page), is never highlighted, and stands out in the bottom bar. */
   readonly opens?: 'sheet';
+  /** A heading the item is listed under (the admin site: the app it belongs to). Grouped navigation
+   * is a menu on narrow screens instead of a bottom bar. */
+  readonly group?: string;
+  /** A short note beside the label (`Offline`). */
+  readonly note?: string;
 }
 
 export interface AppConfig {
@@ -68,8 +75,12 @@ export interface AppConfig {
   readonly name: string;
   /** The app's path on the origin, normally `import.meta.env.BASE_URL` (`/finexito/`). */
   readonly basePath: string;
-  /** The app's API through the gateway, e.g. `/finexito/api`. */
+  /** The app's API through the gateway, e.g. `/finexito/api` (routes outside every mount). */
   readonly apiBaseUrl: string;
+  /** Other apps' screens under this shell's routes (`shell/mounts.ts`). */
+  readonly mounts?: readonly Mount[];
+  /** The route the shell shows for `/` (default `/` itself). */
+  readonly home?: string;
   /** The app's version, sent as `Baldosa-Client: web/<version>`. */
   readonly version: string;
   /** Main navigation (sidebar on wide screens, bottom bar on narrow ones). */
@@ -92,10 +103,12 @@ interface User {
   readonly picture: string | null;
 }
 
-/** The route for the address bar: path inside the app plus query; anything unroutable is `/`. */
-function routeOf(loc: Pick<Location, 'pathname' | 'search'>, base: string): string {
+/** The route for the address bar: path inside the app plus query; anything unroutable is `/`, and `/`
+ * is `home` when there is one. */
+function routeOf(loc: Pick<Location, 'pathname' | 'search'>, base: string, home?: string): string {
   const route = stripBase(loc.pathname, base) + loc.search;
-  return isRoute(route) ? route : '/';
+  if (!isRoute(route)) return home ?? '/';
+  return route === '/' && home ? home : route;
 }
 
 /** Mounts the app into `element` (default `#app`). */
@@ -110,19 +123,34 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const authPath = config.authPath ?? '/auth';
   const fetchFn = config.fetchFn ?? globalThis.fetch.bind(globalThis);
   const islandNames = useMemo(() => Object.keys(config.islands ?? {}).sort(), [config.islands]);
-  const api = useMemo(
-    () =>
+  const mounts = useMemo(() => config.mounts ?? [], [config.mounts]);
+  const home = config.home;
+  const clientFor = useMemo(() => {
+    const make = (apiBaseUrl: string) =>
       new ApiClient({
-        apiBaseUrl: config.apiBaseUrl.replace(/\/+$/, ''),
+        apiBaseUrl: apiBaseUrl.replace(/\/+$/, ''),
         clientId: `web/${config.version}`,
         islands: islandNames,
         fetchFn,
-      }),
-    [config.apiBaseUrl, config.version, islandNames, fetchFn],
+      });
+    const own = make(config.apiBaseUrl);
+    const byMount = new Map(mounts.map((m) => [m.id, make(m.apiBaseUrl)]));
+    return (mount: Mount | null) => (mount ? byMount.get(mount.id) : undefined) ?? own;
+  }, [config.apiBaseUrl, config.version, islandNames, fetchFn, mounts]);
+  const api = useMemo(() => clientFor(null), [clientFor]);
+  /** Fetches a shell route from the API it belongs to. */
+  const fetchRoute = useCallback(
+    (route: string, etag?: string | null) => {
+      const mount = mountOf(mounts, route);
+      return clientFor(mount).screen(mount ? inward(mount, route) : route, etag);
+    },
+    [clientFor, mounts],
   );
 
   // The stack lives in state for rendering and in a ref for callbacks; `commit` keeps them equal.
-  const [stack, setStack] = useState<Entry[]>(() => [entry(routeOf(location, base), 0, 'page')]);
+  const [stack, setStack] = useState<Entry[]>(() => [
+    entry(routeOf(location, base, home), 0, 'page'),
+  ]);
   const stackRef = useRef(stack);
   const commit = useCallback((next: Entry[]) => {
     stackRef.current = next;
@@ -137,7 +165,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const load = useCallback(
     async (key: number, route: string, etag: string | null) => {
       try {
-        const res = await api.screen(route, etag);
+        const res = await fetchRoute(route, etag);
         if (res.kind === 'not_modified') return;
         commit(
           update(stackRef.current, key, (e) => ({
@@ -161,16 +189,16 @@ export function BuiApp({ config }: { config: AppConfig }) {
         );
       }
     },
-    [api, commit],
+    [fetchRoute, commit],
   );
 
   /** Starts again from the route in the address bar (Back past the first entry, a foreign history entry). */
   const resetToLocation = useCallback(() => {
-    const first = entry(routeOf(location, base), 0, 'page');
+    const first = entry(routeOf(location, base, home), 0, 'page');
     commit([first]);
     history.replaceState({ bui: 1 }, '', location.href);
     void load(first.key, first.route, null);
-  }, [base, commit, load]);
+  }, [base, home, commit, load]);
 
   const refetch = useCallback(
     (entries: readonly Entry[]) => {
@@ -262,13 +290,15 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const signIn = useCallback(
     (then: Action | null) => {
       const route =
-        then?.type === 'navigate' && isRoute(then.route) ? then.route : routeOf(location, base);
+        then?.type === 'navigate' && isRoute(then.route)
+          ? then.route
+          : routeOf(location, base, home);
       const returnTo = withBase(route, base);
       location.assign(
         `${authPath}/login?app=${encodeURIComponent(config.appId)}&return_to=${encodeURIComponent(returnTo)}`,
       );
     },
-    [authPath, base, config.appId],
+    [authPath, base, home, config.appId],
   );
 
   const host = useMemo<BuiHost>(
@@ -276,7 +306,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
       async navigate(route, presentation) {
         setNavigating(true);
         try {
-          const res = await api.screen(route);
+          const res = await fetchRoute(route);
           if (res.kind !== 'screen') return;
           const placement: Placement = presentation ?? res.screen.presentation;
           const s = place(stackRef.current, route, res.screen, res.etag, placement);
@@ -304,7 +334,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
         if (stackRef.current.length > 1) history.back();
       },
       async fetchScreen(route) {
-        const res = await api.screen(route);
+        const res = await fetchRoute(route);
         if (res.kind !== 'screen') throw new DocumentError('Unexpected 304.');
         return res.screen;
       },
@@ -323,7 +353,10 @@ export function BuiApp({ config }: { config: AppConfig }) {
         }
       },
       invalidate(keys) {
-        refetch(dependents(stackRef.current, new Set(keys)));
+        // Keys belong to the app that sent them: only its screens refresh.
+        refetch(
+          dependents(stackRef.current, new Set(keys)).filter((e) => !mountOf(mounts, e.route)),
+        );
       },
       toast: showToast,
       confirm: askConfirm,
@@ -355,13 +388,62 @@ export function BuiApp({ config }: { config: AppConfig }) {
         return config.appAction?.(action) ?? false;
       },
     }),
-    [api, askConfirm, base, authPath, commit, config, fetchFn, refetch, signIn],
+    [api, fetchRoute, mounts, askConfirm, base, authPath, commit, config, fetchFn, refetch, signIn],
   );
 
-  const env = useMemo(
+  /** The host a mounted app's screens get: its routes translated, its API, its invalidation keys. */
+  const mountedHost = useCallback(
+    (mount: Mount): BuiHost => {
+      const shellRoute = (route: string) => outward(mount, route);
+      const mountApi = clientFor(mount);
+      return {
+        ...host,
+        async navigate(route, presentation) {
+          const r = shellRoute(route);
+          if (r === null) host.openUrl(inApp(mount, route));
+          else await host.navigate(r, presentation);
+        },
+        async fetchScreen(route) {
+          const res = await mountApi.screen(route);
+          if (res.kind !== 'screen') throw new DocumentError('Unexpected 304.');
+          return res.screen;
+        },
+        postAction(actionId, body, key) {
+          return mountApi.action(actionId, body, key);
+        },
+        replace(current, next) {
+          const r =
+            shellRoute(next.route) ?? stackRef.current.find((e) => e.screen === current)?.route;
+          host.replace(current, r ? { ...next, route: r } : next);
+        },
+        invalidate(keys) {
+          const set = new Set(keys);
+          refetch(
+            dependents(stackRef.current, set).filter((e) => mountOf(mounts, e.route) === mount),
+          );
+        },
+        signIn(then) {
+          const r = then?.type === 'navigate' ? shellRoute(then.route) : null;
+          host.signIn(r ? { type: 'navigate', route: r } : null);
+        },
+      };
+    },
+    [host, clientFor, mounts, refetch],
+  );
+
+  const env = useMemo<BuiEnv>(
     () => ({ host, theme, islands: config.islands ?? {} }),
     [host, theme, config.islands],
   );
+  const envs = useMemo(
+    () => new Map(mounts.map((m) => [m.id, { ...env, host: mountedHost(m) }])),
+    [env, mounts, mountedHost],
+  );
+  /** The environment an entry's screen is drawn in: its mount's, else the shell's own. */
+  const envOf = (e: Entry): BuiEnv => {
+    const m = mountOf(mounts, e.route);
+    return (m ? envs.get(m.id) : undefined) ?? env;
+  };
   const layers = visible(stack);
   const page = layers[0];
   const overlays = layers.slice(1);
@@ -394,15 +476,17 @@ export function BuiApp({ config }: { config: AppConfig }) {
         )}
         <Sidebar config={config} route={pageRoute} user={user} host={host} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <MobileTopBar config={config} user={user} host={host} />
+          <MobileTopBar config={config} route={pageRoute} user={user} host={host} />
           <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pt-4 pb-24 md:px-8 md:pt-8 md:pb-8">
             {page && (
-              <EntryView
-                entry={page}
-                leading={back(page)}
-                host={host}
-                onRetry={() => void load(page.key, page.route, null)}
-              />
+              <BuiEnvProvider env={envOf(page)}>
+                <EntryView
+                  entry={page}
+                  leading={back(page)}
+                  host={host}
+                  onRetry={() => void load(page.key, page.route, null)}
+                />
+              </BuiEnvProvider>
             )}
           </main>
           <BottomNav config={config} route={pageRoute} host={host} />
@@ -416,24 +500,26 @@ export function BuiApp({ config }: { config: AppConfig }) {
             closeLayer(stackRef.current, o.layer);
           }}
         >
-          <EntryView
-            entry={o}
-            leading={back(o)}
-            host={host}
-            onRetry={() => void load(o.key, o.route, null)}
-            trailing={
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Close"
-                onClick={() => {
-                  closeLayer(stackRef.current, o.layer);
-                }}
-              >
-                <X />
-              </Button>
-            }
-          />
+          <BuiEnvProvider env={envOf(o)}>
+            <EntryView
+              entry={o}
+              leading={back(o)}
+              host={host}
+              onRetry={() => void load(o.key, o.route, null)}
+              trailing={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close"
+                  onClick={() => {
+                    closeLayer(stackRef.current, o.layer);
+                  }}
+                >
+                  <X />
+                </Button>
+              }
+            />
+          </BuiEnvProvider>
         </Overlay>
       ))}
       {confirmDialog}
@@ -632,15 +718,21 @@ function Sidebar({
   return (
     <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex">
       <div className="px-4 py-5 text-base font-semibold tracking-tight">{config.name}</div>
-      <nav className="flex flex-1 flex-col gap-0.5 px-2" aria-label="Main">
-        {nav.map((item) => (
-          <NavLink
-            key={item.route}
-            item={item}
-            base={normaliseBase(config.basePath)}
-            active={isActive(item, route, nav)}
-            host={host}
-          />
+      <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2" aria-label="Main">
+        {nav.map((item, i) => (
+          <div key={item.route} className="contents">
+            {item.group && item.group !== nav[i - 1]?.group && (
+              <div className="px-3 pt-4 pb-1 text-xs font-medium text-muted-foreground first:pt-0">
+                {item.group}
+              </div>
+            )}
+            <NavLink
+              item={item}
+              base={normaliseBase(config.basePath)}
+              active={isActive(item, route, nav)}
+              host={host}
+            />
+          </div>
         ))}
       </nav>
       <div className="border-t p-2">
@@ -688,30 +780,78 @@ function NavLink({
           <BuiIcon icon={item.icon} className="size-4" />
         ))}
       <span className={cn(compact && action && 'sr-only')}>{item.label}</span>
+      {item.note && !compact && (
+        <span className="ml-auto text-xs text-muted-foreground">{item.note}</span>
+      )}
     </a>
   );
 }
 
+/** Navigation with groups (the admin site) is too long for a bottom bar: it is a menu instead. */
+function grouped(nav: readonly NavItem[]): boolean {
+  return nav.some((item) => item.group);
+}
+
 function MobileTopBar({
   config,
+  route,
   user,
   host,
 }: {
   config: AppConfig;
+  route: string;
   user: User | null | undefined;
   host: BuiHost;
 }) {
+  const nav = config.nav ?? [];
   return (
-    <div className="flex items-center justify-between border-b px-4 py-2 md:hidden">
-      <span className="font-semibold tracking-tight">{config.name}</span>
+    <div className="flex items-center justify-between gap-2 border-b px-4 py-2 md:hidden">
+      {grouped(nav) && <NavMenu nav={nav} route={route} host={host} />}
+      <span className="flex-1 font-semibold tracking-tight">{config.name}</span>
       <AccountMenu user={user} host={host} />
     </div>
   );
 }
 
+function NavMenu({ nav, route, host }: { nav: readonly NavItem[]; route: string; host: BuiHost }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Menu">
+          <Menu />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="max-h-[80svh] w-64 overflow-y-auto">
+        {nav.map((item, i) => (
+          <div key={item.route} className="contents">
+            {item.group && item.group !== nav[i - 1]?.group && (
+              <>
+                {i > 0 && <DropdownMenuSeparator />}
+                <DropdownMenuLabel className="text-xs text-muted-foreground">
+                  {item.group}
+                </DropdownMenuLabel>
+              </>
+            )}
+            <DropdownMenuItem
+              aria-current={isActive(item, route, nav) ? 'page' : undefined}
+              onSelect={() => void host.navigate(item.route, item.opens ? null : 'root')}
+            >
+              {item.icon && <BuiIcon icon={item.icon} className="size-4" />}
+              {item.label}
+              {item.note && (
+                <span className="ml-auto text-xs text-muted-foreground">{item.note}</span>
+              )}
+            </DropdownMenuItem>
+          </div>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function BottomNav({ config, route, host }: { config: AppConfig; route: string; host: BuiHost }) {
   const nav = config.nav ?? [];
-  if (nav.length === 0) return null;
+  if (nav.length === 0 || grouped(nav)) return null;
   return (
     <nav
       aria-label="Main"

@@ -46,7 +46,7 @@ for user in identity baldosa finexito cms cloudflared; do
 done
 
 install -d -m 755 /opt/identity/releases /opt/baldosa/releases /opt/finexito/releases /opt/cms/releases /opt/platform
-install -d -m 755 /srv/www /srv/www/baldosa/releases /srv/www/finexito/releases /srv/www/cms/releases /srv/www/landing/releases
+install -d -m 755 /srv/www /srv/www/baldosa/releases /srv/www/finexito/releases /srv/www/cms/releases /srv/www/admin/releases /srv/www/landing/releases
 
 secret_file() { # template destination
     local template="$1" dest="$2"

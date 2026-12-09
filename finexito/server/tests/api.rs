@@ -436,3 +436,55 @@ async fn actions_need_their_permission(pool: PgPool) {
     let (_, done) = send(app(pool), quick_add("finexito.todos.quick_add")).await;
     assert_eq!(done["status"], "ok", "{done}");
 }
+
+fn admin_req(route: &str, permissions: Option<&str>) -> Request<Body> {
+    let mut b = Request::get(route)
+        .header("baldosa-ui", "1.1")
+        .header("baldosa-client", "web/0.1.0");
+    if let Some(p) = permissions {
+        b = b
+            .header("x-auth-user-id", Uuid::now_v7().to_string())
+            .header("x-auth-email", "boss@example.com")
+            .header("x-auth-permissions", p);
+    }
+    b.body(Body::empty()).unwrap()
+}
+
+/// The admin site's Finexito section (ADR-0024): admins see counts, members get 403, visitors 401.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_admin_section_shows_counts_to_admins_only(pool: PgPool) {
+    let ana = User::new();
+    screen(&pool, &ana, "/todos").await;
+    let admin = Some("finexito.todos.*,finexito.admin.*");
+    let (status, section) = send(app(pool.clone()), admin_req("/v1/admin", admin)).await;
+    assert_eq!(status, StatusCode::OK, "{section}");
+    assert_eq!(section["app"], "finexito");
+    for entry in section["entries"].as_array().unwrap() {
+        let route = format!("/v1/ui/screens{}", entry["route"].as_str().unwrap());
+        let (status, body) = send(app(pool.clone()), admin_req(&route, admin)).await;
+        assert_eq!(status, StatusCode::OK, "{route}: {body}");
+    }
+    let (_, people) = send(
+        app(pool.clone()),
+        admin_req("/v1/ui/screens/admin/people", admin),
+    )
+    .await;
+    assert!(people.to_string().contains("ana@example.com"));
+    let member = Some("finexito.todos.*");
+    for route in [
+        "/v1/admin",
+        "/v1/ui/screens/admin",
+        "/v1/ui/screens/admin/people",
+    ] {
+        assert_eq!(
+            send(app(pool.clone()), admin_req(route, member)).await.0,
+            StatusCode::FORBIDDEN,
+            "{route}"
+        );
+        assert_eq!(
+            send(app(pool.clone()), admin_req(route, None)).await.0,
+            StatusCode::UNAUTHORIZED,
+            "{route}"
+        );
+    }
+}

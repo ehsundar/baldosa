@@ -56,3 +56,7 @@ idempotency_key_max_bytes = 128
 idempotency_ttl_secs = 86400
 # After this, an unfinished claim is considered abandoned and may be taken over.
 idempotency_claim_secs = 60
+
+[limits.admin]
+# People listed on the admin site's /admin/people (newest first).
+people_shown = 100

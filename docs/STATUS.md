@@ -154,6 +154,22 @@ fallbacks, roles 401/403/200). Live since 2026-12-06 (at `/cms/` since 2026-12-0
 (database `cms` created and added to the nightly backup, showcase content seeded); the admin site's own look
 is still to come, and editors need a role granted (`platform run identity grant <email> cms.editor`).
 
+## Admin site — 2026-12-09
+
+[ADR-0024](adr/0024-admin-site-assembled-from-app-sections.md), [Admin site](19-admin.md): one admin site at
+`/admin/` (`admin/web`, `createAdminApp` from `@ehsandar/bui`) assembled at run time from the apps the identity
+service registers, each serving its own section with the admin kit (`bui_server::admin`, `GET /v1/admin`).
+Sections: Platform (identity at `/auth/admin`: people, suspend/restore/sign out, grant/revoke roles within the
+admin's own access, roles, sign-ins, `admin_audit`), Baldosa, the CMS and Finexito (new: usage counts). The
+shared shell can mount other apps' routes; a stopped app shows as offline, a removed one disappears. New roles
+`platform.admin` and `finexito.admin`. Fixed on the way: the gateway's verify cache was re-stamped on every hit,
+so role changes from `identity grant` never reached someone using the site continuously.
+Verified locally end to end through the gateway (sections per role, mounted routes, search, suspend → sessions
+end → restore, audit, an app stopped → offline, the narrow-screen menu). **Not deployed yet**: the next deploy
+releases `admin-web` to `/srv/www/admin` and identity runs its migration `0005_admin_audit` on start. Then grant
+the owner nothing new (`admin` already sees every section) and others `platform.admin`, `finexito.admin`… as
+needed.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).

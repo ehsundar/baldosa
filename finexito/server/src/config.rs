@@ -83,6 +83,15 @@ pub struct Limits {
     pub todos: TodoLimits,
     pub text: TextLimits,
     pub api: ApiLimits,
+    pub admin: AdminLimits,
+}
+
+/// The admin screens (`src/admin.rs`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminLimits {
+    /// People listed on `/admin/people`, newest first.
+    pub people_shown: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]

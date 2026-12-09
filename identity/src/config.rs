@@ -177,6 +177,10 @@ pub struct Limits {
     pub form_body_max_bytes: usize,
     pub user_agent_max: usize,
     pub cookie_max_age_days: i64,
+    pub admin_page_size: i64,
+    pub admin_recent: i64,
+    pub admin_search_max: usize,
+    pub admin_screen_bytes: usize,
 }
 
 #[derive(Clone, Deserialize)]
@@ -192,6 +196,18 @@ pub struct AppConfig {
     pub redirect_uris: Vec<String>,
     #[serde(default)]
     pub service_secret: String,
+    /// The app's API through the gateway, for the admin site; `<path_prefix>/api` when unset.
+    #[serde(default)]
+    pub api: Option<String>,
+}
+
+impl AppConfig {
+    /// Where the admin site finds the app's API (and its section at `<api>/v1/admin`).
+    pub fn api_path(&self) -> String {
+        self.api
+            .clone()
+            .unwrap_or_else(|| format!("{}/api", self.path_prefix))
+    }
 }
 
 impl std::fmt::Debug for AppConfig {
@@ -202,6 +218,7 @@ impl std::fmt::Debug for AppConfig {
             .field("sign_in_methods", &self.sign_in_methods)
             .field("skip_chooser", &self.skip_chooser)
             .field("redirect_uris", &self.redirect_uris)
+            .field("api", &self.api)
             .finish_non_exhaustive()
     }
 }
@@ -350,6 +367,11 @@ impl Config {
                 || app.path_prefix.ends_with('/')
             {
                 return invalid(format!("apps.{id}.path_prefix must look like /name"));
+            }
+            if let Some(api) = &app.api
+                && (!api.starts_with('/') || api.starts_with("//") || api.ends_with('/'))
+            {
+                return invalid(format!("apps.{id}.api must look like /path"));
             }
             for m in &app.sign_in_methods {
                 if m != "google" && m != "dev" {

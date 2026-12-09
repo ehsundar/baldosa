@@ -25,6 +25,7 @@ Code comments explain *how*; these documents explain everything else.
 | 16 | [Identity & gateway](16-identity.md) | The platform identity service, sign-in flows, sessions and tokens, the Caddy gateway, adding an app |
 | 17 | [Finexito](17-finexito.md) | The task manager at `/finexito`: screens, rules, what it took from the earlier Finexito |
 | 18 | [CMS (content)](18-cms.md) | The content service at `/cms`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
+| 19 | [Admin site](19-admin.md) | One admin site at `/admin/` assembled from each app's section; the admin kit; people and roles |
 
 ### Architecture Decision Records
 
@@ -56,6 +57,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0021](adr/0021-cms-content-service-mounts-and-embeds.md) | A content service (CMS) whose pages other apps mount and embed | Accepted |
 | [0022](adr/0022-platform-roles.md) | Platform roles: admin access is a grant on the one platform user | Partly superseded by 0023 |
 | [0023](adr/0023-permissions-per-action.md) | Every action needs a permission; roles are sets of permissions | Accepted |
+| [0024](adr/0024-admin-site-assembled-from-app-sections.md) | One admin site, assembled from a section each app declares | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
@@ -71,7 +73,7 @@ Step-by-step procedures for operating the service.
 | [Deploy](runbooks/deploy.md) | Shipping a new version |
 | [Backup & restore](runbooks/backup-restore.md) | Nightly backups; restoring after data loss |
 | [Platform](runbooks/platform.md) | Moving the VM to the platform layout; adding an app; identity operations |
-| [Admin operations](runbooks/admin-operations.md) | Granting coins, issuing vouchers, growing the world, hiding a tile |
+| [Admin operations](runbooks/admin-operations.md) | The admin site; granting coins, issuing vouchers, growing the world, hiding a tile |
 | [Personal VPN](../platform/vpn/README.md) | Setting up `vpn.ehsandar.dev` (WireGuard) and adding devices |
 
 ## Conventions for these documents

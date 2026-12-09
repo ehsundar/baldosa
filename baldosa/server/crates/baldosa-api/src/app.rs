@@ -82,6 +82,7 @@ pub fn router(state: AppState) -> anyhow::Result<Router> {
         )
         .route("/v1/media/images/{id}", get(media::get_image))
         .route("/v1/media/images/{id}/recrop", post(media::post_recrop))
+        .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
         .route("/v1/ui/theme", get(ui::get_theme))
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))
         .route("/v1/ui/actions/{action_id}", post(ui::post_action));

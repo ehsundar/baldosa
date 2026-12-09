@@ -27,7 +27,8 @@ files, point DNS at the tunnel, run the deploy workflow.
 | Check every route | `platform smoke` |
 | Logs | `journalctl -u baldosa-api -u identity -f`; `journalctl -u caddy -u cloudflared` |
 | Restart a service | `systemctl restart baldosa-api` (or `identity`, `caddy`, `cloudflared`) |
-| Suspend / restore a person everywhere | `platform run identity suspend someone@example.com` (`restore`) |
+| Suspend / restore a person everywhere | Admin site → Platform → People ([Admin site](../19-admin.md)), or `platform run identity suspend someone@example.com` (`restore`) |
+| Give someone a role | Admin site → Platform → People → **Grant a role** (within your own access), or `platform run identity grant someone@example.com cms.editor` |
 | Baldosa admin | `platform run baldosa-api admin …` ([admin operations](admin-operations.md)) |
 | Who signed in | `sudo -u postgres psql identity -c "SELECT at, app_id, provider, outcome, ip FROM sign_in_events ORDER BY at DESC LIMIT 50"` |
 | A database shell | `sudo -u postgres psql baldosa` (or, from the VPN, `psql -h 10.77.77.1 -U baldosa baldosa`) |
@@ -39,6 +40,9 @@ See [Identity §11](../16-identity.md#11-adding-an-app): register it in the iden
 (`sudo platform/postgres/setup-host.sh --databases "<id>"`), run it on loopback (a systemd unit in
 `platform/systemd/` with an OS user named like its role, or containers publishing on `127.0.0.1`), add its
 path rules to `platform/caddy/Caddyfile`, its release to `platform/deploy.sh` and `deploy.yml`, and deploy.
+Its admin section appears on the admin site by itself once it serves `GET /v1/admin`
+([Admin site §4](../19-admin.md#4-adding-admin-to-an-app-the-kit)); removing the app's `[apps.<id>]` block
+removes it there.
 
 ## 4. Rotating secrets
 

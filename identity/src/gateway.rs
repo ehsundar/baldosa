@@ -208,11 +208,18 @@ async fn by_cookie(
     let config = &state.config;
     for token in read_cookies(config, headers, SESSION_COOKIE) {
         let key = tokens::hash(&token);
-        let session = match state.cache.get(&key) {
-            Some(s) => Some(s),
-            None => repo::live_session_by_token(&state.db, "browser", &key).await?,
+        // A cached entry is only ever stored after a database read, so it is at most
+        // `verify_cache_secs` old: re-storing it on every hit would keep a busy person's roles and
+        // status from ever being read again.
+        let (session, fresh) = match state.cache.get(&key) {
+            Some(s) => (Some(s), false),
+            None => (
+                repo::live_session_by_token(&state.db, "browser", &key).await?,
+                true,
+            ),
         };
         let Some(mut s) = session else { continue };
+        let mut renewed = false;
         let now = OffsetDateTime::now_utc();
         if now - s.last_seen_at >= time::Duration::seconds(config.limits.session_renew_after_secs) {
             let expires = now + time::Duration::days(config.limits.session_lifetime_days);
@@ -222,8 +229,14 @@ async fn by_cookie(
             }
             s.expires_at = expires;
             s.last_seen_at = now;
+            renewed = true;
         }
-        state.cache.put(key, s.clone());
+        if fresh {
+            state.cache.put(key, s.clone());
+        } else if renewed {
+            // The renewed expiry is in the database; the next request reads it with the rest.
+            state.cache.evict_session(s.session_id);
+        }
         return Ok(Some(s));
     }
     Ok(None)

@@ -1,6 +1,7 @@
 //! The platform identity service (docs/16-identity.md): single sign-on for every app on the platform
 //! origin, the gateway's credential check, native-app tokens and the user directory.
 
+pub mod admin;
 pub mod app;
 pub mod config;
 pub mod gateway;
