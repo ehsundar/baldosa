@@ -53,8 +53,8 @@ path rules to `platform/caddy/Caddyfile`, its release to `platform/deploy.sh` an
 
 ## 5. One-off: CRM → CMS switch-over
 
-The content service was renamed from `crm` to `cms` ([decision log](../decision-log.md), 2026-12-09). Production
-still runs the old names until a human does this once. There are no real users and the content is only the
+The content service was renamed from `crm` to `cms` ([decision log](../decision-log.md), 2026-12-09). Done on
+2026-12-09; kept for the record. There are no real users and the content is only the
 showcase seed, so nothing is migrated: the new service starts empty and is seeded again.
 
 1. **Before pushing**, on the VM, give the CMS its database (idempotent; the old checkout's script takes any

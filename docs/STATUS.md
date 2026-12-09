@@ -127,7 +127,6 @@ Still open for a human:
    in the tunnel or the gateway).
 7. **Roadmap "done when" criteria** that need people: "seeded tiles at 60 fps on the author's phone and laptop"
    (M1) and "ten friends have rented and filled tiles" (M4).
-8. **CRM → CMS switch-over:** run [Platform runbook §5](runbooks/platform.md#5-one-off-crm--cms-switch-over) once with the next deploy.
 
 ## BUI shared by every app — 2026-12-05
 
@@ -151,7 +150,7 @@ editor embed CMS fragments). The identity service keeps platform roles (`identit
 permissions (since 2026-12-07, [ADR-0023](adr/0023-permissions-per-action.md): every action of every app
 needs `<app>.<action id>`, roles are sets of permissions, everyone gets `member`).
 Showcase content: `just cms-seed`. Verified locally end to end through the gateway (mounts, embeds, 1.1
-fallbacks, roles 401/403/200). Live since 2026-12-06 at `/cms/`
+fallbacks, roles 401/403/200). Live since 2026-12-06 (at `/cms/` since 2026-12-09, when the CRM was renamed the CMS)
 (database `cms` created and added to the nightly backup, showcase content seeded); the admin site's own look
 is still to come, and editors need a role granted (`platform run identity grant <email> cms.editor`).
 
