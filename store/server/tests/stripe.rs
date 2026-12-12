@@ -618,13 +618,7 @@ async fn webhooks_are_verified_and_deduplicated_and_paid_orders_settle(pool: PgP
             .unwrap()
             .starts_with("https://invoice.stripe.test/in_")
     );
-    let n: i64 = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM bus.messages WHERE topic = 'stripe.event'"#
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(n, 1);
+    assert_eq!(bus_messages(&pool, "stripe.event").await, 1);
 }
 
 #[sqlx::test(migrations = false)]
@@ -967,13 +961,7 @@ async fn coin_reversal_and_coins_taken_back_with_a_shortfall(pool: PgPool) {
     assert_eq!(again["code"], "not_refundable", "{again}");
     let check = store::wallet::check::run(&pool).await.unwrap();
     assert!(check.ok(), "{check}");
-    let refunded: i64 = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM bus.messages WHERE topic = 'order.refunded'"#
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(refunded, 2);
+    assert_eq!(bus_messages(&pool, "order.refunded").await, 2);
 }
 
 // --- Review fixes --------------------------------------------------------------------------------------
@@ -1454,4 +1442,20 @@ async fn concurrent_invoices_get_distinct_gapless_numbers(pool: PgPool) {
         numbers,
         vec![format!("EHS-{year}-000001"), format!("EHS-{year}-000002")]
     );
+}
+
+/// How many bus messages have `topic`. Through the bus's own API: its schema is created by
+/// `bus::migrate`, not by the store's migrations, so CI's `sqlx prepare --check` database lacks it.
+async fn bus_messages(pool: &PgPool, topic: &str) -> usize {
+    bus::inspect::messages(
+        pool,
+        &bus::inspect::MessageFilter {
+            topic: Some(topic.to_owned()),
+            ..Default::default()
+        },
+        1_000,
+    )
+    .await
+    .unwrap()
+    .len()
 }

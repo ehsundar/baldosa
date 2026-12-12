@@ -496,14 +496,29 @@ async fn make_due(pool: &PgPool) {
     .unwrap();
 }
 
-async fn delivery_status(pool: &PgPool, subscription: &str) -> Vec<String> {
-    sqlx::query_scalar!(
-        "SELECT status FROM bus.deliveries WHERE subscription = $1 ORDER BY id",
-        subscription
+/// The statuses of a subscription's deliveries, oldest first. Through the bus's own API: its schema is
+/// not in Baldosa's migrations (nor in CI's `sqlx prepare --check` database).
+async fn bus_deliveries(pool: &PgPool, subscription: &str) -> Vec<bus::inspect::DeliveryRow> {
+    let mut rows = bus::inspect::deliveries(
+        pool,
+        &bus::inspect::DeliveryFilter {
+            subscription: Some(subscription.to_owned()),
+            ..Default::default()
+        },
+        1_000,
     )
-    .fetch_all(pool)
     .await
-    .unwrap()
+    .unwrap();
+    rows.reverse();
+    rows
+}
+
+async fn delivery_status(pool: &PgPool, subscription: &str) -> Vec<String> {
+    bus_deliveries(pool, subscription)
+        .await
+        .into_iter()
+        .map(|d| d.status)
+        .collect()
 }
 
 struct Resp {
@@ -1101,11 +1116,7 @@ async fn the_last_capture_attempt_marks_the_hold_lost(pool: PgPool) {
 
     // Back up: replaying the dead delivery captures after all.
     fake.set_capture_down(false);
-    let delivery =
-        sqlx::query_scalar!("SELECT id FROM bus.deliveries WHERE subscription = 'wallet-capture'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let delivery = bus_deliveries(&pool, "wallet-capture").await[0].id;
     bus::ops::replay(&pool, "test", delivery, None)
         .await
         .unwrap();
@@ -1169,13 +1180,11 @@ async fn reconcile_settles_holds_whose_capture_died_silently(pool: PgPool) {
         attention_reason(&pool, h2).await.as_deref(),
         Some("hold_released")
     );
-    let done = sqlx::query_scalar!(
-        "SELECT result FROM bus.deliveries WHERE subscription = 'wallet-reconcile' ORDER BY id DESC LIMIT 1"
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap()
-    .unwrap();
+    let done = bus_deliveries(&pool, "wallet-reconcile")
+        .await
+        .pop()
+        .and_then(|d| d.result)
+        .unwrap();
     assert_eq!(done, json!({ "captured": 1, "flagged": 1 }));
 }
 
