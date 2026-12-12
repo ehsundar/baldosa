@@ -197,7 +197,8 @@ with one pass already used (2 of 3 taken back, credit note); coin-order reversal
 services were reviewed and the findings fixed. Not yet done: real Stripe test-mode run (`stripe listen`), production
 deploy (`/etc/store/env`, database, backups — [Platform runbook](runbooks/platform.md) §6), legal/tax open questions
 in [Store §16](20-store.md#16-open-questions), the production ledger move (runbook §7, before deploying
-migration 0025), and a rate limit on voucher redemption in the store.
+migration 0025). The store was deployed to production on 2026-12-12 with payments off (no Stripe keys yet);
+voucher redemption there is rate-limited per member and per address.
 
 ## Decisions taken
 
@@ -209,8 +210,8 @@ migration 0025), and a rate limit on voucher redemption in the store.
 
 ## Known issues and limitations
 
-- **Rate limits partly enforced:** upload-slot limits are enforced; voucher redemption (now the store's) has no
-  limit yet;
+- **Rate limits partly enforced:** upload slots and the store's voucher redemption (per member and per address)
+  are enforced;
   `ui_actions_per_user` and `screens_per_user` are configured and validated but **not enforced** yet; the
   identity service has no sign-in rate limit yet. Add them before opening sign-up publicly.
 - **No admin rental cancellation/refunds** (`admin.rental.cancel` and an Admin → Rentals screen) — documented as

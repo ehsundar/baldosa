@@ -47,6 +47,8 @@ pub struct Ctx {
     pub country: Option<String>,
     /// The action's `Idempotency-Key`.
     pub key: Option<String>,
+    /// The client's address for per-address rate limits ([`crate::ratelimit::client_ip`]).
+    pub client_ip: Option<std::net::IpAddr>,
 }
 
 impl Ctx {
@@ -214,6 +216,7 @@ pub async fn get_screen(
         caps: caps.clone(),
         country: country(&headers),
         key: None,
+        client_ip: None,
     };
     let screen = if bui_server::admin::is_admin_route(&path) {
         admin::build(&ctx, &path, &query).await?
@@ -286,12 +289,14 @@ pub async fn post_action(
         state.config.limits.api.idempotency_key_max_bytes,
     )?;
     let user = viewer.user_id;
+    let state_trusts_cf = state.config.server.trust_cf_connecting_ip;
     let ctx = Ctx {
         state,
         viewer: Some(viewer),
         caps: caps.clone(),
         country: country(&headers),
         key: key.clone(),
+        client_ip: crate::ratelimit::client_ip(&headers, state_trusts_cf),
     };
     let mut result = run_idempotent(&ctx, user, &action_id, key.as_deref(), params).await?;
     if let ActionResult::Replace { screen, .. } = &mut result {

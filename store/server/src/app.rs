@@ -22,6 +22,7 @@ use crate::{
     config::Config,
     error::ApiError,
     internal,
+    ratelimit::RateLimiter,
     shop::{
         provider::{self, PaymentProvider},
         stripe,
@@ -41,6 +42,11 @@ pub struct AppState {
     /// Calls to apps' internal APIs.
     pub http: reqwest::Client,
     pub provider: Arc<dyn PaymentProvider>,
+    /// `wallet.voucher.redeem` attempts per member (`limits.rate.voucher_redeem_per_user`).
+    pub voucher_redeem_limit: Arc<RateLimiter>,
+    /// `wallet.voucher.redeem` attempts per client address (`limits.rate.voucher_redeem_per_ip`),
+    /// keyed by [`crate::ratelimit::ip_key`].
+    pub voucher_redeem_ip_limit: Arc<RateLimiter<std::net::IpAddr>>,
     /// Users known to exist in `users` with their current email and name.
     known: Arc<Mutex<HashSet<KnownUser>>>,
 }
@@ -49,12 +55,15 @@ impl AppState {
     pub fn new(config: Config, db: PgPool) -> Self {
         let http = subscribers::http_client(&config.limits.events);
         let provider = provider::from_config(&config);
+        let rate = config.limits.rate.clone();
         Self {
             publisher: bus::Publisher::new(config.limits.bus.clone()),
             config: Arc::new(config),
             db,
             http,
             provider,
+            voucher_redeem_limit: Arc::new(RateLimiter::new(rate.voucher_redeem_per_user)),
+            voucher_redeem_ip_limit: Arc::new(RateLimiter::new(rate.voucher_redeem_per_ip)),
             known: Arc::default(),
         }
     }

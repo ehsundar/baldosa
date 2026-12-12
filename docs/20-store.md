@@ -398,7 +398,7 @@ admin attention list rather than giving a free tile silently.
 
 Vouchers live only in the wallet (Baldosa has none since ADR-0028); admin grants and the welcome bonus are
 app grants. Screens: `/store/wallet` (balance, history, redeem a voucher). Baldosa's `/wallet` links there and
-shows the balance from the internal API. Redeeming has no rate limit yet ([Limits](14-limits.md) §7).
+shows the balance from the internal API. Redeeming is rate-limited per member and per client address ([Limits](14-limits.md) §7).
 
 ## 8. Screens
 

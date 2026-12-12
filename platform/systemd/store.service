@@ -19,6 +19,8 @@ Environment=STORE_ENVIRONMENT=production
 Environment=STORE_LOG__FORMAT=json
 Environment=STORE_SERVER__BIND=127.0.0.1:8085
 Environment=STORE_SERVER__INTERNAL_BIND=127.0.0.1:8086
+# Every request comes through the Cloudflare Tunnel: CF-Connecting-IP is the visitor (rate limits).
+Environment=STORE_SERVER__TRUST_CF_CONNECTING_IP=true
 # Subscribers (docs/20-store-contract.md): where the store delivers grant events. Secrets in the env file.
 Environment=STORE_SUBSCRIBERS__BALDOSA__INTERNAL_URL=http://127.0.0.1:8090/internal/store
 # The host PostgreSQL over its Unix socket; peer authentication (the OS user is the role).

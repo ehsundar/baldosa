@@ -20,6 +20,9 @@ public_url = "https://ehsandar.dev/store"
 # `internal_bind` is the internal API for apps (/internal/…), never routed by the gateway.
 bind = "127.0.0.1:8085"
 internal_bind = "127.0.0.1:8086"
+# Read the client's address from CF-Connecting-IP (per-address rate limits). Only where every request
+# comes through the Cloudflare Tunnel (production: STORE_SERVER__TRUST_CF_CONNECTING_IP=true in the unit).
+trust_cf_connecting_ip = false
 
 [log]
 # "pretty" (development) or "json" (production).
@@ -162,6 +165,13 @@ idempotency_key_chars = 256
 history_shown = 100
 # Transfers or vouchers per call of the one-off ledger import (POST /internal/wallet/import…).
 import_batch_max = 1_000
+
+[limits.rate]
+# Voucher redemption attempts (wallet.voucher.redeem), successful or not: per member, and per client
+# address (IPv6 by /64; only when the address is known, see server.trust_cf_connecting_ip), so extra
+# accounts from one place do not buy extra guesses.
+voucher_redeem_per_user = { requests = 20, per_secs = 3_600 }
+voucher_redeem_per_ip   = { requests = 60, per_secs = 3_600 }
 
 [limits.stripe]
 # A webhook whose signed time is further than this from now is refused.

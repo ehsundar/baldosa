@@ -199,8 +199,47 @@ async fn dev(ctx: &Ctx, p: &Params, paid: bool) -> Result<ActionResult, ActionEr
         .then(Action::navigate(format!("/orders/{order}"))))
 }
 
+/// "Try again in N minutes" for a wait (rounded up, at least one).
+fn wait_text(wait: std::time::Duration) -> String {
+    let minutes = wait.as_secs().div_ceil(60).max(1);
+    if minutes == 1 {
+        "1 minute".to_owned()
+    } else {
+        format!("{minutes} minutes")
+    }
+}
+
+/// Counts a redemption attempt against the per-member and per-address limits
+/// (`limits.rate.voucher_redeem_*`); `rate_limited` when either is used up. Every attempt counts,
+/// successful or not; a retry answered from the stored result never gets here.
+fn check_redeem_limits(ctx: &Ctx, user: Uuid) -> Result<(), ActionError> {
+    let state = &ctx.state;
+    let limited = state.voucher_redeem_limit.check(user).err().or_else(|| {
+        ctx.client_ip.and_then(|ip| {
+            state
+                .voucher_redeem_ip_limit
+                .check(crate::ratelimit::ip_key(ip))
+                .err()
+        })
+    });
+    match limited {
+        None => Ok(()),
+        Some(wait) => {
+            tracing::warn!(%user, client_ip = ?ctx.client_ip, "voucher redemption rate-limited");
+            Err(refused(
+                "rate_limited",
+                format!(
+                    "Too many voucher attempts. Please try again in {}.",
+                    wait_text(wait)
+                ),
+            ))
+        }
+    }
+}
+
 async fn redeem(ctx: &Ctx, p: &Params) -> Result<ActionResult, ActionError> {
     let v = ctx.signed_in()?;
+    check_redeem_limits(ctx, v.user_id)?;
     let mut tx = ctx.db().begin().await?;
     let r = vouchers::redeem(
         &mut tx,

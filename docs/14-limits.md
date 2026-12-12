@@ -150,12 +150,19 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Upload slot requests per user | 60 / hour |
 | UI actions per user (all) | 300 / min |
 | Screens per user / IP | 600 / min |
+| Store: `wallet.voucher.redeem` per member (`limits.rate.voucher_redeem_per_user`) | 20 / hour |
+| Store: `wallet.voucher.redeem` per client address, IPv6 by `/64` (`limits.rate.voucher_redeem_per_ip`) | 60 / hour |
 
 Rate limits are in-process (`baldosa_api::ratelimit`, a small sliding window) keyed by user id, or by client
 address. The client address is the `CF-Connecting-IP` header only when `server.trust_cf_connecting_ip = true`
 (production: the API is reachable only through the Cloudflare Tunnel, so the header cannot be forged);
 otherwise it is the peer address. Upload slots are enforced; the others are not enforced yet (decision log).
-Voucher redemption is the store's; it has **no rate limit yet** (Baldosa's per-user and per-address limits went with its vouchers, ADR-0028): add one before sharing many-use codes widely.
+The store limits voucher redemption the same way (`store::ratelimit`): every attempt counts, successful or
+not, except a retry answered from its stored result; over either limit the action answers `error`
+`rate_limited` ("try again in N minutes"). Its client address comes from `CF-Connecting-IP` only when
+`server.trust_cf_connecting_ip` is set (the production unit sets it); otherwise only the per-member limit
+applies, since behind the gateway the peer is always loopback. Generated codes carry about 25 bits, so a
+long-lived, many-use voucher should still be disabled once it has served its purpose.
 Anonymous browsing reads from the bucket and is not rate-limited by us (Cloudflare absorbs it).
 
 ## 8. Configuration

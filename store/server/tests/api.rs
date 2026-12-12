@@ -557,6 +557,67 @@ async fn vouchers_are_created_redeemed_once_and_disabled(pool: PgPool) {
     assert_eq!(refused["code"], "forbidden");
 }
 
+/// One redemption attempt through `app` (one state, so its rate limiters persist), from `ip`.
+async fn redeem_from(app: &Router, who: &Who, ip: &str, code: &str) -> Value {
+    let b = with_identity(Request::post("/v1/ui/actions/wallet.voucher.redeem"), who)
+        .header("x-baldosa-client", "web")
+        .header("baldosa-ui", "1.2")
+        .header("baldosa-client", "web/0.1.0")
+        .header("idempotency-key", Uuid::now_v7().to_string())
+        .header("cf-connecting-ip", ip)
+        .header("content-type", "application/json");
+    let (status, body) = send(
+        app.clone(),
+        b.body(Body::from(json!({ "code": code }).to_string()))
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body
+}
+
+#[sqlx::test(migrations = false)]
+async fn voucher_redemption_is_rate_limited_per_member_and_per_address(pool: PgPool) {
+    setup(&pool).await;
+    let mut c = config();
+    c.limits.rate.voucher_redeem_per_user.requests = 2;
+    c.limits.rate.voucher_redeem_per_ip.requests = 3;
+    c.server.trust_cf_connecting_ip = true;
+    let app = router(AppState::new(c.clone(), pool.clone()));
+
+    // Per member: wrong guesses count; the third is refused, whatever the code.
+    let ana = member();
+    for code in ["GUESS-1", "GUESS-2"] {
+        let r = redeem_from(&app, &ana, "198.51.100.1", code).await;
+        assert_eq!(r["status"], "invalid", "{r}");
+    }
+    let r = redeem_from(&app, &ana, "198.51.100.2", "GUESS-3").await;
+    assert_eq!(r["code"], "rate_limited", "{r}");
+    assert!(has(&r, "try again in 60 minutes"), "{r}");
+
+    // Per address: other members behind one address share its budget (3 here).
+    let (bo, cy, di) = (member(), member(), member());
+    for m in [&bo, &cy, &di] {
+        let r = redeem_from(&app, m, "203.0.113.7", "GUESS-4").await;
+        assert_eq!(r["status"], "invalid", "{r}");
+    }
+    let r = redeem_from(&app, &member(), "203.0.113.7", "GUESS-5").await;
+    assert_eq!(r["code"], "rate_limited", "{r}");
+    let r = redeem_from(&app, &member(), "198.51.100.9", "GUESS-5").await;
+    assert_eq!(
+        r["status"], "invalid",
+        "another address has its own budget: {r}"
+    );
+
+    // Untrusted, the header is ignored: only the per-member limit applies.
+    c.server.trust_cf_connecting_ip = false;
+    let app = router(AppState::new(c, pool.clone()));
+    for _ in 0..2 {
+        let r = redeem_from(&app, &member(), "203.0.113.7", "GUESS-6").await;
+        assert_eq!(r["status"], "invalid", "{r}");
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn admin_screens_render(pool: PgPool) {
     setup(&pool).await;

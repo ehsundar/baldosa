@@ -115,6 +115,9 @@ pub const MIN_SECRET_CHARS: usize = 16;
 pub struct ServerConfig {
     pub bind: String,
     pub internal_bind: String,
+    /// Read the client's address from `CF-Connecting-IP` (per-address rate limits). Only where every
+    /// request comes through the Cloudflare Tunnel (production), so the header cannot be forged.
+    pub trust_cf_connecting_ip: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -219,7 +222,18 @@ pub struct Limits {
     pub admin: AdminLimits,
     pub api: ApiLimits,
     pub stripe: StripeLimits,
+    pub rate: RateLimits,
     pub bus: bus::Limits,
+}
+
+/// Rate limits (in-process, [`crate::ratelimit`]).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RateLimits {
+    /// `wallet.voucher.redeem` attempts per member.
+    pub voucher_redeem_per_user: crate::ratelimit::RateLimit,
+    /// `wallet.voucher.redeem` attempts per client address (IPv6 by `/64`), when it is known.
+    pub voucher_redeem_per_ip: crate::ratelimit::RateLimit,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -445,6 +459,22 @@ impl Config {
                 "server.bind must be a loopback address in production (the gateway adds sign-in), not {}",
                 self.server.bind
             ));
+        }
+        for (name, l) in [
+            (
+                "voucher_redeem_per_user",
+                self.limits.rate.voucher_redeem_per_user,
+            ),
+            (
+                "voucher_redeem_per_ip",
+                self.limits.rate.voucher_redeem_per_ip,
+            ),
+        ] {
+            if l.requests == 0 || l.per_secs == 0 {
+                return bad(format!(
+                    "limits.rate.{name} needs positive requests and per_secs"
+                ));
+            }
         }
         // The bus runs everything; without valid settings nothing works.
         self.bus
