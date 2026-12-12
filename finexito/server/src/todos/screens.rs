@@ -244,6 +244,14 @@ fn nothing(message: &str, icon: Icon) -> EmptyState {
     empty_state(message).icon(icon)
 }
 
+/// Copy editors own (ADR-0021): the CMS fragment `blocks/{name}` (Finexito's space, through the gateway's
+/// `/pages/` mount) drawn in place; `fallback` shows on older clients or when the CMS cannot answer.
+fn cms_copy(name: &str, fallback: impl Into<Component>) -> Component {
+    embed(format!("/pages/blocks/{name}"), fallback)
+        .id(format!("cms-blocks-{name}"))
+        .into()
+}
+
 // --- Projects --------------------------------------------------------------------------------------
 
 async fn project_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen, ApiError> {
@@ -273,9 +281,13 @@ async fn project_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen
     if tasks.is_empty() && sections.is_empty() {
         body.push(
             nothing("Nothing here yet", Icon::Inbox)
-                .message("Add a task below. Quick add understands #projects, #labels, /sections and p1–p4.")
+                .message("Add a task below.")
                 .into(),
         );
+        body.push(cms_copy(
+            "quick-add-tip",
+            caption("Quick add understands #projects, #labels, /sections and p1–p4."),
+        ));
     } else if !loose.is_empty() {
         body.push(list(todos::tree(&loose, None, 0)).into());
     }

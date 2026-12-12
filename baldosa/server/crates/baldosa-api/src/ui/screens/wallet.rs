@@ -116,7 +116,10 @@ pub fn screen(
                 "Balance",
                 ui![
                     coin_amount(balance).style(TextStyle::Title),
-                    caption("Coins have no cash value. They can only be spent on tiles."),
+                    super::cms_copy(
+                        "about-coins",
+                        caption("Coins have no cash value. They can only be spent on tiles."),
+                    ),
                 ]
             ),
             section(

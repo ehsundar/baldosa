@@ -177,5 +177,13 @@ pub fn cms_content(path: &str, fallback_label: &str, fallback_route: &str) -> bu
     .into()
 }
 
+/// Copy editors own (ADR-0021): the CMS fragment `blocks/{name}` drawn in place. `fallback` is what older
+/// clients, or a CMS that cannot answer, show instead; keep it to the copy as first written.
+pub fn cms_copy(name: &str, fallback: impl Into<bui::Component>) -> bui::Component {
+    bui::build::embed(format!("/pages/blocks/{name}"), fallback)
+        .id(format!("cms-blocks-{name}"))
+        .into()
+}
+
 /// The CMS page describing what a listing gets you.
 pub const LISTING_FEATURES: &str = "/pages/listing/features";

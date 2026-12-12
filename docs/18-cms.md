@@ -49,6 +49,14 @@ flowchart LR
   A BUI 1.2 client fetches that route from the host's API (so through the mount) and draws its body in place;
   1.0/1.1 clients, or a failed fetch, get the fallback. Baldosa uses `ui::screens::cms_content` for this:
   the buy screen of a free tile embeds `blocks/why-a-tile`, the listing editor `blocks/listing-tips`.
+- **Copy editors own.** Short help and policy text in app screens is a fragment too, embedded with
+  `cms_copy("<name>", <fallback>)` (Baldosa's `ui::screens`, Finexito's `todos::screens`), which embeds
+  `/pages/blocks/<name>` and falls back to the text as first written, so a CMS that cannot answer changes
+  nothing for readers. Baldosa: `sign-in-intro` (sign-in screen), `about-coins` (wallet, under the balance),
+  `report-policy` (report form). Finexito: `quick-add-tip` (an empty project or Inbox). Labels, buttons,
+  confirmations and text built from configuration stay in code. A new fragment needs its seed file
+  (§5) and `platform run cms-api seed` in production, or an editor to create it, before readers see the CMS
+  version.
 - The CMS's own home embeds `/blog`, so an `embed` also works within one app.
 - Only published revisions are shown; anything else (or a malformed path) is a 404. Screens list the key
   `page:<id>` so open screens refresh when an editor publishes.
@@ -119,7 +127,8 @@ left alone unless `--overwrite`. A seed file is TOML front matter between `+++` 
 `summary`) and a Markdown body in which ```` ```bui ```` fences (one component as JSON) and
 ```` ```fragment ```` fences (a path) become blocks of their own; `{{origin}}` is the public origin. It
 holds the site's home, about page and four posts, Baldosa's *What a listing gets you* and its two
-fragments, and Finexito's quick add help and tip. In production: `platform run cms-api seed`.
+fragments plus the `sign-in-intro`, `about-coins` and `report-policy` copy, and Finexito's quick add help
+and tip. In production: `platform run cms-api seed`.
 
 To make someone an editor: `identity grant <email> cms.editor` (locally `just grant <email> cms.editor`).
 

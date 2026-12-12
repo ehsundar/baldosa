@@ -49,7 +49,10 @@ pub fn screen(config: &Config, listing: Uuid, title: &str) -> Screen {
         .body(ui![
             text(format!("Reporting “{title}”.")),
             report_form(config, listing),
-            caption("An admin reads every report. The owner is not told who reported."),
+            super::cms_copy(
+                "report-policy",
+                caption("An admin reads every report. The owner is not told who reported."),
+            ),
         ])
         .footer(ui![button(
             "Send report",

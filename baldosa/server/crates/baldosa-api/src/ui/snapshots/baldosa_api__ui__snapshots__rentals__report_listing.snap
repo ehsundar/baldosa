@@ -46,10 +46,15 @@ expression: "checked(report::screen(&config(), id(500), \"Ana's bakery\"))"
       }
     },
     {
-      "type": "text",
-      "text": "An admin reads every report. The owner is not told who reported.",
-      "style": "caption",
-      "tone": "secondary"
+      "type": "embed",
+      "id": "cms-blocks-report-policy",
+      "route": "/pages/blocks/report-policy",
+      "fallback": {
+        "type": "text",
+        "text": "An admin reads every report. The owner is not told who reported.",
+        "style": "caption",
+        "tone": "secondary"
+      }
     }
   ],
   "footer": [
