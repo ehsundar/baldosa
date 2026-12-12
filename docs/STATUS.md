@@ -165,10 +165,10 @@ shared shell can mount other apps' routes; a stopped app shows as offline, a rem
 `platform.admin` and `finexito.admin`. Fixed on the way: the gateway's verify cache was re-stamped on every hit,
 so role changes from `identity grant` never reached someone using the site continuously.
 Verified locally end to end through the gateway (sections per role, mounted routes, search, suspend → sessions
-end → restore, audit, an app stopped → offline, the narrow-screen menu). **Not deployed yet**: the next deploy
-releases `admin-web` to `/srv/www/admin` and identity runs its migration `0005_admin_audit` on start. Then grant
-the owner nothing new (`admin` already sees every section) and others `platform.admin`, `finexito.admin`… as
-needed.
+end → restore, audit, an app stopped → offline, the narrow-screen menu). **Live since 2026-12-09**: the deploy of
+`9738b67` released `admin-web` to `/srv/www/admin` (`https://ehsandar.dev/admin/` answers) and identity runs its
+migration `0005_admin_audit` on start. The owner needs nothing new (`admin` already sees every section); grant
+others `platform.admin`, `finexito.admin`… as needed.
 
 ## Decisions taken
 
