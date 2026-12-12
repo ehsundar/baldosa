@@ -89,6 +89,10 @@ pub async fn build(
     match segments.as_slice() {
         ["admin"] => overview(ctx).await,
         ["admin", "plans"] => plans(ctx).await,
+        // From the repository, plans and products are not edited here.
+        ["admin", "plans", _] | ["admin", "products", "new"] if from_repo(ctx) => {
+            Err(ApiError::NotFound)
+        }
         ["admin", "plans", "new"] => plan_form(ctx, None).await,
         ["admin", "plans", slug] => plan_form(ctx, Some(slug)).await,
         ["admin", "products"] => products(ctx).await,
@@ -353,17 +357,36 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
 
 // --- Catalogue -------------------------------------------------------------------------------------
 
+/// Whether plans and products come from the repository (`catalogue.from_repo`).
+fn from_repo(ctx: &Ctx) -> bool {
+    ctx.config().catalogue.from_repo
+}
+
+/// The note on catalogue screens when the repository is the source.
+fn repo_note() -> Component {
+    banner(
+        Tone::Info,
+        "Plans and products come from the repository (store/catalogue.json); the deploy applies them. \
+         Change them there.",
+    )
+    .into()
+}
+
 async fn plans(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let locked = from_repo(ctx);
     let rows = repo::plans(ctx.db(), true)
         .await?
         .into_iter()
         .map(|p| {
-            let r = row(p.name)
-                .subtitle(format!("{} · position {}", p.slug, p.position))
-                .action(Action::navigate_as(
+            let r = row(p.name).subtitle(format!("{} · position {}", p.slug, p.position));
+            let r = if locked {
+                r
+            } else {
+                r.action(Action::navigate_as(
                     format!("/admin/plans/{}", p.slug),
                     Presentation::Sheet,
-                ));
+                ))
+            };
             if p.visible {
                 r
             } else {
@@ -371,17 +394,23 @@ async fn plans(ctx: &Ctx) -> Result<Screen, ApiError> {
             }
         })
         .collect();
-    Ok(Screen::push("store_admin_plans", "/admin/plans")
+    let screen = Screen::push("store_admin_plans", "/admin/plans")
         .title("Plans")
-        .refresh_on([key()])
-        .toolbar(ui![icon_button(
-            Icon::Add,
-            "New plan",
-            Action::navigate_as("/admin/plans/new", Presentation::Sheet)
-        )])
-        .body(ui![
-            list(rows).empty(empty_state("No plans yet").icon(Icon::Folder))
-        ]))
+        .refresh_on([key()]);
+    let list: Component = list(rows)
+        .empty(empty_state("No plans yet").icon(Icon::Folder))
+        .into();
+    Ok(if locked {
+        screen.body(vec![repo_note(), list])
+    } else {
+        screen
+            .toolbar(ui![icon_button(
+                Icon::Add,
+                "New plan",
+                Action::navigate_as("/admin/plans/new", Presentation::Sheet)
+            )])
+            .body(vec![list])
+    })
 }
 
 async fn plan_form(ctx: &Ctx, slug: Option<&str>) -> Result<Screen, ApiError> {
@@ -469,17 +498,23 @@ async fn products(ctx: &Ctx) -> Result<Screen, ApiError> {
                 .action(Action::navigate(format!("/admin/products/{}", p.sku)))
         })
         .collect();
-    Ok(Screen::push("store_admin_products", "/admin/products")
+    let screen = Screen::push("store_admin_products", "/admin/products")
         .title("Products")
-        .refresh_on([key()])
-        .toolbar(ui![icon_button(
-            Icon::Add,
-            "New product",
-            Action::navigate("/admin/products/new")
-        )])
-        .body(ui![
-            list(rows).empty(empty_state("No products yet").icon(Icon::Tag))
-        ]))
+        .refresh_on([key()]);
+    let list: Component = list(rows)
+        .empty(empty_state("No products yet").icon(Icon::Tag))
+        .into();
+    Ok(if from_repo(ctx) {
+        screen.body(vec![repo_note(), list])
+    } else {
+        screen
+            .toolbar(ui![icon_button(
+                Icon::Add,
+                "New product",
+                Action::navigate("/admin/products/new")
+            )])
+            .body(vec![list])
+    })
 }
 
 const TEMPLATE: &str = r#"{
@@ -552,6 +587,32 @@ async fn product(ctx: &Ctx, sku: &str) -> Result<Screen, ApiError> {
         .into(),
     );
     body.push(section("Grants", ui![list(grant_rows(&p))]).into());
+    if from_repo(ctx) {
+        body.push(repo_note());
+        body.push(
+            section(
+                "JSON",
+                ui![text(p.revision.source.clone()).style(TextStyle::Mono)],
+            )
+            .into(),
+        );
+        let rev_rows = revisions
+            .into_iter()
+            .map(|(id, n, at, email)| {
+                row(format!("Revision {n}"))
+                    .subtitle(email.unwrap_or_else(|| "repository".into()))
+                    .trailing_value(when(at))
+                    .action(Action::navigate(format!("/admin/revisions/{id}")))
+            })
+            .collect();
+        body.push(section("Revisions", ui![list(rev_rows)]).into());
+        return Ok(
+            Screen::push("store_admin_product", format!("/admin/products/{}", p.sku))
+                .title(p.revision.name.clone())
+                .refresh_on([key()])
+                .body(body),
+        );
+    }
     // The JSON editor, inline: saving writes a new revision.
     body.push(
         section(

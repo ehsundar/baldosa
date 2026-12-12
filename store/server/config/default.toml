@@ -58,6 +58,11 @@ api_base = "https://api.stripe.com"
 # ceil(minor amount × factor / 10^exponent), computed once when the revision is saved and stored with it.
 per_major_unit = { usd = "5", eur = "5.5", gbp = "6" }
 
+[catalogue]
+# true: plans and products come only from the repository's store/catalogue.json, applied by
+# `store catalogue apply` (the deploy runs it); the admin editor shows them read-only.
+from_repo = true
+
 [seller]
 # Printed on invoices. Fill in before live keys are configured.
 name = "ehsandar.dev (development)"

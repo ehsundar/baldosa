@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use store::{
     app::{AppState, internal_router, router},
+    catalogue::apply,
     config::{Config, SubscriberConfig},
     jobs, migrate, seed, signing,
     wallet::vouchers,
@@ -101,6 +102,8 @@ fn demo_url() -> &'static str {
 /// The defaults with the fake app as the only subscriber.
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    // Tests make their own products through the admin editor.
+    c.catalogue.from_repo = false;
     c.limits.events.pull_lag_secs = 0;
     c.subscribers.clear();
     c.subscribers.insert(
@@ -616,6 +619,128 @@ async fn voucher_redemption_is_rate_limited_per_member_and_per_address(pool: PgP
         let r = redeem_from(&app, &member(), "203.0.113.7", "GUESS-6").await;
         assert_eq!(r["status"], "invalid", "{r}");
     }
+}
+
+/// A small catalogue for [`the_catalogue_is_applied_from_the_repository`]: coins only, `price` cents.
+fn catalogue(price: i64, with_550: bool) -> String {
+    let mut products = vec![json!({
+        "sku": "coins-100", "plan": "coins", "name": "100 coins",
+        "prices": { "usd": price }, "grants": [ { "type": "wallet.coins", "quantity": 100 } ]
+    })];
+    if with_550 {
+        products.push(json!({
+            "sku": "coins-550", "plan": "coins", "name": "550 coins",
+            "prices": { "usd": 10000 }, "grants": [ { "type": "wallet.coins", "quantity": 550 } ]
+        }));
+    }
+    json!({
+        "plans": [ { "slug": "coins", "name": "Coins", "description": "Coins for your wallet.", "position": 0 } ],
+        "products": products
+    })
+    .to_string()
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_catalogue_is_applied_from_the_repository(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    let state = AppState::new(config(), pool.clone());
+    let first = apply::apply(&state, &catalogue(2000, true), false)
+        .await
+        .unwrap();
+    assert!(!first.failed, "{first}");
+    assert!(first.to_string().contains("plan coins: created"), "{first}");
+    // Applying the same file again changes nothing.
+    let again = apply::apply(&state, &catalogue(2000, true), false)
+        .await
+        .unwrap();
+    assert!(again.lines.is_empty(), "{again}");
+
+    // A dry run says what would change and writes nothing.
+    let dry = apply::apply(&state, &catalogue(2500, false), true)
+        .await
+        .unwrap();
+    let text = dry.to_string();
+    assert!(text.contains("product coins-100: new revision"), "{text}");
+    assert!(text.contains("product coins-550: archived"), "{text}");
+    let rev = |sku: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i32>(
+                "SELECT r.n FROM products p JOIN product_revisions r ON r.id = p.current_revision_id WHERE p.sku = $1",
+            )
+            .bind(sku)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(rev("coins-100").await, 1);
+
+    // The change: a new price, and a product dropped from the file is archived.
+    let done = apply::apply(&state, &catalogue(2500, false), false)
+        .await
+        .unwrap();
+    assert!(!done.failed, "{done}");
+    assert_eq!(rev("coins-100").await, 2);
+    let archived: bool =
+        sqlx::query_scalar("SELECT archived_at IS NOT NULL FROM products WHERE sku = 'coins-550'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(archived);
+
+    // Back in the file: back on sale.
+    let back = apply::apply(&state, &catalogue(2500, true), false)
+        .await
+        .unwrap();
+    assert!(
+        back.to_string().contains("product coins-550: back on sale"),
+        "{back}"
+    );
+
+    // An invalid product fails the run (and is reported), the rest still applies.
+    let bad = json!({ "plans": [ { "slug": "coins", "name": "Coins", "description": "Coins for your wallet.", "position": 0 } ],
+                      "products": [ { "sku": "coins-100", "plan": "coins", "name": "100 coins", "prices": { "usd": 2500 },
+                                      "grants": [ { "type": "wallet.coins", "quantity": 100 } ] },
+                                    { "sku": "bad", "plan": "coins", "name": "", "prices": {}, "grants": [] } ] });
+    let r = apply::apply(&state, &bad.to_string(), false).await.unwrap();
+    assert!(r.failed && r.to_string().contains("product bad:"), "{r}");
+
+    // From the repository, the admin editor refuses changes.
+    let mut locked = config();
+    locked.catalogue.from_repo = true;
+    let b = with_identity(
+        Request::post("/v1/ui/actions/admin.product.archive"),
+        &admin(),
+    )
+    .header("x-baldosa-client", "web")
+    .header("baldosa-ui", "1.2")
+    .header("baldosa-client", "web/0.1.0")
+    .header("idempotency-key", Uuid::now_v7().to_string())
+    .header("content-type", "application/json");
+    let (_, refused) = send(
+        router(AppState::new(locked, pool.clone())),
+        b.body(Body::from(
+            json!({ "sku": "coins-100", "archived": true }).to_string(),
+        ))
+        .unwrap(),
+    )
+    .await;
+    assert_eq!(refused["code"], "catalogue_from_repo", "{refused}");
+}
+
+#[sqlx::test(migrations = false)]
+async fn the_repository_catalogue_is_valid(pool: PgPool) {
+    migrate(&pool).await.unwrap();
+    // The compiled-in file parses and every plan and product passes the checks a dry run makes
+    // (Baldosa's grant types need Baldosa, so only the store's own are checked here).
+    let state = AppState::new(config(), pool.clone());
+    let r = apply::apply(&state, apply::CATALOGUE, true).await.unwrap();
+    for line in &r.lines {
+        let ok = line.ends_with(": created") || line.contains("no app baldosa");
+        assert!(ok, "unexpected: {line}");
+    }
+    assert!(r.to_string().contains("product coins-100: created"), "{r}");
 }
 
 #[sqlx::test(migrations = false)]

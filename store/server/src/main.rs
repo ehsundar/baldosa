@@ -31,13 +31,32 @@ enum Command {
     Serve,
     /// Apply pending migrations (the store's and the bus's) and exit.
     Migrate,
-    /// Load the demo catalogue (docs/20-store.md §13). Baldosa's products need Baldosa's internal
-    /// listener; without it they are skipped with a message.
+    /// Apply the repository's catalogue for local development (docs/20-store.md §13), like
+    /// `catalogue apply`. Baldosa's products need Baldosa's internal listener.
     Seed,
+    /// The catalogue as code (`store/catalogue.json`, compiled in).
+    Catalogue {
+        #[command(subcommand)]
+        command: CatalogueCommand,
+    },
     /// Tools for the operator.
     Admin {
         #[command(subcommand)]
         command: AdminCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum CatalogueCommand {
+    /// Make plans and products match the catalogue: create or update what differs, hide plans and
+    /// archive products that are not in it. Exits 1 when something could not be applied.
+    Apply {
+        /// Report what would change without writing anything or calling apps.
+        #[arg(long)]
+        dry_run: bool,
+        /// Apply this file instead of the compiled-in catalogue (to try a change locally).
+        #[arg(long)]
+        file: Option<PathBuf>,
     },
 }
 
@@ -75,6 +94,22 @@ async fn main() -> anyhow::Result<()> {
             let state = AppState::new(config, db);
             let report = seed::run(&state).await?;
             println!("{report}");
+        }
+        Command::Catalogue {
+            command: CatalogueCommand::Apply { dry_run, file },
+        } => {
+            migrate(&db).await?;
+            let json = match file {
+                Some(f) => std::fs::read_to_string(&f)
+                    .with_context(|| format!("reading {}", f.display()))?,
+                None => store::catalogue::apply::CATALOGUE.to_owned(),
+            };
+            let state = AppState::new(config, db);
+            let report = store::catalogue::apply::apply(&state, &json, dry_run).await?;
+            println!("{}{report}", if dry_run { "dry run:\n" } else { "" });
+            if report.failed {
+                std::process::exit(1);
+            }
         }
         Command::Admin {
             command: AdminCommand::CheckLedger,

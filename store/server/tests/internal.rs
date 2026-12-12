@@ -60,6 +60,8 @@ fn app_url() -> &'static str {
 
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    // Tests make their own products through the admin editor.
+    c.catalogue.from_repo = false;
     c.limits.events.pull_lag_secs = 0;
     c.limits.wallet.hold_ttl_secs = 1;
     c.subscribers.clear();

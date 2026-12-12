@@ -94,6 +94,18 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
             .ok_or_else(|| ApiError::NotFound.into());
     }
     let actor = Some(user);
+    if ctx.config().catalogue.from_repo
+        && matches!(
+            action_id,
+            "admin.plan.save" | "admin.product.save" | "admin.product.archive"
+        )
+    {
+        return Err(refused(
+            "catalogue_from_repo",
+            "Plans and products come from the repository (store/catalogue.json): change them there; \
+             the deploy applies them.",
+        ));
+    }
     match action_id {
         "admin.plan.save" => {
             let input = PlanInput {

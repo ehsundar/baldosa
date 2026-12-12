@@ -38,6 +38,8 @@ fn broken() -> Config {
         secret = "a-long-enough-secret-for-production"
         [limits.events]
         pull_lag_secs = 1
+        [catalogue]
+        from_repo = false
         "#,
     )
     .unwrap()

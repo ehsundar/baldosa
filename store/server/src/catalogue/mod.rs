@@ -9,6 +9,7 @@
 //!
 //! [`repo`] stores revisions (after asking each app to describe its grants) and reads the catalogue.
 
+pub mod apply;
 pub mod repo;
 
 use std::collections::BTreeSet;

@@ -135,6 +135,28 @@ flowchart LR
 The admin editor validates on save and shows field errors from the schema (`grants[0].params.days: must be
 at least 1`).
 
+### 3.2 The catalogue as code
+
+Plans and products live in the repository, in [`store/catalogue.json`](../store/catalogue.json):
+`{ "plans": [ { slug, name, description?, cms_fragment?, position?, visible? } ], "products": [ <product JSON
+as in §3.1> ] }`. The file is compiled into the store binary, so it ships with every store release.
+
+- `store catalogue apply [--dry-run] [--file PATH]` makes the database match it: plans are created or updated
+  when something differs, and plans missing from the file are hidden; products get a new revision when their
+  JSON changed (validated and described by their apps exactly like the admin editor), archived products in
+  the file go back on sale, and products missing from the file are **archived** (off sale; orders keep their
+  history). A second run changes nothing. `--dry-run` reports what would change without writing or calling
+  apps. Anything that cannot be applied (invalid JSON, an app not answering) is reported and the command
+  exits 1; the rest is still applied.
+- **The deploy runs it** after every store release (`platform run store-api catalogue apply`), and a failure
+  fails the deploy. Changing what is on sale is a pull request to `store/catalogue.json`.
+- With `[catalogue] from_repo = true` (the default) the admin site shows plans and products **read-only**: no
+  new plan or product, no JSON editor, no archive; `admin.plan.save`, `admin.product.save` and
+  `admin.product.archive` answer `catalogue_from_repo`. Revisions written by the deploy show
+  "repository" as their author.
+- Nothing is created in Stripe: Checkout Sessions carry the price inline (`price_data`), so Stripe needs only
+  the API key and the webhook.
+
 ## 4. Buying
 
 ### 4.1 With money (Stripe Checkout)
@@ -440,7 +462,7 @@ and the wallet's:
 
 | Group | Entries |
 |---|---|
-| Shop | Overview (sales today / 30 days **per currency charged**, plus settled totals in the account's currency; amounts in different currencies are never added together), orders needing attention, dead deliveries, subscriber health), Plans, Products (list, **JSON editor** with schema errors, revisions, archive), Orders (search by email / id; detail; refund; replay a grant), Invoices, Bus (the [bus admin screens](21-bus.md#4-seeing-what-happens): subscriptions, an order's timeline, dead letters, replay, schedules) |
+| Shop | Overview (sales today / 30 days **per currency charged**, plus settled totals in the account's currency; amounts in different currencies are never added together), orders needing attention, dead deliveries, subscriber health), Plans, Products (list, revisions; read-only when they come from the repository (§3.2), else the **JSON editor** with schema errors and archive), Orders (search by email / id; detail; refund; replay a grant), Invoices, Bus (the [bus admin screens](21-bus.md#4-seeing-what-happens): subscriptions, an order's timeline, dead letters, replay, schedules) |
 | Wallet | Overview (coins issued, held, spent; ledger check), Accounts (a person's balance and history; grant coins with memo), Vouchers, Holds |
 
 Refunds arrive with phase 2; the order screen already replays stuck grants.
@@ -513,6 +535,9 @@ fails when used. Each problem is logged once at start-up (`tracing::error!`) and
 | `limits.events.pull_lag_secs` ≤ `bus.handler_timeout_secs`; invalid delivery or Stripe retry settings | Clamped to safe values (handler timeout + 30 s; 5 s doubling to 1 h × 50; 5 s doubling to 10 min × 30) |
 
 ## 13. Seeds (`store seed`, local)
+
+`store seed` applies the repository's catalogue (§3.2), so local development sells what production sells.
+Today's `store/catalogue.json`:
 
 | Plan | SKU | Price | Grants |
 |---|---|---|---|

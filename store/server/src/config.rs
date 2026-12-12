@@ -68,6 +68,7 @@ pub struct Config {
     pub payments: PaymentsConfig,
     pub stripe: StripeConfig,
     pub coins: CoinsConfig,
+    pub catalogue: CatalogueConfig,
     pub seller: SellerConfig,
     pub invoices: InvoicesConfig,
     #[serde(default)]
@@ -179,6 +180,15 @@ impl std::fmt::Debug for StripeConfig {
 pub struct CoinsConfig {
     /// Coins per major unit of a currency, as a decimal string.
     pub per_major_unit: BTreeMap<String, String>,
+}
+
+/// Where plans and products come from (docs/20-store.md §3.2).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CatalogueConfig {
+    /// The repository's `store/catalogue.json` is the source of truth (`store catalogue apply`): the
+    /// admin editor shows plans and products but does not change them.
+    pub from_repo: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, serde::Serialize)]

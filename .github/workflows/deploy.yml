@@ -378,6 +378,9 @@ jobs:
             if [ '$STORE_ENABLED' = true ]; then
               \$d release store-api $GITHUB_SHA \$r/store-api.tar.gz
               \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
+              # Plans and products from the repository (store/catalogue.json, compiled in); fails the
+              # deploy when one cannot be applied (docs/20-store.md §3.2).
+              \$d run store-api catalogue apply
             else
               echo 'store not released (vars.STORE_ENABLED is not true)'
             fi

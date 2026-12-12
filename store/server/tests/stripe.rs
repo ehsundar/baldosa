@@ -251,6 +251,8 @@ fn app_url() -> &'static str {
 
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    // Tests make their own products through the admin editor.
+    c.catalogue.from_repo = false;
     c.payments.provider = ProviderKind::Stripe;
     c.stripe.secret_key = "sk_test_fake".into();
     c.stripe.webhook_secret = WEBHOOK_SECRET.into();
