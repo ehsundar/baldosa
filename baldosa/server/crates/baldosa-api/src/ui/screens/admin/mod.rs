@@ -4,7 +4,6 @@ pub mod audit;
 pub mod bus;
 pub mod reports;
 pub mod users;
-pub mod vouchers;
 pub mod wallet;
 pub mod world;
 
@@ -17,12 +16,12 @@ use crate::{
     ui::{RouteParams, UiCtx},
 };
 
-/// `admin:users`, `admin:vouchers`, `admin:audit`.
+/// `admin:users`, `admin:audit`.
 pub fn area_key(area: &str) -> Key {
     Key::admin(area)
 }
 
-/// `admin:users:{id}`, `admin:vouchers:{id}`: one admin detail screen.
+/// `admin:users:{id}`: one admin detail screen.
 pub fn item_key(area: &str, id: Uuid) -> Key {
     Key(format!("admin:{area}:{id}"))
 }
@@ -39,7 +38,6 @@ pub fn admin_section() -> bui_server::admin::Section {
         .icon(Icon::Grid)
         .entry("Overview", "/admin", Icon::Admin)
         .entry("Users", "/admin/users", Icon::User)
-        .entry("Vouchers", "/admin/vouchers", Icon::Ticket)
         .entry("Wallet", "/admin/wallet", Icon::Wallet)
         .entry("Reports", "/admin/reports", Icon::Flag)
         .entry("World", "/admin/world", Icon::Grid)
@@ -61,10 +59,6 @@ pub fn home() -> Screen {
                     .icon(Icon::User)
                     .subtitle("Search, grant coins, suspend")
                     .action(Action::navigate("/admin/users")),
-                row("Vouchers")
-                    .icon(Icon::Ticket)
-                    .subtitle("Create, share and disable codes")
-                    .action(Action::navigate("/admin/vouchers")),
                 row("Wallet")
                     .icon(Icon::Wallet)
                     .subtitle("Holds and rentals whose coins need attention")
@@ -90,7 +84,10 @@ pub fn home() -> Screen {
                 .subtitle("Schedules, retries and dead letters: see, filter, retry")
                 .action(Action::navigate(::bus::admin::ROUTE))]
         ),
-        caption("Coins have no cash value: they are issued only by grants and vouchers."),
+        caption(
+            "Coins live in the platform wallet: balances, history and vouchers are in the store's \
+             admin.",
+        ),
     ])
 }
 

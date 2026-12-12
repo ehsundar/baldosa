@@ -1,21 +1,16 @@
-//! Admin actions (`docs/06-api.md` §3.2): `admin.grant`, `admin.voucher.create`,
-//! `admin.voucher.disable`, `admin.user.suspend`, `admin.user.reactivate`, `admin.user.search` and the
-//! bus's `admin.bus.*` (screens in `ui::screens::admin::bus`).
+//! Admin actions (`docs/06-api.md` §3.2): `admin.grant`, `admin.wallet.resolve`, `admin.user.suspend`,
+//! `admin.user.reactivate`, `admin.user.search`, moderation, the world, and the bus's `admin.bus.*`
+//! (screens in `ui::screens::admin::bus`).
 //! Access is checked by the registry (admin only); each handler validates with the form its screen
 //! renders, then calls the same services as the CLI (`coins`, `admin`), which write the audit log.
 
-use baldosa_core::{
-    grid::{Edge, GridError},
-    ledger::LedgerError,
-    voucher::VoucherError,
-};
+use baldosa_core::grid::{Edge, GridError};
 use bui::{Action, ActionResult, Key, Params, Presentation, Tone};
 use futures::future::BoxFuture;
-use time::{Date, macros::format_description};
 
 use crate::{
     admin::{self, AdminError, ModerationError},
-    coins::{self, Actor, CoinsError, VoucherInput},
+    coins::{self, Actor, CoinsError},
     error::ApiError,
     repo::world::{self as repo_world, WorldError},
     store::client::WalletError,
@@ -26,7 +21,6 @@ use crate::{
             admin::{
                 area_key, item_key,
                 users::{AMOUNT, MEMO, QUERY, USER_ID, grant_form, search_form},
-                vouchers::{CODE, EXPIRES_ON, MAX_REDEMPTIONS, NOTE, VOUCHER_ID, new_form},
                 wallet::ATTENTION_ID,
                 world::{self, EDGES},
             },
@@ -48,14 +42,6 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError::Internal(anyhow::anyhow!("{e}"))
 }
 
-/// `store.wallet = "store"`: vouchers are created and disabled in the store's admin.
-fn vouchers_moved() -> ActionResult {
-    ActionResult::error(
-        "vouchers_moved",
-        "Vouchers live in the store's wallet now: create and disable them in the store admin.",
-    )
-}
-
 /// An admin grant the platform wallet refused or could not take.
 fn wallet_refused(e: &WalletError) -> ActionResult {
     if e.is_transient() {
@@ -71,7 +57,7 @@ fn wallet_refused(e: &WalletError) -> ActionResult {
     }
 }
 
-/// `admin.grant {user_id, amount, memo}`: mint → member, audited.
+/// `admin.grant {user_id, amount, memo}`: an app grant in the platform wallet, audited.
 pub fn grant<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
     Box::pin(async move {
         let admin = ctx.user()?;
@@ -115,118 +101,9 @@ pub fn grant<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
                 MEMO,
                 format!("Memo is required, up to {max} characters."),
             )),
-            Err(CoinsError::Ledger(LedgerError::BalanceCap { max })) => Ok(ActionResult::error(
-                "balance_cap",
-                format!("A wallet can hold at most {max} coins."),
-            )),
-            Err(CoinsError::Ledger(e)) => Ok(invalid(AMOUNT, format!("{e}."))),
-            Err(CoinsError::IdempotencyConflict) => Ok(reused_key()),
+            Err(CoinsError::Amount(e)) => Ok(invalid(AMOUNT, format!("{e}."))),
             Err(CoinsError::Wallet(WalletError::IdempotencyConflict)) => Ok(reused_key()),
             Err(CoinsError::Wallet(e)) => Ok(wallet_refused(&e)),
-            Err(CoinsError::Database(e)) => Err(e.into()),
-            Err(e) => Err(internal(e)),
-        }
-    })
-}
-
-/// `admin.voucher.create {code?, amount, max_redemptions, expires_on?, note?}`.
-pub fn voucher_create<'a>(
-    ctx: &'a UiCtx,
-    values: Params,
-) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
-    Box::pin(async move {
-        let admin = ctx.user()?;
-        if let Some(r) = new_form(ctx.config()).invalid_result(&values, FIX_FIELDS) {
-            return Ok(r);
-        }
-        let expires = text(&values, EXPIRES_ON);
-        let expires_on = if expires.trim().is_empty() {
-            None
-        } else {
-            match Date::parse(expires.trim(), format_description!("[year]-[month]-[day]")) {
-                Ok(d) => Some(d),
-                Err(_) => return Ok(invalid(EXPIRES_ON, "Use a real date like 2027-01-31.")),
-            }
-        };
-        let input = VoucherInput {
-            code: Some(text(&values, CODE)),
-            amount: integer(&values, AMOUNT).unwrap_or_default(),
-            max_redemptions: i32::try_from(integer(&values, MAX_REDEMPTIONS).unwrap_or_default())
-                .unwrap_or(0),
-            expires_on,
-            note: Some(text(&values, NOTE)),
-        };
-        let caps = &ctx.config().limits.coins;
-        match coins::create_voucher(
-            &ctx.state.db,
-            ctx.config(),
-            Actor::Admin(admin.user_id),
-            &input,
-            ctx.idempotency_key.as_deref(),
-        )
-        .await
-        {
-            Ok((v, _)) => Ok(ActionResult::ok()
-                .toast(format!("Voucher {} created.", v.code), Tone::Positive)
-                .invalidate([area_key("vouchers"), area_key("audit")])
-                .then(Action::navigate_as(
-                    format!("/admin/vouchers/{}", v.id),
-                    Presentation::Replace,
-                ))),
-            Err(CoinsError::Voucher(VoucherError::BadCode { min, max })) => Ok(invalid(
-                CODE,
-                format!("A code has {min} to {max} letters, digits and hyphens."),
-            )),
-            Err(CoinsError::CodeTaken) => Ok(invalid(CODE, "That code is already in use.")),
-            Err(CoinsError::VouchersMoved) => Ok(vouchers_moved()),
-            Err(CoinsError::IdempotencyConflict) => Ok(reused_key()),
-            Err(CoinsError::Voucher(VoucherError::BadAmount { max })) => Ok(invalid(
-                AMOUNT,
-                format!("Coins must be between 1 and {max}."),
-            )),
-            Err(CoinsError::Voucher(VoucherError::BadMaxRedemptions { max })) => Ok(invalid(
-                MAX_REDEMPTIONS,
-                format!("Maximum redemptions must be between 1 and {max}."),
-            )),
-            Err(CoinsError::Voucher(VoucherError::ExpiryInPast)) => {
-                Ok(invalid(EXPIRES_ON, "The last day must not be in the past."))
-            }
-            Err(CoinsError::Memo { .. }) => Ok(invalid(
-                NOTE,
-                format!("Note must be {} characters or fewer.", caps.memo_max),
-            )),
-            Err(CoinsError::Database(e)) => Err(e.into()),
-            Err(e) => Err(internal(e)),
-        }
-    })
-}
-
-/// `admin.voucher.disable {voucher_id}`.
-pub fn voucher_disable<'a>(
-    ctx: &'a UiCtx,
-    values: Params,
-) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
-    Box::pin(async move {
-        let admin = ctx.user()?;
-        let Some(id) = uuid(&values, VOUCHER_ID) else {
-            return Ok(not_found("voucher"));
-        };
-        let keys = [
-            area_key("vouchers"),
-            item_key("vouchers", id),
-            area_key("audit"),
-        ];
-        match coins::disable_voucher(&ctx.state.db, ctx.config(), Actor::Admin(admin.user_id), id)
-            .await
-        {
-            Ok(true) => Ok(ActionResult::ok()
-                .toast("Voucher disabled.", Tone::Neutral)
-                .invalidate(keys)),
-            Ok(false) => Ok(ActionResult::ok()
-                .toast("Voucher was already disabled.", Tone::Neutral)
-                .invalidate(keys)),
-            Err(CoinsError::NoSuchVoucher) => Ok(not_found("voucher")),
-            Err(CoinsError::VouchersMoved) => Ok(vouchers_moved()),
             Err(CoinsError::Database(e)) => Err(e.into()),
             Err(e) => Err(internal(e)),
         }

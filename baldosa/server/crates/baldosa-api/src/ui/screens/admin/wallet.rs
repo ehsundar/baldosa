@@ -1,5 +1,5 @@
-//! `/admin/wallet`: the platform wallet as Baldosa sees it (ADR-0026, `docs/19-admin.md`): which
-//! ledger is in use, holds by state, and the **attention list**: holds of rentals that could not be
+//! `/admin/wallet`: the platform wallet as Baldosa sees it (ADR-0026, `docs/19-admin.md`): holds by
+//! state, and the **attention list**: holds of rentals that could not be
 //! captured (released by the store first, unknown to it, or out of attempts). Each needs a decision
 //! (charge again, grant, cancel the rental) and is then resolved with `admin.wallet.resolve`.
 
@@ -7,7 +7,6 @@ use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 
 use crate::{
-    config::WalletMode,
     error::ApiError,
     repo::wallet::{self as repo, AttentionRow},
     ui::{RouteParams, UiCtx, screens::short_date},
@@ -24,17 +23,12 @@ pub fn build<'a>(ctx: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Scr
         let limit = i64::from(ctx.config().limits.api.list_page_size);
         let open = repo::open_attention(db, limit).await?;
         let counts = repo::counts(db).await?;
-        Ok(screen(
-            ctx.config().store.wallet,
-            &counts,
-            &open,
-            &config_problems(ctx.config()),
-        ))
+        Ok(screen(&counts, &open, &config_problems(ctx.config())))
     })
 }
 
 /// What the admin should see about the store's settings: the link's problems once a secret is set
-/// (an empty one just means "off"), and the wallet's in `store` mode.
+/// (an empty one just means "off"), and the wallet's.
 pub fn config_problems(config: &crate::config::Config) -> Vec<String> {
     let mut out = Vec::new();
     if config.store.enabled() {
@@ -88,16 +82,7 @@ fn attention_card(a: &AttentionRow) -> Component {
 }
 
 /// The wallet overview (pure: snapshot-tested).
-pub fn screen(
-    mode: WalletMode,
-    counts: &[(String, i64)],
-    open: &[AttentionRow],
-    problems: &[String],
-) -> Screen {
-    let mode_text = match mode {
-        WalletMode::Local => "Baldosa's own ledger (local)",
-        WalletMode::Store => "The platform wallet in the store",
-    };
+pub fn screen(counts: &[(String, i64)], open: &[AttentionRow], problems: &[String]) -> Screen {
     let count = |s: &str| counts.iter().find(|(k, _)| k == s).map_or(0, |(_, n)| *n);
     let attention: Vec<Component> = if open.is_empty() {
         ui![empty_state("Nothing needs attention")
@@ -125,7 +110,6 @@ pub fn screen(
         .refresh_on([area_key("wallet")])
         .body(body.into_iter().chain(ui![
             key_value([
-                ("Coins are paid from".to_owned(), DisplayValue::text(mode_text)),
                 (
                     "Holds awaiting capture".to_owned(),
                     DisplayValue::text(count("held").to_string()),

@@ -9,7 +9,6 @@ pub mod listing;
 pub mod profile;
 pub mod rental;
 pub mod session;
-pub mod wallet;
 
 use bui::{ActionResult, FormValue, Key, Params};
 use uuid::Uuid;
@@ -85,11 +84,6 @@ pub static ROUTES: &[ActionRoute] = &[
         run: session::revoke_all,
     },
     ActionRoute {
-        id: "voucher.redeem",
-        access: Access::Member,
-        run: wallet::redeem,
-    },
-    ActionRoute {
         id: "rental.create",
         access: Access::Member,
         run: rental::create,
@@ -138,16 +132,6 @@ pub static ROUTES: &[ActionRoute] = &[
         id: "admin.grant",
         access: Access::Admin,
         run: admin::grant,
-    },
-    ActionRoute {
-        id: "admin.voucher.create",
-        access: Access::Admin,
-        run: admin::voucher_create,
-    },
-    ActionRoute {
-        id: "admin.voucher.disable",
-        access: Access::Admin,
-        run: admin::voucher_disable,
     },
     ActionRoute {
         id: "admin.wallet.resolve",

@@ -251,34 +251,13 @@ mod coins {
         passes::PassBalance,
         repo::{
             audit::Entry,
-            ledger::HistoryRow,
             users::{Role, UserSummary},
-            vouchers::{Redemption, Voucher},
         },
         ui::screens::{
-            admin::{self, audit, users, vouchers},
+            admin::{self, audit, users},
             wallet,
         },
     };
-
-    fn history() -> Vec<HistoryRow> {
-        let row =
-            |posting_id, amount, kind: &str, memo: Option<&str>, code: Option<&str>| HistoryRow {
-                posting_id,
-                amount,
-                kind: kind.into(),
-                memo: memo.map(Into::into),
-                created_at: datetime!(2026-11-30 10:00 UTC),
-                voucher_code: code.map(Into::into),
-            };
-        vec![
-            row(9, -70, "rent", None, None),
-            row(7, 300, "voucher", None, Some("SOL-TEJA-4821")),
-            row(5, 200, "grant", Some("Welcome, Ana!"), None),
-            row(3, 25, "welcome", None, None),
-            row(2, 70, "refund", Some("Tile removed"), None),
-        ]
-    }
 
     fn held() -> Vec<PassBalance> {
         vec![
@@ -296,79 +275,48 @@ mod coins {
     }
 
     #[test]
-    fn wallet_empty() {
-        insta::assert_json_snapshot!(checked(wallet::screen(
-            &config(),
-            "/wallet",
-            0,
-            &wallet::Passes::default(),
-            &[],
-            None
-        )));
-    }
-
-    #[test]
-    fn wallet_with_history_and_next_page() {
-        insta::assert_json_snapshot!(checked(wallet::screen(
-            &config(),
-            "/wallet",
-            525,
-            &wallet::Passes::default(),
-            &history(),
-            Some("/wallet?before=2".into())
-        )));
-    }
-
-    #[test]
     fn wallet_with_passes_on_the_web() {
         let mut c = config();
         c.public.web_base_url = "https://ehsandar.dev/baldosa".into();
         let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
-        let url = wallet::buy_passes_url(&c, &web, "/wallet");
+        let ios = bui::Capabilities::from_headers(None, None, Some("ios/1.0.0")).unwrap();
+        let buy = wallet::buy_passes_url(&c, &web, "/wallet");
         assert_eq!(
-            url.as_deref(),
+            buy.as_deref(),
             Some("https://ehsandar.dev/store/plans/baldosa-tiles?return=/baldosa/wallet")
         );
-        let held = held();
-        insta::assert_json_snapshot!(checked(wallet::screen(
-            &c,
-            "/wallet",
-            525,
-            &wallet::Passes {
-                held: &held,
-                buy: url.as_deref(),
-            },
-            &[],
-            None
-        )));
-    }
-
-    #[test]
-    fn wallet_from_the_store_on_the_web() {
-        let mut c = config();
-        c.public.web_base_url = "https://ehsandar.dev/baldosa".into();
-        let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
-        let ios = bui::Capabilities::from_headers(None, None, Some("ios/1.0.0")).unwrap();
         let url = wallet::store_wallet_url(&c, &web);
         assert_eq!(url.as_deref(), Some("https://ehsandar.dev/store/wallet"));
         assert_eq!(wallet::store_wallet_url(&c, &ios), None);
         let held = held();
-        insta::assert_json_snapshot!(checked(wallet::store_screen(
+        insta::assert_json_snapshot!(checked(wallet::screen(
             Some(525),
             &wallet::Passes {
                 held: &held,
-                buy: None,
+                buy: buy.as_deref(),
             },
             url.as_deref(),
         )));
     }
 
     #[test]
-    fn wallet_from_the_store_unavailable_on_ios() {
-        insta::assert_json_snapshot!(checked(wallet::store_screen(
+    fn wallet_unavailable_on_ios() {
+        insta::assert_json_snapshot!(checked(wallet::screen(
             None,
             &wallet::Passes::default(),
             None,
+        )));
+    }
+
+    #[test]
+    fn wallet_empty_on_the_web() {
+        let mut c = config();
+        c.public.web_base_url = "https://ehsandar.dev/baldosa".into();
+        let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
+        insta::assert_json_snapshot!(checked(wallet::screen(
+            Some(0),
+            &wallet::Passes::default(),
+            wallet::store_wallet_url(&c, &web).as_deref(),
         )));
     }
 
@@ -387,29 +335,14 @@ mod coins {
             purpose: "rent".into(),
         }];
         let counts = vec![("captured".to_owned(), 12), ("lost".to_owned(), 1)];
-        insta::assert_json_snapshot!(checked(admin::wallet::screen(
-            crate::config::WalletMode::Store,
-            &counts,
-            &open,
-            &[]
-        )));
+        insta::assert_json_snapshot!(checked(admin::wallet::screen(&counts, &open, &[])));
         insta::assert_json_snapshot!(
             "admin_wallet_empty",
-            checked(admin::wallet::screen(
-                crate::config::WalletMode::Local,
-                &[],
-                &[],
-                &[]
-            ))
+            checked(admin::wallet::screen(&[], &[], &[]))
         );
         // A misconfigured store wallet is listed for the admin (and nothing else on the screen moves).
         let problems = vec!["store.secret must be a random secret".to_owned()];
-        let s = checked(admin::wallet::screen(
-            crate::config::WalletMode::Store,
-            &[],
-            &[],
-            &problems,
-        ));
+        let s = checked(admin::wallet::screen(&[], &[], &problems));
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("Configuration problems"));
         assert!(json.contains("store.secret must be a random secret"));
@@ -435,15 +368,12 @@ mod coins {
         // An iOS member with passes still sees them, without the buy button.
         let held = held();
         let s = wallet::screen(
-            &c,
-            "/wallet",
-            0,
+            Some(0),
             &wallet::Passes {
                 held: &held,
                 buy: wallet::buy_passes_url(&c, &ios, "/wallet").as_deref(),
             },
-            &[],
-            None,
+            wallet::store_wallet_url(&c, &ios).as_deref(),
         );
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("Your passes") && !json.contains("Buy passes"));
@@ -494,11 +424,8 @@ mod coins {
         insta::assert_json_snapshot!(checked(users::detail_screen(
             &config(),
             &ana(true),
-            525,
+            Some(525),
             &held(),
-            &history(),
-            None,
-            None,
             false
         )));
     }
@@ -508,11 +435,8 @@ mod coins {
         insta::assert_json_snapshot!(checked(users::detail_screen(
             &config(),
             &ana(false),
-            0,
-            &[],
-            &[],
             None,
-            None,
+            &[],
             false
         )));
     }
@@ -524,84 +448,10 @@ mod coins {
         insta::assert_json_snapshot!(checked(users::detail_screen(
             &config(),
             &me,
-            0,
+            Some(0),
             &[],
-            &[],
-            Some(5),
-            None,
             true
         )));
-    }
-
-    fn voucher(n: u128, disabled: bool, redeemed: i32) -> Voucher {
-        Voucher {
-            id: id(300 + n),
-            code: format!("SOL-TEJA-482{n}"),
-            amount: 300,
-            max_redemptions: 20,
-            redeemed_count: redeemed,
-            expires_at: Some(datetime!(2027-02-01 00:00 UTC)),
-            disabled_at: disabled.then_some(datetime!(2026-11-30 12:00 UTC)),
-            note: Some("Family".into()),
-            created_at: datetime!(2026-11-29 09:00 UTC),
-        }
-    }
-
-    const NOW: time::OffsetDateTime = datetime!(2026-11-30 12:00 UTC);
-
-    #[test]
-    fn admin_vouchers_list() {
-        let mut expired = voucher(3, false, 0);
-        expired.expires_at = Some(datetime!(2026-11-01 00:00 UTC));
-        expired.note = None;
-        let rows = [
-            voucher(1, false, 3),
-            voucher(2, true, 0),
-            expired,
-            voucher(4, false, 20),
-        ];
-        insta::assert_json_snapshot!(checked(vouchers::list_screen(
-            None,
-            &rows,
-            Some(format!("/admin/vouchers?before={}", id(304))),
-            NOW
-        )));
-    }
-
-    #[test]
-    fn admin_vouchers_empty() {
-        insta::assert_json_snapshot!(checked(vouchers::list_screen(None, &[], None, NOW)));
-    }
-
-    #[test]
-    fn admin_voucher_new() {
-        insta::assert_json_snapshot!(checked(vouchers::new_screen(&config())));
-    }
-
-    #[test]
-    fn admin_voucher_active_with_redemptions() {
-        let r = Redemption {
-            transfer_id: id(700),
-            user_id: id(1),
-            display_name: "Ana Pérez".into(),
-            email: "ana@example.com".into(),
-            created_at: datetime!(2026-11-30 10:00 UTC),
-        };
-        insta::assert_json_snapshot!(checked(vouchers::detail_screen(
-            &voucher(1, false, 1),
-            &[r],
-            None,
-            None,
-            NOW
-        )));
-    }
-
-    #[test]
-    fn admin_voucher_disabled_never_expiring() {
-        let mut v = voucher(2, true, 0);
-        v.expires_at = None;
-        v.note = None;
-        insta::assert_json_snapshot!(checked(vouchers::detail_screen(&v, &[], None, None, NOW)));
     }
 
     #[test]
@@ -623,15 +473,15 @@ mod coins {
             ),
             entry(
                 4,
-                None,
-                "voucher.disable",
-                serde_json::json!({ "voucher_id": id(301), "code": "SOL-TEJA-4821" }),
+                Some("Boss"),
+                "listing.hide",
+                serde_json::json!({ "owner_id": id(1), "title": "Bakery in Lisbon" }),
             ),
             entry(
                 3,
-                Some("Boss"),
-                "voucher.create",
-                serde_json::json!({ "voucher_id": id(301), "code": "SOL-TEJA-4821" }),
+                None,
+                "wallet.capture_failed",
+                serde_json::json!({ "user_id": id(1), "hold_id": id(70) }),
             ),
             entry(
                 2,
@@ -700,7 +550,6 @@ mod rentals {
             blocked_until: datetime!(2026-12-31 12:00 UTC),
             status: "active".into(),
             price_paid: 570,
-            transfer_id: Some(id(800)),
         }
     }
 

@@ -5,10 +5,11 @@
 //! `i/{image_id}/{size}.webp`; then a full publish is queued and drained so the bucket holds `world.json`,
 //! chunk and tile documents.
 //!
-//! Seeded listings occupy tiles through real rentals paid through the ledger: each member gets a
-//! `grant` from the mint and pays one `rent` transfer per tile. Re-running is safe: an existing seed is
-//! left alone (and republished); `--reset` removes the seed users' rentals, listings and images (users
-//! who hold coins are kept and reused, since ledger rows are never deleted), then seeds again.
+//! Seeded listings occupy tiles through real rentals paid with tile passes: each member gets one seed
+//! lot of tile passes per rental length (as if bought in the store) and uses one pass per tile, so the
+//! seed needs no store running. Coins live in the store's wallet and are not seeded here. Re-running is
+//! safe: an existing seed is left alone (and republished); `--reset` removes the seed users with their
+//! rentals, passes, listings and images, then seeds again.
 
 mod picture;
 
@@ -20,8 +21,7 @@ use std::{
 use anyhow::{Context, bail};
 use baldosa_core::{
     grid::{ChunkCoord, GrowthLimits, WorldBounds, chunk_of},
-    ledger::TransferKind,
-    pricing::rental_price,
+    passes::PassKind,
 };
 use futures::{StreamExt, TryStreamExt, stream};
 use sqlx::PgPool;
@@ -30,12 +30,13 @@ use uuid::Uuid;
 
 use crate::{
     config::{Config, Environment},
-    ledger::{self, MINT, REVENUE, TransferRequest},
     published,
     publisher::{self, Publisher},
     rentals,
     repo::{
-        chunks, ledger as repo_ledger, publish_jobs,
+        chunks,
+        passes::{self as repo_passes, NewPassGrant},
+        publish_jobs,
         rentals::{self as repo_rentals, NewRental},
         world,
     },
@@ -175,9 +176,8 @@ pub async fn run<S: ObjectStore>(
     Ok(report)
 }
 
-/// Deletes the seed users' rentals, listings and images, their bucket objects and pending jobs. Seed
-/// users who ever held coins keep their row and account (ledger rows are never deleted, so such users
-/// cannot be hard-deleted) and are reused by the next seed; the others are deleted. The world row is
+/// Deletes the seed users with their rentals, passes, listings and images, their bucket objects and
+/// pending jobs. The world row is
 /// kept (the world never shrinks; the new seed only grows it), and so are chunk rows, so chunk versions
 /// keep increasing and never reuse a key a browser may have cached as immutable.
 async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> anyhow::Result<()> {
@@ -199,8 +199,8 @@ async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> any
     sqlx::query!("DELETE FROM publish_jobs")
         .execute(&mut *tx)
         .await?;
-    // Wallet holds of their rentals (store mode) go first: they keep rentals and users from being
-    // deleted (the coins themselves live in the store and are not touched).
+    // Wallet holds of their rentals go first: they keep rentals and users from being deleted (the
+    // coins themselves live in the store and are not touched).
     sqlx::query!(
         "DELETE FROM wallet_attention WHERE hold_id IN (
            SELECT h.hold_id FROM wallet_holds h JOIN users u ON u.id = h.user_id WHERE u.email LIKE $1)",
@@ -232,13 +232,9 @@ async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> any
     )
     .execute(&mut *tx)
     .await?;
-    sqlx::query!(
-        "DELETE FROM users u WHERE u.email LIKE $1
-           AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.user_id = u.id)",
-        pattern
-    )
-    .execute(&mut *tx)
-    .await?;
+    sqlx::query!("DELETE FROM users WHERE email LIKE $1", pattern)
+        .execute(&mut *tx)
+        .await?;
     // Their tiles changed, so (like any writer) bump every chunk: no key is ever rewritten.
     sqlx::query!("UPDATE chunks SET version = version + 1")
         .execute(&mut *tx)
@@ -544,10 +540,10 @@ async fn create<S: ObjectStore>(
     })
 }
 
-/// Rents every planned tile the way members do, through the ledger: each owner gets a `grant` from
-/// the mint covering their rentals plus one longest rental to spare, then pays one `rent` transfer
-/// per tile. The rentals started up to a duration ago, so their end dates vary. Caps are not applied
-/// (the seed may give one member more tiles than `limits.rentals.active_per_user`).
+/// Rents every planned tile with a tile pass: each owner gets one seed lot of tile passes per rental
+/// length (the quantity they need), then each rental uses one pass of its lot. The rentals started up
+/// to a duration ago, so their end dates vary. Caps are not applied (the seed may give one member more
+/// tiles than `limits.rentals.active_per_user`).
 async fn pay_and_rent(
     conn: &mut sqlx::PgConnection,
     config: &Config,
@@ -556,61 +552,41 @@ async fn pay_and_rent(
     let run = Uuid::now_v7();
     let pricing = rentals::pricing(config);
     let now = rentals::truncate(OffsetDateTime::now_utc());
-    let spare = rental_price(
-        pricing.durations_days.iter().copied().max().unwrap_or(1),
-        pricing.coins_per_day,
-    )?;
-    let mut owed: BTreeMap<Uuid, i64> = BTreeMap::new();
+    let tile = PassKind::Tile.as_str();
+    let mut needed: BTreeMap<(Uuid, u32), i32> = BTreeMap::new();
     for l in listings {
-        *owed.entry(l.owner).or_default() += rental_price(l.days, pricing.coins_per_day)?;
+        *needed.entry((l.owner, l.days)).or_default() += 1;
     }
-    let max = config.limits.coins.member_balance_max;
-    let mut accounts = HashMap::new();
-    for (owner, total) in &owed {
-        let account = repo_ledger::ensure_member_account(&mut *conn, *owner).await?;
-        accounts.insert(*owner, account);
-        ledger::transfer(
+    let mut lots = HashMap::new();
+    for (&(owner, days), &quantity) in &needed {
+        let grant_id = Uuid::now_v7();
+        repo_passes::insert_grant(
             &mut *conn,
-            &TransferRequest {
-                kind: TransferKind::Grant,
-                idempotency_key: format!("seed:{run}:grant:{owner}"),
-                created_by: None,
-                memo: Some("Seed coins"),
-                from: MINT,
-                to: account,
-                amount: total + spare,
+            &NewPassGrant {
+                grant_id,
+                order_id: run,
+                user_id: owner,
+                kind: tile,
+                days: i32::try_from(days)?,
+                quantity,
+                message_id: run,
             },
-            max,
         )
         .await?;
+        lots.insert((owner, days), grant_id);
     }
     for l in listings {
-        let price = rental_price(l.days, pricing.coins_per_day)?;
-        let account = accounts
-            .get(&l.owner)
+        let grant = lots
+            .get(&(l.owner, l.days))
             .copied()
-            .context("seed owner without an account")?;
-        let memo = format!("Tile {}, {} · {} days", l.x, l.y, l.days);
-        let transfer = ledger::transfer(
-            &mut *conn,
-            &TransferRequest {
-                kind: TransferKind::Rent,
-                idempotency_key: format!("seed:{run}:rent:{}", l.id),
-                created_by: Some(l.owner),
-                memo: Some(&memo),
-                from: account,
-                to: REVENUE,
-                amount: price,
-            },
-            max,
-        )
-        .await?;
+            .context("seed rental without a pass lot")?;
         let start = now - Duration::days(i64::from(l.started_days_ago));
         let end = start + Duration::days(i64::from(l.days));
+        let id = Uuid::now_v7();
         repo_rentals::insert(
             &mut *conn,
             &NewRental {
-                id: Uuid::now_v7(),
+                id,
                 x: l.x,
                 y: l.y,
                 renter_id: l.owner,
@@ -618,10 +594,19 @@ async fn pay_and_rent(
                 start,
                 end,
                 blocked_until: end + Duration::days(i64::from(pricing.grace_days)),
-                price,
-                transfer_id: Some(transfer.transfer().id),
+                price: 0,
                 hold_id: None,
             },
+        )
+        .await?;
+        repo_passes::insert_use(
+            &mut *conn,
+            grant,
+            l.owner,
+            tile,
+            i32::try_from(l.days)?,
+            id,
+            &format!("seed:{run}:rent:{}", l.id),
         )
         .await?;
     }

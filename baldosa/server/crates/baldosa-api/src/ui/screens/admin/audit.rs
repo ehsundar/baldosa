@@ -25,7 +25,7 @@ fn id_of(e: &Entry, field: &str) -> Option<Uuid> {
     text_of(e, field).and_then(|s| s.parse().ok())
 }
 
-/// One audit line: what, who and when, linking to the user or voucher concerned.
+/// One audit line: what, who and when, linking to the user or report concerned.
 pub fn entry_row(e: &Entry) -> Row {
     let email = text_of(e, "email").unwrap_or_default();
     let (title, icon, what) = match e.action.as_str() {
@@ -38,16 +38,6 @@ pub fn entry_row(e: &Entry) -> Row {
                 format!("{} coins to {email} · {memo}", amount.unwrap_or_default()),
             )
         }
-        "voucher.create" => (
-            "Created voucher",
-            Icon::Ticket,
-            text_of(e, "code").unwrap_or_default().to_owned(),
-        ),
-        "voucher.disable" => (
-            "Disabled voucher",
-            Icon::Ticket,
-            text_of(e, "code").unwrap_or_default().to_owned(),
-        ),
         "user.suspend" => ("Suspended user", Icon::Lock, email.to_owned()),
         "user.reactivate" => ("Reactivated user", Icon::User, email.to_owned()),
         "listing.hide" => (
@@ -76,8 +66,6 @@ pub fn entry_row(e: &Entry) -> Row {
         r.action(Action::navigate(format!("/admin/users/{owner}")))
     } else if let Some(report) = id_of(e, "report_id") {
         r.action(Action::navigate(format!("/admin/reports/{report}")))
-    } else if let Some(v) = id_of(e, "voucher_id") {
-        r.action(Action::navigate(format!("/admin/vouchers/{v}")))
     } else {
         r
     }
@@ -107,7 +95,7 @@ pub fn screen(before: Option<i64>, rows: &[Entry], next: Option<String>) -> Scre
         .empty(
             empty_state("Nothing yet")
                 .icon(Icon::History)
-                .message("Grants, vouchers and suspensions are recorded here."),
+                .message("Grants, suspensions and moderation are recorded here."),
         );
     if let Some(next) = next {
         l = l.next(next, 3);

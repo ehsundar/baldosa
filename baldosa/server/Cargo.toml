@@ -23,7 +23,6 @@ base64 = "0.22"
 clap = { version = "4", features = ["derive", "env"] }
 figment = { version = "0.10", features = ["toml", "env"] }
 futures = "0.3"
-getrandom = "0.3"
 hmac = "0.13"
 http-body-util = "0.1"
 insta = { version = "1", features = ["json", "redactions"] }

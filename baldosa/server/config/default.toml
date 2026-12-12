@@ -183,8 +183,8 @@ durations_days = [7, 30, 60]
 grace_days     = 3
 
 [coins]
-# Coins credited from the mint on a member's first sign-in (docs/05 §3). 0 = off: open sign-up with a
-# voucher-only welcome bonus (decision log, product Q5).
+# Coins granted in the platform wallet on a member's first sign-in (docs/05 §3). 0 = off; at most
+# limits.coins.admin_grant_max.
 welcome_bonus = 0
 
 [store]
@@ -193,7 +193,7 @@ welcome_bonus = 0
 # POST /internal/store/events), every request signed with `secret` (Store-Signature, HMAC-SHA256).
 # Baldosa's internal listener: loopback only, never routed by Caddy (BALDOSA_STORE__INTERNAL_LISTEN).
 internal_listen = "127.0.0.1:8090"
-# The store's internal API (wallet holds and grants, from phase 2).
+# The store's internal API: the platform wallet (holds, captures, grants, balances).
 internal_url    = "http://127.0.0.1:8086"
 # Shared HMAC key (BALDOSA_STORE__SECRET; the store's STORE_SUBSCRIBERS__BALDOSA__SECRET). Production
 # refuses this development value.
@@ -203,11 +203,6 @@ secret          = "dev-baldosa-store-secret"
 public_path     = "/store"
 subscriber_id   = "baldosa"
 plan_slug       = "baldosa-tiles"
-# Which ledger pays for rentals (ADR-0026, docs/05-coins-and-rentals.md §3): "local" = Baldosa's own
-# ledger; "store" = the platform wallet (holds → captures, grants and balances through internal_url).
-# Stays "local" until `baldosa admin migrate-ledger` has succeeded (docs/runbooks/platform.md);
-# then BALDOSA_STORE__WALLET=store.
-wallet          = "local"
 
 # ---------------------------------------------------------------------------------------------------
 # Limits (docs/14-limits.md). Generous defaults; raise freely.
@@ -248,15 +243,10 @@ max_days            = 365
 max_paid_ahead_days = 60
 
 [limits.coins]
-admin_grant_max              = 1_000_000
-voucher_amount_max           = 1_000_000
-voucher_max_redemptions_max  = 10_000
-member_balance_max           = 10_000_000_000
-# Grant memos and voucher notes, in characters.
-memo_max                     = 200
-# Voucher codes (normalised: A-Z, 0-9, single hyphens), in characters.
-voucher_code_min             = 4
-voucher_code_max             = 32
+# The largest admin grant (and welcome bonus). Balances, vouchers and their caps are the store's.
+admin_grant_max = 1_000_000
+# Grant memos, in characters.
+memo_max        = 200
 
 [limits.world]
 max_width          = 4_096
@@ -318,14 +308,8 @@ capture_margin_secs      = 60
 # The wallet-reconcile schedule: holds still "held" after hold_ttl_secs + capture_margin_secs (a
 # capture that died without its attention row) are settled with the store or flagged.
 reconcile_secs           = 60
-# Transfers or vouchers per import call of `baldosa admin migrate-ledger` (≤ the store's
-# limits.wallet.import_batch_max).
-import_batch_max         = 500
 
 [limits.rate]
-upload_slots_per_user   = { requests = 60,  per_secs = 3_600 }
-voucher_redeem_per_user = { requests = 20,  per_secs = 3_600 }
-# Per client address (IPv6 by /64), so many accounts from one place cannot multiply the per-user cap.
-voucher_redeem_per_ip   = { requests = 60,  per_secs = 3_600 }
-ui_actions_per_user     = { requests = 300, per_secs = 60 }
-screens_per_user        = { requests = 600, per_secs = 60 }
+upload_slots_per_user = { requests = 60,  per_secs = 3_600 }
+ui_actions_per_user   = { requests = 300, per_secs = 60 }
+screens_per_user      = { requests = 600, per_secs = 60 }

@@ -64,7 +64,7 @@ pub fn screen(config: &Config, user: &SessionUser) -> Screen {
         Component::from(
             row("Wallet")
                 .icon(Icon::Wallet)
-                .subtitle("Balance, history and vouchers")
+                .subtitle("Balance and passes")
                 .action(Action::navigate("/wallet")),
         ),
     ];
@@ -72,7 +72,7 @@ pub fn screen(config: &Config, user: &SessionUser) -> Screen {
         places.push(
             row("Admin")
                 .icon(Icon::Admin)
-                .subtitle("Users, vouchers, reports, world and the audit log")
+                .subtitle("Users, wallet, reports, world and the audit log")
                 .action(Action::navigate("/admin"))
                 .into(),
         );

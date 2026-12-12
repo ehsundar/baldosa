@@ -1,4 +1,4 @@
-//! `baldosa admin grant | voucher | user | check-ledger | migrate-ledger` (`docs/06-api.md` §4,
+//! `baldosa admin grant | user` (`docs/06-api.md` §4,
 //! `docs/runbooks/admin-operations.md`): the same services as the admin screens, with the CLI as the
 //! (null) audit actor.
 
@@ -7,18 +7,15 @@ use std::process::ExitCode;
 use anyhow::{Context, bail};
 use baldosa_api::{
     admin,
-    coins::{self, Actor, VoucherInput},
+    coins::{self, Actor},
     config::Config,
-    ledger_migration,
-    repo::{ledger, users, vouchers},
+    repo::users,
     store::client::StoreClient,
-    wallet::{self, Wallet},
 };
 use sqlx::PgPool;
-use time::{Date, macros::format_description};
 use uuid::Uuid;
 
-use super::{AdminCommand, UserCommand, VoucherCommand};
+use super::{AdminCommand, UserCommand};
 
 async fn find_user(pool: &PgPool, user: &str) -> anyhow::Result<users::UserSummary> {
     let found = match user.parse::<Uuid>() {
@@ -26,14 +23,6 @@ async fn find_user(pool: &PgPool, user: &str) -> anyhow::Result<users::UserSumma
         Err(_) => users::by_email(pool, user).await?,
     };
     found.with_context(|| format!("no user {user:?} (they must sign in once first)"))
-}
-
-async fn find_voucher(pool: &PgPool, v: &str) -> anyhow::Result<vouchers::Voucher> {
-    let found = match v.parse::<Uuid>() {
-        Ok(id) => vouchers::get(pool, id).await?,
-        Err(_) => vouchers::by_code(pool, &baldosa_core::voucher::normalise_code(v)).await?,
-    };
-    found.with_context(|| format!("no voucher {v:?}"))
 }
 
 fn new_key() -> String {
@@ -67,86 +56,6 @@ pub async fn run(
                 );
             }
             println!("balance: {}", g.balance);
-        }
-        AdminCommand::Voucher {
-            command:
-                VoucherCommand::Create {
-                    amount,
-                    max,
-                    expires,
-                    code,
-                    note,
-                },
-        } => {
-            let expires_on = expires
-                .map(|e| {
-                    Date::parse(e.trim(), format_description!("[year]-[month]-[day]"))
-                        .with_context(|| format!("--expires {e:?} is not a YYYY-MM-DD date"))
-                })
-                .transpose()?;
-            let (v, _) = coins::create_voucher(
-                pool,
-                config,
-                Actor::Cli,
-                &VoucherInput {
-                    code,
-                    amount,
-                    max_redemptions: max,
-                    expires_on,
-                    note,
-                },
-                None,
-            )
-            .await?;
-            println!("{}", v.code);
-            eprintln!(
-                "voucher {}: {} coins, up to {} redemptions, expires {}",
-                v.id,
-                v.amount,
-                v.max_redemptions,
-                v.expires_at
-                    .map_or_else(|| "never".to_owned(), |e| e.to_string())
-            );
-        }
-        AdminCommand::Voucher {
-            command: VoucherCommand::List,
-        } => {
-            let page = i64::from(config.limits.api.list_page_size);
-            let mut before = None;
-            loop {
-                let rows = vouchers::list(pool, before, page).await?;
-                for v in &rows {
-                    let state = if v.disabled_at.is_some() {
-                        "disabled"
-                    } else {
-                        "enabled"
-                    };
-                    println!(
-                        "{}\t{} coins\t{}/{} redeemed\texpires {}\t{state}\t{}",
-                        v.code,
-                        v.amount,
-                        v.redeemed_count,
-                        v.max_redemptions,
-                        v.expires_at
-                            .map_or_else(|| "never".to_owned(), |e| e.date().to_string()),
-                        v.note.as_deref().unwrap_or_default()
-                    );
-                }
-                match rows.last() {
-                    Some(last) if rows.len() as i64 == page => before = Some(last.id),
-                    _ => break,
-                }
-            }
-        }
-        AdminCommand::Voucher {
-            command: VoucherCommand::Disable { voucher },
-        } => {
-            let v = find_voucher(pool, &voucher).await?;
-            if coins::disable_voucher(pool, config, Actor::Cli, v.id).await? {
-                println!("disabled {}", v.code);
-            } else {
-                println!("{} was already disabled", v.code);
-            }
         }
         AdminCommand::User { command } => {
             let (name, user) = match &command {
@@ -186,68 +95,11 @@ pub async fn run(
                 u.id,
                 u.role.as_str(),
                 if u.active { "active" } else { "suspended" },
-                match wallet::balance(pool, &Wallet::from_config(config)?, u.id).await {
+                match StoreClient::new(config).balance(u.id).await {
                     Ok(b) => b.to_string(),
                     Err(e) => format!("unavailable ({e})"),
                 }
             );
-        }
-        AdminCommand::CheckLedger => {
-            let issues = ledger::check_snapshot(pool).await?;
-            let (issued, spent) = ledger::totals(pool).await?;
-            if issues.is_empty() {
-                println!("ledger OK: {issued} coins issued, {spent} spent on rentals");
-            } else {
-                for i in &issues {
-                    eprintln!("ledger violation: {i}");
-                }
-                eprintln!("{} violation(s)", issues.len());
-                return Ok(ExitCode::FAILURE);
-            }
-        }
-        AdminCommand::MigrateLedger { dry_run } => {
-            let client = StoreClient::new(config);
-            if let Some(problem) = client.problem() {
-                anyhow::bail!("{problem}");
-            }
-            match ledger_migration::run(pool, config, &client, dry_run).await {
-                Ok(r) => {
-                    println!(
-                        "{}{} member transfers, {} vouchers, {} members; {} coins issued, {} spent",
-                        if r.dry_run {
-                            "dry run: would send "
-                        } else {
-                            ""
-                        },
-                        r.transfers,
-                        r.vouchers,
-                        r.members,
-                        r.issued,
-                        r.spent
-                    );
-                    if !r.dry_run {
-                        println!(
-                            "transfers: {} imported, {} already there; vouchers: {} imported, {} \
-                             already there",
-                            r.imported, r.already, r.vouchers_imported, r.vouchers_already
-                        );
-                        if let Some(c) = &r.wallet_check {
-                            println!(
-                                "wallet check OK: {} issued, {} held, {} spent, {} in member wallets",
-                                c.issued, c.held, c.spent, c.members_total
-                            );
-                        }
-                        println!(
-                            "every balance matches: set store.wallet = \"store\" \
-                             (BALDOSA_STORE__WALLET=store) and restart"
-                        );
-                    }
-                }
-                Err(e) => {
-                    eprintln!("ledger migration refused: {e}");
-                    return Ok(ExitCode::FAILURE);
-                }
-            }
         }
         AdminCommand::World { .. }
         | AdminCommand::Publish { .. }

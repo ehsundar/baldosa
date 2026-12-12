@@ -1,5 +1,5 @@
-//! Baldosa's calls to the store's internal wallet API (`docs/20-store-contract.md` "App → store" and
-//! "Ledger migration"): holds, captures, releases, balances, app grants and the one-off import.
+//! Baldosa's calls to the store's internal wallet API (`docs/20-store-contract.md` "App → store"):
+//! holds, captures, releases, balances and app grants.
 //!
 //! Every call is signed like the store's calls to us (`Store-Subscriber: {store.subscriber_id}`,
 //! `Store-Signature` over the raw body, the empty string for a `GET`) and carries an
@@ -9,9 +9,8 @@
 use std::time::Duration;
 
 use reqwest::{Method, StatusCode};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -35,8 +34,7 @@ pub enum WalletError {
     /// `404`: the store knows no such hold.
     #[error("not found")]
     NotFound,
-    /// `400` / `422`: the store refused the request for good (a ledger rule, a negative balance in an
-    /// import, invalid input).
+    /// `400` / `422`: the store refused the request for good (a ledger rule, invalid input).
     #[error("refused by the store: {0}")]
     Refused(String),
     /// Network error, timeout, `401`, `5xx` or an unreadable answer: worth retrying.
@@ -73,7 +71,6 @@ pub struct Granted {
 pub enum GrantKind {
     Welcome,
     Grant,
-    Voucher,
 }
 
 impl GrantKind {
@@ -81,83 +78,8 @@ impl GrantKind {
         match self {
             Self::Welcome => "welcome",
             Self::Grant => "grant",
-            Self::Voucher => "voucher",
         }
     }
-}
-
-/// One transfer of the ledger migration (`POST /internal/wallet/import`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ImportTransfer {
-    pub source_id: String,
-    pub kind: String,
-    #[serde(with = "time::serde::rfc3339")]
-    pub created_at: OffsetDateTime,
-    pub user_id: Uuid,
-    pub amount: i64,
-    /// `credit` (mint → member) or `debit` (member → revenue).
-    pub direction: &'static str,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub memo: Option<String>,
-}
-
-/// The store's answer to an import batch.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct Imported {
-    pub imported: u64,
-    pub already: u64,
-    #[serde(default)]
-    pub balances: std::collections::BTreeMap<Uuid, i64>,
-}
-
-/// One voucher of the migration (`POST /internal/wallet/import-vouchers`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ImportVoucher {
-    pub source_id: String,
-    /// Lowercase hex SHA-256 of the normalised code.
-    pub code_hash: String,
-    pub amount: i64,
-    pub max_redemptions: i32,
-    #[serde(with = "time::serde::rfc3339::option")]
-    pub expires_at: Option<OffsetDateTime>,
-    pub disabled: bool,
-    pub redemptions: Vec<ImportRedemption>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ImportRedemption {
-    pub user_id: Uuid,
-    #[serde(with = "time::serde::rfc3339")]
-    pub redeemed_at: OffsetDateTime,
-}
-
-/// The store's answer to a voucher import batch.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct VouchersImported {
-    pub imported: u64,
-    pub already: u64,
-}
-
-/// The wallet's ledger check (`GET /internal/wallet/check`).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
-pub struct WalletCheck {
-    pub ok: bool,
-    #[serde(default)]
-    pub issued: i64,
-    #[serde(default)]
-    pub held: i64,
-    #[serde(default)]
-    pub spent: i64,
-    #[serde(default)]
-    pub members_total: i64,
-}
-
-/// The `Idempotency-Key` of an import batch: `{what}:{hex SHA-256 of the body}`, so the same batch
-/// gets the same key and a differently cut batch (another batch size) a different one.
-pub fn batch_key(what: &str, body: &Value) -> String {
-    let digest = Sha256::digest(body.to_string().as_bytes());
-    let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
-    format!("{what}:{hex}")
 }
 
 /// The store's internal API, signed as Baldosa. Cheap to clone.
@@ -190,8 +112,6 @@ struct ErrorBody {
     message: Option<String>,
     #[serde(default)]
     balance: Option<i64>,
-    #[serde(default)]
-    source_id: Option<Value>,
 }
 
 impl StoreClient {
@@ -280,7 +200,6 @@ impl StoreClient {
             error: String::new(),
             message: None,
             balance: None,
-            source_id: None,
         });
         Err(match (status, err.error.as_str()) {
             (StatusCode::PAYMENT_REQUIRED, _) => WalletError::InsufficientFunds {
@@ -289,17 +208,9 @@ impl StoreClient {
             (StatusCode::CONFLICT, "hold_released") => WalletError::HoldReleased,
             (StatusCode::CONFLICT, "hold_captured") => WalletError::HoldCaptured,
             (StatusCode::CONFLICT, "idempotency_conflict") => WalletError::IdempotencyConflict,
-            // A voucher code already taken by another voucher in the store: permanent.
-            (StatusCode::CONFLICT, "code_taken") => {
-                WalletError::Refused(err.message.unwrap_or_else(|| "code_taken".to_owned()))
-            }
             (StatusCode::NOT_FOUND, _) => WalletError::NotFound,
             (StatusCode::BAD_REQUEST | StatusCode::UNPROCESSABLE_ENTITY, code) => {
-                let mut m = err.message.unwrap_or_else(|| code.to_owned());
-                if let Some(id) = err.source_id {
-                    m = format!("{m} (source_id {id})");
-                }
-                WalletError::Refused(m)
+                WalletError::Refused(err.message.unwrap_or_else(|| code.to_owned()))
             }
             (s, code) => WalletError::Unavailable(format!("{path}: status {s} {code}")),
         })
@@ -384,40 +295,5 @@ impl StoreClient {
             Some(idempotency_key),
         )
         .await
-    }
-
-    /// `POST /internal/wallet/import`: one batch of the ledger migration, applied in order.
-    pub async fn import(&self, transfers: &[ImportTransfer]) -> Result<Imported, WalletError> {
-        let body = json!({ "source": "baldosa", "transfers": transfers });
-        let key = batch_key("import", &body);
-        self.call(
-            Method::POST,
-            "/internal/wallet/import",
-            Some(&body),
-            Some(&key),
-        )
-        .await
-    }
-
-    /// `POST /internal/wallet/import-vouchers`.
-    pub async fn import_vouchers(
-        &self,
-        vouchers: &[ImportVoucher],
-    ) -> Result<VouchersImported, WalletError> {
-        let body = json!({ "source": "baldosa", "vouchers": vouchers });
-        let key = batch_key("import-vouchers", &body);
-        self.call(
-            Method::POST,
-            "/internal/wallet/import-vouchers",
-            Some(&body),
-            Some(&key),
-        )
-        .await
-    }
-
-    /// `GET /internal/wallet/check`: the wallet's own ledger check.
-    pub async fn check(&self) -> Result<WalletCheck, WalletError> {
-        self.call(Method::GET, "/internal/wallet/check", None, None)
-            .await
     }
 }

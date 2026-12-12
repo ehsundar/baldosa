@@ -117,7 +117,7 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
                 availability,
                 rental,
                 listing_title,
-                balance: match crate::wallet::balance(db, &ctx.state.wallet, user.user_id).await {
+                balance: match ctx.state.wallet.balance(user.user_id).await {
                     Ok(b) => Some(b),
                     Err(e) => {
                         tracing::warn!(error = %e, "wallet balance unavailable");

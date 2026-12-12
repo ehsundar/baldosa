@@ -1,5 +1,5 @@
-//! `/admin/users?q=…` (search) and `/admin/users/{id}` (details and passes, grant coins, suspend /
-//! reactivate, history).
+//! `/admin/users?q=…` (search) and `/admin/users/{id}` (details, wallet balance and passes, grant
+//! coins, suspend / reactivate). A member's coin history is in the store's admin (Wallet → Accounts).
 
 use baldosa_core::passes::day_count;
 use bui::{Screen, build::*};
@@ -10,13 +10,10 @@ use crate::{
     config::Config,
     error::ApiError,
     passes::{self, PassBalance},
-    repo::{
-        ledger::{self, HistoryRow},
-        users::{self, Role, UserSummary},
-    },
+    repo::users::{self, Role, UserSummary},
     ui::{
         RouteParams, UiCtx,
-        screens::{cursor, rfc3339, sign_in::encode_query, split_page, wallet::history_list},
+        screens::{cursor, rfc3339, sign_in::encode_query, split_page},
     },
 };
 
@@ -43,7 +40,7 @@ pub fn search_form(config: &Config, q: &str) -> Form {
     .on_submit(Action::submit("admin.user.search"))
 }
 
-/// Starting amount offered by the grant and voucher forms: one week's rent at the shortest duration.
+/// Starting amount offered by the grant form: one week's rent at the shortest duration.
 pub fn suggested_amount(config: &Config, max: i64) -> i64 {
     let days = config.pricing.durations_days.first().copied().unwrap_or(1);
     config
@@ -166,35 +163,13 @@ pub fn build_detail<'a>(
 ) -> BoxFuture<'a, Result<Screen, ApiError>> {
     Box::pin(async move {
         let id = uuid_param(p, "id")?;
-        let before = cursor::<i64>(p)?;
         let db = &ctx.state.db;
         let user = users::summary(db, id).await?.ok_or(ApiError::NotFound)?;
-        let page = ctx.config().limits.api.list_page_size as usize;
-        let (balance, rows) = match ledger::member_account(db, id).await? {
-            Some((account, balance)) => (
-                balance,
-                ledger::history(db, account, before, page as i64 + 1).await?,
-            ),
-            None => (0, Vec::new()),
-        };
-        let (rows, more) = split_page(rows, page);
-        let next = more
-            .then(|| {
-                rows.last()
-                    .map(|r| format!("/admin/users/{id}?before={}", r.posting_id))
-            })
-            .flatten();
-        // In `store` mode the balance is the platform wallet's; the history is Baldosa's own ledger
-        // (everything before the migration).
-        let balance = match &ctx.state.wallet {
-            crate::wallet::Wallet::Local => balance,
-            w @ crate::wallet::Wallet::Store(_) => {
-                crate::wallet::balance(db, w, id).await.map_err(|e| {
-                    tracing::warn!(error = %e, "wallet balance unavailable");
-                    ApiError::Unavailable(
-                        "The wallet can't be reached right now. Try again shortly.",
-                    )
-                })?
+        let balance = match ctx.state.wallet.balance(id).await {
+            Ok(b) => Some(b),
+            Err(e) => {
+                tracing::warn!(error = %e, "wallet balance unavailable");
+                None
             }
         };
         let viewer = ctx.user()?.user_id;
@@ -204,9 +179,6 @@ pub fn build_detail<'a>(
             &user,
             balance,
             &held,
-            &rows,
-            before,
-            next,
             viewer == id,
         ))
     })
@@ -223,23 +195,17 @@ pub fn passes_summary(held: &[PassBalance]) -> String {
         .join(", ")
 }
 
-/// One user for admins (pure: snapshot-tested). `is_self` hides the suspend button; `held` are
-/// their unused passes from the store.
-#[allow(clippy::too_many_arguments)]
+/// One user for admins (pure: snapshot-tested). `balance` is their platform wallet balance (`None`
+/// when the wallet cannot be reached); `is_self` hides the suspend button; `held` are their unused
+/// passes from the store.
 pub fn detail_screen(
     config: &Config,
     user: &UserSummary,
-    balance: i64,
+    balance: Option<i64>,
     held: &[PassBalance],
-    rows: &[HistoryRow],
-    before: Option<i64>,
-    next: Option<String>,
     is_self: bool,
 ) -> Screen {
-    let route = match before {
-        Some(b) => format!("/admin/users/{}?before={b}", user.id),
-        None => format!("/admin/users/{}", user.id),
-    };
+    let route = format!("/admin/users/{}", user.id);
     let status = if user.active { "Active" } else { "Suspended" };
     let role = match user.role {
         Role::Admin => "Admin",
@@ -291,7 +257,10 @@ pub fn detail_screen(
                 "Joined".to_owned(),
                 DisplayValue::datetime(rfc3339(user.created_at), DateStyle::Date),
             ),
-            ("Balance".to_owned(), DisplayValue::coins(balance)),
+            (
+                "Balance".to_owned(),
+                balance.map_or_else(|| DisplayValue::text("Unavailable"), DisplayValue::coins),
+            ),
             (
                 "Passes".to_owned(),
                 DisplayValue::text(passes_summary(held)),
@@ -308,7 +277,8 @@ pub fn detail_screen(
             ],
         )
         .footer(format!(
-            "Up to {} coins per grant. Coins come from the mint and have no cash value.",
+            "Up to {} coins per grant, into their platform wallet. Coins have no cash value; their \
+             history is in the store's admin (Wallet → Accounts).",
             config.limits.coins.admin_grant_max
         ))
         .into(),
@@ -316,13 +286,6 @@ pub fn detail_screen(
     if !account.is_empty() {
         body.push(section("Account", account).into());
     }
-    body.push(
-        section(
-            "History",
-            ui![history_list(rows, next, "No coin movements yet.")],
-        )
-        .into(),
-    );
     Screen::push("admin_user", route)
         .title(user.display_name.clone())
         .refresh_on([area_key("users"), item_key("users", user.id)])

@@ -91,7 +91,8 @@ pub struct StoreConfig {
     pub internal_url: String,
     /// HMAC-SHA256 key shared with the store (`BALDOSA_STORE__SECRET`, the same value as the store's
     /// `STORE_SUBSCRIBERS__BALDOSA__SECRET`). Empty switches the store link off (see
-    /// [`StoreConfig::enabled`]): no internal listener, no "Buy passes", and `wallet` must be `local`.
+    /// [`StoreConfig::enabled`]): no internal listener, no "Buy passes", and no coins (balances,
+    /// grants and coin payments answer that the wallet is unavailable).
     pub secret: String,
     /// The store's web app on the platform origin ("Buy passes" links go to `{public_path}/plans/…`).
     pub public_path: String,
@@ -99,26 +100,11 @@ pub struct StoreConfig {
     pub subscriber_id: String,
     /// The store plan that sells Baldosa's passes (linked from "Buy passes").
     pub plan_slug: String,
-    /// Which ledger pays for rentals and holds balances (ADR-0026): `local` (Baldosa's own ledger,
-    /// as before the move) or `store` (the platform wallet: holds, captures and grants through the
-    /// store's internal API). Flipped to `store` only after `baldosa admin migrate-ledger` succeeds.
-    pub wallet: WalletMode,
-}
-
-/// Which ledger Baldosa uses (`store.wallet`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum WalletMode {
-    /// Baldosa's own ledger (accounts, transfers, postings, vouchers).
-    Local,
-    /// The platform wallet in the store.
-    Store,
 }
 
 impl StoreConfig {
-    /// Whether Baldosa is linked to the store: a secret is configured. Off, Baldosa runs as it did
-    /// before the store (its own ledger, passes only from earlier grants), so production can deploy
-    /// before the store exists (docs/runbooks/platform.md §6).
+    /// Whether Baldosa is linked to the store: a secret is configured. Off, Baldosa still serves the
+    /// wall, listings and earlier passes, but nothing that needs the wallet works.
     pub fn enabled(&self) -> bool {
         !self.secret.is_empty()
     }
@@ -133,7 +119,6 @@ impl std::fmt::Debug for StoreConfig {
             .field("public_path", &self.public_path)
             .field("subscriber_id", &self.subscriber_id)
             .field("plan_slug", &self.plan_slug)
-            .field("wallet", &self.wallet)
             .finish()
     }
 }
@@ -437,14 +422,10 @@ pub struct RentalLimits {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CoinLimits {
+    /// The largest admin grant (and welcome bonus).
     pub admin_grant_max: i64,
-    pub voucher_amount_max: i64,
-    pub voucher_max_redemptions_max: i32,
-    pub member_balance_max: i64,
-    /// Grant memos and voucher notes, in characters.
+    /// Grant memos, in characters.
     pub memo_max: u32,
-    pub voucher_code_min: u32,
-    pub voucher_code_max: u32,
 }
 
 /// Limits §5: world and grid.
@@ -501,9 +482,6 @@ pub struct StoreLimits {
     /// How often the `wallet-reconcile` schedule looks for holds still `held` after
     /// `hold_ttl_secs + capture_margin_secs`.
     pub reconcile_secs: u64,
-    /// Transfers or vouchers per import call of `baldosa admin migrate-ledger` (at most the store's
-    /// `limits.wallet.import_batch_max`).
-    pub import_batch_max: u32,
 }
 
 /// Limits §7: rate limits.
@@ -511,8 +489,6 @@ pub struct StoreLimits {
 #[serde(deny_unknown_fields)]
 pub struct RateLimits {
     pub upload_slots_per_user: RateLimit,
-    pub voucher_redeem_per_user: RateLimit,
-    pub voucher_redeem_per_ip: RateLimit,
     pub ui_actions_per_user: RateLimit,
     pub screens_per_user: RateLimit,
 }
@@ -665,31 +641,11 @@ impl Config {
             );
         }
         let coins = &self.limits.coins;
-        if coins.admin_grant_max < 1
-            || coins.voucher_amount_max < 1
-            || coins.voucher_max_redemptions_max < 1
-            || coins.member_balance_max < coins.admin_grant_max.max(coins.voucher_amount_max)
-            || coins.voucher_code_min < 1
-            || coins.voucher_code_min > coins.voucher_code_max
-            || coins.memo_max < 1
-        {
-            return invalid(
-                "limits.coins: caps must be positive, voucher_code_min ≤ voucher_code_max, and \
-                 member_balance_max at least the largest grant or voucher",
-            );
+        if coins.admin_grant_max < 1 || coins.memo_max < 1 {
+            return invalid("limits.coins: admin_grant_max and memo_max must be positive");
         }
-        if coins.voucher_code_min > baldosa_core::voucher::GENERATED_CODE_MIN_LEN
-            || coins.voucher_code_max < baldosa_core::voucher::GENERATED_CODE_MAX_LEN
-        {
-            return invalid(&format!(
-                "limits.coins: generated voucher codes are {}–{} characters, so voucher_code_min \
-                 must be at most {0} and voucher_code_max at least {1}",
-                baldosa_core::voucher::GENERATED_CODE_MIN_LEN,
-                baldosa_core::voucher::GENERATED_CODE_MAX_LEN,
-            ));
-        }
-        if self.coins.welcome_bonus < 0 || self.coins.welcome_bonus > coins.member_balance_max {
-            return invalid("coins.welcome_bonus must be in 0..=limits.coins.member_balance_max");
+        if self.coins.welcome_bonus < 0 || self.coins.welcome_bonus > coins.admin_grant_max {
+            return invalid("coins.welcome_bonus must be in 0..=limits.coins.admin_grant_max");
         }
         if api_ok(&self.limits.api).is_err() {
             return invalid(
@@ -700,8 +656,6 @@ impl Config {
         let rate = &self.limits.rate;
         for limit in [
             rate.upload_slots_per_user,
-            rate.voucher_redeem_per_user,
-            rate.voucher_redeem_per_ip,
             rate.ui_actions_per_user,
             rate.screens_per_user,
         ] {
@@ -811,7 +765,7 @@ impl Config {
     /// fail when called ([`Config::store_listener_enabled`], [`Config::wallet_problems`]).
     pub fn store_problems(&self) -> StoreProblems {
         // `link`: Baldosa's listener for the store and the "Buy passes" / store wallet links.
-        // `wallet`: paying, balances and grants through the store wallet (`wallet = "store"`).
+        // `wallet`: paying, balances and grants through the store wallet.
         let mut link = Vec::new();
         let mut wallet = Vec::new();
         let store = &self.store;
@@ -895,7 +849,6 @@ impl Config {
             || limits.capture_retry_base_secs == 0
             || limits.capture_retry_max_secs < limits.capture_retry_base_secs
             || limits.capture_max_attempts == 0
-            || limits.import_batch_max == 0
             || limits.hold_ttl_secs == 0
             || limits.reconcile_secs == 0
         {
@@ -924,17 +877,14 @@ impl Config {
         self.store_problems().link.is_empty()
     }
 
-    /// Why the wallet cannot be used in `store` mode (empty: it can). In `local` mode nothing applies.
+    /// Why the wallet cannot be used (empty: it can).
     pub fn wallet_problems(&self) -> Vec<String> {
-        match self.store.wallet {
-            WalletMode::Local => Vec::new(),
-            WalletMode::Store => self.store_problems().wallet,
-        }
+        self.store_problems().wallet
     }
 }
 
 /// [`Config::store_problems`]: what stops the store link (Baldosa's listener, "Buy passes") and what
-/// stops the wallet in `store` mode.
+/// stops the wallet.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StoreProblems {
     pub link: Vec<String>,
@@ -1088,8 +1038,8 @@ mod tests {
         assert_eq!(c.limits.rentals.max_paid_ahead_days, 60);
         assert_eq!(c.coins.welcome_bonus, 0);
         let broken: [fn(&mut Config); 12] = [
-            |c| c.limits.coins.voucher_code_min = baldosa_core::voucher::GENERATED_CODE_MIN_LEN + 1,
-            |c| c.limits.coins.voucher_code_max = baldosa_core::voucher::GENERATED_CODE_MAX_LEN - 1,
+            |c| c.limits.coins.admin_grant_max = 0,
+            |c| c.limits.coins.memo_max = 0,
             |c| c.pricing.coins_per_day = 0,
             |c| c.pricing.durations_days.clear(),
             |c| c.pricing.durations_days = vec![30, 7],
@@ -1097,8 +1047,8 @@ mod tests {
             |c| c.pricing.durations_days = vec![c.limits.rentals.max_days + 1],
             |c| c.pricing.durations_days = vec![c.limits.rentals.max_paid_ahead_days + 1],
             |c| c.coins.welcome_bonus = -1,
-            |c| c.limits.coins.voucher_code_min = c.limits.coins.voucher_code_max + 1,
-            |c| c.limits.coins.member_balance_max = c.limits.coins.admin_grant_max - 1,
+            |c| c.coins.welcome_bonus = c.limits.coins.admin_grant_max + 1,
+            |c| c.pricing.durations_days = vec![7, 7],
             |c| c.limits.api.idempotency_ttl_secs = 0,
         ];
         for (i, f) in broken.iter().enumerate() {
@@ -1106,11 +1056,6 @@ mod tests {
             f(&mut c);
             assert!(c.validate().is_err(), "case {i}");
         }
-        // Exactly the generated range is fine.
-        let mut c = Config::defaults().unwrap();
-        c.limits.coins.voucher_code_min = baldosa_core::voucher::GENERATED_CODE_MIN_LEN;
-        c.limits.coins.voucher_code_max = baldosa_core::voucher::GENERATED_CODE_MAX_LEN;
-        assert!(c.validate().is_ok());
     }
 
     #[test]
@@ -1157,16 +1102,8 @@ mod tests {
         assert_eq!(c.limits.text.title_max, 80);
         assert_eq!(c.limits.text.description_max, 2_000);
         assert_eq!(c.limits.rentals.max_days, 365);
-        assert_eq!(c.limits.coins.member_balance_max, 10_000_000_000);
         assert_eq!(c.limits.world.max_width, 4_096);
         assert_eq!(c.limits.api.json_body_bytes, 256 * 1024);
-        assert_eq!(
-            c.limits.rate.voucher_redeem_per_user,
-            RateLimit {
-                requests: 20,
-                per_secs: 3_600
-            }
-        );
         assert_eq!(
             c.server.cors_origins,
             vec!["http://localhost:8000", "http://localhost:5173"]
@@ -1374,7 +1311,6 @@ mod tests {
         assert!(capture_budget_secs(l) + l.capture_margin_secs < l.hold_ttl_secs);
         let mut c2 = c.clone();
         c2.limits.store.capture_max_attempts = 30;
-        c2.store.wallet = WalletMode::Store;
         // Not fatal: the server starts, and only the store wallet is unavailable.
         assert!(c2.validate().is_ok());
         assert!(
@@ -1391,8 +1327,6 @@ mod tests {
                 .iter()
                 .any(|p| p.contains("hold_ttl_secs"))
         );
-        // In `local` mode the wallet settings do not matter.
-        assert!(c3.wallet_problems().is_empty());
     }
 
     #[test]
@@ -1434,7 +1368,6 @@ mod tests {
         for bad in ["dev-baldosa-store-secret", "short"] {
             let mut c = production();
             c.store.secret = bad.into();
-            c.store.wallet = WalletMode::Store;
             assert!(c.validate().is_ok(), "{bad:?}");
             assert!(!c.store_listener_enabled(), "{bad:?}");
             assert!(
@@ -1457,15 +1390,12 @@ mod tests {
     }
 
     #[test]
-    fn production_runs_without_the_store_on_the_local_ledger_only() {
+    fn production_runs_without_the_store_but_without_a_wallet() {
         let mut c = production();
         c.store.secret = String::new();
         assert!(!c.store.enabled());
         assert!(c.validate().is_ok());
         assert!(!c.store_listener_enabled());
-        assert!(c.wallet_problems().is_empty());
-        c.store.wallet = WalletMode::Store;
-        assert!(c.validate().is_ok());
         assert!(
             c.wallet_problems()
                 .iter()

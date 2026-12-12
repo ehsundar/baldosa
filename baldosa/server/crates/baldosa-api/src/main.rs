@@ -7,11 +7,9 @@
 //! baldosa seed [--reset]                 demo world for local development
 //! baldosa admin publish [--all|--restore-missing|--status]  publisher queue and rebuilds
 //! baldosa admin world [show|grow …]       world bounds
-//! baldosa admin grant --email E --amount N --memo M   coins from the mint
-//! baldosa admin voucher create|list|disable           vouchers
+//! baldosa admin grant --email E --amount N --memo M   coins into a member's platform wallet
 //! baldosa admin user show|suspend|reactivate USER     users (email or id)
 //! baldosa admin media cleanup|process          media upkeep
-//! baldosa admin check-ledger             verify the balance invariant (exit 1 on violation)
 //! baldosa admin listing hide|unhide ID   listing moderation
 //! baldosa admin sweep                    one rental sweeper pass
 //! ```
@@ -101,7 +99,7 @@ struct SeedArgs {
 
 #[derive(Debug, Subcommand)]
 enum AdminCommand {
-    /// Grant coins from the mint to a member, with a memo shown in their wallet.
+    /// Grant coins to a member's platform wallet, with a memo shown in their wallet.
     Grant {
         /// The member: email (oldest account with it) or user id.
         #[arg(long, value_name = "EMAIL|ID")]
@@ -113,11 +111,6 @@ enum AdminCommand {
         /// Makes a retried command a no-op (defaults to a fresh key, i.e. a new grant every run).
         #[arg(long)]
         idempotency_key: Option<String>,
-    },
-    /// Voucher management.
-    Voucher {
-        #[command(subcommand)]
-        command: VoucherCommand,
     },
     /// Show, suspend or reactivate a user.
     User {
@@ -156,17 +149,6 @@ enum AdminCommand {
         #[arg(long)]
         status: bool,
     },
-    /// Verify the ledger: postings sum to zero, balances equal their postings, no negative member
-    /// balance, voucher counts match. Exits 1 on any violation.
-    CheckLedger,
-    /// Move Baldosa's coins into the platform wallet (ADR-0026): import every member transfer and
-    /// voucher into the store, then compare every balance and the wallet's own check. Exits 1 on any
-    /// difference. Safe to re-run. Switch `store.wallet` to `store` only after it succeeds.
-    MigrateLedger {
-        /// Check Baldosa's ledger and report what would be sent, without calling the store.
-        #[arg(long)]
-        dry_run: bool,
-    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -175,31 +157,6 @@ enum MediaCommand {
     Cleanup,
     /// Process every queued image now (the worker inside `serve` normally does this).
     Process,
-}
-
-#[derive(Debug, Subcommand)]
-enum VoucherCommand {
-    /// Create a voucher; prints its code.
-    Create {
-        #[arg(long)]
-        amount: i64,
-        /// Maximum redemptions (one per member).
-        #[arg(long, default_value_t = 1)]
-        max: i32,
-        /// Last valid day, YYYY-MM-DD (UTC); no expiry when omitted.
-        #[arg(long, value_name = "YYYY-MM-DD")]
-        expires: Option<String>,
-        /// Use this code instead of a generated WORD-WORD-NNNN.
-        #[arg(long)]
-        code: Option<String>,
-        /// Admin-only note ("family", "work").
-        #[arg(long)]
-        note: Option<String>,
-    },
-    /// List vouchers, newest first.
-    List,
-    /// Disable a voucher (by code or id).
-    Disable { voucher: String },
 }
 
 #[derive(Debug, Subcommand)]

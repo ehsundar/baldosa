@@ -1,19 +1,18 @@
-//! Which ledger pays (`store.wallet`, ADR-0026) and Baldosa's side of the platform wallet
-//! (`docs/05-coins-and-rentals.md` §3, `docs/20-store.md` §7).
+//! Baldosa's side of the platform wallet (ADR-0026, `docs/05-coins-and-rentals.md` §3,
+//! `docs/20-store.md` §7): every coin a member holds lives in the store's wallet.
 //!
-//! In `local` mode everything stays in Baldosa's own ledger ([`crate::ledger`]). In `store` mode:
-//!
-//! - **Rentals and renewals** place a hold in the store, then write the rental (or extension), a
-//!   `wallet_holds` row and a [`CAPTURE`] bus message in one transaction ([`crate::rentals`]). The
-//!   `wallet-capture` subscription captures after commit, retrying on the bus; a crash between the
-//!   commit and the capture only delays it. A hold that cannot be captured for good (the store released
-//!   it, does not know it, or every attempt failed) is marked `lost`, gets a `wallet_attention` row and
-//!   an audit entry, and its delivery goes dead: loud, never a silently free tile. A hold whose rental
-//!   transaction failed is released at once, or through a [`RELEASE`] message when the store is
-//!   unreachable (the store's hold expiry is the last resort).
-//! - **Welcome bonus** ([`WELCOME`] → [`GRANT`] message in the user's creation transaction) and **admin
-//!   grants** (synchronous) are app grants in the wallet.
-//! - **Balances** come from `GET /internal/wallet/users/{id}`.
+//! - **Rentals and renewals** paid with coins place a hold in the store, then write the rental (or
+//!   extension), a `wallet_holds` row and a [`CAPTURE`] bus message in one transaction
+//!   ([`crate::rentals`]). The `wallet-capture` subscription captures after commit, retrying on the bus;
+//!   a crash between the commit and the capture only delays it. A hold that cannot be captured for good
+//!   (the store released it, does not know it, or every attempt failed) is marked `lost`, gets a
+//!   `wallet_attention` row and an audit entry, and its delivery goes dead: loud, never a silently free
+//!   tile. A hold whose rental transaction failed is released at once, or through a [`RELEASE`] message
+//!   when the store is unreachable (the store's hold expiry is the last resort).
+//! - **Welcome bonus** ([`GRANT`] message in the user's creation transaction) and **admin grants**
+//!   (synchronous) are app grants in the wallet.
+//! - **Balances** come from `GET /internal/wallet/users/{id}`; history and vouchers are the store's own
+//!   screens.
 //!
 //! | Subscription | Topic | Handler |
 //! |---|---|---|
@@ -37,8 +36,8 @@ use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 use crate::{
-    config::{Config, WalletMode},
-    repo::{audit, ledger as accounts, wallet as repo},
+    config::Config,
+    repo::{audit, wallet as repo},
     store::client::{GrantKind, StoreClient, WalletError},
 };
 
@@ -50,47 +49,6 @@ pub const RELEASE: &str = "wallet.release";
 pub const GRANT: &str = "wallet.grant";
 /// Settle holds whose capture died without settling them.
 pub const RECONCILE: &str = "wallet.reconcile";
-
-/// The ledger rentals and grants use: Baldosa's own, or the platform wallet through its client.
-#[derive(Debug, Clone)]
-pub enum Wallet {
-    Local,
-    Store(StoreClient),
-}
-
-impl Wallet {
-    /// The wallet `store.wallet` names (its client built now: call once, at start-up).
-    pub fn from_config(config: &Config) -> anyhow::Result<Self> {
-        Ok(match config.store.wallet {
-            WalletMode::Local => Self::Local,
-            WalletMode::Store => Self::Store(StoreClient::new(config)),
-        })
-    }
-
-    /// The store's client in `store` mode.
-    pub fn store(&self) -> Option<&StoreClient> {
-        match self {
-            Self::Local => None,
-            Self::Store(c) => Some(c),
-        }
-    }
-}
-
-/// A member's spendable balance from the ledger in use.
-pub async fn balance(db: &PgPool, wallet: &Wallet, user: Uuid) -> Result<i64, BalanceError> {
-    match wallet {
-        Wallet::Local => Ok(accounts::balance_of(db, user).await?),
-        Wallet::Store(c) => Ok(c.balance(user).await?),
-    }
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum BalanceError {
-    #[error(transparent)]
-    Database(#[from] sqlx::Error),
-    #[error(transparent)]
-    Wallet(#[from] WalletError),
-}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct HoldPayload {
@@ -349,7 +307,6 @@ pub async fn grant(ctx: &mut Ctx, d: &Delivered) -> HandlerResult {
     let kind = match g.kind.as_str() {
         "welcome" => GrantKind::Welcome,
         "grant" => GrantKind::Grant,
-        "voucher" => GrantKind::Voucher,
         k => return Err(HandlerError::fatal(format!("unknown grant kind {k}"))),
     };
     match client

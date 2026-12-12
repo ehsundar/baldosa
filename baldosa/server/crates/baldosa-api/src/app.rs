@@ -22,8 +22,8 @@ use crate::{
     ratelimit::RateLimiter,
     routes::{auth as auth_routes, config as config_route, health, media, openapi},
     storage::Storage,
+    store::client::StoreClient,
     ui,
-    wallet::Wallet,
 };
 
 /// Shared, cheaply clonable state for handlers.
@@ -35,17 +35,12 @@ pub struct AppState {
     pub users: Arc<UserCache>,
     /// The platform identity service's internal API.
     pub identity: IdentityClient,
-    /// `voucher.redeem` attempts per user (`limits.rate.voucher_redeem_per_user`).
-    pub voucher_redeem_limit: Arc<RateLimiter>,
-    /// `voucher.redeem` attempts per client address (`limits.rate.voucher_redeem_per_ip`), keyed by
-    /// [`crate::ratelimit::ip_key`].
-    pub voucher_redeem_ip_limit: Arc<RateLimiter<std::net::IpAddr>>,
     /// Upload slot requests per user (`limits.rate.upload_slots_per_user`).
     pub upload_slot_limit: Arc<RateLimiter>,
     /// Both buckets: presigned uploads and checks of the private bucket (`[storage]`).
     pub storage: Storage,
-    /// The ledger in use (`store.wallet`): Baldosa's own, or the platform wallet's client.
-    pub wallet: Wallet,
+    /// The platform wallet's client (balances, holds, grants).
+    pub wallet: StoreClient,
 }
 
 impl AppState {
@@ -54,15 +49,9 @@ impl AppState {
         Ok(Self {
             users: Arc::new(UserCache::new(&config)),
             identity: IdentityClient::new(&config),
-            voucher_redeem_limit: Arc::new(RateLimiter::new(
-                config.limits.rate.voucher_redeem_per_user,
-            )),
-            voucher_redeem_ip_limit: Arc::new(RateLimiter::new(
-                config.limits.rate.voucher_redeem_per_ip,
-            )),
             upload_slot_limit: Arc::new(RateLimiter::new(config.limits.rate.upload_slots_per_user)),
             storage: Storage::new(&config.storage),
-            wallet: Wallet::from_config(&config)?,
+            wallet: StoreClient::new(&config),
             db,
             config: Arc::new(config),
         })

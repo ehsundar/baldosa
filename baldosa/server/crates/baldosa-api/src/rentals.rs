@@ -2,21 +2,18 @@
 //! moves ended rentals through their grace window. Shared by the UI actions, the `rentals.sweep` bus
 //! handler (`jobs`), `baldosa admin sweep` and the seed.
 //!
-//! Every payment goes through [`crate::ledger::transfer`] in the same transaction as the rental row, so
-//! a refused rental (tile taken, caps) never charges anything. A rental or extension may instead be
-//! paid with a pass from the store (`docs/05-coins-and-rentals.md` §8): the pass use is written in the
-//! same transaction, under the same idempotency key namespace as the coin payment. The database has the last word on
-//! overlap (`rentals_no_overlap`): two members racing for one tile both pay inside their transaction,
-//! one insert waits for the other and fails, and its transaction (payment included) rolls back.
-//!
-//! With `store.wallet = "store"` (ADR-0026) coins are paid from the platform wallet instead: the
-//! hold is placed before the transaction (under a fresh store key), the transaction records it with
-//! the rental (`rentals.hold_id`, a `wallet_holds` row) and queues its capture on the bus
-//! ([`crate::wallet`]), and a hold whose transaction failed, or that was not needed (a replay), is
-//! released. Prices and every rental rule stay here.
+//! Coins are paid from the platform wallet (ADR-0026): the hold is placed before the transaction
+//! (under a fresh store key), the transaction records it with the rental (`rentals.hold_id`, a
+//! `wallet_holds` row) and queues its capture on the bus ([`crate::wallet`]), and a hold whose
+//! transaction failed, or that was not needed (a replay), is released, so a refused rental (tile taken,
+//! caps) never charges anything. A rental or extension may instead be paid with a pass from the store
+//! (`docs/05-coins-and-rentals.md` §8): the pass use is written in the same transaction, under the same
+//! idempotency key namespace as the coin payment. The database has the last word on overlap
+//! (`rentals_no_overlap`): of two members racing for one tile, one insert waits for the other and
+//! fails, and its transaction rolls back (its hold is released). Prices and every rental rule stay
+//! here.
 
 use baldosa_core::{
-    ledger::{LedgerError, TransferKind},
     passes::PassKind,
     rentals::{self as rules, Pricing, RentalCaps, RentalError},
 };
@@ -26,17 +23,16 @@ use uuid::Uuid;
 
 use crate::{
     config::Config,
-    ledger::{self, Outcome, REVENUE, TransferError, TransferRequest},
     outbox::{self, Queued},
     repo::{
-        ledger as accounts, listings, passes,
+        listings, passes,
         rentals::{self as repo, NewRental, Rental},
         users,
         wallet::{self as holds, NewHold},
         world,
     },
     store::client::{Hold, StoreClient, WalletError},
-    wallet::{self, Wallet},
+    wallet,
 };
 
 /// SQLSTATE of an exclusion constraint violation (`rentals_no_overlap`).
@@ -78,25 +74,6 @@ pub enum RentError {
     Database(#[from] sqlx::Error),
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
-}
-
-impl From<TransferError> for RentError {
-    fn from(e: TransferError) -> Self {
-        match e {
-            TransferError::Rule(LedgerError::InsufficientFunds { balance, needed }) => {
-                Self::InsufficientFunds {
-                    price: balance.saturating_add(needed),
-                    balance,
-                }
-            }
-            TransferError::Rule(r) => Self::Internal(anyhow::anyhow!("ledger refused a rent: {r}")),
-            TransferError::IdempotencyConflict => Self::IdempotencyConflict,
-            TransferError::UnknownAccount(id) => {
-                Self::Internal(anyhow::anyhow!("unknown account {id}"))
-            }
-            TransferError::Database(d) => Self::Database(d),
-        }
-    }
 }
 
 fn sqlstate(e: &sqlx::Error) -> Option<String> {
@@ -196,51 +173,25 @@ fn price_of(
     })
 }
 
-/// Locks the revenue account and the member's (creating it), in id order like every transfer, so a
-/// member's rentals serialise (the active cap holds under concurrency) and never deadlock.
-async fn lock_wallet(conn: &mut PgConnection, user: Uuid) -> Result<(Uuid, i64), RentError> {
-    let account = accounts::ensure_member_account(&mut *conn, user).await?;
-    let locked = accounts::lock_accounts(&mut *conn, &[REVENUE, account]).await?;
-    let balance = locked
-        .iter()
-        .find(|a| a.id == account)
-        .map(|a| a.balance)
-        .ok_or_else(|| anyhow::anyhow!("member account {account} vanished"))?;
-    Ok((account, balance))
-}
-
-/// The member's wallet as a rental transaction sees it: in `local` mode the locked ledger account and
-/// its balance; in `store` mode the member's user row is locked instead (so their rentals still
-/// serialise and the active cap holds), and the "balance" is the one the hold left plus the price
-/// (so `balance - price` is the balance after the hold), or 0 for a pass payment.
+/// Locks the member's user row, so their rentals serialise (the active cap holds under concurrency),
+/// and answers the "balance" the hold left plus the price (so `balance - price` is the balance after
+/// the hold), or 0 for a pass payment.
 async fn lock_payer(
     conn: &mut PgConnection,
-    wallet: &Wallet,
     user: Uuid,
     hold: Option<&Hold>,
     price: i64,
-) -> Result<(Option<Uuid>, i64), RentError> {
-    match wallet {
-        Wallet::Local => {
-            let (account, balance) = lock_wallet(conn, user).await?;
-            Ok((Some(account), balance))
-        }
-        Wallet::Store(_) => {
-            users::lock(&mut *conn, user)
-                .await?
-                .ok_or_else(|| anyhow::anyhow!("no user {user}"))?;
-            Ok((
-                None,
-                hold.map_or(0, |h| h.balance_after.saturating_add(price)),
-            ))
-        }
-    }
+) -> Result<i64, RentError> {
+    users::lock(&mut *conn, user)
+        .await?
+        .ok_or_else(|| anyhow::anyhow!("no user {user}"))?;
+    Ok(hold.map_or(0, |h| h.balance_after.saturating_add(price)))
 }
 
 /// The member's balance for a replayed answer (0 when the wallet cannot say right now: the answer
 /// does not depend on it).
-async fn balance_or_zero(db: &PgPool, wallet: &Wallet, user: Uuid) -> i64 {
-    match wallet::balance(db, wallet, user).await {
+async fn balance_or_zero(client: &StoreClient, user: Uuid) -> i64 {
+    match client.balance(user).await {
         Ok(b) => b,
         Err(e) => {
             tracing::warn!(%user, error = %e, "balance unavailable for a replayed rental answer");
@@ -249,7 +200,7 @@ async fn balance_or_zero(db: &PgPool, wallet: &Wallet, user: Uuid) -> i64 {
     }
 }
 
-/// Places the hold for a coin payment in `store` mode. The store key is fresh per attempt
+/// Places the hold for a coin payment. The store key is fresh per attempt
 /// (`{purpose}:{user}:{uuid}`), so a hold released after a failed attempt is never handed back to a
 /// later one; Baldosa's own replays go by the action key in `wallet_holds`.
 async fn place_hold(
@@ -363,7 +314,7 @@ async fn take_listing(
 /// `req.days`) and inserts the rental (and shows `req.listing` at once if given). `key` is the client's
 /// idempotency key (namespaced as `rent:{user}:{key}`, for the coin payment and the pass use alike).
 ///
-/// Uses the ledger `store.wallet` names; servers pass their [`Wallet`] to [`create_in`].
+/// Builds a store client from `config`; servers pass theirs to [`create_in`].
 pub async fn create(
     db: &PgPool,
     config: &Config,
@@ -372,33 +323,23 @@ pub async fn create(
     key: &str,
     now: OffsetDateTime,
 ) -> Result<Rented, RentError> {
-    create_in(
-        db,
-        config,
-        &Wallet::from_config(config)?,
-        user,
-        req,
-        key,
-        now,
-    )
-    .await
+    create_in(db, config, &StoreClient::new(config), user, req, key, now).await
 }
 
-/// [`create`] with the given wallet. In `store` mode a coin payment places a hold first (after a
-/// replay check and an unlocked look at the tile and the caps, so obvious refusals hold nothing).
+/// [`create`] with the given store client. A coin payment places a hold first (after a replay check
+/// and an unlocked look at the tile and the caps, so obvious refusals hold nothing).
 pub async fn create_in(
     db: &PgPool,
     config: &Config,
-    wallet: &Wallet,
+    client: &StoreClient,
     user: Uuid,
     req: RentRequest,
     key: &str,
     now: OffsetDateTime,
 ) -> Result<Rented, RentError> {
-    let client = match (wallet.store(), req.pay_with) {
-        (Some(c), PayWith::Coins) => c,
-        _ => return create_tx(db, config, wallet, user, req, key, now, None).await,
-    };
+    if req.pay_with == PayWith::Pass {
+        return create_tx(db, config, client, user, req, key, now, None).await;
+    }
     let t = truncate(now);
     let caps = caps(config);
     let price = price_of(&pricing(config), &caps, req.days, req.pay_with)?;
@@ -408,7 +349,7 @@ pub async fn create_in(
         .ok_or(RentError::NoWorld)?;
     let (x, y) = w.bounds.canonical(req.x, req.y);
     let ns = format!("rent:{user}:{key}");
-    if let Some(done) = replay_rent_hold(db, wallet, user, (x, y), req.days, &ns).await? {
+    if let Some(done) = replay_rent_hold(db, client, user, (x, y), req.days, &ns).await? {
         return Ok(done);
     }
     if let Some(b) = repo::blocking(db, x, y, t).await? {
@@ -425,11 +366,11 @@ pub async fn create_in(
     rules::check_active_cap(u32::try_from(active).unwrap_or(u32::MAX), &caps)?;
     let memo = format!("Tile {x}, {y} · {} days", req.days);
     let hold = place_hold(client, "rent", user, price, &memo).await?;
-    let result = create_tx(db, config, wallet, user, req, key, now, Some(&hold)).await;
+    let result = create_tx(db, config, client, user, req, key, now, Some(&hold)).await;
     finish_hold(db, config, client, &hold, &result).await;
     match result {
         // A concurrent request under the same key may have won.
-        Err(e) => match replay_rent_hold(db, wallet, user, (x, y), req.days, &ns).await? {
+        Err(e) => match replay_rent_hold(db, client, user, (x, y), req.days, &ns).await? {
             Some(done) => Ok(done),
             None => Err(e),
         },
@@ -441,7 +382,7 @@ pub async fn create_in(
 /// holds nothing, a conflict when it paid for something else.
 async fn replay_rent_hold(
     db: &PgPool,
-    wallet: &Wallet,
+    client: &StoreClient,
     user: Uuid,
     tile: (i32, i32),
     days: u32,
@@ -459,18 +400,18 @@ async fn replay_rent_hold(
         rental: r,
         paid_with: PayWith::Coins,
         price: 0,
-        balance: balance_or_zero(db, wallet, user).await,
+        balance: balance_or_zero(client, user).await,
         queued: Queued::default(),
         replayed: true,
     }))
 }
 
-/// The transaction of [`create_in`]; `hold` is the coin payment's hold in `store` mode.
+/// The transaction of [`create_in`]; `hold` is the coin payment's hold (`None` for a pass).
 #[allow(clippy::too_many_arguments)]
 async fn create_tx(
     db: &PgPool,
     config: &Config,
-    wallet: &Wallet,
+    client: &StoreClient,
     user: Uuid,
     req: RentRequest,
     key: &str,
@@ -488,55 +429,16 @@ async fn create_tx(
     let (x, y) = w.bounds.canonical(req.x, req.y);
 
     let mut tx = db.begin().await?;
-    let (account, balance) = lock_payer(&mut tx, wallet, user, hold, price).await?;
-    let memo = format!("Tile {x}, {y} · {} days", req.days);
-    let request = TransferRequest {
-        kind: TransferKind::Rent,
-        idempotency_key: format!("rent:{user}:{key}"),
-        created_by: Some(user),
-        memo: Some(&memo),
-        // Only `local` mode posts this request (in `store` mode it is just the key's namespace).
-        from: account.unwrap_or(Uuid::nil()),
-        to: REVENUE,
-        amount: price,
-    };
-    let paid_by_coins = accounts::find_transfer(&mut tx, &request.idempotency_key)
-        .await?
-        .is_some();
-    let used_pass = passes::use_by_key(&mut *tx, &request.idempotency_key).await?;
+    let balance = lock_payer(&mut tx, user, hold, price).await?;
+    let ns = format!("rent:{user}:{key}");
     // The key already paid with a wallet hold (another request, or a concurrent one that committed
     // first): never a second payment under it. The caller answers the replay when it is the same
     // request.
-    if holds::hold_by_key(&mut *tx, &request.idempotency_key)
-        .await?
-        .is_some()
-    {
+    if holds::hold_by_key(&mut *tx, &ns).await?.is_some() {
         return Err(RentError::IdempotencyConflict);
     }
-    match (req.pay_with, paid_by_coins, used_pass) {
-        // Paid from Baldosa's own ledger before the switch to the wallet: not replayable now.
-        (PayWith::Coins, true, _) if account.is_none() => {
-            return Err(RentError::IdempotencyConflict);
-        }
-        (PayWith::Coins, true, _) => {
-            // A retry: the ledger replays the same request (or refuses another one under this key);
-            // the answer is the rental that payment made.
-            let outcome =
-                ledger::transfer(&mut tx, &request, config.limits.coins.member_balance_max).await?;
-            let r = repo::by_transfer(&mut *tx, outcome.transfer().id)
-                .await?
-                .ok_or(RentError::IdempotencyConflict)?;
-            drop(tx);
-            return Ok(Rented {
-                paid_with: PayWith::Coins,
-                price: 0,
-                balance: balance_or_zero(db, wallet, user).await,
-                rental: r,
-                queued: Queued::default(),
-                replayed: true,
-            });
-        }
-        (PayWith::Pass, false, Some(u)) => {
+    match (req.pay_with, passes::use_by_key(&mut *tx, &ns).await?) {
+        (PayWith::Pass, Some(u)) => {
             // A retry of a rental paid with a tile pass: the same pass use, for the same tile.
             let r = repo::get(&mut *tx, u.rental_id).await?;
             let same = u.user_id == user
@@ -549,15 +451,15 @@ async fn create_tx(
             return Ok(Rented {
                 paid_with: PayWith::Pass,
                 price: 0,
-                balance: balance_or_zero(db, wallet, user).await,
+                balance: balance_or_zero(client, user).await,
                 rental: r,
                 queued: Queued::default(),
                 replayed: true,
             });
         }
-        (_, false, None) => {}
-        // The key paid for something else (coins vs a pass).
-        _ => return Err(RentError::IdempotencyConflict),
+        (_, None) => {}
+        // The key paid for something else (a pass, now coins).
+        (PayWith::Coins, Some(_)) => return Err(RentError::IdempotencyConflict),
     }
     if let Some(b) = repo::blocking(&mut *tx, x, y, now).await? {
         if b.renter_id == user {
@@ -571,12 +473,12 @@ async fn create_tx(
     }
     let active = repo::active_count(&mut *tx, user, now).await?;
     rules::check_active_cap(u32::try_from(active).unwrap_or(u32::MAX), &caps)?;
-    let pass = match req.pay_with {
-        PayWith::Coins if balance < price => {
-            return Err(RentError::InsufficientFunds { price, balance });
+    let pass = match (req.pay_with, hold) {
+        (PayWith::Coins, None) => {
+            return Err(anyhow::anyhow!("a coin payment without a wallet hold").into());
         }
-        PayWith::Coins => None,
-        PayWith::Pass => Some(take_pass(&mut tx, user, PassKind::Tile, req.days).await?),
+        (PayWith::Coins, Some(_)) => None,
+        (PayWith::Pass, _) => Some(take_pass(&mut tx, user, PassKind::Tile, req.days).await?),
     };
     let moved_from = match req.listing {
         Some(l) => take_listing(&mut tx, user, l, now).await?,
@@ -587,19 +489,6 @@ async fn create_tx(
     let blocked_until = end
         .checked_add(pricing.grace_secs())
         .ok_or(RentalError::Overflow)?;
-    let transfer_id = match (pass, hold) {
-        (Some(_), _) | (None, Some(_)) => None,
-        (None, None) => {
-            let outcome =
-                ledger::transfer(&mut tx, &request, config.limits.coins.member_balance_max).await?;
-            let Outcome::Posted(transfer) = outcome else {
-                // Only reachable if a concurrent retry committed between our look-up and the
-                // transfer.
-                return Err(RentError::IdempotencyConflict);
-            };
-            Some(transfer.id)
-        }
-    };
     let rental = NewRental {
         id: Uuid::now_v7(),
         x,
@@ -610,7 +499,6 @@ async fn create_tx(
         end: at(end)?,
         blocked_until: at(blocked_until)?,
         price,
-        transfer_id,
         hold_id: hold.filter(|_| pass.is_none()).map(|h| h.hold_id),
     };
     match repo::insert(&mut *tx, &rental).await {
@@ -635,20 +523,12 @@ async fn create_tx(
             PassKind::Tile,
             req.days,
             rental.id,
-            &request.idempotency_key,
+            &ns,
         )
         .await?;
     } else if let Some(h) = hold {
         record_hold(
-            &mut tx,
-            config,
-            h,
-            &request.idempotency_key,
-            user,
-            rental.id,
-            "rent",
-            price,
-            req.days,
+            &mut tx, config, h, &ns, user, rental.id, "rent", price, req.days,
         )
         .await?;
     }
@@ -705,7 +585,7 @@ async fn use_pass(
 /// puts the tile back on the wall, so it counts against `limits.rentals.active_per_user` like a new
 /// rental.
 ///
-/// Locks in the global order (wallet, listing, rental — like `listing.save` and the sweeper), and is
+/// Locks in the global order (user, listing, rental — like `listing.save` and the sweeper), and is
 /// retried up to `database.deadlock_retries` times when chosen as a deadlock victim or when the
 /// rental's listing changed between the look-up and the lock.
 pub async fn renew(
@@ -734,43 +614,33 @@ pub async fn renew_with(
     key: &str,
     now: OffsetDateTime,
 ) -> Result<Rented, RentError> {
-    renew_in(
-        db,
-        config,
-        &Wallet::from_config(config)?,
-        user,
-        req,
-        key,
-        now,
-    )
-    .await
+    renew_in(db, config, &StoreClient::new(config), user, req, key, now).await
 }
 
-/// [`renew_with`] with the given wallet. In `store` mode a coin payment places a hold first (after a
-/// replay check and an unlocked look at the rental and the caps).
+/// [`renew_with`] with the given store client. A coin payment places a hold first (after a replay
+/// check and an unlocked look at the rental and the caps).
 pub async fn renew_in(
     db: &PgPool,
     config: &Config,
-    wallet: &Wallet,
+    client: &StoreClient,
     user: Uuid,
     req: RenewRequest,
     key: &str,
     now: OffsetDateTime,
 ) -> Result<Rented, RentError> {
-    let client = match (wallet.store(), req.pay_with) {
-        (Some(c), PayWith::Coins) => c,
-        _ => return renew_loop(db, config, wallet, user, req, key, now, None).await,
-    };
+    if req.pay_with == PayWith::Pass {
+        return renew_loop(db, config, client, user, req, key, now, None).await;
+    }
     let ns = format!("renew:{user}:{key}");
-    if let Some(done) = replay_renew_hold(db, wallet, user, req, &ns).await? {
+    if let Some(done) = replay_renew_hold(db, client, user, req, &ns).await? {
         return Ok(done);
     }
     let (price, memo) = precheck_renewal(db, config, user, req, truncate(now)).await?;
     let hold = place_hold(client, "renew", user, price, &memo).await?;
-    let result = renew_loop(db, config, wallet, user, req, key, now, Some(&hold)).await;
+    let result = renew_loop(db, config, client, user, req, key, now, Some(&hold)).await;
     finish_hold(db, config, client, &hold, &result).await;
     match result {
-        Err(e) => match replay_renew_hold(db, wallet, user, req, &ns).await? {
+        Err(e) => match replay_renew_hold(db, client, user, req, &ns).await? {
             Some(done) => Ok(done),
             None => Err(e),
         },
@@ -781,7 +651,7 @@ pub async fn renew_in(
 /// The answer to a retried `rental.renew` whose coins were held in the wallet.
 async fn replay_renew_hold(
     db: &PgPool,
-    wallet: &Wallet,
+    client: &StoreClient,
     user: Uuid,
     req: RenewRequest,
     ns: &str,
@@ -800,7 +670,7 @@ async fn replay_renew_hold(
         rental: r,
         paid_with: PayWith::Coins,
         price: 0,
-        balance: balance_or_zero(db, wallet, user).await,
+        balance: balance_or_zero(client, user).await,
         queued: Queued::default(),
         replayed: true,
     }))
@@ -842,12 +712,12 @@ async fn precheck_renewal(
     ))
 }
 
-/// The deadlock-retrying loop of [`renew_in`]; `hold` is the coin payment's hold in `store` mode.
+/// The deadlock-retrying loop of [`renew_in`]; `hold` is the coin payment's hold (`None` for a pass).
 #[allow(clippy::too_many_arguments)]
 async fn renew_loop(
     db: &PgPool,
     config: &Config,
-    wallet: &Wallet,
+    client: &StoreClient,
     user: Uuid,
     req: RenewRequest,
     key: &str,
@@ -857,7 +727,7 @@ async fn renew_loop(
     let rental = req.rental;
     let mut retries = config.database.deadlock_retries;
     loop {
-        match renew_once(db, config, wallet, user, req, key, now, hold).await {
+        match renew_once(db, config, client, user, req, key, now, hold).await {
             Ok(Some(done)) => return Ok(done),
             Err(RentError::Database(e)) if crate::db::is_deadlock(&e) && retries > 0 => {
                 tracing::info!(%rental, "rental.renew was a deadlock victim; retrying");
@@ -877,7 +747,7 @@ async fn renew_loop(
 async fn renew_once(
     db: &PgPool,
     config: &Config,
-    wallet: &Wallet,
+    client: &StoreClient,
     user: Uuid,
     req: RenewRequest,
     key: &str,
@@ -895,7 +765,7 @@ async fn renew_once(
     let price = price_of(&pricing, &caps, days, pay_with)?;
 
     let mut tx = db.begin().await?;
-    let (account, balance) = lock_payer(&mut tx, wallet, user, hold, price).await?;
+    let balance = lock_payer(&mut tx, user, hold, price).await?;
     // Listing before rental: the rental's listing is republished below.
     let shown = match repo::get(&mut *tx, rental).await? {
         Some(r) if r.renter_id == user => r.listing_id,
@@ -911,46 +781,20 @@ async fn renew_once(
     if r.listing_id != shown {
         return Ok(None);
     }
-    // The memo names the tile, so the ledger's request hash tells renewals of different tiles apart.
-    let memo = format!("Tile {}, {} · extended by {days} days", r.x, r.y);
-    let request = TransferRequest {
-        kind: TransferKind::Rent,
-        idempotency_key: format!("renew:{user}:{key}"),
-        created_by: Some(user),
-        memo: Some(&memo),
-        // Only `local` mode posts this request (in `store` mode it is just the key's namespace).
-        from: account.unwrap_or(Uuid::nil()),
-        to: REVENUE,
-        amount: price,
-    };
-    let paid_by_coins = accounts::find_transfer(&mut tx, &request.idempotency_key)
-        .await?
-        .is_some();
-    let used_pass = passes::use_by_key(&mut *tx, &request.idempotency_key).await?;
+    let ns = format!("renew:{user}:{key}");
     // The key already paid with a wallet hold (another request, or a concurrent one that committed
     // first): never a second payment under it. The caller answers the replay when it is the same
     // request.
-    if holds::hold_by_key(&mut *tx, &request.idempotency_key)
-        .await?
-        .is_some()
-    {
+    if holds::hold_by_key(&mut *tx, &ns).await?.is_some() {
         return Err(RentError::IdempotencyConflict);
     }
-    match (pay_with, paid_by_coins, used_pass) {
-        (PayWith::Coins, true, _) if account.is_none() => {
-            return Err(RentError::IdempotencyConflict);
-        }
-        (PayWith::Coins, true, _) => {
-            // A retry: the ledger replays it (or refuses a different request); nothing else is
-            // written.
-            ledger::transfer(&mut tx, &request, config.limits.coins.member_balance_max).await?;
-        }
-        (PayWith::Pass, false, Some(u))
+    match (pay_with, passes::use_by_key(&mut *tx, &ns).await?) {
+        (PayWith::Pass, Some(u))
             if u.rental_id == r.id
                 && u.kind == PassKind::Renewal.as_str()
                 && u32::try_from(u.days).ok() == Some(days) => {}
-        (_, false, None) => {
-            return renew_now(config, user, req, r, &request, balance, now, hold, tx).await;
+        (_, None) => {
+            return renew_now(config, user, req, r, &ns, price, balance, now, hold, tx).await;
         }
         _ => return Err(RentError::IdempotencyConflict),
     }
@@ -959,13 +803,13 @@ async fn renew_once(
         rental: r,
         paid_with: pay_with,
         price: 0,
-        balance: balance_or_zero(db, wallet, user).await,
+        balance: balance_or_zero(client, user).await,
         queued: Queued::default(),
         replayed: true,
     }))
 }
 
-/// The rest of [`renew_once`] for a first (not replayed) request, with the wallet, listing and rental
+/// The rest of [`renew_once`] for a first (not replayed) request, with the user, listing and rental
 /// locked in `tx`.
 #[allow(clippy::too_many_arguments)]
 async fn renew_now(
@@ -973,7 +817,8 @@ async fn renew_now(
     user: Uuid,
     req: RenewRequest,
     r: Rental,
-    request: &TransferRequest<'_>,
+    key: &str,
+    price: i64,
     balance: i64,
     now: OffsetDateTime,
     hold: Option<&Hold>,
@@ -982,13 +827,12 @@ async fn renew_now(
     let RenewRequest { days, pay_with, .. } = req;
     let pricing = pricing(config);
     let caps = caps(config);
-    let price = request.amount;
     if !matches!(r.status.as_str(), "active" | "grace") {
         return Err(RentalError::NotRenewable.into());
     }
     if r.end <= now {
         // Out of its paid period: renewing puts the tile back on the wall, so it counts like a new
-        // rental (the wallet lock serialises the member's rentals).
+        // rental (the user lock serialises the member's rentals).
         let active = repo::active_count(&mut *tx, user, now).await?;
         rules::check_active_cap(u32::try_from(active).unwrap_or(u32::MAX), &caps)?;
     }
@@ -1000,48 +844,25 @@ async fn renew_now(
         days,
         &caps,
     )?;
-    let pass = match pay_with {
-        PayWith::Coins if balance < price => {
-            return Err(RentError::InsufficientFunds { price, balance });
+    let pass = match (pay_with, hold) {
+        (PayWith::Coins, None) => {
+            return Err(anyhow::anyhow!("a coin payment without a wallet hold").into());
         }
-        PayWith::Coins => None,
-        PayWith::Pass => Some(take_pass(&mut tx, user, PassKind::Renewal, days).await?),
+        (PayWith::Coins, Some(_)) => None,
+        (PayWith::Pass, _) => Some(take_pass(&mut tx, user, PassKind::Renewal, days).await?),
     };
     let blocked_until = new_end
         .checked_add(pricing.grace_secs())
         .ok_or(RentalError::Overflow)?;
     match pass {
         Some(grant) => {
-            use_pass(
-                &mut tx,
-                grant,
-                user,
-                PassKind::Renewal,
-                days,
-                r.id,
-                &request.idempotency_key,
-            )
-            .await?;
+            use_pass(&mut tx, grant, user, PassKind::Renewal, days, r.id, key).await?;
         }
-        None => match hold {
-            Some(h) => {
-                record_hold(
-                    &mut tx,
-                    config,
-                    h,
-                    &request.idempotency_key,
-                    user,
-                    r.id,
-                    "renew",
-                    price,
-                    days,
-                )
-                .await?;
+        None => {
+            if let Some(h) = hold {
+                record_hold(&mut tx, config, h, key, user, r.id, "renew", price, days).await?;
             }
-            None => {
-                ledger::transfer(&mut tx, request, config.limits.coins.member_balance_max).await?;
-            }
-        },
+        }
     }
     match repo::extend(&mut *tx, r.id, at(new_end)?, at(blocked_until)?, price).await {
         Ok(()) => {}
