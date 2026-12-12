@@ -559,22 +559,38 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         );
     }
     let internal_bind = config.store.internal_listen.clone();
+    // A misconfigured store link or wallet never stops Baldosa: it is logged here (and shown on
+    // `/admin/wallet`), and only what needs it fails when called.
+    let store_enabled = config.store_listener_enabled();
+    if config.store.enabled() {
+        for problem in config.store_problems().link {
+            tracing::error!(%problem, "store link misconfigured: not listening for the store");
+        }
+    }
+    for problem in config.wallet_problems() {
+        tracing::error!(%problem, "store wallet misconfigured: coin payments, balances and grants will fail");
+    }
     let state = app::AppState::new(pool, config)?;
     // The store's calls (docs/20-store-contract.md) arrive on a separate loopback listener that the
-    // gateway never routes.
-    let internal_listener = TcpListener::bind(&internal_bind)
-        .await
-        .with_context(|| format!("binding the store listener {internal_bind}"))?;
-    tracing::info!(addr = %internal_listener.local_addr()?, "store listener");
-    let mut stop_internal = stop_publisher.subscribe();
-    let internal = tokio::spawn(
-        axum::serve(internal_listener, baldosa_api::store::router(state.clone()))
-            .with_graceful_shutdown(async move {
-                // Ends with `serve` (the sender is dropped or set at shutdown).
-                let _ = stop_internal.wait_for(|stop| *stop).await;
-            })
-            .into_future(),
-    );
+    // gateway never routes. With no `store.secret` the store link is off and nothing listens.
+    let internal = if store_enabled {
+        let internal_listener = TcpListener::bind(&internal_bind)
+            .await
+            .with_context(|| format!("binding the store listener {internal_bind}"))?;
+        tracing::info!(addr = %internal_listener.local_addr()?, "store listener");
+        let mut stop_internal = stop_publisher.subscribe();
+        Some(tokio::spawn(
+            axum::serve(internal_listener, baldosa_api::store::router(state.clone()))
+                .with_graceful_shutdown(async move {
+                    // Ends with `serve` (the sender is dropped or set at shutdown).
+                    let _ = stop_internal.wait_for(|stop| *stop).await;
+                })
+                .into_future(),
+        ))
+    } else {
+        tracing::info!("store link off: no store listener");
+        None
+    };
     let router = app::router(state)?;
     let listener = TcpListener::bind(&bind)
         .await
@@ -589,10 +605,12 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     .await?;
     // The receiver may already be gone if the publisher task ended; nothing to stop then.
     let _ = stop_publisher.send(true);
-    match internal.await {
-        Ok(Err(err)) => tracing::error!(%err, "store listener failed"),
-        Err(err) => tracing::error!(%err, "store listener task failed"),
-        Ok(Ok(())) => {}
+    if let Some(internal) = internal {
+        match internal.await {
+            Ok(Err(err)) => tracing::error!(%err, "store listener failed"),
+            Err(err) => tracing::error!(%err, "store listener task failed"),
+            Ok(Ok(())) => {}
+        }
     }
     if let Err(err) = bus.await {
         tracing::error!(%err, "bus task failed");

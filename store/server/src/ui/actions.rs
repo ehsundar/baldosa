@@ -103,6 +103,12 @@ fn optional(p: &Params, name: &str) -> Option<String> {
 async fn checkout(ctx: &Ctx, p: &Params) -> Result<ActionResult, ActionError> {
     web_only(ctx)?;
     let v = ctx.signed_in()?;
+    if !ctx.config().payments_available() {
+        return Err(refused(
+            "payments_unavailable",
+            "Paying with money is unavailable right now. Please try again later.",
+        ));
+    }
     let currency = text(p, "currency").trim().to_lowercase();
     if !ctx.config().payments.currencies.contains(&currency) {
         return Err(invalid("currency", "Choose one of the prices shown."));

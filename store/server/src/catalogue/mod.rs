@@ -304,6 +304,15 @@ fn check_grant(
             return None;
         }
     };
+    if let Some(why) =
+        crate::subscribers::owner(&kind).and_then(|app| config.subscriber_problem(app))
+    {
+        errors.push(err(
+            at("type"),
+            format!("its app is switched off by a configuration problem ({why})"),
+        ));
+        return None;
+    }
     match registry.declared(&kind) {
         Ok(t) => {
             let found = check_params(i, &t.params_schema, &params);

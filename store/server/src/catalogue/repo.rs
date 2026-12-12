@@ -374,6 +374,13 @@ pub async fn describe_all(
             }
             continue;
         };
+        if let Some(why) = config.subscriber_problem(app) {
+            errors.push(err(
+                format!("grants[{}].type", idx[0]),
+                format!("{app} is switched off by a configuration problem ({why})"),
+            ));
+            continue;
+        }
         let batch: Vec<Grant> = idx.iter().map(|i| grants[*i].clone()).collect();
         match subscribers::describe(http, &config.limits.events, sub, &batch).await {
             Ok(ds) => {

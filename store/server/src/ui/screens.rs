@@ -293,7 +293,20 @@ async fn product(
         );
         return Ok(screen.body(body));
     };
-    let money = money_prices(ctx, &p);
+    let money = if ctx.config().payments_available() {
+        money_prices(ctx, &p)
+    } else {
+        if !money_prices(ctx, &p).is_empty() {
+            body.push(
+                banner(
+                    Tone::Warning,
+                    "Paying with money is unavailable right now. Please try again later.",
+                )
+                .into(),
+            );
+        }
+        Vec::new()
+    };
     if let Some(selected) = preselected(ctx, &money, query.get("currency").map(String::as_str)) {
         let options = money
             .iter()
@@ -662,7 +675,10 @@ async fn wallet(ctx: &Ctx) -> Result<Screen, ApiError> {
 
 async fn dev_checkout(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
     let v = ctx.signed_in()?;
-    if ctx.config().production() || ctx.config().payments.provider != ProviderKind::Dev {
+    if ctx.config().production()
+        || ctx.config().payments.provider != ProviderKind::Dev
+        || !ctx.config().payments_available()
+    {
         return Err(ApiError::NotFound);
     }
     let o = shop::order(ctx.db(), id)

@@ -390,16 +390,29 @@ mod coins {
         insta::assert_json_snapshot!(checked(admin::wallet::screen(
             crate::config::WalletMode::Store,
             &counts,
-            &open
+            &open,
+            &[]
         )));
         insta::assert_json_snapshot!(
             "admin_wallet_empty",
             checked(admin::wallet::screen(
                 crate::config::WalletMode::Local,
                 &[],
+                &[],
                 &[]
             ))
         );
+        // A misconfigured store wallet is listed for the admin (and nothing else on the screen moves).
+        let problems = vec!["store.secret must be a random secret".to_owned()];
+        let s = checked(admin::wallet::screen(
+            crate::config::WalletMode::Store,
+            &[],
+            &[],
+            &problems,
+        ));
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("Configuration problems"));
+        assert!(json.contains("store.secret must be a random secret"));
     }
 
     #[test]

@@ -1002,7 +1002,7 @@ async fn the_ledger_migration_is_idempotent_and_refuses_a_mismatch(pool: PgPool)
     coins::redeem(&pool, &local, bo, "sol teja 4821", "r")
         .await
         .unwrap();
-    let client = StoreClient::new(&local).unwrap();
+    let client = StoreClient::new(&local);
 
     // Dry run: nothing sent.
     let dry = ledger_migration::run(&pool, &local, &client, true)
@@ -1293,7 +1293,7 @@ async fn the_migration_rerun_with_another_batch_size_imports_nothing_twice(pool:
     rentals::create(&pool, &local, ana, rent(1, 1, 7), "k", now())
         .await
         .unwrap();
-    let client = StoreClient::new(&local).unwrap();
+    let client = StoreClient::new(&local);
     let mut c = local.clone();
     c.limits.store.import_batch_max = 1;
     let first = ledger_migration::run(&pool, &c, &client, false)
@@ -1337,5 +1337,56 @@ async fn the_migration_rerun_with_another_batch_size_imports_nothing_twice(pool:
             MigrationError::Wallet(baldosa_api::store::client::WalletError::Refused(_))
         ),
         "{err:?}"
+    );
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_misconfigured_wallet_fails_only_where_it_is_used(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    world(&pool).await;
+    let fake = FakeWallet::start().await;
+    // `store` mode with no secret: the server still builds and serves; coin payments fail when called.
+    let mut c = config(WalletMode::Store, &fake.url);
+    c.store.secret = String::new();
+    assert!(c.validate().is_ok());
+    assert!(!c.wallet_problems().is_empty());
+    let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
+    let (_, ana) = sign_in(&app, "ana@example.com").await;
+    fake.fund(ana, 500);
+
+    let (status, body) = screen(&app, "/rent/1/1", "ana@example.com", MEMBER_PERMISSIONS).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(body.to_string().contains("Unavailable right now"), "{body}");
+
+    let r = action(
+        &app,
+        "rental.create",
+        "ana@example.com",
+        MEMBER_PERMISSIONS,
+        "k",
+        json!({ "x": 1, "y": 1, "days": "7" }),
+    )
+    .await;
+    assert_eq!(r.body["code"], "wallet_unavailable", "{}", r.body);
+    // Nothing reached the store, nothing was written.
+    assert_eq!(fake.holds(), 0);
+    let rentals = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM rentals"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rentals, 0);
+
+    // The admin sees why.
+    let (status, body) = screen(
+        &app,
+        "/admin/wallet",
+        "ana@example.com",
+        "baldosa.admin.view",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert!(
+        body.to_string().contains("Configuration problems"),
+        "{body}"
     );
 }

@@ -24,8 +24,28 @@ pub fn build<'a>(ctx: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Scr
         let limit = i64::from(ctx.config().limits.api.list_page_size);
         let open = repo::open_attention(db, limit).await?;
         let counts = repo::counts(db).await?;
-        Ok(screen(ctx.config().store.wallet, &counts, &open))
+        Ok(screen(
+            ctx.config().store.wallet,
+            &counts,
+            &open,
+            &config_problems(ctx.config()),
+        ))
     })
+}
+
+/// What the admin should see about the store's settings: the link's problems once a secret is set
+/// (an empty one just means "off"), and the wallet's in `store` mode.
+pub fn config_problems(config: &crate::config::Config) -> Vec<String> {
+    let mut out = Vec::new();
+    if config.store.enabled() {
+        out.extend(config.store_problems().link);
+    }
+    for p in config.wallet_problems() {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
 }
 
 fn reason_text(reason: &str) -> &'static str {
@@ -68,7 +88,12 @@ fn attention_card(a: &AttentionRow) -> Component {
 }
 
 /// The wallet overview (pure: snapshot-tested).
-pub fn screen(mode: WalletMode, counts: &[(String, i64)], open: &[AttentionRow]) -> Screen {
+pub fn screen(
+    mode: WalletMode,
+    counts: &[(String, i64)],
+    open: &[AttentionRow],
+    problems: &[String],
+) -> Screen {
     let mode_text = match mode {
         WalletMode::Local => "Baldosa's own ledger (local)",
         WalletMode::Store => "The platform wallet in the store",
@@ -81,10 +106,24 @@ pub fn screen(mode: WalletMode, counts: &[(String, i64)], open: &[AttentionRow])
     } else {
         open.iter().map(attention_card).collect()
     };
+    let mut body: Vec<Component> = Vec::new();
+    if !problems.is_empty() {
+        body.push(
+            section(
+                "Configuration problems",
+                problems.iter().map(|p| caption(p.clone()).into()).collect(),
+            )
+            .footer(
+                "Baldosa keeps running; only what needs these settings fails until they are fixed \
+                 and Baldosa restarts.",
+            )
+            .into(),
+        );
+    }
     Screen::push("admin_wallet", "/admin/wallet")
         .title("Wallet")
         .refresh_on([area_key("wallet")])
-        .body(ui![
+        .body(body.into_iter().chain(ui![
             key_value([
                 ("Coins are paid from".to_owned(), DisplayValue::text(mode_text)),
                 (
@@ -105,5 +144,5 @@ pub fn screen(mode: WalletMode, counts: &[(String, i64)], open: &[AttentionRow])
                 "A rental whose coins could not be collected stays on the wall. Its capture is also \
                  a dead letter in the bus screens.",
             ),
-        ])
+        ]).collect::<Vec<_>>())
 }

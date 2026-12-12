@@ -13,7 +13,11 @@
 #
 # Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
-#   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check
+#   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check;
+#                    STORE_ENABLED = "true" to release the store (store-api, store-web). Leave it unset
+#                    until the VM has the store's database and /etc/store/env
+#                    (docs/runbooks/platform.md §6): until then the store is built and checked but not
+#                    released, and the smoke tests skip it.
 name: deploy
 
 on:
@@ -321,6 +325,7 @@ jobs:
     env:
       PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
       CDN_URL: https://baldosa-cdn.ehsandar.dev
+      STORE_ENABLED: ${{ vars.STORE_ENABLED || 'false' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -370,15 +375,21 @@ jobs:
             \$d release finexito-web $GITHUB_SHA \$r/finexito-web.tar.gz
             \$d release cms-api $GITHUB_SHA \$r/cms-api.tar.gz
             \$d release cms-web $GITHUB_SHA \$r/cms-web.tar.gz
-            \$d release store-api $GITHUB_SHA \$r/store-api.tar.gz
-            \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
+            if [ '$STORE_ENABLED' = true ]; then
+              \$d release store-api $GITHUB_SHA \$r/store-api.tar.gz
+              \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
+            else
+              echo 'store not released (vars.STORE_ENABLED is not true)'
+            fi
             \$d release admin-web $GITHUB_SHA \$r/admin-web.tar.gz
             rm -rf \$r
             \$d smoke"
 
       - name: Public check
         run: |
-          for p in /auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /cms/api/healthz /cms/ /store/api/healthz /store/ /admin/ /; do
+          paths="/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /cms/api/healthz /cms/ /admin/ /"
+          if [ "$STORE_ENABLED" = true ]; then paths="$paths /store/api/healthz /store/"; fi
+          for p in $paths; do
             curl -fsS -o /dev/null "$PLATFORM_URL$p" || { echo "::error::$PLATFORM_URL$p failed"; exit 1; }
           done
           # Browsers only read the wall from the bucket if its CORS rules allow the site's origin

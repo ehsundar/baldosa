@@ -231,7 +231,13 @@ pub async fn refresh(
     .await?;
     let mut failed = Vec::new();
     for (id, sub) in &config.subscribers {
-        let result = fetch_grant_types(http, &config.limits.events, id, sub).await;
+        let result = match config.subscriber_problem(id) {
+            // Misconfigured: never called, so unhealthy and its products off sale; others unaffected.
+            Some(why) => Err(CallError::Unavailable(format!(
+                "configuration problem: {why}"
+            ))),
+            None => fetch_grant_types(http, &config.limits.events, id, sub).await,
+        };
         match &result {
             Ok(types) => {
                 let types = serde_json::to_value(types).unwrap_or_else(|_| json!([]));

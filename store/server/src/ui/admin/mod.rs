@@ -276,36 +276,79 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
             "{}/deliveries?status=dead",
             bus::admin::ROUTE
         )));
+    // What the configuration takes down or degrades (logged at start-up too).
+    let mut body: Vec<Component> = Vec::new();
+    let problems = ctx.config().problems();
+    if !problems.is_empty() {
+        let rows = problems
+            .iter()
+            .map(|p| {
+                let (title, tone) = match &p.part {
+                    crate::config::Part::Payments => {
+                        ("Payments unavailable".to_owned(), Tone::Danger)
+                    }
+                    crate::config::Part::Subscriber(id) => {
+                        (format!("App {id} switched off"), Tone::Danger)
+                    }
+                    crate::config::Part::Degraded(what) => {
+                        (format!("{what} (adjusted)"), Tone::Warning)
+                    }
+                };
+                row(title)
+                    .subtitle(p.message.clone())
+                    .icon(Icon::Warning)
+                    .badge(badge(
+                        if tone == Tone::Danger {
+                            "Off"
+                        } else {
+                            "Adjusted"
+                        },
+                        tone,
+                    ))
+            })
+            .collect();
+        body.push(
+            section("Configuration problems", ui![list(rows)])
+                .footer(
+                    "Fix the store's configuration and restart it; everything else keeps working.",
+                )
+                .into(),
+        );
+    }
     Ok(Screen::root("store_admin", "/admin")
         .title("Store")
         .refresh_on([key(), bus::admin::key()])
-        .body(ui![
-            section(
-                "Sales (per currency charged)",
-                ui![list(sales_rows).empty(empty_state("No sales yet").icon(Icon::Tag))]
-            )
-            .footer("Amounts in different currencies are never added together."),
-            section(
-                "Settled",
-                ui![list(settled_rows).empty(empty_state("Nothing settled yet"))]
-            ),
-            section(
-                "Needs attention",
-                ui![
-                    list(attention_rows)
-                        .empty(empty_state("Nothing needs attention").icon(Icon::Check)),
-                    list(vec![dead_row]),
-                ]
-            ),
-            section(
-                "Subscribers",
-                ui![list(sub_rows).empty(empty_state("No apps subscribed"))]
-            ),
-            section(
-                "Recent changes",
-                ui![list(audit_rows).empty(empty_state("Nothing yet").icon(Icon::History))]
-            ),
-        ]))
+        .body(
+            body.into_iter()
+                .chain(ui![
+                    section(
+                        "Sales (per currency charged)",
+                        ui![list(sales_rows).empty(empty_state("No sales yet").icon(Icon::Tag))]
+                    )
+                    .footer("Amounts in different currencies are never added together."),
+                    section(
+                        "Settled",
+                        ui![list(settled_rows).empty(empty_state("Nothing settled yet"))]
+                    ),
+                    section(
+                        "Needs attention",
+                        ui![
+                            list(attention_rows)
+                                .empty(empty_state("Nothing needs attention").icon(Icon::Check)),
+                            list(vec![dead_row]),
+                        ]
+                    ),
+                    section(
+                        "Subscribers",
+                        ui![list(sub_rows).empty(empty_state("No apps subscribed"))]
+                    ),
+                    section(
+                        "Recent changes",
+                        ui![list(audit_rows).empty(empty_state("Nothing yet").icon(Icon::History))]
+                    ),
+                ])
+                .collect(),
+        ))
 }
 
 // --- Catalogue -------------------------------------------------------------------------------------

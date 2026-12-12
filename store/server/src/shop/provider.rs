@@ -86,12 +86,36 @@ pub trait PaymentProvider: Send + Sync {
 
 /// The provider `[payments] provider` names.
 pub fn from_config(config: &Config) -> Arc<dyn PaymentProvider> {
+    if let Some(why) = config.payments_problem() {
+        return Arc::new(Off(why.to_owned()));
+    }
     match config.payments.provider {
         ProviderKind::Dev => Arc::new(Dev),
         ProviderKind::Stripe => Arc::new(StripeProvider {
             stripe: Stripe::new(config),
             expires_secs: config.limits.stripe.session_expires_secs,
         }),
+    }
+}
+
+/// No provider: the configuration of payments has a problem; every call fails with it.
+pub struct Off(String);
+
+impl PaymentProvider for Off {
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::Dev
+    }
+
+    fn start<'a>(
+        &'a self,
+        _: &'a PgPool,
+        _: &'a Checkout,
+    ) -> BoxFuture<'a, Result<bui::Action, ProviderError>> {
+        Box::pin(async move { Err(ProviderError::Unavailable(self.0.clone())) })
+    }
+
+    fn refund<'a>(&'a self, _: &'a RefundAsk<'a>) -> BoxFuture<'a, Result<String, ProviderError>> {
+        Box::pin(async move { Err(ProviderError::Unavailable(self.0.clone())) })
     }
 }
 
@@ -271,7 +295,10 @@ pub async fn dev_result(
         .await?
         .filter(|o| o.user_id == user && o.provider.as_deref() == Some("dev"))
         .ok_or(DevError::NotFound)?;
-    if config.production() || config.payments.provider != ProviderKind::Dev {
+    if config.production()
+        || config.payments.provider != ProviderKind::Dev
+        || !config.payments_available()
+    {
         return Err(DevError::Disabled.into());
     }
     if o.status != "pending" {

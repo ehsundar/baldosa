@@ -690,7 +690,7 @@ pub struct Reconciled {
 /// `stripe.reconcile`: Stripe orders still pending after `reconcile_after_secs`.
 pub async fn reconcile(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let s = services(ctx)?;
-    if s.config.payments.provider != ProviderKind::Stripe {
+    if s.config.payments.provider != ProviderKind::Stripe || !s.config.payments_available() {
         return Ok(Outcome::Skip("the payment provider is not Stripe".into()));
     }
     let (stripe, limits) = (s.stripe.clone(), s.config.limits.stripe.clone());

@@ -491,6 +491,25 @@ tax_id = ""
 # reconcile_after_secs, reconcile_batch, event_retry_base_ms / _max_ms, event_max_attempts
 ```
 
+### 12.1 When something is misconfigured
+
+A misconfigured part never stops the store: the service starts, `healthz` answers, and only that part
+fails when used. Each problem is logged once at start-up (`tracing::error!`) and listed under
+**Configuration problems** on the admin Store overview (`Config::problems`).
+
+| Problem | Effect |
+|---|---|
+| `server.internal_bind` not loopback; `server.bind` not loopback in production; invalid `[bus]` / `[limits.bus]` | **Refused at start-up** (security-critical, or nothing could run) |
+| Dev provider in production; `stripe` without `secret_key` or `webhook_secret`; `limits.stripe.session_expires_secs` outside 1 800–86 400; no known currency in `[payments] currencies` | Payments off: product pages offer no money price ("unavailable right now"), `shop.checkout` answers `payments_unavailable`, the dev page and the reconciler are off, provider refunds fail with the reason. Coin purchases, the wallet and fulfilment work |
+| Webhook secret empty | `POST /webhooks/stripe` answers `404` |
+| A subscriber with a bad id or URL, an empty secret, or (production) a secret under 16 characters | That app only: never called, marked unhealthy (its products off sale), deliveries to it retried until fixed, its calls to the internal API refused (`401`), its grant types refused when a product is saved. Other apps are unaffected |
+| An unknown currency in `[payments] currencies` / `country_currency`; `default_currency` not listed | The unknown ones are dropped; the default becomes the first listed |
+| A bad `[coins] per_major_unit` entry | Dropped: `"coin": "auto:<that currency>"` is refused when a product is saved |
+| `[seller] name` empty in production | Invoices render with the seller details that exist |
+| `[invoices]` prefix or digits invalid | `INV` / 6 used |
+| Pretty logs in production | JSON used |
+| `limits.events.pull_lag_secs` ≤ `bus.handler_timeout_secs`; invalid delivery or Stripe retry settings | Clamped to safe values (handler timeout + 30 s; 5 s doubling to 1 h × 50; 5 s doubling to 10 min × 30) |
+
 ## 13. Seeds (`store seed`, local)
 
 | Plan | SKU | Price | Grants |
@@ -517,7 +536,11 @@ with coins (`pay_with: "pass"` on `rental.create` / `rental.renew`, no new permi
 "Your passes" and, on the web, "Buy passes" (`/store/plans/baldosa-tiles?return=/baldosa/wallet`); revoke
 takes back unused passes and reports `used`. Internal listener `127.0.0.1:8090` (`[store]`,
 `BALDOSA_STORE__INTERNAL_LISTEN`, `BALDOSA_STORE__SECRET`). A grant for a user Baldosa has never seen
-creates the user from identity's profile first (identity unreachable → `409`). Details:
+creates the user from identity's profile first (identity unreachable → `409`). An empty
+`BALDOSA_STORE__SECRET` switches the link off (no listener, no "Buy passes"); a misconfigured link or wallet
+(weak secret in production, a non-loopback listener, bad URLs or caps, a capture budget longer than the hold
+TTL) never stops Baldosa: it is logged at start-up and listed on `/admin/wallet`, the listener stays off,
+and in `store` mode only coin payments, balances and grants fail (`wallet_unavailable`). Details:
 [Coins §8](05-coins-and-rentals.md#8-passes-from-the-store). Phase 2 (built 2026-12-12, behind `store.wallet`): rentals through holds, welcome bonus and admin grants
 as app grants, vouchers in the store, balances from the wallet, and `baldosa admin migrate-ledger`
 ([Coins §6.1](05-coins-and-rentals.md#61-paying-from-the-platform-wallet-storewallet--store),

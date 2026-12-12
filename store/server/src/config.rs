@@ -74,7 +74,41 @@ pub struct Config {
     pub subscribers: BTreeMap<String, SubscriberConfig>,
     pub bus: bus::Config,
     pub limits: Limits,
+    /// What is wrong with a part of the configuration ([`Config::problems`]); filled in when loading.
+    #[serde(skip)]
+    problems: Vec<Problem>,
 }
+
+/// A part of the store a configuration problem takes down (or degrades).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Part {
+    /// Paying with money: checkout answers `payments_unavailable`, product pages offer no money price.
+    Payments,
+    /// One app: unhealthy, its products off sale, deliveries to it retried, its calls refused.
+    Subscriber(String),
+    /// Something degraded but working (a value clamped or dropped); the message says what.
+    Degraded(&'static str),
+}
+
+/// One configuration problem, logged at start-up and listed on the admin overview.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub part: Part,
+    pub message: String,
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match &self.part {
+            Part::Payments => write!(f, "payments: {}", self.message),
+            Part::Subscriber(id) => write!(f, "subscriber {id}: {}", self.message),
+            Part::Degraded(what) => write!(f, "{what}: {}", self.message),
+        }
+    }
+}
+
+/// Shortest subscriber secret accepted in production.
+pub const MIN_SECRET_CHARS: usize = 16;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -334,9 +368,15 @@ impl Config {
     }
 
     fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
-        let config: Self = figment.extract().map_err(Box::new)?;
-        config.check()?;
+        let mut config: Self = figment.extract().map_err(Box::new)?;
+        config.fatal()?;
+        config.assess();
         Ok(config)
+    }
+
+    /// The defaults with `toml` layered over them (tests and tools), checked like a real load.
+    pub fn with_overrides(toml: &str) -> Result<Self, ConfigError> {
+        Self::from_figment(Figment::from(Toml::string(DEFAULT_TOML)).merge(Toml::string(toml)))
     }
 
     /// Whether this process runs in production.
@@ -344,87 +384,251 @@ impl Config {
         self.environment == Environment::Production
     }
 
-    fn check(&self) -> Result<(), ConfigError> {
+    /// What is wrong with parts of the configuration (each part keeps working or fails on its own).
+    pub fn problems(&self) -> &[Problem] {
+        &self.problems
+    }
+
+    /// Records a problem (also for tests that build a config by hand).
+    pub fn add_problem(&mut self, part: Part, message: impl Into<String>) {
+        self.problems.push(Problem {
+            part,
+            message: message.into(),
+        });
+    }
+
+    /// Whether paying with money works (no [`Part::Payments`] problem).
+    pub fn payments_available(&self) -> bool {
+        !self.problems.iter().any(|p| p.part == Part::Payments)
+    }
+
+    /// Why payments are unavailable, for people.
+    pub fn payments_problem(&self) -> Option<&str> {
+        self.problems
+            .iter()
+            .find(|p| p.part == Part::Payments)
+            .map(|p| p.message.as_str())
+    }
+
+    /// Why subscriber `id` is switched off, if it is.
+    pub fn subscriber_problem(&self, id: &str) -> Option<&str> {
+        self.problems
+            .iter()
+            .find(|p| p.part == Part::Subscriber(id.to_owned()))
+            .map(|p| p.message.as_str())
+    }
+
+    /// Logs every problem once (`tracing::error!`); call after logging is set up.
+    pub fn log_problems(&self) {
+        for p in &self.problems {
+            tracing::error!(problem = %p, "configuration problem; this part is unavailable or degraded");
+        }
+    }
+
+    /// Problems that make the whole service unsafe or impossible to run: refused at start-up.
+    fn fatal(&self) -> Result<(), ConfigError> {
         let bad = |m: String| Err(ConfigError::Invalid(m));
-        if self.production() {
-            if self.log.format == LogFormat::Pretty {
-                return bad("production logs must be json".into());
-            }
-            if self.payments.provider == ProviderKind::Dev {
-                return bad("the dev payment provider is refused in production".into());
-            }
-            if let Some((id, _)) = self.subscribers.iter().find(|(_, s)| s.secret.is_empty()) {
-                return bad(format!("subscriber {id} has no secret"));
-            }
+        // The internal API trusts signatures from apps on loopback only; never expose it.
+        let loopback = |addr: &str| {
+            addr.parse::<std::net::SocketAddr>()
+                .is_ok_and(|a| a.ip().is_loopback())
+                || addr.starts_with("localhost:")
+        };
+        if !loopback(&self.server.internal_bind) {
+            return bad(format!(
+                "server.internal_bind must be a loopback address, not {}",
+                self.server.internal_bind
+            ));
         }
-        if self.payments.provider == ProviderKind::Stripe
-            && (self.stripe.secret_key.is_empty() || self.stripe.webhook_secret.is_empty())
-        {
-            return bad("the stripe provider needs [stripe] secret_key and webhook_secret".into());
+        if self.production() && !loopback(&self.server.bind) {
+            return bad(format!(
+                "server.bind must be a loopback address in production (the gateway adds sign-in), not {}",
+                self.server.bind
+            ));
         }
-        if self.limits.events.pull_lag_secs
-            <= i64::try_from(self.bus.handler_timeout_secs).unwrap_or(i64::MAX)
-        {
-            return bad(
-                "limits.events.pull_lag_secs must be longer than bus.handler_timeout_secs".into(),
+        // The bus runs everything; without valid settings nothing works.
+        self.bus
+            .validate()
+            .and_then(|()| self.limits.bus.validate())
+            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
+        Ok(())
+    }
+
+    /// Problems of one part: recorded (and the part made unavailable, or the value clamped), never fatal.
+    fn assess(&mut self) {
+        let mut problems = Vec::new();
+        let mut add = |part: Part, message: String| problems.push(Problem { part, message });
+        if self.production() && self.log.format == LogFormat::Pretty {
+            add(
+                Part::Degraded("logging"),
+                "production logs must be json; using json".into(),
+            );
+            self.log.format = LogFormat::Json;
+        }
+        // Payments.
+        if self.production() && self.payments.provider == ProviderKind::Dev {
+            add(
+                Part::Payments,
+                "the dev payment provider is refused in production".into(),
             );
         }
-        let s = &self.limits.stripe;
-        // Stripe accepts Checkout Session lifetimes from 30 minutes to 24 hours.
-        if !(1_800..=86_400).contains(&s.session_expires_secs) {
-            return bad("limits.stripe.session_expires_secs must be 1800 to 86400".into());
+        if self.payments.provider == ProviderKind::Stripe {
+            if self.stripe.secret_key.is_empty() || self.stripe.webhook_secret.is_empty() {
+                add(
+                    Part::Payments,
+                    "the stripe provider needs [stripe] secret_key and webhook_secret".into(),
+                );
+            }
+            // Stripe accepts Checkout Session lifetimes from 30 minutes to 24 hours.
+            if !(1_800..=86_400).contains(&self.limits.stripe.session_expires_secs) {
+                add(
+                    Part::Payments,
+                    "limits.stripe.session_expires_secs must be 1800 to 86400".into(),
+                );
+            }
         }
-        for c in self
+        let unknown: Vec<String> = self
             .payments
             .currencies
             .iter()
-            .chain([&self.payments.default_currency])
-            .chain(self.payments.country_currency.values())
-        {
-            if currency::exponent(c).is_none() {
-                return bad(format!("unknown currency {c:?} in [payments]"));
-            }
+            .filter(|c| currency::exponent(c).is_none())
+            .cloned()
+            .collect();
+        if !unknown.is_empty() {
+            add(
+                Part::Degraded("currencies"),
+                format!("unknown currencies {unknown:?} in [payments] currencies are not offered"),
+            );
+            self.payments
+                .currencies
+                .retain(|c| currency::exponent(c).is_some());
         }
-        if !self
+        let currencies = self.payments.currencies.clone();
+        self.payments
+            .country_currency
+            .retain(|_, c| currencies.contains(c));
+        if self.payments.currencies.is_empty() {
+            add(
+                Part::Payments,
+                "[payments] currencies lists no known currency".into(),
+            );
+        } else if !self
             .payments
             .currencies
             .contains(&self.payments.default_currency)
         {
-            return bad("[payments] default_currency must be one of currencies".into());
+            let first = self.payments.currencies[0].clone();
+            add(
+                Part::Degraded("currencies"),
+                format!(
+                    "[payments] default_currency {:?} is not one of currencies; using {first:?}",
+                    self.payments.default_currency
+                ),
+            );
+            self.payments.default_currency = first;
         }
-        for (c, factor) in &self.coins.per_major_unit {
-            if currency::exponent(c).is_none() {
-                return bad(format!("unknown currency {c:?} in [coins] per_major_unit"));
-            }
-            if currency::Factor::parse(factor).is_none() {
-                return bad(format!(
-                    "[coins] per_major_unit.{c} must be a positive decimal string"
-                ));
-            }
+        // Coins: a bad factor only refuses `"coin": "auto:<that currency>"` when a product is saved.
+        let bad_factors: Vec<String> = self
+            .coins
+            .per_major_unit
+            .iter()
+            .filter(|(c, f)| {
+                currency::exponent(c).is_none() || currency::Factor::parse(f).is_none()
+            })
+            .map(|(c, _)| c.clone())
+            .collect();
+        for c in bad_factors {
+            add(
+                Part::Degraded("coins"),
+                format!(
+                    "[coins] per_major_unit.{c} is not a positive decimal for a known currency; auto coin prices from {c} are refused"
+                ),
+            );
+            self.coins.per_major_unit.remove(&c);
         }
+        // Subscribers: each one on its own.
         for (id, s) in &self.subscribers {
-            if !is_word(id) || id == STORE_GRANT_PREFIX {
-                return bad(format!("{id:?} cannot be a subscriber id"));
-            }
-            if !s.internal_url.starts_with("http://") && !s.internal_url.starts_with("https://") {
-                return bad(format!("subscriber {id}: internal_url must be http(s)"));
+            let why = if !is_word(id) || id == STORE_GRANT_PREFIX {
+                Some(format!("{id:?} cannot be a subscriber id"))
+            } else if !s.internal_url.starts_with("http://")
+                && !s.internal_url.starts_with("https://")
+            {
+                Some("internal_url must be http(s)".to_owned())
+            } else if s.secret.is_empty() {
+                Some("the secret is empty".to_owned())
+            } else if self.production() && s.secret.chars().count() < MIN_SECRET_CHARS {
+                Some(format!(
+                    "the secret is shorter than {MIN_SECRET_CHARS} characters"
+                ))
+            } else {
+                None
+            };
+            if let Some(why) = why {
+                add(Part::Subscriber(id.clone()), why);
             }
         }
-        if self.invoices.prefix.is_empty()
-            || !self
+        // Seller details are printed on invoices; invoices still render without them.
+        if self.production() && self.seller.name.trim().is_empty() {
+            add(
+                Part::Degraded("invoices"),
+                "[seller] name is empty; invoices show no seller name".into(),
+            );
+        }
+        let prefix_ok = !self.invoices.prefix.is_empty()
+            && self
                 .invoices
                 .prefix
                 .bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit())
-        {
-            return bad("[invoices] prefix must be upper-case letters and digits".into());
+                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit());
+        if !prefix_ok {
+            add(
+                Part::Degraded("invoices"),
+                format!(
+                    "[invoices] prefix {:?} must be upper-case letters and digits; using INV",
+                    self.invoices.prefix
+                ),
+            );
+            self.invoices.prefix = "INV".into();
         }
-        self.bus
-            .validate()
-            .and_then(|()| self.limits.bus.validate())
-            .and_then(|()| self.limits.events.retry().validate())
-            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
-        Ok(())
+        if !(1..=12).contains(&self.invoices.sequence_digits) {
+            add(
+                Part::Degraded("invoices"),
+                "[invoices] sequence_digits must be 1 to 12; using 6".into(),
+            );
+            self.invoices.sequence_digits = 6;
+        }
+        // Retry and limit sanity: clamped to a safe value.
+        let handler = i64::try_from(self.bus.handler_timeout_secs).unwrap_or(i64::MAX / 2);
+        if self.limits.events.pull_lag_secs <= handler {
+            let safe = handler + 30;
+            add(
+                Part::Degraded("event feed"),
+                format!(
+                    "limits.events.pull_lag_secs ({}) must be longer than bus.handler_timeout_secs ({handler}); using {safe}",
+                    self.limits.events.pull_lag_secs
+                ),
+            );
+            self.limits.events.pull_lag_secs = safe;
+        }
+        if let Err(e) = self.limits.events.retry().validate() {
+            add(
+                Part::Degraded("deliveries"),
+                format!("[limits.events] retries: {e}; using 5 s doubling to 1 h, 50 attempts"),
+            );
+            self.limits.events.retry_base_ms = 5_000;
+            self.limits.events.retry_max_ms = 3_600_000;
+            self.limits.events.max_attempts = 50;
+        }
+        if let Err(e) = self.limits.stripe.retry().validate() {
+            add(
+                Part::Degraded("stripe events"),
+                format!("[limits.stripe] retries: {e}; using 5 s doubling to 10 min, 30 attempts"),
+            );
+            self.limits.stripe.event_retry_base_ms = 5_000;
+            self.limits.stripe.event_retry_max_ms = 600_000;
+            self.limits.stripe.event_max_attempts = 30;
+        }
+        self.problems = problems;
     }
 }
 
@@ -442,11 +646,35 @@ mod tests {
     }
 
     #[test]
-    fn production_refuses_the_dev_provider() {
-        let f = Figment::from(Toml::string(DEFAULT_TOML))
-            .merge(("environment", "production"))
-            .merge(("log.format", "json"));
-        let e = Config::from_figment(f).unwrap_err().to_string();
-        assert!(e.contains("dev payment provider"), "{e}");
+    fn a_broken_part_is_a_problem_not_a_crash() {
+        let c = Config::with_overrides(
+            r#"
+            environment = "production"
+            [payments]
+            provider = "dev"
+            [subscribers.baldosa]
+            secret = "short"
+            [coins.per_major_unit]
+            usd = "nope"
+            [limits.events]
+            pull_lag_secs = 1
+            "#,
+        )
+        .unwrap();
+        assert!(!c.payments_available());
+        assert_eq!(c.log.format, LogFormat::Json);
+        assert!(c.subscriber_problem("baldosa").is_some());
+        assert!(!c.coins.per_major_unit.contains_key("usd"));
+        assert!(c.limits.events.pull_lag_secs > 60);
+        assert!(c.problems().len() >= 5, "{:?}", c.problems());
+    }
+
+    #[test]
+    fn exposing_the_internal_listener_is_fatal() {
+        let e = Config::with_overrides("[server]\ninternal_bind = \"0.0.0.0:8086\"")
+            .unwrap_err()
+            .to_string();
+        assert!(e.contains("loopback"), "{e}");
+        assert!(Config::defaults().unwrap().problems().is_empty());
     }
 }

@@ -23,8 +23,10 @@
 //! | `wallet-reconcile` (schedule, every `limits.store.reconcile_secs`) | `wallet.reconcile` | [`reconcile`] |
 //!
 //! Captures are tried inline right after the commit ([`capture_now`]); the bus message is the
-//! fallback. Start-up checks that the retries' worst case fits inside the store's hold TTL
-//! (`limits.store.hold_ttl_secs`, which must equal the store's `limits.wallet.hold_ttl_secs`).
+//! fallback. The retries' worst case must fit inside the store's hold TTL
+//! (`limits.store.hold_ttl_secs`, which must equal the store's `limits.wallet.hold_ttl_secs`); when it
+//! does not, or the wallet is otherwise misconfigured (`Config::wallet_problems`), the store client
+//! answers every call with `Unavailable` and only coin payments, balances and grants fail.
 
 use std::{sync::Arc, time::Duration};
 
@@ -61,7 +63,7 @@ impl Wallet {
     pub fn from_config(config: &Config) -> anyhow::Result<Self> {
         Ok(match config.store.wallet {
             WalletMode::Local => Self::Local,
-            WalletMode::Store => Self::Store(StoreClient::new(config)?),
+            WalletMode::Store => Self::Store(StoreClient::new(config)),
         })
     }
 

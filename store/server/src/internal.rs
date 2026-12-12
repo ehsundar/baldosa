@@ -103,6 +103,11 @@ pub async fn verify_signature(State(state): State<AppState>, req: Request, next:
     let Some(sub) = state.config.subscribers.get(&id) else {
         return unauthorised();
     };
+    if let Some(why) = state.config.subscriber_problem(&id) {
+        // An empty or weak secret would let anyone sign as this app.
+        tracing::warn!(subscriber = %id, problem = why, "refused a call from a misconfigured app");
+        return unauthorised();
+    }
     let target = parts
         .uri
         .path_and_query()

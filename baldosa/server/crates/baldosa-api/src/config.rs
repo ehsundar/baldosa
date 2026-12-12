@@ -90,7 +90,8 @@ pub struct StoreConfig {
     /// The store's internal API (the wallet's holds and grants; used from phase 2).
     pub internal_url: String,
     /// HMAC-SHA256 key shared with the store (`BALDOSA_STORE__SECRET`, the same value as the store's
-    /// `STORE_SUBSCRIBERS__BALDOSA__SECRET`).
+    /// `STORE_SUBSCRIBERS__BALDOSA__SECRET`). Empty switches the store link off (see
+    /// [`StoreConfig::enabled`]): no internal listener, no "Buy passes", and `wallet` must be `local`.
     pub secret: String,
     /// The store's web app on the platform origin ("Buy passes" links go to `{public_path}/plans/…`).
     pub public_path: String,
@@ -112,6 +113,15 @@ pub enum WalletMode {
     Local,
     /// The platform wallet in the store.
     Store,
+}
+
+impl StoreConfig {
+    /// Whether Baldosa is linked to the store: a secret is configured. Off, Baldosa runs as it did
+    /// before the store (its own ledger, passes only from earlier grants), so production can deploy
+    /// before the store exists (docs/runbooks/platform.md §6).
+    pub fn enabled(&self) -> bool {
+        !self.secret.is_empty()
+    }
 }
 
 impl std::fmt::Debug for StoreConfig {
@@ -699,7 +709,6 @@ impl Config {
                 return invalid("limits.rate entries need positive requests and per_secs");
             }
         }
-        self.validate_store()?;
         let auth = &self.auth;
         if auth.user_cache_max_entries == 0 || auth.identity_timeout_secs == 0 {
             return invalid(
@@ -754,24 +763,6 @@ impl Config {
                 "auth.service_secret must be a random secret of 32+ characters".to_owned(),
             );
         }
-        if self.store.secret.len() < 32 || self.store.secret.starts_with("dev-") {
-            return invalid(
-                "store.secret must be a random secret of 32+ characters (BALDOSA_STORE__SECRET)"
-                    .to_owned(),
-            );
-        }
-        let loopback = self
-            .store
-            .internal_listen
-            .parse::<std::net::SocketAddr>()
-            .is_ok_and(|a| a.ip().is_loopback());
-        if !loopback {
-            return invalid(format!(
-                "store.internal_listen must be a loopback address (the store's calls never pass the \
-                 gateway), got {:?}",
-                self.store.internal_listen
-            ));
-        }
         let dev = Self::defaults()?.storage;
         let storage = &self.storage;
         if storage.access_key_id.is_empty()
@@ -815,23 +806,43 @@ impl Config {
 }
 
 impl Config {
-    /// `[store]` and `[limits.store]`.
-    fn validate_store(&self) -> Result<(), ConfigError> {
-        let invalid = |msg: String| Err(ConfigError::Invalid(msg));
+    /// What is wrong with `[store]` and `[limits.store]`. Never fatal: a misconfigured store link or
+    /// wallet is logged at start-up (and shown on `/admin/wallet`), and only the parts that need it
+    /// fail when called ([`Config::store_listener_enabled`], [`Config::wallet_problems`]).
+    pub fn store_problems(&self) -> StoreProblems {
+        // `link`: Baldosa's listener for the store and the "Buy passes" / store wallet links.
+        // `wallet`: paying, balances and grants through the store wallet (`wallet = "store"`).
+        let mut link = Vec::new();
+        let mut wallet = Vec::new();
         let store = &self.store;
         let limits = &self.limits.store;
-        if store
-            .internal_listen
-            .parse::<std::net::SocketAddr>()
-            .is_err()
-        {
-            return invalid(format!(
+        let production = self.environment == Environment::Production;
+
+        // The secret both directions sign with.
+        if !store.enabled() {
+            let p = "store.secret is empty: the store link is off (BALDOSA_STORE__SECRET)";
+            link.push(p.to_owned());
+            wallet.push(p.to_owned());
+        } else if production && (store.secret.len() < 32 || store.secret.starts_with("dev-")) {
+            let p = "store.secret must be a random secret of 32+ characters in production \
+                     (BALDOSA_STORE__SECRET)";
+            link.push(p.to_owned());
+            wallet.push(p.to_owned());
+        }
+        match store.internal_listen.parse::<std::net::SocketAddr>() {
+            Err(_) => link.push(format!(
                 "store.internal_listen must be an address and port such as 127.0.0.1:8090, got {:?}",
                 store.internal_listen
-            ));
+            )),
+            Ok(a) if production && !a.ip().is_loopback() => link.push(format!(
+                "store.internal_listen must be a loopback address in production (the store's calls \
+                 never pass the gateway), got {:?}",
+                store.internal_listen
+            )),
+            Ok(_) => {}
         }
         if !is_origin(&store.internal_url) {
-            return invalid(format!(
+            wallet.push(format!(
                 "store.internal_url must be an http(s) origin without a path, got {:?}",
                 store.internal_url
             ));
@@ -843,7 +854,7 @@ impl Config {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"/-_".contains(&b));
         if !path_ok {
-            return invalid(format!(
+            link.push(format!(
                 "store.public_path must be a path such as /store (no trailing slash), got {:?}",
                 store.public_path
             ));
@@ -854,15 +865,32 @@ impl Config {
                     .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
         };
         if !slug(&store.subscriber_id) || !slug(&store.plan_slug) {
-            return invalid(
-                "store.subscriber_id and store.plan_slug must be lower-case letters, digits, - or _"
-                    .to_owned(),
-            );
+            let p = "store.subscriber_id and store.plan_slug must be lower-case letters, digits, - or _";
+            link.push(p.to_owned());
+            wallet.push(p.to_owned());
         }
         if limits.signature_tolerance_secs == 0
             || limits.pass_quantity_max == 0
             || limits.describe_grants_max == 0
-            || limits.wallet_timeout_secs == 0
+        {
+            link.push(
+                "limits.store: signature_tolerance_secs, pass_quantity_max and describe_grants_max \
+                 must be positive"
+                    .to_owned(),
+            );
+        }
+        let rentals = &self.limits.rentals;
+        if limits.pass_days_max == 0
+            || limits.pass_days_max > rentals.max_days
+            || limits.pass_days_max > rentals.max_paid_ahead_days
+        {
+            link.push(
+                "limits.store.pass_days_max must be in 1..=limits.rentals.max_days and \
+                 1..=limits.rentals.max_paid_ahead_days (a tile pass buys exactly its days)"
+                    .to_owned(),
+            );
+        }
+        if limits.wallet_timeout_secs == 0
             || limits.wallet_response_bytes == 0
             || limits.capture_retry_base_secs == 0
             || limits.capture_retry_max_secs < limits.capture_retry_base_secs
@@ -871,34 +899,46 @@ impl Config {
             || limits.hold_ttl_secs == 0
             || limits.reconcile_secs == 0
         {
-            return invalid(
-                "limits.store: every cap must be positive (and capture_retry_max_secs at least \
-                 capture_retry_base_secs)"
+            wallet.push(
+                "limits.store: the wallet's caps must be positive (and capture_retry_max_secs at \
+                 least capture_retry_base_secs)"
                     .to_owned(),
             );
+        } else {
+            let budget = capture_budget_secs(limits);
+            if budget.saturating_add(limits.capture_margin_secs) >= limits.hold_ttl_secs {
+                wallet.push(format!(
+                    "limits.store: the capture retries can take up to {budget} s (back-offs with \
+                     jitter plus capture_max_attempts × wallet_timeout_secs); with \
+                     capture_margin_secs that must stay below hold_ttl_secs ({} s, the store's \
+                     limits.wallet.hold_ttl_secs)",
+                    limits.hold_ttl_secs
+                ));
+            }
         }
-        let budget = capture_budget_secs(limits);
-        if budget.saturating_add(limits.capture_margin_secs) >= limits.hold_ttl_secs {
-            return invalid(format!(
-                "limits.store: the capture retries can take up to {budget} s (back-offs with jitter \
-                 plus capture_max_attempts × wallet_timeout_secs); with capture_margin_secs that must \
-                 stay below hold_ttl_secs ({} s, the store's limits.wallet.hold_ttl_secs)",
-                limits.hold_ttl_secs
-            ));
-        }
-        let rentals = &self.limits.rentals;
-        if limits.pass_days_max == 0
-            || limits.pass_days_max > rentals.max_days
-            || limits.pass_days_max > rentals.max_paid_ahead_days
-        {
-            return invalid(
-                "limits.store.pass_days_max must be in 1..=limits.rentals.max_days and \
-                 1..=limits.rentals.max_paid_ahead_days (a tile pass buys exactly its days)"
-                    .to_owned(),
-            );
-        }
-        Ok(())
+        StoreProblems { link, wallet }
     }
+
+    /// Whether Baldosa listens for the store: the link is configured and nothing is wrong with it.
+    pub fn store_listener_enabled(&self) -> bool {
+        self.store_problems().link.is_empty()
+    }
+
+    /// Why the wallet cannot be used in `store` mode (empty: it can). In `local` mode nothing applies.
+    pub fn wallet_problems(&self) -> Vec<String> {
+        match self.store.wallet {
+            WalletMode::Local => Vec::new(),
+            WalletMode::Store => self.store_problems().wallet,
+        }
+    }
+}
+
+/// [`Config::store_problems`]: what stops the store link (Baldosa's listener, "Buy passes") and what
+/// stops the wallet in `store` mode.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct StoreProblems {
+    pub link: Vec<String>,
+    pub wallet: Vec<String>,
 }
 
 /// The worst case, in seconds, from a hold's placing to its last capture attempt ending: every
@@ -1334,10 +1374,25 @@ mod tests {
         assert!(capture_budget_secs(l) + l.capture_margin_secs < l.hold_ttl_secs);
         let mut c2 = c.clone();
         c2.limits.store.capture_max_attempts = 30;
-        assert!(invalid_message(&c2).contains("hold_ttl_secs"));
+        c2.store.wallet = WalletMode::Store;
+        // Not fatal: the server starts, and only the store wallet is unavailable.
+        assert!(c2.validate().is_ok());
+        assert!(
+            c2.wallet_problems()
+                .iter()
+                .any(|p| p.contains("hold_ttl_secs"))
+        );
+        assert!(c2.store_listener_enabled());
         let mut c3 = c.clone();
         c3.limits.store.hold_ttl_secs = 300;
-        assert!(invalid_message(&c3).contains("hold_ttl_secs"));
+        assert!(
+            c3.store_problems()
+                .wallet
+                .iter()
+                .any(|p| p.contains("hold_ttl_secs"))
+        );
+        // In `local` mode the wallet settings do not matter.
+        assert!(c3.wallet_problems().is_empty());
     }
 
     #[test]
@@ -1363,24 +1418,59 @@ mod tests {
             |c| c.limits.store.pass_days_max = c.limits.rentals.max_paid_ahead_days + 1,
             |c| c.limits.store.pass_quantity_max = 0,
         ];
+        assert_eq!(c.store_problems(), StoreProblems::default());
         for (i, f) in broken.iter().enumerate() {
             let mut c = Config::defaults().unwrap();
             f(&mut c);
-            assert!(c.validate().is_err(), "case {i}");
+            // A misconfigured store link or wallet never stops the server; it is reported.
+            assert!(c.validate().is_ok(), "case {i}");
+            assert_ne!(c.store_problems(), StoreProblems::default(), "case {i}");
         }
         assert!(!format!("{c:?}").contains("dev-baldosa-store-secret"));
     }
 
     #[test]
-    fn production_refuses_the_development_store_secret_and_an_open_listener() {
-        for bad in ["", "dev-baldosa-store-secret", "short"] {
+    fn production_switches_off_a_store_link_with_a_weak_secret_or_an_open_listener() {
+        for bad in ["dev-baldosa-store-secret", "short"] {
             let mut c = production();
             c.store.secret = bad.into();
-            assert!(invalid_message(&c).contains("store.secret"), "{bad:?}");
+            c.store.wallet = WalletMode::Store;
+            assert!(c.validate().is_ok(), "{bad:?}");
+            assert!(!c.store_listener_enabled(), "{bad:?}");
+            assert!(
+                c.wallet_problems()
+                    .iter()
+                    .any(|p| p.contains("store.secret"))
+            );
         }
         let mut c = production();
         c.store.internal_listen = "0.0.0.0:8090".into();
-        assert!(invalid_message(&c).contains("store.internal_listen"));
+        assert!(c.validate().is_ok());
+        assert!(!c.store_listener_enabled());
+        assert!(
+            c.store_problems()
+                .link
+                .iter()
+                .any(|p| p.contains("loopback"))
+        );
+        assert!(production().store_listener_enabled());
+    }
+
+    #[test]
+    fn production_runs_without_the_store_on_the_local_ledger_only() {
+        let mut c = production();
+        c.store.secret = String::new();
+        assert!(!c.store.enabled());
+        assert!(c.validate().is_ok());
+        assert!(!c.store_listener_enabled());
+        assert!(c.wallet_problems().is_empty());
+        c.store.wallet = WalletMode::Store;
+        assert!(c.validate().is_ok());
+        assert!(
+            c.wallet_problems()
+                .iter()
+                .any(|p| p.contains("store.secret"))
+        );
     }
 
     #[test]

@@ -228,8 +228,10 @@ sequenceDiagram
 - **Capture:** tried inline right after the commit; the `wallet.capture` message committed with the
   rental is the fallback (capturing twice is harmless), retried from 2 s doubling to 30 s for 12 attempts.
   The store releases a hold after `limits.wallet.hold_ttl_secs` (600 s), which Baldosa mirrors in
-  `limits.store.hold_ttl_secs` (**both must agree**); start-up refuses a retry policy whose worst case
-  (back-offs with jitter + attempts × `wallet_timeout_secs` + `capture_margin_secs`) does not fit inside it.
+  `limits.store.hold_ttl_secs` (**both must agree**); a retry policy whose worst case (back-offs with
+  jitter + attempts × `wallet_timeout_secs` + `capture_margin_secs`) does not fit inside it makes the store
+  wallet unavailable (logged at start-up, listed on `/admin/wallet`; coin payments answer
+  `wallet_unavailable`) rather than stopping Baldosa.
 - **Crash between commit and capture:** the bus captures when it next runs, *if that is within the hold
   TTL*. A process down for longer (or a capture delivery that died without settling its hold: a lost
   lease, a handler timeout) finds the hold released: the `wallet-reconcile` schedule (every

@@ -84,18 +84,30 @@ showcase seed, so nothing is migrated: the new service starts empty and is seede
 
 ## 6. One-off: the store's first deploy
 
-The store ([Store](../20-store.md)) is a new native service. Before pushing the commit that adds it:
+The store ([Store](../20-store.md)) is a new native service. Pushing `main` before any of this is safe:
+`deploy` builds and checks the store but releases it only when the repository variable
+`STORE_ENABLED` is `true` (Settings → Secrets and variables → Actions → Variables), and the smoke tests skip
+`/store` until it has a release. Baldosa runs with the store link off while `BALDOSA_STORE__SECRET` is empty
+(and logs, never crashes, on a weak one). To switch the store on:
 
 1. On the VM, give it its database (idempotent): `sudo /opt/platform/src/platform/postgres/setup-host.sh
    --databases store`.
 2. Edit `/etc/platform/backup.env`: `BACKUP_DATABASES="identity baldosa finexito cms store"`.
 3. Create `/etc/store/env` (mode 600) from [`platform/env/store.env.example`](../../platform/env/store.env.example):
-   Stripe keys (or leave the store unreleased until they exist: production refuses the dev provider) and the
+   Stripe keys (without them the store runs with payments off: production refuses the dev provider, and the
+   admin Store overview says so) and the
    Baldosa secret, which also goes in `/etc/baldosa/env` as `BALDOSA_STORE__SECRET`. In Stripe, add the
    webhook endpoint `https://ehsandar.dev/store/api/webhooks/stripe`.
-4. Push `main` and let `deploy` run: `platform config` creates the `store` user and `/opt/store/releases`,
-   installs `store.service` and the Caddyfile's `/store/` rules; the releases put `store-api` and `store-web`
-   in place. `platform smoke` must pass `/store/api/healthz` and `/store/`.
+4. `systemctl restart baldosa-api` and check its log: no "store link misconfigured" line, and "store
+   listener" on `127.0.0.1:8090`.
+5. Set the repository variable `STORE_ENABLED=true` and run `deploy` (push or Actions → Run workflow):
+   `platform config` creates the `store` user and `/opt/store/releases`, installs `store.service` and the
+   Caddyfile's `/store/` rules; the releases put `store-api` and `store-web` in place. `platform smoke` then
+   checks `/store/api/healthz` and `/store/` too.
+6. Problems with the store's or Baldosa's store settings are logged at start-up and listed on the admin site
+   (Baldosa → Wallet, and the Store overview "Configuration problems"); only the affected actions fail until
+   they are fixed ([Store §12.1](../20-store.md#121-when-something-is-misconfigured) lists what each does).
+   Only an exposed listener or an invalid bus configuration stops the store from starting.
 
 ## 7. One-off: Ledger migration (Baldosa's coins into the platform wallet)
 

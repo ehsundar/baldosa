@@ -493,6 +493,11 @@ pub async fn deliver(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Some(sub) = s.config.subscribers.get(&app).cloned() else {
         return Err(HandlerError::retry(format!("{app} is not configured")));
     };
+    if let Some(why) = s.config.subscriber_problem(&app) {
+        return Err(HandlerError::Retry(format!(
+            "{app} is switched off by a configuration problem: {why}"
+        )));
+    }
     let (http, limits) = (s.http.clone(), s.config.limits.events.clone());
     let answer = subscribers::post_event(
         &http,

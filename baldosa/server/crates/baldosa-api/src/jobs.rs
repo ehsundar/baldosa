@@ -35,7 +35,7 @@ pub const IDEMPOTENCY_SWEEP: &str = "idempotency.sweep";
 pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
     let mut b = Bus::builder(pool, config.bus.clone(), config.limits.bus.clone())
         .state(Arc::new(config.clone()))
-        .state(StoreClient::new(config)?)
+        .state(StoreClient::new(config))
         .subscribe("rentals-sweep", RENTALS_SWEEP, sweep_rentals)
         .subscribe_with(
             "wallet-capture",

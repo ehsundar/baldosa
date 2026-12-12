@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT healthy FROM subscribers WHERE id = 'baldosa'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "healthy",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "subscribers",
+            "name": "healthy"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e64d6daab9db10fe169b8ab4fee45f9846f2f8e05758cdb1ba382bd515e09600"
+}

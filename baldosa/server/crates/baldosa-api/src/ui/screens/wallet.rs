@@ -49,6 +49,9 @@ pub fn redeem_form(config: &Config) -> Form {
 /// `/wallet`): `{origin}{store.public_path}/plans/{store.plan_slug}?return={web path}{return_route}`.
 /// Only for web clients, and only when the web app is served over `https` (BUI opens no other URL).
 pub fn buy_passes_url(config: &Config, caps: &Capabilities, return_route: &str) -> Option<String> {
+    if !config.store_listener_enabled() {
+        return None;
+    }
     let (host, web_path) = web_origin(config, caps)?;
     Some(format!(
         "https://{host}{}/plans/{}?return={web_path}{return_route}",
@@ -74,6 +77,9 @@ fn web_origin(config: &Config, caps: &Capabilities) -> Option<(String, String)> 
 /// The store's wallet page (balance, history, vouchers), for web clients on an `https` origin:
 /// `https://{host}{store.public_path}/wallet`.
 pub fn store_wallet_url(config: &Config, caps: &Capabilities) -> Option<String> {
+    if !config.store_listener_enabled() {
+        return None;
+    }
     let (host, _) = web_origin(config, caps)?;
     Some(format!("https://{host}{}/wallet", config.store.public_path))
 }

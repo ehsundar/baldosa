@@ -206,7 +206,10 @@ pub async fn run(
             }
         }
         AdminCommand::MigrateLedger { dry_run } => {
-            let client = StoreClient::new(config)?;
+            let client = StoreClient::new(config);
+            if let Some(problem) = client.problem() {
+                anyhow::bail!("{problem}");
+            }
             match ledger_migration::run(pool, config, &client, dry_run).await {
                 Ok(r) => {
                     println!(

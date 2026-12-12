@@ -167,7 +167,10 @@ pub struct StoreClient {
     secret: String,
     subscriber: String,
     max_body: usize,
-    http: reqwest::Client,
+    /// The HTTP client, or why there is none: a misconfigured wallet (`Config::wallet_problems`) or a
+    /// client that could not be built. Then every call fails with [`WalletError::Unavailable`] and
+    /// nothing else in Baldosa is affected.
+    http: Result<reqwest::Client, String>,
 }
 
 impl std::fmt::Debug for StoreClient {
@@ -192,22 +195,36 @@ struct ErrorBody {
 }
 
 impl StoreClient {
-    /// Builds the client once (at start-up); fails when the HTTP client cannot be built, rather than
-    /// falling back to one without the timeout.
-    pub fn new(config: &Config) -> anyhow::Result<Self> {
-        let timeout = Duration::from_secs(config.limits.store.wallet_timeout_secs);
-        let http = reqwest::Client::builder()
-            .timeout(timeout)
-            .connect_timeout(timeout)
-            .build()
-            .map_err(|e| anyhow::anyhow!("building the store's HTTP client: {e}"))?;
-        Ok(Self {
+    /// Builds the client once (at start-up). Never fails: when the wallet is misconfigured, or the HTTP
+    /// client cannot be built (never one without the timeout), the client answers every call with
+    /// [`WalletError::Unavailable`] saying why.
+    pub fn new(config: &Config) -> Self {
+        let problems = config.store_problems().wallet;
+        let http = if problems.is_empty() {
+            let timeout = Duration::from_secs(config.limits.store.wallet_timeout_secs);
+            reqwest::Client::builder()
+                .timeout(timeout)
+                .connect_timeout(timeout)
+                .build()
+                .map_err(|e| format!("building the store's HTTP client: {e}"))
+        } else {
+            Err(format!(
+                "the store wallet is misconfigured: {}",
+                problems.join("; ")
+            ))
+        };
+        Self {
             base: config.store.internal_url.trim_end_matches('/').to_owned(),
             secret: config.store.secret.clone(),
             subscriber: config.store.subscriber_id.clone(),
             max_body: config.limits.store.wallet_response_bytes,
             http,
-        })
+        }
+    }
+
+    /// Why this client cannot call the store, if it cannot.
+    pub fn problem(&self) -> Option<&str> {
+        self.http.as_ref().err().map(String::as_str)
     }
 
     /// One signed call; the decoded `200` body or the mapped error.
@@ -219,6 +236,10 @@ impl StoreClient {
         idempotency_key: Option<&str>,
     ) -> Result<T, WalletError> {
         let unavailable = |e: &dyn std::fmt::Display| WalletError::Unavailable(e.to_string());
+        let http = self
+            .http
+            .as_ref()
+            .map_err(|p| WalletError::Unavailable(p.clone()))?;
         let bytes = match body {
             Some(b) => serde_json::to_vec(b).map_err(|e| unavailable(&e))?,
             None => Vec::new(),
@@ -226,8 +247,7 @@ impl StoreClient {
         let t = OffsetDateTime::now_utc().unix_timestamp();
         let sig = signature::sign(&self.secret, t, method.as_str(), path, &bytes)
             .map_err(|e| unavailable(&e))?;
-        let mut req = self
-            .http
+        let mut req = http
             .request(method, format!("{}{path}", self.base))
             .header(signature::SUBSCRIBER_HEADER, &self.subscriber)
             .header(signature::HEADER, sig);
