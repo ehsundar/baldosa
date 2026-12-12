@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payments (id, order_id, provider, kind, provider_ref, charged_currency,\n                               charged_amount, settled_currency, settled_amount, settled_fee, hosted_invoice_url)\n         VALUES ($1, $2, $3, 'charge', $4, $5, $6, $7, $8, $9, $10)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f02f92f680109d4adcf8a5b3976a74327e1fbd985c86717fbf21840cae54093d"
+}

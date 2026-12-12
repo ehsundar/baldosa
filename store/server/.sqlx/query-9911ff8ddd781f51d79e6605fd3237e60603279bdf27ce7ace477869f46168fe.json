@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             coalesce(-sum(balance) FILTER (WHERE kind = 'mint'), 0)::bigint AS \"issued!\",\n             coalesce(sum(balance) FILTER (WHERE kind = 'holds'), 0)::bigint AS \"held!\",\n             coalesce(sum(balance) FILTER (WHERE kind = 'revenue'), 0)::bigint AS \"spent!\",\n             coalesce(sum(balance) FILTER (WHERE kind = 'member'), 0)::bigint AS \"in_wallets!\",\n             count(*) FILTER (WHERE kind = 'member') AS \"members!\"\n           FROM wallet_accounts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issued!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "held!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "spent!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "in_wallets!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "members!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "9911ff8ddd781f51d79e6605fd3237e60603279bdf27ce7ace477869f46168fe"
+}

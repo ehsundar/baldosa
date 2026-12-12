@@ -1,4 +1,4 @@
-//! `baldosa admin grant | voucher | user | check-ledger` (`docs/06-api.md` §4,
+//! `baldosa admin grant | voucher | user | check-ledger | migrate-ledger` (`docs/06-api.md` §4,
 //! `docs/runbooks/admin-operations.md`): the same services as the admin screens, with the CLI as the
 //! (null) audit actor.
 
@@ -9,7 +9,10 @@ use baldosa_api::{
     admin,
     coins::{self, Actor, VoucherInput},
     config::Config,
+    ledger_migration,
     repo::{ledger, users, vouchers},
+    store::client::StoreClient,
+    wallet::{self, Wallet},
 };
 use sqlx::PgPool;
 use time::{Date, macros::format_description};
@@ -139,7 +142,7 @@ pub async fn run(
             command: VoucherCommand::Disable { voucher },
         } => {
             let v = find_voucher(pool, &voucher).await?;
-            if coins::disable_voucher(pool, Actor::Cli, v.id).await? {
+            if coins::disable_voucher(pool, config, Actor::Cli, v.id).await? {
                 println!("disabled {}", v.code);
             } else {
                 println!("{} was already disabled", v.code);
@@ -183,7 +186,10 @@ pub async fn run(
                 u.id,
                 u.role.as_str(),
                 if u.active { "active" } else { "suspended" },
-                ledger::balance_of(pool, u.id).await?
+                match wallet::balance(pool, &Wallet::from_config(config)?, u.id).await {
+                    Ok(b) => b.to_string(),
+                    Err(e) => format!("unavailable ({e})"),
+                }
             );
         }
         AdminCommand::CheckLedger => {
@@ -197,6 +203,47 @@ pub async fn run(
                 }
                 eprintln!("{} violation(s)", issues.len());
                 return Ok(ExitCode::FAILURE);
+            }
+        }
+        AdminCommand::MigrateLedger { dry_run } => {
+            let client = StoreClient::new(config)?;
+            match ledger_migration::run(pool, config, &client, dry_run).await {
+                Ok(r) => {
+                    println!(
+                        "{}{} member transfers, {} vouchers, {} members; {} coins issued, {} spent",
+                        if r.dry_run {
+                            "dry run: would send "
+                        } else {
+                            ""
+                        },
+                        r.transfers,
+                        r.vouchers,
+                        r.members,
+                        r.issued,
+                        r.spent
+                    );
+                    if !r.dry_run {
+                        println!(
+                            "transfers: {} imported, {} already there; vouchers: {} imported, {} \
+                             already there",
+                            r.imported, r.already, r.vouchers_imported, r.vouchers_already
+                        );
+                        if let Some(c) = &r.wallet_check {
+                            println!(
+                                "wallet check OK: {} issued, {} held, {} spent, {} in member wallets",
+                                c.issued, c.held, c.spent, c.members_total
+                            );
+                        }
+                        println!(
+                            "every balance matches: set store.wallet = \"store\" \
+                             (BALDOSA_STORE__WALLET=store) and restart"
+                        );
+                    }
+                }
+                Err(e) => {
+                    eprintln!("ledger migration refused: {e}");
+                    return Ok(ExitCode::FAILURE);
+                }
             }
         }
         AdminCommand::World { .. }

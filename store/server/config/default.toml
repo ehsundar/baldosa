@@ -1,0 +1,213 @@
+# Store and wallet configuration: defaults for local development (docs/20-store.md §12).
+#
+# Layers, later wins:
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. an optional TOML file named by `--config <path>` or STORE_CONFIG
+#   3. environment variables: STORE_<SECTION>__<KEY> (double underscore between levels),
+#      e.g. STORE_SUBSCRIBERS__BALDOSA__SECRET=… or STORE_LIMITS__SHOP__QUANTITY_MAX=500.
+#      DATABASE_URL overrides database.url.
+#
+# Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
+
+# "development" or "production". Production refuses pretty logs, the dev payment provider and
+# subscribers without a secret.
+environment = "development"
+# The store's public address (links on invoices, provider return URLs in phase 2).
+public_url = "https://ehsandar.dev/store"
+
+[server]
+# Loopback only. `bind` is the public API (the gateway sends /store/api/* here, prefix stripped);
+# `internal_bind` is the internal API for apps (/internal/…), never routed by the gateway.
+bind = "127.0.0.1:8085"
+internal_bind = "127.0.0.1:8086"
+
+[log]
+# "pretty" (development) or "json" (production).
+format = "pretty"
+filter = "info,store=debug,bus=info,tower_http=info,sqlx=warn"
+
+[database]
+url = "postgres://store:store@localhost:5432/store"
+max_connections = 10
+acquire_timeout_secs = 5
+migrate_on_start = true
+
+[payments]
+# "dev" (a local Pay / Fail page; refused in production) or "stripe" (phase 2).
+provider = "dev"
+# Which of a product's prices may be offered; any ISO 4217 currency the store knows (`currency` module).
+currencies = ["usd", "eur", "gbp", "jpy"]
+default_currency = "usd"
+# CF-IPCountry → the currency preselected on a product page.
+country_currency = { GB = "gbp", DE = "eur", FR = "eur", ES = "eur", IT = "eur", NL = "eur", IE = "eur", JP = "jpy" }
+
+[stripe]
+# STORE_STRIPE__SECRET_KEY, STORE_STRIPE__WEBHOOK_SECRET; test keys locally (`stripe listen` prints the
+# webhook secret, docs/runbooks/local-development.md). Used when [payments] provider = "stripe".
+secret_key = ""
+webhook_secret = ""
+# Stripe also issues its own invoice (linked from ours as the hosted copy).
+invoice_creation = true
+api_base = "https://api.stripe.com"
+
+[coins]
+# Coins per major unit, as decimal strings (no floats near money). "coin": "auto:<currency>" =
+# ceil(minor amount × factor / 10^exponent), computed once when the revision is saved and stored with it.
+per_major_unit = { usd = "5", eur = "5.5", gbp = "6" }
+
+[seller]
+# Printed on invoices. Fill in before live keys are configured.
+name = "ehsandar.dev (development)"
+address = []
+email = ""
+tax_id = ""
+
+[invoices]
+# Numbers are `<prefix>-<year>-<sequence>` (credit notes `<prefix>-CN-<year>-<sequence>`), gapless per year.
+prefix = "EHS"
+sequence_digits = 6
+
+# Apps that own grant types (docs/20-store-contract.md). The key is the app id; its grant types must
+# start with `<id>.`. Removing a block takes the app's products off sale.
+[subscribers.baldosa]
+internal_url = "http://127.0.0.1:8090/internal/store"
+# HMAC key for deliveries and for the app's calls back (STORE_SUBSCRIBERS__BALDOSA__SECRET).
+secret = "dev-baldosa-store-secret"
+
+[bus]
+# The bus (docs/21-bus.md, ADR-0027): payments and fulfilment run on it, in this database (schema `bus`).
+# Runs inside `serve`; the admin screens are at /admin/bus.
+workers              = 4
+beat_ms              = 1_000
+lease_secs           = 120
+# A handler running longer is stopped and retried. Shorter than lease_secs, longer than an app call.
+handler_timeout_secs = 60
+retention_days       = 30
+prune_every_secs     = 60
+batch_size           = 500
+# Default retries of local handlers: min(retry_max_ms, retry_base_ms × 2^(attempt − 1)) ± 20 %, then dead.
+retry_base_ms        = 5_000
+retry_max_ms         = 3_600_000
+max_attempts         = 25
+
+[limits.shop]
+# Bytes of one product's JSON in the admin editor.
+product_json_bytes = 20_000
+# Grants and prices per product; units of one grant.
+grants_per_product = 10
+prices_per_product = 20
+quantity_max = 1_000
+# Largest price, in minor units of any currency, and in coins.
+price_max_minor = 100_000_000
+coin_price_max = 1_000_000
+# Characters of a SKU, plan slug, product or plan name and description.
+sku_chars = 64
+slug_chars = 64
+name_chars = 120
+description_chars = 2_000
+# Bytes of an app's description of one grant (title, lines and icon) and lines in it.
+display_bytes = 2_000
+display_lines = 5
+# Money orders still pending per person (abandoned checkouts).
+pending_orders_per_user = 10
+# Characters of a `return` path an app links with.
+return_path_chars = 200
+# Products listed per plan on the store's home; orders per page of a member's history.
+home_products_per_plan = 3
+orders_page_size = 50
+
+[limits.events]
+# Deliveries to apps: retries with back-off from retry_base_ms up to retry_max_ms, max_attempts runs
+# (about two days), then dead.
+max_attempts = 50
+retry_base_ms = 5_000
+retry_max_ms = 3_600_000
+# One HTTP call to an app (deliveries, grant types, describe).
+timeout_secs = 10
+# Largest answer accepted from an app, in bytes.
+response_bytes = 262_144
+# A signed request whose `t` is further than this from now is refused.
+signature_tolerance_secs = 300
+# How often apps' grant types are fetched again (a bus schedule).
+grant_types_refresh_secs = 300
+# How often dead deliveries are copied onto their order lines (a bus schedule).
+dead_scan_secs = 30
+# Events per page of GET /internal/events.
+pull_page_size = 100
+# GET /internal/events only lists events older than this, so a transaction still open when a later one
+# committed cannot be skipped by the cursor. Longer than any transaction that writes grant events
+# (bus.handler_timeout_secs; checked at start-up).
+pull_lag_secs = 90
+# Dead deliveries looked at per scan.
+dead_scan_batch = 1_000
+
+[limits.wallet]
+# Coins an app may hold at once; holds not captured or released in hold_ttl_secs are released.
+hold_max = 1_000_000
+hold_ttl_secs = 600
+# Ceiling of a member balance.
+balance_max = 10_000_000_000
+# One admin grant, one app grant (welcome, grant, voucher).
+admin_grant_max = 1_000_000
+app_grant_max = 1_000_000
+# Vouchers: coins per voucher, redemptions, days until expiry (0 = never), code characters.
+voucher_amount_max = 100_000
+voucher_redemptions_max = 10_000
+voucher_days_max = 3_650
+voucher_code_chars = 32
+# Characters of a memo or note; characters of an app's idempotency key.
+memo_chars = 200
+idempotency_key_chars = 256
+# Lines of history on the wallet screen.
+history_shown = 100
+# Transfers or vouchers per call of the one-off ledger import (POST /internal/wallet/import…).
+import_batch_max = 1_000
+
+[limits.stripe]
+# A webhook whose signed time is further than this from now is refused.
+webhook_tolerance_secs = 300
+# How long a Checkout Session stays open (Stripe allows 1800 to 86400).
+session_expires_secs = 3_600
+# One call to Stripe's API.
+timeout_secs = 15
+# The reconciler (a bus schedule): how often, how old a pending order must be before Stripe is asked,
+# and orders looked at per run.
+reconcile_secs = 300
+reconcile_after_secs = 600
+reconcile_batch = 100
+# Retries of the `payments` handler (calls to Stripe for the balance transaction and invoice).
+event_retry_base_ms = 5_000
+event_retry_max_ms = 600_000
+event_max_attempts = 30
+
+[limits.admin]
+# Rows per admin list; audit entries on the overview; days on the sales overview.
+page_size = 100
+audit_entries = 20
+sales_days = 30
+# Characters of an admin search.
+search_chars = 200
+
+[limits.api]
+# Largest request body, in bytes (a product JSON of product_json_bytes fits).
+body_bytes = 65_536
+# Largest request body on the internal listener, in bytes: a ledger import batch of
+# wallet.import_batch_max transfers fits.
+internal_body_bytes = 1_048_576
+# Largest BUI screen document, in bytes (docs/12-server-driven-ui.md §15).
+bui_screen_bytes = 200_000
+idempotency_key_max_bytes = 128
+idempotency_ttl_secs = 86_400
+idempotency_claim_secs = 60
+# How often expired action results are deleted (a bus schedule).
+idempotency_sweep_secs = 3_600
+
+[limits.bus]
+# Largest message payload and headers, in bytes of JSON.
+payload_bytes = 65_536
+headers_bytes = 4_096
+# Longest topic, subscription or schedule name, and ordering or dedup key, in bytes.
+name_bytes    = 200
+key_bytes     = 500
+# Longest error kept on a delivery, in bytes.
+error_bytes   = 4_000

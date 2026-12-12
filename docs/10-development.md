@@ -48,7 +48,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   └── infra/
 │       ├── docker-compose.dev.yml   # local: postgres + minio + gateway (Caddy on :8000), project `baldosa`
 │       ├── minio/init.sh            # creates baldosa-public (anonymous read) and baldosa-private
-│       ├── postgres/dev-init.sql    # the local identity, Finexito and CMS databases
+│       ├── postgres/dev-init.sql    # the local identity, Finexito, CMS, store and bus databases
 │       └── r2/                      # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
 ├── finexito/                        # the task manager (docs/17-finexito.md)
 │   ├── server/                      # crate `finexito`: axum, hand-written SQL, BUI screens and actions
@@ -57,13 +57,16 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── server/                      # crate `cms`: axum, hand-written SQL, Markdown → BUI, admin screens
 │   │   └── seed/                    # showcase content (`just cms-seed`)
 │   └── web/                         # createApp from @ehsandar/bui (served under /cms/)
+├── store/                           # the store and the platform wallet (docs/20-store.md)
+│   ├── server/                      # crate `store`: axum, hand-written SQL, BUI screens, Stripe, the bus (`just store-seed`)
+│   └── web/                         # createApp from @ehsandar/bui (served under /store/)
 ├── identity/                        # platform identity service (own Cargo workspace, docs/16-identity.md)
 │   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
 │   └── migrations/  src/  .sqlx/
 ├── platform/                        # what runs the VM (docs/09-infrastructure.md)
 │   ├── caddy/                       # Caddyfile (production gateway), Caddyfile.dev, snippets.caddy
 │   ├── cloudflared/config.yml       # tunnel ingress
-│   ├── systemd/                     # identity, baldosa-api, cloudflared, platform-backup (+ timer)
+│   ├── systemd/                     # identity, baldosa-api, finexito, cms, store, cloudflared, platform-backup (+ timer)
 │   ├── env/                         # templates of the secret files in /etc/<service>/env
 │   ├── postgres/setup-host.sh       # PostgreSQL 17 on the VM: roles, databases, pg_hba, ufw
 │   ├── backup/                      # nightly pg_dump → R2, retention, restore, local rehearsal
@@ -154,6 +157,7 @@ See the [local development runbook](runbooks/local-development.md).
 | API (direct, no identity headers) | `http://localhost:8080` |
 | Identity service | `http://localhost:8081` (public), `:8082` (internal) |
 | Web client (Vite, direct) | `http://localhost:5173/baldosa/` |
+| Store | `http://localhost:8000/store/` (gateway); server `:8085` (public), `:8086` (internal); Vite `:5177`; Baldosa's internal listener `:8090` |
 | iOS client | Simulator → `http://localhost:8080` |
 | Postgres | `localhost:5432` |
 | MinIO (R2 stand-in) | `http://localhost:9000` (console `:9001`) |

@@ -17,7 +17,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 fn app(pool: PgPool) -> Router {
-    router(AppState::new(pool, Config::defaults().unwrap())).unwrap()
+    router(AppState::new(pool, Config::defaults().unwrap()).unwrap()).unwrap()
 }
 
 async fn send(app: Router, req: Request<Body>) -> (StatusCode, header::HeaderMap, Value) {

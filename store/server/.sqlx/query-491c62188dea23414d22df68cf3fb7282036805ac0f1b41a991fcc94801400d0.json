@@ -1,0 +1,179 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id, i.number, i.series, i.order_id, o.user_id, i.seller, i.buyer, i.lines, i.currency,\n                i.total, i.taxes,\n                coalesce(i.hosted_url,\n                         (SELECT p.hosted_invoice_url FROM payments p\n                           WHERE p.order_id = i.order_id AND p.kind = 'charge' AND i.series = 'invoice'\n                             AND p.hosted_invoice_url IS NOT NULL\n                           ORDER BY p.created_at LIMIT 1)) AS hosted_url,\n                i.issued_at, ref.number AS \"refers_to?\"\n           FROM invoices i JOIN orders o ON o.id = i.order_id\n           LEFT JOIN invoices ref ON ref.id = i.invoice_id\n          WHERE i.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "number",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "series",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "series"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "order_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "order_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "seller",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "seller"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "buyer",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "buyer"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "lines",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "lines"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "total",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "total"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "taxes",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "taxes"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "hosted_url",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "issued_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "issued_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "refers_to?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "invoices",
+            "name": "number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      true
+    ]
+  },
+  "hash": "491c62188dea23414d22df68cf3fb7282036805ac0f1b41a991fcc94801400d0"
+}

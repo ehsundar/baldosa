@@ -55,6 +55,8 @@ pub struct Config {
     pub media: MediaConfig,
     pub pricing: PricingConfig,
     pub coins: CoinsConfig,
+    /// The platform store (`docs/20-store.md`): Baldosa's internal listener and the shared secret.
+    pub store: StoreConfig,
     pub limits: Limits,
 }
 
@@ -76,6 +78,54 @@ pub struct PricingConfig {
 pub struct CoinsConfig {
     /// Coins from the mint on a member's first sign-in; 0 disables the welcome bonus.
     pub welcome_bonus: i64,
+}
+
+/// The platform store (`docs/20-store.md`, `docs/20-store-contract.md`). Baldosa subscribes to it: the
+/// store calls Baldosa's internal listener (grant types, describe, events), signed with `secret`.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoreConfig {
+    /// Baldosa's internal listener for the store (`/internal/store/...`); loopback, never routed.
+    pub internal_listen: String,
+    /// The store's internal API (the wallet's holds and grants; used from phase 2).
+    pub internal_url: String,
+    /// HMAC-SHA256 key shared with the store (`BALDOSA_STORE__SECRET`, the same value as the store's
+    /// `STORE_SUBSCRIBERS__BALDOSA__SECRET`).
+    pub secret: String,
+    /// The store's web app on the platform origin ("Buy passes" links go to `{public_path}/plans/…`).
+    pub public_path: String,
+    /// Baldosa's subscriber id in the store; every grant type starts with `{subscriber_id}.`.
+    pub subscriber_id: String,
+    /// The store plan that sells Baldosa's passes (linked from "Buy passes").
+    pub plan_slug: String,
+    /// Which ledger pays for rentals and holds balances (ADR-0026): `local` (Baldosa's own ledger,
+    /// as before the move) or `store` (the platform wallet: holds, captures and grants through the
+    /// store's internal API). Flipped to `store` only after `baldosa admin migrate-ledger` succeeds.
+    pub wallet: WalletMode,
+}
+
+/// Which ledger Baldosa uses (`store.wallet`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WalletMode {
+    /// Baldosa's own ledger (accounts, transfers, postings, vouchers).
+    Local,
+    /// The platform wallet in the store.
+    Store,
+}
+
+impl std::fmt::Debug for StoreConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StoreConfig")
+            .field("internal_listen", &self.internal_listen)
+            .field("internal_url", &self.internal_url)
+            .field("secret", &"<redacted>")
+            .field("public_path", &self.public_path)
+            .field("subscriber_id", &self.subscriber_id)
+            .field("plan_slug", &self.plan_slug)
+            .field("wallet", &self.wallet)
+            .finish()
+    }
 }
 
 /// Where the server runs (`BALDOSA_ENVIRONMENT`).
@@ -324,6 +374,7 @@ pub struct Limits {
     pub world: WorldLimits,
     pub api: ApiLimits,
     pub rate: RateLimits,
+    pub store: StoreLimits,
     /// What may be published on the bus.
     pub bus: bus::Limits,
 }
@@ -409,6 +460,40 @@ pub struct ApiLimits {
     pub idempotency_claim_secs: u64,
     pub idempotency_sweep_secs: u64,
     pub search_query_max: u32,
+}
+
+/// Limits §4: the platform store and its passes.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StoreLimits {
+    /// A `Store-Signature` whose `t` is further than this from now is refused.
+    pub signature_tolerance_secs: u64,
+    /// Longest tile or renewal pass, in days (the grant types' `params_schema` maximum).
+    pub pass_days_max: u32,
+    /// Most passes in one grant.
+    pub pass_quantity_max: u32,
+    /// Most grants in one `POST /grants/describe`.
+    pub describe_grants_max: u32,
+    /// Timeout of one call to the store's internal wallet API.
+    pub wallet_timeout_secs: u64,
+    /// Largest response body read from the store's internal API.
+    pub wallet_response_bytes: usize,
+    /// Capture retries (the `wallet-capture` subscription): first back-off, longest back-off and
+    /// attempts. They must fit well inside the store's `limits.wallet.hold_ttl_secs` (600 s).
+    pub capture_retry_base_secs: u64,
+    pub capture_retry_max_secs: u64,
+    pub capture_max_attempts: u32,
+    /// How long the store keeps an uncaptured hold: **must equal the store's
+    /// `limits.wallet.hold_ttl_secs`**. The capture retries' worst case must end well inside it.
+    pub hold_ttl_secs: u64,
+    /// Slack between the capture retries' worst case and `hold_ttl_secs` (the bus's beat, clocks).
+    pub capture_margin_secs: u64,
+    /// How often the `wallet-reconcile` schedule looks for holds still `held` after
+    /// `hold_ttl_secs + capture_margin_secs`.
+    pub reconcile_secs: u64,
+    /// Transfers or vouchers per import call of `baldosa admin migrate-ledger` (at most the store's
+    /// `limits.wallet.import_batch_max`).
+    pub import_batch_max: u32,
 }
 
 /// Limits §7: rate limits.
@@ -614,6 +699,7 @@ impl Config {
                 return invalid("limits.rate entries need positive requests and per_secs");
             }
         }
+        self.validate_store()?;
         let auth = &self.auth;
         if auth.user_cache_max_entries == 0 || auth.identity_timeout_secs == 0 {
             return invalid(
@@ -668,6 +754,24 @@ impl Config {
                 "auth.service_secret must be a random secret of 32+ characters".to_owned(),
             );
         }
+        if self.store.secret.len() < 32 || self.store.secret.starts_with("dev-") {
+            return invalid(
+                "store.secret must be a random secret of 32+ characters (BALDOSA_STORE__SECRET)"
+                    .to_owned(),
+            );
+        }
+        let loopback = self
+            .store
+            .internal_listen
+            .parse::<std::net::SocketAddr>()
+            .is_ok_and(|a| a.ip().is_loopback());
+        if !loopback {
+            return invalid(format!(
+                "store.internal_listen must be a loopback address (the store's calls never pass the \
+                 gateway), got {:?}",
+                self.store.internal_listen
+            ));
+        }
         let dev = Self::defaults()?.storage;
         let storage = &self.storage;
         if storage.access_key_id.is_empty()
@@ -708,6 +812,109 @@ impl Config {
         }
         Ok(())
     }
+}
+
+impl Config {
+    /// `[store]` and `[limits.store]`.
+    fn validate_store(&self) -> Result<(), ConfigError> {
+        let invalid = |msg: String| Err(ConfigError::Invalid(msg));
+        let store = &self.store;
+        let limits = &self.limits.store;
+        if store
+            .internal_listen
+            .parse::<std::net::SocketAddr>()
+            .is_err()
+        {
+            return invalid(format!(
+                "store.internal_listen must be an address and port such as 127.0.0.1:8090, got {:?}",
+                store.internal_listen
+            ));
+        }
+        if !is_origin(&store.internal_url) {
+            return invalid(format!(
+                "store.internal_url must be an http(s) origin without a path, got {:?}",
+                store.internal_url
+            ));
+        }
+        let path_ok = store.public_path.starts_with('/')
+            && !store.public_path.ends_with('/')
+            && store
+                .public_path
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"/-_".contains(&b));
+        if !path_ok {
+            return invalid(format!(
+                "store.public_path must be a path such as /store (no trailing slash), got {:?}",
+                store.public_path
+            ));
+        }
+        let slug = |s: &str| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
+        };
+        if !slug(&store.subscriber_id) || !slug(&store.plan_slug) {
+            return invalid(
+                "store.subscriber_id and store.plan_slug must be lower-case letters, digits, - or _"
+                    .to_owned(),
+            );
+        }
+        if limits.signature_tolerance_secs == 0
+            || limits.pass_quantity_max == 0
+            || limits.describe_grants_max == 0
+            || limits.wallet_timeout_secs == 0
+            || limits.wallet_response_bytes == 0
+            || limits.capture_retry_base_secs == 0
+            || limits.capture_retry_max_secs < limits.capture_retry_base_secs
+            || limits.capture_max_attempts == 0
+            || limits.import_batch_max == 0
+            || limits.hold_ttl_secs == 0
+            || limits.reconcile_secs == 0
+        {
+            return invalid(
+                "limits.store: every cap must be positive (and capture_retry_max_secs at least \
+                 capture_retry_base_secs)"
+                    .to_owned(),
+            );
+        }
+        let budget = capture_budget_secs(limits);
+        if budget.saturating_add(limits.capture_margin_secs) >= limits.hold_ttl_secs {
+            return invalid(format!(
+                "limits.store: the capture retries can take up to {budget} s (back-offs with jitter \
+                 plus capture_max_attempts × wallet_timeout_secs); with capture_margin_secs that must \
+                 stay below hold_ttl_secs ({} s, the store's limits.wallet.hold_ttl_secs)",
+                limits.hold_ttl_secs
+            ));
+        }
+        let rentals = &self.limits.rentals;
+        if limits.pass_days_max == 0
+            || limits.pass_days_max > rentals.max_days
+            || limits.pass_days_max > rentals.max_paid_ahead_days
+        {
+            return invalid(
+                "limits.store.pass_days_max must be in 1..=limits.rentals.max_days and \
+                 1..=limits.rentals.max_paid_ahead_days (a tile pass buys exactly its days)"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// The worst case, in seconds, from a hold's placing to its last capture attempt ending: every
+/// back-off between attempts at its upper jitter bound (+20 %, `bus::Retry`), plus every attempt
+/// taking the full `wallet_timeout_secs`.
+pub fn capture_budget_secs(l: &StoreLimits) -> u64 {
+    let mut backoffs: u64 = 0;
+    for attempt in 1..l.capture_max_attempts {
+        let shift = (attempt - 1).min(62);
+        let raw = l
+            .capture_retry_base_secs
+            .saturating_mul(1u64 << shift)
+            .min(l.capture_retry_max_secs);
+        backoffs = backoffs.saturating_add(raw.saturating_mul(6).div_ceil(5));
+    }
+    backoffs.saturating_add(u64::from(l.capture_max_attempts).saturating_mul(l.wallet_timeout_secs))
 }
 
 fn api_ok(api: &ApiLimits) -> Result<(), ()> {
@@ -1114,7 +1321,66 @@ mod tests {
         c.server.cors_origins = vec!["https://baldosa.example.com".to_owned()];
         c.log.format = LogFormat::Json;
         c.auth.service_secret = "a-long-random-production-service-secret".to_owned();
+        c.store.secret = "a-long-random-production-store-secret".to_owned();
         c
+    }
+
+    #[test]
+    fn the_capture_budget_must_fit_inside_the_hold_ttl() {
+        let c = Config::defaults().unwrap();
+        let l = &c.limits.store;
+        // 2+4+8+16+30×7 s of back-off, each +20 % rounded up (3+5+10+20+36×7 = 290), + 12 × 10 s.
+        assert_eq!(capture_budget_secs(l), 290 + 120);
+        assert!(capture_budget_secs(l) + l.capture_margin_secs < l.hold_ttl_secs);
+        let mut c2 = c.clone();
+        c2.limits.store.capture_max_attempts = 30;
+        assert!(invalid_message(&c2).contains("hold_ttl_secs"));
+        let mut c3 = c.clone();
+        c3.limits.store.hold_ttl_secs = 300;
+        assert!(invalid_message(&c3).contains("hold_ttl_secs"));
+    }
+
+    #[test]
+    fn store_settings_are_validated() {
+        let c = Config::defaults().unwrap();
+        assert_eq!(c.store.internal_listen, "127.0.0.1:8090");
+        assert_eq!(c.store.internal_url, "http://127.0.0.1:8086");
+        assert_eq!(c.store.secret, "dev-baldosa-store-secret");
+        assert_eq!(c.store.public_path, "/store");
+        assert_eq!(c.store.subscriber_id, "baldosa");
+        assert_eq!(c.store.plan_slug, "baldosa-tiles");
+        assert_eq!(c.limits.store.signature_tolerance_secs, 300);
+        assert_eq!(c.limits.store.pass_days_max, 60);
+        let broken: [fn(&mut Config); 10] = [
+            |c| c.store.internal_listen = "localhost".into(),
+            |c| c.store.internal_url = "http://127.0.0.1:8086/internal".into(),
+            |c| c.store.public_path = "store".into(),
+            |c| c.store.public_path = "/store/".into(),
+            |c| c.store.subscriber_id = "Baldosa".into(),
+            |c| c.store.plan_slug = String::new(),
+            |c| c.limits.store.signature_tolerance_secs = 0,
+            |c| c.limits.store.pass_days_max = 0,
+            |c| c.limits.store.pass_days_max = c.limits.rentals.max_paid_ahead_days + 1,
+            |c| c.limits.store.pass_quantity_max = 0,
+        ];
+        for (i, f) in broken.iter().enumerate() {
+            let mut c = Config::defaults().unwrap();
+            f(&mut c);
+            assert!(c.validate().is_err(), "case {i}");
+        }
+        assert!(!format!("{c:?}").contains("dev-baldosa-store-secret"));
+    }
+
+    #[test]
+    fn production_refuses_the_development_store_secret_and_an_open_listener() {
+        for bad in ["", "dev-baldosa-store-secret", "short"] {
+            let mut c = production();
+            c.store.secret = bad.into();
+            assert!(invalid_message(&c).contains("store.secret"), "{bad:?}");
+        }
+        let mut c = production();
+        c.store.internal_listen = "0.0.0.0:8090".into();
+        assert!(invalid_message(&c).contains("store.internal_listen"));
     }
 
     #[test]

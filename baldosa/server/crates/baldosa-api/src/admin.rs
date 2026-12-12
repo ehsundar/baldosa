@@ -164,6 +164,27 @@ pub async fn resolve_report(
     Ok(changed)
 }
 
+/// Resolves a wallet attention row (`admin.wallet.resolve`); `false` when it was not open. Audited.
+pub async fn resolve_wallet_attention(
+    db: &PgPool,
+    actor: Actor,
+    id: i64,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = db.begin().await?;
+    let changed = crate::repo::wallet::resolve_attention(&mut *tx, id, actor.user_id()).await?;
+    if changed {
+        audit::record(
+            &mut *tx,
+            actor.user_id(),
+            "wallet.attention_resolve",
+            json!({ "attention_id": id, "via": via(actor) }),
+        )
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(changed)
+}
+
 /// Grows the world (`admin.world.grow`, `baldosa admin world grow`): bounds, `world_changes`, a
 /// `world` publish job and (for admins in the app) the audit log, in one transaction.
 pub async fn grow_world(

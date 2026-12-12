@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE subscribers SET configured = false, healthy = false WHERE NOT (id = ANY($1))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e46aa5fc6a090086540e0a34ee66c8490f2818dd2b4d26872ea400d602786194"
+}

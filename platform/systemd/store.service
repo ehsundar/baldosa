@@ -1,0 +1,55 @@
+# The store and wallet (docs/20-store.md), a native process (ADR-0019): the shop, orders, payments and the
+# platform coin wallet. Public API on 127.0.0.1:8085 behind the gateway (/store/api, with Stripe's webhook
+# at /store/api/webhooks/stripe without forward_auth); internal API on 127.0.0.1:8086 for the apps' wallet
+# calls (docs/20-store-contract.md), never routed by Caddy. Binary: /opt/store/current/store (a release,
+# platform/deploy.sh). Secrets: /etc/store/env (mode 600, template platform/env/store.env.example). Fixed
+# settings are here; the env file must not repeat them (EnvironmentFile= wins over Environment=).
+[Unit]
+Description=Store and wallet
+After=network-online.target postgresql.service identity.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=store
+Group=store
+ExecStart=/opt/store/current/store serve
+EnvironmentFile=/etc/store/env
+Environment=STORE_ENVIRONMENT=production
+Environment=STORE_LOG__FORMAT=json
+Environment=STORE_SERVER__BIND=127.0.0.1:8085
+Environment=STORE_SERVER__INTERNAL_BIND=127.0.0.1:8086
+# Subscribers (docs/20-store-contract.md): where the store delivers grant events. Secrets in the env file.
+Environment=STORE_SUBSCRIBERS__BALDOSA__INTERNAL_URL=http://127.0.0.1:8090/internal/store
+# The host PostgreSQL over its Unix socket; peer authentication (the OS user is the role).
+Environment=DATABASE_URL=postgres://store@localhost/store?host=/var/run/postgresql
+Restart=always
+RestartSec=2
+TimeoutStopSec=30
+MemoryMax=256M
+# Hardening: no privileges, read-only system, private /tmp, no new executables in memory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

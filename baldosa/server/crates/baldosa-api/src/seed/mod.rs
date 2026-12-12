@@ -199,6 +199,21 @@ async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> any
     sqlx::query!("DELETE FROM publish_jobs")
         .execute(&mut *tx)
         .await?;
+    // Wallet holds of their rentals (store mode) go first: they keep rentals and users from being
+    // deleted (the coins themselves live in the store and are not touched).
+    sqlx::query!(
+        "DELETE FROM wallet_attention WHERE hold_id IN (
+           SELECT h.hold_id FROM wallet_holds h JOIN users u ON u.id = h.user_id WHERE u.email LIKE $1)",
+        pattern
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM wallet_holds WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)",
+        pattern
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         "DELETE FROM rentals WHERE renter_id IN (SELECT id FROM users WHERE email LIKE $1)",
         pattern
@@ -604,7 +619,8 @@ async fn pay_and_rent(
                 end,
                 blocked_until: end + Duration::days(i64::from(pricing.grace_days)),
                 price,
-                transfer_id: transfer.transfer().id,
+                transfer_id: Some(transfer.transfer().id),
+                hold_id: None,
             },
         )
         .await?;

@@ -1,7 +1,10 @@
 # 04 · Data model
 
 **Summary.** PostgreSQL holds everything except image bytes. Tiles are *not* stored as rows — a tile
-is just a coordinate; only rentals and listings are stored. Coins live in a double-entry ledger.
+is just a coordinate; only rentals and listings are stored. Coins live in a double-entry ledger: Baldosa's
+own (`store.wallet = "local"`, the tables below) or, after the ledger move, the platform wallet in the store's
+database ([Store](20-store.md) §7, ADR-0026); then Baldosa keeps only the holds of its rentals
+(`wallet_holds`) and the admin's attention list (`wallet_attention`).
 Critical invariants (no negative balance, no double-rented tile, balanced transfers) are enforced by the
 database itself, not just by application code.
 
@@ -25,7 +28,12 @@ erDiagram
     vouchers ||--o{ voucher_redemptions : "redeemed as"
     users ||--o{ voucher_redemptions : redeems
     voucher_redemptions ||--|| transfers : creates
-    rentals ||--|| transfers : "paid by"
+    rentals |o--o| transfers : "paid by (coins)"
+    users ||--o{ pass_grants : "holds (store passes)"
+    pass_grants ||--o{ pass_uses : "used as"
+    rentals ||--o{ pass_uses : "paid or extended by"
+    rentals ||--o{ wallet_holds : "paid or extended by (wallet)"
+    wallet_holds ||--o| wallet_attention : "needs an admin"
     users ||--o{ reports : files
     listings ||--o{ reports : "reported in"
 
@@ -111,10 +119,65 @@ erDiagram
         tstzrange blocking_period "[start, end + grace); EXCLUDE overlap per (x,y)"
         text status "active | grace | expired | cancelled"
         uuid listing_id FK "nullable: set up after renting; kept after expiry"
-        bigint price_paid "first payment + renewals"
-        uuid transfer_id FK "first payment (unique)"
+        bigint price_paid "coins: first payment + renewals (0 with a tile pass)"
+        uuid transfer_id FK "first coin payment in Baldosa's ledger (unique); null with a pass or a hold"
+        uuid hold_id FK "first payment as a wallet hold (unique, store mode)"
         timestamptz created_at
         timestamptz updated_at
+    }
+    pass_grants {
+        uuid grant_id PK "the store's grant id (applied once)"
+        uuid order_id
+        uuid user_id FK
+        text kind "tile | renewal"
+        int days
+        int quantity
+        int used "maintained by a trigger on pass_uses"
+        int revoked "taken back by grant.revoke_requested"
+        uuid message_id "the delivering bus message"
+        timestamptz created_at
+        timestamptz revoked_at
+        text revoke_reason
+    }
+    pass_uses {
+        uuid id PK
+        uuid grant_id FK "(grant_id, user_id, kind, days) → pass_grants"
+        uuid user_id
+        text kind
+        int days
+        uuid rental_id FK
+        text idempotency_key "rent:/renew:{user}:{key} (unique)"
+        timestamptz created_at
+    }
+    wallet_holds {
+        uuid hold_id PK "the store's hold id"
+        text idempotency_key "rent:/renew:{user}:{key} (unique)"
+        uuid user_id FK
+        uuid rental_id FK
+        text purpose "rent | renew"
+        bigint amount
+        int days
+        text status "held | captured | lost"
+        timestamptz created_at
+        timestamptz settled_at
+    }
+    wallet_attention {
+        bigint id PK
+        uuid hold_id FK "unique"
+        text reason "hold_released | hold_unknown | capture_failed"
+        text detail
+        timestamptz created_at
+        timestamptz resolved_at
+        uuid resolved_by FK
+    }
+    pass_grant_rejections {
+        uuid grant_id PK "a grant answered rejected"
+        uuid order_id
+        uuid user_id "not a FK: the user may be unknown"
+        text grant_type
+        text reason
+        uuid message_id
+        timestamptz created_at
     }
     listings {
         uuid id PK
@@ -220,7 +283,32 @@ ALTER TABLE accounts ADD CONSTRAINT member_balance_non_negative
 ALTER TABLE transfers ADD CONSTRAINT transfers_idempotency UNIQUE (idempotency_key);
 
 -- One redemption per user per voucher (composite PK on voucher_redemptions).
+
+-- Store passes (migration 0022): a lot never hands out more than it holds, and a use always matches its
+-- lot's holder, kind and length.
+ALTER TABLE pass_grants ADD CONSTRAINT pass_grants_within_quantity CHECK (used + revoked <= quantity);
+ALTER TABLE pass_uses ADD CONSTRAINT pass_uses_of_lot FOREIGN KEY (grant_id, user_id, kind, days)
+  REFERENCES pass_grants (grant_id, user_id, kind, days);
 ```
+
+**Passes** ([Coins](05-coins-and-rentals.md) §8). `pass_grants.used` is incremented by an `AFTER INSERT` trigger
+on `pass_uses`, so it always equals the number of uses. A rental with no coin payment (`transfer_id` null) must
+have a tile-pass use by the end of its transaction (deferred constraint trigger `rentals_paid`), and a coin
+rental has `price_paid > 0` (`rentals_coins_paid`). Since migration 0024 the tile pass must be the renter's
+own (`pass_uses.user_id = renter_id`), a deleted pass use gives its pass back (`AFTER DELETE` trigger, so
+`used` always equals the uses), and a store grant is either applied or rejected, never both (trigger
+`pass_grant_applied_or_rejected` on both tables, serialised per grant by an advisory lock): a grant once
+answered `rejected` is never applied by a later delivery.
+
+**Wallet holds** (migration 0023, [Coins](05-coins-and-rentals.md) §6.1). In `store` mode a coin payment is a
+hold in the platform wallet: the rental (with `hold_id`; a deferrable foreign key, checked at commit), its
+`wallet_holds` row and a `wallet.capture` bus message are written in one transaction. A rental has at most one
+first payment (`rentals_one_payment`: not both `transfer_id` and `hold_id`); `rentals_paid` accepts a hold as a
+payment; `rentals_coins_paid` applies to holds too. `wallet_holds.status` goes `held → captured`, or
+`held → lost` when it could not be captured for good: released by the store first, unknown to it, or
+every attempt failed (`settled_at` set exactly when settled; a later successful capture, e.g. an admin
+replaying the dead delivery, moves `lost → captured`). A hold that could
+not be captured for good gets one `wallet_attention` row (unique per hold), open until an admin resolves it.
 
 **Balanced transfers.** Deferred constraint triggers on `transfers` and `postings` check, at commit, that every
 transfer has at least two non-zero postings summing to zero. **Balances are maintained by the database**
@@ -280,8 +368,12 @@ taken over can neither overwrite nor delete the newer claim.
   renew) → `expired`; `cancelled` frees the tile at once. A listing is on at most one live rental (partial
   unique index on `listing_id` where `status IN ('active','grace')`), and only on its owner's (trigger).
   `listing_id` is null until the renter sets one up; after expiry it stays as history and the listing is
-  **archived** (no live rental), ready to be picked for a new rental. `price_paid` sums the first payment
-  (`transfer_id`, unique) and renewals (further `rent` transfers keyed `renew:{user}:{key}`).
+  **archived** (no live rental), ready to be picked for a new rental. `price_paid` sums the coins of the first
+  payment (`transfer_id`, unique) and renewals (further `rent` transfers keyed `renew:{user}:{key}`). Since
+  migration 0022 a rental or an extension may be paid with a store pass instead (`pass_uses`, same key
+  namespace); a rental bought with a tile pass has no `transfer_id` and `price_paid = 0`. Since migration 0023
+  (store mode) coins are held in the platform wallet instead (`hold_id`, `wallet_holds`, same key namespace);
+  `price_paid` still sums the coins of the first payment and the renewals.
 - **Reports.** `reports (listing_id, reporter_id, reason, status open|resolved, resolved_at, resolved_by)`;
   one open report per member and listing (partial unique index). Hiding a listing resolves its open reports.
 - **Images and listings, structurally.** `listing_images.position ≥ 0`, an image appears at most once per
@@ -311,3 +403,8 @@ taken over can neither overwrite nor delete the newer claim.
 - `sqlx migrate` with plain, forward-only SQL files in `baldosa/server/migrations/`, named `NNNN_description.sql`.
 - Migrations run automatically at server start-up, inside a transaction, before the HTTP listener binds.
 - Never edit a migration that has reached production; add a new one.
+- **Later: retiring Baldosa's ledger.** Once production has run in `store.wallet = "store"` mode and the
+  migration's checks have passed, a future migration drops `postings`, `transfers`, `accounts`,
+  `voucher_redemptions` and `vouchers` (and `rentals.transfer_id`, after copying it into history if wanted).
+  Until then they stay read-only history (nothing writes them in `store` mode). See the
+  [Platform runbook](runbooks/platform.md), "Ledger migration".

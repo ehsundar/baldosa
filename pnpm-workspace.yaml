@@ -4,6 +4,7 @@ packages:
   - baldosa/clients/web
   - finexito/web
   - cms/web
+  - store/web
   - admin/web
 
 allowBuilds:

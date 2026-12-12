@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vouchers (id, code, code_hash, amount, max_redemptions, expires_at, note, created_by,\n                                   idempotency_key, request_hash)\n             VALUES ($1, $2, $10, $3, $4, $5, $6, $7, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int4",
+        "Timestamptz",
+        "Text",
+        "Uuid",
+        "Text",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5824686f062409ebd7a351dd7c62627c1ccc04b24940bb91028cc9c112f9820"
+}

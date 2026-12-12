@@ -148,13 +148,14 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance | member |
 | `/listing/edit?rental={id}` · `?listing={id}` · no query | Listing editor (`image_upload`, `colour_picker`, `tile_preview` islands); `?rental=` shows the listing on that rental when saved, no query makes an unattached listing | owner |
 | `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
-| `/wallet` | Balance, history (paginated), redeem voucher | member |
+| `/wallet` | Balance, your passes (and "Buy passes" for web clients), history (paginated), redeem voucher. With `store.wallet = "store"`: the platform wallet's balance, passes, and a link to `/store/wallet` for history and vouchers (web clients) | member |
 | `/me` | Profile, platform account, sign out (here or everywhere); links to "My tiles" and the wallet | member |
 | `/me/tiles` | My tiles: live rentals (with grace warnings) and archived listings | member |
 | `/sign-in?then={route}` | Sign-in prompt (with `sign_in` island); after success navigates to `then` (an in-app route), else dismisses | public |
 | `/admin` | Admin home | admin |
 | `/admin/users?q=`, `/admin/users/{id}` | Users (search by email or name), details, grant coins, suspend / reactivate, history | admin |
 | `/admin/vouchers`, `/admin/vouchers/new`, `/admin/vouchers/{id}` | Vouchers: list, create, details, disable, redemptions | admin |
+| `/admin/wallet` | Which ledger pays, holds by state, rentals whose coins could not be collected (resolve) | admin |
 | `/admin/world` | Bounds, grow world (preview, then confirm) | admin |
 | `/admin/reports?after={id}`, `/admin/reports/{id}` | Open reports (oldest first), report details: hide / unhide the listing, resolve | admin |
 | `/admin/audit` | Audit log | admin |
@@ -170,16 +171,17 @@ is served from M4.
 
 | Action id | Params | Effect | Coins? |
 |---|---|---|:-:|
-| `voucher.redeem` | `code` | Credits voucher amount | ✅ |
-| `rental.create` | `x, y, days, listing_id?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` an archived listing). Then `/listing/edit?rental=` when no listing | ✅ |
-| `rental.renew` | `rental_id, days` | Debits price, extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
+| `voucher.redeem` | `code` | Credits voucher amount (`store` mode: `vouchers_moved`, redeemed in the store) | ✅ |
+| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` an archived listing). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](05-coins-and-rentals.md#8-passes-from-the-store)). Then `/listing/edit?rental=` when no listing | ✅ |
+| `rental.renew` | `rental_id, days, pay_with?` | Debits price (`store` mode: holds it in the platform wallet and captures after commit, [Coins §6.1](05-coins-and-rentals.md#61-paying-from-the-platform-wallet-storewallet--store); the wallet unreachable is `wallet_unavailable`) (or, with `pay_with: "pass"`, uses a renewal pass of exactly `days`), extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
 | `listing.save` | `rental_id?, listing_id?, title, description, link_url, contact, image_ids[] (ordered; [0] = tile), accent_color?` | Creates/updates listing, attaches to rental, queues publish. `link_url`: `https://` only; colour stored upper case; images must be the owner's and not failed | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `profile.update` | `display_name` | | |
 | `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |
-| `admin.grant` | `user_id, amount, memo` | Mint → member | ✅ |
-| `admin.voucher.create` | `code?, amount, max_redemptions, expires_on? (YYYY-MM-DD, last valid day), note?` | Creates a voucher (code generated when empty) | |
-| `admin.voucher.disable` | `voucher_id` | Disables a voucher | |
+| `admin.grant` | `user_id, amount, memo` | Mint → member (`store` mode: an app grant in the platform wallet) | ✅ |
+| `admin.voucher.create` | `code?, amount, max_redemptions, expires_on? (YYYY-MM-DD, last valid day), note?` | Creates a voucher (code generated when empty); `store` mode: `vouchers_moved` | |
+| `admin.voucher.disable` | `voucher_id` | Disables a voucher; `store` mode: `vouchers_moved` | |
+| `admin.wallet.resolve` | `attention_id` | Closes a wallet attention row (audited `wallet.attention_resolve`) | |
 | `admin.user.search` | `q` | Opens `/admin/users?q=…` in place | |
 | `admin.world.preview` | `north, south, east, west` | `replace` with the bounds after growth and a confirm button | |
 | `admin.world.grow` | `north, south, east, west` | Grows bounds (audited `world.grow`) | |
@@ -227,6 +229,7 @@ baldosa admin sweep                 # one rental sweeper pass (serve's bus runs 
 baldosa admin publish --all          # rebuild every bucket object from the database, under new keys
 baldosa admin publish --restore-missing  # bucket accident: write only the missing current objects
 baldosa admin check-ledger          # exit 1 on any violation of the balance invariant
+baldosa admin migrate-ledger [--dry-run]  # coins into the platform wallet; exit 1 on any balance difference
 ```
 
 There is no `user role` command: roles come only from `auth.admin_emails` (decision log).

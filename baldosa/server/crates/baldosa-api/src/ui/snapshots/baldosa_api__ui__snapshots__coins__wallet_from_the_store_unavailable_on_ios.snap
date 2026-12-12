@@ -1,0 +1,53 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(wallet::store_screen(None, &wallet::Passes::default(), None,))"
+---
+{
+  "bui": "1.2",
+  "id": "wallet",
+  "route": "/wallet",
+  "title": "Wallet",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "wallet"
+    ]
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "Balance",
+      "children": [
+        {
+          "type": "text",
+          "text": "Your balance can't be shown right now. Try again shortly.",
+          "style": "caption",
+          "tone": "secondary"
+        },
+        {
+          "type": "embed",
+          "id": "cms-blocks-about-coins",
+          "route": "/pages/blocks/about-coins",
+          "fallback": {
+            "type": "text",
+            "text": "Coins have no cash value. They can only be spent on tiles.",
+            "style": "caption",
+            "tone": "secondary"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "History and vouchers",
+      "children": [
+        {
+          "type": "text",
+          "text": "Your coin history and voucher codes are in your wallet on the web.",
+          "style": "caption",
+          "tone": "secondary"
+        }
+      ]
+    }
+  ]
+}

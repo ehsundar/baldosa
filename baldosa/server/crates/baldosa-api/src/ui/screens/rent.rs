@@ -9,9 +9,14 @@
 //! | the viewer's, in its grace window | a notice with the last day to extend, then as above |
 //! | someone else's (paid or in grace) | "taken" / "held for its previous owner" |
 //!
+//! A viewer holding passes from the store (`docs/05-coins-and-rentals.md` §8) also sees "Use a tile
+//! pass" on a free tile and "Use a renewal pass" on their own: a second form that submits the same
+//! action with `pay_with = "pass"` and a pass length as `days`.
+//!
 //! User-facing copy says "buy", "resets on" and "extend", never "rent" (decision log 2026-12-02).
 
 use baldosa_core::{
+    passes::{PassKind, day_count},
     pricing::rental_price,
     rentals::{self as rules, Availability, Blocking, Phase},
 };
@@ -23,9 +28,9 @@ use uuid::Uuid;
 use crate::{
     config::Config,
     error::ApiError,
+    passes::{self, PassBalance},
     rentals::{caps, pricing},
     repo::{
-        ledger,
         listings::{self, OwnListing},
         rentals::{self, Rental},
         world,
@@ -43,6 +48,11 @@ pub const X: &str = "x";
 pub const Y: &str = "y";
 pub const LISTING_ID: &str = "listing_id";
 pub const RENTAL_ID: &str = "rental_id";
+/// Forms that pay with a pass, and the input saying so (`coins` when absent).
+pub const RENT_PASS_FORM: &str = "rent_pass";
+pub const RENEW_PASS_FORM: &str = "renew_pass";
+pub const PAY_WITH: &str = "pay_with";
+pub const PAY_WITH_PASS: &str = "pass";
 
 /// Everything the rent screen shows (gathered by [`build`], rendered by [`screen`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,9 +64,13 @@ pub struct RentView {
     pub rental: Option<Rental>,
     /// Title of the listing on the viewer's rental.
     pub listing_title: Option<String>,
-    pub balance: i64,
+    /// The member's coins; `None` when the wallet cannot be read right now (`store` mode with the store
+    /// unreachable): prices and passes are still offered, the hold is the real check.
+    pub balance: Option<i64>,
     /// Archived listings the viewer may show on a new rental.
     pub archived: Vec<OwnListing>,
+    /// The viewer's unused passes (all kinds).
+    pub passes: Vec<PassBalance>,
     pub now: OffsetDateTime,
 }
 
@@ -103,8 +117,15 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
                 availability,
                 rental,
                 listing_title,
-                balance: ledger::balance_of(db, user.user_id).await?,
+                balance: match crate::wallet::balance(db, &ctx.state.wallet, user.user_id).await {
+                    Ok(b) => Some(b),
+                    Err(e) => {
+                        tracing::warn!(error = %e, "wallet balance unavailable");
+                        None
+                    }
+                },
                 archived,
+                passes: passes::balances(db, user.user_id).await?,
                 now,
             },
         ))
@@ -117,14 +138,6 @@ fn at(secs: i64) -> OffsetDateTime {
 
 /// When a duration bought now would reset the tile (`None` when unknown, e.g. in action validation).
 pub type ResetsOn<'a> = &'a dyn Fn(u32) -> Option<OffsetDateTime>;
-
-fn day_count(d: u32) -> String {
-    if d == 1 {
-        "1 day".to_owned()
-    } else {
-        format!("{d} days")
-    }
-}
 
 fn coin_count(c: i64) -> String {
     if c == 1 {
@@ -160,6 +173,100 @@ fn days_choice(config: &Config, days: &[u32], resets_on: ResetsOn<'_>, extend: b
     c
 }
 
+/// The pass choice: one option per pass length the viewer holds, with its reset date and how many are
+/// left.
+fn pass_choice(kind: PassKind, passes: &[PassBalance], resets_on: ResetsOn<'_>) -> Choice {
+    let options = passes
+        .iter()
+        .map(|b| {
+            let label = match resets_on(b.days) {
+                Some(t) => format!("{} · resets on {}", day_count(b.days), short_date(t)),
+                None => day_count(b.days),
+            };
+            option(b.days.to_string(), label).detail(format!(
+                "{} ({} left)",
+                kind.name(),
+                b.available
+            ))
+        })
+        .collect();
+    let label = match kind {
+        PassKind::Tile => "How long",
+        PassKind::Renewal => "Extend by",
+    };
+    let mut c = choice(DAYS, label, options).required();
+    if let Some(first) = passes.first() {
+        c = c.value(first.days.to_string());
+    }
+    c
+}
+
+/// "Use a tile pass (2 left)" with one pass length, else "Use a tile pass".
+pub fn use_pass_label(kind: PassKind, passes: &[PassBalance]) -> String {
+    let what = match kind {
+        PassKind::Tile => "Use a tile pass",
+        PassKind::Renewal => "Use a renewal pass",
+    };
+    match passes {
+        [only] => format!("{what} ({} left)", only.available),
+        _ => what.to_owned(),
+    }
+}
+
+/// The optional archived-listing menu of a new rental.
+fn listing_choice(archived: &[OwnListing]) -> Option<Component> {
+    if archived.is_empty() {
+        return None;
+    }
+    let mut options = vec![option("", "A new listing").detail("Set it up after buying")];
+    options.extend(archived.iter().map(|l| {
+        let o = option(l.id.to_string(), l.title.clone());
+        if l.moderation == "hidden" {
+            o.detail("Hidden by a moderator")
+        } else {
+            o
+        }
+    }));
+    Some(
+        choice(LISTING_ID, "Show on the tile", options)
+            .style(ChoiceStyle::Menu)
+            .value("")
+            .into(),
+    )
+}
+
+/// The tile-pass form for a free tile (`passes`: the viewer's usable tile passes);
+/// `rental.create` with `pay_with = "pass"` checks submissions with it.
+pub fn rent_pass_form(
+    x: i32,
+    y: i32,
+    passes: &[PassBalance],
+    archived: &[OwnListing],
+    resets_on: ResetsOn<'_>,
+) -> Form {
+    let mut children: Vec<Component> = vec![
+        pass_choice(PassKind::Tile, passes, resets_on).into(),
+        hidden(X, x).into(),
+        hidden(Y, y).into(),
+        hidden(PAY_WITH, PAY_WITH_PASS).into(),
+    ];
+    children.extend(listing_choice(archived));
+    form(RENT_PASS_FORM, children).on_submit(Action::submit("rental.create"))
+}
+
+/// The renewal-pass form (`passes`: the viewer's renewal passes this rental can still take).
+pub fn renew_pass_form(rental: Uuid, passes: &[PassBalance], resets_on: ResetsOn<'_>) -> Form {
+    form(
+        RENEW_PASS_FORM,
+        ui![
+            pass_choice(PassKind::Renewal, passes, resets_on),
+            hidden(RENTAL_ID, rental.to_string()),
+            hidden(PAY_WITH, PAY_WITH_PASS),
+        ],
+    )
+    .on_submit(Action::submit("rental.renew"))
+}
+
 /// The rent form for a free tile; `rental.create` checks submissions with it.
 pub fn rent_form(
     config: &Config,
@@ -173,23 +280,7 @@ pub fn rent_form(
         hidden(X, x).into(),
         hidden(Y, y).into(),
     ];
-    if !archived.is_empty() {
-        let mut options = vec![option("", "A new listing").detail("Set it up after buying")];
-        options.extend(archived.iter().map(|l| {
-            let o = option(l.id.to_string(), l.title.clone());
-            if l.moderation == "hidden" {
-                o.detail("Hidden by a moderator")
-            } else {
-                o
-            }
-        }));
-        children.push(
-            choice(LISTING_ID, "Show on the tile", options)
-                .style(ChoiceStyle::Menu)
-                .value("")
-                .into(),
-        );
-    }
+    children.extend(listing_choice(archived));
     form(RENT_FORM, children).on_submit(Action::submit("rental.create"))
 }
 
@@ -240,6 +331,13 @@ pub fn screen(config: &Config, v: &RentView) -> Screen {
     }
 }
 
+fn balance_value(b: Option<i64>) -> DisplayValue {
+    match b {
+        Some(b) => DisplayValue::coins(b),
+        None => DisplayValue::text("Unavailable right now"),
+    }
+}
+
 fn free(config: &Config, v: &RentView, s: Screen) -> Screen {
     let cheapest = config.pricing.durations_days.first().map_or(0, |d| {
         rental_price(*d, config.pricing.coins_per_day).unwrap_or_default()
@@ -250,17 +348,25 @@ fn free(config: &Config, v: &RentView, s: Screen) -> Screen {
                 "Tile".to_owned(),
                 DisplayValue::text(format!("{}, {}", v.x, v.y)),
             ),
-            ("Your balance".to_owned(), DisplayValue::coins(v.balance)),
+            ("Your balance".to_owned(), balance_value(v.balance)),
         ])
         .into(),
     ];
-    if v.balance < cheapest {
+    let caps = caps(config);
+    let tile_passes: Vec<PassBalance> = passes::of_kind(&v.passes, PassKind::Tile)
+        .into_iter()
+        .filter(|b| rules::check_pass_days(b.days, &caps).is_ok())
+        .collect();
+    if let Some(balance) = v.balance
+        && balance < cheapest
+        && tile_passes.is_empty()
+    {
         body.push(
             banner(
                 Tone::Warning,
                 format!(
                     "You have {}; the shortest period costs {}.",
-                    coin_count(v.balance),
+                    coin_count(balance),
                     coin_count(cheapest)
                 ),
             )
@@ -274,6 +380,23 @@ fn free(config: &Config, v: &RentView, s: Screen) -> Screen {
             .ok()
             .map(|(_, end)| at(end))
     };
+    if !tile_passes.is_empty() {
+        body.push(
+            section(
+                "Use a pass",
+                ui![
+                    rent_pass_form(v.x, v.y, &tile_passes, &v.archived, &resets_on),
+                    button(
+                        use_pass_label(PassKind::Tile, &tile_passes),
+                        Action::submit_form("rental.create", RENT_PASS_FORM)
+                    )
+                    .icon(Icon::Ticket),
+                ],
+            )
+            .footer("A tile pass buys the tile for exactly its days, without coins.")
+            .into(),
+        );
+    }
     body.push(
         section(
             "Buy",
@@ -337,7 +460,7 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
                         .unwrap_or_else(|| "None yet".to_owned()),
                 ),
             ),
-            ("Your balance".to_owned(), DisplayValue::coins(v.balance)),
+            ("Your balance".to_owned(), balance_value(v.balance)),
         ])
         .into(),
     );
@@ -375,19 +498,45 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
                 .is_ok()
         })
         .collect();
-    if allowed.is_empty() {
+    let (end, now) = (r.end.unix_timestamp(), v.now.unix_timestamp());
+    let renewal_passes: Vec<PassBalance> = passes::of_kind(&v.passes, PassKind::Renewal)
+        .into_iter()
+        .filter(|b| {
+            rules::check_pass_days(b.days, &caps).is_ok()
+                && rules::renew(end, grace, now, b.days, &caps).is_ok()
+        })
+        .collect();
+    let resets_on = move |d: u32| rules::renew(end, grace, now, d, &caps).ok().map(at);
+    if !renewal_passes.is_empty() {
         body.push(
-            caption(format!(
-                "It cannot be extended yet: a tile can reset at most {} days from today. Come back \
-                 closer to its reset date.",
-                config.limits.rentals.max_paid_ahead_days
-            ))
+            section(
+                "Use a pass",
+                ui![
+                    renew_pass_form(r.id, &renewal_passes, &resets_on),
+                    button(
+                        use_pass_label(PassKind::Renewal, &renewal_passes),
+                        Action::submit_form("rental.renew", RENEW_PASS_FORM)
+                    )
+                    .icon(Icon::Ticket),
+                ],
+            )
+            .footer("A renewal pass extends the tile by exactly its days, without coins.")
             .into(),
         );
+    }
+    if allowed.is_empty() {
+        if renewal_passes.is_empty() {
+            body.push(
+                caption(format!(
+                    "It cannot be extended yet: a tile can reset at most {} days from today. Come \
+                     back closer to its reset date.",
+                    config.limits.rentals.max_paid_ahead_days
+                ))
+                .into(),
+            );
+        }
         return s.body(body);
     }
-    let (end, now) = (r.end.unix_timestamp(), v.now.unix_timestamp());
-    let resets_on = move |d: u32| rules::renew(end, grace, now, d, &caps).ok().map(at);
     body.push(
         section(
             "Extend",

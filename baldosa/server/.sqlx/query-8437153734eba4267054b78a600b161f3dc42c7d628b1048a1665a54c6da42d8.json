@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind, days, SUM(quantity - used - revoked)::bigint AS \"available!\"\n           FROM pass_grants\n           WHERE user_id = $1 AND used + revoked < quantity\n           GROUP BY kind, days\n           ORDER BY kind DESC, days",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pass_grants",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "pass_grants",
+            "name": "days"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "available!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "8437153734eba4267054b78a600b161f3dc42c7d628b1048a1665a54c6da42d8"
+}

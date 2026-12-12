@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT checkout_expires_at > now() AS \"open!\" FROM orders\n                  WHERE id = $1 AND checkout_url IS NOT NULL AND checkout_expires_at IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "open!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1fde2e27a4827c8d55c2e7d44269b5a33170bb074fed7e7be16d2e35ef7058f4"
+}

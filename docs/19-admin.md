@@ -15,7 +15,7 @@ offline, and an app that is removed from the identity service's registry disappe
 | Admin site | `admin/web/` | A static build of `createAdminApp`, served by Caddy at `/admin/` |
 | App registry | identity `GET /auth/admin/apps` | Every `[apps.<id>]`: id, name, path and API (`api`, default `<path_prefix>/api`) |
 | Platform section | identity `/auth/admin` ([Identity §13](16-identity.md#13-the-platform-admin-section)) | People, roles, sign-ins, admin audit |
-| App sections | each app's `GET /v1/admin` | Baldosa, the CMS, Finexito (below) |
+| App sections | each app's `GET /v1/admin` | Baldosa, the CMS, Finexito, the store (below) |
 
 ```mermaid
 sequenceDiagram
@@ -45,13 +45,16 @@ opens the first section the person may see (the platform's overview for admins).
 | App | Section | Entries | Permission to see it |
 |---|---|---|---|
 | Platform (identity) | Platform | Overview, People, Roles, Sign-ins | `platform.admin.view` |
-| Baldosa | Baldosa | Overview, Users, Vouchers, Reports, World, Audit log | `baldosa.admin.view` |
+| Baldosa | Baldosa | Overview, Users, Vouchers, Wallet (holds and attention), Reports, World, Audit log | `baldosa.admin.view` |
 | CMS | CMS | Content | `cms.admin.view` |
 | Finexito | Finexito | Overview, People (counts only) | `finexito.admin.view` |
+| Store (proposed, [Store §10](20-store.md#10-admin)) | Store | Overview, Plans, Products (JSON editor, revisions), Orders (refund, replay a grant), Invoices, Bus | `store.admin.view` |
+| Store (proposed) | Wallet | Overview (issued, held, spent; ledger check), Accounts (grant coins), Vouchers, Holds | `store.admin.view` |
 
 Roles (identity's configuration): `admin` (everything), `platform.admin`, `baldosa.admin`, `cms.editor`,
-`finexito.admin`. Someone with only `cms.editor` sees only the CMS; someone with no admin role sees
-"Nothing to administer".
+`finexito.admin`, `store.admin`. Someone with only `cms.editor` sees only the CMS; someone with no admin role sees
+"Nothing to administer". The kit serves one section per app (`GET /v1/admin`), so until it can serve two the
+store's Wallet entries sit in its Store section.
 
 ## 4. Adding admin to an app (the kit)
 

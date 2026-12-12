@@ -64,6 +64,16 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Member balance | ≤ **10 000 000 000** coins (keeps arithmetic far from `i64` limits) |
 | Grant memo / voucher note | ≤ **200** chars |
 | Voucher code | **4–32** chars of `A-Z 0-9 -` after normalisation; must include the generated 10–18 (checked at start-up) |
+| Store pass length (`limits.store.pass_days_max`, the grant types' `params_schema` maximum) | **60** days; at most `max_days` and `max_paid_ahead_days` (checked at start-up) |
+| Passes per grant (`limits.store.pass_quantity_max`) | **1 000** |
+| Grants per `POST /internal/store/grants/describe` (`limits.store.describe_grants_max`) | **100** |
+| `Store-Signature` clock tolerance (`limits.store.signature_tolerance_secs`) | **300** s |
+| One call to the store's wallet API (`limits.store.wallet_timeout_secs`) | **10** s |
+| Largest answer read from the store's internal API (`limits.store.wallet_response_bytes`) | **1 MiB** |
+| Capture retries of a rental's wallet hold (`limits.store.capture_retry_base_secs` / `capture_retry_max_secs` / `capture_max_attempts`) | **2** s doubling to **30** s, **12** attempts, then lost + attention + dead letter |
+| The store's hold TTL as Baldosa knows it (`limits.store.hold_ttl_secs`) | **600** s; **must equal** the store's `limits.wallet.hold_ttl_secs`. Start-up refuses capture retries whose worst case (back-offs +20 % + attempts × `wallet_timeout_secs`, 410 s by default) plus `capture_margin_secs` (**60**) does not fit inside it |
+| Wallet reconcile (`limits.store.reconcile_secs`) | every **60** s: holds still `held` after TTL + margin are captured or flagged |
+| Items per import call of `baldosa admin migrate-ledger` (`limits.store.import_batch_max`) | **500** (at most the store's `limits.wallet.import_batch_max`) |
 
 ## 5. World and grid
 
@@ -99,6 +109,44 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Title / summary / path | 160 / 400 / 160 characters; ≤ 6 path segments |
 | Blog page / admin list / recent changes / revisions listed | 20 / 100 / 20 / 50 |
 | Request body | 256 KB (`[limits.api]`, with the BUI, idempotency caps of the other apps) |
+
+**Store and wallet** (`store/server/config/default.toml`, [Store](20-store.md) §12; override with
+`STORE_LIMITS__<GROUP>__<KEY>`):
+
+| Cap | Default |
+|---|---|
+| Product JSON in the admin editor (`shop.product_json_bytes`) | **20 000** bytes |
+| Grants / prices per product (`shop.grants_per_product`, `prices_per_product`) | **10** / **20** |
+| Units of one grant (`shop.quantity_max`) | **1 000** |
+| Largest price (`shop.price_max_minor`, `coin_price_max`) | **100 000 000** minor units / **1 000 000** coins |
+| SKU / plan slug / name / description (`shop.*_chars`) | **64** / **64** / **120** / **2 000** characters |
+| An app's description of a grant (`shop.display_bytes`, `display_lines`) | **2 000** bytes, **5** lines |
+| Unfinished money checkouts per person (`shop.pending_orders_per_user`) | **10** |
+| `return` path (`shop.return_path_chars`) | **200** characters |
+| Products per plan on the home / orders per page (`shop.home_products_per_plan`, `orders_page_size`) | **3** / **50** |
+| Deliveries to apps (`events.max_attempts`, `retry_base_ms`, `retry_max_ms`) | **50** attempts, 5 s doubling to 1 h |
+| One call to an app (`events.timeout_secs`) / largest answer (`events.response_bytes`) | **10** s / **256 KB** |
+| `Store-Signature` clock tolerance (`events.signature_tolerance_secs`) | **300** s |
+| Grant types fetched again / dead deliveries scanned (`events.grant_types_refresh_secs`, `dead_scan_secs`) | every **300** s / **30** s |
+| Event feed page / lag (`events.pull_page_size`, `pull_lag_secs`) | **100** events / **90** s (longer than `bus.handler_timeout_secs`, checked at start-up) |
+| Dead deliveries looked at per scan (`events.dead_scan_batch`) | **1 000** |
+| Coins held by an app at once / hold lifetime (`wallet.hold_max`, `hold_ttl_secs`) | **1 000 000** coins / **600** s |
+| Member balance (`wallet.balance_max`) | **10 000 000 000** coins |
+| Admin grant / app grant (`wallet.admin_grant_max`, `app_grant_max`) | **1 000 000** coins each |
+| Voucher amount / redemptions / days (`wallet.voucher_*`) | **100 000** coins / **10 000** / **3 650** days |
+| Voucher code / memo / app idempotency key (`wallet.voucher_code_chars`, `memo_chars`, `idempotency_key_chars`) | **32** / **200** / **256** characters |
+| Wallet history shown (`wallet.history_shown`) | **100** lines |
+| Ledger import batch (`wallet.import_batch_max`) | **1 000** items |
+| Admin list / audit entries / sales days / search (`admin.*`) | **100** rows / **20** / **30** days / **200** characters |
+| Request body: public / internal (`api.body_bytes`, `internal_body_bytes`) | **64 KB** / **1 MB** |
+| BUI screen (`api.bui_screen_bytes`) | **200 000** bytes |
+| Action results kept / unfinished claim / sweep (`api.idempotency_*`) | **1 day** / **60** s / hourly |
+| Stripe webhook clock tolerance (`stripe.webhook_tolerance_secs`) | **300** s |
+| Checkout Session lifetime (`stripe.session_expires_secs`) | **3 600** s (Stripe allows 1 800–86 400, checked at start-up) |
+| One call to Stripe (`stripe.timeout_secs`) | **15** s |
+| Reconciler: every / after / per run (`stripe.reconcile_secs`, `reconcile_after_secs`, `reconcile_batch`) | **300** s / **600** s / **100** orders |
+| Retries of the `payments` and `settlement` handlers (`stripe.event_*`) | **30** attempts, 5 s doubling to 10 min |
+| Bus message payload / headers / names / keys / stored error (`bus.*`) | **64 KB** / **4 KB** / **200** B / **500** B / **4 000** B |
 
 ## 7. Rate limits
 
@@ -138,10 +186,21 @@ description_max = 2_000
 ```
 
 The full section lives in `baldosa/server/config/default.toml`: `[limits.images]`, `[limits.text]`, `[limits.rentals]`,
-`[limits.coins]`, `[limits.world]`, `[limits.api]`, `[limits.rate]` (each rate limit is
+`[limits.coins]`, `[limits.world]`, `[limits.api]`, `[limits.store]` (store passes and signatures,
+[Coins](05-coins-and-rentals.md) §8), `[limits.rate]` (each rate limit is
 `{ requests, per_secs }`) and `[limits.bus]` (largest message payload and headers, longest topic or name,
 key and stored error: [Bus](21-bus.md) §5; how the bus runs is `[bus]`, not a cap). Durations are in seconds (`*_secs`) or days (`*_days`); sizes in bytes (`*_bytes`).
 Override any value with `BALDOSA_LIMITS__<GROUP>__<KEY>`, e.g. `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`.
+
+The store's caps live in `store/server/config/default.toml` ([Store](20-store.md) §12): `[limits.shop]`
+(product JSON, grants and prices per product, price ceilings, pending checkouts per person, list sizes),
+`[limits.events]` (deliveries to apps: attempts, back-off, timeouts, signature tolerance),
+`[limits.wallet]` (holds and their lifetime, balance ceiling, grant and voucher caps, memo length,
+`import_batch_max` items per call of the one-off ledger import), `[limits.stripe]` (webhook signature
+tolerance, Checkout Session lifetime, call timeout, the reconciler's interval, age and batch, the `payments`
+handler's retries), `[limits.admin]`, `[limits.api]` (request bodies: 64 KB public, 1 MB on the internal
+listener so an import batch fits) and `[limits.bus]`; override with
+`STORE_LIMITS__<GROUP>__<KEY>`.
 
 `GET /v1/config` includes a `limits` object with the client-relevant subset: `images` (accepted types, file
 size, dimensions, min crop, variant sizes, images per listing), `text` (all text caps) and `rentals` (active rentals,

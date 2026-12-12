@@ -30,7 +30,7 @@ fn config(dev_auth: bool) -> Config {
 }
 
 fn app_with(pool: &PgPool, c: Config) -> Router {
-    router(AppState::new(pool.clone(), c)).unwrap()
+    router(AppState::new(pool.clone(), c).unwrap()).unwrap()
 }
 
 fn app(pool: &PgPool) -> Router {
@@ -445,7 +445,7 @@ async fn sign_out_everywhere_ends_every_platform_session(pool: PgPool) {
     let (url, seen) = fake_identity(true).await;
     let mut c = Config::defaults().unwrap();
     c.auth.identity_internal_url = url;
-    let app = router(AppState::new(pool.clone(), c)).unwrap();
+    let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
     let me = get_screen(&app, "/me", Some(&ana)).await;
     assert!(me.body.to_string().contains("Platform account"));
@@ -463,7 +463,7 @@ async fn sign_out_everywhere_reports_an_unavailable_identity_service(pool: PgPoo
     let (url, _) = fake_identity(false).await;
     let mut c = Config::defaults().unwrap();
     c.auth.identity_internal_url = url;
-    let app = router(AppState::new(pool.clone(), c)).unwrap();
+    let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
     let (ana, _) = sign_in(&app, "ana@example.com").await;
     let r = action(&app, "session.revoke_all", &ana, json!({})).await;
     assert_eq!(r.status, StatusCode::SERVICE_UNAVAILABLE, "{}", r.body);

@@ -21,8 +21,10 @@ pub struct Rental {
     pub blocked_until: OffsetDateTime,
     /// `active` · `grace` · `expired` · `cancelled`.
     pub status: String,
+    /// Coins paid so far (0 for a rental bought with a tile pass and only extended with passes).
     pub price_paid: i64,
-    pub transfer_id: Uuid,
+    /// The first coin payment; `None` when the rental was bought with a tile pass.
+    pub transfer_id: Option<Uuid>,
 }
 
 /// A rental to insert.
@@ -36,8 +38,14 @@ pub struct NewRental {
     pub start: OffsetDateTime,
     pub end: OffsetDateTime,
     pub blocked_until: OffsetDateTime,
+    /// Coins paid (0 with a tile pass).
     pub price: i64,
-    pub transfer_id: Uuid,
+    /// The coin payment in Baldosa's own ledger (`store.wallet = "local"`); `None` with a tile pass
+    /// (the pass use must follow in the same transaction) or a wallet hold.
+    pub transfer_id: Option<Uuid>,
+    /// The hold in the platform wallet (`store.wallet = "store"`); its `wallet_holds` row must follow
+    /// in the same transaction.
+    pub hold_id: Option<Uuid>,
 }
 
 /// Inserts a rental. The database refuses overlapping blocking periods (`rentals_no_overlap`,
@@ -45,8 +53,8 @@ pub struct NewRental {
 pub async fn insert(db: impl PgExecutor<'_>, r: &NewRental) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "INSERT INTO rentals (id, x, y, renter_id, listing_id, period, blocking_period, price_paid,
-                              transfer_id)
-         VALUES ($1, $2, $3, $4, $5, tstzrange($6, $7), tstzrange($6, $8), $9, $10)",
+                              transfer_id, hold_id)
+         VALUES ($1, $2, $3, $4, $5, tstzrange($6, $7), tstzrange($6, $8), $9, $10, $11)",
         r.id,
         r.x,
         r.y,
@@ -56,7 +64,8 @@ pub async fn insert(db: impl PgExecutor<'_>, r: &NewRental) -> Result<(), sqlx::
         r.end,
         r.blocked_until,
         r.price,
-        r.transfer_id
+        r.transfer_id,
+        r.hold_id
     )
     .execute(db)
     .await?;

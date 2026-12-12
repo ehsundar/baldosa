@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO subscribers (id, internal_url, configured, healthy, grant_types,\n                                              checked_at, last_ok_at, last_error)\n                     VALUES ($1, $2, true, true, $3, now(), now(), NULL)\n                     ON CONFLICT (id) DO UPDATE SET internal_url = EXCLUDED.internal_url,\n                         configured = true, healthy = true, grant_types = EXCLUDED.grant_types,\n                         checked_at = now(), last_ok_at = now(), last_error = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd4c9c53bcaadae23e2c02b58c89a91feeead07fb9f5c3e41e1d76f3d6a34cd9"
+}

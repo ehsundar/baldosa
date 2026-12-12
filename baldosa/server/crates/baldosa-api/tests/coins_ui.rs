@@ -34,7 +34,7 @@ fn config() -> Config {
 }
 
 fn app_with(pool: &PgPool, c: Config) -> Router {
-    router(AppState::new(pool.clone(), c)).unwrap()
+    router(AppState::new(pool.clone(), c).unwrap()).unwrap()
 }
 
 fn app(pool: &PgPool) -> Router {

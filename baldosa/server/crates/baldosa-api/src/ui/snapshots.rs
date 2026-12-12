@@ -56,7 +56,7 @@ fn ctx(viewer: Option<SessionUser>) -> UiCtx {
         .connect_lazy("postgres://unused@localhost/unused")
         .unwrap();
     UiCtx {
-        state: AppState::new(pool, config()),
+        state: AppState::new(pool, config()).unwrap(),
         caps: Capabilities::full(),
         viewer,
         idempotency_key: None,
@@ -244,8 +244,11 @@ mod coins {
 
     use time::macros::datetime;
 
+    use baldosa_core::passes::PassKind;
+
     use super::{checked, config, id};
     use crate::{
+        passes::PassBalance,
         repo::{
             audit::Entry,
             ledger::HistoryRow,
@@ -277,9 +280,31 @@ mod coins {
         ]
     }
 
+    fn held() -> Vec<PassBalance> {
+        vec![
+            PassBalance {
+                kind: PassKind::Tile,
+                days: 30,
+                available: 2,
+            },
+            PassBalance {
+                kind: PassKind::Renewal,
+                days: 7,
+                available: 1,
+            },
+        ]
+    }
+
     #[test]
     fn wallet_empty() {
-        insta::assert_json_snapshot!(checked(wallet::screen(&config(), "/wallet", 0, &[], None)));
+        insta::assert_json_snapshot!(checked(wallet::screen(
+            &config(),
+            "/wallet",
+            0,
+            &wallet::Passes::default(),
+            &[],
+            None
+        )));
     }
 
     #[test]
@@ -288,9 +313,127 @@ mod coins {
             &config(),
             "/wallet",
             525,
+            &wallet::Passes::default(),
             &history(),
             Some("/wallet?before=2".into())
         )));
+    }
+
+    #[test]
+    fn wallet_with_passes_on_the_web() {
+        let mut c = config();
+        c.public.web_base_url = "https://ehsandar.dev/baldosa".into();
+        let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
+        let url = wallet::buy_passes_url(&c, &web, "/wallet");
+        assert_eq!(
+            url.as_deref(),
+            Some("https://ehsandar.dev/store/plans/baldosa-tiles?return=/baldosa/wallet")
+        );
+        let held = held();
+        insta::assert_json_snapshot!(checked(wallet::screen(
+            &c,
+            "/wallet",
+            525,
+            &wallet::Passes {
+                held: &held,
+                buy: url.as_deref(),
+            },
+            &[],
+            None
+        )));
+    }
+
+    #[test]
+    fn wallet_from_the_store_on_the_web() {
+        let mut c = config();
+        c.public.web_base_url = "https://ehsandar.dev/baldosa".into();
+        let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
+        let ios = bui::Capabilities::from_headers(None, None, Some("ios/1.0.0")).unwrap();
+        let url = wallet::store_wallet_url(&c, &web);
+        assert_eq!(url.as_deref(), Some("https://ehsandar.dev/store/wallet"));
+        assert_eq!(wallet::store_wallet_url(&c, &ios), None);
+        let held = held();
+        insta::assert_json_snapshot!(checked(wallet::store_screen(
+            Some(525),
+            &wallet::Passes {
+                held: &held,
+                buy: None,
+            },
+            url.as_deref(),
+        )));
+    }
+
+    #[test]
+    fn wallet_from_the_store_unavailable_on_ios() {
+        insta::assert_json_snapshot!(checked(wallet::store_screen(
+            None,
+            &wallet::Passes::default(),
+            None,
+        )));
+    }
+
+    #[test]
+    fn admin_wallet_attention() {
+        let open = vec![crate::repo::wallet::AttentionRow {
+            id: 7,
+            hold_id: id(70),
+            reason: "hold_released".into(),
+            detail: "the store released the hold before the capture".into(),
+            created_at: datetime!(2026-12-12 10:00 UTC),
+            resolved_at: None,
+            user_id: id(1),
+            rental_id: id(2),
+            amount: 70,
+            purpose: "rent".into(),
+        }];
+        let counts = vec![("captured".to_owned(), 12), ("lost".to_owned(), 1)];
+        insta::assert_json_snapshot!(checked(admin::wallet::screen(
+            crate::config::WalletMode::Store,
+            &counts,
+            &open
+        )));
+        insta::assert_json_snapshot!(
+            "admin_wallet_empty",
+            checked(admin::wallet::screen(
+                crate::config::WalletMode::Local,
+                &[],
+                &[]
+            ))
+        );
+    }
+
+    #[test]
+    fn buy_passes_is_for_https_web_clients_only() {
+        let mut c = config();
+        let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
+        let ios = bui::Capabilities::from_headers(None, None, Some("ios/1.0.0")).unwrap();
+        // Local web app over http: BUI opens https URLs only.
+        assert_eq!(wallet::buy_passes_url(&c, &web, "/wallet"), None);
+        c.public.web_base_url = "https://x.example".into();
+        assert_eq!(
+            wallet::buy_passes_url(&c, &web, "/wallet").as_deref(),
+            Some("https://x.example/store/plans/baldosa-tiles?return=/wallet")
+        );
+        assert_eq!(wallet::buy_passes_url(&c, &ios, "/wallet"), None);
+        assert_eq!(
+            wallet::buy_passes_url(&c, &bui::Capabilities::full(), "/wallet"),
+            None
+        );
+        // An iOS member with passes still sees them, without the buy button.
+        let held = held();
+        let s = wallet::screen(
+            &c,
+            "/wallet",
+            0,
+            &wallet::Passes {
+                held: &held,
+                buy: wallet::buy_passes_url(&c, &ios, "/wallet").as_deref(),
+            },
+            &[],
+            None,
+        );
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("Your passes") && !json.contains("Buy passes"));
     }
 
     #[test]
@@ -339,6 +482,7 @@ mod coins {
             &config(),
             &ana(true),
             525,
+            &held(),
             &history(),
             None,
             None,
@@ -352,6 +496,7 @@ mod coins {
             &config(),
             &ana(false),
             0,
+            &[],
             &[],
             None,
             None,
@@ -367,6 +512,7 @@ mod coins {
             &config(),
             &me,
             0,
+            &[],
             &[],
             Some(5),
             None,
@@ -507,12 +653,14 @@ mod rentals {
 
     use baldosa_core::{
         grid::WorldBounds,
+        passes::PassKind,
         rentals::{Availability, Phase},
     };
     use time::macros::datetime;
 
     use super::{checked, config, id};
     use crate::{
+        passes::PassBalance,
         repo::{
             listings::{Listing, ListingImage, OwnListing},
             rentals::{MyTile, Rental},
@@ -539,7 +687,7 @@ mod rentals {
             blocked_until: datetime!(2026-12-31 12:00 UTC),
             status: "active".into(),
             price_paid: 570,
-            transfer_id: id(800),
+            transfer_id: Some(id(800)),
         }
     }
 
@@ -550,7 +698,7 @@ mod rentals {
             availability,
             rental,
             listing_title: Some("Ana's bakery".into()),
-            balance,
+            balance: Some(balance),
             archived: vec![
                 OwnListing {
                     id: id(501),
@@ -567,8 +715,66 @@ mod rentals {
                     accent: None,
                 },
             ],
+            passes: Vec::new(),
             now: NOW,
         }
+    }
+
+    fn pass(kind: PassKind, days: u32, available: u32) -> PassBalance {
+        PassBalance {
+            kind,
+            days,
+            available,
+        }
+    }
+
+    #[test]
+    fn rent_free_tile_with_a_tile_pass_and_no_coins() {
+        let mut v = view(Availability::Free, None, 0);
+        v.archived.clear();
+        // A renewal pass is not offered for a free tile.
+        v.passes = vec![pass(PassKind::Tile, 14, 2), pass(PassKind::Renewal, 7, 1)];
+        insta::assert_json_snapshot!(checked(rent::screen(&config(), &v)));
+    }
+
+    #[test]
+    fn rent_free_tile_with_the_wallet_unavailable() {
+        let mut v = view(Availability::Free, None, 0);
+        v.balance = None;
+        v.passes = vec![pass(PassKind::Tile, 14, 1)];
+        let s = checked(rent::screen(&config(), &v));
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("Unavailable right now"), "{json}");
+        assert!(!json.contains("the shortest period costs"), "{json}");
+        insta::assert_json_snapshot!(s);
+    }
+
+    #[test]
+    fn rent_free_tile_with_tile_passes_of_two_lengths() {
+        let mut v = view(Availability::Free, None, 1_200);
+        // 90 days is beyond the paid-ahead cap: not offered.
+        v.passes = vec![
+            pass(PassKind::Tile, 14, 2),
+            pass(PassKind::Tile, 30, 1),
+            pass(PassKind::Tile, 90, 1),
+        ];
+        let s = checked(rent::screen(&config(), &v));
+        let json = serde_json::to_string(&s).unwrap();
+        assert!(json.contains("Use a tile pass\""), "{json}");
+        assert!(!json.contains("90 days"));
+        insta::assert_json_snapshot!(s);
+    }
+
+    #[test]
+    fn rent_own_tile_with_a_renewal_pass() {
+        let mut v = view(Availability::Yours(Phase::Active), Some(rental(true)), 900);
+        // The rental resets on 2026-12-28; 60 more days would end beyond the paid-ahead cap.
+        v.passes = vec![
+            pass(PassKind::Tile, 30, 1),
+            pass(PassKind::Renewal, 7, 3),
+            pass(PassKind::Renewal, 60, 1),
+        ];
+        insta::assert_json_snapshot!(checked(rent::screen(&config(), &v)));
     }
 
     #[test]

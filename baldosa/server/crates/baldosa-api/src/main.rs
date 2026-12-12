@@ -159,6 +159,14 @@ enum AdminCommand {
     /// Verify the ledger: postings sum to zero, balances equal their postings, no negative member
     /// balance, voucher counts match. Exits 1 on any violation.
     CheckLedger,
+    /// Move Baldosa's coins into the platform wallet (ADR-0026): import every member transfer and
+    /// voucher into the store, then compare every balance and the wallet's own check. Exits 1 on any
+    /// difference. Safe to re-run. Switch `store.wallet` to `store` only after it succeeds.
+    MigrateLedger {
+        /// Check Baldosa's ledger and report what would be sent, without calling the store.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -550,7 +558,24 @@ async fn serve(config: Config) -> anyhow::Result<()> {
             "dev_auth (local development tools) is enabled: never do this in production"
         );
     }
-    let router = app::router(app::AppState::new(pool, config))?;
+    let internal_bind = config.store.internal_listen.clone();
+    let state = app::AppState::new(pool, config)?;
+    // The store's calls (docs/20-store-contract.md) arrive on a separate loopback listener that the
+    // gateway never routes.
+    let internal_listener = TcpListener::bind(&internal_bind)
+        .await
+        .with_context(|| format!("binding the store listener {internal_bind}"))?;
+    tracing::info!(addr = %internal_listener.local_addr()?, "store listener");
+    let mut stop_internal = stop_publisher.subscribe();
+    let internal = tokio::spawn(
+        axum::serve(internal_listener, baldosa_api::store::router(state.clone()))
+            .with_graceful_shutdown(async move {
+                // Ends with `serve` (the sender is dropped or set at shutdown).
+                let _ = stop_internal.wait_for(|stop| *stop).await;
+            })
+            .into_future(),
+    );
+    let router = app::router(state)?;
     let listener = TcpListener::bind(&bind)
         .await
         .with_context(|| format!("binding {bind}"))?;
@@ -564,6 +589,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     .await?;
     // The receiver may already be gone if the publisher task ended; nothing to stop then.
     let _ = stop_publisher.send(true);
+    match internal.await {
+        Ok(Err(err)) => tracing::error!(%err, "store listener failed"),
+        Err(err) => tracing::error!(%err, "store listener task failed"),
+        Ok(Ok(())) => {}
+    }
     if let Err(err) = bus.await {
         tracing::error!(%err, "bus task failed");
     }

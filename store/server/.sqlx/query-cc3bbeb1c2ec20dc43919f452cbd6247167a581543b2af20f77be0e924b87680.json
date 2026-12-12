@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE orders SET status = 'paid', paid_at = now(), provider_ref = coalesce(provider_ref, $2),\n                                   updated_at = now()\n                  WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cc3bbeb1c2ec20dc43919f452cbd6247167a581543b2af20f77be0e924b87680"
+}

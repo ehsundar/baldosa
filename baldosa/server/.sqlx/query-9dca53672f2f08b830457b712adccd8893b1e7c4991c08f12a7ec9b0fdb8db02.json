@@ -1,0 +1,125 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT h.hold_id, h.idempotency_key, h.user_id, h.rental_id, h.purpose, h.amount, h.days,\n                h.status, h.created_at\n           FROM wallet_holds h\n          WHERE h.status = 'held'\n            AND h.created_at < now() - make_interval(secs => $1::bigint::double precision)\n            AND NOT EXISTS (SELECT 1 FROM wallet_attention a WHERE a.hold_id = h.hold_id)\n          ORDER BY h.created_at\n          LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hold_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "hold_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "idempotency_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "idempotency_key"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "rental_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "rental_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "purpose",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "purpose"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "amount",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "days"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "wallet_holds",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9dca53672f2f08b830457b712adccd8893b1e7c4991c08f12a7ec9b0fdb8db02"
+}

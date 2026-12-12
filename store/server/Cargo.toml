@@ -1,0 +1,48 @@
+[package]
+name = "store"
+description = "The store and wallet service: catalogue, orders, payments, invoices, grant events and the platform's coin wallet (binary: `store`)."
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[[bin]]
+name = "store"
+path = "src/main.rs"
+
+[dependencies]
+bui = { path = "../../bui/rust" }
+bui-server = { path = "../../bui/server" }
+bus = { path = "../../bus", features = ["admin"] }
+
+anyhow = "1"
+axum = "0.8"
+clap = { version = "4", features = ["derive", "env"] }
+figment = { version = "0.10", features = ["toml", "env"] }
+hmac = "0.13"
+# JSON Schema checks of grant params against the schema each app declares (docs/20-store.md §3).
+jsonschema = { version = "0.63", default-features = false }
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
+serde = { version = "1", features = ["derive"] }
+# preserve_order: a product's prices keep the order the admin wrote them in (the first is the default).
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "time", "json"] }
+thiserror = "2"
+time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "time", "sync"] }
+tower-http = { version = "0.6", features = ["trace", "limit"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
+uuid = { version = "1", features = ["v4", "v7", "serde"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

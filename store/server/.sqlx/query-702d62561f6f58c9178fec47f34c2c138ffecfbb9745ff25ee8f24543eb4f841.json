@@ -1,0 +1,160 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, n, name, description, prices, grants, displays, max_per_user, starts_at, ends_at,\n                source, created_at\n           FROM product_revisions WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "n",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "n"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "prices",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "prices"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "grants",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "grants"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "displays",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "displays"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "max_per_user",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "max_per_user"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "ends_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "ends_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "702d62561f6f58c9178fec47f34c2c138ffecfbb9745ff25ee8f24543eb4f841"
+}

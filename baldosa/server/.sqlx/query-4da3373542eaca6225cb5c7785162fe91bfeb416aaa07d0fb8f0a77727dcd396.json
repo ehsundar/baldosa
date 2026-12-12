@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pass_grants\n         SET revoked = revoked + $2, revoked_at = COALESCE(revoked_at, now()),\n             revoke_reason = COALESCE(revoke_reason, $3)\n         WHERE grant_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4da3373542eaca6225cb5c7785162fe91bfeb416aaa07d0fb8f0a77727dcd396"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE vouchers SET disabled_at = now() WHERE id = $1 AND disabled_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6d5e57b75ed3c0dd21ce0239affcfff51db0f77d9a6aaffc59fee357a3f0d32"
+}

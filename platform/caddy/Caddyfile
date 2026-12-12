@@ -4,8 +4,9 @@
 #   process on 127.0.0.1 or a static directory under /srv/www.
 #
 # Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
-# reload. Ports (all loopback): identity 8081 (public) / 8082 (internal), baldosa-api 8080, finexito 8083,
-# cms 8084.
+# reload. Ports (all loopback): identity 8081 (public) / 8082 (internal), baldosa-api 8080 (public) / 8090
+# (internal), finexito 8083, cms 8084, store 8085 (public) / 8086 (internal). Internal listeners are never
+# routed here.
 {
 	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
 	http_port 8000
@@ -51,6 +52,20 @@ http://ehsandar.dev {
 	redir /cms /cms/ 308
 	handle_path /cms/* {
 		import spa /srv/www/cms/current
+	}
+
+	# --- Store and wallet (docs/20-store.md) -----------------------------------------------------------
+	# Stripe's webhook is public and has no platform sign-in: the store checks Stripe's signature itself.
+	# An exact path, so it wins over the authed_api's /store/api/*; the store sees /webhooks/stripe.
+	handle /store/api/webhooks/stripe {
+		uri strip_prefix /store/api
+		reverse_proxy 127.0.0.1:8085
+	}
+	import cms_pages /store store 127.0.0.1:8082 127.0.0.1:8084
+	import authed_api /store/api store 127.0.0.1:8082 127.0.0.1:8085
+	redir /store /store/ 308
+	handle_path /store/* {
+		import spa /srv/www/store/current
 	}
 
 	# --- Admin site (docs/19-admin.md): a static shell; each app serves its own section through its API

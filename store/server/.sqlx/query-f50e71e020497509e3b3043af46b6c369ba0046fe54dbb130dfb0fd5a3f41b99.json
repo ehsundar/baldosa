@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, amount, max_redemptions, redeemed_count,\n                (disabled_at IS NOT NULL OR (expires_at IS NOT NULL AND expires_at <= now())) AS \"closed!\"\n           FROM vouchers WHERE code_hash = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "vouchers",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "amount",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "vouchers",
+            "name": "amount"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "max_redemptions",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vouchers",
+            "name": "max_redemptions"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "redeemed_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "vouchers",
+            "name": "redeemed_count"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "closed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "f50e71e020497509e3b3043af46b6c369ba0046fe54dbb130dfb0fd5a3f41b99"
+}

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id FROM wallet_transfers t LEFT JOIN wallet_postings p ON p.transfer_id = t.id\n            GROUP BY t.id\n           HAVING count(p.id) < 2 OR coalesce(sum(p.amount), 0) <> 0",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "wallet_transfers",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2854cfb9e6df1fc258a5c8f02772a83c4af750db5575912e484378c034b960a4"
+}

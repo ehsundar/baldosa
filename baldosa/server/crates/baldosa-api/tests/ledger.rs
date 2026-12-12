@@ -485,12 +485,12 @@ async fn disabled_and_expired_vouchers_are_refused(pool: PgPool) {
     let ana = common::user(&pool, "Ana").await;
     let v = voucher(&pool, 10, 5).await;
     assert!(
-        coins::disable_voucher(&pool, Actor::Cli, v.id)
+        coins::disable_voucher(&pool, &config(), Actor::Cli, v.id)
             .await
             .unwrap()
     );
     assert!(
-        !coins::disable_voucher(&pool, Actor::Cli, v.id)
+        !coins::disable_voucher(&pool, &config(), Actor::Cli, v.id)
             .await
             .unwrap(),
         "already"
@@ -502,7 +502,7 @@ async fn disabled_and_expired_vouchers_are_refused(pool: PgPool) {
         CoinsError::Voucher(VoucherError::Disabled)
     ));
     assert!(matches!(
-        coins::disable_voucher(&pool, Actor::Cli, Uuid::now_v7())
+        coins::disable_voucher(&pool, &config(), Actor::Cli, Uuid::now_v7())
             .await
             .unwrap_err(),
         CoinsError::NoSuchVoucher

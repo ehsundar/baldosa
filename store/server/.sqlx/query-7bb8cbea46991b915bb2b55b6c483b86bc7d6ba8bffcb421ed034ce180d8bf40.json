@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO invoice_counters (series, year, last) VALUES ('credit_note', $1, 1)\n         ON CONFLICT (series, year) DO UPDATE SET last = invoice_counters.last + 1\n         RETURNING last",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "invoice_counters",
+            "name": "last"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7bb8cbea46991b915bb2b55b6c483b86bc7d6ba8bffcb421ed034ce180d8bf40"
+}

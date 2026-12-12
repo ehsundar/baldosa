@@ -1,0 +1,185 @@
+---
+source: crates/baldosa-api/src/ui/snapshots.rs
+expression: "checked(rent::screen(&config(), &v))"
+---
+{
+  "bui": "1.2",
+  "id": "rent",
+  "route": "/rent/3/-4",
+  "title": "Tile 3, -4",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "key_value",
+      "items": [
+        {
+          "label": "Tile",
+          "value": {
+            "type": "text",
+            "value": "3, -4"
+          }
+        },
+        {
+          "label": "Resets on",
+          "value": {
+            "type": "datetime",
+            "value": "2026-12-28T12:00:00Z",
+            "style": "date"
+          }
+        },
+        {
+          "label": "Listing",
+          "value": {
+            "type": "text",
+            "value": "Ana's bakery"
+          }
+        },
+        {
+          "label": "Your balance",
+          "value": {
+            "type": "coins",
+            "value": 900
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "children": [
+        {
+          "type": "row",
+          "title": "Edit listing",
+          "subtitle": "Title, pictures, link and colour",
+          "leading": {
+            "type": "icon",
+            "icon": "edit"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/listing/edit?rental=01930000-0000-7000-8000-0000000002bc"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Use a pass",
+      "footer": "A renewal pass extends the tile by exactly its days, without coins.",
+      "children": [
+        {
+          "type": "form",
+          "id": "renew_pass",
+          "children": [
+            {
+              "type": "choice",
+              "name": "days",
+              "label": "Extend by",
+              "options": [
+                {
+                  "value": "7",
+                  "label": "7 days · resets on 4 Jan 2027",
+                  "detail": "Renewal pass (3 left)"
+                }
+              ],
+              "style": "list",
+              "value": "7",
+              "required": true
+            },
+            {
+              "type": "hidden",
+              "name": "rental_id",
+              "value": "01930000-0000-7000-8000-0000000002bc"
+            },
+            {
+              "type": "hidden",
+              "name": "pay_with",
+              "value": "pass"
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "rental.renew"
+          }
+        },
+        {
+          "type": "button",
+          "label": "Use a renewal pass (3 left)",
+          "style": "secondary",
+          "action": {
+            "type": "submit",
+            "action_id": "rental.renew",
+            "form": "renew_pass"
+          },
+          "icon": "ticket"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Extend",
+      "children": [
+        {
+          "type": "form",
+          "id": "renew",
+          "children": [
+            {
+              "type": "choice",
+              "name": "days",
+              "label": "Extend by",
+              "options": [
+                {
+                  "value": "7",
+                  "label": "7 days · resets on 4 Jan 2027",
+                  "detail": "Extended period: 7 coins"
+                },
+                {
+                  "value": "30",
+                  "label": "30 days · resets on 27 Jan 2027",
+                  "detail": "Extended period: 30 coins"
+                }
+              ],
+              "style": "list",
+              "value": "7",
+              "required": true
+            },
+            {
+              "type": "hidden",
+              "name": "rental_id",
+              "value": "01930000-0000-7000-8000-0000000002bc"
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "rental.renew"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Extending adds the days after the current reset date.",
+          "style": "caption",
+          "tone": "secondary"
+        }
+      ]
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Extend",
+      "style": "primary",
+      "action": {
+        "type": "submit",
+        "action_id": "rental.renew",
+        "form": "renew"
+      },
+      "icon": "refresh"
+    }
+  ]
+}

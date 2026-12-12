@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pass_uses (id, grant_id, user_id, kind, days, rental_id, idempotency_key)\n             VALUES ($1, $2, $3, 'tile', 14, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df05e95b40a0af9c202453ea0f9f52f8c1a9ba2ea8337d763f40d14a55c5a514"
+}

@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT charged_currency, charged_amount FROM payments WHERE order_id = $1 AND kind = 'refund'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "charged_currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "charged_currency"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "charged_amount",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "charged_amount"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "8212066c08c501e4f35c08210193ef4e452602337fc4d616150a7910545c3f83"
+}

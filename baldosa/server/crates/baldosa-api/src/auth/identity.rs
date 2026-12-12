@@ -7,6 +7,24 @@ use uuid::Uuid;
 
 use crate::{config::Config, error::ApiError};
 
+/// A platform user's profile (`GET /internal/users/{id}`).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct IdentityUser {
+    pub id: Uuid,
+    pub email: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub picture: Option<String>,
+    /// `active` · `suspended`.
+    pub status: String,
+}
+
+/// Why a profile could not be read (the caller retries later).
+#[derive(Debug, thiserror::Error)]
+#[error("identity service unavailable: {0}")]
+pub struct IdentityUnavailable(pub String);
+
 #[derive(Clone)]
 pub struct IdentityClient {
     base: String,
@@ -28,6 +46,31 @@ impl IdentityClient {
                 .to_owned(),
             secret: config.auth.service_secret.clone(),
             http,
+        }
+    }
+
+    /// The platform user's profile; `None` when identity knows no such user.
+    pub async fn user(&self, user: Uuid) -> Result<Option<IdentityUser>, IdentityUnavailable> {
+        let url = format!("{}/internal/users/{user}", self.base);
+        let resp = self
+            .http
+            .get(&url)
+            .bearer_auth(&self.secret)
+            .send()
+            .await
+            .map_err(|e| IdentityUnavailable(e.to_string()))?;
+        match resp.status() {
+            s if s.is_success() => {
+                let bytes = resp
+                    .bytes()
+                    .await
+                    .map_err(|e| IdentityUnavailable(e.to_string()))?;
+                serde_json::from_slice::<IdentityUser>(&bytes)
+                    .map(Some)
+                    .map_err(|e| IdentityUnavailable(format!("unreadable profile: {e}")))
+            }
+            reqwest::StatusCode::NOT_FOUND => Ok(None),
+            s => Err(IdentityUnavailable(format!("status {s}"))),
         }
     }
 

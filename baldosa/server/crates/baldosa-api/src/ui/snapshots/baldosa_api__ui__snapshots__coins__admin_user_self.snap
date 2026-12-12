@@ -1,6 +1,6 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(users::detail_screen(&config(), &me, 0, &[], Some(5), None, true))"
+expression: "checked(users::detail_screen(&config(), &me, 0, &[], &[], Some(5), None,\ntrue))"
 ---
 {
   "bui": "1.2",
@@ -52,6 +52,13 @@ expression: "checked(users::detail_screen(&config(), &me, 0, &[], Some(5), None,
           "value": {
             "type": "coins",
             "value": 0
+          }
+        },
+        {
+          "label": "Passes",
+          "value": {
+            "type": "text",
+            "value": "None"
           }
         }
       ]

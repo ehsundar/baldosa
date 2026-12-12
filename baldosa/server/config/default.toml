@@ -187,6 +187,28 @@ grace_days     = 3
 # voucher-only welcome bonus (decision log, product Q5).
 welcome_bonus = 0
 
+[store]
+# The platform store (docs/20-store.md, docs/20-store-contract.md). Baldosa is a subscriber: the store
+# calls Baldosa's internal listener (GET /internal/store/grant-types, POST /internal/store/grants/describe,
+# POST /internal/store/events), every request signed with `secret` (Store-Signature, HMAC-SHA256).
+# Baldosa's internal listener: loopback only, never routed by Caddy (BALDOSA_STORE__INTERNAL_LISTEN).
+internal_listen = "127.0.0.1:8090"
+# The store's internal API (wallet holds and grants, from phase 2).
+internal_url    = "http://127.0.0.1:8086"
+# Shared HMAC key (BALDOSA_STORE__SECRET; the store's STORE_SUBSCRIBERS__BALDOSA__SECRET). Production
+# refuses this development value.
+secret          = "dev-baldosa-store-secret"
+# The store's web app on the platform origin; "Buy passes" (web clients only) links to
+# {public_path}/plans/{plan_slug}?return=/baldosa/wallet.
+public_path     = "/store"
+subscriber_id   = "baldosa"
+plan_slug       = "baldosa-tiles"
+# Which ledger pays for rentals (ADR-0026, docs/05-coins-and-rentals.md §3): "local" = Baldosa's own
+# ledger; "store" = the platform wallet (holds → captures, grants and balances through internal_url).
+# Stays "local" until `baldosa admin migrate-ledger` has succeeded (docs/runbooks/platform.md);
+# then BALDOSA_STORE__WALLET=store.
+wallet          = "local"
+
 # ---------------------------------------------------------------------------------------------------
 # Limits (docs/14-limits.md). Generous defaults; raise freely.
 # ---------------------------------------------------------------------------------------------------
@@ -268,6 +290,37 @@ name_bytes    = 200
 key_bytes     = 500
 # Longest error kept on a delivery, in bytes.
 error_bytes   = 4_000
+
+[limits.store]
+# A Store-Signature whose timestamp is further than this from now is refused (401).
+signature_tolerance_secs = 300
+# Longest tile or renewal pass, in days: the maximum in the grant types' params_schema. At most
+# limits.rentals.max_days and limits.rentals.max_paid_ahead_days (a tile pass buys exactly its days).
+pass_days_max            = 60
+# Most passes in one grant (one order line).
+pass_quantity_max        = 1_000
+# Most grants in one POST /internal/store/grants/describe.
+describe_grants_max      = 100
+# One call to the store's internal wallet API (holds, captures, releases, grants, balances).
+wallet_timeout_secs      = 10
+# Largest response body read from the store's internal API.
+wallet_response_bytes    = 1_048_576
+# A rental's hold is captured right after its transaction commits; the bus (subscription
+# wallet-capture) retries from base to max, then the hold is lost (attention row, dead letter).
+# Start-up checks the worst case (back-offs +20 % jitter + attempts × wallet_timeout_secs, here
+# 290 + 120 = 410 s) plus capture_margin_secs stays below hold_ttl_secs.
+capture_retry_base_secs  = 2
+capture_retry_max_secs   = 30
+capture_max_attempts     = 12
+# The store's hold TTL: MUST equal the store's limits.wallet.hold_ttl_secs (store/server/config).
+hold_ttl_secs            = 600
+capture_margin_secs      = 60
+# The wallet-reconcile schedule: holds still "held" after hold_ttl_secs + capture_margin_secs (a
+# capture that died without its attention row) are settled with the store or flagged.
+reconcile_secs           = 60
+# Transfers or vouchers per import call of `baldosa admin migrate-ledger` (≤ the store's
+# limits.wallet.import_batch_max).
+import_batch_max         = 500
 
 [limits.rate]
 upload_slots_per_user   = { requests = 60,  per_secs = 3_600 }

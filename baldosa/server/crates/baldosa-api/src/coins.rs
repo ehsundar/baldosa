@@ -2,6 +2,10 @@
 //! grants, voucher creation, disabling and redemption, and the welcome bonus. Every coin movement goes
 //! through [`crate::ledger::transfer`]; admin operations are written to the audit log in the same
 //! transaction.
+//!
+//! With `store.wallet = "store"` (ADR-0026) grants and the welcome bonus are app grants in the
+//! platform wallet (`POST /internal/wallet/grants`), and vouchers belong to the store: redeeming,
+//! creating and disabling them here answers [`CoinsError::VouchersMoved`].
 
 use baldosa_core::{
     ledger::{LedgerError, TransferKind, check_amount},
@@ -14,12 +18,14 @@ use time::{Date, OffsetDateTime, Time};
 use uuid::Uuid;
 
 use crate::{
-    config::Config,
+    config::{Config, WalletMode},
     ledger::{self, MINT, Outcome, TransferError, TransferRequest},
     repo::{
         audit, ledger as accounts, users,
         vouchers::{self, NewVoucher, Voucher},
     },
+    store::client::{GrantKind, WalletError},
+    wallet::{self, GrantPayload, Wallet},
 };
 
 /// SQLSTATE of a unique violation.
@@ -80,6 +86,12 @@ pub enum CoinsError {
     CodeTaken,
     #[error("the idempotency key was already used for a different request")]
     IdempotencyConflict,
+    /// `store.wallet = "store"`: vouchers are redeemed and managed in the store.
+    #[error("vouchers are managed in the store's wallet")]
+    VouchersMoved,
+    /// The platform wallet refused the grant, or could not be reached.
+    #[error(transparent)]
+    Wallet(#[from] WalletError),
     #[error(transparent)]
     Database(#[from] sqlx::Error),
     #[error(transparent)]
@@ -127,7 +139,7 @@ pub fn check_memo(
 }
 
 /// Grants `amount` coins from the mint to `user`, with a memo shown in their wallet. `key` is the
-/// client's idempotency key (the CLI makes one up per run).
+/// client's idempotency key (the CLI makes one up per run). Uses the ledger `store.wallet` names.
 pub async fn grant(
     db: &PgPool,
     config: &Config,
@@ -137,8 +149,73 @@ pub async fn grant(
     memo: &str,
     key: &str,
 ) -> Result<Granted, CoinsError> {
+    grant_in(
+        db,
+        config,
+        &Wallet::from_config(config)?,
+        actor,
+        user,
+        amount,
+        memo,
+        key,
+    )
+    .await
+}
+
+/// [`grant`] with the given wallet: in `store` mode an app grant (`kind: grant`) in the platform
+/// wallet under `grant:{actor}:{key}`, audited here once per wallet transfer.
+#[allow(clippy::too_many_arguments)]
+pub async fn grant_in(
+    db: &PgPool,
+    config: &Config,
+    wallet: &Wallet,
+    actor: Actor,
+    user: Uuid,
+    amount: i64,
+    memo: &str,
+    key: &str,
+) -> Result<Granted, CoinsError> {
     check_amount(amount, config.limits.coins.admin_grant_max)?;
     let memo = check_memo(config, memo, true)?;
+    if let Some(client) = wallet.store() {
+        let target = users::summary(db, user)
+            .await?
+            .ok_or(CoinsError::NoSuchUser)?;
+        let g = client
+            .grant(
+                user,
+                amount,
+                GrantKind::Grant,
+                &format!("grant:{}:{key}", actor.namespace()),
+                memo.as_deref(),
+            )
+            .await?;
+        let mut tx = db.begin().await?;
+        let replayed = audit::exists_for_transfer(&mut *tx, "grant", g.transfer_id).await?;
+        if !replayed {
+            audit::record(
+                &mut *tx,
+                actor.user_id(),
+                "grant",
+                json!({
+                    "user_id": user,
+                    "email": target.email,
+                    "amount": amount,
+                    "memo": memo,
+                    "transfer_id": g.transfer_id,
+                    "wallet": "store",
+                    "via": actor.via(),
+                }),
+            )
+            .await?;
+        }
+        tx.commit().await?;
+        return Ok(Granted {
+            transfer_id: g.transfer_id,
+            balance: g.balance_after,
+            replayed,
+        });
+    }
     let mut tx = db.begin().await?;
     let target = users::summary(&mut *tx, user)
         .await?
@@ -209,6 +286,9 @@ pub async fn redeem(
     raw_code: &str,
     request_key: &str,
 ) -> Result<Redeemed, CoinsError> {
+    if config.store.wallet == WalletMode::Store {
+        return Err(CoinsError::VouchersMoved);
+    }
     let caps = &config.limits.coins;
     let code = voucher::normalise_code(raw_code);
     if voucher::check_code(&code, caps.voucher_code_min, caps.voucher_code_max).is_err() {
@@ -338,6 +418,9 @@ pub async fn create_voucher(
     input: &VoucherInput,
     key: Option<&str>,
 ) -> Result<(Voucher, bool), CoinsError> {
+    if config.store.wallet == WalletMode::Store {
+        return Err(CoinsError::VouchersMoved);
+    }
     let caps = &config.limits.coins;
     let key = key.map(|k| format!("{}:{k}", actor.namespace()));
     let hash = voucher_request_hash(input)?;
@@ -441,7 +524,15 @@ pub async fn create_voucher(
 }
 
 /// Disables a voucher; `false` when it already was.
-pub async fn disable_voucher(db: &PgPool, actor: Actor, id: Uuid) -> Result<bool, CoinsError> {
+pub async fn disable_voucher(
+    db: &PgPool,
+    config: &Config,
+    actor: Actor,
+    id: Uuid,
+) -> Result<bool, CoinsError> {
+    if config.store.wallet == WalletMode::Store {
+        return Err(CoinsError::VouchersMoved);
+    }
     let mut tx = db.begin().await?;
     let changed = vouchers::disable(&mut tx, id)
         .await?
@@ -463,7 +554,8 @@ pub async fn disable_voucher(db: &PgPool, actor: Actor, id: Uuid) -> Result<bool
 }
 
 /// The welcome bonus (`coins.welcome_bonus`, 0 = off) for a user created in this transaction. The key
-/// `welcome:{user}` makes it once per user, ever.
+/// `welcome:{user}` makes it once per user, ever. In `store` mode it is queued on the bus with the
+/// user's creation (a `wallet.grant` message, applied in the platform wallet after commit).
 pub async fn welcome(
     conn: &mut PgConnection,
     config: &Config,
@@ -471,6 +563,22 @@ pub async fn welcome(
 ) -> Result<(), CoinsError> {
     let amount = config.coins.welcome_bonus;
     if amount <= 0 {
+        return Ok(());
+    }
+    if config.store.wallet == WalletMode::Store {
+        wallet::queue_grant(
+            conn,
+            config,
+            &GrantPayload {
+                user_id: user,
+                amount,
+                kind: GrantKind::Welcome.as_str().to_owned(),
+                idempotency_key: format!("welcome:{user}"),
+                memo: None,
+            },
+        )
+        .await
+        .map_err(|e| anyhow::anyhow!("queueing the welcome bonus: {e}"))?;
         return Ok(());
     }
     let account = accounts::ensure_member_account(conn, user).await?;

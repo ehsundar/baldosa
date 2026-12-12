@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE order_lines SET status = 'revoking', summary = coalesce($2, summary), used = NULL,\n                                        updated_at = now()\n                  WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b31c5bb747a4235abf6c160f4286e58fca6db06414848c3163cc90a1182083ad"
+}

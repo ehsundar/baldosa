@@ -1,6 +1,6 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(users::detail_screen(&config(), &ana(true), 525, &history(), None,\nNone, false))"
+expression: "checked(users::detail_screen(&config(), &ana(true), 525, &held(), &history(),\nNone, None, false))"
 ---
 {
   "bui": "1.2",
@@ -52,6 +52,13 @@ expression: "checked(users::detail_screen(&config(), &ana(true), 525, &history()
           "value": {
             "type": "coins",
             "value": 525
+          }
+        },
+        {
+          "label": "Passes",
+          "value": {
+            "type": "text",
+            "value": "2 tile passes of 30 days, 1 renewal pass of 7 days"
           }
         }
       ]

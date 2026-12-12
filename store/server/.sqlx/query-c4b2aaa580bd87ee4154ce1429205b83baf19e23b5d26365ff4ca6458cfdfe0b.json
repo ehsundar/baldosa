@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM orders\n                WHERE product_id = $1 AND user_id = $2\n                  AND status NOT IN ('failed', 'expired', 'refunded')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c4b2aaa580bd87ee4154ce1429205b83baf19e23b5d26365ff4ca6458cfdfe0b"
+}

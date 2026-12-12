@@ -88,6 +88,11 @@ pub static ROUTES: &[ScreenRoute] = &[
         build: admin::vouchers::build_detail,
     },
     ScreenRoute {
+        pattern: "/admin/wallet",
+        access: Access::Admin,
+        build: admin::wallet::build,
+    },
+    ScreenRoute {
         pattern: "/admin/reports",
         access: Access::Admin,
         build: admin::reports::build_list,

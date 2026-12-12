@@ -43,6 +43,19 @@
    An existing dev volume from before the platform, Finexito or the CMS needs their databases once: `just dev-dbs`.
    Load the CMS's showcase content once with `just cms-seed`; make yourself an editor with
    `just grant you@example.com cms.editor` (after your first dev sign-in).
+   The store (http://localhost:8000/store/) needs its demo catalogue once: `just store-seed`; its admin
+   sections need `just grant you@example.com store.admin`. Payments use the dev provider (a *Pay* / *Fail*
+   page at `/store/checkout/dev/{order}`); for Stripe test mode put test keys in `.env`
+   (`STORE_STRIPE__SECRET_KEY`, `STORE_STRIPE__WEBHOOK_SECRET`, `STORE_PAYMENTS__PROVIDER=stripe`) and run
+   `stripe listen --forward-to localhost:8000/store/api/webhooks/stripe`.
+   Stripe test mode, step by step: (1) `stripe login` once; (2) `stripe listen --forward-to
+   localhost:8000/store/api/webhooks/stripe` prints a `whsec_…` secret, which is `STORE_STRIPE__WEBHOOK_SECRET`
+   (it changes per `stripe listen` session unless you keep the CLI's device secret); (3) the `sk_test_…` key
+   from the dashboard is `STORE_STRIPE__SECRET_KEY`; never a live key locally; (4) restart the store and buy
+   with a test card (`4242 4242 4242 4242`, any future date, any CVC). The order page shows "Confirming your
+   payment…" until the webhook arrives; `stripe trigger checkout.session.completed` sends a synthetic event
+   (it has no store order, so the store skips it). Missed webhooks are picked up by the reconciler after
+   `limits.stripe.reconcile_after_secs`; refunds are on the admin order screen (`/admin/orders/{id}`).
 6. iOS (M5): open `baldosa/clients/ios/Baldosa.xcodeproj`, choose the *Local* scheme (API at `http://localhost:8080`), run on a simulator.
 
 ## Local services
@@ -55,6 +68,7 @@ The compose project is named `baldosa`, so every git worktree shares the same co
 | API (direct; no identity headers, so everyone is a visitor) | http://localhost:8080 | — |
 | Identity service | http://localhost:8081 (public), :8082 (internal) | — |
 | Web client (Vite) | http://localhost:5173/baldosa/ | — |
+| Store | http://localhost:8000/store/; server :8085 (public), :8086 (internal); Vite :5177 | — |
 | Postgres 17 | `postgres://baldosa:baldosa@localhost:5432/baldosa` and `postgres://identity:identity@localhost:5432/identity` | `baldosa` / `baldosa`, `identity` / `identity` |
 | MinIO S3 API | http://localhost:9000 | `baldosa-dev` / `baldosa-dev-secret` |
 | MinIO console | http://localhost:9001 | same |
@@ -84,9 +98,10 @@ Without them the sign-in page offers only the dev form (`IDENTITY_DEV_AUTH=true`
 |---|---|
 | `just dev` | Infra up, migrate, identity on :8081/:8082, API on :8080, web on :5173, all behind the gateway on :8000 |
 | `just identity` / `just api` / `just web` | Run one part only |
-| `just dev-dbs` | Create the identity, Finexito and CMS roles and databases in an existing dev volume (safe to repeat) |
+| `just dev-dbs` | Create the identity, Finexito, CMS, store and bus roles and databases in an existing dev volume (safe to repeat) |
 | `just cms` / `just cms-seed` | Run only the CMS (:8084, web :5175) / load and publish its showcase content |
-| `just grant <email> <role>` | Grant a role (`admin`, `cms.editor`, `baldosa.admin`, `member`) in the local identity service; `cd identity && cargo run -- roles` lists them |
+| `just store` / `just store-seed` | Run only the store (:8085/:8086, web :5177) / load its demo catalogue (docs/20-store.md §13) |
+| `just grant <email> <role>` | Grant a role (`admin`, `cms.editor`, `baldosa.admin`, `store.admin`, `member`) in the local identity service; `cd identity && cargo run -- roles` lists them |
 | `just infra-up` / `just infra-down` | Start / stop Postgres, MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations (`baldosa migrate`) |
 | `just migration-add <name>` | New sequential SQL migration in `baldosa/server/migrations/` |

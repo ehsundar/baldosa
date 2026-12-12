@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE orders SET checkout_url = NULL, created_at = now() - interval '50 minutes' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6557eec52fe23559d1c53c0db463d43c439e3c99796de9766207450783497e1b"
+}

@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO vouchers (id, code, code_hash, amount, max_redemptions, expires_at, disabled_at, note,\n                                   source, source_id)\n             VALUES ($1, NULL, $2, $3, $4, $5, CASE WHEN $6 THEN now() END, $7, $8, $9)\n             ON CONFLICT (source, source_id) DO NOTHING\n             RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "vouchers",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Int8",
+        "Int4",
+        "Timestamptz",
+        "Bool",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b04188336cf8654c970b937df4d0c705588b92cfa78c83ab9d6d47588ae2c015"
+}

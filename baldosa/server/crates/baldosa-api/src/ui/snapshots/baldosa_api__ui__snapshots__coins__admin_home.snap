@@ -41,6 +41,19 @@ expression: "checked(admin::home())"
         },
         {
           "type": "row",
+          "title": "Wallet",
+          "subtitle": "Holds and rentals whose coins need attention",
+          "leading": {
+            "type": "icon",
+            "icon": "wallet"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/wallet"
+          }
+        },
+        {
+          "type": "row",
           "title": "Reports",
           "subtitle": "Member reports: hide or unhide listings",
           "leading": {

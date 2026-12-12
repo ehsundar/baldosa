@@ -170,6 +170,33 @@ end → restore, audit, an app stopped → offline, the narrow-screen menu). **L
 migration `0005_admin_audit` on start. The owner needs nothing new (`admin` already sees every section); grant
 others `platform.admin`, `finexito.admin`… as needed.
 
+## Store, wallet and Baldosa passes — 2026-12-12 (built locally, not deployed)
+
+[ADR-0025](adr/0025-store-service-and-grant-events.md), [ADR-0026](adr/0026-platform-wallet.md),
+[Store and wallet](20-store.md), wire contract [20-store-contract.md](20-store-contract.md). New service `store/`
+(`store/server` on `:8085` public / `:8086` internal, `store/web`, database `store`): plans, products as immutable
+JSON revisions with grants validated against the owning app's schema, prices per currency (minor units) or coins,
+the dev provider and Stripe Checkout (webhook, reconciler, settlement follow-up), invoices and credit notes,
+refunds that revoke grants, coin purchases, the platform coin wallet (ledger, vouchers, holds), the whole flow on
+the [bus](21-bus.md) with signed, retried deliveries to apps and dead letters, and one **Store** admin section
+(Wallet entries inside it). `store seed` loads plans *Baldosa tiles* and *Coins* with `tile-1`, `tiles-3-renew-2`,
+`coins-100`, `coins-550`.
+
+Baldosa is the first subscriber (internal listener `:8090`): `baldosa.tile_pass` / `baldosa.renewal_pass`, "use a
+pass" when renting and renewing, passes on the wallet and admin user screens. Its coins can run on the store
+wallet (`[store] wallet = "store"`: hold → write → capture through the bus, with reconcile and an attention list)
+after `baldosa admin migrate-ledger`; the default stays `"local"` until the runbook step
+([Platform runbook](runbooks/platform.md) §7).
+
+Verified locally end to end through the gateway: seed; buy the starter pack with the dev provider (invoice,
+both grants applied in Baldosa); buy coins; migrate Baldosa's ledger (317 transfers, every balance matched, a
+re-run imported nothing); rent one tile with a pass and one with coins (hold captured on both sides); full refund
+with one pass already used (2 of 3 taken back, credit note); coin-order reversal; store ledger check OK. Both
+services were reviewed and the findings fixed. Not yet done: real Stripe test-mode run (`stripe listen`), production
+deploy (`/etc/store/env`, database, backups — [Platform runbook](runbooks/platform.md) §6), legal/tax open questions
+in [Store §16](20-store.md#16-open-questions), removing `baldosa.voucher.redeem` from `member` once production
+runs on the wallet.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).

@@ -5,6 +5,7 @@ pub mod bus;
 pub mod reports;
 pub mod users;
 pub mod vouchers;
+pub mod wallet;
 pub mod world;
 
 use bui::{Key, Screen, build::*};
@@ -39,6 +40,7 @@ pub fn admin_section() -> bui_server::admin::Section {
         .entry("Overview", "/admin", Icon::Admin)
         .entry("Users", "/admin/users", Icon::User)
         .entry("Vouchers", "/admin/vouchers", Icon::Ticket)
+        .entry("Wallet", "/admin/wallet", Icon::Wallet)
         .entry("Reports", "/admin/reports", Icon::Flag)
         .entry("World", "/admin/world", Icon::Grid)
         .entry("Audit log", "/admin/audit", Icon::History)
@@ -63,6 +65,10 @@ pub fn home() -> Screen {
                     .icon(Icon::Ticket)
                     .subtitle("Create, share and disable codes")
                     .action(Action::navigate("/admin/vouchers")),
+                row("Wallet")
+                    .icon(Icon::Wallet)
+                    .subtitle("Holds and rentals whose coins need attention")
+                    .action(Action::navigate("/admin/wallet")),
                 row("Reports")
                     .icon(Icon::Flag)
                     .subtitle("Member reports: hide or unhide listings")

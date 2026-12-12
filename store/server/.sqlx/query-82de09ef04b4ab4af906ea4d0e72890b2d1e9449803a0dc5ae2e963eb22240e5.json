@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE order_lines SET status = $2, summary = coalesce($3, summary), reason = $4, used = $5,\n                                updated_at = now()\n          WHERE id = $1 AND status = ANY($6)\n          RETURNING order_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "order_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "order_lines",
+            "name": "order_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "82de09ef04b4ab4af906ea4d0e72890b2d1e9449803a0dc5ae2e963eb22240e5"
+}

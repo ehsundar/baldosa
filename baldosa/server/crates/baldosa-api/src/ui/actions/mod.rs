@@ -150,6 +150,11 @@ pub static ROUTES: &[ActionRoute] = &[
         run: admin::voucher_disable,
     },
     ActionRoute {
+        id: "admin.wallet.resolve",
+        access: Access::Admin,
+        run: admin::wallet_resolve,
+    },
+    ActionRoute {
         id: "admin.user.suspend",
         access: Access::Admin,
         run: admin::user_suspend,

@@ -69,6 +69,7 @@ One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019
 ├── bui/                   ← BUI, shared by every app: protocol crate, contracts, React + shadcn/ui package
 ├── finexito/              ← the task manager: server (Rust) and web app (on @ehsandar/bui)
 ├── cms/                   ← content: pages, blog, what apps mount at /pages/ and embed (Rust + @ehsandar/bui)
+├── store/                 ← the store and the platform coin wallet: server (Rust) and web app (on @ehsandar/bui)
 ├── identity/              ← platform sign-in service (Rust)
 ├── platform/              ← the VM: Caddy gateway, tunnel, systemd units, PostgreSQL, backups, VPN, deploy
 ├── landing/               ← the personal landing page

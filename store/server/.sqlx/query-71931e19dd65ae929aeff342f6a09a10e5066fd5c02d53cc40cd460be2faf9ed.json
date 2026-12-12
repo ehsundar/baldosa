@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.id, a.balance, coalesce(sum(p.amount), 0)::bigint AS \"sum!\"\n             FROM wallet_accounts a LEFT JOIN wallet_postings p ON p.account_id = a.id\n            GROUP BY a.id\n           HAVING a.balance <> coalesce(sum(p.amount), 0)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "wallet_accounts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "balance",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "wallet_accounts",
+            "name": "balance"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "sum!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "71931e19dd65ae929aeff342f6a09a10e5066fd5c02d53cc40cd460be2faf9ed"
+}

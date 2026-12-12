@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT used, revoked, revoke_reason FROM pass_grants WHERE grant_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "used",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "pass_grants",
+            "name": "used"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "revoked",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "pass_grants",
+            "name": "revoked"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "revoke_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pass_grants",
+            "name": "revoke_reason"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "99e971c3f23b4e94b30fdcd8db8eb6723a50e0d0fbd4c514de5dfc7725ebbd84"
+}

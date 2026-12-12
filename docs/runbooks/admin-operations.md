@@ -4,6 +4,12 @@ All of these are available on the **admin site** at `https://ehsandar.dev/admin/
 [Admin site](../19-admin.md)), in Baldosa's own Admin screens (server-driven, so identical on web and iOS) and via the admin CLI (`baldosa admin …`, see [API §4](../06-api.md#4-admin-cli)). Every action is
 recorded in the audit log.
 
+> **Which ledger?** Check Admin → **Wallet** ("Coins are paid from"). Before the ledger migration
+> (`store.wallet = "local"`) everything below works as written. After it (`store`), coins live in the
+> platform wallet: grants still work from Baldosa (they become wallet grants), but **vouchers** are created,
+> disabled and redeemed in the store (store admin; members use `/store/wallet`), and a member's coin history
+> is in the store's admin.
+
 ## Gift coins to someone
 
 1. Ask them to sign in once (so their account exists).
@@ -17,7 +23,13 @@ From the CLI (a retried command with the same `--idempotency-key` is a no-op):
 platform run baldosa-api admin grant --email ana@example.com --amount 200 --memo "Welcome, Ana!"
 ```
 
+In `store` mode the same screen and command grant through the wallet (`POST /internal/wallet/grants`); if
+the store is unreachable the grant fails with nothing granted: retry later with the same key.
+
 ## Create a voucher
+
+In `store` mode: store admin → Vouchers (Baldosa's voucher actions answer "Vouchers live in the store's
+wallet now"). Pre-migration vouchers were copied with their redemptions and keep working there.
 
 1. Admin → Vouchers → **New voucher**.
 2. Choose amount, maximum redemptions, optional last day (works until the end of that day, UTC) and a note
@@ -84,6 +96,23 @@ failed run can be retried and the schedule paused or run now. To run one pass by
 platform run baldosa-api admin sweep
 ```
 
+## Rentals whose coins could not be collected (wallet attention)
+
+Only in `store` mode. A rental pays with a hold in the wallet, captured by the bus right after the rental is
+written. If the capture fails for good (the store released the hold first, for example after an outage
+longer than its 10-minute hold expiry), the tile stays rented but the coins were not collected. You see it:
+
+- Admin → **Wallet** → *Needs attention*: rental or renewal, coins, reason, user and rental ids;
+- Admin → Bus → deliveries, status *dead*, subscription `wallet-capture`;
+- the audit log (`wallet.capture_failed`) and the server log (`WALLET ATTENTION`).
+
+Holds whose capture died without a trace (a lost lease, a handler timeout) are found by the
+`wallet-reconcile` schedule once they are older than the hold TTL, and show up here the same way.
+
+Decide what to do (ask the member to pay again, cancel the rental, or let it go), then **Resolve** the row.
+If the reason is *Every capture attempt failed* (the store was unreachable) and the hold may still be alive,
+**Retry** the dead delivery in Bus first: a successful capture settles it, then resolve.
+
 ## Suspend a user
 
 Admin → Users → open the user → **Suspend**. Their sessions are revoked, their tiles leave the wall, and they
@@ -101,6 +130,9 @@ suspension (the in-app action evicts it at once). Roles are not changed here: ad
 `auth.admin_emails`.
 
 ## Check the ledger
+
+In `store` mode Baldosa's ledger is frozen history (it still checks); the live ledger check is the store's
+(`GET /internal/wallet/check`, the store admin).
 
 Admin → Audit log lists every grant, voucher change and suspension (the CLI shows as "CLI"). To verify the
 books (all postings sum to zero, every balance equals its postings, no negative wallet, voucher counts match):

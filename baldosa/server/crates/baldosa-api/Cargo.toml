@@ -24,6 +24,7 @@ clap.workspace = true
 figment.workspace = true
 futures.workspace = true
 getrandom.workspace = true
+hmac.workspace = true
 image.workspace = true
 jsonwebtoken.workspace = true
 reqwest.workspace = true

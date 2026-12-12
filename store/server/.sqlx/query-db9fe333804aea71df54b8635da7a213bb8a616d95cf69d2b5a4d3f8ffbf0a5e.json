@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.status IN ('refunded', 'partly_refunded') AS \"refunded!\"\n             FROM order_lines l JOIN orders o ON o.id = l.order_id WHERE l.id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "refunded!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "db9fe333804aea71df54b8635da7a213bb8a616d95cf69d2b5a4d3f8ffbf0a5e"
+}

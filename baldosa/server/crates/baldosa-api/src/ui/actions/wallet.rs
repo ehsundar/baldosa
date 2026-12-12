@@ -82,6 +82,10 @@ pub fn redeem<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                 format!("A wallet can hold at most {max} coins."),
             )),
             Err(CoinsError::IdempotencyConflict) => Ok(super::reused_key()),
+            Err(CoinsError::VouchersMoved) => Ok(ActionResult::error(
+                "vouchers_moved",
+                "Vouchers are redeemed in your wallet in the store now.",
+            )),
             Err(CoinsError::Database(e)) => Err(e.into()),
             Err(e) => Err(ApiError::Internal(anyhow::anyhow!(e))),
         }

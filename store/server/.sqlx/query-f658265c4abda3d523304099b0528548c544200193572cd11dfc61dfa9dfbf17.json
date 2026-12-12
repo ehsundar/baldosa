@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO payments (id, order_id, provider, kind, provider_ref, charged_currency, charged_amount,\n                               reason, created_by, refund_of)\n         VALUES ($1, $2, $3, 'refund', $4, $5, $6, $7, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f658265c4abda3d523304099b0528548c544200193572cd11dfc61dfa9dfbf17"
+}

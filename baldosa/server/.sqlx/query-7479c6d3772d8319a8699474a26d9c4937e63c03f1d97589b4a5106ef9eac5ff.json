@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE wallet_attention SET resolved_at = now(), resolved_by = $2\n          WHERE id = $1 AND resolved_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7479c6d3772d8319a8699474a26d9c4937e63c03f1d97589b4a5106ef9eac5ff"
+}

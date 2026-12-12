@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE orders SET status = 'attention', payment_attention = $2, attention = $2, updated_at = now()\n                  WHERE id = $1 AND status IN ('paid', 'fulfilled', 'attention', 'partly_refunded', 'refunded')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2237696020ff76c466ba89fe73a980c772edecf52f5afb4e8f4af747218241c0"
+}

@@ -1,0 +1,244 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name, p.archived_at,\n                  p.position, r.id AS revision_id, r.n, r.name, r.description, r.prices, r.grants,\n                  r.displays, r.max_per_user, r.starts_at, r.ends_at, r.source,\n                  r.created_at AS revision_created_at\n             FROM products p\n             JOIN plans pl ON pl.id = p.plan_id\n             JOIN product_revisions r ON r.id = p.current_revision_id\n            WHERE p.sku = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "sku",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "sku"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "plan_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "plan_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "plan_slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plans",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "plan_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plans",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "archived_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "products",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "revision_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "n",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "n"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "prices",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "prices"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "grants",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "grants"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "displays",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "displays"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "max_per_user",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "max_per_user"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "ends_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "ends_at"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "revision_created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "product_revisions",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "b59eae78969a8a4e9d3a555dd5bb4501745999f33cf10454732d1c51cc008881"
+}

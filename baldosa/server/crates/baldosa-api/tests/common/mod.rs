@@ -253,7 +253,8 @@ pub async fn try_rent_tile(
             end,
             blocked_until: end + Duration::days(3),
             price,
-            transfer_id: transfer.id,
+            transfer_id: Some(transfer.id),
+            hold_id: None,
         },
     )
     .await?;

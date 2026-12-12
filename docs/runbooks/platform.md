@@ -10,9 +10,9 @@ service, PostgreSQL on the host and the backups ([ADR-0016](../adr/0016-platform
 |---|---|
 | `/opt/platform/src` | The deployed `platform/` and `landing/`; `platform` = `platform/deploy.sh` |
 | `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/*.service` | Installed by `platform config` |
-| `/etc/identity/env`, `/etc/baldosa/env`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets, mode 600 |
-| `/opt/identity`, `/opt/baldosa`, `/srv/www/{baldosa,landing}` | Releases and `current` |
-| host PostgreSQL 17 | `identity`, `baldosa`, `finexito`, `cms` and their `_staging` copies (Finexito's is the rewrite's, docs/17-finexito.md); container/VPN passwords in `/root/platform-db-credentials` |
+| `/etc/identity/env`, `/etc/baldosa/env`, `/etc/store/env`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets, mode 600 |
+| `/opt/{identity,baldosa,finexito,cms,store}`, `/srv/www/{baldosa,finexito,cms,store,admin,landing}` | Releases and `current` |
+| host PostgreSQL 17 | `identity`, `baldosa`, `finexito`, `cms`, `store` and their `_staging` copies (Finexito's is the rewrite's, docs/17-finexito.md); container/VPN passwords in `/root/platform-db-credentials` |
 
 ## 1. A new VM
 
@@ -52,6 +52,8 @@ removes it there.
 | Service secret of an app | New `openssl rand -hex 32` in `/etc/identity/env` (`IDENTITY_APPS__BALDOSA__SERVICE_SECRET`) and `/etc/baldosa/env` (`BALDOSA_AUTH__SERVICE_SECRET`); `systemctl restart identity baldosa-api` |
 | Google client secret | Google Cloud console → new secret → `/etc/identity/env` → `systemctl restart identity` |
 | Tunnel token | Zero Trust → Networks → Tunnels → `hetzner` → refresh → `/etc/cloudflared/env` → `systemctl restart cloudflared` |
+| Store ↔ Baldosa secret | New `openssl rand -hex 32` in `/etc/store/env` (`STORE_SUBSCRIBERS__BALDOSA__SECRET`) and `/etc/baldosa/env` (`BALDOSA_STORE__SECRET`); `systemctl restart store baldosa-api` |
+| Stripe keys | Stripe dashboard → new restricted key / roll the webhook signing secret → `/etc/store/env` (`STORE_STRIPE__SECRET_KEY`, `STORE_STRIPE__WEBHOOK_SECRET`) → `systemctl restart store` |
 | R2 keys | `/etc/baldosa/env` or `/etc/platform/backup.env`; `systemctl restart baldosa-api` (the backup reads its file at each run) |
 | Database password (containers, VPN) | `sudo platform/postgres/setup-host.sh --rotate <role>`, then the app's `.env`. Native services have none (peer) |
 
@@ -79,3 +81,60 @@ showcase seed, so nothing is migrated: the new service starts empty and is seede
    userdel crm
    ```
 6. Check `platform status` lists `cms-api` and no `crm`, and that the next `platform-backup` run dumps `cms`.
+
+## 6. One-off: the store's first deploy
+
+The store ([Store](../20-store.md)) is a new native service. Before pushing the commit that adds it:
+
+1. On the VM, give it its database (idempotent): `sudo /opt/platform/src/platform/postgres/setup-host.sh
+   --databases store`.
+2. Edit `/etc/platform/backup.env`: `BACKUP_DATABASES="identity baldosa finexito cms store"`.
+3. Create `/etc/store/env` (mode 600) from [`platform/env/store.env.example`](../../platform/env/store.env.example):
+   Stripe keys (or leave the store unreleased until they exist: production refuses the dev provider) and the
+   Baldosa secret, which also goes in `/etc/baldosa/env` as `BALDOSA_STORE__SECRET`. In Stripe, add the
+   webhook endpoint `https://ehsandar.dev/store/api/webhooks/stripe`.
+4. Push `main` and let `deploy` run: `platform config` creates the `store` user and `/opt/store/releases`,
+   installs `store.service` and the Caddyfile's `/store/` rules; the releases put `store-api` and `store-web`
+   in place. `platform smoke` must pass `/store/api/healthz` and `/store/`.
+
+## 7. One-off: Ledger migration (Baldosa's coins into the platform wallet)
+
+ADR-0026, [Coins](../05-coins-and-rentals.md) §6.1, [contract](../20-store-contract.md) "Ledger migration".
+Do it after the store is deployed (§6) and **before any coin product is sold**, so nobody ever has two
+balances. Baldosa runs with `BALDOSA_STORE__WALLET=local` (the default) until step 6.
+
+1. **Rehearse on a copy.** Restore last night's `baldosa` and `store` dumps into a scratch Postgres, point a
+   local Baldosa and store at them, and run steps 3–5 there. Fix anything before touching production.
+2. **Freeze coin writes.** Announce a short window, then stop Baldosa's writes:
+   `sudo systemctl stop baldosa-api` (the wall stays up: it is served from the bucket). The store keeps
+   running; nobody can buy coins yet.
+3. **Check Baldosa's books:** `platform run baldosa-api admin check-ledger` must say `ledger OK`.
+4. **Dry run:** `platform run baldosa-api admin migrate-ledger --dry-run` prints the member transfers,
+   vouchers and members it would send, and the totals. Note them.
+5. **Migrate:** `platform run baldosa-api admin migrate-ledger`. It imports every member transfer (in
+   order, in batches of `limits.store.import_batch_max`) and every voucher with its redemptions, then
+   compares **every** member's wallet balance with Baldosa's and runs the wallet's own check. Any difference
+   → it exits 1 and lists the members: do **not** switch; investigate (the store admin shows the imported
+   `migration` transfers). It is safe to re-run at any time: imported items are skipped (`already`).
+6. **Switch:** add `BALDOSA_STORE__WALLET=store` to `/etc/baldosa/env`, then
+   `sudo systemctl start baldosa-api`. Check: Admin → Wallet says "The platform wallet in the store"; rent a
+   tile with a test account and see its hold captured (Admin → Bus, `wallet-capture` *done*); the member's
+   wallet screen shows the same balance as before and links to `/store/wallet`.
+7. **Identity:** ask for the permission changes in identity's config (below) in the same deploy or the next.
+
+**Rollback** (before any rental was paid from the wallet): set `BALDOSA_STORE__WALLET=local` and restart;
+Baldosa's ledger was not changed by the migration. After rentals were paid from the wallet, a rollback
+needs those wallet movements copied back by hand: avoid it, fix forward.
+
+**Hold TTL:** Baldosa's `limits.store.hold_ttl_secs` must equal the store's `limits.wallet.hold_ttl_secs`
+(600 s by default on both sides); change both together.
+
+**Permissions after the switch** (identity's `[roles.member]`): `baldosa.voucher.redeem` no longer does
+anything in `store` mode (members redeem with `store.wallet.voucher.redeem`, already granted); remove it once
+production runs on the wallet. Admin voucher actions sit under `baldosa.admin.*` and answer `vouchers_moved`;
+no change is needed. `baldosa.admin.wallet.resolve` (new) is covered by `baldosa.admin.*`.
+
+**Later: retire Baldosa's ledger tables.** After a few weeks on the wallet with clean checks on both sides,
+a new migration drops `postings`, `transfers`, `accounts`, `voucher_redemptions`, `vouchers` and
+`rentals.transfer_id`, and the code paths of `local` mode go with it (`store.wallet` disappears). Take a
+dump of those tables first and keep it with the backups.

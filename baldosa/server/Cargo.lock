@@ -536,6 +536,7 @@ dependencies = [
  "figment",
  "futures",
  "getrandom 0.3.4",
+ "hmac",
  "http-body-util",
  "image",
  "insta",

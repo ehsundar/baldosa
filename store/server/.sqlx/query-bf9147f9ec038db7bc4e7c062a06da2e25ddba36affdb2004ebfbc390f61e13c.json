@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO wallet_accounts (id, user_id, kind) VALUES ($1, $2, 'member')\n         ON CONFLICT (user_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf9147f9ec038db7bc4e7c062a06da2e25ddba36affdb2004ebfbc390f61e13c"
+}

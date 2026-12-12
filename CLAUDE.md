@@ -3,7 +3,9 @@
 This repository holds everything served on `ehsandar.dev` (ADR-0019): **Baldosa** (`baldosa/`: a wrapping,
 zoomable wall of square tiles that people rent with internal coins), the platform sign-in service
 (`identity/`), **Finexito** (`finexito/`: a task manager, `docs/17-finexito.md`), the **CMS** (`cms/`: pages, the
-blog and content other apps mount or embed, `docs/18-cms.md`), the shared server-driven
+blog and content other apps mount or embed, `docs/18-cms.md`), the **store** (`store/`: products sold as
+grants to apps, Stripe, invoices, refunds, and the platform coin wallet, `docs/20-store.md`; its wire contract
+with apps is `docs/20-store-contract.md`), the shared server-driven
 UI **BUI** (`bui/`), the shared **bus** (`bus/`: pub/sub, retries and schedules on each app's Postgres,
 `docs/21-bus.md`), the VM's configuration (`platform/`) and the landing page (`landing/`). `docs/` is the
 source of truth. Read `docs/README.md` first,

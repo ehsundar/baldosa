@@ -1,22 +1,32 @@
-//! `rental.create {x, y, days, listing_id?}` and `rental.renew {rental_id, days}`
-//! (`docs/06-api.md` §3.2). Both move coins, so both need an `Idempotency-Key`. Results carry the
+//! `rental.create {x, y, days, listing_id?, pay_with?}` and `rental.renew {rental_id, days, pay_with?}`
+//! (`docs/06-api.md` §3.2). `pay_with` is `coins` (the default) or `pass`: one of the member's tile or
+//! renewal passes of exactly `days` (`docs/05-coins-and-rentals.md` §8), so paying with a pass needs no
+//! permission of its own. Both move coins or passes, so both need an `Idempotency-Key`. Results carry the
 //! queued chunk versions (`published`) and invalidation keys for the tile, its chunk, the listing, the
 //! wallet and "My tiles".
 
-use baldosa_core::{grid::chunk_of, rentals::RentalError};
+use baldosa_core::{
+    grid::chunk_of,
+    passes::{PassKind, day_count},
+    rentals::RentalError,
+};
 use bui::{Action, ActionResult, FormValue, Key, Params, Tone};
 use futures::future::BoxFuture;
 use time::OffsetDateTime;
 
 use crate::{
     error::ApiError,
-    rentals::{self, RentError, RentRequest, Rented},
+    passes::{self, PassBalance},
+    rentals::{self, PayWith, RenewRequest, RentError, RentRequest, Rented},
     ui::{
         UiCtx,
         actions::{FIX_FIELDS, reused_key, text, uuid, with_queued},
         screens::{
             my_tiles::my_tiles_key,
-            rent::{DAYS, LISTING_ID, RENTAL_ID, X, Y, renew_form, rent_form},
+            rent::{
+                DAYS, LISTING_ID, PAY_WITH, PAY_WITH_PASS, RENTAL_ID, X, Y, renew_form,
+                renew_pass_form, rent_form, rent_pass_form,
+            },
             short_date,
         },
     },
@@ -32,6 +42,41 @@ fn int(values: &Params, name: &str) -> Option<i64> {
 
 fn invalid(field: &str, message: impl Into<String>) -> ActionResult {
     ActionResult::invalid([(field.to_owned(), message.into())], FIX_FIELDS)
+}
+
+/// `pay_with`: `coins` when absent or empty, `pass`; `None` for anything else.
+fn pay_with(values: &Params) -> Option<PayWith> {
+    match text(values, PAY_WITH).trim() {
+        "" | "coins" => Some(PayWith::Coins),
+        PAY_WITH_PASS => Some(PayWith::Pass),
+        _ => None,
+    }
+}
+
+fn no_pass(kind: PassKind, days: u32) -> ActionResult {
+    invalid(
+        DAYS,
+        format!(
+            "You have no {} of {} left.",
+            kind.name().to_lowercase(),
+            day_count(days)
+        ),
+    )
+}
+
+/// The member's passes of `kind`, checked to include one of `days` (else an `invalid` result).
+async fn held_passes(
+    ctx: &UiCtx,
+    user: uuid::Uuid,
+    kind: PassKind,
+    days: u32,
+) -> Result<Result<Vec<PassBalance>, ActionResult>, ApiError> {
+    let held = passes::of_kind(&passes::balances(&ctx.state.db, user).await?, kind);
+    Ok(if held.iter().any(|b| b.days == days) {
+        Ok(held)
+    } else {
+        Err(no_pass(kind, days))
+    })
 }
 
 fn tile_keys(x: i32, y: i32) -> Vec<Key> {
@@ -80,6 +125,7 @@ fn refused(e: RentError) -> Result<ActionResult, ApiError> {
                 price - balance
             ),
         ),
+        RentError::NoPass { kind, days } => no_pass(kind, days),
         RentError::TileTaken { until, reserved } => {
             let text = match (until, reserved) {
                 (Some(t), true) => format!(
@@ -107,9 +153,24 @@ fn refused(e: RentError) -> Result<ActionResult, ApiError> {
         }
         RentError::NoWorld => return Err(ApiError::NotFound),
         RentError::IdempotencyConflict => reused_key(),
+        RentError::WalletUnavailable(e) => {
+            tracing::warn!(error = %e, "wallet unavailable for a rental");
+            ActionResult::error(
+                "wallet_unavailable",
+                "Your wallet can't be reached right now. Nothing was charged; please try again in a \
+                 moment.",
+            )
+        }
         RentError::Database(e) => return Err(e.into()),
         RentError::Internal(e) => return Err(ApiError::Internal(e)),
     })
+}
+
+/// Whether a pass was already used under the action's key (`rent:` / `renew:{user}:{key}`).
+async fn pass_used(ctx: &UiCtx, key: &str) -> Result<bool, ApiError> {
+    Ok(crate::repo::passes::use_by_key(&ctx.state.db, key)
+        .await?
+        .is_some())
 }
 
 fn rented(r: &Rented, toast: String) -> ActionResult {
@@ -125,13 +186,18 @@ fn rented(r: &Rented, toast: String) -> ActionResult {
     )
 }
 
-/// `rental.create {x, y, days, listing_id?}`.
+/// `rental.create {x, y, days, listing_id?, pay_with?}`.
 pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
     Box::pin(async move {
         let user = ctx.user()?;
         let key = ctx.require_idempotency_key()?;
         let config = ctx.config();
-        if let Some(r) = rent_form(config, 0, 0, &[], &|_| None).invalid_result(&values, FIX_FIELDS)
+        let Some(pay_with) = pay_with(&values) else {
+            return Ok(invalid(PAY_WITH, "Choose coins or a pass."));
+        };
+        if pay_with == PayWith::Coins
+            && let Some(r) =
+                rent_form(config, 0, 0, &[], &|_| None).invalid_result(&values, FIX_FIELDS)
         {
             return Ok(r);
         }
@@ -141,6 +207,21 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         let Some(days) = int(&values, DAYS).and_then(|d| u32::try_from(d).ok()) else {
             return Ok(invalid(DAYS, "Choose how long to buy the tile for."));
         };
+        // A retry of a request that already used its pass skips the "pass left" check: the rental
+        // answers the replay.
+        if pay_with == PayWith::Pass
+            && !pass_used(ctx, &format!("rent:{}:{key}", user.user_id)).await?
+        {
+            let held = match held_passes(ctx, user.user_id, PassKind::Tile, days).await? {
+                Ok(h) => h,
+                Err(r) => return Ok(r),
+            };
+            if let Some(r) =
+                rent_pass_form(0, 0, &held, &[], &|_| None).invalid_result(&values, FIX_FIELDS)
+            {
+                return Ok(r);
+            }
+        }
         let listing = if text(&values, LISTING_ID).trim().is_empty() {
             None
         } else {
@@ -154,10 +235,12 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
             y,
             days,
             listing,
+            pay_with,
         };
-        match rentals::create(
+        match rentals::create_in(
             &ctx.state.db,
             config,
+            &ctx.state.wallet,
             user.user_id,
             req,
             key,
@@ -166,8 +249,12 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         .await
         {
             Ok(r) => {
+                let how = match r.paid_with {
+                    PayWith::Coins => "",
+                    PayWith::Pass => " with a tile pass",
+                };
                 let toast = format!(
-                    "Tile {}, {} is yours. It resets on {}.",
+                    "Tile {}, {} is yours{how}. It resets on {}.",
                     r.rental.x,
                     r.rental.y,
                     short_date(r.rental.end)
@@ -187,7 +274,7 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
     })
 }
 
-/// `rental.renew {rental_id, days}`.
+/// `rental.renew {rental_id, days, pay_with?}`.
 pub fn renew<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
     Box::pin(async move {
         let user = ctx.user()?;
@@ -199,28 +286,54 @@ pub fn renew<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
                 "That rental no longer exists.",
             ));
         };
-        if let Some(r) = renew_form(config, rental, &config.pricing.durations_days, &|_| None)
-            .invalid_result(&values, FIX_FIELDS)
+        let Some(pay_with) = pay_with(&values) else {
+            return Ok(invalid(PAY_WITH, "Choose coins or a pass."));
+        };
+        if pay_with == PayWith::Coins
+            && let Some(r) = renew_form(config, rental, &config.pricing.durations_days, &|_| None)
+                .invalid_result(&values, FIX_FIELDS)
         {
             return Ok(r);
         }
         let Some(days) = int(&values, DAYS).and_then(|d| u32::try_from(d).ok()) else {
             return Ok(invalid(DAYS, "Choose how long to extend for."));
         };
-        match rentals::renew(
-            &ctx.state.db,
-            config,
-            user.user_id,
+        if pay_with == PayWith::Pass
+            && !pass_used(ctx, &format!("renew:{}:{key}", user.user_id)).await?
+        {
+            let held = match held_passes(ctx, user.user_id, PassKind::Renewal, days).await? {
+                Ok(h) => h,
+                Err(r) => return Ok(r),
+            };
+            if let Some(r) =
+                renew_pass_form(rental, &held, &|_| None).invalid_result(&values, FIX_FIELDS)
+            {
+                return Ok(r);
+            }
+        }
+        let req = RenewRequest {
             rental,
             days,
+            pay_with,
+        };
+        match rentals::renew_in(
+            &ctx.state.db,
+            config,
+            &ctx.state.wallet,
+            user.user_id,
+            req,
             key,
             OffsetDateTime::now_utc(),
         )
         .await
         {
             Ok(r) => {
+                let how = match r.paid_with {
+                    PayWith::Coins => "Extended",
+                    PayWith::Pass => "Extended with a renewal pass",
+                };
                 let toast = format!(
-                    "Extended: tile {}, {} resets on {}.",
+                    "{how}: tile {}, {} resets on {}.",
                     r.rental.x,
                     r.rental.y,
                     short_date(r.rental.end)

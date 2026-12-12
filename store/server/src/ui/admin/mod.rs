@@ -1,0 +1,1171 @@
+//! The store's admin section (docs/20-store.md §10, ADR-0024): screens under `/admin` need
+//! `store.admin.view`; actions ([`actions`]) their own permission. One section, "Store", with the shop's
+//! entries and the wallet's.
+//!
+//! | Route | Shows |
+//! |---|---|
+//! | `/admin` | sales per currency, orders needing attention, dead deliveries, subscribers, recent changes |
+//! | `/admin/plans`, `/admin/plans/new`, `/admin/plans/{slug}` | plans; a plan's form (sheet) |
+//! | `/admin/products`, `/admin/products/new`, `/admin/products/{sku}` | products; the JSON editor |
+//! | `/admin/revisions/{id}` | one revision's JSON |
+//! | `/admin/orders?status&q`, `/admin/orders/{id}` | orders; one order with replay of stuck grants |
+//! | `/admin/invoices` | newest invoices |
+//! | `/admin/bus/…` | the bus's screens (`bus::admin`) |
+//! | `/admin/wallet` | coins issued, held, spent; the ledger check |
+//! | `/admin/wallet/accounts?q`, `/admin/wallet/accounts/{user}` | find a person; their history; grant coins |
+//! | `/admin/wallet/vouchers`, `…/new`, `…/{id}` | vouchers; create; disable |
+//! | `/admin/wallet/holds?status` | apps' holds |
+
+pub mod actions;
+
+use std::collections::BTreeMap;
+
+use bui::{
+    Action, Component, DisplayValue, Icon, Key, Presentation, Screen, TextStyle, TextTone, Tone,
+    build::*, ui,
+};
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
+
+use super::{
+    Ctx, rfc3339,
+    screens::{grant_rows, line_badge, order_badge, order_facts, unavailable},
+    when,
+};
+use crate::{
+    audit,
+    catalogue::repo,
+    currency::{self, COIN},
+    error::ApiError,
+    shop::{self, invoices},
+    subscribers::Registry,
+    wallet::{self, check, holds, vouchers},
+};
+
+/// The store's section of the admin site. A new admin screen gets its entry here.
+pub fn admin_section() -> bui_server::admin::Section {
+    bui_server::admin::Section::new(crate::auth::APP, "Store")
+        .icon(Icon::Tag)
+        .entry("Overview", "/admin", Icon::Grid)
+        .entry("Plans", "/admin/plans", Icon::Folder)
+        .entry("Products", "/admin/products", Icon::Tag)
+        .entry("Orders", "/admin/orders", Icon::Inbox)
+        .entry("Invoices", "/admin/invoices", Icon::Ticket)
+        .entry("Bus", bus::admin::ROUTE, Icon::Refresh)
+        .entry("Wallet", "/admin/wallet", Icon::Wallet)
+        .entry("Accounts", "/admin/wallet/accounts", Icon::User)
+        .entry("Vouchers", "/admin/wallet/vouchers", Icon::Gift)
+        .entry("Holds", "/admin/wallet/holds", Icon::Lock)
+}
+
+/// Every admin screen refreshes on this; every admin action invalidates it.
+pub fn key() -> Key {
+    Key("store_admin".to_owned())
+}
+
+fn bus_error(e: bus::Error) -> ApiError {
+    match e {
+        bus::Error::Database(e) => ApiError::Internal(e.into()),
+        other => ApiError::Internal(other.into()),
+    }
+}
+
+fn max(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+pub async fn build(
+    ctx: &Ctx,
+    path: &str,
+    query: &BTreeMap<String, String>,
+) -> Result<Screen, ApiError> {
+    ctx.require(&bui_server::admin::view_permission(crate::auth::APP))?;
+    if path == bus::admin::ROUTE || path.starts_with(&format!("{}/", bus::admin::ROUTE)) {
+        return bus_screen(ctx, path, query).await;
+    }
+    let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
+    let uuid = |s: &str| s.parse::<Uuid>().map_err(|_| ApiError::NotFound);
+    let q = |k: &str| query.get(k).map(|s| s.trim()).filter(|s| !s.is_empty());
+    match segments.as_slice() {
+        ["admin"] => overview(ctx).await,
+        ["admin", "plans"] => plans(ctx).await,
+        ["admin", "plans", "new"] => plan_form(ctx, None).await,
+        ["admin", "plans", slug] => plan_form(ctx, Some(slug)).await,
+        ["admin", "products"] => products(ctx).await,
+        ["admin", "products", "new"] => Ok(product_editor(ctx, None, TEMPLATE)),
+        ["admin", "products", sku] => product(ctx, sku).await,
+        ["admin", "revisions", id] => revision(ctx, uuid(id)?).await,
+        ["admin", "orders"] => orders(ctx, q("status"), q("q")).await,
+        ["admin", "orders", id] => order(ctx, uuid(id)?).await,
+        ["admin", "invoices"] => invoice_list(ctx).await,
+        ["admin", "wallet"] => wallet_overview(ctx).await,
+        ["admin", "wallet", "accounts"] => accounts(ctx, q("q")).await,
+        ["admin", "wallet", "accounts", id] => account(ctx, uuid(id)?).await,
+        ["admin", "wallet", "vouchers"] => voucher_list(ctx).await,
+        ["admin", "wallet", "vouchers", "new"] => Ok(voucher_form(ctx)),
+        ["admin", "wallet", "vouchers", id] => voucher(ctx, uuid(id)?).await,
+        ["admin", "wallet", "holds"] => hold_list(ctx, q("status")).await,
+        _ => Err(ApiError::NotFound),
+    }
+}
+
+async fn bus_screen(
+    ctx: &Ctx,
+    path: &str,
+    query: &BTreeMap<String, String>,
+) -> Result<Screen, ApiError> {
+    let db = ctx.db();
+    let page = usize::try_from(ctx.config().limits.admin.page_size).unwrap_or(100);
+    let get = |k: &str| query.get(k).cloned();
+    let rest = path.trim_start_matches(bus::admin::ROUTE).trim_matches('/');
+    let segments: Vec<&str> = if rest.is_empty() {
+        Vec::new()
+    } else {
+        rest.split('/').collect()
+    };
+    let screen = match segments.as_slice() {
+        [] => Some(bus::admin::overview(db, page).await),
+        ["messages"] => {
+            let f = bus::admin::message_filter(get).ok_or(ApiError::NotFound)?;
+            Some(bus::admin::messages(db, &f, page).await)
+        }
+        ["messages", id] => bus::admin::message(db, id.parse().map_err(|_| ApiError::NotFound)?)
+            .await
+            .transpose(),
+        ["deliveries"] => {
+            let f = bus::admin::delivery_filter(get).ok_or(ApiError::NotFound)?;
+            Some(bus::admin::deliveries(db, &f, page).await)
+        }
+        ["deliveries", id] => bus::admin::delivery(db, id.parse().map_err(|_| ApiError::NotFound)?)
+            .await
+            .transpose(),
+        ["timeline", id] => Some(
+            bus::admin::timeline(db, id.parse().map_err(|_| ApiError::NotFound)?, page * 4).await,
+        ),
+        ["schedules"] => Some(bus::admin::schedules(db).await),
+        ["schedules", name] => bus::admin::schedule(db, name).await.transpose(),
+        ["log"] => {
+            let before = match query.get("before") {
+                Some(b) => Some(b.parse::<i64>().map_err(|_| ApiError::NotFound)?),
+                None => None,
+            };
+            Some(bus::admin::log(db, before, page).await)
+        }
+        _ => None,
+    };
+    screen.ok_or(ApiError::NotFound)?.map_err(bus_error)
+}
+
+// --- Overview --------------------------------------------------------------------------------------
+
+async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let l = &ctx.config().limits.admin;
+    let now = OffsetDateTime::now_utc();
+    let day = now - Duration::days(1);
+    let period = now - Duration::days(l.sales_days);
+    let sales = sqlx::query!(
+        r#"SELECT currency,
+                  coalesce(sum(amount) FILTER (WHERE paid_at >= $1), 0)::bigint AS "today!",
+                  count(*) FILTER (WHERE paid_at >= $1) AS "today_n!",
+                  coalesce(sum(amount), 0)::bigint AS "period!",
+                  count(*) AS "period_n!"
+             FROM orders
+            WHERE paid_at >= $2
+            GROUP BY currency ORDER BY currency"#,
+        day,
+        period
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let settled = sqlx::query!(
+        r#"SELECT settled_currency AS "currency!", coalesce(sum(settled_amount - coalesce(settled_fee, 0)), 0)::bigint AS "net!"
+             FROM payments
+            WHERE kind = 'charge' AND settled_currency IS NOT NULL AND created_at >= $1
+            GROUP BY settled_currency ORDER BY settled_currency"#,
+        period
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let attention = shop::search(ctx.db(), Some("attention"), None, l.page_size).await?;
+    let dead = bus::inspect::deliveries(
+        ctx.db(),
+        &bus::inspect::DeliveryFilter {
+            status: Some("dead".into()),
+            ..Default::default()
+        },
+        l.page_size,
+    )
+    .await
+    .map_err(bus_error)?;
+    let subs = sqlx::query!(
+        "SELECT id, configured, healthy, checked_at, last_error FROM subscribers ORDER BY id"
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let recent = audit::recent(ctx.db(), l.audit_entries).await?;
+
+    let sales_rows: Vec<bui::Row> = sales
+        .into_iter()
+        .map(|s| {
+            row(currency::format(&s.currency, s.period))
+                .subtitle(format!(
+                    "{} orders in {} days · today {} ({} orders)",
+                    s.period_n,
+                    l.sales_days,
+                    currency::format(&s.currency, s.today),
+                    s.today_n
+                ))
+                .icon(if s.currency == COIN {
+                    Icon::Coin
+                } else {
+                    Icon::Tag
+                })
+        })
+        .collect();
+    let settled_rows: Vec<bui::Row> = settled
+        .into_iter()
+        .map(|s| row(currency::format(&s.currency, s.net)).subtitle("settled, after fees"))
+        .collect();
+    let attention_rows = attention
+        .into_iter()
+        .map(|o| {
+            row(o.product_name.clone())
+                .subtitle(format!(
+                    "{} · {}",
+                    o.email,
+                    o.attention.clone().unwrap_or_default()
+                ))
+                .action(Action::navigate(format!("/admin/orders/{}", o.id)))
+        })
+        .collect();
+    let sub_rows = subs
+        .into_iter()
+        .map(|s| {
+            let (label, tone) = match (s.configured, s.healthy) {
+                (false, _) => ("Removed", Tone::Neutral),
+                (true, true) => ("Healthy", Tone::Positive),
+                (true, false) => ("Not answering", Tone::Danger),
+            };
+            let mut r = row(s.id).badge(badge(label, tone));
+            if let Some(e) = s.last_error {
+                r = r.subtitle(e);
+            } else if let Some(t) = s.checked_at {
+                r = r.trailing_value(DisplayValue::datetime(rfc3339(t), bui::DateStyle::Relative));
+            }
+            r
+        })
+        .collect();
+    let audit_rows = recent
+        .into_iter()
+        .map(|a| {
+            row(a.action)
+                .subtitle(a.actor_email.unwrap_or_else(|| "system".into()))
+                .trailing_value(DisplayValue::datetime(
+                    rfc3339(a.created_at),
+                    bui::DateStyle::Relative,
+                ))
+        })
+        .collect();
+    let dead_row = row(format!("{} dead deliveries", dead.len()))
+        .icon(if dead.is_empty() {
+            Icon::Check
+        } else {
+            Icon::Warning
+        })
+        .action(Action::navigate(format!(
+            "{}/deliveries?status=dead",
+            bus::admin::ROUTE
+        )));
+    Ok(Screen::root("store_admin", "/admin")
+        .title("Store")
+        .refresh_on([key(), bus::admin::key()])
+        .body(ui![
+            section(
+                "Sales (per currency charged)",
+                ui![list(sales_rows).empty(empty_state("No sales yet").icon(Icon::Tag))]
+            )
+            .footer("Amounts in different currencies are never added together."),
+            section(
+                "Settled",
+                ui![list(settled_rows).empty(empty_state("Nothing settled yet"))]
+            ),
+            section(
+                "Needs attention",
+                ui![
+                    list(attention_rows)
+                        .empty(empty_state("Nothing needs attention").icon(Icon::Check)),
+                    list(vec![dead_row]),
+                ]
+            ),
+            section(
+                "Subscribers",
+                ui![list(sub_rows).empty(empty_state("No apps subscribed"))]
+            ),
+            section(
+                "Recent changes",
+                ui![list(audit_rows).empty(empty_state("Nothing yet").icon(Icon::History))]
+            ),
+        ]))
+}
+
+// --- Catalogue -------------------------------------------------------------------------------------
+
+async fn plans(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let rows = repo::plans(ctx.db(), true)
+        .await?
+        .into_iter()
+        .map(|p| {
+            let r = row(p.name)
+                .subtitle(format!("{} · position {}", p.slug, p.position))
+                .action(Action::navigate_as(
+                    format!("/admin/plans/{}", p.slug),
+                    Presentation::Sheet,
+                ));
+            if p.visible {
+                r
+            } else {
+                r.badge(badge("Hidden", Tone::Neutral))
+            }
+        })
+        .collect();
+    Ok(Screen::push("store_admin_plans", "/admin/plans")
+        .title("Plans")
+        .refresh_on([key()])
+        .toolbar(ui![icon_button(
+            Icon::Add,
+            "New plan",
+            Action::navigate_as("/admin/plans/new", Presentation::Sheet)
+        )])
+        .body(ui![
+            list(rows).empty(empty_state("No plans yet").icon(Icon::Folder))
+        ]))
+}
+
+async fn plan_form(ctx: &Ctx, slug: Option<&str>) -> Result<Screen, ApiError> {
+    let existing = match slug {
+        Some(s) => Some(repo::plan(ctx.db(), s).await?.ok_or(ApiError::NotFound)?),
+        None => None,
+    };
+    let l = &ctx.config().limits.shop;
+    let e = existing.as_ref();
+    let slug_field: Component = match e {
+        Some(p) => hidden("slug", p.slug.clone()).into(),
+        None => text_field("slug", "Slug")
+            .placeholder("baldosa-tiles")
+            .autocapitalise(bui::Autocapitalise::None)
+            .required()
+            .max_len(max(l.slug_chars))
+            .into(),
+    };
+    let mut fields: Vec<Component> = ui![
+        slug_field,
+        text_field("name", "Name")
+            .value(e.map(|p| p.name.clone()).unwrap_or_default())
+            .required()
+            .max_len(max(l.name_chars)),
+        text_area("description", "Description")
+            .value(e.map(|p| p.description.clone()).unwrap_or_default())
+            .max_len(max(l.description_chars)),
+        text_field("cms_fragment", "CMS fragment")
+            .value(e.and_then(|p| p.cms_fragment.clone()).unwrap_or_default())
+            .help("Optional: a CMS fragment shown on the plan's page.")
+            .autocapitalise(bui::Autocapitalise::None),
+        stepper(
+            "position",
+            "Position",
+            0,
+            1_000,
+            i64::from(e.map_or(0, |p| p.position))
+        ),
+        toggle("visible", "Visible", e.is_none_or(|p| p.visible)),
+    ];
+    if let Some(p) = e {
+        fields.insert(
+            0,
+            text(format!("Slug: {}", p.slug))
+                .tone(TextTone::Secondary)
+                .into(),
+        );
+    }
+    let route = slug.map_or_else(
+        || "/admin/plans/new".to_owned(),
+        |s| format!("/admin/plans/{s}"),
+    );
+    Ok(Screen::sheet("store_admin_plan", route)
+        .title(if e.is_some() { "Edit plan" } else { "New plan" })
+        .body(ui![
+            form("plan", fields).on_submit(Action::submit("admin.plan.save"))
+        ])
+        .footer(ui![button(
+            "Save",
+            Action::submit_form("admin.plan.save", "plan")
+        )
+        .primary()]))
+}
+
+async fn products(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let registry = Registry::load(ctx.db()).await?;
+    let now = OffsetDateTime::now_utc();
+    let rows = repo::all_products(ctx.db(), true, ctx.config().limits.admin.page_size)
+        .await?
+        .into_iter()
+        .map(|p| {
+            let state = if p.archived {
+                badge("Archived", Tone::Neutral)
+            } else if unavailable(&p, &registry, now).is_some() {
+                badge("Off sale", Tone::Warning)
+            } else {
+                badge("On sale", Tone::Positive)
+            };
+            row(p.revision.name.clone())
+                .subtitle(format!(
+                    "{} · {} · revision {}",
+                    p.sku, p.plan_name, p.revision.n
+                ))
+                .badge(state)
+                .action(Action::navigate(format!("/admin/products/{}", p.sku)))
+        })
+        .collect();
+    Ok(Screen::push("store_admin_products", "/admin/products")
+        .title("Products")
+        .refresh_on([key()])
+        .toolbar(ui![icon_button(
+            Icon::Add,
+            "New product",
+            Action::navigate("/admin/products/new")
+        )])
+        .body(ui![
+            list(rows).empty(empty_state("No products yet").icon(Icon::Tag))
+        ]))
+}
+
+const TEMPLATE: &str = r#"{
+  "sku": "",
+  "plan": "",
+  "name": "",
+  "description": "",
+  "prices": { "usd": 100, "coin": "auto:usd" },
+  "grants": [ { "type": "wallet.coins", "quantity": 10 } ]
+}"#;
+
+fn product_editor(ctx: &Ctx, sku: Option<&str>, source: &str) -> Screen {
+    let route = sku.map_or_else(
+        || "/admin/products/new".to_owned(),
+        |s| format!("/admin/products/{s}/edit"),
+    );
+    let screen = match sku {
+        Some(_) => Screen::push("store_admin_product_edit", route),
+        None => Screen::push("store_admin_product_new", route),
+    };
+    screen
+        .title(if sku.is_some() { "Edit product" } else { "New product" })
+        .body(ui![
+            text("Paste or edit the product's JSON (docs/20-store.md §3.1). Saving checks it, asks each app to describe its grants and writes a new revision.")
+                .style(TextStyle::Callout)
+                .tone(TextTone::Secondary),
+            form(
+                "product",
+                ui![text_area("json", "Product JSON")
+                    .value(source)
+                    .lines(20)
+                    .required()
+                    .max_len(max(ctx.config().limits.shop.product_json_bytes))]
+            )
+            .on_submit(Action::submit("admin.product.save")),
+        ])
+        .footer(ui![button("Save", Action::submit_form("admin.product.save", "product")).primary()])
+}
+
+async fn product(ctx: &Ctx, sku: &str) -> Result<Screen, ApiError> {
+    let p = repo::product(ctx.db(), sku)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let registry = Registry::load(ctx.db()).await?;
+    let revisions = repo::revisions(ctx.db(), p.id).await?;
+    let mut body: Vec<Component> = Vec::new();
+    match unavailable(&p, &registry, OffsetDateTime::now_utc()) {
+        Some(why) => body.push(banner(Tone::Warning, why).into()),
+        None => body.push(banner(Tone::Positive, "On sale.").into()),
+    }
+    let prices = p.revision.prices.iter().map(|pr| {
+        (
+            pr.currency.to_uppercase(),
+            DisplayValue::text(currency::format(&pr.currency, pr.amount)),
+        )
+    });
+    body.push(
+        key_value(
+            [
+                ("SKU".to_owned(), DisplayValue::text(p.sku.clone())),
+                ("Plan".to_owned(), DisplayValue::text(p.plan_name.clone())),
+                (
+                    "Revision".to_owned(),
+                    DisplayValue::number(i64::from(p.revision.n)),
+                ),
+            ]
+            .into_iter()
+            .chain(prices),
+        )
+        .into(),
+    );
+    body.push(section("Grants", ui![list(grant_rows(&p))]).into());
+    // The JSON editor, inline: saving writes a new revision.
+    body.push(
+        section(
+            "JSON",
+            ui![
+                form(
+                    "product",
+                    ui![text_area("json", "Product JSON")
+                        .value(p.revision.source.clone())
+                        .lines(16)
+                        .required()
+                        .max_len(max(ctx.config().limits.shop.product_json_bytes))]
+                )
+                .on_submit(Action::submit("admin.product.save")),
+                button(
+                    "Save a new revision",
+                    Action::submit_form("admin.product.save", "product")
+                )
+                .primary(),
+            ],
+        )
+        .into(),
+    );
+    let rev_rows = revisions
+        .into_iter()
+        .map(|(id, n, at, email)| {
+            row(format!("Revision {n}"))
+                .subtitle(email.unwrap_or_else(|| "seed".into()))
+                .trailing_value(when(at))
+                .action(Action::navigate(format!("/admin/revisions/{id}")))
+        })
+        .collect();
+    body.push(section("Revisions", ui![list(rev_rows)]).into());
+    let archive = Action::call("admin.product.archive")
+        .param("sku", p.sku.clone())
+        .param("archived", !p.archived);
+    body.push(if p.archived {
+        button("Put back on sale", archive).into()
+    } else {
+        button("Archive", archive)
+            .destructive()
+            .confirm(
+                confirm("Archive this product?", "Archive", "Cancel")
+                    .message("It is hidden from the store. Orders keep their history.")
+                    .destructive(),
+            )
+            .into()
+    });
+    Ok(
+        Screen::push("store_admin_product", format!("/admin/products/{}", p.sku))
+            .title(p.revision.name.clone())
+            .refresh_on([key()])
+            .body(body),
+    )
+}
+
+async fn revision(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let r = repo::revision(ctx.db(), id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    Ok(
+        Screen::push("store_admin_revision", format!("/admin/revisions/{id}"))
+            .title(format!("Revision {}", r.n))
+            .body(ui![
+                key_value([
+                    ("Name".to_owned(), DisplayValue::text(r.name.clone())),
+                    ("Saved".to_owned(), when(r.created_at)),
+                ]),
+                text(r.source).style(TextStyle::Mono),
+            ]),
+    )
+}
+
+// --- Orders ----------------------------------------------------------------------------------------
+
+const ORDER_STATUSES: [&str; 8] = [
+    "pending",
+    "paid",
+    "fulfilled",
+    "attention",
+    "failed",
+    "expired",
+    "refunded",
+    "partly_refunded",
+];
+
+async fn orders(ctx: &Ctx, status: Option<&str>, q: Option<&str>) -> Result<Screen, ApiError> {
+    let status = status.filter(|s| ORDER_STATUSES.contains(s));
+    let found = shop::search(ctx.db(), status, q, ctx.config().limits.admin.page_size).await?;
+    let mut options = vec![option("any", "Any state")];
+    options.extend(ORDER_STATUSES.iter().map(|s| option(*s, *s)));
+    let rows = found
+        .into_iter()
+        .map(|o| {
+            row(o.product_name.clone())
+                .subtitle(format!(
+                    "{} · {} · {}",
+                    o.email,
+                    o.price(),
+                    shop::short(o.id)
+                ))
+                .badge(order_badge(&o.status))
+                .action(Action::navigate(format!("/admin/orders/{}", o.id)))
+        })
+        .collect();
+    Ok(Screen::push("store_admin_orders", "/admin/orders")
+        .title("Orders")
+        .refresh_on([key()])
+        .body(ui![
+            form(
+                "filter",
+                ui![
+                    text_field("q", "Email or order id")
+                        .value(q.unwrap_or_default())
+                        .autocapitalise(bui::Autocapitalise::None)
+                        .max_len(max(ctx.config().limits.admin.search_chars)),
+                    choice("status", "State", options)
+                        .style(bui::ChoiceStyle::Menu)
+                        .value(status.unwrap_or("any")),
+                    button("Search", Action::submit("admin.orders.filter")).icon(Icon::Search),
+                ]
+            )
+            .on_submit(Action::submit("admin.orders.filter")),
+            list(rows).empty(empty_state("No orders found").icon(Icon::Inbox)),
+        ]))
+}
+
+async fn order(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let o = shop::order(ctx.db(), id).await?.ok_or(ApiError::NotFound)?;
+    let lines = shop::lines(ctx.db(), id).await?;
+    let docs = invoices::of_order(ctx.db(), id).await?;
+    let can_replay = ctx
+        .viewer
+        .as_ref()
+        .is_some_and(|v| v.can(&super::permission_for("admin.order.replay")));
+    let line_rows = lines
+        .iter()
+        .map(|l| {
+            let mut r = row(format!("{} × {}", l.grant_type, l.quantity))
+                .subtitle(
+                    l.reason
+                        .clone()
+                        .or_else(|| l.summary.clone())
+                        .unwrap_or_else(|| l.display.title.clone()),
+                )
+                .badge(line_badge(&l.status));
+            if l.status == "dead" && can_replay {
+                r = r
+                    .action(Action::call("admin.order.replay").param("grant_id", l.id.to_string()));
+            }
+            r
+        })
+        .collect();
+    let mut body: Vec<Component> = ui![
+        hstack(ui![order_badge(&o.status)]),
+        order_facts(&o),
+        key_value([
+            ("Buyer".to_owned(), DisplayValue::text(o.email.clone())),
+            ("SKU".to_owned(), DisplayValue::text(o.sku.clone())),
+            (
+                "Provider".to_owned(),
+                DisplayValue::text(o.provider.clone().unwrap_or_else(|| "coins".into()))
+            ),
+        ]),
+    ];
+    if let Some(a) = &o.attention {
+        body.push(banner(Tone::Warning, a.clone()).into());
+    }
+    body.push(
+        section("Grants", ui![list(line_rows)])
+            .footer(
+                "A stuck grant can be replayed: tap it. The app applies each grant at most once.",
+            )
+            .into(),
+    );
+    if !docs.is_empty() {
+        let rows = docs
+            .into_iter()
+            .map(|(id, number, _)| row(number).action(Action::navigate(format!("/invoices/{id}"))))
+            .collect();
+        body.push(section("Invoices", ui![list(rows)]).into());
+    }
+    if let Some(r) = refund_section(ctx, &o).await? {
+        body.push(r.into());
+    }
+    body.push(
+        button(
+            "Timeline on the bus",
+            Action::navigate(format!("{}/timeline/{id}", bus::admin::ROUTE)),
+        )
+        .icon(Icon::History)
+        .into(),
+    );
+    Ok(
+        Screen::push("store_admin_order", format!("/admin/orders/{id}"))
+            .title(format!("Order {}", shop::short(id)))
+            .refresh_on([key(), bus::admin::key()])
+            .body(body),
+    )
+}
+
+/// The refund form of a money order (what is left, in the currency charged) or the reversal of a coin
+/// order, for admins who may refund.
+async fn refund_section(ctx: &Ctx, o: &shop::Order) -> Result<Option<bui::Section>, ApiError> {
+    let may = ctx
+        .viewer
+        .as_ref()
+        .is_some_and(|v| v.can(&super::permission_for("admin.order.refund")));
+    if !may {
+        return Ok(None);
+    }
+    let reason = text_field("reason", "Reason")
+        .help("On the credit note and in the audit log.")
+        .max_len(max(ctx.config().limits.wallet.memo_chars));
+    if o.is_coins() {
+        if !["paid", "fulfilled", "attention"].contains(&o.status.as_str()) {
+            return Ok(None);
+        }
+        return Ok(Some(section(
+            "Reverse",
+            ui![form(
+                "refund",
+                ui![
+                    hidden("order_id", o.id.to_string()),
+                    reason,
+                    button("Reverse the order", Action::submit("admin.order.refund"))
+                        .destructive()
+                        .confirm(
+                            confirm("Reverse this order?", "Reverse", "Cancel")
+                                .message("The coins go back to the buyer and every grant is revoked as far as possible.")
+                                .destructive()
+                        ),
+                ]
+            )
+            .on_submit(Action::submit("admin.order.refund"))],
+        )));
+    }
+    let mut conn = ctx.db().acquire().await?;
+    let Ok(charges) = crate::shop::refunds::refundable(&mut conn, o.id).await else {
+        return Ok(None);
+    };
+    let Some(first) = charges.first() else {
+        return Ok(None);
+    };
+    let mut fields: Vec<Component> = ui![hidden("order_id", o.id.to_string())];
+    if charges.len() > 1 {
+        // An order paid more than once (a late or mismatched payment): choose the charge.
+        let options = charges
+            .iter()
+            .map(|c| {
+                option(
+                    c.id.to_string(),
+                    format!(
+                        "{} ({} left)",
+                        currency::format(&c.currency, c.charged),
+                        currency::format(&c.currency, c.left())
+                    ),
+                )
+            })
+            .collect();
+        fields.push(
+            choice("charge_id", "Charge", options)
+                .style(bui::ChoiceStyle::List)
+                .value(first.id.to_string())
+                .required()
+                .into(),
+        );
+    } else {
+        fields.push(hidden("charge_id", first.id.to_string()).into());
+    }
+    fields.extend(ui![
+        text_field(
+            "amount",
+            format!("Amount ({})", first.currency.to_uppercase())
+        )
+        .placeholder(currency::format(&first.currency, first.left()))
+        .help("Empty: everything left of the charge.")
+        .keyboard(bui::Keyboard::Number),
+        reason,
+        toggle(
+            "revoke",
+            "Revoke the grants even if this is a partial refund",
+            false
+        ),
+        button("Refund", Action::submit("admin.order.refund"))
+            .destructive()
+            .confirm(
+                confirm("Refund this order?", "Refund", "Cancel")
+                    .message(
+                        "The money goes back through the payment provider; a credit note is issued."
+                    )
+                    .destructive()
+            ),
+    ]);
+    let footer = charges
+        .iter()
+        .map(|c| {
+            format!(
+                "Charged {}, refunded {}.",
+                currency::format(&c.currency, c.charged),
+                currency::format(&c.currency, c.refunded)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    Ok(Some(
+        section(
+            "Refund",
+            ui![form("refund", fields).on_submit(Action::submit("admin.order.refund"))],
+        )
+        .footer(footer),
+    ))
+}
+
+async fn invoice_list(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let rows = invoices::recent(ctx.db(), ctx.config().limits.admin.page_size)
+        .await?
+        .into_iter()
+        .map(|(id, number, email, cur, total, at)| {
+            row(number)
+                .subtitle(format!("{email} · {}", currency::format(&cur, total)))
+                .trailing_value(when(at))
+                .action(Action::navigate(format!("/invoices/{id}")))
+        })
+        .collect();
+    Ok(Screen::push("store_admin_invoices", "/admin/invoices")
+        .title("Invoices")
+        .body(ui![
+            list(rows).empty(empty_state("No invoices yet").icon(Icon::Ticket))
+        ]))
+}
+
+// --- Wallet ----------------------------------------------------------------------------------------
+
+async fn wallet_overview(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let t = wallet::totals(ctx.db()).await?;
+    let report = check::run(ctx.db()).await?;
+    let state = if report.ok() {
+        banner(Tone::Positive, "The ledger checks out.")
+    } else {
+        banner(Tone::Danger, report.to_string()).title("Ledger problems")
+    };
+    Ok(Screen::push("store_admin_wallet", "/admin/wallet")
+        .title("Wallet")
+        .refresh_on([key()])
+        .body(ui![
+            state,
+            key_value([
+                ("Issued".to_owned(), DisplayValue::coins(t.issued)),
+                ("In wallets".to_owned(), DisplayValue::coins(t.in_wallets)),
+                ("Held by apps".to_owned(), DisplayValue::coins(t.held)),
+                ("Spent".to_owned(), DisplayValue::coins(t.spent)),
+                ("Members".to_owned(), DisplayValue::number(t.members)),
+            ]),
+        ]))
+}
+
+async fn accounts(ctx: &Ctx, q: Option<&str>) -> Result<Screen, ApiError> {
+    let like = q.map(|q| format!("%{}%", q.replace('%', "")));
+    let found = match &like {
+        Some(like) => {
+            sqlx::query!(
+                r#"SELECT u.id, u.email, u.name, coalesce(a.balance, 0) AS "balance!"
+                     FROM users u LEFT JOIN wallet_accounts a ON a.user_id = u.id
+                    WHERE u.email ILIKE $1 OR u.id::text = $2
+                    ORDER BY u.email LIMIT $3"#,
+                like,
+                q.unwrap_or_default(),
+                ctx.config().limits.admin.page_size
+            )
+            .fetch_all(ctx.db())
+            .await?
+        }
+        None => Vec::new(),
+    };
+    let rows = found
+        .into_iter()
+        .map(|u| {
+            row(u.email)
+                .subtitle(u.name.unwrap_or_default())
+                .trailing_value(DisplayValue::coins(u.balance))
+                .action(Action::navigate(format!("/admin/wallet/accounts/{}", u.id)))
+        })
+        .collect();
+    Ok(
+        Screen::push("store_admin_accounts", "/admin/wallet/accounts")
+            .title("Accounts")
+            .body(ui![
+                form(
+                    "find",
+                    ui![
+                        text_field("q", "Email or user id")
+                            .value(q.unwrap_or_default())
+                            .autocapitalise(bui::Autocapitalise::None)
+                            .required()
+                            .max_len(max(ctx.config().limits.admin.search_chars)),
+                        button("Find", Action::submit("admin.accounts.find")).icon(Icon::Search),
+                    ]
+                )
+                .on_submit(Action::submit("admin.accounts.find")),
+                list(rows).empty(
+                    empty_state(if q.is_some() {
+                        "Nobody found"
+                    } else {
+                        "Search for a person"
+                    })
+                    .icon(Icon::User)
+                ),
+            ]),
+    )
+}
+
+async fn account(ctx: &Ctx, user: Uuid) -> Result<Screen, ApiError> {
+    let u = sqlx::query!("SELECT email, name FROM users WHERE id = $1", user)
+        .fetch_optional(ctx.db())
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let l = &ctx.config().limits.wallet;
+    let (balance, history) =
+        wallet::history(ctx.db(), user, ctx.config().limits.admin.page_size).await?;
+    let rows = history
+        .into_iter()
+        .map(|h| {
+            row(h.memo.unwrap_or_else(|| h.kind.clone()))
+                .subtitle(h.kind)
+                .trailing_value(DisplayValue::coins(h.amount))
+        })
+        .collect();
+    let mut body: Vec<Component> = ui![key_value([
+        ("Email".to_owned(), DisplayValue::text(u.email.clone())),
+        ("Balance".to_owned(), DisplayValue::coins(balance)),
+    ]),];
+    if ctx
+        .viewer
+        .as_ref()
+        .is_some_and(|v| v.can(&super::permission_for("admin.wallet.grant")))
+    {
+        body.push(
+            section(
+                "Grant coins",
+                ui![form(
+                    "grant",
+                    ui![
+                        hidden("user_id", user.to_string()),
+                        text_field("amount", "Coins")
+                            .keyboard(bui::Keyboard::Number)
+                            .required(),
+                        text_field("memo", "Memo")
+                            .help("Shown in their wallet.")
+                            .required()
+                            .max_len(max(l.memo_chars)),
+                        button("Grant", Action::submit("admin.wallet.grant")).icon(Icon::Coin),
+                    ]
+                )
+                .on_submit(Action::submit("admin.wallet.grant"))],
+            )
+            .into(),
+        );
+    }
+    body.push(
+        section(
+            "History",
+            ui![list(rows).empty(empty_state("No coins yet").icon(Icon::Coin))],
+        )
+        .into(),
+    );
+    Ok(Screen::push(
+        "store_admin_account",
+        format!("/admin/wallet/accounts/{user}"),
+    )
+    .title(u.name.unwrap_or(u.email))
+    .refresh_on([key()])
+    .body(body))
+}
+
+async fn voucher_list(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let rows = vouchers::list(ctx.db(), ctx.config().limits.admin.page_size)
+        .await?
+        .into_iter()
+        .map(|v| {
+            let state = if v.disabled_at.is_some() {
+                badge("Disabled", Tone::Neutral)
+            } else if v.expires_at.is_some_and(|e| e <= OffsetDateTime::now_utc()) {
+                badge("Expired", Tone::Neutral)
+            } else if v.redeemed_count >= v.max_redemptions {
+                badge("Used up", Tone::Neutral)
+            } else {
+                badge("Active", Tone::Positive)
+            };
+            row(v.code.clone().unwrap_or_else(|| "(imported)".into()))
+                .subtitle(format!(
+                    "{} · {}/{} redeemed",
+                    currency::format(COIN, v.amount),
+                    v.redeemed_count,
+                    v.max_redemptions
+                ))
+                .badge(state)
+                .action(Action::navigate(format!("/admin/wallet/vouchers/{}", v.id)))
+        })
+        .collect();
+    Ok(
+        Screen::push("store_admin_vouchers", "/admin/wallet/vouchers")
+            .title("Vouchers")
+            .refresh_on([key()])
+            .toolbar(ui![icon_button(
+                Icon::Add,
+                "New voucher",
+                Action::navigate_as("/admin/wallet/vouchers/new", Presentation::Sheet)
+            )])
+            .body(ui![
+                list(rows).empty(empty_state("No vouchers yet").icon(Icon::Gift))
+            ]),
+    )
+}
+
+fn voucher_form(ctx: &Ctx) -> Screen {
+    let l = &ctx.config().limits.wallet;
+    Screen::sheet("store_admin_voucher_new", "/admin/wallet/vouchers/new")
+        .title("New voucher")
+        .body(ui![form(
+            "voucher",
+            ui![
+                text_field("code", "Code")
+                    .help("Leave empty to generate one.")
+                    .autocapitalise(bui::Autocapitalise::Characters)
+                    .max_len(max(l.voucher_code_chars)),
+                text_field("amount", "Coins")
+                    .keyboard(bui::Keyboard::Number)
+                    .required(),
+                text_field("max_redemptions", "Redemptions")
+                    .value("1")
+                    .keyboard(bui::Keyboard::Number)
+                    .required(),
+                text_field("days", "Days until it expires")
+                    .help("Empty: never.")
+                    .keyboard(bui::Keyboard::Number),
+                text_field("note", "Note")
+                    .help("Only admins see it.")
+                    .max_len(max(l.memo_chars)),
+            ]
+        )
+        .on_submit(Action::submit("admin.voucher.create"))])
+        .footer(ui![button(
+            "Create",
+            Action::submit_form("admin.voucher.create", "voucher")
+        )
+        .primary()])
+}
+
+async fn voucher(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let v = vouchers::get(ctx.db(), id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let mut kv = vec![
+        (
+            "Code".to_owned(),
+            DisplayValue::text(
+                v.code
+                    .clone()
+                    .unwrap_or_else(|| "(imported; only its hash is kept)".into()),
+            ),
+        ),
+        ("Coins".to_owned(), DisplayValue::coins(v.amount)),
+        (
+            "Redeemed".to_owned(),
+            DisplayValue::text(format!("{} of {}", v.redeemed_count, v.max_redemptions)),
+        ),
+        ("Created".to_owned(), when(v.created_at)),
+    ];
+    if let Some(e) = v.expires_at {
+        kv.push(("Expires".to_owned(), when(e)));
+    }
+    if let Some(d) = v.disabled_at {
+        kv.push(("Disabled".to_owned(), when(d)));
+    }
+    let mut body: Vec<Component> = ui![key_value(kv)];
+    if let Some(n) = &v.note {
+        body.push(text(n.clone()).tone(TextTone::Secondary).into());
+    }
+    if let Some(code) = &v.code {
+        body.push(
+            button("Copy code", Action::copy(code.clone(), "Code copied"))
+                .icon(Icon::Copy)
+                .into(),
+        );
+    }
+    if v.disabled_at.is_none() {
+        body.push(
+            button(
+                "Disable",
+                Action::call("admin.voucher.disable").param("id", id.to_string()),
+            )
+            .destructive()
+            .confirm(confirm("Disable this voucher?", "Disable", "Cancel").destructive())
+            .into(),
+        );
+    }
+    Ok(Screen::push(
+        "store_admin_voucher",
+        format!("/admin/wallet/vouchers/{id}"),
+    )
+    .title("Voucher")
+    .refresh_on([key()])
+    .body(body))
+}
+
+const HOLD_STATUSES: [&str; 3] = ["held", "captured", "released"];
+
+async fn hold_list(ctx: &Ctx, status: Option<&str>) -> Result<Screen, ApiError> {
+    let status = status.filter(|s| HOLD_STATUSES.contains(s));
+    let rows = holds::list(ctx.db(), status, ctx.config().limits.admin.page_size)
+        .await?
+        .into_iter()
+        .map(|h| {
+            let tone = match h.status.as_str() {
+                "held" => Tone::Info,
+                "captured" => Tone::Positive,
+                _ => Tone::Neutral,
+            };
+            row(format!(
+                "{} · {}",
+                currency::format(COIN, h.amount),
+                h.subscriber
+            ))
+            .subtitle(h.memo.unwrap_or_else(|| h.user_id.to_string()))
+            .badge(badge(h.status, tone))
+            .trailing_value(when(h.created_at))
+            .action(Action::navigate(format!(
+                "/admin/wallet/accounts/{}",
+                h.user_id
+            )))
+        })
+        .collect();
+    let filters = HOLD_STATUSES
+        .iter()
+        .map(|s| {
+            button(
+                *s,
+                Action::navigate(format!("/admin/wallet/holds?status={s}")),
+            )
+            .plain()
+            .into()
+        })
+        .collect();
+    Ok(Screen::push("store_admin_holds", "/admin/wallet/holds")
+        .title("Holds")
+        .refresh_on([key()])
+        .body(ui![
+            hstack(filters),
+            list(rows).empty(empty_state("No holds").icon(Icon::Lock))
+        ]))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_admin_section_is_well_formed() {
+        super::admin_section().check().unwrap();
+    }
+}

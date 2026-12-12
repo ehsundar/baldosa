@@ -73,6 +73,24 @@ impl Pricing<'_> {
     }
 }
 
+/// Checks the length of a rental paid with a tile pass (`docs/05-coins-and-rentals.md` §8): a pass buys
+/// exactly its `days`, which need not be an offered duration but must respect the single-rental and
+/// paid-ahead caps like any purchase. Renewal passes are bounded by [`renew`] like paid extensions.
+pub fn check_pass_days(days: u32, caps: &RentalCaps) -> Result<(), RentalError> {
+    if days == 0 {
+        return Err(RentalError::DurationNotOffered { days });
+    }
+    if days > caps.max_days {
+        return Err(RentalError::TooLong { max: caps.max_days });
+    }
+    if days > caps.max_paid_ahead_days {
+        return Err(RentalError::PaidAheadTooFar {
+            max_days: caps.max_paid_ahead_days,
+        });
+    }
+    Ok(())
+}
+
 /// `days` as seconds.
 pub fn days_secs(days: u32) -> i64 {
     i64::from(days) * DAY_SECS
@@ -225,6 +243,29 @@ mod tests {
     };
     const NOW: i64 = 1_800_000_000;
     const GRACE: i64 = 3 * DAY_SECS;
+
+    #[test]
+    fn pass_days_need_not_be_offered_but_respect_the_caps() {
+        assert_eq!(check_pass_days(14, &CAPS), Ok(()));
+        assert_eq!(check_pass_days(1, &CAPS), Ok(()));
+        assert_eq!(
+            check_pass_days(0, &CAPS),
+            Err(RentalError::DurationNotOffered { days: 0 })
+        );
+        assert_eq!(
+            check_pass_days(366, &CAPS),
+            Err(RentalError::TooLong { max: 365 })
+        );
+        let near = RentalCaps {
+            max_paid_ahead_days: 60,
+            ..CAPS
+        };
+        assert_eq!(check_pass_days(60, &near), Ok(()));
+        assert_eq!(
+            check_pass_days(61, &near),
+            Err(RentalError::PaidAheadTooFar { max_days: 60 })
+        );
+    }
 
     #[test]
     fn quotes_offered_durations_only() {

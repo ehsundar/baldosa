@@ -51,6 +51,11 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
                 jobs::RENTALS_SWEEP.to_owned(),
                 Some(c.sweeper.interval_secs as i64)
             ),
+            (
+                "wallet-reconcile".to_owned(),
+                baldosa_api::wallet::RECONCILE.to_owned(),
+                Some(c.limits.store.reconcile_secs as i64)
+            ),
         ]
     );
 
@@ -65,7 +70,7 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
         .await
         .unwrap();
     assert!(bus.beat_once(false).await.unwrap());
-    assert_eq!(bus.drain().await.unwrap(), 2);
+    assert!(bus.drain().await.unwrap() >= 2);
     let status = sqlx::query_scalar!("SELECT status FROM rentals")
         .fetch_one(&pool)
         .await
@@ -89,7 +94,7 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
     off.sweeper.enabled = false;
     jobs::build(pool.clone(), &off).await.unwrap();
     let names: Vec<_> = schedules(&pool).await.into_iter().map(|s| s.0).collect();
-    assert_eq!(names, ["idempotency-sweep"]);
+    assert_eq!(names, ["idempotency-sweep", "wallet-reconcile"]);
 }
 
 async fn get(app: &axum::Router, route: &str, perms: &str) -> (StatusCode, Value) {
@@ -119,7 +124,7 @@ async fn get(app: &axum::Router, route: &str, perms: &str) -> (StatusCode, Value
 async fn the_bus_admin_screens_are_mounted_for_admins(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     jobs::build(pool.clone(), &config()).await.unwrap();
-    let app = router(AppState::new(pool.clone(), config())).unwrap();
+    let app = router(AppState::new(pool.clone(), config()).unwrap()).unwrap();
     for route in [
         "/admin/bus",
         "/admin/bus/messages?topic=rentals.%2A",

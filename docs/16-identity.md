@@ -214,11 +214,12 @@ What each person can do ([ADR-0023](adr/0023-permissions-per-action.md)):
 
 | Role | Permissions | Who |
 |---|---|---|
-| `member` (default) | the customer-facing actions: `baldosa.profile.update`, `.session.revoke_all`, `.voucher.redeem`, `.rental.create`, `.rental.renew`, `.listing.save`, `.listing.report`, `.media.upload`; `finexito.todos.*` | everyone who signs in |
+| `member` (default) | the customer-facing actions: `baldosa.profile.update`, `.session.revoke_all`, `.voucher.redeem`, `.rental.create`, `.rental.renew`, `.listing.save`, `.listing.report`, `.media.upload`; `finexito.todos.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem` | everyone who signs in |
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
 | `baldosa.admin` | `baldosa.admin.*` | Baldosa's moderators |
 | `finexito.admin` | `finexito.admin.*` | who may see how Finexito is used (counts only) |
+| `store.admin` | `store.admin.*` | the store's and wallet's admin: catalogue, orders and refunds, the bus, coin grants, vouchers ([Store §9](20-store.md#9-permissions-adr-0023)) |
 | `platform.admin` | `platform.admin.*` | who may manage people and roles on the admin site (§13) |
 
 `/verify?app=<id>` turns the user's roles into the patterns that concern that app and sends them as

@@ -1,6 +1,9 @@
 # 20 · Store and wallet
 
-> **Status: proposed design (2026-12-12).** Nothing here is built yet. Decisions:
+> **Status: phases 1 and 2 built (2026-12-12)**, see §15: catalogue, the dev and Stripe payment providers,
+> coin purchases, orders, invoices and credit notes, refunds and coin reversals, the bus flow with the
+> reconciler, the wallet with vouchers and holds, the admin section, seeds and the ledger import endpoints.
+> Not built: subscriptions, Stripe Tax, the ledger move itself (step 3). Decisions:
 > [ADR-0025](adr/0025-store-service-and-grant-events.md) (the store, its events and Stripe),
 > [ADR-0026](adr/0026-platform-wallet.md) (one platform coin wallet, next to the store),
 > [ADR-0027](adr/0027-postgres-bus.md) (the Postgres bus that carries payments and fulfilment).
@@ -84,7 +87,7 @@ flowchart LR
   product may list as many as it likes (10.00 USD, 9.50 EUR, 8.00 GBP, 1 500 JPY *or* 45 coins); there is
   no base currency and no conversion at sale time. Amounts are integers in the currency's **minor units**
   with the currency's own exponent (`usd` 2 → cents, `jpy` 0, `kwd` 3), taken from one table in
-  `store-core` (`currency::exponent`), which also formats them. Unknown currencies are refused when the
+  `store::currency` (`currency::exponent`), which also formats them. Unknown currencies are refused when the
   product is saved.
 - **Which price a buyer sees**: their choice on the product page, defaulting to the first of their
   remembered currency, the currency of their country (`CF-IPCountry` → `[payments] country_currency`), then
@@ -165,9 +168,40 @@ sequenceDiagram
   and Stripe must agree on one amount.
 - Every payment records two amounts: **charged** (currency and amount the buyer paid, which is the order's
   price) and **settled** (currency, amount and fee that reached the Stripe account, from the charge's balance
-  transaction, filled in when Stripe reports it). A payment whose charged currency or amount differs from
+  transaction, filled in by the `settlement` step after the order is paid, so fulfilment never waits for it). A payment whose charged currency or amount differs from
   the order's is not accepted as payment for it: the order goes to `attention` and nothing is granted.
 - `checkout.session.async_payment_succeeded / failed` are handled the same way for delayed methods.
+- **As built.** The client is a few form-encoded REST calls with `reqwest` (`shop::stripe`, no SDK; base
+  URL `[stripe] api_base`, a fake in tests). The session: `mode=payment`, one line with `price_data` in the
+  chosen currency, `client_reference_id` and `metadata[order_id]` = the order, `customer_email`,
+  `invoice_creation[enabled]` per `[stripe] invoice_creation`, success and cancel URLs
+  `{public_url}/orders/{id}`, `expires_at` = now + `limits.stripe.session_expires_secs`, Stripe
+  `Idempotency-Key` `checkout:<order>`. The order keeps the session's id (`provider_ref`), URL and expiry;
+  `GET /checkout/{order}/go` (the buyer's own order only) redirects 303 to the open session, else to the
+  order page.
+- The webhook (`POST /webhooks/stripe`, outside sign-in and CSRF, the gateway's exact path) refuses a bad or
+  stale `Stripe-Signature` (`limits.stripe.webhook_tolerance_secs`) with `400`, acknowledges events it does
+  not handle, and publishes the six it does: `checkout.session.completed`, `…async_payment_succeeded`,
+  `…async_payment_failed`, `…expired`, `charge.refunded`, `charge.dispute.created`. The `payments` handler
+  (retries from `[limits.stripe]`) reads the settled amount and fee from the PaymentIntent's latest
+  charge's balance transaction and Stripe's hosted invoice URL (kept on our invoice). A dispute puts the
+  order in `attention`. Every `payment.result` of a Stripe order has the dedup key
+  `payment.result:stripe:<order>`, so the webhook and the reconciler never both settle one.
+- The reconciler is the `stripe-reconcile` schedule (every `limits.stripe.reconcile_secs`): pending Stripe
+  orders older than `reconcile_after_secs` (up to `reconcile_batch` per run) are looked up; a paid session
+  settles the order, an expired one expires it, an open one past its expiry is expired at Stripe first, and
+  an order whose session was never created expires once it would have.
+- A paid result and an "over" result (failed or expired) have separate dedup keys
+  (`payment.result:stripe:<order>:paid` / `:over`), so money that arrives after an order expired is still
+  recorded. The session's `expires_at` is fixed by the order's creation time, so a retried create sends the
+  same parameters under the same Stripe `Idempotency-Key`; a checkout too old for a new session is refused.
+- Stripe's special currencies are checked when a product is saved (`currency::stripe_step`): ISK, UGX, HUF and
+  TWD amounts in multiples of 100 minor units (ISK and UGX are zero-decimal, sent as two-decimal amounts
+  ending in 00), three-decimal currencies in multiples of 10.
+- Internal requests both ways are signed over `<t>.<METHOD>.<path?query>.<raw body>`
+  ([contract](20-store-contract.md#signing-both-directions)); the store checks them in one middleware.
+  `GET /internal/events` lists only events older than `limits.events.pull_lag_secs`, so a transaction still
+  open when a later one committed cannot be skipped by the cursor.
 
 ### 4.2 With coins
 
@@ -262,7 +296,9 @@ flowchart LR
 | `grant.revoke_requested` | a refund, one per line | `grant_id`, `reason` |
 | `grant.result` | `wallet` and each `deliver.<app>` | `grant_id`, `status`, `summary` / `reason` / `used` |
 | `order.refunded` | refunds | order summary |
-| `stripe.reconcile`, `wallet.expire_holds` | schedules | — |
+| `payment.settle` | `orders`, after a Stripe charge is recorded | `payment_id`, `payment_intent`, `invoice`: the settled amount, fee and hosted invoice are fetched by `settlement` |
+| `wallet.hold.expire` | one per hold, delayed by `limits.wallet.hold_ttl_secs` | `hold_id` |
+| `stripe.reconcile`, `lines.dead_scan`, `subscribers.refresh`, `idempotency.sweep` | schedules | — |
 | later `subscription.*` | subscriptions | `subscription_id`, period |
 
 - **Local handlers** (`payments`, `orders`, `fulfil`, `wallet`, `lines`) run in the transaction that marks
@@ -304,6 +340,26 @@ flowchart LR
   negative) → the order shows what was revoked and what could not be. Refunds that Stripe reports itself
   (`charge.refunded`, disputes) go through the same path.
 - Coin orders can be reversed by the admin (coins back, grants revoked); no credit note.
+- **As built** (`shop::refunds`, admin action `admin.order.refund {order_id, amount?, reason, revoke}` on the
+  admin order screen): an empty amount refunds everything left; amounts are typed in the currency charged
+  (`4.50`). The provider refunds first (Stripe `POST /v1/refunds` against the charge's PaymentIntent with a
+  stable `Idempotency-Key`; the dev provider pretends), then one transaction records the `refund` payment,
+  the credit note (`EHS-CN-<year>-<seq>`, its own gapless series, `invoice_id` = the invoice, linked to the
+  payment), the order's state (`partly_refunded` or `refunded`), the revokes and `order.refunded`. Grants are
+  revoked when the order becomes fully refunded, or on a partial refund when the admin ticks *revoke*.
+  `charge.refunded` records each Stripe refund once by its id (`re_…`, from the charge's refund list or
+  `GET /v1/refunds`), never by totals, so a refund the admin made and its webhook are one refund. A refund
+  names the charge it refunds (`refund_of`) and is in that charge's currency; an order paid twice (a late
+  or mismatched payment) has a charge to choose; a charge in another currency than the invoice gets no
+  credit note (it was never invoiced). The admin action needs an `Idempotency-Key` (the provider call's key
+  derives from it).
+- **Revokes** cover every line that was or may yet be applied (`applied`, `pending`, `dead`). A dead issue
+  blocks later events for that user and app (the bus orders per key), so a refund skips its order's dead
+  `grant.issued` deliveries; a stuck issue is never replayed on a refunded order. An issue applied after its
+  revoke was answered gets a new revoke at once.
+- **Payment attention** (`orders.payment_attention`): a charge that does not match the order, money arriving
+  after the order expired or failed (the charge is recorded, nothing is granted; refund it), and disputes.
+  Line results never clear it; the order stays `attention` until a person handles it.
 
 ## 7. The wallet
 
@@ -351,24 +407,41 @@ redeem a voucher). Baldosa's `/wallet` links there and shows the balance from th
 | `/products/{sku}` | everyone | One product; choose a price (USD or coins), consent to immediate supply, **Pay** |
 | `/orders` | member | Order history, newest first |
 | `/orders/{id}` | member | State, payment, each grant's state, invoice and credit notes, "Back to Baldosa" (`return`) |
-| `/invoices/{id}` | member (own) | Printable invoice or credit note |
+| `/invoices/{id}` | member (own), admin | Printable invoice or credit note |
 | `/wallet` | member | Balance and coin history; redeem a voucher |
 | `/checkout/dev/{order}` | dev only | The dev payment provider's *Pay* / *Fail* page |
+
+Plan and product links carry `?return=/<app path>` through to the order, whose page offers "Back to the
+app". Clients that are not on the web (`Baldosa-Client` platform other than `web`) see prices but no **Pay**,
+and the buy actions refuse them (`web_only`). Products whose grant types are not all sellable (app removed
+or not answering), archived, or outside their active window show why instead of **Pay**.
 
 ## 9. Permissions (ADR-0023)
 
 Member (`[roles.member]`): `store.shop.checkout`, `store.shop.buy_with_coins`, `store.wallet.voucher.redeem`.
 Admin: `store.admin.view`, `store.admin.product.save`, `store.admin.product.archive`, `store.admin.plan.save`,
-`store.admin.order.refund`, `store.admin.bus.replay`, `store.admin.bus.skip`, `store.admin.bus.schedule`, `store.admin.wallet.grant`,
+`store.admin.order.refund`, `store.admin.bus.replay`, `store.admin.bus.skip`, `store.admin.bus.schedule`,
+`store.admin.bus.subscription`, `store.admin.wallet.grant`,
 `store.admin.voucher.create`, `store.admin.voucher.disable`. New role `store.admin` = `store.admin.*`;
 a later `store.support` could hold only `view` and `bus.replay`.
 
+Exceptions to `store.<action id>` (`ui::permission_for`): the dev provider's `checkout.dev.pay` / `.fail`
+need `store.shop.checkout`; `admin.order.replay` and the bus's `admin.bus.replay[_matching]` need
+`store.admin.bus.replay`; `admin.bus.schedule.*` needs `store.admin.bus.schedule`;
+`admin.bus.subscription.*` needs `store.admin.bus.subscription`; searches that only navigate
+(`admin.orders.filter`, `admin.accounts.find`, the bus filters) need `store.admin.view`.
+
 ## 10. Admin
 
-| Section | Entries |
+One section, **Store** (an app has one section on the admin site, ADR-0024), with the shop's entries
+and the wallet's:
+
+| Group | Entries |
 |---|---|
-| Store | Overview (sales today / 30 days **per currency charged**, plus settled totals in the account's currency; amounts in different currencies are never added together), orders needing attention, dead deliveries, subscriber health), Plans, Products (list, **JSON editor** with schema errors, revisions, archive), Orders (search by email / id; detail; refund; replay a grant), Invoices, Bus (the [bus admin screens](21-bus.md#4-seeing-what-happens): subscriptions, an order's timeline, dead letters, replay, schedules) |
+| Shop | Overview (sales today / 30 days **per currency charged**, plus settled totals in the account's currency; amounts in different currencies are never added together), orders needing attention, dead deliveries, subscriber health), Plans, Products (list, **JSON editor** with schema errors, revisions, archive), Orders (search by email / id; detail; refund; replay a grant), Invoices, Bus (the [bus admin screens](21-bus.md#4-seeing-what-happens): subscriptions, an order's timeline, dead letters, replay, schedules) |
 | Wallet | Overview (coins issued, held, spent; ledger check), Accounts (a person's balance and history; grant coins with memo), Vouchers, Holds |
+
+Refunds arrive with phase 2; the order screen already replays stuck grants.
 
 ## 11. Data (database `store`)
 
@@ -381,7 +454,7 @@ a later `store.support` could hold only `view` and `bus.replay`.
 | `invoices`, `invoice_counters` | Invoices and credit notes (immutable), gapless numbers per year |
 | schema `bus` | Messages, deliveries, attempts, schedules ([Bus §5](21-bus.md#5-tables-schema-bus)) |
 | `wallet_accounts`, `wallet_transfers`, `wallet_postings`, `wallet_holds` | The ledger (Baldosa's schema, prefixed) |
-| `vouchers`, `voucher_redemptions` | Moved from Baldosa |
+| `vouchers`, `voucher_redemptions` | Moved from Baldosa. Found by `code_hash` (SHA-256 of the code normalised as Baldosa does); imported vouchers keep only the hash, imported redemptions have no store transfer |
 | `action_idempotency`, `audit_log` | As in every app |
 
 ## 12. Configuration
@@ -397,6 +470,8 @@ country_currency = { GB = "gbp", DE = "eur", FR = "eur", JP = "jpy" }   # CF-IPC
 secret_key = ""
 webhook_secret = ""
 invoice_creation = true
+api_base = "https://api.stripe.com"   # a fake in tests
+# Success, cancel and /go URLs are built from the top-level `public_url` (https://ehsandar.dev/store).
 
 [coins]
 # Coins per major unit, as decimal strings (no floats near money). "coin": "auto:<currency>" =
@@ -412,6 +487,8 @@ tax_id = ""
 [limits]                    # all caps, docs/14-limits.md
 # pending_orders_per_user, product_json_bytes, grants_per_product, quantity_max, events.max_attempts,
 # events.timeout_secs, wallet.hold_ttl_secs, wallet.balance_max, admin_page_size, …
+# [limits.stripe]: webhook_tolerance_secs, session_expires_secs, timeout_secs, reconcile_secs,
+# reconcile_after_secs, reconcile_batch, event_retry_base_ms / _max_ms, event_max_attempts
 ```
 
 ## 13. Seeds (`store seed`, local)
@@ -433,19 +510,28 @@ tax_id = ""
 Nothing else changes in the store. Removing an app: delete its block; its products go off sale, its
 undelivered events wait (or are dead-lettered) and its history stays.
 
-**Baldosa** (first subscriber): `baldosa.tile_pass {days}` and `baldosa.renewal_pass {days}`, kept as
-per-user pass balances (a small ledger of its own, keyed by `grant_id`); rent and renew screens offer
-"Use a pass (2 left)" next to paying with coins; revoke takes back unused passes.
+**Baldosa** (first subscriber, phase 1 built 2026-12-12): `baldosa.tile_pass {days}` and
+`baldosa.renewal_pass {days}`, kept as per-user pass lots (`pass_grants`, a small ledger of its own, keyed by
+`grant_id`); rent and renew screens offer "Use a tile pass (2 left)" / "Use a renewal pass" next to paying
+with coins (`pay_with: "pass"` on `rental.create` / `rental.renew`, no new permission); the wallet shows
+"Your passes" and, on the web, "Buy passes" (`/store/plans/baldosa-tiles?return=/baldosa/wallet`); revoke
+takes back unused passes and reports `used`. Internal listener `127.0.0.1:8090` (`[store]`,
+`BALDOSA_STORE__INTERNAL_LISTEN`, `BALDOSA_STORE__SECRET`). A grant for a user Baldosa has never seen
+creates the user from identity's profile first (identity unreachable → `409`). Details:
+[Coins §8](05-coins-and-rentals.md#8-passes-from-the-store). Phase 2 (built 2026-12-12, behind `store.wallet`): rentals through holds, welcome bonus and admin grants
+as app grants, vouchers in the store, balances from the wallet, and `baldosa admin migrate-ledger`
+([Coins §6.1](05-coins-and-rentals.md#61-paying-from-the-platform-wallet-storewallet--store),
+[Platform runbook §7](runbooks/platform.md)). Production stays `local` until the runbook's switch.
 **Finexito** later: e.g. `finexito.plan {plan, days}` extending a Plus period, with limits per tier in its
 config. The store needs no change for it.
 
 ## 15. Build order
 
-1. **Bus crate** ([Bus](21-bus.md)), then the **store + wallet service**: catalogue and revisions, dev
+1. **Built 2026-12-12.** **Bus crate** ([Bus](21-bus.md)), then the **store + wallet service**: catalogue and revisions, dev
    provider, coin purchases, orders and history, the bus flow with deliveries and dead letters, wallet (empty ledger), admin sections, seeds. `wallet.coins`
    grants applied locally.
-2. **Stripe** (test mode locally with `stripe listen`): Checkout, webhook, reconciler, invoices and credit
-   notes, refunds.
+2. **Built 2026-12-12.** **Stripe** (test mode locally with `stripe listen`): Checkout, webhook, reconciler,
+   invoices and credit notes, refunds.
 3. **Baldosa as first subscriber**: passes, "use a pass"; then the **ledger move** (migrate accounts,
    transfers and vouchers into the wallet, rentals through holds, Baldosa's ledger tables retired). Coin
    products are not deployed to production before this step, so nobody ever has two balances.

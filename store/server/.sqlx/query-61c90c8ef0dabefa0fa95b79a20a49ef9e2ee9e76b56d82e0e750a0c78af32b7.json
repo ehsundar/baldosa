@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT settled_currency AS \"currency!\", coalesce(sum(settled_amount - coalesce(settled_fee, 0)), 0)::bigint AS \"net!\"\n             FROM payments\n            WHERE kind = 'charge' AND settled_currency IS NOT NULL AND created_at >= $1\n            GROUP BY settled_currency ORDER BY settled_currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "currency!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "settled_currency"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "net!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      true,
+      null
+    ]
+  },
+  "hash": "61c90c8ef0dabefa0fa95b79a20a49ef9e2ee9e76b56d82e0e750a0c78af32b7"
+}

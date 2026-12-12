@@ -14,7 +14,7 @@ use baldosa_api::{
     coins::{self, Actor},
     config::Config,
     db::MIGRATOR,
-    rentals::{self, RentError, RentRequest},
+    rentals::{self, PayWith, RentError, RentRequest},
     repo::{chunks, ledger as accounts, rentals as repo, world},
 };
 use common::*;
@@ -35,7 +35,7 @@ fn config() -> Config {
 }
 
 fn app(pool: &PgPool) -> Router {
-    router(AppState::new(pool.clone(), config())).unwrap()
+    router(AppState::new(pool.clone(), config()).unwrap()).unwrap()
 }
 
 struct Resp {
@@ -135,6 +135,7 @@ async fn rent(
             y,
             days,
             listing: None,
+            pay_with: PayWith::Coins,
         },
         &Uuid::now_v7().to_string(),
         now(),
@@ -360,6 +361,7 @@ async fn renewals_respect_the_paid_ahead_cap_and_the_active_cap(pool: PgPool) {
             y: 0,
             days: 30,
             listing: None,
+            pay_with: PayWith::Coins,
         },
         "buy-over",
         now(),
@@ -392,6 +394,7 @@ async fn renewals_respect_the_paid_ahead_cap_and_the_active_cap(pool: PgPool) {
             y: 0,
             days: 7,
             listing: None,
+            pay_with: PayWith::Coins,
         },
         "cap",
         now(),
@@ -470,6 +473,7 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
             y: 5,
             days: 7,
             listing: Some(listing),
+            pay_with: PayWith::Coins,
         },
         "reuse",
         now(),
@@ -718,6 +722,7 @@ async fn listings_are_checked_and_shown_on_one_tile(pool: PgPool) {
             y: 0,
             days: 7,
             listing: Some(id),
+            pay_with: PayWith::Coins,
         },
         "one",
         now(),
@@ -734,6 +739,7 @@ async fn listings_are_checked_and_shown_on_one_tile(pool: PgPool) {
             y: 0,
             days: 7,
             listing: Some(id),
+            pay_with: PayWith::Coins,
         },
         "two",
         now(),
@@ -767,6 +773,7 @@ async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
             y: 0,
             days: 7,
             listing: None,
+            pay_with: PayWith::Coins,
         },
         "second",
         now(),

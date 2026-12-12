@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO wallet_attention (hold_id, reason, detail) VALUES ($1, $2, $3)\n         ON CONFLICT (hold_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "56ceaea640083762a0a7430c4e5a67739224d6a57d7aba35aea7037c1151344c"
+}

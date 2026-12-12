@@ -20,6 +20,8 @@ Environment=BALDOSA_SERVER__BIND=127.0.0.1:8080
 # Caddy sets CF-Connecting-IP to the client address it resolved; nothing else reaches 127.0.0.1:8080.
 Environment=BALDOSA_SERVER__TRUST_CF_CONNECTING_IP=true
 Environment=BALDOSA_AUTH__IDENTITY_INTERNAL_URL=http://127.0.0.1:8082
+Environment=BALDOSA_STORE__INTERNAL_LISTEN=127.0.0.1:8090
+Environment=BALDOSA_STORE__INTERNAL_URL=http://127.0.0.1:8086
 Environment=BALDOSA_PUBLIC__WEB_BASE_URL=https://ehsandar.dev/baldosa
 Environment=BALDOSA_PUBLIC__CDN_BASE_URL=https://baldosa-cdn.ehsandar.dev
 Environment="BALDOSA_SERVER__CORS_ORIGINS=[\"https://ehsandar.dev\"]"

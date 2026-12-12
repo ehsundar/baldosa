@@ -24,6 +24,7 @@ or *Run workflow* in the Actions tab (any branch other than `main` is refused). 
    platform release baldosa-api <sha> baldosa-api.tar.gz
    platform release baldosa-web <sha> baldosa-web.tar.gz
    platform release landing     <sha> landing.tar.gz
+   # then finexito-api/-web, cms-api/-web, store-api/-web, admin-web (last, so they never hold up the others)
    platform smoke                              # /auth/readyz, /baldosa/api/readyz, /baldosa/, / via the gateway
    ```
    `config` reloads Caddy only when the Caddyfile changed (after `caddy validate`), restarts cloudflared and
@@ -48,7 +49,7 @@ It copies `platform/` and `landing/` to `/opt/platform/src` and runs `platform c
 ## Rollback
 
 ```bash
-just rollback baldosa-api          # or identity | baldosa-web | landing; on the VM: platform rollback <app>
+just rollback baldosa-api          # or identity | baldosa-web | store-api | store-web | landing | …; on the VM: platform rollback <app>
 just vm-status                     # current release of each app
 ```
 

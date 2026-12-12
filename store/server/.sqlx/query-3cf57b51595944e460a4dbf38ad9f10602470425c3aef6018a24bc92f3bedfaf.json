@@ -1,0 +1,57 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT currency,\n                  coalesce(sum(amount) FILTER (WHERE paid_at >= $1), 0)::bigint AS \"today!\",\n                  count(*) FILTER (WHERE paid_at >= $1) AS \"today_n!\",\n                  coalesce(sum(amount), 0)::bigint AS \"period!\",\n                  count(*) AS \"period_n!\"\n             FROM orders\n            WHERE paid_at >= $2\n            GROUP BY currency ORDER BY currency",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "currency"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "today!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "today_n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "period!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "period_n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "3cf57b51595944e460a4dbf38ad9f10602470425c3aef6018a24bc92f3bedfaf"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE products SET archived_at = CASE WHEN $2 THEN now() END, updated_at = now()\n          WHERE sku = $1 AND (archived_at IS NULL) = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3113bb1f7b0d46943b0f1dc71e2324484c539b9e562b7eae4fd4fcd548427bb8"
+}

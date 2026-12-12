@@ -218,7 +218,7 @@ async fn upload_process_and_publish_through_minio(pool: PgPool) {
     };
     b.configure(&mut c);
     common::world(&pool).await;
-    let app = router(AppState::new(pool.clone(), c.clone())).unwrap();
+    let app = router(AppState::new(pool.clone(), c.clone()).unwrap()).unwrap();
     let (cookie, user) = sign_in(&app, "ana@example.com").await;
     let original = jpeg(&halves(1200, 900));
 
@@ -447,7 +447,7 @@ async fn rejects_bad_uploads(pool: PgPool) {
     };
     b.configure(&mut c);
     c.limits.images.max_original_megapixels = 1;
-    let app = router(AppState::new(pool.clone(), c.clone())).unwrap();
+    let app = router(AppState::new(pool.clone(), c.clone()).unwrap()).unwrap();
     let (cookie, _) = sign_in(&app, "ana@example.com").await;
     let slot = |ct: &str, size: u64| json!({ "content_type": ct, "size_bytes": size });
 
@@ -582,7 +582,7 @@ async fn sizes_are_rechecked_on_complete_and_in_the_worker(pool: PgPool) {
         return;
     };
     b.configure(&mut c);
-    let app = router(AppState::new(pool.clone(), c.clone())).unwrap();
+    let app = router(AppState::new(pool.clone(), c.clone()).unwrap()).unwrap();
     let (cookie, _) = sign_in(&app, "ana@example.com").await;
     let original = jpeg(&halves(400, 400));
     let mut longer = original.clone();
@@ -662,7 +662,7 @@ async fn uploads_and_images_belong_to_their_owner(pool: PgPool) {
     };
     b.configure(&mut c);
     common::world(&pool).await;
-    let app = router(AppState::new(pool.clone(), c.clone())).unwrap();
+    let app = router(AppState::new(pool.clone(), c.clone()).unwrap()).unwrap();
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
     let (bo, bo_id) = sign_in(&app, "bo@example.com").await;
 
@@ -766,7 +766,7 @@ async fn per_user_caps(pool: PgPool) {
     let mut c = base_config();
     c.limits.images.pending_slots_per_user = 2;
     c.limits.images.originals_bytes_per_user = 1_000;
-    let app = router(AppState::new(pool.clone(), c)).unwrap();
+    let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
     let (cookie, _) = sign_in(&app, "ana@example.com").await;
     let slot = |size: u64| json!({ "content_type": "image/png", "size_bytes": size });
     // Presigning needs no network, so this test runs without MinIO.

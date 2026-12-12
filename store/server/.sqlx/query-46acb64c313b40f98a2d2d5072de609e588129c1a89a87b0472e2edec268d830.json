@@ -1,0 +1,71 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id, c.provider_ref, c.charged_currency, c.charged_amount,\n                  coalesce((SELECT sum(r.charged_amount) FROM payments r WHERE r.refund_of = c.id), 0)::bigint\n                      AS \"refunded!\"\n             FROM payments c WHERE c.order_id = $1 AND c.kind = 'charge' ORDER BY c.created_at, c.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "provider_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "provider_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "charged_currency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "charged_currency"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "charged_amount",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "payments",
+            "name": "charged_amount"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "refunded!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "46acb64c313b40f98a2d2d5072de609e588129c1a89a87b0472e2edec268d830"
+}

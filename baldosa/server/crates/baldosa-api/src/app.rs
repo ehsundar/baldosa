@@ -23,6 +23,7 @@ use crate::{
     routes::{auth as auth_routes, config as config_route, health, media, openapi},
     storage::Storage,
     ui,
+    wallet::Wallet,
 };
 
 /// Shared, cheaply clonable state for handlers.
@@ -43,11 +44,14 @@ pub struct AppState {
     pub upload_slot_limit: Arc<RateLimiter>,
     /// Both buckets: presigned uploads and checks of the private bucket (`[storage]`).
     pub storage: Storage,
+    /// The ledger in use (`store.wallet`): Baldosa's own, or the platform wallet's client.
+    pub wallet: Wallet,
 }
 
 impl AppState {
-    pub fn new(db: PgPool, config: Config) -> Self {
-        Self {
+    /// The state `serve` runs with; fails when a client (the store's) cannot be built.
+    pub fn new(db: PgPool, config: Config) -> anyhow::Result<Self> {
+        Ok(Self {
             users: Arc::new(UserCache::new(&config)),
             identity: IdentityClient::new(&config),
             voucher_redeem_limit: Arc::new(RateLimiter::new(
@@ -58,9 +62,10 @@ impl AppState {
             )),
             upload_slot_limit: Arc::new(RateLimiter::new(config.limits.rate.upload_slots_per_user)),
             storage: Storage::new(&config.storage),
+            wallet: Wallet::from_config(&config)?,
             db,
             config: Arc::new(config),
-        }
+        })
     }
 }
 

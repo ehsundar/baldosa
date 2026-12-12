@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE wallet_holds SET status = 'captured', settled_at = now()\n          WHERE hold_id = $1 AND status IN ('held', 'lost')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9de06b8de7a361873324aa5c0dc1056b74db1fbce017f8e9fbb54cc7303e37ae"
+}

@@ -138,6 +138,16 @@ redirect_uris = []
 # Empty: the CMS does not call the internal API (permissions come in X-Auth-Permissions).
 service_secret = ""
 
+# The store and wallet (docs/20-store.md): browsing is public; buying, orders and the wallet need sign-in.
+[apps.store]
+name = "Store"
+path_prefix = "/store"
+sign_in_methods = ["google", "dev"]
+skip_chooser = false
+redirect_uris = []
+# Empty: the store does not call the internal API (who the buyer is comes in the X-Auth-* headers).
+service_secret = ""
+
 # Roles (ADR-0023, docs/16-identity.md §12): named sets of permissions. Every action an app runs needs
 # the permission `<app>.<action id>`; a pattern ending in `.*` grants everything under it, `*` grants
 # everything. People get roles with `identity grant <email> <role>`; every new user gets
@@ -157,6 +167,9 @@ permissions = [
     "baldosa.listing.report",
     "baldosa.media.upload",
     "finexito.todos.*",
+    "store.shop.checkout",
+    "store.shop.buy_with_coins",
+    "store.wallet.voucher.redeem",
 ]
 
 [roles.admin]
@@ -174,6 +187,10 @@ permissions = ["baldosa.admin.*"]
 [roles."finexito.admin"]
 description = "Finexito's admin: how the app is used (counts only)."
 permissions = ["finexito.admin.*"]
+
+[roles."store.admin"]
+description = "The store's and wallet's admin: catalogue, orders and refunds, the bus, coin grants, vouchers."
+permissions = ["store.admin.*"]
 
 # Granting and revoking is limited to roles within the granter's own permissions, and suspending to
 # people with no more power than the admin (ADR-0024), so this role cannot make anyone an `admin`.

@@ -1,6 +1,7 @@
-//! `/admin/users?q=…` (search) and `/admin/users/{id}` (details, grant coins, suspend / reactivate,
-//! history).
+//! `/admin/users?q=…` (search) and `/admin/users/{id}` (details and passes, grant coins, suspend /
+//! reactivate, history).
 
+use baldosa_core::passes::day_count;
 use bui::{Screen, build::*};
 use futures::future::BoxFuture;
 use uuid::Uuid;
@@ -8,6 +9,7 @@ use uuid::Uuid;
 use crate::{
     config::Config,
     error::ApiError,
+    passes::{self, PassBalance},
     repo::{
         ledger::{self, HistoryRow},
         users::{self, Role, UserSummary},
@@ -182,11 +184,26 @@ pub fn build_detail<'a>(
                     .map(|r| format!("/admin/users/{id}?before={}", r.posting_id))
             })
             .flatten();
+        // In `store` mode the balance is the platform wallet's; the history is Baldosa's own ledger
+        // (everything before the migration).
+        let balance = match &ctx.state.wallet {
+            crate::wallet::Wallet::Local => balance,
+            w @ crate::wallet::Wallet::Store(_) => {
+                crate::wallet::balance(db, w, id).await.map_err(|e| {
+                    tracing::warn!(error = %e, "wallet balance unavailable");
+                    ApiError::Unavailable(
+                        "The wallet can't be reached right now. Try again shortly.",
+                    )
+                })?
+            }
+        };
         let viewer = ctx.user()?.user_id;
+        let held = passes::balances(db, id).await?;
         Ok(detail_screen(
             ctx.config(),
             &user,
             balance,
+            &held,
             &rows,
             before,
             next,
@@ -195,11 +212,25 @@ pub fn build_detail<'a>(
     })
 }
 
-/// One user for admins (pure: snapshot-tested). `is_self` hides the suspend button.
+/// "2 tile passes of 30 days, 1 renewal pass of 7 days", or "None".
+pub fn passes_summary(held: &[PassBalance]) -> String {
+    if held.is_empty() {
+        return "None".to_owned();
+    }
+    held.iter()
+        .map(|b| format!("{} of {}", b.kind.count(b.available), day_count(b.days)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// One user for admins (pure: snapshot-tested). `is_self` hides the suspend button; `held` are
+/// their unused passes from the store.
+#[allow(clippy::too_many_arguments)]
 pub fn detail_screen(
     config: &Config,
     user: &UserSummary,
     balance: i64,
+    held: &[PassBalance],
     rows: &[HistoryRow],
     before: Option<i64>,
     next: Option<String>,
@@ -261,6 +292,10 @@ pub fn detail_screen(
                 DisplayValue::datetime(rfc3339(user.created_at), DateStyle::Date),
             ),
             ("Balance".to_owned(), DisplayValue::coins(balance)),
+            (
+                "Passes".to_owned(),
+                DisplayValue::text(passes_summary(held)),
+            ),
         ])
         .into(),
         section(

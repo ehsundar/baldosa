@@ -33,6 +33,22 @@ pub async fn record(
     Ok(())
 }
 
+/// Whether an entry `action` already records wallet transfer `transfer_id` (a replayed grant).
+pub async fn exists_for_transfer(
+    db: impl PgExecutor<'_>,
+    action: &str,
+    transfer_id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM audit_log
+                           WHERE action = $1 AND details->>'transfer_id' = $2::uuid::text) AS "exists!""#,
+        action,
+        transfer_id
+    )
+    .fetch_one(db)
+    .await
+}
+
 /// Newest first, older than entry `before` if given.
 pub async fn list(
     db: impl PgExecutor<'_>,

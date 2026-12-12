@@ -18,6 +18,7 @@ use crate::{
     coins::{self, Actor, CoinsError, VoucherInput},
     error::ApiError,
     repo::world::{self as repo_world, WorldError},
+    store::client::WalletError,
     ui::{
         UiCtx,
         actions::{FIX_FIELDS, integer, reused_key, text, uuid, with_queued},
@@ -26,6 +27,7 @@ use crate::{
                 area_key, item_key,
                 users::{AMOUNT, MEMO, QUERY, USER_ID, grant_form, search_form},
                 vouchers::{CODE, EXPIRES_ON, MAX_REDEMPTIONS, NOTE, VOUCHER_ID, new_form},
+                wallet::ATTENTION_ID,
                 world::{self, EDGES},
             },
             my_tiles::my_tiles_key,
@@ -46,6 +48,29 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
     ApiError::Internal(anyhow::anyhow!("{e}"))
 }
 
+/// `store.wallet = "store"`: vouchers are created and disabled in the store's admin.
+fn vouchers_moved() -> ActionResult {
+    ActionResult::error(
+        "vouchers_moved",
+        "Vouchers live in the store's wallet now: create and disable them in the store admin.",
+    )
+}
+
+/// An admin grant the platform wallet refused or could not take.
+fn wallet_refused(e: &WalletError) -> ActionResult {
+    if e.is_transient() {
+        ActionResult::error(
+            "wallet_unavailable",
+            "The wallet can't be reached right now. Nothing was granted; try again shortly.",
+        )
+    } else {
+        ActionResult::error(
+            "wallet_refused",
+            format!("The wallet refused the grant: {e}."),
+        )
+    }
+}
+
 /// `admin.grant {user_id, amount, memo}`: mint → member, audited.
 pub fn grant<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
     Box::pin(async move {
@@ -60,7 +85,18 @@ pub fn grant<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
         let amount = integer(&values, AMOUNT).unwrap_or_default();
         let memo = text(&values, MEMO);
         let actor = Actor::Admin(admin.user_id);
-        match coins::grant(&ctx.state.db, ctx.config(), actor, user, amount, &memo, key).await {
+        match coins::grant_in(
+            &ctx.state.db,
+            ctx.config(),
+            &ctx.state.wallet,
+            actor,
+            user,
+            amount,
+            &memo,
+            key,
+        )
+        .await
+        {
             Ok(_) => {
                 let mut keys = vec![
                     area_key("users"),
@@ -85,6 +121,8 @@ pub fn grant<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
             )),
             Err(CoinsError::Ledger(e)) => Ok(invalid(AMOUNT, format!("{e}."))),
             Err(CoinsError::IdempotencyConflict) => Ok(reused_key()),
+            Err(CoinsError::Wallet(WalletError::IdempotencyConflict)) => Ok(reused_key()),
+            Err(CoinsError::Wallet(e)) => Ok(wallet_refused(&e)),
             Err(CoinsError::Database(e)) => Err(e.into()),
             Err(e) => Err(internal(e)),
         }
@@ -140,6 +178,7 @@ pub fn voucher_create<'a>(
                 format!("A code has {min} to {max} letters, digits and hyphens."),
             )),
             Err(CoinsError::CodeTaken) => Ok(invalid(CODE, "That code is already in use.")),
+            Err(CoinsError::VouchersMoved) => Ok(vouchers_moved()),
             Err(CoinsError::IdempotencyConflict) => Ok(reused_key()),
             Err(CoinsError::Voucher(VoucherError::BadAmount { max })) => Ok(invalid(
                 AMOUNT,
@@ -177,7 +216,9 @@ pub fn voucher_disable<'a>(
             item_key("vouchers", id),
             area_key("audit"),
         ];
-        match coins::disable_voucher(&ctx.state.db, Actor::Admin(admin.user_id), id).await {
+        match coins::disable_voucher(&ctx.state.db, ctx.config(), Actor::Admin(admin.user_id), id)
+            .await
+        {
             Ok(true) => Ok(ActionResult::ok()
                 .toast("Voucher disabled.", Tone::Neutral)
                 .invalidate(keys)),
@@ -185,6 +226,7 @@ pub fn voucher_disable<'a>(
                 .toast("Voucher was already disabled.", Tone::Neutral)
                 .invalidate(keys)),
             Err(CoinsError::NoSuchVoucher) => Ok(not_found("voucher")),
+            Err(CoinsError::VouchersMoved) => Ok(vouchers_moved()),
             Err(CoinsError::Database(e)) => Err(e.into()),
             Err(e) => Err(internal(e)),
         }
@@ -338,6 +380,32 @@ pub fn report_resolve<'a>(
             }
             Err(ModerationError::Database(e)) => Err(e.into()),
         }
+    })
+}
+
+/// `admin.wallet.resolve {attention_id}`: closes an attention row (audited).
+pub fn wallet_resolve<'a>(
+    ctx: &'a UiCtx,
+    values: Params,
+) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(async move {
+        let admin = ctx.user()?;
+        let Some(id) = text(&values, ATTENTION_ID).parse::<i64>().ok() else {
+            return Ok(not_found("attention item"));
+        };
+        let changed =
+            crate::admin::resolve_wallet_attention(&ctx.state.db, Actor::Admin(admin.user_id), id)
+                .await?;
+        Ok(ActionResult::ok()
+            .toast(
+                if changed {
+                    "Marked as resolved."
+                } else {
+                    "It was already resolved."
+                },
+                Tone::Neutral,
+            )
+            .invalidate([area_key("wallet"), area_key("audit")]))
     })
 }
 
