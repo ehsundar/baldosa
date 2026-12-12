@@ -1,6 +1,7 @@
 # 21 · Bus (pub/sub, retries, schedules on PostgreSQL)
 
-> **Status: proposed design (2026-12-12).** Decision: [ADR-0027](adr/0027-postgres-bus.md). Nothing built yet.
+> **Status: built (2026-12-12).** Decision: [ADR-0027](adr/0027-postgres-bus.md). Crate `bus/`; first user:
+> Baldosa's sweepers (§7).
 
 **Summary.** `bus` is a small shared Rust crate (`bus/`, like `bui-server`) that gives any app on the
 platform a message bus inside **its own PostgreSQL database**: publish a message to a topic, fan it out to
@@ -8,7 +9,8 @@ every subscription, run each subscription's handler with retries and back-off, d
 failing, and fire scheduled or delayed messages on a **one-second beat**. Every message, delivery and attempt
 is kept for a while, so "what happened to order X" is a query or an admin screen, not a log search. It knows
 nothing about stores, coins or tiles: topics and payloads are strings and JSON. No new dependencies: `sqlx`,
-`tokio`, `serde_json`, `uuid`, `time`, which every app already has; no broker process.
+`tokio`, `serde`, `serde_json`, `uuid`, `time`, `thiserror`, `tracing` (and `bui` for the admin screens),
+which every app already has; no broker process.
 
 ---
 
@@ -41,8 +43,10 @@ flowchart LR
 ## 2. API (Rust)
 
 ```rust
-// Publishing: in the caller's own transaction, so the message exists iff the change committed.
-bus::publish(&mut *tx, Message::new("order.paid", json!({ "order_id": id }))
+// Publishing: in the caller's own transaction, so the message exists iff the change committed. A
+// `Publisher` holds the `[limits.bus]` caps: `bus.publisher()`, or `Publisher::new(limits)` before the
+// bus is built. Keep one in the app's state.
+publisher.publish(&mut *tx, Message::new("order.paid", json!({ "order_id": id }))
     .key(user_id.to_string())          // deliveries with the same key run in order, per subscription
     .dedup(format!("order.paid:{id}")) // a second publish with the same dedup key is a no-op
     .correlation(id)                   // ties a whole chain together (the order)
@@ -50,21 +54,27 @@ bus::publish(&mut *tx, Message::new("order.paid", json!({ "order_id": id }))
     .delay(Duration::from_secs(30)))   // or .at(when): delayed / scheduled
     .await?;
 
-// Subscribing: at start-up, in code.
-let bus = Bus::builder(pool, config.bus)
+// Subscribing: at start-up, in code (after `bus::migrate(&pool)`).
+let bus = Bus::builder(pool, config.bus, config.limits.bus)
+    .state(Arc::new(config.clone()))                             // handlers: ctx.state::<Arc<Config>>()
     .subscribe("fulfil", "order.paid", fulfil::handle)           // local, transactional
     .subscribe("wallet", "grant.issued", wallet::apply_coins)    // filters on payload itself
     .subscribe_with("deliver.baldosa", "grant.*", deliver::baldosa,
         Retry::exponential(Duration::from_secs(5), Duration::from_secs(3600)).max_attempts(30))
     .schedule("reconcile-stripe", "stripe.reconcile", Every::secs(300))
     .build().await?;
-tokio::spawn(bus.run(shutdown));
+tokio::spawn(bus.run(shutdown));                                 // a watch::Receiver<bool>
 ```
 
 A handler gets the delivery and an **open transaction**:
 
 ```rust
-async fn handle(ctx: &mut Ctx<'_>, msg: &Delivered) -> Result<Outcome, HandlerError>;
+async fn handle(ctx: &mut Ctx, msg: &Delivered) -> Result<Outcome, HandlerError>;
+// ctx.tx()       the transaction (committed with the delivery's `done`)
+// ctx.publish(m) publishes in it, caused by and correlated with `msg`
+// ctx.pool()     for work that runs its own (idempotent) transactions
+// ctx.state::<T>()  what the app registered with `.state(…)`
+// msg.payload_as::<T>()  a payload that does not parse is Fatal
 // Outcome::Done(Option<Value>)   result kept on the delivery (shown in admin)
 // Outcome::Skip(reason)          not for me (e.g. grant type of another app)
 // HandlerError::Retry(reason)    try again after back-off (also any Err that is not Fatal)
@@ -77,7 +87,10 @@ async fn handle(ctx: &mut Ctx<'_>, msg: &Delivered) -> Result<Outcome, HandlerEr
   and stay a database transaction.
 - **Remote handlers** (HTTP to another app) are at least once: the call happens before the commit. They must
   send an idempotency key (the delivery id or a business id) and the receiver must honour it.
-- Handlers are plain async functions; no trait objects to implement, no macros.
+- Handlers are plain async functions; no trait objects to implement, no macros. Each runs in its own task:
+  a panic or a run past `handler_timeout_secs` is a retry (attempt outcome `panic` / `timeout`).
+- `Bus::drain()` (handle what is due now, once each) and `Bus::beat_once()` run the same code by hand, for
+  tests and tools.
 
 ## 3. Behaviour
 
@@ -94,9 +107,13 @@ async fn handle(ctx: &mut Ctx<'_>, msg: &Delivered) -> Result<Outcome, HandlerEr
 - **Back-off**: `min(max, base × 2^(attempt−1))` ± 20 % jitter; per subscription; defaults in config.
 - **Wake-ups**: an `AFTER INSERT` trigger does `pg_notify('bus', topic)`; workers `LISTEN` through `sqlx`'s
   `PgListener`. The beat covers missed notifications, delays and retries.
-- **The beat** (one task per process, `pg_try_advisory_lock` so one process leads when several run): every
-  second it (1) publishes due schedules and moves `next_run_at`, (2) releases expired leases, (3) wakes
-  workers if any delivery is due. It prunes old rows once a minute.
+- **The beat** (one task per process; each beat is one transaction holding
+  `pg_try_advisory_xact_lock(hashtext('bus.beat'))`, so one process leads when several run): every second
+  it (1) publishes due schedules and moves `next_run_at`, (2) releases expired leases, (3) wakes this
+  process's workers if any of its deliveries is due. It prunes old rows every `prune_every_secs`.
+- **Lost work stays exactly once.** A worker marks a delivery done only if it is still `running` with the
+  attempt it claimed; if the beat took it back meanwhile (lease expired), the handler's transaction is
+  rolled back instead.
 - **Schedules**: `Every::secs(n)` or `Once::at(t)`, defined in code or created at run time (e.g. "expire this
   hold at 12:03" — though that is simpler as a delayed message). A schedule run is a normal message with
   `dedup_key = schedule:<name>:<due time>`, so two leaders can never fire the same tick twice. No cron syntax
@@ -124,6 +141,25 @@ section, needing `<app>.admin.view` to look and `<app>.admin.bus.*` to act:
 | Dead letters | Replay (a new attempt, same delivery id), skip with a note; both audited |
 | Schedules | Pause, resume, run now |
 
+As built (`bus::admin`), under `/admin/bus`; the app adds one screen route and one action route per entry
+and a section entry (Baldosa: `ui::screens::admin::bus`):
+
+| Route | Screen |
+|---|---|
+| `/admin/bus` | Subscriptions with waiting / retrying / dead counts, "retry all dead", recent topics |
+| `/admin/bus/messages?topic&key&correlation&subscription&status` | Filter form (topic may be a pattern) and list |
+| `/admin/bus/messages/{id}` | Payload, headers, deliveries, timeline and causing message |
+| `/admin/bus/deliveries?subscription&status&topic` | Filter form, list, "retry all matching", pause / resume the subscription |
+| `/admin/bus/deliveries/{id}` | Attempts with outcome, timing, worker and error; retry now, skip |
+| `/admin/bus/timeline/{correlation}` | One story end to end |
+| `/admin/bus/schedules`, `/admin/bus/schedules/{name}` | Next and last run; run now, pause, resume |
+| `/admin/bus/log` | Replays, skips and pauses: who, when, what (`bus.admin_log`) |
+
+Actions: `admin.bus.messages.filter`, `admin.bus.deliveries.filter`, `admin.bus.replay`,
+`admin.bus.replay_matching`, `admin.bus.skip`, `admin.bus.subscription.{pause,resume}`,
+`admin.bus.schedule.{pause,resume,run}`. The same operations are plain functions (`bus::ops`, `bus::inspect`)
+for a CLI.
+
 `tracing` spans carry `message_id`, `delivery_id`, `correlation_id` and `subscription`.
 
 ## 5. Tables (schema `bus`)
@@ -132,15 +168,20 @@ section, needing `<app>.admin.view` to look and `<app>.admin.bus.*` to act:
 |---|---|
 | `messages` | `id` (UUID v7), `topic`, `key`, `payload` jsonb, `headers` jsonb, `dedup_key` (unique when set), `correlation_id`, `causation_id`, `published_at`, `available_at` |
 | `subscriptions` | `name`, `pattern`, retry policy, `status` (`active`, `paused`, `retired`), `updated_at` |
-| `deliveries` | `id`, `message_id`, `subscription`, `key`, `status`, `attempts`, `next_attempt_at`, `locked_until`, `result` jsonb, `last_error`, `finished_at`; indexes for claiming and per-key ordering |
+| `deliveries` | `id` (bigint), `message_id`, `subscription`, `key`, `status`, `attempts`, `next_attempt_at`, `locked_until`, `locked_by`, `result` jsonb, `last_error`, `finished_at`; indexes for claiming and per-key ordering |
 | `attempts` | `delivery_id`, `n`, `started_at`, `finished_at`, `outcome`, `error`, `worker` |
-| `schedules` | `name`, `topic`, `payload`, `every_secs` or `run_at`, `next_run_at`, `paused` |
+| `schedules` | `name`, `topic`, `payload`, `every_secs` or `run_at`, `next_run_at`, `last_run_at`, `paused`, `source` (`code` / `runtime`) |
+| `admin_log` | Replays, skips, pauses: `actor`, `action`, `target`, `note` |
 | `schema_version` | The crate's own migrations |
 
 The crate owns its migrations and applies them at start-up (`bus::migrate(&pool)`), in its own schema with
 its own version table, so apps keep their `migrations/` as they are. Its queries are compile-time checked
-against its own offline cache (`bus/.sqlx`). Payload size, workers, lease, retention, batch size and
-back-off defaults are in each app's `[bus]` / `[limits.bus]` config (docs/14-limits.md).
+against its own offline cache (`bus/.sqlx`): `bus/sqlx.toml` points its macros at `BUS_DATABASE_URL`, so an
+app building it with its own `DATABASE_URL` still uses the cache. `just bus-prepare` rebuilds schema `bus`
+in the dev `bus` database and refreshes the cache (CI checks it with `bus/prepare.sh --check`). Workers,
+beat, lease, handler timeout, retention, batch size and back-off defaults are in each app's `[bus]`;
+payload, headers, name, key and error sizes in `[limits.bus]` ([Limits](14-limits.md) §8). The crate has
+no defaults of its own.
 
 ## 6. What it is not
 
@@ -150,9 +191,13 @@ back-off defaults are in each app's `[bus]` / `[limits.bus]` config (docs/14-lim
 - Not a workflow engine: a chain is handlers publishing the next message; the correlation id lets you see it
   as one story.
 
-## 7. First users
+## 7. Users
 
-- **The store** ([Store §5](20-store.md#5-events-the-pubsub-interface)): every payment result and every
-  fulfilment, coins included, goes through the bus.
-- Later, if it earns its place: Baldosa's publisher outbox and sweeper, the image worker's queue, Finexito
-  reminders. None of them must move.
+- **Baldosa's sweepers** (`baldosa_api::jobs`): schedule `rentals-sweep` (every `sweeper.interval_secs`,
+  topic `rentals.sweep`) runs `rentals::sweep`; `idempotency-sweep` (every
+  `limits.api.idempotency_sweep_secs`, topic `idempotency.sweep`) deletes expired action results. The
+  loops they replaced are gone; `baldosa admin sweep` still runs one rental pass by hand.
+- **The store** ([Store §5](20-store.md#5-events-the-pubsub-interface)), when it is built: every payment
+  result and every fulfilment, coins included, goes through the bus.
+- Later, if it earns its place: Baldosa's publisher outbox, the image worker's queue, Finexito reminders.
+  None of them must move.

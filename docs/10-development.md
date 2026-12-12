@@ -25,6 +25,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── server/                      # crate `bui-server`: headers, ETags, document checks, idempotent actions (axum)
 │   ├── web/                         # @ehsandar/bui: shadcn/ui components, BUI renderer, app shell (React, Vite)
 │   └── contracts/                   # generated, committed: bui.schema.json, bui-fixtures/ (one JSON per component/action/state)
+├── bus/                             # crate `bus`: pub/sub, retries, schedules on each app's Postgres, admin screens (ADR-0027)
 ├── baldosa/                         # the Baldosa app
 │   ├── contracts/                   # generated, committed, diffed in PRs
 │   │   ├── openapi.json             # data API

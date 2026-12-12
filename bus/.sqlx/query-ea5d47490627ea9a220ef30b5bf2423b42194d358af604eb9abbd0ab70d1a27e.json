@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM bus.messages WHERE id IN (\n            SELECT m.id FROM bus.messages m\n            WHERE m.published_at < now() - make_interval(days => $1)\n              AND NOT EXISTS (\n                  SELECT 1 FROM bus.deliveries d\n                  WHERE d.message_id = m.id\n                    AND (d.status NOT IN ('done', 'skipped')\n                         OR d.finished_at >= now() - make_interval(days => $1)))\n            LIMIT $2)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea5d47490627ea9a220ef30b5bf2423b42194d358af604eb9abbd0ab70d1a27e"
+}

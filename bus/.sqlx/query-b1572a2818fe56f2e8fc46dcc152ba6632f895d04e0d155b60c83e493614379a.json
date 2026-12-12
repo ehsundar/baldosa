@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE bus.deliveries SET status = 'pending', next_attempt_at = now(), finished_at = NULL\n        WHERE id = $1 AND status IN ('dead', 'failed')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b1572a2818fe56f2e8fc46dcc152ba6632f895d04e0d155b60c83e493614379a"
+}

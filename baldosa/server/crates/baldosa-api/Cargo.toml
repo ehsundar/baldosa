@@ -14,6 +14,7 @@ path = "src/main.rs"
 baldosa-core.workspace = true
 bui.workspace = true
 bui-server.workspace = true
+bus.workspace = true
 
 anyhow.workspace = true
 aws-sdk-s3.workspace = true

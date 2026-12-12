@@ -50,6 +50,8 @@ pub struct Config {
     pub world: WorldConfig,
     pub publisher: PublisherConfig,
     pub sweeper: SweeperConfig,
+    /// The bus (ADR-0027, `docs/21-bus.md`): workers, beat, lease, retention, retry defaults.
+    pub bus: bus::Config,
     pub media: MediaConfig,
     pub pricing: PricingConfig,
     pub coins: CoinsConfig,
@@ -266,12 +268,13 @@ pub struct PublisherConfig {
     pub retry_max_secs: u64,
 }
 
-/// The rental sweeper inside `serve` (`docs/05-coins-and-rentals.md` §6): moves ended rentals to
-/// their grace window and then to expired, queueing the chunks they leave.
+/// The rental sweeper (`docs/05-coins-and-rentals.md` §6): a bus schedule (`rentals-sweep`, topic
+/// `rentals.sweep`) whose handler moves ended rentals to their grace window and then to expired,
+/// queueing the chunks they leave.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SweeperConfig {
-    /// Run the sweeper inside `serve` (`baldosa admin sweep` runs one pass by hand).
+    /// Declare the schedule (`baldosa admin sweep` runs one pass by hand either way).
     pub enabled: bool,
     /// Seconds between passes.
     pub interval_secs: u64,
@@ -321,6 +324,8 @@ pub struct Limits {
     pub world: WorldLimits,
     pub api: ApiLimits,
     pub rate: RateLimits,
+    /// What may be published on the bus.
+    pub bus: bus::Limits,
 }
 
 /// Limits §2: images and uploads.
@@ -500,6 +505,13 @@ impl Config {
         }
         if self.sweeper.interval_secs == 0 {
             return invalid("sweeper.interval_secs must be positive");
+        }
+        if let Err(e) = self
+            .bus
+            .validate()
+            .and_then(|()| self.limits.bus.validate())
+        {
+            return invalid(&e.to_string());
         }
         let m = &self.media;
         if m.poll_interval_secs == 0

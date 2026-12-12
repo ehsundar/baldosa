@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO bus.deliveries (message_id, subscription, key, next_attempt_at)\n            SELECT $1, s.name, $2, $3\n            FROM bus.subscriptions s\n            WHERE s.status <> 'retired' AND bus.topic_matches(s.pattern, $4)\n            ORDER BY s.name\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a39526f30162497a324af28dab864bef6bcb13a297a61a504bc24f1cef787e47"
+}

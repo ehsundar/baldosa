@@ -26,6 +26,7 @@ on:
       - "baldosa/clients/web/**"
       - "baldosa/contracts/**"
       - "bui/**"
+      - "bus/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -38,6 +39,7 @@ on:
       - ".github/workflows/deploy.yml"
       - ".github/workflows/server.yml"
       - ".github/workflows/bui.yml"
+      - ".github/workflows/bus.yml"
       - ".github/workflows/finexito.yml"
       - ".github/workflows/cms.yml"
       - ".github/workflows/identity.yml"
@@ -72,6 +74,11 @@ jobs:
     name: bui checks
     needs: ref-guard
     uses: ./.github/workflows/bui.yml
+
+  bus-checks:
+    name: bus checks
+    needs: ref-guard
+    uses: ./.github/workflows/bus.yml
 
   finexito-checks:
     name: finexito checks
@@ -267,7 +274,7 @@ jobs:
 
   deploy:
     name: deploy to the VM + smoke test
-    needs: [server-checks, bui-checks, finexito-checks, cms-checks, identity-checks, web-checks, binaries, web, finexito-web, cms-web, admin-web]
+    needs: [server-checks, bui-checks, bus-checks, finexito-checks, cms-checks, identity-checks, web-checks, binaries, web, finexito-web, cms-web, admin-web]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production

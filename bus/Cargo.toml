@@ -1,0 +1,36 @@
+[package]
+name = "bus"
+description = "Pub/sub, retries, dead letters and one-second schedules in each app's own PostgreSQL (ADR-0027, docs/21-bus.md)."
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+# Standalone crate (no workspace): apps depend on it by path, e.g. `bus = { path = "../../bus" }`.
+# Its SQL is checked against its own offline cache (`.sqlx`, `just bus-prepare`).
+
+[features]
+# Ready-made BUI admin screens and actions (`bus::admin`) an app mounts in its admin section.
+admin = ["dep:bui"]
+
+[dependencies]
+bui = { path = "../bui/rust", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "postgres", "macros", "migrate", "uuid", "time", "json", "sqlx-toml"] }
+thiserror = "2"
+time = { version = "0.3", features = ["serde", "formatting", "macros"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[dev-dependencies]
+bui = { path = "../bui/rust" }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

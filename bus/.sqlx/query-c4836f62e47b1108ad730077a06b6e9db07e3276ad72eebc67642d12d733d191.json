@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH expired AS (\n            UPDATE bus.deliveries d SET\n                status = CASE WHEN d.attempts >= s.max_attempts THEN 'dead' ELSE 'failed' END,\n                next_attempt_at = now(),\n                last_error = 'lease expired',\n                locked_until = NULL, locked_by = NULL,\n                finished_at = CASE WHEN d.attempts >= s.max_attempts THEN now() END\n            FROM bus.subscriptions s\n            WHERE s.name = d.subscription AND d.status = 'running' AND d.locked_until < now()\n            RETURNING d.id, d.attempts\n        )\n        UPDATE bus.attempts a SET outcome = 'lease_expired', error = 'lease expired', finished_at = now()\n        FROM expired e\n        WHERE a.delivery_id = e.id AND a.n = e.attempts AND a.outcome IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c4836f62e47b1108ad730077a06b6e9db07e3276ad72eebc67642d12d733d191"
+}

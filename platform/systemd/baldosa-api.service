@@ -1,5 +1,5 @@
 # The Baldosa API (docs/02-architecture.md), a native process (ADR-0019): HTTP and WebSocket on
-# 127.0.0.1:8080 behind the gateway, plus the publisher, image worker and sweeper in-process.
+# 127.0.0.1:8080 behind the gateway, plus the publisher, image worker and the bus (sweepers) in-process.
 # Binary: /opt/baldosa/current/baldosa (a release, platform/deploy.sh). Secrets: /etc/baldosa/env
 # (mode 600, template platform/env/baldosa.env.example). Fixed settings are here; the env file must
 # not repeat them (EnvironmentFile= wins over Environment=).

@@ -75,8 +75,10 @@ platform run baldosa-api admin listing unhide <listing_id>
 
 ## Rentals that ended
 
-The sweeper inside `serve` moves rentals whose paid period ended into their grace window (the tile leaves
-the wall at once in any case) and expires them after `pricing.grace_days`. To run one pass by hand:
+The sweeper (a bus schedule inside `serve`, `rentals-sweep`) moves rentals whose paid period ended into
+their grace window (the tile leaves the wall at once in any case) and expires them after
+`pricing.grace_days`. Its runs, retries and failures are in the admin site under Baldosa → Bus, where a
+failed run can be retried and the schedule paused or run now. To run one pass by hand:
 
 ```bash
 platform run baldosa-api admin sweep

@@ -138,8 +138,9 @@ description_max = 2_000
 ```
 
 The full section lives in `baldosa/server/config/default.toml`: `[limits.images]`, `[limits.text]`, `[limits.rentals]`,
-`[limits.coins]`, `[limits.world]`, `[limits.api]` and `[limits.rate]` (each rate limit is
-`{ requests, per_secs }`). Durations are in seconds (`*_secs`) or days (`*_days`); sizes in bytes (`*_bytes`).
+`[limits.coins]`, `[limits.world]`, `[limits.api]`, `[limits.rate]` (each rate limit is
+`{ requests, per_secs }`) and `[limits.bus]` (largest message payload and headers, longest topic or name,
+key and stored error: [Bus](21-bus.md) §5; how the bus runs is `[bus]`, not a cap). Durations are in seconds (`*_secs`) or days (`*_days`); sizes in bytes (`*_bytes`).
 Override any value with `BALDOSA_LIMITS__<GROUP>__<KEY>`, e.g. `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`.
 
 `GET /v1/config` includes a `limits` object with the client-relevant subset: `images` (accepted types, file

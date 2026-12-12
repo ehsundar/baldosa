@@ -422,28 +422,6 @@ async fn run_idempotent(
     .await
 }
 
-/// Deletes expired idempotency records every `limits.api.idempotency_sweep_secs` until `shutdown`.
-pub async fn sweep_idempotency(
-    db: sqlx::PgPool,
-    config: std::sync::Arc<Config>,
-    mut shutdown: tokio::sync::watch::Receiver<bool>,
-) {
-    let api = &config.limits.api;
-    let ttl = i64::try_from(api.idempotency_ttl_secs).unwrap_or(i64::MAX);
-    let mut tick =
-        tokio::time::interval(std::time::Duration::from_secs(api.idempotency_sweep_secs));
-    loop {
-        tokio::select! {
-            _ = tick.tick() => match idempotency::sweep(&db, ttl).await {
-                Ok(0) => {}
-                Ok(n) => tracing::debug!(deleted = n, "swept idempotency records"),
-                Err(e) => tracing::warn!(error = %e, "idempotency sweep failed"),
-            },
-            _ = shutdown.changed() => return,
-        }
-    }
-}
-
 /// `GET /v1/ui/theme`.
 pub async fn get_theme(
     State(state): State<AppState>,

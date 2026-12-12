@@ -1,4 +1,4 @@
-//! Baldosa's API server: HTTP routes, configuration, database access, contracts and (later) jobs.
+//! Baldosa's API server: HTTP routes, configuration, database access, contracts and background jobs.
 //!
 //! The binary (`src/main.rs`, installed as `baldosa`) is a thin CLI over this library so integration
 //! tests can build the same router.
@@ -11,6 +11,7 @@ pub mod config;
 pub mod contracts;
 pub mod db;
 pub mod error;
+pub mod jobs;
 pub mod ledger;
 pub mod listings;
 pub mod media;

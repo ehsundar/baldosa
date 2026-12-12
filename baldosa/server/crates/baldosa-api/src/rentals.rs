@@ -1,6 +1,6 @@
 //! Renting tiles (`docs/05-coins-and-rentals.md` §5–6): [`create`], [`renew`] and the [`sweep`] that
-//! moves ended rentals through their grace window. Shared by the UI actions, the sweeper task in
-//! `serve`, `baldosa admin sweep` and the seed.
+//! moves ended rentals through their grace window. Shared by the UI actions, the `rentals.sweep` bus
+//! handler (`jobs`), `baldosa admin sweep` and the seed.
 //!
 //! Every payment goes through [`crate::ledger::transfer`] in the same transaction as the rental row, so
 //! a refused rental (tile taken, caps) never charges anything. The database has the last word on
@@ -507,25 +507,4 @@ async fn end_paid_period(
     };
     tx.commit().await?;
     Ok(Some(queued))
-}
-
-/// Runs [`sweep`] every `sweeper.interval_secs` until `shutdown`.
-pub async fn run_sweeper(
-    db: PgPool,
-    config: std::sync::Arc<Config>,
-    mut shutdown: tokio::sync::watch::Receiver<bool>,
-) {
-    let mut tick =
-        tokio::time::interval(std::time::Duration::from_secs(config.sweeper.interval_secs));
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    loop {
-        tokio::select! {
-            _ = tick.tick() => match sweep(&db, OffsetDateTime::now_utc()).await {
-                Ok(s) if s.ended + s.expired == 0 => {}
-                Ok(s) => tracing::info!(ended = s.ended, expired = s.expired, "swept rentals"),
-                Err(e) => tracing::warn!(error = %e, "rental sweep failed"),
-            },
-            _ = shutdown.changed() => return,
-        }
-    }
 }

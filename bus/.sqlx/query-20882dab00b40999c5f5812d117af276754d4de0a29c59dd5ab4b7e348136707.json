@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO bus.messages\n                (id, topic, key, payload, headers, dedup_key, correlation_id, causation_id, available_at)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8,\n                    coalesce($9, now() + make_interval(secs => coalesce($10::float8, 0))))\n            ON CONFLICT (dedup_key) DO NOTHING\n            RETURNING available_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "available_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "available_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "20882dab00b40999c5f5812d117af276754d4de0a29c59dd5ab4b7e348136707"
+}

@@ -17,9 +17,12 @@ pub async fn connect(config: &DatabaseConfig) -> Result<PgPool, sqlx::Error> {
         .await
 }
 
-/// Applies pending migrations; each runs in its own transaction.
-pub async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    MIGRATOR.run(pool).await
+/// Applies pending migrations, ours and then the bus's (schema `bus`, its own version table); each
+/// runs in its own transaction.
+pub async fn migrate(pool: &PgPool) -> anyhow::Result<()> {
+    MIGRATOR.run(pool).await?;
+    bus::migrate(pool).await?;
+    Ok(())
 }
 
 /// Round-trips to the database.

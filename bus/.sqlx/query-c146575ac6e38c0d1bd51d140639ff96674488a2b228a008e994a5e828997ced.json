@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE bus.schedules SET paused = $2, updated_at = now(),\n            next_run_at = CASE\n                WHEN NOT $2 AND every_secs IS NOT NULL AND next_run_at < now()\n                THEN now() + make_interval(secs => every_secs::float8)\n                ELSE next_run_at END\n        WHERE name = $1 AND paused <> $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c146575ac6e38c0d1bd51d140639ff96674488a2b228a008e994a5e828997ced"
+}

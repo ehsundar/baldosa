@@ -1,0 +1,13 @@
+# sqlx settings for the bus crate (docs/21-bus.md §5). Read by the query macros and sqlx-cli.
+
+[common]
+# The macros check the bus's queries against the bus's own database, never the app's: apps build this
+# crate with their DATABASE_URL set, and without BUS_DATABASE_URL the macros use the offline cache
+# in .sqlx (`just bus-prepare` refreshes it).
+database-url-var = "BUS_DATABASE_URL"
+
+[migrate]
+# The bus's migrations live in its own schema with their own version table, apart from the app's
+# `_sqlx_migrations` (bus::migrate sets the same at run time).
+create-schemas = ["bus"]
+table-name = "bus.schema_version"

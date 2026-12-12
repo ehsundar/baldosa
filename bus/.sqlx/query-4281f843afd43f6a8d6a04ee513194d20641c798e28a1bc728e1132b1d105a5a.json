@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bus.schedules SET next_run_at = now(), updated_at = now() WHERE name = $1 AND NOT paused",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4281f843afd43f6a8d6a04ee513194d20641c798e28a1bc728e1132b1d105a5a"
+}

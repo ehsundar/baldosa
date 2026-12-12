@@ -223,7 +223,7 @@ baldosa admin voucher disable SOL-TEJA-4821
 baldosa admin user show|suspend|reactivate ana@example.com   # reinstate = reactivate
 baldosa admin world grow --east 8 --south 4
 baldosa admin listing hide|unhide <listing_id>
-baldosa admin sweep                 # one rental sweeper pass (serve runs it every sweeper.interval_secs)
+baldosa admin sweep                 # one rental sweeper pass (serve's bus runs it every sweeper.interval_secs)
 baldosa admin publish --all          # rebuild every bucket object from the database, under new keys
 baldosa admin publish --restore-missing  # bucket accident: write only the missing current objects
 baldosa admin check-ledger          # exit 1 on any violation of the balance invariant

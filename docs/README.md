@@ -27,7 +27,7 @@ Code comments explain *how*; these documents explain everything else.
 | 18 | [CMS (content)](18-cms.md) | The content service at `/cms`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
 | 19 | [Admin site](19-admin.md) | One admin site at `/admin/` assembled from each app's section; the admin kit; people and roles |
 | 20 | [Store and wallet](20-store.md) | *Proposed.* The platform store: plans, products as grants, Stripe, invoices, refunds, grant events to apps; the platform coin wallet |
-| 21 | [Bus](21-bus.md) | *Proposed.* A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |
+| 21 | [Bus](21-bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |
 
 ### Architecture Decision Records
 
@@ -62,7 +62,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0024](adr/0024-admin-site-assembled-from-app-sections.md) | One admin site, assembled from a section each app declares | Accepted |
 | [0025](adr/0025-store-service-and-grant-events.md) | A platform store that sells grants and tells apps through events | Proposed |
 | [0026](adr/0026-platform-wallet.md) | One platform coin wallet, next to the store | Proposed |
-| [0027](adr/0027-postgres-bus.md) | A shared bus crate on each app's PostgreSQL: pub/sub, retries, schedules | Proposed |
+| [0027](adr/0027-postgres-bus.md) | A shared bus crate on each app's PostgreSQL: pub/sub, retries, schedules | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

@@ -1,6 +1,6 @@
 # ADR-0027 · A shared bus crate on each app's PostgreSQL: pub/sub, retries, schedules
 
-- **Status:** Proposed
+- **Status:** Accepted (built 2026-12-12; first user: Baldosa's sweepers)
 - **Date:** 2026-12-12
 
 ## Context

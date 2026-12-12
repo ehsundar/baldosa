@@ -526,18 +526,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         let store = Storage::new(&config.storage).public();
         tokio::spawn(Publisher::new(pool.clone(), store, &config).run(shutdown))
     });
-    let rental_sweeper = config.sweeper.enabled.then(|| {
-        tokio::spawn(rentals::run_sweeper(
-            pool.clone(),
-            std::sync::Arc::new(config.clone()),
-            stop_publisher.subscribe(),
-        ))
-    });
-    let sweeper = tokio::spawn(baldosa_api::ui::sweep_idempotency(
-        pool.clone(),
-        std::sync::Arc::new(config.clone()),
-        stop_publisher.subscribe(),
-    ));
+    // The bus runs the sweepers (and any other subscription) as schedules: baldosa_api::jobs.
+    let bus = baldosa_api::jobs::build(pool.clone(), &config)
+        .await
+        .context("declaring the bus's subscriptions and schedules")?;
+    let bus = tokio::spawn(bus.run(stop_publisher.subscribe()));
     let storage = Storage::new(&config.storage);
     let image_worker = config.media.worker_enabled.then(|| {
         tokio::spawn(
@@ -571,13 +564,8 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     .await?;
     // The receiver may already be gone if the publisher task ended; nothing to stop then.
     let _ = stop_publisher.send(true);
-    if let Err(err) = sweeper.await {
-        tracing::error!(%err, "idempotency sweeper failed");
-    }
-    if let Some(task) = rental_sweeper
-        && let Err(err) = task.await
-    {
-        tracing::error!(%err, "rental sweeper failed");
+    if let Err(err) = bus.await {
+        tracing::error!(%err, "bus task failed");
     }
     if let Some(task) = publisher
         && let Err(err) = task.await

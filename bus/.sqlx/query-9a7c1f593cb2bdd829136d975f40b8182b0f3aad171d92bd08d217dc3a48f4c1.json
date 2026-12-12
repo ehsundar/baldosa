@@ -1,0 +1,137 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT at AS \"at!\", message_id AS \"message_id!\", topic AS \"topic!\", causation_id,\n               delivery_id, subscription, delivery_status, attempt, outcome, error\n        FROM bus.timeline\n        WHERE correlation_id = $1\n        ORDER BY at, message_id, delivery_id, attempt\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "message_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "topic!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "causation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "causation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "delivery_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "delivery_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "subscription",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "subscription"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "delivery_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "delivery_status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "attempt",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "attempt"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "outcome",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "timeline",
+            "name": "error"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "9a7c1f593cb2bdd829136d975f40b8182b0f3aad171d92bd08d217dc3a48f4c1"
+}

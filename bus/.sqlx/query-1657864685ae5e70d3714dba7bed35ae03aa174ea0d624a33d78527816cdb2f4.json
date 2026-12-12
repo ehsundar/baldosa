@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE bus.attempts SET finished_at = now(), outcome = $3, error = $4\n        WHERE delivery_id = $1 AND n = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1657864685ae5e70d3714dba7bed35ae03aa174ea0d624a33d78527816cdb2f4"
+}

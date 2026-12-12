@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bus.subscriptions SET status = $3, updated_at = now() WHERE name = $1 AND status = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d12aaffa5ccf4bae79adadbb37576a6bceb8ac26237dfde059a2d82d9d2efad8"
+}

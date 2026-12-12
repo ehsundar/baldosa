@@ -17,6 +17,8 @@ default:
 identity_db := "postgres://identity:identity@localhost:5432/identity"
 finexito_db := "postgres://finexito:finexito@localhost:5432/finexito"
 cms_db := "postgres://cms:cms@localhost:5432/cms"
+# The bus crate's own database: its offline query cache is prepared against it, its tests start from it.
+bus_db := "postgres://bus:bus@localhost:5432/bus"
 
 # Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /cms/ and /admin/: infra, migrations, the
 # identity service (:8081/:8082, dev sign-in on), the API on :8080 and the web client on :5173.
@@ -80,7 +82,7 @@ grant email role:
 identity:
     cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve
 
-# Create the identity, Finexito and CMS roles and databases in an existing dev volume (fresh volumes get them
+# Create the identity, Finexito, CMS and bus roles and databases in an existing dev volume (fresh volumes get them
 # automatically; safe to repeat).
 dev-dbs:
     {{ compose }} exec -T postgres psql -U baldosa -d baldosa -v ON_ERROR_STOP=1 < baldosa/infra/postgres/dev-init.sql
@@ -139,6 +141,11 @@ gen-check:
 sqlx-prepare:
     cd baldosa/server && cargo sqlx prepare --workspace -- --all-targets
 
+# Refresh the bus crate's offline query cache in bus/.sqlx (commit the result); rebuilds schema `bus` in
+# its dev database first. Needs `just infra-up` (and `just dev-dbs` on an older volume).
+bus-prepare:
+    BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh
+
 # Everything CI checks: formatting, lints, sqlx cache, contracts, and web typecheck + lint.
 check:
     cd baldosa/server && cargo fmt --all --check
@@ -148,6 +155,9 @@ check:
     cd bui/rust && cargo clippy --all-targets -- -D warnings
     cd bui/server && cargo fmt --check
     cd bui/server && cargo clippy --all-targets -- -D warnings
+    cd bus && cargo fmt --check
+    cd bus && SQLX_OFFLINE=true cargo clippy --all-targets --all-features -- -D warnings
+    BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh --check
     pnpm -C bui/web typecheck && pnpm -C bui/web lint
     cd identity && cargo fmt --all --check
     cd identity && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
@@ -169,6 +179,7 @@ test:
     cd baldosa/server && cargo test
     cd bui/rust && cargo test
     cd bui/server && cargo test
+    cd bus && DATABASE_URL="{{ bus_db }}" cargo test --all-features
     pnpm -C bui/web test
     cd identity && DATABASE_URL="{{ identity_db }}" cargo test
     cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo test
@@ -180,6 +191,7 @@ fmt:
     cd baldosa/server && cargo fmt --all
     cd bui/rust && cargo fmt
     cd bui/server && cargo fmt
+    cd bus && cargo fmt
     cd finexito/server && cargo fmt
     cd cms/server && cargo fmt
 

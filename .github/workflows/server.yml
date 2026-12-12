@@ -8,6 +8,7 @@ on:
       - "baldosa/contracts/**"
       - "bui/rust/**"
       - "bui/server/**"
+      - "bus/**"
       - ".github/workflows/server.yml"
   pull_request:
     paths:
@@ -15,6 +16,7 @@ on:
       - "baldosa/contracts/**"
       - "bui/rust/**"
       - "bui/server/**"
+      - "bus/**"
       - ".github/workflows/server.yml"
   # deploy.yml runs these checks before anything reaches the VM.
   workflow_call:

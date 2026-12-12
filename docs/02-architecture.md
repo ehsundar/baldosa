@@ -101,7 +101,7 @@ flowchart TB
         repo[repositories · hand-written SQL]
         store[object store · R2]
         oidc[identity client<br/>internal API]
-        jobs[sweeper task]
+        jobs[bus · schedules and handlers<br/>sweepers]
         pub[publisher task<br/>outbox → R2]
         imgw[image worker<br/>private → public bucket]
     end
@@ -129,7 +129,8 @@ Rules of thumb:
 - **Screens and actions share the domain services** with the data API; business rules live in one place.
 - **Process on write, read from the bucket.** Derived data (image variants, accent colours, chunk and tile documents)
   is computed when it changes and published to R2 through a transactional outbox ([Published content](13-published-content.md)).
-- **Three background tasks:** the *sweeper* (every minute: expires rentals, queues affected chunks), the
+- **Three background tasks:** the *bus* ([Bus](21-bus.md): schedules, retries and dead letters in our own
+  Postgres; it runs the sweepers — every minute rentals expire and affected chunks are queued), the
   *publisher* (drains `publish_jobs`, writes bucket objects) and the *image worker* (processes submitted
   uploads from the private bucket into public variants, [Media pipeline](08-media-pipeline.md)).
 

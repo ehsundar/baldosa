@@ -81,6 +81,25 @@ expression: "checked(admin::home())"
       ]
     },
     {
+      "type": "section",
+      "title": "Background work",
+      "children": [
+        {
+          "type": "row",
+          "title": "Bus",
+          "subtitle": "Schedules, retries and dead letters: see, filter, retry",
+          "leading": {
+            "type": "icon",
+            "icon": "inbox"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/bus"
+          }
+        }
+      ]
+    },
+    {
       "type": "text",
       "text": "Coins have no cash value: they are issued only by grants and vouchers.",
       "style": "caption",

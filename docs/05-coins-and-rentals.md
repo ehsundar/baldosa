@@ -123,7 +123,7 @@ Implementation notes:
 - `period` is a `tstzrange [start, end)`. Renewal extends `end` (within one transaction with the debit).
 - Grace is modelled as the rental's period still blocking the tile for others until `end + grace`;
   i.e. the overlap constraint uses `tstzrange(start, end + grace)` stored as a separate `blocking_period` column.
-- The **sweeper** (every minute) moves `active → grace` when the paid period ends (republishing the listing and
+- The **sweeper** (every minute, a [bus](21-bus.md) schedule) moves `active → grace` when the paid period ends (republishing the listing and
   bumping its chunk) and `grace → expired` when the blocking period has passed. Reads never rely on the
   sweeper for correctness: "is visible" is always evaluated as `now() < end AND moderation = 'visible'` —
   the sweeper only keeps chunk caches fresh.
@@ -137,8 +137,9 @@ Implementation notes:
 - Rows carry `status` `active → grace → expired` (plus `cancelled`); the sweeper moves `active` to `grace`
   when the paid period ends (republishing the listing so its chunk drops the tile and its objects are
   unpublished: the listing is **archived**, not moderated) and `grace` to `expired` when the blocking
-  period ends. It runs in `serve` every `sweeper.interval_secs` (60) and by hand with
-  `baldosa admin sweep`.
+  period ends. It is the handler of topic `rentals.sweep`, which the bus schedule `rentals-sweep` publishes
+  every `sweeper.interval_secs` (60) while `serve` runs (`baldosa_api::jobs`; runs, retries and failures in
+  the admin's Bus screens), and runs by hand with `baldosa admin sweep`.
 - Rent and renew lock the revenue and member accounts first (id order, like every transfer), so a member's
   rentals serialise and the active-rentals cap holds; then they check the tile, the caps and the balance,
   pay through `ledger::transfer` and write the rental. A concurrent rent of the same tile fails on the

@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT m.id, m.topic, m.key, m.correlation_id, m.published_at, m.available_at,\n               coalesce((SELECT array_agg(d.status ORDER BY d.subscription)\n                         FROM bus.deliveries d WHERE d.message_id = m.id), '{}') AS \"statuses!\"\n        FROM bus.messages m\n        WHERE ($1::text IS NULL OR bus.topic_matches($1, m.topic))\n          AND ($2::text IS NULL OR m.key = $2)\n          AND ($3::uuid IS NULL OR m.correlation_id = $3)\n          AND ($4::text IS NULL AND $5::text IS NULL OR EXISTS (\n              SELECT 1 FROM bus.deliveries d\n              WHERE d.message_id = m.id\n                AND ($4::text IS NULL OR d.subscription = $4)\n                AND ($5::text IS NULL OR d.status = $5)))\n          AND ($6::uuid IS NULL OR m.id < $6)\n        ORDER BY m.id DESC\n        LIMIT $7\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "topic",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "correlation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "correlation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "published_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "available_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "available_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "statuses!",
+        "type_info": "TextArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "4b9fbae2d56aae2a0306c8adac69e18c9f9b4e48ba2de54c967db1d36cdc63c0"
+}

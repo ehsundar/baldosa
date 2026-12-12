@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM bus.schedules WHERE name = $1 AND source = 'runtime'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "392cc146ded238a1a1ba66fdac57d7f409accd00db137fa503ff5c59a02be11e"
+}

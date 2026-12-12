@@ -1,0 +1,151 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH claimed AS (\n            UPDATE bus.deliveries d\n            SET status = 'running', attempts = d.attempts + 1,\n                locked_until = now() + make_interval(secs => $2::float8), locked_by = $3\n            WHERE d.id = (\n                SELECT c.id\n                FROM bus.deliveries c\n                JOIN bus.subscriptions s ON s.name = c.subscription\n                WHERE c.status IN ('pending', 'failed')\n                  AND c.next_attempt_at <= coalesce($4, now())\n                  AND s.status = 'active'\n                  AND c.subscription = ANY($1)\n                  AND (c.key IS NULL OR NOT EXISTS (\n                      SELECT 1 FROM bus.deliveries e\n                      WHERE e.subscription = c.subscription AND e.key = c.key AND e.id < c.id\n                        AND e.status NOT IN ('done', 'skipped')))\n                ORDER BY c.next_attempt_at, c.id\n                LIMIT 1\n                FOR UPDATE OF c SKIP LOCKED)\n            RETURNING d.id, d.message_id, d.subscription, d.attempts\n        ), attempt AS (\n            INSERT INTO bus.attempts (delivery_id, n, worker)\n            SELECT id, attempts, $3 FROM claimed\n        )\n        SELECT c.id AS \"id!\", c.subscription AS \"subscription!\", c.attempts AS \"attempts!\",\n               m.id AS \"message_id!\", m.topic AS \"topic!\", m.key, m.payload AS \"payload!\",\n               m.headers AS \"headers!\", m.correlation_id AS \"correlation_id!\", m.causation_id,\n               m.published_at AS \"published_at!\"\n        FROM claimed c JOIN bus.messages m ON m.id = c.message_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "subscription!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "subscription"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "attempts!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "deliveries",
+            "name": "attempts"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "message_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "topic!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "topic"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "payload!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "headers!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "headers"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "correlation_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "correlation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "causation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "causation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "published_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "published_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Float8",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "4822377f49cd359c7cb91b53ce75af3e9f0069351fa9b0b5194ec7385de1507c"
+}

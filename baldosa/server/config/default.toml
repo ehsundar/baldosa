@@ -119,11 +119,33 @@ retry_base_secs    = 2
 retry_max_secs     = 300
 
 [sweeper]
-# Rental sweeper (docs/05-coins-and-rentals.md §6): every interval it moves rentals whose period ended
-# into their grace window (the tile leaves the wall: its chunk is republished) and rentals whose grace
-# window ended to expired. Visibility never depends on it; it keeps the published chunks fresh.
+# Rental sweeper (docs/05-coins-and-rentals.md §6): a bus schedule (`rentals-sweep`) that every interval
+# moves rentals whose period ended into their grace window (the tile leaves the wall: its chunk is
+# republished) and rentals whose grace window ended to expired. Visibility never depends on it; it
+# keeps the published chunks fresh. `enabled = false` removes the schedule.
 enabled       = true
 interval_secs = 60
+
+[bus]
+# The bus (docs/21-bus.md, ADR-0027): pub/sub, retries and schedules in this database (schema `bus`).
+# Runs inside `serve`; the admin screens are at /admin/bus.
+# Deliveries handled at once.
+workers              = 4
+# The beat fires schedules, releases expired leases and wakes workers.
+beat_ms              = 1_000
+# A claimed delivery is retried after this if its worker died.
+lease_secs           = 120
+# A handler running longer is stopped and retried. Shorter than lease_secs.
+handler_timeout_secs = 60
+# Finished messages and their history are kept this long (dead ones until handled).
+retention_days       = 30
+prune_every_secs     = 60
+# Schedules fired and messages pruned per beat.
+batch_size           = 500
+# Default retries: min(retry_max_ms, retry_base_ms × 2^(attempt − 1)) ± 20 %, then dead.
+retry_base_ms        = 5_000
+retry_max_ms         = 3_600_000
+max_attempts         = 25
 
 [media]
 # Image worker (docs/08-media-pipeline.md §2.2): concurrency and timeout are in [limits.images].
@@ -236,6 +258,16 @@ idempotency_claim_secs    = 60
 idempotency_sweep_secs    = 3_600
 # Admin user search query, in characters.
 search_query_max          = 100
+
+[limits.bus]
+# Largest message payload and headers, in bytes of JSON.
+payload_bytes = 65_536
+headers_bytes = 4_096
+# Longest topic, subscription or schedule name, and ordering or dedup key, in bytes.
+name_bytes    = 200
+key_bytes     = 500
+# Longest error kept on a delivery, in bytes.
+error_bytes   = 4_000
 
 [limits.rate]
 upload_slots_per_user   = { requests = 60,  per_secs = 3_600 }
