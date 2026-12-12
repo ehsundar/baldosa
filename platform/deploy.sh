@@ -4,8 +4,12 @@
 # /opt/platform/src over SSH and calls it. On the VM it is also the command `platform` (setup.sh links
 # /usr/local/sbin/platform here), e.g. `platform status`, `platform run baldosa-api admin world`.
 #
-#   deploy.sh config <repo dir>             gateway (Caddy), tunnel ingress, systemd units, backup
-#                                           scripts; reloads only what changed
+#   deploy.sh config <repo dir> [--releases-follow]
+#                                           gateway (Caddy), tunnel ingress, systemd units, backup
+#                                           scripts; reloads only what changed. With --releases-follow
+#                                           (the deploy workflow, which releases every app next) changed
+#                                           units are only reloaded: each app restarts with its new
+#                                           binary, never the old binary under a new unit
 #   deploy.sh release <app> <id> <tarball>  unpack a release, point `current` at it, restart, check;
 #                                           a failed check points `current` back and restarts again
 #   deploy.sh rollback <app>                point `current` at the previous release and restart
@@ -79,7 +83,9 @@ wait_http() { # url [host header] [seconds]
 
 # --- config ---------------------------------------------------------------------------------------
 config() {
-    local repo="${1:?usage: deploy.sh config <repo dir>}" p="$1/platform" changed_units=0 f
+    local repo="${1:?usage: deploy.sh config <repo dir> [--releases-follow]}" p="$1/platform" changed_units=0 f
+    local releases_follow=0
+    [[ "${2:-}" == "--releases-follow" ]] && releases_follow=1
 
     # Gateway: validate the new files together (imports are relative) before they replace the old.
     local staged
@@ -129,7 +135,12 @@ config() {
         log "cloudflared (re)started"
     fi
 
-    # Native services pick up changed units; they start once they have a release.
+    # Native services pick up changed units; they start once they have a release. When releases follow,
+    # each release restarts its app (a unit may set something only the new binary understands).
+    if [[ "$releases_follow" == 1 ]]; then
+        [[ "$changed_units" == 1 ]] && log "units changed: apps restart with their releases"
+        return 0
+    fi
     local app unit
     for app in identity baldosa-api finexito-api cms-api store-api; do
         unit="$(app_unit "$app")"

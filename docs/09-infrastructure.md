@@ -174,7 +174,10 @@ flowchart LR
 - **Binaries** are compiled on the Ubuntu runner; it must be no newer than the VM's OS (glibc). TLS is rustls,
   so libc is the only dependency.
 - **Config** (`deploy.sh config`): the Caddyfile is validated before it replaces the old one and Caddy only
-  reloads when it changed; cloudflared and the services restart only when their unit or config changed.
+  reloads when it changed; cloudflared and the services restart only when their unit or config changed. The
+  deploy workflow runs it with `--releases-follow`: changed units are only reloaded, and each app restarts in
+  its own release step, so a unit that sets something only the new binary knows never starts the old one
+  (that took the store down on 2026-12-12).
 - **Web** is built with `VITE_API_BASE_URL=/baldosa/api` (same origin) and Vite `base: '/baldosa/'`.
 - **Without Actions**: `just deploy-config` pushes `platform/` and `landing/` from a clean
   checkout and applies them; binaries are only built in CI.

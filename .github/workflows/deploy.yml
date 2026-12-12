@@ -365,7 +365,7 @@ jobs:
             tar -xzf \$b -C /opt/platform/src.next --no-same-owner
             rm -rf /opt/platform/src && mv /opt/platform/src.next /opt/platform/src
             d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
-            \$d config /opt/platform/src
+            \$d config /opt/platform/src --releases-follow
             \$d release identity $GITHUB_SHA \$r/identity.tar.gz
             \$d release baldosa-api $GITHUB_SHA \$r/baldosa-api.tar.gz
             \$d release baldosa-web $GITHUB_SHA \$r/baldosa-web.tar.gz
