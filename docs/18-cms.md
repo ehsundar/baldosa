@@ -122,7 +122,8 @@ Input the editor can fix is an `invalid` result naming the field (`path`, `title
 
 ## 5. Showcase content and operations
 
-`cms seed` (`just cms-seed`) loads `cms/server/seed/<space>/<path>.md` and publishes it; existing pages are
+`cms seed` (`just cms-seed`) loads `cms/server/seed/<space>/<path>.md` (built into the binary: a new file
+also needs its row in `SEED` in `cms/server/src/seed.rs`, which a test checks) and publishes it; existing pages are
 left alone unless `--overwrite`. A seed file is TOML front matter between `+++` lines (`kind`, `title`,
 `summary`) and a Markdown body in which ```` ```bui ```` fences (one component as JSON) and
 ```` ```fragment ```` fences (a path) become blocks of their own; `{{origin}}` is the public origin. It

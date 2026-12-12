@@ -18,11 +18,26 @@ use crate::{
 };
 
 /// `(space, path, file)` of every seed page. Fragments come first so pages that include them render.
-pub const SEED: [(&str, &str, &str); 11] = [
+pub const SEED: [(&str, &str, &str); 14] = [
+    (
+        "baldosa",
+        "blocks/about-coins",
+        include_str!("../seed/baldosa/blocks/about-coins.md"),
+    ),
     (
         "baldosa",
         "blocks/listing-tips",
         include_str!("../seed/baldosa/blocks/listing-tips.md"),
+    ),
+    (
+        "baldosa",
+        "blocks/report-policy",
+        include_str!("../seed/baldosa/blocks/report-policy.md"),
+    ),
+    (
+        "baldosa",
+        "blocks/sign-in-intro",
+        include_str!("../seed/baldosa/blocks/sign-in-intro.md"),
     ),
     (
         "baldosa",
@@ -273,6 +288,28 @@ mod tests {
             let page = checked(&config, space, path, file).unwrap();
             assert!(!page.blocks.is_empty(), "{space}/{path}");
         }
+    }
+
+    #[test]
+    fn every_seed_file_is_listed() {
+        fn walk(dir: &std::path::Path, root: &std::path::Path, out: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, root, out);
+                } else if path.extension().is_some_and(|e| e == "md") {
+                    let rel = path.strip_prefix(root).unwrap().with_extension("");
+                    out.push(rel.to_string_lossy().replace('\\', "/"));
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("seed");
+        let mut on_disk = Vec::new();
+        walk(&root, &root, &mut on_disk);
+        on_disk.sort();
+        let mut listed: Vec<String> = SEED.iter().map(|(s, p, _)| format!("{s}/{p}")).collect();
+        listed.sort();
+        assert_eq!(listed, on_disk, "add every file under seed/ to SEED");
     }
 
     #[test]
