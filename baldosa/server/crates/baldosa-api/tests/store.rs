@@ -14,16 +14,15 @@ use axum::{
 };
 use baldosa_api::{
     app::{AppState, router},
-    coins::{self, Actor},
     config::Config,
     db::MIGRATOR,
     passes::{self, PassBalance},
     rentals::{self, PayWith, RenewRequest, RentError, RentRequest},
-    repo::{ledger as accounts, rentals as rentals_repo, users},
+    repo::{rentals as rentals_repo, users},
     store::{self, signature},
 };
 use baldosa_core::passes::PassKind;
-use common::*;
+use common::{fake_wallet, *};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -33,8 +32,10 @@ use uuid::Uuid;
 
 const SECRET: &str = "dev-baldosa-store-secret";
 
+/// The test's configuration, paying coins from its fake wallet ([`fake_wallet::start_current`]).
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    c.store.internal_url = fake_wallet::current().url;
     c.pricing.coins_per_day = 10;
     // Nothing listens here: a user the store knows but Baldosa does not cannot be created yet.
     c.auth.identity_internal_url = "http://127.0.0.1:9".into();
@@ -165,18 +166,8 @@ async fn available(pool: &PgPool, user: Uuid, kind: PassKind, days: u32) -> u32 
         .map_or(0, |b| b.available)
 }
 
-async fn grant_coins(pool: &PgPool, user: Uuid, amount: i64) {
-    coins::grant(
-        pool,
-        &config(),
-        Actor::Cli,
-        user,
-        amount,
-        "Test coins",
-        &Uuid::now_v7().to_string(),
-    )
-    .await
-    .unwrap();
+async fn grant_coins(_: &PgPool, user: Uuid, amount: i64) {
+    fake_wallet::current().credit(user, amount);
 }
 
 fn rent_req(x: i64, y: i64, days: u32, pay_with: PayWith) -> RentRequest {
@@ -193,6 +184,7 @@ fn rent_req(x: i64, y: i64, days: u32, pay_with: PayWith) -> RentRequest {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn every_route_needs_a_fresh_valid_signature(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let store = FakeStore::new(&pool, config());
     let t = now().unix_timestamp();
 
@@ -228,6 +220,7 @@ async fn every_route_needs_a_fresh_valid_signature(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn grant_types_are_declared_with_their_schema(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let store = FakeStore::new(&pool, config());
     let r = store.get("/grant-types").await;
     assert_eq!(r.status, StatusCode::OK);
@@ -246,6 +239,7 @@ async fn grant_types_are_declared_with_their_schema(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn grants_are_described_in_order_or_refused_by_index(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let store = FakeStore::new(&pool, config());
     let r = store
         .post(
@@ -293,6 +287,7 @@ async fn grants_are_described_in_order_or_refused_by_index(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_grant_delivered_twice_is_applied_once(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
     let (grant, r) = store.issue(ana, "baldosa.tile_pass", 3, json!(30)).await;
@@ -328,6 +323,7 @@ async fn a_grant_delivered_twice_is_applied_once(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
     for (grant_type, quantity, days) in [
@@ -383,6 +379,7 @@ async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn other_topics_are_skipped_and_unknown_revokes_retried(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
     let r = store
@@ -402,6 +399,7 @@ async fn other_topics_are_skipped_and_unknown_revokes_retried(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_full_revoke_takes_everything_back_once(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
     let (grant, _) = store.issue(ana, "baldosa.renewal_pass", 3, json!(7)).await;
@@ -425,6 +423,7 @@ async fn a_full_revoke_takes_everything_back_once(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_revoke_after_partial_use_keeps_what_was_used(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
@@ -441,10 +440,7 @@ async fn a_revoke_after_partial_use_keeps_what_was_used(pool: PgPool) {
         .await
         .unwrap();
         assert_eq!(r.paid_with, PayWith::Pass);
-        assert_eq!(
-            (r.price, r.rental.price_paid, r.rental.transfer_id),
-            (0, 0, None)
-        );
+        assert_eq!((r.price, r.rental.price_paid), (0, 0));
     }
     assert_eq!(available(&pool, ana, PassKind::Tile, 30).await, 1);
 
@@ -512,6 +508,7 @@ async fn fake_identity(known: Uuid, status: &'static str) -> String {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let newcomer = Uuid::now_v7();
     // Identity unreachable: retried, nothing written.
     let store = FakeStore::new(&pool, config());
@@ -607,6 +604,7 @@ async fn screen(app: &Router, route: &str, email: &str) -> Value {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = router(AppState::new(pool.clone(), config()).unwrap()).unwrap();
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
@@ -640,12 +638,12 @@ async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
     let again = action_keyed(&app, "rental.create", &ana, &key, body).await;
     assert_eq!(again.body, r.body);
     assert_eq!(available(&pool, ana_id, PassKind::Tile, 14).await, 1);
-    assert_eq!(accounts::balance_of(&pool, ana_id).await.unwrap(), 500);
+    assert_eq!(fake_wallet::current().balance(ana_id), 500);
     let rental = rentals_repo::blocking(&pool, 3, -4, now())
         .await
         .unwrap()
         .unwrap();
-    assert_eq!((rental.transfer_id, rental.price_paid), (None, 0));
+    assert_eq!(rental.price_paid, 0);
     let days = (rental.end - rental.start).whole_days();
     assert_eq!(days, 14);
 
@@ -661,7 +659,7 @@ async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
     assert_eq!((renewed.end - rental.end).whole_days(), 7);
     assert_eq!(renewed.price_paid, 0);
     assert_eq!(available(&pool, ana_id, PassKind::Renewal, 7).await, 0);
-    assert_eq!(accounts::balance_of(&pool, ana_id).await.unwrap(), 500);
+    assert_eq!(fake_wallet::current().balance(ana_id), 500);
 
     // No renewal pass left: refused, nothing charged.
     let r = action_keyed(
@@ -701,7 +699,7 @@ async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
     )
     .await;
     assert_eq!(r.body["status"], "invalid");
-    assert_eq!(accounts::balance_of(&pool, ana_id).await.unwrap(), 500);
+    assert_eq!(fake_wallet::current().balance(ana_id), 500);
     assert_eq!(available(&pool, ana_id, PassKind::Tile, 14).await, 1);
 
     // Paying with coins still works and leaves the passes alone.
@@ -714,12 +712,13 @@ async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
     )
     .await;
     assert_eq!(r.body["status"], "ok", "{}", r.body);
-    assert_eq!(accounts::balance_of(&pool, ana_id).await.unwrap(), 430);
+    assert_eq!(fake_wallet::current().balance(ana_id), 430);
     assert_eq!(available(&pool, ana_id, PassKind::Tile, 14).await, 1);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_failed_purchase_uses_no_pass(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let bo = user(&pool, "Bo").await;
@@ -819,6 +818,7 @@ async fn a_failed_purchase_uses_no_pass(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_database_refuses_an_unpaid_rental_and_overused_passes(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
     let (grant, _) = store.issue(ana, "baldosa.tile_pass", 1, json!(14)).await;
@@ -838,9 +838,9 @@ async fn the_database_refuses_an_unpaid_rental_and_overused_passes(pool: PgPool)
     let err = tx.commit().await.unwrap_err();
     assert_eq!(sqlstate(&err).as_deref(), Some(CHECK_VIOLATION), "{err}");
 
-    // A coin rental needs coins.
+    // A rental paid with a wallet hold must have cost coins.
     let err = sqlx::query!(
-        "INSERT INTO rentals (id, x, y, renter_id, period, blocking_period, price_paid, transfer_id)
+        "INSERT INTO rentals (id, x, y, renter_id, period, blocking_period, price_paid, hold_id)
          VALUES ($1, 0, 0, $2, tstzrange(now(), now() + interval '1 day'),
                  tstzrange(now(), now() + interval '2 days'), 0, $3)",
         Uuid::now_v7(),
@@ -922,6 +922,7 @@ async fn the_database_refuses_an_unpaid_rental_and_overused_passes(pool: PgPool)
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_rejected_grant_stays_rejected_and_malformed_ones_are_recorded(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
     sqlx::query!("UPDATE users SET status = 'suspended' WHERE id = $1", ana)
@@ -978,6 +979,7 @@ async fn a_rejected_grant_stays_rejected_and_malformed_ones_are_recorded(pool: P
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_retry_after_the_last_pass_replays_instead_of_no_pass_left(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = router(AppState::new(pool.clone(), config()).unwrap()).unwrap();
     let (email, ana) = sign_in(&app, "ana@example.com").await;
@@ -999,6 +1001,7 @@ async fn a_retry_after_the_last_pass_replays_instead_of_no_pass_left(pool: PgPoo
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn deleting_a_pass_rental_gives_the_pass_back_and_passes_belong_to_the_renter(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let bo = user(&pool, "Bo").await;
@@ -1054,6 +1057,7 @@ async fn deleting_a_pass_rental_gives_the_pass_back_and_passes_belong_to_the_ren
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_pass_use_racing_a_revoke_of_the_oldest_lot_takes_the_next(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());

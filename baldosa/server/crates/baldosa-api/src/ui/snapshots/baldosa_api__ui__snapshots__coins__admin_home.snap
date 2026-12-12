@@ -28,19 +28,6 @@ expression: "checked(admin::home())"
         },
         {
           "type": "row",
-          "title": "Vouchers",
-          "subtitle": "Create, share and disable codes",
-          "leading": {
-            "type": "icon",
-            "icon": "ticket"
-          },
-          "action": {
-            "type": "navigate",
-            "route": "/admin/vouchers"
-          }
-        },
-        {
-          "type": "row",
           "title": "Wallet",
           "subtitle": "Holds and rentals whose coins need attention",
           "leading": {
@@ -114,7 +101,7 @@ expression: "checked(admin::home())"
     },
     {
       "type": "text",
-      "text": "Coins have no cash value: they are issued only by grants and vouchers.",
+      "text": "Coins live in the platform wallet: balances, history and vouchers are in the store's admin.",
       "style": "caption",
       "tone": "secondary"
     }

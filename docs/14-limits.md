@@ -58,12 +58,8 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Active rentals per user | **50** tiles |
 | Max single rental / renewal | **365** days |
 | Max total paid-up period ahead of now (`max_paid_ahead_days`): no purchase or extension may make a tile reset later than this | **60** days |
-| Admin grant per action | **1 000 000** coins |
-| Voucher amount | ≤ **1 000 000** coins |
-| Voucher max redemptions | ≤ **10 000** |
-| Member balance | ≤ **10 000 000 000** coins (keeps arithmetic far from `i64` limits) |
-| Grant memo / voucher note | ≤ **200** chars |
-| Voucher code | **4–32** chars of `A-Z 0-9 -` after normalisation; must include the generated 10–18 (checked at start-up) |
+| Admin grant per action (`limits.coins.admin_grant_max`; also caps `coins.welcome_bonus`) | **1 000 000** coins |
+| Grant memo (`limits.coins.memo_max`) | ≤ **200** chars |
 | Store pass length (`limits.store.pass_days_max`, the grant types' `params_schema` maximum) | **60** days; at most `max_days` and `max_paid_ahead_days` (checked at start-up) |
 | Passes per grant (`limits.store.pass_quantity_max`) | **1 000** |
 | Grants per `POST /internal/store/grants/describe` (`limits.store.describe_grants_max`) | **100** |
@@ -73,7 +69,6 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Capture retries of a rental's wallet hold (`limits.store.capture_retry_base_secs` / `capture_retry_max_secs` / `capture_max_attempts`) | **2** s doubling to **30** s, **12** attempts, then lost + attention + dead letter |
 | The store's hold TTL as Baldosa knows it (`limits.store.hold_ttl_secs`) | **600** s; **must equal** the store's `limits.wallet.hold_ttl_secs`. Start-up refuses capture retries whose worst case (back-offs +20 % + attempts × `wallet_timeout_secs`, 410 s by default) plus `capture_margin_secs` (**60**) does not fit inside it |
 | Wallet reconcile (`limits.store.reconcile_secs`) | every **60** s: holds still `held` after TTL + margin are captured or flagged |
-| Items per import call of `baldosa admin migrate-ledger` (`limits.store.import_batch_max`) | **500** (at most the store's `limits.wallet.import_batch_max`) |
 
 ## 5. World and grid
 
@@ -153,17 +148,14 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Scope | Default |
 |---|---|
 | Upload slot requests per user | 60 / hour |
-| `voucher.redeem` per user | 20 / hour |
-| `voucher.redeem` per client address (IPv6 by `/64`) | 60 / hour |
 | UI actions per user (all) | 300 / min |
 | Screens per user / IP | 600 / min |
 
-Rate limits are in-process (`tower_governor`) keyed by user id, or by `CF-Connecting-IP` when anonymous.
-`voucher.redeem` is enforced from M3 by a small in-process sliding window (`baldosa_api::ratelimit`), per user
-and per client address: over either limit the action answers `429 rate_limited` with `Retry-After`. The client
-address is the `CF-Connecting-IP` header only when `server.trust_cf_connecting_ip = true` (production: the API
-is reachable only through the Cloudflare Tunnel, so the header cannot be forged); otherwise it is the peer
-address. The others are not enforced yet (decision log).
+Rate limits are in-process (`baldosa_api::ratelimit`, a small sliding window) keyed by user id, or by client
+address. The client address is the `CF-Connecting-IP` header only when `server.trust_cf_connecting_ip = true`
+(production: the API is reachable only through the Cloudflare Tunnel, so the header cannot be forged);
+otherwise it is the peer address. Upload slots are enforced; the others are not enforced yet (decision log).
+Voucher redemption is the store's; it has **no rate limit yet** (Baldosa's per-user and per-address limits went with its vouchers, ADR-0028): add one before sharing many-use codes widely.
 Anonymous browsing reads from the bucket and is not rate-limited by us (Cloudflare absorbs it).
 
 ## 8. Configuration

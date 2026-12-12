@@ -1,6 +1,6 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(wallet::store_screen(None, &wallet::Passes::default(), None,))"
+expression: "checked(wallet::screen(None, &wallet::Passes::default(), None,))"
 ---
 {
   "bui": "1.2",

@@ -1,6 +1,6 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(wallet::store_screen(Some(525), &wallet::Passes\n{ held: &held, buy: None, }, url.as_deref(),))"
+expression: "checked(wallet::screen(Some(0), &wallet::Passes::default(),\nwallet::store_wallet_url(&c, &web).as_deref(),))"
 ---
 {
   "bui": "1.2",
@@ -20,7 +20,7 @@ expression: "checked(wallet::store_screen(Some(525), &wallet::Passes\n{ held: &h
       "children": [
         {
           "type": "coin_amount",
-          "amount": 525,
+          "amount": 0,
           "style": "title",
           "tone": "default"
         },
@@ -33,49 +33,6 @@ expression: "checked(wallet::store_screen(Some(525), &wallet::Passes\n{ held: &h
             "text": "Coins have no cash value. They can only be spent on tiles.",
             "style": "caption",
             "tone": "secondary"
-          }
-        }
-      ]
-    },
-    {
-      "type": "section",
-      "title": "Your passes",
-      "children": [
-        {
-          "type": "list",
-          "rows": [
-            {
-              "title": "Tile pass · 30 days",
-              "subtitle": "Buy any free tile for 30 days without coins",
-              "leading": {
-                "type": "icon",
-                "icon": "grid"
-              },
-              "trailing": {
-                "type": "text",
-                "text": "2 left",
-                "tone": "secondary"
-              }
-            },
-            {
-              "title": "Renewal pass · 7 days",
-              "subtitle": "Extend one of your tiles by 7 days without coins",
-              "leading": {
-                "type": "icon",
-                "icon": "refresh"
-              },
-              "trailing": {
-                "type": "text",
-                "text": "1 left",
-                "tone": "secondary"
-              }
-            }
-          ],
-          "empty": {
-            "type": "empty_state",
-            "icon": "ticket",
-            "title": "No passes yet",
-            "message": "Passes buy or extend a tile without coins."
           }
         }
       ]

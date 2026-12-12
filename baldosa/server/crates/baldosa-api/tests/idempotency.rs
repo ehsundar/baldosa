@@ -13,7 +13,7 @@ use serde_json::json;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-const ACTION: &str = "voucher.redeem";
+const ACTION: &str = "listing.report";
 const KEY: &str = "key-1";
 const TTL: i64 = 86_400;
 const CLAIM: i64 = 60;

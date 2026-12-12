@@ -1,6 +1,6 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(admin::wallet::screen(crate::config::WalletMode::Store, &counts,\n&open))"
+expression: "checked(admin::wallet::screen(&counts, &open, &[]))"
 ---
 {
   "bui": "1.2",
@@ -17,13 +17,6 @@ expression: "checked(admin::wallet::screen(crate::config::WalletMode::Store, &co
     {
       "type": "key_value",
       "items": [
-        {
-          "label": "Coins are paid from",
-          "value": {
-            "type": "text",
-            "value": "The platform wallet in the store"
-          }
-        },
         {
           "label": "Holds awaiting capture",
           "value": {

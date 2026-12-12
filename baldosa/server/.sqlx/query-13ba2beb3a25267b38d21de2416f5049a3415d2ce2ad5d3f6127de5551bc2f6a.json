@@ -1,38 +1,40 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT user_id AS \"user_id!\", balance FROM accounts WHERE kind = 'member' ORDER BY user_id",
+  "query": "SELECT hold_id, price_paid FROM rentals WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "user_id!",
+        "name": "hold_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "accounts",
-            "name": "user_id"
+            "table": "rentals",
+            "name": "hold_id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "balance",
+        "name": "price_paid",
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "accounts",
-            "name": "balance"
+            "table": "rentals",
+            "name": "price_paid"
           }
         }
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid"
+      ]
     },
     "nullable": [
       true,
       false
     ]
   },
-  "hash": "a5d8d98207ef3fb14d19de5a6b220adab908a0b32a4b975c2a7fb5288406753f"
+  "hash": "13ba2beb3a25267b38d21de2416f5049a3415d2ce2ad5d3f6127de5551bc2f6a"
 }

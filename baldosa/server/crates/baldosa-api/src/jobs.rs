@@ -13,9 +13,6 @@
 //! | `wallet-capture` (retries `limits.store.capture_*`) | `wallet.capture` | [`wallet::capture`] |
 //! | `wallet-release` | `wallet.release` | [`wallet::release`] |
 //! | `wallet-grant` | `wallet.grant` | [`wallet::grant`] |
-//!
-//! The wallet subscriptions are declared in both `store.wallet` modes, so messages queued in `store`
-//! mode still drain after a switch back.
 
 use std::{sync::Arc, time::Duration};
 

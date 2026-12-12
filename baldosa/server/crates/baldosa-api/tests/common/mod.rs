@@ -1,6 +1,8 @@
 //! Fixtures shared by the integration tests: rows written with plain SQL, as a writer would.
 #![allow(dead_code, clippy::unwrap_used)]
 
+pub mod fake_wallet;
+
 use axum::{
     Router,
     body::Body,
@@ -51,7 +53,7 @@ pub const SESSION: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0
 /// The permissions identity's `member` role grants in Baldosa (identity/config/default.toml): what
 /// every signed-in test user has. Admin tests sign in as an email in `auth.admin_emails`.
 pub const MEMBER_PERMISSIONS: &str = "baldosa.profile.update,baldosa.session.revoke_all,\
-baldosa.voucher.redeem,baldosa.rental.create,baldosa.rental.renew,baldosa.listing.save,\
+baldosa.rental.create,baldosa.rental.renew,baldosa.listing.save,\
 baldosa.listing.report,baldosa.media.upload";
 
 /// Requests "through the gateway": the `X-Auth-*` headers the identity service adds for a signed-in
@@ -165,9 +167,9 @@ pub async fn placed_listing(
     id
 }
 
-/// A paid rental of `(x, y)` for `days` days from now, as the rent flow writes it: the renter gets a
-/// grant covering the price, pays a `rent` transfer, and the rental row shows `listing`. No outbox
-/// work (callers decide). Returns the rental id.
+/// A paid rental of `(x, y)` for `days` days from now: the renter gets a one-pass tile lot of `days`
+/// and uses it, and the rental row shows `listing`. No outbox work (callers decide). Returns the rental
+/// id.
 pub async fn rent_tile(
     conn: &mut sqlx::PgConnection,
     renter: Uuid,
@@ -188,56 +190,28 @@ pub async fn try_rent_tile(
     (x, y): (i32, i32),
     days: i64,
 ) -> Result<Uuid, sqlx::Error> {
-    use baldosa_api::{
-        ledger::{self, MINT, REVENUE, TransferRequest},
-        repo::{
-            ledger as accounts,
-            rentals::{self, NewRental},
-        },
+    use baldosa_api::repo::{
+        passes::{self, NewPassGrant},
+        rentals::{self, NewRental},
     };
-    use baldosa_core::ledger::TransferKind;
     use time::{Duration, OffsetDateTime};
 
-    let price = 10 * days;
-    let account = accounts::ensure_member_account(&mut *conn, renter)
-        .await
-        .unwrap();
-    let key = Uuid::now_v7();
-    let max = i64::MAX / 4;
-    for (kind, from, to, k) in [
-        (
-            TransferKind::Grant,
-            MINT,
-            account,
-            format!("test:grant:{key}"),
-        ),
-        (
-            TransferKind::Rent,
-            account,
-            REVENUE,
-            format!("test:rent:{key}"),
-        ),
-    ] {
-        ledger::transfer(
-            &mut *conn,
-            &TransferRequest {
-                kind,
-                idempotency_key: k,
-                created_by: None,
-                memo: None,
-                from,
-                to,
-                amount: price,
-            },
-            max,
-        )
-        .await
-        .unwrap();
-    }
-    let transfer = accounts::find_transfer(&mut *conn, &format!("test:rent:{key}"))
-        .await
-        .unwrap()
-        .unwrap();
+    let d = i32::try_from(days).unwrap();
+    let grant = Uuid::now_v7();
+    passes::insert_grant(
+        &mut *conn,
+        &NewPassGrant {
+            grant_id: grant,
+            order_id: grant,
+            user_id: renter,
+            kind: "tile",
+            days: d,
+            quantity: 1,
+            message_id: grant,
+        },
+    )
+    .await
+    .unwrap();
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
     let end = now + Duration::days(days);
     let id = Uuid::now_v7();
@@ -252,10 +226,19 @@ pub async fn try_rent_tile(
             start: now,
             end,
             blocked_until: end + Duration::days(3),
-            price,
-            transfer_id: Some(transfer.id),
+            price: 0,
             hold_id: None,
         },
+    )
+    .await?;
+    passes::insert_use(
+        &mut *conn,
+        grant,
+        renter,
+        "tile",
+        d,
+        id,
+        &format!("test:rent:{id}"),
     )
     .await?;
     Ok(id)

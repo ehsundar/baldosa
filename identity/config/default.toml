@@ -160,7 +160,6 @@ description = "Everyone who signs in: the customer-facing actions of every app."
 permissions = [
     "baldosa.profile.update",
     "baldosa.session.revoke_all",
-    "baldosa.voucher.redeem",
     "baldosa.rental.create",
     "baldosa.rental.renew",
     "baldosa.listing.save",
@@ -181,7 +180,7 @@ description = "Edit and publish content in the CMS."
 permissions = ["cms.admin.*"]
 
 [roles."baldosa.admin"]
-description = "Baldosa's admin: users, coins, vouchers, moderation, the world."
+description = "Baldosa's admin: users, coin grants, wallet attention, moderation, the world."
 permissions = ["baldosa.admin.*"]
 
 [roles."finexito.admin"]

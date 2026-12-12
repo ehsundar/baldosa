@@ -111,42 +111,39 @@ The store ([Store](../20-store.md)) is a new native service. Pushing `main` befo
 
 ## 7. One-off: Ledger migration (Baldosa's coins into the platform wallet)
 
-ADR-0026, [Coins](../05-coins-and-rentals.md) §6.1, [contract](../20-store-contract.md) "Ledger migration".
-Do it after the store is deployed (§6) and **before any coin product is sold**, so nobody ever has two
-balances. Baldosa runs with `BALDOSA_STORE__WALLET=local` (the default) until step 6.
+ADR-0026, ADR-0028, [Coins](../05-coins-and-rentals.md) §6.1, [contract](../20-store-contract.md) "Ledger
+migration". Baldosa no longer has its own ledger: migration **0025** drops it, and refuses to run (the
+release fails its health check and rolls back) while Baldosa's ledger holds a transfer newer than the last
+successful `migrate-ledger`. A database that ever held coins therefore moves them first, with the **last
+release that still has the old ledger**: commit `408f9f6` (tag it, e.g. `v2026.12.12-ledger`, and deploy the
+tag). Do it after the store is deployed (§6) and **before any coin product is sold**.
 
 1. **Rehearse on a copy.** Restore last night's `baldosa` and `store` dumps into a scratch Postgres, point a
-   local Baldosa and store at them, and run steps 3–5 there. Fix anything before touching production.
-2. **Freeze coin writes.** Announce a short window, then stop Baldosa's writes:
-   `sudo systemctl stop baldosa-api` (the wall stays up: it is served from the bucket). The store keeps
-   running; nobody can buy coins yet.
-3. **Check Baldosa's books:** `platform run baldosa-api admin check-ledger` must say `ledger OK`.
-4. **Dry run:** `platform run baldosa-api admin migrate-ledger --dry-run` prints the member transfers,
+   local Baldosa (at `408f9f6`) and store at them, and run steps 3–6 there, then start the current Baldosa
+   on the copy and check that 0025 applies. Fix anything before touching production.
+2. **Deploy the old release** (the tag) if production is not already on it, then freeze coin writes:
+   announce a short window and `sudo systemctl stop baldosa-api` (the wall stays up: it is served from the
+   bucket).
+3. **Dump the ledger** (kept with the backups; 0025 deletes it):
+   `pg_dump -t accounts -t transfers -t postings -t vouchers -t voucher_redemptions -t rentals baldosa`.
+4. **Check Baldosa's books:** `platform run baldosa-api admin check-ledger` must say `ledger OK`.
+5. **Dry run:** `platform run baldosa-api admin migrate-ledger --dry-run` prints the member transfers,
    vouchers and members it would send, and the totals. Note them.
-5. **Migrate:** `platform run baldosa-api admin migrate-ledger`. It imports every member transfer (in
-   order, in batches of `limits.store.import_batch_max`) and every voucher with its redemptions, then
-   compares **every** member's wallet balance with Baldosa's and runs the wallet's own check. Any difference
-   → it exits 1 and lists the members: do **not** switch; investigate (the store admin shows the imported
-   `migration` transfers). It is safe to re-run at any time: imported items are skipped (`already`).
-6. **Switch:** add `BALDOSA_STORE__WALLET=store` to `/etc/baldosa/env`, then
-   `sudo systemctl start baldosa-api`. Check: Admin → Wallet says "The platform wallet in the store"; rent a
-   tile with a test account and see its hold captured (Admin → Bus, `wallet-capture` *done*); the member's
-   wallet screen shows the same balance as before and links to `/store/wallet`.
-7. **Identity:** ask for the permission changes in identity's config (below) in the same deploy or the next.
+6. **Migrate:** `platform run baldosa-api admin migrate-ledger`. It imports every member transfer and every
+   voucher with its redemptions, compares **every** member's wallet balance with Baldosa's and runs the
+   wallet's own check. Any difference → it exits 1 and lists the members: stop and investigate (the store
+   admin shows the imported `migration` transfers). Safe to re-run: imported items are skipped. Success
+   writes the `wallet.migrate` audit entry that 0025 looks for.
+7. **Deploy `main`** (it has no `store.wallet` setting: remove `BALDOSA_STORE__WALLET` from
+   `/etc/baldosa/env` if present). 0025 runs at start-up. Check: rent a tile with a test account and see its
+   hold captured (Admin → Bus, `wallet-capture` *done*); the member's wallet screen shows the same balance as
+   before and links to `/store/wallet`; vouchers redeem there.
 
-**Rollback** (before any rental was paid from the wallet): set `BALDOSA_STORE__WALLET=local` and restart;
-Baldosa's ledger was not changed by the migration. After rentals were paid from the wallet, a rollback
-needs those wallet movements copied back by hand: avoid it, fix forward.
+**Rollback:** none to Baldosa's own ledger once 0025 ran (only the dump from step 3). Before step 7, the old
+release still runs on its own ledger, untouched by the migration.
 
 **Hold TTL:** Baldosa's `limits.store.hold_ttl_secs` must equal the store's `limits.wallet.hold_ttl_secs`
 (600 s by default on both sides); change both together.
 
-**Permissions after the switch** (identity's `[roles.member]`): `baldosa.voucher.redeem` no longer does
-anything in `store` mode (members redeem with `store.wallet.voucher.redeem`, already granted); remove it once
-production runs on the wallet. Admin voucher actions sit under `baldosa.admin.*` and answer `vouchers_moved`;
-no change is needed. `baldosa.admin.wallet.resolve` (new) is covered by `baldosa.admin.*`.
-
-**Later: retire Baldosa's ledger tables.** After a few weeks on the wallet with clean checks on both sides,
-a new migration drops `postings`, `transfers`, `accounts`, `voucher_redemptions`, `vouchers` and
-`rentals.transfer_id`, and the code paths of `local` mode go with it (`store.wallet` disappears). Take a
-dump of those tables first and keep it with the backups.
+**Permissions:** identity's `[roles.member]` no longer has `baldosa.voucher.redeem` (members redeem with
+`store.wallet.voucher.redeem`); `baldosa.admin.wallet.resolve` is covered by `baldosa.admin.*`.

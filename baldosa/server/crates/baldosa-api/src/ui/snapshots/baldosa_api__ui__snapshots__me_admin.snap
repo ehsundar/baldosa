@@ -54,7 +54,7 @@ expression: "checked(me::screen(&config(), &user(Role::Admin)))"
         {
           "type": "row",
           "title": "Wallet",
-          "subtitle": "Balance, history and vouchers",
+          "subtitle": "Balance and passes",
           "leading": {
             "type": "icon",
             "icon": "wallet"
@@ -67,7 +67,7 @@ expression: "checked(me::screen(&config(), &user(Role::Admin)))"
         {
           "type": "row",
           "title": "Admin",
-          "subtitle": "Users, vouchers, reports, world and the audit log",
+          "subtitle": "Users, wallet, reports, world and the audit log",
           "leading": {
             "type": "icon",
             "icon": "admin"

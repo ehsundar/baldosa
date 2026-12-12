@@ -352,6 +352,10 @@ pub async fn create_in(
     if let Some(done) = replay_rent_hold(db, client, user, (x, y), req.days, &ns).await? {
         return Ok(done);
     }
+    // The key already paid with a pass: never a coin payment under it.
+    if passes::use_by_key(db, &ns).await?.is_some() {
+        return Err(RentError::IdempotencyConflict);
+    }
     if let Some(b) = repo::blocking(db, x, y, t).await? {
         if b.renter_id == user {
             return Err(RentError::AlreadyYours { rental: b.id });
@@ -634,6 +638,9 @@ pub async fn renew_in(
     let ns = format!("renew:{user}:{key}");
     if let Some(done) = replay_renew_hold(db, client, user, req, &ns).await? {
         return Ok(done);
+    }
+    if passes::use_by_key(db, &ns).await?.is_some() {
+        return Err(RentError::IdempotencyConflict);
     }
     let (price, memo) = precheck_renewal(db, config, user, req, truncate(now)).await?;
     let hold = place_hold(client, "renew", user, price, &memo).await?;

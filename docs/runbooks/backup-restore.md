@@ -67,11 +67,8 @@ A failed run shows as a failed unit (`systemctl --failed`); alerting on it is a 
    systemctl start baldosa-api
    platform run baldosa-api admin publish --all
    ```
-4. Check `platform smoke`, open the wall, check your wallet balance.
-5. Run the ledger consistency check — it must report zero mismatches:
-   ```bash
-   platform run baldosa-api admin check-ledger
-   ```
+4. Check `platform smoke`, open the wall, check your wallet balance (it comes from the store; restore the
+   store's database the same way if coins look wrong, and run its wallet check in the store admin).
 
 ## Restore rehearsal (local)
 
@@ -88,7 +85,7 @@ To rehearse a **production** dump locally, export read credentials for `baldosa-
 (`R2_BACKUP_ENDPOINT`, `R2_BACKUP_PROVIDER=Cloudflare`, `R2_BACKUP_ACCESS_KEY_ID`,
 `R2_BACKUP_SECRET_ACCESS_KEY`) in your shell — never in a file in the repository — and run
 `just backup-rehearse pg/2026/12/24.dump`: it fetches, restores and prints counts (there is no source to
-diff against). Then, from M3, point a local API at the scratch database and run `baldosa admin check-ledger`.
+diff against).
 
 ### Rehearsal log
 

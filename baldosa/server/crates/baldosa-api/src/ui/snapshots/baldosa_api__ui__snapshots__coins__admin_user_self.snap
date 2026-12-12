@@ -1,11 +1,11 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(users::detail_screen(&config(), &me, 0, &[], &[], Some(5), None,\ntrue))"
+expression: "checked(users::detail_screen(&config(), &me, Some(0), &[], true))"
 ---
 {
   "bui": "1.2",
   "id": "admin_user",
-  "route": "/admin/users/01930000-0000-7000-8000-000000000001?before=5",
+  "route": "/admin/users/01930000-0000-7000-8000-000000000001",
   "title": "Ana Pérez",
   "presentation": "push",
   "refresh": {
@@ -66,7 +66,7 @@ expression: "checked(users::detail_screen(&config(), &me, 0, &[], &[], Some(5), 
     {
       "type": "section",
       "title": "Grant coins",
-      "footer": "Up to 1000000 coins per grant. Coins come from the mint and have no cash value.",
+      "footer": "Up to 1000000 coins per grant, into their platform wallet. Coins have no cash value; their history is in the store's admin (Wallet → Accounts).",
       "children": [
         {
           "type": "form",
@@ -113,23 +113,6 @@ expression: "checked(users::detail_screen(&config(), &me, 0, &[], &[], Some(5), 
             "form": "grant"
           },
           "icon": "gift"
-        }
-      ]
-    },
-    {
-      "type": "section",
-      "title": "History",
-      "children": [
-        {
-          "type": "list",
-          "id": "history",
-          "rows": [],
-          "empty": {
-            "type": "empty_state",
-            "icon": "coin",
-            "title": "No coins yet",
-            "message": "No coin movements yet."
-          }
         }
       ]
     }

@@ -3,7 +3,8 @@
 > **Status: phases 1 and 2 built (2026-12-12)**, see §15: catalogue, the dev and Stripe payment providers,
 > coin purchases, orders, invoices and credit notes, refunds and coin reversals, the bus flow with the
 > reconciler, the wallet with vouchers and holds, the admin section, seeds and the ledger import endpoints.
-> Not built: subscriptions, Stripe Tax, the ledger move itself (step 3). Decisions:
+> Baldosa's ledger move is built and Baldosa's own ledger retired ([ADR-0028](adr/0028-baldosa-local-ledger-retired.md)).
+> Not built: subscriptions, Stripe Tax. Decisions:
 > [ADR-0025](adr/0025-store-service-and-grant-events.md) (the store, its events and Stripe),
 > [ADR-0026](adr/0026-platform-wallet.md) (one platform coin wallet, next to the store),
 > [ADR-0027](adr/0027-postgres-bus.md) (the Postgres bus that carries payments and fulfilment).
@@ -395,8 +396,9 @@ message published with the hold); Baldosa's outbox retries every
 few seconds, far inside that window, and a capture of an already-released hold fails loudly into Baldosa's
 admin attention list rather than giving a free tile silently.
 
-Vouchers and admin grants move to the wallet with the ledger. Screens: `/store/wallet` (balance, history,
-redeem a voucher). Baldosa's `/wallet` links there and shows the balance from the internal API.
+Vouchers live only in the wallet (Baldosa has none since ADR-0028); admin grants and the welcome bonus are
+app grants. Screens: `/store/wallet` (balance, history, redeem a voucher). Baldosa's `/wallet` links there and
+shows the balance from the internal API. Redeeming has no rate limit yet ([Limits](14-limits.md) §7).
 
 ## 8. Screens
 
@@ -540,11 +542,11 @@ creates the user from identity's profile first (identity unreachable → `409`).
 `BALDOSA_STORE__SECRET` switches the link off (no listener, no "Buy passes"); a misconfigured link or wallet
 (weak secret in production, a non-loopback listener, bad URLs or caps, a capture budget longer than the hold
 TTL) never stops Baldosa: it is logged at start-up and listed on `/admin/wallet`, the listener stays off,
-and in `store` mode only coin payments, balances and grants fail (`wallet_unavailable`). Details:
-[Coins §8](05-coins-and-rentals.md#8-passes-from-the-store). Phase 2 (built 2026-12-12, behind `store.wallet`): rentals through holds, welcome bonus and admin grants
-as app grants, vouchers in the store, balances from the wallet, and `baldosa admin migrate-ledger`
-([Coins §6.1](05-coins-and-rentals.md#61-paying-from-the-platform-wallet-storewallet--store),
-[Platform runbook §7](runbooks/platform.md)). Production stays `local` until the runbook's switch.
+and only coin payments, balances and grants fail (`wallet_unavailable`). Details:
+[Coins §8](05-coins-and-rentals.md#8-passes-from-the-store). Phase 2 (built 2026-12-12): rentals through holds, welcome bonus and admin grants as app grants, vouchers in
+the store, balances from the wallet ([Coins §6.1](05-coins-and-rentals.md#61-paying-from-the-platform-wallet)).
+Baldosa's own ledger is retired ([ADR-0028](adr/0028-baldosa-local-ledger-retired.md)); a database that held
+coins moves them first ([Platform runbook §7](runbooks/platform.md)).
 **Finexito** later: e.g. `finexito.plan {plan, days}` extending a Plus period, with limits per tier in its
 config. The store needs no change for it.
 
@@ -555,7 +557,7 @@ config. The store needs no change for it.
    grants applied locally.
 2. **Built 2026-12-12.** **Stripe** (test mode locally with `stripe listen`): Checkout, webhook, reconciler,
    invoices and credit notes, refunds.
-3. **Baldosa as first subscriber**: passes, "use a pass"; then the **ledger move** (migrate accounts,
+3. **Built 2026-12-12.** **Baldosa as first subscriber**: passes, "use a pass"; then the **ledger move** (migrate accounts,
    transfers and vouchers into the wallet, rentals through holds, Baldosa's ledger tables retired). Coin
    products are not deployed to production before this step, so nobody ever has two balances.
 4. Later: subscriptions (recurring prices, `subscription.*` events), Stripe Tax, Finexito tiers, buying from

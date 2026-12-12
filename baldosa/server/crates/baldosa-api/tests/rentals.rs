@@ -11,13 +11,12 @@ use axum::{
 };
 use baldosa_api::{
     app::{AppState, router},
-    coins::{self, Actor},
     config::Config,
     db::MIGRATOR,
     rentals::{self, PayWith, RentError, RentRequest},
-    repo::{chunks, ledger as accounts, rentals as repo, world},
+    repo::{chunks, rentals as repo, world},
 };
-use common::*;
+use common::{fake_wallet, *};
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -25,8 +24,10 @@ use time::OffsetDateTime;
 use tower::ServiceExt;
 use uuid::Uuid;
 
+/// The test's configuration, paying from its fake wallet ([`fake_wallet::start_current`]).
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    c.store.internal_url = fake_wallet::current().url;
     c.dev_auth = true;
     c.auth.admin_emails = vec!["boss@example.com".into()];
     // The amounts below assume 10 coins a day, not the default 1, so a price never equals a day count.
@@ -91,22 +92,12 @@ async fn action(app: &Router, id: &str, cookie: &str, body: Value) -> Resp {
     action_keyed(app, id, cookie, &Uuid::now_v7().to_string(), body).await
 }
 
-async fn grant(pool: &PgPool, user: Uuid, amount: i64) {
-    coins::grant(
-        pool,
-        &config(),
-        Actor::Cli,
-        user,
-        amount,
-        "Test coins",
-        &Uuid::now_v7().to_string(),
-    )
-    .await
-    .unwrap();
+async fn grant(_: &PgPool, user: Uuid, amount: i64) {
+    fake_wallet::current().credit(user, amount);
 }
 
-async fn balance(pool: &PgPool, user: Uuid) -> i64 {
-    accounts::balance_of(pool, user).await.unwrap()
+async fn balance(_: &PgPool, user: Uuid) -> i64 {
+    fake_wallet::current().balance(user)
 }
 
 fn has_key(r: &Resp, key: &str) -> bool {
@@ -145,6 +136,7 @@ async fn rent(
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
@@ -206,6 +198,7 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn insufficient_funds_are_a_field_error_and_charge_nothing(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
     let (ben, ben_id) = sign_in(&app, "ben@example.com").await;
@@ -258,6 +251,7 @@ async fn insufficient_funds_are_a_field_error_and_charge_nothing(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_taken_tile_cannot_be_rented_and_the_grace_window_is_the_renters(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let ben = user(&pool, "Ben").await;
@@ -303,6 +297,7 @@ async fn a_taken_tile_cannot_be_rented_and_the_grace_window_is_the_renters(pool:
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn concurrent_rentals_of_one_tile_have_one_winner(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let ben = user(&pool, "Ben").await;
@@ -331,6 +326,7 @@ async fn concurrent_rentals_of_one_tile_have_one_winner(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renewals_respect_the_paid_ahead_cap_and_the_active_cap(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     grant(&pool, ana, 100_000).await;
@@ -409,6 +405,7 @@ async fn renewals_respect_the_paid_ahead_cap_and_the_active_cap(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let image = ready_image(&pool, ana, "#3B82F6").await;
@@ -487,6 +484,7 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn members_cannot_touch_other_members_rentals_or_admin_actions(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
@@ -546,6 +544,7 @@ async fn members_cannot_touch_other_members_rentals_or_admin_actions(pool: PgPoo
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn reports_and_moderation(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
     let (_, ana_id) = sign_in(&app, "ana@example.com").await;
@@ -622,6 +621,7 @@ async fn reports_and_moderation(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn admins_grow_the_world_after_a_preview(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
     let (boss, _) = sign_in(&app, "boss@example.com").await;
@@ -654,6 +654,7 @@ async fn admins_grow_the_world_after_a_preview(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn listings_are_checked_and_shown_on_one_tile(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
@@ -755,6 +756,7 @@ async fn listings_are_checked_and_shown_on_one_tile(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     grant(&pool, ana, 10_000).await;
@@ -810,6 +812,7 @@ async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
 /// could be chosen as a deadlock victim. Retries are off, so a deadlock fails the test.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_sweeper_and_listing_save_do_not_deadlock(pool: PgPool) {
+    fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let image = ready_image(&pool, ana, "#3B82F6").await;

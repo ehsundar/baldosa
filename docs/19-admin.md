@@ -45,7 +45,7 @@ opens the first section the person may see (the platform's overview for admins).
 | App | Section | Entries | Permission to see it |
 |---|---|---|---|
 | Platform (identity) | Platform | Overview, People, Roles, Sign-ins | `platform.admin.view` |
-| Baldosa | Baldosa | Overview, Users, Vouchers, Wallet (holds and attention), Reports, World, Audit log | `baldosa.admin.view` |
+| Baldosa | Baldosa | Overview, Users, Wallet (holds and attention), Reports, World, Audit log, Bus | `baldosa.admin.view` |
 | CMS | CMS | Content | `cms.admin.view` |
 | Finexito | Finexito | Overview, People (counts only) | `finexito.admin.view` |
 | Store (proposed, [Store §10](20-store.md#10-admin)) | Store | Overview, Plans, Products (JSON editor, revisions), Orders (refund, replay a grant), Invoices, Bus | `store.admin.view` |

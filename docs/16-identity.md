@@ -214,7 +214,7 @@ What each person can do ([ADR-0023](adr/0023-permissions-per-action.md)):
 
 | Role | Permissions | Who |
 |---|---|---|
-| `member` (default) | the customer-facing actions: `baldosa.profile.update`, `.session.revoke_all`, `.voucher.redeem`, `.rental.create`, `.rental.renew`, `.listing.save`, `.listing.report`, `.media.upload`; `finexito.todos.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem` | everyone who signs in |
+| `member` (default) | the customer-facing actions: `baldosa.profile.update`, `.session.revoke_all`, `.rental.create`, `.rental.renew`, `.listing.save`, `.listing.report`, `.media.upload`; `finexito.todos.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem` | everyone who signs in |
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
 | `baldosa.admin` | `baldosa.admin.*` | Baldosa's moderators |

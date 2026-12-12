@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rentals (id, x, y, renter_id, period, blocking_period, price_paid, hold_id)\n         VALUES ($1, 0, 0, $2, tstzrange(now(), now() + interval '1 day'),\n                 tstzrange(now(), now() + interval '2 days'), 0, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "57ac8cd3acd7674e2ba6a87a3e8ec945af7b9dbe13b5c59b486939134f622f78"
+}

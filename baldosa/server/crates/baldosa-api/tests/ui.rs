@@ -552,18 +552,18 @@ async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
     assert_eq!(send(&app, admin_screen("*")).await.status, StatusCode::OK);
 
     // A customer-facing action without its permission: a banner, nothing done.
-    let redeem = |perms: &'static str| {
-        as_user(Request::post("/v1/ui/actions/voucher.redeem"), perms)
+    let report = |perms: &'static str| {
+        as_user(Request::post("/v1/ui/actions/listing.report"), perms)
             .header("x-baldosa-client", "web")
             .header("baldosa-ui", "1.0")
             .header("content-type", "application/json")
-            .body(Body::from(r#"{"code":"NOPE-NOPE-NOPE"}"#))
+            .body(Body::from(r#"{"listing_id":"not-a-listing"}"#))
             .unwrap()
     };
-    let refused = send(&app, redeem("baldosa.rental.create")).await;
+    let refused = send(&app, report("baldosa.rental.create")).await;
     assert_eq!(refused.status, StatusCode::OK);
     assert_eq!(refused.body["code"], "forbidden");
-    let tried = send(&app, redeem("baldosa.voucher.redeem")).await;
+    let tried = send(&app, report("baldosa.listing.report")).await;
     assert_ne!(tried.body["code"], "forbidden", "{}", tried.body);
 
     // Uploads need baldosa.media.upload.

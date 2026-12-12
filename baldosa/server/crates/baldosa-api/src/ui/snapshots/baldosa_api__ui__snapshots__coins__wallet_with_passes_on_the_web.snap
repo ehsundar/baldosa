@@ -1,6 +1,6 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(wallet::screen(&c, \"/wallet\", 525, &wallet::Passes\n{ held: &held, buy: url.as_deref(), }, &[], None))"
+expression: "checked(wallet::screen(Some(525), &wallet::Passes\n{ held: &held, buy: buy.as_deref(), }, url.as_deref(),))"
 ---
 {
   "bui": "1.2",
@@ -93,55 +93,24 @@ expression: "checked(wallet::screen(&c, \"/wallet\", 525, &wallet::Passes\n{ hel
     },
     {
       "type": "section",
-      "title": "Redeem a voucher",
+      "title": "History and vouchers",
       "children": [
         {
-          "type": "form",
-          "id": "redeem",
-          "children": [
-            {
-              "type": "text_field",
-              "name": "code",
-              "label": "Voucher code",
-              "placeholder": "SOL-TEJA-4821",
-              "keyboard": "text",
-              "autocapitalise": "characters",
-              "required": true,
-              "max_len": 32
-            }
-          ],
-          "submit": {
-            "type": "submit",
-            "action_id": "voucher.redeem"
-          }
+          "type": "text",
+          "text": "Your coin history and voucher codes are in your wallet in the store.",
+          "style": "caption",
+          "tone": "secondary"
         },
         {
           "type": "button",
-          "label": "Redeem",
-          "style": "primary",
+          "label": "Open wallet",
+          "style": "secondary",
           "action": {
-            "type": "submit",
-            "action_id": "voucher.redeem",
-            "form": "redeem"
+            "type": "open_url",
+            "url": "https://ehsandar.dev/store/wallet",
+            "trusted": true
           },
-          "icon": "ticket"
-        }
-      ]
-    },
-    {
-      "type": "section",
-      "title": "History",
-      "children": [
-        {
-          "type": "list",
-          "id": "history",
-          "rows": [],
-          "empty": {
-            "type": "empty_state",
-            "icon": "coin",
-            "title": "No coins yet",
-            "message": "Redeem a voucher code to get your first coins."
-          }
+          "icon": "coin"
         }
       ]
     }

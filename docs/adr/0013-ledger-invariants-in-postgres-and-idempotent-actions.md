@@ -1,6 +1,6 @@
 # ADR-0013 · Ledger invariants enforced by Postgres, and idempotent UI actions
 
-- **Status:** Accepted
+- **Status:** Accepted; Baldosa's own ledger superseded by [ADR-0028](0028-baldosa-local-ledger-retired.md)
 - **Date:** 2026-11-30
 
 ## Context

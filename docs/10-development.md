@@ -36,7 +36,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   │   ├── .cargo/config.toml       # local DATABASE_URL default for cargo / sqlx macros
 │   │   ├── config/default.toml      # server config defaults incl. [limits] (compiled in)
 │   │   ├── crates/
-│   │   │   ├── baldosa-core/        # pure domain: grid maths, pricing, ledger rules (no I/O)
+│   │   │   ├── baldosa-core/        # pure domain: grid maths, pricing, rental rules (no I/O)
 │   │   │   └── baldosa-api/         # axum app, screens, actions, repositories, R2, jobs, CLI (binary `baldosa`)
 │   │   │       └── src/db/queries/  # hand-written .sql files
 │   │   ├── migrations/              # sqlx SQL migrations

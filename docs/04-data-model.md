@@ -1,12 +1,11 @@
 # 04 · Data model
 
 **Summary.** PostgreSQL holds everything except image bytes. Tiles are *not* stored as rows — a tile
-is just a coordinate; only rentals and listings are stored. Coins live in a double-entry ledger: Baldosa's
-own (`store.wallet = "local"`, the tables below) or, after the ledger move, the platform wallet in the store's
-database ([Store](20-store.md) §7, ADR-0026); then Baldosa keeps only the holds of its rentals
-(`wallet_holds`) and the admin's attention list (`wallet_attention`).
-Critical invariants (no negative balance, no double-rented tile, balanced transfers) are enforced by the
-database itself, not just by application code.
+is just a coordinate; only rentals and listings are stored. Coins live in the platform wallet in the store's
+database ([Store](20-store.md) §7, ADR-0026, ADR-0028); Baldosa keeps only the holds of its rentals
+(`wallet_holds`) and the admin's attention list (`wallet_attention`). Critical invariants (no double-rented
+tile, every rental paid with a hold or a pass, passes never over-used) are enforced by the database itself,
+not just by application code.
 
 ---
 
@@ -14,7 +13,6 @@ database itself, not just by application code.
 
 ```mermaid
 erDiagram
-    users ||--|| accounts : "owns (wallet)"
     users ||--o{ rentals : rents
     users ||--o{ images : uploads
     users ||--o{ listings : authors
@@ -23,12 +21,6 @@ erDiagram
     listing_images }o--|| images : uses
     users ||--o{ uploads : requests
     uploads ||--o{ images : "original for (crops)"
-    transfers ||--|{ postings : "consists of"
-    accounts ||--o{ postings : "debited/credited"
-    vouchers ||--o{ voucher_redemptions : "redeemed as"
-    users ||--o{ voucher_redemptions : redeems
-    voucher_redemptions ||--|| transfers : creates
-    rentals |o--o| transfers : "paid by (coins)"
     users ||--o{ pass_grants : "holds (store passes)"
     pass_grants ||--o{ pass_uses : "used as"
     rentals ||--o{ pass_uses : "paid or extended by"
@@ -69,47 +61,6 @@ erDiagram
         bigint published_version "written by the publisher"
         int published_tiles "tiles in the published document"
     }
-    accounts {
-        uuid id PK
-        uuid user_id FK "null for system accounts"
-        text kind "member | mint | revenue"
-        bigint balance "CHECK >= 0 for member"
-    }
-    transfers {
-        uuid id PK
-        text kind "grant | voucher | welcome | rent | refund"
-        text idempotency_key UK "namespaced: grant:{actor}:{key}, voucher:{voucher}:{user}, welcome:{user}"
-        bytea request_hash "sha256 of the canonical request"
-        uuid created_by FK "null for the CLI and the system"
-        text memo
-        timestamptz created_at
-    }
-    postings {
-        bigint id PK
-        uuid transfer_id FK
-        uuid account_id FK
-        bigint amount "signed; sum per transfer = 0"
-    }
-    vouchers {
-        uuid id PK
-        text code UK "normalised: A-Z 0-9 single hyphens"
-        bigint amount
-        int max_redemptions
-        int redeemed_count "maintained by trigger; CHECK <= max_redemptions"
-        timestamptz expires_at
-        timestamptz disabled_at
-        text note "admin-only"
-        uuid created_by FK
-        text idempotency_key UK "{actor}:{client key} of the create request"
-        bytea request_hash "sha256 of the create request's terms (with idempotency_key)"
-    }
-    voucher_redemptions {
-        uuid voucher_id PK
-        uuid user_id PK
-        uuid transfer_id FK
-        text request_key "client Idempotency-Key"
-        timestamptz created_at
-    }
     rentals {
         uuid id PK
         int x
@@ -120,8 +71,7 @@ erDiagram
         text status "active | grace | expired | cancelled"
         uuid listing_id FK "nullable: set up after renting; kept after expiry"
         bigint price_paid "coins: first payment + renewals (0 with a tile pass)"
-        uuid transfer_id FK "first coin payment in Baldosa's ledger (unique); null with a pass or a hold"
-        uuid hold_id FK "first payment as a wallet hold (unique, store mode)"
+        uuid hold_id FK "first coin payment, a wallet hold (unique); null with a tile pass"
         timestamptz created_at
         timestamptz updated_at
     }
@@ -251,7 +201,7 @@ erDiagram
     audit_log {
         bigint id PK
         uuid actor_id FK "null for the CLI"
-        text action "grant | voucher.* | user.suspend | user.reactivate | listing.hide | listing.unhide | report.resolve | world.grow"
+        text action "grant | wallet.* | user.suspend | user.reactivate | listing.hide | listing.unhide | report.resolve | world.grow"
         jsonb details
         timestamptz created_at
     }
@@ -275,14 +225,8 @@ ALTER TABLE rentals ADD CONSTRAINT rentals_no_overlap
   EXCLUDE USING gist (x WITH =, y WITH =, blocking_period WITH &&)
   WHERE (status <> 'cancelled');
 
--- Member wallets can never go negative.
-ALTER TABLE accounts ADD CONSTRAINT member_balance_non_negative
-  CHECK (kind <> 'member' OR balance >= 0);
-
--- Every money movement is idempotent.
-ALTER TABLE transfers ADD CONSTRAINT transfers_idempotency UNIQUE (idempotency_key);
-
--- One redemption per user per voucher (composite PK on voucher_redemptions).
+-- A coin payment (a hold) is never free.
+ALTER TABLE rentals ADD CONSTRAINT rentals_coins_paid CHECK (hold_id IS NULL OR price_paid > 0);
 
 -- Store passes (migration 0022): a lot never hands out more than it holds, and a use always matches its
 -- lot's holder, kind and length.
@@ -292,40 +236,28 @@ ALTER TABLE pass_uses ADD CONSTRAINT pass_uses_of_lot FOREIGN KEY (grant_id, use
 ```
 
 **Passes** ([Coins](05-coins-and-rentals.md) §8). `pass_grants.used` is incremented by an `AFTER INSERT` trigger
-on `pass_uses`, so it always equals the number of uses. A rental with no coin payment (`transfer_id` null) must
-have a tile-pass use by the end of its transaction (deferred constraint trigger `rentals_paid`), and a coin
-rental has `price_paid > 0` (`rentals_coins_paid`). Since migration 0024 the tile pass must be the renter's
+on `pass_uses`, so it always equals the number of uses. A rental without a hold must have a tile-pass use of
+its renter by the end of its transaction (deferred constraint trigger `rentals_paid`), and a coin rental has
+`price_paid > 0` (`rentals_coins_paid`). Since migration 0024 the tile pass must be the renter's
 own (`pass_uses.user_id = renter_id`), a deleted pass use gives its pass back (`AFTER DELETE` trigger, so
 `used` always equals the uses), and a store grant is either applied or rejected, never both (trigger
 `pass_grant_applied_or_rejected` on both tables, serialised per grant by an advisory lock): a grant once
 answered `rejected` is never applied by a later delivery.
 
-**Wallet holds** (migration 0023, [Coins](05-coins-and-rentals.md) §6.1). In `store` mode a coin payment is a
-hold in the platform wallet: the rental (with `hold_id`; a deferrable foreign key, checked at commit), its
-`wallet_holds` row and a `wallet.capture` bus message are written in one transaction. A rental has at most one
-first payment (`rentals_one_payment`: not both `transfer_id` and `hold_id`); `rentals_paid` accepts a hold as a
-payment; `rentals_coins_paid` applies to holds too. `wallet_holds.status` goes `held → captured`, or
+**Wallet holds** (migration 0023, [Coins](05-coins-and-rentals.md) §6.1). A coin payment is a hold in the
+platform wallet: the rental (with `hold_id`; a deferrable foreign key, checked at commit), its `wallet_holds`
+row and a `wallet.capture` bus message are written in one transaction. `wallet_holds.status` goes `held → captured`, or
 `held → lost` when it could not be captured for good: released by the store first, unknown to it, or
 every attempt failed (`settled_at` set exactly when settled; a later successful capture, e.g. an admin
 replaying the dead delivery, moves `lost → captured`). A hold that could
 not be captured for good gets one `wallet_attention` row (unique per hold), open until an admin resolves it.
 
-**Balanced transfers.** Deferred constraint triggers on `transfers` and `postings` check, at commit, that every
-transfer has at least two non-zero postings summing to zero. **Balances are maintained by the database**
-([ADR-0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md)): an `AFTER INSERT` trigger on
-`postings` adds each amount to its account, and a guard trigger refuses any other change to `accounts.balance`
-(accounts start at zero), so balance reads are O(1) while `postings` remains the audit trail. Transfers,
-postings, voucher redemptions and the audit log are append-only (triggers refuse `UPDATE`, `DELETE`,
-`TRUNCATE`); a posting may only be added in the transaction that created its transfer (a `BEFORE INSERT`
-trigger compares the transfer's `created_at` with `now()`, and transfers must be stamped with `now()`), so a
-committed transfer can never gain a balanced pair of postings later. `vouchers.redeemed_count` is incremented by a trigger on `voucher_redemptions` and capped by a
-`CHECK`. `baldosa admin check-ledger` recomputes everything from postings on one snapshot and exits non-zero
-on any mismatch (run it nightly).
+**Audit log.** `audit_log` is append-only (triggers refuse `UPDATE`, `DELETE`, `TRUNCATE`).
 
-**Accounts.** The `mint` and `revenue` accounts are created by the migration with fixed ids
-(`…0001`, `…0002`); a member's account is created on their first coin movement, so `/wallet` shows 0 without
-one. `accounts.user_id` is `ON DELETE RESTRICT`: a user who ever held coins cannot be hard-deleted (their ledger
-rows are kept); deleting such a user needs an anonymisation procedure, not built yet.
+**Baldosa's old ledger** (`accounts`, `transfers`, `postings`, `vouchers`, `voucher_redemptions`,
+`rentals.transfer_id`; migrations 0007 and 0012) was dropped by migration 0025 (ADR-0028) after its contents
+had moved to the wallet. The migration refuses to run while the ledger holds a transfer newer than the last
+`wallet.migrate` audit entry.
 
 **Idempotent actions.** `action_idempotency` stores the result of every UI action per
 `(user, action, Idempotency-Key)` for `limits.api.idempotency_ttl_secs` ([API §3](06-api.md#3-ui-api-server-driven-ui)).
@@ -359,7 +291,7 @@ taken over can neither overwrite nor delete the newer claim.
   for the sweeper), visible listing, active owner, inside the world, ready tile image; `rented_until` is
   the period's end. Writers find the tiles of a listing whatever its visibility through the
   `listing_tiles (x, y, listing_id)` view: rentals in `active` or `grace` that show a listing. The M1
-  stand-in `seed_placements` is dropped; `baldosa seed` writes real rentals paid through the ledger.
+  stand-in `seed_placements` is dropped; `baldosa seed` writes real rentals paid with seeded tile passes.
 - **Rentals.** `period = [start, end)` is what was paid; `blocking_period = [start, end + grace)` is
   written by the application with `pricing.grace_days` at rent/renew time (a generated column cannot use
   `timestamptz + interval`, which is not immutable) and must cover `period` (`CHECK`). The `EXCLUDE`
@@ -368,12 +300,10 @@ taken over can neither overwrite nor delete the newer claim.
   renew) → `expired`; `cancelled` frees the tile at once. A listing is on at most one live rental (partial
   unique index on `listing_id` where `status IN ('active','grace')`), and only on its owner's (trigger).
   `listing_id` is null until the renter sets one up; after expiry it stays as history and the listing is
-  **archived** (no live rental), ready to be picked for a new rental. `price_paid` sums the coins of the first
-  payment (`transfer_id`, unique) and renewals (further `rent` transfers keyed `renew:{user}:{key}`). Since
-  migration 0022 a rental or an extension may be paid with a store pass instead (`pass_uses`, same key
-  namespace); a rental bought with a tile pass has no `transfer_id` and `price_paid = 0`. Since migration 0023
-  (store mode) coins are held in the platform wallet instead (`hold_id`, `wallet_holds`, same key namespace);
-  `price_paid` still sums the coins of the first payment and the renewals.
+  **archived** (no live rental), ready to be picked for a new rental. A rental or an extension is paid with a
+  wallet hold (`hold_id` for the first payment, `wallet_holds` rows keyed `rent:{user}:{key}` /
+  `renew:{user}:{key}`) or a store pass (`pass_uses`, same key namespace); `price_paid` sums the coins of the
+  first payment and the renewals (0 for a rental bought with a tile pass).
 - **Reports.** `reports (listing_id, reporter_id, reason, status open|resolved, resolved_at, resolved_by)`;
   one open report per member and listing (partial unique index). Hiding a listing resolves its open reports.
 - **Images and listings, structurally.** `listing_images.position ≥ 0`, an image appears at most once per
@@ -395,16 +325,14 @@ taken over can neither overwrite nor delete the newer claim.
   with `users.status = 'suspended'`. Deleting a user (account deletion or a privacy request, admin
   procedure) is a hard delete that cascades to their listings, images and rentals; the same
   transaction first queues `unpublish_listing` for their listings (`outbox::user_deleting`,
-  [Published content §5.1](13-published-content.md#51-outbox)). Ledger rows (M3) are never deleted, so the
-  hard delete is refused for users with a coin account (see Accounts above).
+  [Published content §5.1](13-published-content.md#51-outbox)). Their coins are in the wallet, not here.
 
 ## 4. Migrations
 
 - `sqlx migrate` with plain, forward-only SQL files in `baldosa/server/migrations/`, named `NNNN_description.sql`.
 - Migrations run automatically at server start-up, inside a transaction, before the HTTP listener binds.
 - Never edit a migration that has reached production; add a new one.
-- **Later: retiring Baldosa's ledger.** Once production has run in `store.wallet = "store"` mode and the
-  migration's checks have passed, a future migration drops `postings`, `transfers`, `accounts`,
-  `voucher_redemptions` and `vouchers` (and `rentals.transfer_id`, after copying it into history if wanted).
-  Until then they stay read-only history (nothing writes them in `store` mode). See the
-  [Platform runbook](runbooks/platform.md), "Ledger migration".
+- **0025 retires Baldosa's ledger** (ADR-0028) and refuses to run on a database whose ledger was not moved to
+  the wallet: deploy the release before it, run `baldosa admin migrate-ledger`, then deploy it. Since
+  migrations run at start-up, a refused 0025 fails the release's health check and the deploy rolls back. See
+  the [Platform runbook](runbooks/platform.md) §7.

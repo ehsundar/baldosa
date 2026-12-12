@@ -1,6 +1,6 @@
 ---
 source: crates/baldosa-api/src/ui/snapshots.rs
-expression: "checked(users::detail_screen(&config(), &ana(true), 525, &held(), &history(),\nNone, None, false))"
+expression: "checked(users::detail_screen(&config(), &ana(true), Some(525), &held(),\nfalse))"
 ---
 {
   "bui": "1.2",
@@ -66,7 +66,7 @@ expression: "checked(users::detail_screen(&config(), &ana(true), 525, &held(), &
     {
       "type": "section",
       "title": "Grant coins",
-      "footer": "Up to 1000000 coins per grant. Coins come from the mint and have no cash value.",
+      "footer": "Up to 1000000 coins per grant, into their platform wallet. Coins have no cash value; their history is in the store's admin (Wallet → Accounts).",
       "children": [
         {
           "type": "form",
@@ -137,99 +137,6 @@ expression: "checked(users::detail_screen(&config(), &ana(true), 525, &held(), &
             "confirm_label": "Suspend",
             "cancel_label": "Cancel",
             "destructive": true
-          }
-        }
-      ]
-    },
-    {
-      "type": "section",
-      "title": "History",
-      "children": [
-        {
-          "type": "list",
-          "id": "history",
-          "rows": [
-            {
-              "title": "Tile purchase",
-              "subtitle": "30 Nov 2026",
-              "leading": {
-                "type": "icon",
-                "icon": "grid"
-              },
-              "trailing": {
-                "type": "value",
-                "value": {
-                  "type": "coins",
-                  "value": -70
-                }
-              }
-            },
-            {
-              "title": "Voucher SOL-TEJA-4821",
-              "subtitle": "30 Nov 2026",
-              "leading": {
-                "type": "icon",
-                "icon": "ticket"
-              },
-              "trailing": {
-                "type": "value",
-                "value": {
-                  "type": "coins",
-                  "value": 300
-                }
-              }
-            },
-            {
-              "title": "Gift",
-              "subtitle": "30 Nov 2026 · Welcome, Ana!",
-              "leading": {
-                "type": "icon",
-                "icon": "gift"
-              },
-              "trailing": {
-                "type": "value",
-                "value": {
-                  "type": "coins",
-                  "value": 200
-                }
-              }
-            },
-            {
-              "title": "Welcome bonus",
-              "subtitle": "30 Nov 2026",
-              "leading": {
-                "type": "icon",
-                "icon": "gift"
-              },
-              "trailing": {
-                "type": "value",
-                "value": {
-                  "type": "coins",
-                  "value": 25
-                }
-              }
-            },
-            {
-              "title": "Refund",
-              "subtitle": "30 Nov 2026 · Tile removed",
-              "leading": {
-                "type": "icon",
-                "icon": "refresh"
-              },
-              "trailing": {
-                "type": "value",
-                "value": {
-                  "type": "coins",
-                  "value": 70
-                }
-              }
-            }
-          ],
-          "empty": {
-            "type": "empty_state",
-            "icon": "coin",
-            "title": "No coins yet",
-            "message": "No coin movements yet."
           }
         }
       ]

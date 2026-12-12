@@ -31,27 +31,27 @@ expression: "checked(audit::screen(None, &rows, Some(\"/admin/audit?before=1\".i
           }
         },
         {
-          "title": "Disabled voucher",
-          "subtitle": "30 Nov 2026 · CLI · SOL-TEJA-4821",
+          "title": "Hid listing",
+          "subtitle": "30 Nov 2026 · Boss · Bakery in Lisbon",
           "leading": {
             "type": "icon",
-            "icon": "ticket"
+            "icon": "hide"
           },
           "action": {
             "type": "navigate",
-            "route": "/admin/vouchers/01930000-0000-7000-8000-00000000012d"
+            "route": "/admin/users/01930000-0000-7000-8000-000000000001"
           }
         },
         {
-          "title": "Created voucher",
-          "subtitle": "30 Nov 2026 · Boss · SOL-TEJA-4821",
+          "title": "wallet.capture_failed",
+          "subtitle": "30 Nov 2026 · CLI",
           "leading": {
             "type": "icon",
-            "icon": "ticket"
+            "icon": "info"
           },
           "action": {
             "type": "navigate",
-            "route": "/admin/vouchers/01930000-0000-7000-8000-00000000012d"
+            "route": "/admin/users/01930000-0000-7000-8000-000000000001"
           }
         },
         {
@@ -85,7 +85,7 @@ expression: "checked(audit::screen(None, &rows, Some(\"/admin/audit?before=1\".i
         "type": "empty_state",
         "icon": "history",
         "title": "Nothing yet",
-        "message": "Grants, vouchers and suspensions are recorded here."
+        "message": "Grants, suspensions and moderation are recorded here."
       }
     }
   ]

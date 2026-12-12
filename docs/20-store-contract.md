@@ -116,8 +116,8 @@ POST /internal/wallet/import   (signed, Store-Subscriber: baldosa)
 - Vouchers: `POST /internal/wallet/import-vouchers { "source": "baldosa", "vouchers": [ { "source_id",
   "code_hash", "amount", "max_redemptions", "expires_at", "disabled", "redemptions": [ { "user_id",
   "redeemed_at" } ] } ] }` → `200 { "imported", "already" }`; `code_hash` = lowercase hex SHA-256 of
-  the code after `baldosa_core::voucher::normalise_code` (trim, upper case, runs of space/`_`/`-` → one `-`),
-  a normaliser the store copies; the store redeems by hash, so migrated codes keep working. Imported vouchers
+  the code after Baldosa's former voucher normalisation (trim, upper case, runs of space/`_`/`-` → one `-`),
+  which the store keeps as `wallet::vouchers::normalise_code`; the store redeems by hash, so migrated codes keep working. Imported vouchers
   have no plaintext code; imported redemptions carry no transfer (their coins come through `/import`).
 - `GET /internal/wallet/check` → `200 { "ok": true, "issued", "held", "spent", "members_total" }` (the ledger check).
 - Other answers: `400 {error:"invalid", message}` (a malformed item, a batch over the cap, or `source` not the

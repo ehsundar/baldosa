@@ -64,9 +64,9 @@ flowchart TB
 | Tile detail sheet | **SDUI** | Content evolves often |
 | Rent / renew flow | **SDUI** | Pricing, durations, copy change often |
 | Listing editor | **SDUI** (with image + colour islands) | Fields and limits change |
-| Wallet, history, voucher redemption | **SDUI** | |
+| Wallet (balance, passes; history and vouchers link to the store) | **SDUI** | |
 | Profile, settings, sessions | **SDUI** | |
-| Admin (users, grants, vouchers, world, reports, audit) | **SDUI** | Never worth building three times |
+| Admin (users, grants, wallet attention, world, reports, audit) | **SDUI** | Never worth building three times |
 | Announcements, onboarding, empty states | **SDUI** | Changed without releases |
 | Error / maintenance / "update required" | **SDUI** with native fallback | |
 
@@ -335,7 +335,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 | `/tile/{x}/{y}` | Tile detail (public part from the bucket, buttons from the API) | sheet |
 | `/rent/{x}/{y}` | Rent flow | sheet |
 | `/listing/edit?rental=` | Listing editor | push |
-| `/wallet` | Balance, history, redeem voucher | push |
+| `/wallet` | Balance, passes, link to the store's wallet | push |
 | `/me` | Profile, sessions, sign out | push |
 | `/admin/...` | Admin area (admin only) | push |
 | `/announcement/{id}` | Announcement | sheet |
@@ -476,7 +476,7 @@ baldosa/server/crates/
 └── baldosa-api/
     └── src/ui/
         ├── screens/         # one module per screen: tile.rs, rent.rs, wallet.rs, admin/…
-        └── actions/         # one module per action: rental_create.rs, voucher_redeem.rs, …
+        └── actions/         # one module per action: rental_create.rs, listing_save.rs, …
 ```
 
 - Components are Rust enums with `#[serde(tag = "type")]`, so an invalid document **does not compile**.

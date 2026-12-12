@@ -13,7 +13,6 @@ Quality bar at the last commit:
 | `just test` — web (Vitest) | 357 passed |
 | Grid vectors (`baldosa/contracts/grid_vectors.json`, 1 189 cases) | pass bit-exactly in Rust and TypeScript |
 | BUI fixtures (`baldosa/contracts/bui-fixtures/`, 70 documents) | pass in the server (schema + round trip) and the web renderer |
-| `baldosa admin check-ledger` on the seeded database | "ledger OK" |
 | Frame time, seeded 64 × 64 world, live API + MinIO, headless Chrome (Apple A18 Pro, ANGLE Metal), 2880 × 1800 at DPR 2, 600-frame pan/zoom across LOD 1–3 | **3.1 ms mean, 3.7 ms p95**, rAF steady at 16.67 ms (60 fps). Earlier runs: 3.5–3.8 ms mean, 6.4–7.6 ms p95. Synthetic 256 × 256 world: 2.8–4.4 ms mean, 4.6–5.1 ms p95. |
 | End-to-end in headless Chrome against the real local stack | dev sign-in → `/rent/x/y` → pay (ledger debited) → listing editor → upload + square crop → presigned `PUT` to MinIO → image worker (variants + accent) → save → tile appears on the wall with its published tile sheet |
 
@@ -61,6 +60,8 @@ Quality bar at the last commit:
   welcome bonus (config, off by default), audit log.
 - Screens `/wallet`, `/admin`, `/admin/users`, `/admin/vouchers`, `/admin/audit`; admin CLI (`grant`,
   `voucher create|list|disable`, `user show|suspend|reactivate`, `check-ledger`); `pricing` in `/v1/config`.
+- **2026-12-12:** Baldosa's ledger, vouchers, their screens and CLI were retired for the platform wallet
+  ([ADR-0028](adr/0028-baldosa-local-ledger-retired.md)); see "Store, wallet and Baldosa passes" below.
 
 ### M4 · Rentals & listings — done (v1 web)
 - Rentals with an `EXCLUDE` overlap constraint covering the 3-day grace window, rent/renew paid through the
@@ -95,8 +96,8 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   (`baldosa-dev` / `baldosa-dev-secret`, dev only).
 - Checks: `just check`, `just test`. Contracts: `just gen`. Frame times: `cd baldosa/clients/web && pnpm bench --live`
   (needs `just api` + `just seed`) or `pnpm bench` (synthetic fixture world).
-- Admin CLI: `cd server && cargo run --bin baldosa -- admin --help` (publish, world, grant, voucher, user,
-  listing, sweep, media, check-ledger).
+- Admin CLI: `cd server && cargo run --bin baldosa -- admin --help` (publish, world, grant, user, listing,
+  sweep, media).
 - Backups: `just backup-rehearse`; gateway validation: `just caddy-check`.
 
 ## Production — native layout since 2026-12-05
@@ -183,9 +184,10 @@ the [bus](21-bus.md) with signed, retried deliveries to apps and dead letters, a
 `coins-100`, `coins-550`.
 
 Baldosa is the first subscriber (internal listener `:8090`): `baldosa.tile_pass` / `baldosa.renewal_pass`, "use a
-pass" when renting and renewing, passes on the wallet and admin user screens. Its coins can run on the store
-wallet (`[store] wallet = "store"`: hold → write → capture through the bus, with reconcile and an attention list)
-after `baldosa admin migrate-ledger`; the default stays `"local"` until the runbook step
+pass" when renting and renewing, passes on the wallet and admin user screens. Its coins run only on the store
+wallet (hold → write → capture through the bus, with reconcile and an attention list): Baldosa's own ledger and
+vouchers are retired by migration 0025 ([ADR-0028](adr/0028-baldosa-local-ledger-retired.md)), which refuses to
+run until a database's ledger was moved with `baldosa admin migrate-ledger` from the release before it
 ([Platform runbook](runbooks/platform.md) §7).
 
 Verified locally end to end through the gateway: seed; buy the starter pack with the dev provider (invoice,
@@ -194,8 +196,8 @@ re-run imported nothing); rent one tile with a pass and one with coins (hold cap
 with one pass already used (2 of 3 taken back, credit note); coin-order reversal; store ledger check OK. Both
 services were reviewed and the findings fixed. Not yet done: real Stripe test-mode run (`stripe listen`), production
 deploy (`/etc/store/env`, database, backups — [Platform runbook](runbooks/platform.md) §6), legal/tax open questions
-in [Store §16](20-store.md#16-open-questions), removing `baldosa.voucher.redeem` from `member` once production
-runs on the wallet.
+in [Store §16](20-store.md#16-open-questions), the production ledger move (runbook §7, before deploying
+migration 0025), and a rate limit on voucher redemption in the store.
 
 ## Decisions taken
 
@@ -207,7 +209,8 @@ runs on the wallet.
 
 ## Known issues and limitations
 
-- **Rate limits partly enforced:** upload-slot and voucher-redeem limits (per user and per IP) are enforced;
+- **Rate limits partly enforced:** upload-slot limits are enforced; voucher redemption (now the store's) has no
+  limit yet;
   `ui_actions_per_user` and `screens_per_user` are configured and validated but **not enforced** yet; the
   identity service has no sign-in rate limit yet. Add them before opening sign-up publicly.
 - **No admin rental cancellation/refunds** (`admin.rental.cancel` and an Admin → Rentals screen) — documented as

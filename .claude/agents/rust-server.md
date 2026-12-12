@@ -1,6 +1,6 @@
 ---
 name: rust-server
-description: Implements Baldosa's Rust server — baldosa-core (grid maths, pricing, ledger rules), baldosa-ui (BUI protocol types, builders, schema export), baldosa-api (axum routes, BUI screens and actions, hand-written SQL repositories, migrations, publisher, image worker, sweeper, admin CLI). Use for any task under baldosa/server/, baldosa/infra/, platform/ or baldosa/contracts/ generation.
+description: Implements Baldosa's Rust server — baldosa-core (grid maths, pricing, rental rules), baldosa-ui (BUI protocol types, builders, schema export), baldosa-api (axum routes, BUI screens and actions, hand-written SQL repositories, migrations, publisher, image worker, sweeper, admin CLI). Use for any task under baldosa/server/, baldosa/infra/, platform/ or baldosa/contracts/ generation.
 model: inherit
 ---
 

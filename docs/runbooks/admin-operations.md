@@ -4,18 +4,15 @@ All of these are available on the **admin site** at `https://ehsandar.dev/admin/
 [Admin site](../19-admin.md)), in Baldosa's own Admin screens (server-driven, so identical on web and iOS) and via the admin CLI (`baldosa admin …`, see [API §4](../06-api.md#4-admin-cli)). Every action is
 recorded in the audit log.
 
-> **Which ledger?** Check Admin → **Wallet** ("Coins are paid from"). Before the ledger migration
-> (`store.wallet = "local"`) everything below works as written. After it (`store`), coins live in the
-> platform wallet: grants still work from Baldosa (they become wallet grants), but **vouchers** are created,
-> disabled and redeemed in the store (store admin; members use `/store/wallet`), and a member's coin history
-> is in the store's admin.
+> **Coins live in the platform wallet** (ADR-0028). Baldosa grants coins into it; **vouchers**, balances and
+> coin history are the store's (store admin → Wallet; members use `/store/wallet`).
 
 ## Gift coins to someone
 
 1. Ask them to sign in once (so their account exists).
 2. Admin → Users → search by email → **Grant coins**.
 3. Enter amount (up to `limits.coins.admin_grant_max`) and a memo (e.g. "Welcome, Ana!"). The memo appears in
-   their wallet history. Coins come from the mint and have no cash value.
+   their wallet history in the store. Coins have no cash value.
 
 From the CLI (a retried command with the same `--idempotency-key` is a no-op):
 
@@ -23,28 +20,14 @@ From the CLI (a retried command with the same `--idempotency-key` is a no-op):
 platform run baldosa-api admin grant --email ana@example.com --amount 200 --memo "Welcome, Ana!"
 ```
 
-In `store` mode the same screen and command grant through the wallet (`POST /internal/wallet/grants`); if
-the store is unreachable the grant fails with nothing granted: retry later with the same key.
+Both grant through the wallet (`POST /internal/wallet/grants`); if the store is unreachable the grant fails
+with nothing granted: retry later with the same key.
 
 ## Create a voucher
 
-In `store` mode: store admin → Vouchers (Baldosa's voucher actions answer "Vouchers live in the store's
-wallet now"). Pre-migration vouchers were copied with their redemptions and keep working there.
-
-1. Admin → Vouchers → **New voucher**.
-2. Choose amount, maximum redemptions, optional last day (works until the end of that day, UTC) and a note
-   only admins see. A code like `SOL-TEJA-4821` is generated (or type your own).
-3. Share the code. Friends redeem it in **Wallet → Redeem a voucher** (case and spaces do not matter, one
-   redemption per member, 20 attempts per hour). Redemptions are visible on the voucher page; disable it at
-   any time (coins already redeemed stay).
-
-From the CLI:
-
-```bash
-platform run baldosa-api admin voucher create --amount 100 --max 20 --expires 2027-01-31 --note family
-platform run baldosa-api admin voucher list
-platform run baldosa-api admin voucher disable SOL-TEJA-4821
-```
+Store admin → Wallet → **Vouchers** ([Store §10](../20-store.md#10-admin)). Members redeem codes in their
+wallet at `/store/wallet` (Baldosa's wallet screen links there). Codes made in Baldosa before the move keep
+working there.
 
 There is no automatic welcome bonus (`coins.welcome_bonus = 0`): hand out a voucher instead.
 
@@ -129,21 +112,11 @@ A running server may serve a suspended user's cached session for up to `auth.ses
 suspension (the in-app action evicts it at once). Roles are not changed here: admins are the emails in
 `auth.admin_emails`.
 
-## Check the ledger
+## Check the books
 
-In `store` mode Baldosa's ledger is frozen history (it still checks); the live ledger check is the store's
-(`GET /internal/wallet/check`, the store admin).
-
-Admin → Audit log lists every grant, voucher change and suspension (the CLI shows as "CLI"). To verify the
-books (all postings sum to zero, every balance equals its postings, no negative wallet, voucher counts match):
-
-```bash
-platform run baldosa-api admin check-ledger
-```
-
-It exits 1 and prints each violation if anything is off. The database refuses unbalanced transfers and direct
-balance edits, so a violation means someone changed rows by hand with triggers disabled: restore from backup
-or post a correcting transfer, never edit `accounts.balance`.
+The coin ledger is the store's: its admin's Wallet overview runs the ledger check (`GET
+/internal/wallet/check`). Admin → Audit log lists every grant, suspension and moderation in Baldosa (the CLI
+shows as "CLI"); Admin → Wallet lists rentals whose hold could not be captured.
 
 ## Emergency: take the site read-only
 

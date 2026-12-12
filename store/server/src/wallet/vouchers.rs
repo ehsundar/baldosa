@@ -49,9 +49,9 @@ impl From<sqlx::Error> for VoucherError {
     }
 }
 
-/// Baldosa's normalisation (`baldosa_core::voucher::normalise_code`, copied so codes moved from Baldosa
-/// keep working): surrounding space dropped, upper case, runs of spaces, underscores and hyphens become
-/// one hyphen (`" sol teja_4821 "` → `"SOL-TEJA-4821"`).
+/// The normalisation Baldosa used for its vouchers (kept so codes moved from Baldosa keep working):
+/// surrounding space dropped, upper case, runs of spaces, underscores and hyphens become one hyphen
+/// (`" sol teja_4821 "` → `"SOL-TEJA-4821"`).
 pub fn normalise_code(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut pending_sep = false;

@@ -22,7 +22,7 @@ expression: "checked(audit::screen(None, &[], None))"
         "type": "empty_state",
         "icon": "history",
         "title": "Nothing yet",
-        "message": "Grants, vouchers and suspensions are recorded here."
+        "message": "Grants, suspensions and moderation are recorded here."
       }
     }
   ]

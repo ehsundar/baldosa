@@ -49,7 +49,7 @@ expression: "checked(me::screen(&config(), &user(Role::Member)))"
         {
           "type": "row",
           "title": "Wallet",
-          "subtitle": "Balance, history and vouchers",
+          "subtitle": "Balance and passes",
           "leading": {
             "type": "icon",
             "icon": "wallet"
