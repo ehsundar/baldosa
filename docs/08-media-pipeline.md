@@ -8,6 +8,8 @@ finished files. Every image is square; a listing's **first image is its tile**, 
 images. Decision: [ADR-0012](adr/0012-direct-private-uploads-and-async-processing.md). Caps:
 [14 · Limits](14-limits.md).
 
+> **Proposed:** this pipeline would become the shared `media/` crate, owned by the CMS for content images — [Templates and documents §7](22-content-templates.md#7-media), [ADR-0029](adr/0029-cms-templates-and-documents.md).
+
 ---
 
 ## 1. Buckets

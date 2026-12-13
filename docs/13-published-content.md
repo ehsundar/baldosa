@@ -7,6 +7,8 @@ files and images — all from the bucket, never from the API. PostgreSQL remains
 publisher turns database changes into bucket objects through an outbox. Decision:
 [ADR-0011](adr/0011-bucket-first-public-reads.md).
 
+> **Proposed:** the tile sheet would come from the CMS (an ad document) instead of `l/…` documents, and chunks would move to `schema: 2` — [Templates and documents §9](22-content-templates.md#9-baldosa), [ADR-0029](adr/0029-cms-templates-and-documents.md).
+
 ---
 
 ## 1. Read path vs write path

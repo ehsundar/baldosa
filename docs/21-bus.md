@@ -201,3 +201,7 @@ no defaults of its own.
   result and every fulfilment, coins included, goes through the bus.
 - Later, if it earns its place: Baldosa's publisher outbox, the image worker's queue, Finexito reminders.
   None of them must move.
+- **Proposed** ([ADR-0029](adr/0029-cms-templates-and-documents.md), [Templates and documents](22-content-templates.md)):
+  every event and background step moves onto the bus: media processing (`media.process`), CMS → app
+  deliveries (`deliver.<app>`, re-published on the app's own bus), Baldosa's tile pictures and its publisher
+  (`publish.*`), and Finexito's calls to the CMS.

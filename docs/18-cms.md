@@ -11,6 +11,8 @@ permissions: every action needs `cms.<action id>` and the admin screens `cms.adm
 comes later; its screens work in any BUI client (`/cms/admin`) and in the admin site's CMS section
 ([Admin site](19-admin.md)).
 
+> **Proposed:** templates, people's documents, generated forms, media and events to apps — [Templates and documents](22-content-templates.md), [ADR-0029](adr/0029-cms-templates-and-documents.md).
+
 ## 1. Pieces
 
 ```mermaid

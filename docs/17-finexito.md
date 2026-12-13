@@ -8,6 +8,8 @@ BUI document; the web app (`finexito/web`) is a few lines that start the shared 
 Finexito's name and nav. It replaces the earlier Python/A2UI Finexito, whose todo app it ports; the rest of
 that codebase (its own sign-in, live updates, content, jobs) is not carried over.
 
+> **Proposed:** a task's description would become a CMS document of the `finexito.task-body` template — [Templates and documents §10](22-content-templates.md#10-finexito), [ADR-0029](adr/0029-cms-templates-and-documents.md).
+
 ## 1. Pieces
 
 ```mermaid
