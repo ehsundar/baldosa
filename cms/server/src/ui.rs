@@ -165,7 +165,7 @@ pub async fn post_action(
         &headers,
         ctx.config().limits.api.idempotency_key_max_bytes,
     )?;
-    let mut result = run_idempotent(&ctx, user, &action_id, key.as_deref(), params).await?;
+    let mut result = run_idempotent(&ctx, user, None, &action_id, key.as_deref(), params).await?;
     if let ActionResult::Replace { screen, .. } = &mut result {
         **screen = screen.as_ref().clone().for_client(&caps);
     }
@@ -178,13 +178,27 @@ pub async fn post_action(
         .into_response())
 }
 
-/// Runs the action and turns user-fixable failures into an `invalid` result.
-async fn run(ctx: &Ctx, action_id: &str, params: Params) -> Result<ActionResult, ApiError> {
-    match admin::actions::run(ctx, action_id, params).await {
+/// Runs the action (an app's mounted `content.*` action when `mount` names the app) and turns
+/// user-fixable failures into an `invalid` result.
+async fn run(
+    ctx: &Ctx,
+    mount: Option<&str>,
+    action_id: &str,
+    params: Params,
+) -> Result<ActionResult, ApiError> {
+    let ran = match mount {
+        Some(app) => crate::documents::actions::run(ctx, app, action_id, params).await,
+        None => admin::actions::run(ctx, action_id, params).await,
+    };
+    match ran {
         Ok(r) => Ok(r),
         Err(ActionError::Invalid { field, message }) => Ok(ActionResult::invalid(
             [(field, message)],
             "Please check the highlighted field.",
+        )),
+        Err(ActionError::Fields(problems)) => Ok(ActionResult::invalid(
+            problems,
+            "Please check the highlighted fields.",
         )),
         Err(ActionError::Business { code, text }) => {
             Ok(ActionResult::error(code, text).invalidate([admin::key()]))
@@ -296,25 +310,28 @@ impl Store for IdempotencyStore<'_> {
     }
 }
 
-/// Runs the action at most once per `(user, action, key)` (`bui_server::idempotency`).
-async fn run_idempotent(
+/// Runs the action at most once per `(user, action, key)` (`bui_server::idempotency`); a mounted
+/// action is recorded as `<app>:<action>`.
+pub(crate) async fn run_idempotent(
     ctx: &Ctx,
     user: Uuid,
+    mount: Option<&str>,
     action_id: &str,
     key: Option<&str>,
     params: Params,
 ) -> Result<ActionResult, ApiError> {
     let Some(key) = key else {
-        return run(ctx, action_id, params).await;
+        return run(ctx, mount, action_id, params).await;
     };
+    let recorded = mount.map_or_else(|| action_id.to_owned(), |app| format!("{app}:{action_id}"));
     let limits = &ctx.config().limits.api;
     let store = IdempotencyStore {
         db: ctx.db(),
         ttl_secs: limits.idempotency_ttl_secs,
         claim_secs: limits.idempotency_claim_secs,
     };
-    run_once(&store, user, action_id, key, params, |p| {
-        run(ctx, action_id, p)
+    run_once(&store, user, &recorded, key, params, |p| {
+        run(ctx, mount, action_id, p)
     })
     .await
 }

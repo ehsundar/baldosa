@@ -198,7 +198,15 @@ pub fn check_meta(limits: &ContentLimits, title: &str, summary: &str) -> Result<
 pub fn policy(config: &Config) -> Policy {
     Policy {
         max_document_bytes: config.limits.api.bui_screen_bytes,
-        insecure_media_hosts: Vec::new(),
+        // Local MinIO serves pictures over plain http; production's CDN is https.
+        insecure_media_hosts: config
+            .public
+            .cdn_base_url
+            .strip_prefix("http://")
+            .and_then(|r| r.split('/').next())
+            .filter(|_| config.environment == crate::config::Environment::Development)
+            .map(|h| vec![h.to_owned()])
+            .unwrap_or_default(),
     }
 }
 

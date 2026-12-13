@@ -1,0 +1,42 @@
+[package]
+name = "media"
+description = "Pictures for every app (ADR-0029): checking, cropping, resizing, WebP and the accent colour, and S3-compatible storage (MinIO locally, R2 in production)."
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+# Standalone crate (no workspace), used by path like `bus` and `bui-server`. No SQL: the app that
+# accepts uploads keeps their tables (the CMS); the pure parts and the storage client live here.
+
+[dependencies]
+aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
+thiserror = "2"
+time = { version = "0.3", features = ["serde"] }
+webp = { version = "0.3", default-features = false }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3
+[profile.dev.package.libwebp-sys]
+opt-level = 3

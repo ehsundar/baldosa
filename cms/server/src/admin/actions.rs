@@ -31,6 +31,8 @@ const ACTIONS: [&str; 9] = [
 
 pub fn exists(action_id: &str) -> bool {
     ACTIONS.contains(&action_id)
+        || super::documents::ACTIONS.contains(&action_id)
+        || bus::admin::ACTIONS.contains(&action_id)
 }
 
 fn refused(r: Refusal) -> ActionError {
@@ -42,6 +44,9 @@ fn blog_key() -> Key {
 }
 
 pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, ActionError> {
+    if !ACTIONS.contains(&action_id) {
+        return super::documents::run(ctx, action_id, &p).await;
+    }
     let user = ctx.signed_in()?.user_id;
     let mut tx = ctx.db().begin().await?;
     let c: &mut PgConnection = &mut tx;

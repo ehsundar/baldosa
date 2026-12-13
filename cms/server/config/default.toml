@@ -61,3 +61,99 @@ idempotency_key_max_bytes = 128
 idempotency_ttl_secs = 86400
 # After this, an unfinished claim is considered abandoned and may be taken over.
 idempotency_claim_secs = 60
+
+# ---------------------------------------------------------------------------------------------------
+# Templates and documents (docs/22-content-templates.md, ADR-0029)
+# ---------------------------------------------------------------------------------------------------
+
+[storage]
+# S3-compatible object storage (MinIO locally, R2 in production). The CMS shares Baldosa's buckets and
+# keeps everything under key_prefix: originals and masters in the private bucket, variants in the public
+# one (`{key_prefix}i/{image}/{size}.webp`).
+endpoint = "http://localhost:9000"
+region = "auto"
+access_key_id = "baldosa-dev"
+secret_access_key = "baldosa-dev-secret"
+public_bucket = "baldosa-public"
+private_bucket = "baldosa-private"
+force_path_style = true
+request_timeout_secs = 30
+key_prefix = "cms/"
+
+[public]
+# Base URL of the public bucket. Production: https://baldosa-cdn.ehsandar.dev
+cdn_base_url = "http://localhost:9000/baldosa-public"
+
+[media]
+webp_quality = 80
+webp_quality_small = 85
+# The lossless square master apps render their own sizes from (GET /internal/media/images/{id}/master).
+master_side_px = 2048
+# Daily cleanup: failed images, images no document uses, abandoned upload slots.
+cleanup_interval_secs = 86_400
+failed_retention_days = 7
+unreferenced_retention_days = 30
+abandoned_upload_retention_days = 1
+
+[internal]
+# Apps call the CMS here (signed, Cms-Signature): loopback only, never routed by Caddy.
+bind = "127.0.0.1:8087"
+
+[apps.baldosa]
+# Shared HMAC key (CMS_APPS__BALDOSA__SECRET; Baldosa's BALDOSA_CMS__SECRET). Empty: not connected.
+secret = "dev-baldosa-cms-secret"
+events_url = "http://127.0.0.1:8090/internal/cms/events"
+templates = ["baldosa.ad"]
+
+[apps.finexito]
+secret = "dev-finexito-cms-secret"
+events_url = "http://127.0.0.1:8091/internal/cms/events"
+templates = ["finexito.task-body"]
+
+[bus]
+# The bus (docs/21-bus.md): picture processing, cleanup and events to apps. Admin screens: /admin/bus.
+workers              = 4
+beat_ms              = 1_000
+lease_secs           = 120
+handler_timeout_secs = 90
+retention_days       = 30
+prune_every_secs     = 60
+batch_size           = 500
+retry_base_ms        = 2_000
+retry_max_ms         = 600_000
+max_attempts         = 25
+
+[limits.documents]
+fields_per_template      = 40
+field_text_chars         = 5_000
+field_markdown_chars     = 50_000
+field_items              = 20
+documents_per_owner      = 200
+document_bytes           = 131_072
+projection_text_chars    = 20_000
+list_page_size           = 50
+revisions_kept           = 20
+signature_tolerance_secs = 300
+event_timeout_secs       = 10
+
+[limits.images]
+accepted_content_types    = ["image/jpeg", "image/png", "image/webp"]
+max_original_bytes        = 26_214_400
+max_original_side_px      = 12_000
+max_original_megapixels   = 60
+min_crop_px               = 256
+# WebP variants shown by the CMS (and by apps until they render their own).
+variant_sizes_px          = [64, 256, 1024]
+pending_slots_per_user    = 20
+upload_slot_lifetime_secs = 900
+uploads_per_user_day      = 200
+processing_per_user       = 10
+originals_bytes_per_user  = 2_147_483_648
+processing_timeout_secs   = 60
+
+[limits.bus]
+payload_bytes = 65_536
+headers_bytes = 4_096
+name_bytes    = 200
+key_bytes     = 500
+error_bytes   = 4_000

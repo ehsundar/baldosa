@@ -24,6 +24,7 @@ use crate::{app::AppState, error::ApiError};
 pub const CSRF_HEADER: &str = "x-baldosa-client";
 pub const USER_ID_HEADER: &str = "x-auth-user-id";
 pub const EMAIL_HEADER: &str = "x-auth-email";
+pub const NAME_HEADER: &str = "x-auth-name";
 pub const VIA_HEADER: &str = "x-auth-via";
 
 /// This app's id: permissions are `cms.<…>`.
@@ -37,6 +38,8 @@ pub const ADMIN_VIEW: &str = "cms.admin.view";
 pub struct Viewer {
     pub user_id: Uuid,
     pub email: String,
+    /// The display name, when the platform knows one (shown as a document's owner).
+    pub name: Option<String>,
     /// What the gateway says this user may do here.
     pub permissions: Permissions,
 }
@@ -81,6 +84,7 @@ pub fn gateway_viewer(headers: &HeaderMap) -> Option<Viewer> {
     Some(Viewer {
         user_id: header(headers, USER_ID_HEADER)?.parse().ok()?,
         email: percent_decode(header(headers, EMAIL_HEADER)?),
+        name: header(headers, NAME_HEADER).map(percent_decode),
         permissions: Permissions::from_header(header(headers, permissions::HEADER)),
     })
 }
@@ -142,6 +146,7 @@ mod tests {
             Some(Viewer {
                 user_id: id,
                 email: "ana+x@example.com".into(),
+                name: None,
                 permissions: Permissions::default(),
             })
         );

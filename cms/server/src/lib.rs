@@ -7,9 +7,21 @@ pub mod app;
 pub mod auth;
 pub mod config;
 pub mod content;
+pub mod documents;
+pub mod internal;
+pub mod jobs;
+pub mod media_routes;
 pub mod error;
 pub mod seed;
+pub mod templates;
 pub mod ui;
 
 /// Embedded migrations (`migrations/`), run by `cms migrate` and at start-up.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+/// Applies the CMS's migrations, then the bus's (schema `bus`).
+pub async fn migrate(pool: &sqlx::PgPool) -> anyhow::Result<()> {
+    MIGRATOR.run(pool).await?;
+    bus::migrate(pool).await?;
+    Ok(())
+}

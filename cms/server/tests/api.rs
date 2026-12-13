@@ -49,7 +49,7 @@ fn config() -> Config {
 }
 
 fn app(pool: &PgPool) -> Router {
-    router(AppState::new(config(), pool.clone()))
+    router(AppState::new(config(), pool.clone()).unwrap())
 }
 
 async fn send(pool: &PgPool, req: Request<Body>) -> (StatusCode, Value) {

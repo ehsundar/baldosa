@@ -18,6 +18,9 @@ pub enum ApiError {
     NotFound,
     #[error("bad request: {0}")]
     InvalidRequest(String),
+    /// A refusal the client shows as it is: `(status, code, message)`, e.g. `409 limit_reached`.
+    #[error("{1}: {2}")]
+    Refused(StatusCode, &'static str, String),
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
 }
@@ -55,6 +58,7 @@ impl IntoResponse for ApiError {
             ),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found", "Not found.".to_owned()),
             Self::InvalidRequest(m) => (StatusCode::BAD_REQUEST, "invalid_request", m.clone()),
+            Self::Refused(status, code, m) => (*status, *code, m.clone()),
             Self::Internal(e) => {
                 tracing::error!(error = %e, "internal error");
                 (
@@ -78,6 +82,9 @@ pub enum ActionError {
     /// The input named `field` is wrong: a BUI `invalid` result with this message under it.
     #[error("{field}: {message}")]
     Invalid { field: String, message: String },
+    /// Several inputs are wrong (a document's fields).
+    #[error("{} fields", .0.len())]
+    Fields(Vec<(String, String)>),
     /// Something the user cannot fix in a field (someone else changed the page): a BUI `error` result.
     #[error("{code}: {text}")]
     Business { code: &'static str, text: String },

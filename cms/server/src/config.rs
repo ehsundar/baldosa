@@ -1,7 +1,7 @@
 //! Layered configuration: compiled-in `config/default.toml`, an optional TOML file, then `CMS_*`
 //! environment variables (and `DATABASE_URL`). See the header of `default.toml`.
 
-use std::path::Path;
+use std::{collections::BTreeMap, path::Path};
 
 use figment::{
     Figment,
@@ -44,7 +44,88 @@ pub struct Config {
     pub server: ServerConfig,
     pub log: LogConfig,
     pub database: DatabaseConfig,
+    /// Object storage for pictures (`media` crate): the CMS's objects live under `key_prefix`.
+    pub storage: StorageConfig,
+    pub public: PublicConfig,
+    pub media: MediaConfig,
+    /// The bus (ADR-0027): uploads, processing and events to apps.
+    pub bus: bus::Config,
+    /// The loopback listener apps call (`/internal/…`, signed with their `apps.<id>.secret`).
+    pub internal: InternalConfig,
+    /// Apps that mount content: their secret, where events go and which templates are theirs.
+    pub apps: BTreeMap<String, AppConfig>,
     pub limits: Limits,
+}
+
+/// `[storage]`: the `media` crate's S3 settings plus the key prefix of the CMS's objects (the buckets
+/// are shared with Baldosa in production).
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StorageConfig {
+    #[serde(flatten)]
+    pub s3: media::StorageConfig,
+    /// `cms/`: every key the CMS writes starts with this.
+    pub key_prefix: String,
+}
+
+impl std::fmt::Debug for StorageConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StorageConfig")
+            .field("s3", &self.s3)
+            .field("key_prefix", &self.key_prefix)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublicConfig {
+    /// Base URL of the public bucket; picture URLs are `{cdn_base_url}/{key_prefix}i/{id}/{size}.webp`.
+    pub cdn_base_url: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MediaConfig {
+    /// WebP lossy quality of the variants; the smallest uses `webp_quality_small`.
+    pub webp_quality: u8,
+    pub webp_quality_small: u8,
+    /// Side of the lossless square master kept privately (apps render their own sizes from it).
+    pub master_side_px: u32,
+    /// How often the cleanup schedule runs.
+    pub cleanup_interval_secs: u64,
+    pub failed_retention_days: i64,
+    pub unreferenced_retention_days: i64,
+    pub abandoned_upload_retention_days: i64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InternalConfig {
+    /// Loopback only; never routed by Caddy. Empty: no internal listener.
+    pub bind: String,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppConfig {
+    /// Shared HMAC key: requests from the app (`Cms-Signature`) and events to it. Empty: the app is
+    /// not connected (no internal API, no events); production refuses the development values.
+    pub secret: String,
+    /// Where events are sent (`POST`), e.g. `http://127.0.0.1:8090/internal/cms/events`.
+    pub events_url: String,
+    /// Template ids whose events go to this app.
+    pub templates: Vec<String>,
+}
+
+impl std::fmt::Debug for AppConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppConfig")
+            .field("secret", &"<redacted>")
+            .field("events_url", &self.events_url)
+            .field("templates", &self.templates)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -83,6 +164,66 @@ impl std::fmt::Debug for DatabaseConfig {
 pub struct Limits {
     pub content: ContentLimits,
     pub api: ApiLimits,
+    pub documents: DocumentLimits,
+    pub images: ImageLimits,
+    pub bus: bus::Limits,
+}
+
+/// Templates and documents (docs/22-content-templates.md §11).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DocumentLimits {
+    pub fields_per_template: u32,
+    /// Characters of a `text`, `long_text`, `url` or `email` field (a template may set less).
+    pub field_text_chars: u32,
+    /// Characters of a `markdown` field.
+    pub field_markdown_chars: u32,
+    /// Images in one `images` field.
+    pub field_items: u32,
+    /// Documents one person may own per template (a template may set less).
+    pub documents_per_owner: u32,
+    /// Bytes of a document's JSON.
+    pub document_bytes: usize,
+    /// Characters of a `plain(...)` projection.
+    pub projection_text_chars: usize,
+    /// Documents per page in "Your …" and pickers.
+    pub list_page_size: i64,
+    /// Revisions kept per document (older ones are deleted on save).
+    pub revisions_kept: i64,
+    /// A signed internal request or event older or newer than this is refused.
+    pub signature_tolerance_secs: u64,
+    /// One event delivery to an app.
+    pub event_timeout_secs: u64,
+}
+
+/// `[limits.images]` (docs/08-media-pipeline.md, docs/14-limits.md).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageLimits {
+    pub accepted_content_types: Vec<String>,
+    pub max_original_bytes: u64,
+    pub max_original_side_px: u32,
+    pub max_original_megapixels: u32,
+    pub min_crop_px: u32,
+    pub variant_sizes_px: Vec<u32>,
+    pub pending_slots_per_user: i64,
+    pub upload_slot_lifetime_secs: i64,
+    pub uploads_per_user_day: i64,
+    pub processing_per_user: i64,
+    pub originals_bytes_per_user: i64,
+    pub processing_timeout_secs: u64,
+}
+
+impl ImageLimits {
+    pub fn media(&self) -> media::ImageLimits {
+        media::ImageLimits {
+            accepted_content_types: self.accepted_content_types.clone(),
+            max_original_side_px: self.max_original_side_px,
+            max_original_megapixels: self.max_original_megapixels,
+            min_crop_px: self.min_crop_px,
+            variant_sizes_px: self.variant_sizes_px.clone(),
+        }
+    }
 }
 
 /// Lengths in characters (Unicode code points) unless named in bytes.
@@ -151,7 +292,48 @@ impl Config {
                     .into(),
             ));
         }
+        self.bus
+            .validate()
+            .and_then(|()| self.limits.bus.validate())
+            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
+        if !self.storage.key_prefix.ends_with('/') || self.storage.key_prefix.starts_with('/') {
+            return Err(ConfigError::Invalid(
+                "storage.key_prefix is `name/` (no leading /, a trailing /)".into(),
+            ));
+        }
+        let sizes = &self.limits.images.variant_sizes_px;
+        if sizes.is_empty() || sizes.windows(2).any(|w| w[0] >= w[1]) {
+            return Err(ConfigError::Invalid(
+                "limits.images.variant_sizes_px must be ascending".into(),
+            ));
+        }
+        if self.media.master_side_px < sizes.last().copied().unwrap_or(0) {
+            return Err(ConfigError::Invalid(
+                "media.master_side_px must be at least the largest variant".into(),
+            ));
+        }
+        for (id, app) in &self.apps {
+            if self.environment == Environment::Production && app.secret.starts_with("dev-") {
+                return Err(ConfigError::Invalid(format!(
+                    "apps.{id}.secret is a development value (production)"
+                )));
+            }
+        }
         Ok(())
+    }
+
+    /// The app connected for `id`, when it has a secret.
+    pub fn app(&self, id: &str) -> Option<&AppConfig> {
+        self.apps.get(id).filter(|a| !a.secret.is_empty())
+    }
+
+    /// The public URL of a picture variant.
+    pub fn variant_url(&self, image: uuid::Uuid, size: u32) -> String {
+        format!(
+            "{}/{}i/{image}/{size}.webp",
+            self.public.cdn_base_url.trim_end_matches('/'),
+            self.storage.key_prefix
+        )
     }
 
     /// The public origin's host (`ehsandar.dev`, `localhost:8000`): `https` links to it are trusted.

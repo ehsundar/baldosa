@@ -40,6 +40,9 @@ pub async fn build(
     query: &BTreeMap<String, String>,
 ) -> Result<Screen, ApiError> {
     ctx.require(crate::auth::ADMIN_VIEW)?;
+    if path == bus::admin::ROUTE || path.starts_with(&format!("{}/", bus::admin::ROUTE)) {
+        return super::documents::bus_screen(ctx, path, query).await;
+    }
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     let uuid = |s: &str| s.parse::<Uuid>().map_err(|_| ApiError::NotFound);
     match segments.as_slice() {
@@ -59,6 +62,8 @@ pub async fn build(
         ["admin", "pages", id, "preview"] => preview(ctx, uuid(id)?).await,
         ["admin", "pages", id, "revisions"] => revisions(ctx, uuid(id)?).await,
         ["admin", "revisions", id] => revision(ctx, uuid(id)?).await,
+        ["admin", "documents"] => super::documents::documents_list(ctx, query).await,
+        ["admin", "documents", id] => super::documents::detail(ctx, uuid(id)?).await,
         _ => Err(ApiError::NotFound),
     }
 }

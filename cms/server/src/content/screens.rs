@@ -8,6 +8,7 @@
 //! | `/{path}` | the `site` page at `path` |
 //! | `/spaces/{space}/{path}` | any space's page, standalone in the CMS |
 //! | `/mounts/{app}/pages/{path}` | a mounted space's page, as the gateway sends `/<app>/api/v1/ui/screens/pages/{path}`; its route is the host's `/pages/{path}` |
+//! | `/content/…`, `/mounts/{app}/content/…` | documents (`crate::documents::screens`), standalone or inside an app |
 
 use std::collections::BTreeMap;
 
@@ -34,6 +35,18 @@ pub async fn build(
                 Presentation::Push,
             )
             .await
+        }
+        ["mounts", app, "content", rest @ ..] => {
+            repo::space(ctx.db(), app)
+                .await?
+                .filter(|s| s.mounted)
+                .ok_or(ApiError::NotFound)?;
+            let place = crate::documents::Place::Mounted((*app).to_owned());
+            crate::documents::screens::build(ctx, &place, rest, query).await
+        }
+        ["content", rest @ ..] => {
+            crate::documents::screens::build(ctx, &crate::documents::Place::Standalone, rest, query)
+                .await
         }
         ["mounts", space, "pages", rest @ ..] if !rest.is_empty() => {
             let space_row = repo::space(ctx.db(), space)

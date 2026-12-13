@@ -51,6 +51,25 @@
 	}
 }
 
+# An app's documents, owned by the CMS (ADR-0029, docs/22-content-templates.md §6): the app's screen
+# routes under /content/, its `content.*` actions and its picture uploads (/v1/media/…) are answered by
+# the CMS under /…/mounts/<app>/…, with the same identity as the app's API, so permissions are the app's
+# (`<app>.content.*`, `<app>.media.upload`). Import it before the app's authed_api.
+#   import cms_content <app path> <app id> <identity internal> <cms upstream>
+(cms_content) {
+	@cms_content_{args[1]} path {args[0]}/api/v1/ui/screens/content/* {args[0]}/api/v1/ui/actions/content.* {args[0]}/api/v1/media/*
+	handle @cms_content_{args[1]} {
+		forward_auth {args[2]} {
+			uri /verify?app={args[1]}
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Via X-Auth-Permissions
+		}
+		uri replace {args[0]}/api/v1/ui/screens/content/ /v1/ui/screens/mounts/{args[1]}/content/ 1
+		uri replace {args[0]}/api/v1/ui/actions/ /v1/mounts/{args[1]}/ui/actions/ 1
+		uri replace {args[0]}/api/v1/media/ /v1/mounts/{args[1]}/media/ 1
+		reverse_proxy {args[3]}
+	}
+}
+
 # A single-page app built for its path and served from a directory (a release, see platform/deploy.sh).
 # Use inside `handle_path <prefix>/*`. Hashed assets are cached for a year (only when the file exists:
 # a 404 must never be cached as immutable); any other path is the app shell, revalidated every load.

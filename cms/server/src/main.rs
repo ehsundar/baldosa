@@ -5,11 +5,11 @@ use std::{path::PathBuf, time::Duration};
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use cms::{
-    MIGRATOR,
     app::{AppState, router},
     config::{Config, LogFormat},
-    seed,
+    internal, jobs, migrate, seed,
 };
+use uuid::Uuid;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
 
@@ -35,6 +35,16 @@ enum Command {
         #[arg(long)]
         overwrite: bool,
     },
+    /// Publishes `document.saved` again for documents (recovery: an app lost events or was rebuilt).
+    /// The running server delivers them.
+    Resend {
+        /// Only this document.
+        #[arg(long)]
+        document: Option<Uuid>,
+        /// Only documents of this template (e.g. baldosa.ad).
+        #[arg(long)]
+        template: Option<String>,
+    },
 }
 
 #[tokio::main]
@@ -55,27 +65,92 @@ async fn main() -> anyhow::Result<()> {
         .context("connecting to the database")?;
     match cli.command {
         Command::Migrate => {
-            MIGRATOR.run(&db).await?;
+            migrate(&db).await?;
             tracing::info!("migrations applied");
         }
         Command::Seed { overwrite } => {
-            MIGRATOR.run(&db).await?;
+            migrate(&db).await?;
             let report = seed::run(&db, &config, overwrite).await?;
             println!("{report}");
         }
-        Command::Serve => {
-            if config.database.migrate_on_start {
-                MIGRATOR.run(&db).await.context("migrations")?;
+        Command::Resend { document, template } => {
+            migrate(&db).await?;
+            let state = AppState::new(config, db)?;
+            let ids = sqlx::query_scalar!(
+                "SELECT id FROM documents
+                 WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR template = $2)
+                 ORDER BY id",
+                document,
+                template
+            )
+            .fetch_all(&state.db)
+            .await?;
+            let mut tx = state.db.begin().await?;
+            for id in &ids {
+                jobs::republish(&mut tx, &state.publisher, &state.config, &state.templates, *id)
+                    .await
+                    .map_err(|e| anyhow::anyhow!("{e}"))?;
             }
-            let bind = config.server.bind.clone();
-            let listener = tokio::net::TcpListener::bind(&bind)
-                .await
-                .with_context(|| format!("binding {bind}"))?;
-            tracing::info!(%bind, "cms listening");
-            axum::serve(listener, router(AppState::new(config, db)))
-                .with_graceful_shutdown(shutdown())
-                .await?;
+            tx.commit().await?;
+            println!("published document.saved for {} documents", ids.len());
         }
+        Command::Serve => serve(config, db).await?,
+    }
+    Ok(())
+}
+
+async fn serve(config: Config, db: sqlx::PgPool) -> anyhow::Result<()> {
+    if config.database.migrate_on_start {
+        migrate(&db).await.context("migrations")?;
+    }
+    let state = AppState::new(config, db.clone()).context("templates")?;
+    let bus = jobs::build(
+        db,
+        state.config.clone(),
+        state.templates.clone(),
+        state.buckets.clone(),
+    )
+    .await
+    .context("building the bus")?;
+    let bind = state.config.server.bind.clone();
+    let internal_bind = state.config.internal.bind.clone();
+    let public = tokio::net::TcpListener::bind(&bind)
+        .await
+        .with_context(|| format!("binding {bind}"))?;
+    let (stop, _) = tokio::sync::watch::channel(false);
+    let mut tasks = tokio::task::JoinSet::new();
+    let bus_stop = stop.subscribe();
+    tasks.spawn(async move {
+        bus.run(bus_stop).await;
+        Ok::<(), std::io::Error>(())
+    });
+    if !internal_bind.is_empty() {
+        let listener = tokio::net::TcpListener::bind(&internal_bind)
+            .await
+            .with_context(|| format!("binding {internal_bind}"))?;
+        let mut s = stop.subscribe();
+        let app = internal::router(state.clone());
+        tasks.spawn(async move {
+            axum::serve(listener, app)
+                .with_graceful_shutdown(async move {
+                    let _ = s.wait_for(|v| *v).await;
+                })
+                .await
+        });
+    }
+    tracing::info!(%bind, %internal_bind, "cms listening");
+    let mut s = stop.subscribe();
+    tasks.spawn(async move {
+        axum::serve(public, router(state))
+            .with_graceful_shutdown(async move {
+                let _ = s.wait_for(|v| *v).await;
+            })
+            .await
+    });
+    shutdown().await;
+    let _ = stop.send(true);
+    while let Some(r) = tasks.join_next().await {
+        r??;
     }
     Ok(())
 }

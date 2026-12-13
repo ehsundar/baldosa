@@ -1,0 +1,96 @@
+# A Baldosa ad (docs/22-content-templates.md §2.1): what people see when they tap a tile it is shown on.
+# People make ads in Baldosa's "Your ads" and attach them to tiles they rent. Change only additively
+# (§2.5); a breaking change is a new template id.
+id = "baldosa.ad"
+space = "baldosa"
+name = "Ad"
+plural = "Your ads"
+description = "What people see when they tap a tile you show it on."
+
+[policy]
+create = "member"
+read = "public"
+publish = "on_save"
+max_per_owner = 50
+
+[[fields]]
+name = "images"
+type = "images"
+label = "Pictures"
+help = "The first picture is the tile. Cropped square."
+required = true
+min_items = 1
+max_items = 10
+
+[[fields]]
+name = "title"
+type = "text"
+label = "Title"
+required = true
+max_len = 60
+
+[[fields]]
+name = "description"
+type = "long_text"
+label = "Description"
+max_len = 2000
+lines = 5
+
+[[fields]]
+name = "link_url"
+type = "url"
+label = "Website"
+max_len = 2048
+
+[[fields]]
+name = "contact"
+type = "text"
+label = "Contact"
+help = "An email address, a handle or a phone number, shown to everyone."
+max_len = 200
+
+[[fields]]
+name = "accent"
+type = "colour"
+label = "Tile colour"
+help = "Leave empty to use your first picture's colour."
+
+[form]
+preview = { island = "tile_preview", image = "images", title = "title", accent = "accent" }
+tips = "blocks/listing-tips"
+
+[[view]]
+node = "hero"
+field = "images"
+
+[[view]]
+node = "title"
+field = "title"
+
+[[view]]
+node = "text"
+field = "description"
+
+[[view]]
+node = "link"
+field = "link_url"
+label = "Website"
+
+[[view]]
+node = "contact"
+field = "contact"
+label = "Contact"
+
+[[view]]
+node = "owner"
+
+[[view]]
+node = "gallery"
+field = "images"
+from = 1
+label = "More pictures"
+
+[projection]
+title = "title"
+tile_image = "images[0]"
+accent = "accent"
