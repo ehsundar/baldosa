@@ -52,6 +52,11 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
                 Some(c.sweeper.interval_secs as i64)
             ),
             (
+                "tile-images-sweep".to_owned(),
+                baldosa_api::ads::SWEEP.to_owned(),
+                Some(c.cms.render_sweep_secs as i64)
+            ),
+            (
                 "wallet-reconcile".to_owned(),
                 baldosa_api::wallet::RECONCILE.to_owned(),
                 Some(c.limits.store.reconcile_secs as i64)
@@ -94,7 +99,10 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
     off.sweeper.enabled = false;
     jobs::build(pool.clone(), &off).await.unwrap();
     let names: Vec<_> = schedules(&pool).await.into_iter().map(|s| s.0).collect();
-    assert_eq!(names, ["idempotency-sweep", "wallet-reconcile"]);
+    assert_eq!(
+        names,
+        ["idempotency-sweep", "tile-images-sweep", "wallet-reconcile"]
+    );
 }
 
 async fn get(app: &axum::Router, route: &str, perms: &str) -> (StatusCode, Value) {

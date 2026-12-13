@@ -4,7 +4,7 @@
 //!
 //! | Tile | Viewer sees |
 //! |---|---|
-//! | free | durations with their reset date and price, an optional archived listing to show at once, balance, "Buy" |
+//! | free | durations with their reset date and price, an optional ad (not on a tile) to show at once, balance, "Buy" |
 //! | the viewer's, paid | reset date, listing, extensions still allowed ("Extended period: N coins"), "Extend" |
 //! | the viewer's, in its grace window | a notice with the last day to extend, then as above |
 //! | someone else's (paid or in grace) | "taken" / "held for its previous owner" |
@@ -213,12 +213,13 @@ pub fn use_pass_label(kind: PassKind, passes: &[PassBalance]) -> String {
     }
 }
 
-/// The optional archived-listing menu of a new rental.
+/// The optional menu of the viewer's ads not on a tile, to show on a new rental.
 fn listing_choice(archived: &[OwnListing]) -> Option<Component> {
     if archived.is_empty() {
         return None;
     }
-    let mut options = vec![option("", "A new listing").detail("Set it up after buying")];
+    let mut options =
+        vec![option("", "Choose after buying").detail("Pick an ad or make a new one")];
     options.extend(archived.iter().map(|l| {
         let o = option(l.id.to_string(), l.title.clone());
         if l.moderation == "hidden" {
@@ -464,18 +465,25 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
         ])
         .into(),
     );
+    // Ads are CMS documents (ADR-0029): written in the CMS's screens, attached here.
+    let pick = Action::navigate(ad_picker_route(r.id));
     body.push(
-        group(ui![row(if r.listing_id.is_some() {
-            "Edit listing"
-        } else {
-            "Set up your listing"
+        group(match r.listing_id {
+            Some(ad) => ui![
+                row("Edit your ad")
+                    .icon(Icon::Edit)
+                    .subtitle("Title, picture, text, link and colour")
+                    .action(Action::navigate(format!("/content/documents/{ad}/edit"))),
+                row("Show another ad")
+                    .icon(Icon::Image)
+                    .subtitle("Pick one of your ads or make a new one")
+                    .action(pick),
+            ],
+            None => ui![row("Choose an ad")
+                .icon(Icon::Edit)
+                .subtitle("Pick one of your ads or make a new one")
+                .action(pick)],
         })
-        .icon(Icon::Edit)
-        .subtitle("Title, pictures, link and colour")
-        .action(Action::navigate(format!(
-            "/listing/edit?rental={}",
-            r.id
-        )))])
         .into(),
     );
     let pricing = pricing(config);
@@ -557,4 +565,9 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
     )
     .primary()
     .icon(Icon::Refresh)])
+}
+
+/// The CMS's ad picker for `rental`: picking (or making) an ad runs `rental.attach_ad`.
+pub fn ad_picker_route(rental: uuid::Uuid) -> String {
+    format!("/content/pick/baldosa.ad?then=rental.attach_ad&rental_id={rental}")
 }

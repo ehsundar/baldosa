@@ -7,7 +7,10 @@ files and images — all from the bucket, never from the API. PostgreSQL remains
 publisher turns database changes into bucket objects through an outbox. Decision:
 [ADR-0011](adr/0011-bucket-first-public-reads.md).
 
-> **Proposed:** the tile sheet would come from the CMS (an ad document) instead of `l/…` documents, and chunks would move to `schema: 2` — [Templates and documents §9](22-content-templates.md#9-baldosa), [ADR-0029](adr/0029-cms-templates-and-documents.md).
+> **Built (ADR-0029):** the tile sheet comes from the CMS (`/content/documents/{listing}`, the ad document); the
+> `l/…` documents below are still published and are the clients' fallback. Chunks stay `schema: 1`: a listing's
+> id is its ad's document id. [Templates and documents §0, §9](22-content-templates.md#9-baldosa),
+> [ADR-0029](adr/0029-cms-templates-and-documents.md).
 
 ---
 
@@ -166,7 +169,7 @@ is placed in and queue `chunk(cx,cy)`.
 
 | Change | Rule | Helper (`outbox::`) |
 |---|---|---|
-| Listing created / edited (text, link, contact, images) | republish the listing | `listing_edited` |
+| Listing created / edited (text, link, contact, images): since ADR-0029 an ad saved in the CMS (its `document.saved` event, projected by Baldosa's `ads-project` subscription) or attached to a rental (`rental.attach_ad`) | republish the listing | `listing_edited` |
 | Accent colour override changed | republish the listing (colour is in the chunk entry and the tile detail) | `accent_changed` |
 | Listing hidden | withdraw the listing | `listing_hidden` |
 | Listing unhidden | republish the listing (new `rev`, so a pending unpublish never deletes it) | `listing_unhidden` |

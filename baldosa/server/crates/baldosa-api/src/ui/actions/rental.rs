@@ -260,9 +260,9 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                     short_date(r.rental.end)
                 );
                 let then = match r.rental.listing_id {
-                    // Set up the listing next, in place of the buy screen.
+                    // Choose an ad next, in place of the buy screen.
                     None => Action::navigate_as(
-                        format!("/listing/edit?rental={}", r.rental.id),
+                        crate::ui::screens::rent::ad_picker_route(r.rental.id),
                         bui::Presentation::Replace,
                     ),
                     Some(_) => Action::dismiss(),

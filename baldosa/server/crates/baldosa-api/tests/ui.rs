@@ -256,7 +256,7 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&member_cookie)).await;
     assert_eq!(labels(&r.body["toolbar"]), ["Report"]);
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&owner_cookie)).await;
-    assert_eq!(labels(&r.body["toolbar"]), ["Edit listing"]);
+    assert_eq!(labels(&r.body["toolbar"]), ["Edit ad"]);
     assert_eq!(labels(&r.body["footer"]), ["Extend"]);
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&admin_cookie)).await;
     assert_eq!(labels(&r.body["toolbar"]), ["Hide listing"]);
@@ -566,13 +566,13 @@ async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
     let tried = send(&app, report("baldosa.listing.report")).await;
     assert_ne!(tried.body["code"], "forbidden", "{}", tried.body);
 
-    // Uploads need baldosa.media.upload.
-    let upload = as_user(Request::post("/v1/media/uploads"), "baldosa.rental.create")
+    // Uploads are the CMS's now (ADR-0029): Baldosa has no media routes.
+    let upload = as_user(Request::post("/v1/media/uploads"), "*")
         .header("x-baldosa-client", "web")
         .header("content-type", "application/json")
         .body(Body::from(
             r#"{"content_type":"image/jpeg","size_bytes":1000}"#,
         ))
         .unwrap();
-    assert_eq!(send(&app, upload).await.status, StatusCode::FORBIDDEN);
+    assert_eq!(send(&app, upload).await.status, StatusCode::NOT_FOUND);
 }

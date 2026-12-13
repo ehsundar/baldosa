@@ -110,7 +110,7 @@ pub struct InternalConfig {
 #[serde(deny_unknown_fields)]
 pub struct AppConfig {
     /// Shared HMAC key: requests from the app (`Cms-Signature`) and events to it. Empty: the app is
-    /// not connected (no internal API, no events); production refuses the development values.
+    /// not connected (no internal API, no events); so is a development value in production.
     pub secret: String,
     /// Where events are sent (`POST`), e.g. `http://127.0.0.1:8090/internal/cms/events`.
     pub events_url: String,
@@ -312,19 +312,28 @@ impl Config {
                 "media.master_side_px must be at least the largest variant".into(),
             ));
         }
-        for (id, app) in &self.apps {
-            if self.environment == Environment::Production && app.secret.starts_with("dev-") {
-                return Err(ConfigError::Invalid(format!(
-                    "apps.{id}.secret is a development value (production)"
-                )));
-            }
-        }
         Ok(())
     }
 
-    /// The app connected for `id`, when it has a secret.
+    /// Whether `app` is connected: it has a secret, and in production not a development one (the
+    /// CMS still runs; the app's events and internal calls are off until it gets one).
+    fn connected(&self, app: &AppConfig) -> bool {
+        !app.secret.is_empty()
+            && !(self.environment == Environment::Production && app.secret.starts_with("dev-"))
+    }
+
+    /// The app connected for `id` ([`Config::connected`]).
     pub fn app(&self, id: &str) -> Option<&AppConfig> {
-        self.apps.get(id).filter(|a| !a.secret.is_empty())
+        self.apps.get(id).filter(|a| self.connected(a))
+    }
+
+    /// Apps in `[apps]` that are not connected (logged at start-up).
+    pub fn disconnected_apps(&self) -> Vec<&str> {
+        self.apps
+            .iter()
+            .filter(|(_, a)| !self.connected(a))
+            .map(|(id, _)| id.as_str())
+            .collect()
     }
 
     /// The public URL of a picture variant.

@@ -4,7 +4,7 @@
 id = "baldosa.ad"
 space = "baldosa"
 name = "Ad"
-plural = "Your ads"
+plural = "Ads"
 description = "What people see when they tap a tile you show it on."
 
 [policy]

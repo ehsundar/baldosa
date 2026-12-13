@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, owner_id, crop AS \"crop: Json<CropJson>\", status, failure_reason,\n                  original_width, original_height, accent_color, variants\n           FROM images WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "crop: Json<CropJson>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "crop"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "failure_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "failure_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "original_width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "original_width"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "original_height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "original_height"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "accent_color",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "accent_color"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "variants",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "variants"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "fbe39776c2bc472f78e4d16624f441ed8c2bbec3269215362267d64b1935cfde"
+}

@@ -105,7 +105,8 @@ async fn verify(State(state): State<AppState>, req: Request, next: Next) -> Resp
     if let Ok(v) = HeaderValue::from_str(&id) {
         parts.headers.insert(VERIFIED_HEADER, v);
     }
-    next.run(Request::from_parts(parts, Body::from(bytes))).await
+    next.run(Request::from_parts(parts, Body::from(bytes)))
+        .await
 }
 
 fn caller(headers: &HeaderMap) -> Result<String, Response> {
@@ -207,7 +208,11 @@ async fn create(State(state): State<AppState>, headers: HeaderMap, body: Bytes) 
 }
 
 /// The document, when it belongs to `app`'s space.
-async fn own_doc(state: &AppState, app: &str, id: Uuid) -> Result<(repo::Doc, &'static str), Response> {
+async fn own_doc(
+    state: &AppState,
+    app: &str,
+    id: Uuid,
+) -> Result<(repo::Doc, &'static str), Response> {
     let doc = repo::get(&state.db, id)
         .await
         .map_err(internal)?
@@ -216,11 +221,7 @@ async fn own_doc(state: &AppState, app: &str, id: Uuid) -> Result<(repo::Doc, &'
     Ok((doc, ""))
 }
 
-async fn read(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    Path(id): Path<Uuid>,
-) -> Response {
+async fn read(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<Uuid>) -> Response {
     let app = match caller(&headers) {
         Ok(a) => a,
         Err(r) => return r,
@@ -312,9 +313,15 @@ async fn republish(
     }
     let run = async {
         let mut tx = state.db.begin().await.map_err(|e| e.to_string())?;
-        let done = jobs::republish(&mut tx, &state.publisher, &state.config, &state.templates, id)
-            .await
-            .map_err(|e| e.to_string())?;
+        let done = jobs::republish(
+            &mut tx,
+            &state.publisher,
+            &state.config,
+            &state.templates,
+            id,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
         tx.commit().await.map_err(|e| e.to_string())?;
         Ok::<bool, String>(done)
     };

@@ -114,6 +114,9 @@ config() {
         fi
     done
 
+    # One-off (ADR-0029): remove this call and cms_link_setup once every VM has run it.
+    cms_link_setup
+
     # Units.
     for f in "$p"/systemd/*.service "$p"/systemd/*.timer; do
         install_changed "$f" "/etc/systemd/system/$(basename "$f")" 644 && changed_units=1
@@ -152,6 +155,55 @@ config() {
             fi
         fi
     done
+}
+
+# --- one-off: the CMS link (ADR-0029) --------------------------------------------------------------
+# Content comes from the CMS: it stores pictures in Baldosa's buckets (under cms/, with Baldosa's R2
+# token) and signs what it exchanges with Baldosa and Finexito with a secret shared with each. This
+# fills in whatever of that is missing in /etc/{cms,baldosa,finexito}/env and never changes a value
+# that is set, so it is safe on every deploy. Once every VM has run it, delete this function and its
+# call in config() (docs/runbooks/deploy.md "First deploy of ADR-0029").
+env_value() { # file key → the value of the last `key=` line, or nothing
+    [[ -r "$1" ]] || return 0
+    grep -E "^$2=" "$1" | tail -n 1 | cut -d= -f2- || true
+}
+env_fill() { # file key value: sets key when it is missing or empty; never overwrites a value
+    [[ -n "$(env_value "$1" "$2")" ]] && return 1
+    if grep -qE "^$2=" "$1"; then
+        sed -i -E "s|^$2=.*$|$2=$3|" "$1"
+    else
+        printf '%s=%s\n' "$2" "$3" >>"$1"
+    fi
+}
+new_secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
+cms_link_setup() {
+    local cms=/etc/cms/env baldosa=/etc/baldosa/env finexito=/etc/finexito/env f key value secret
+    for f in "$cms" "$finexito"; do
+        install -d -m 755 "$(dirname "$f")"
+        [[ -e "$f" ]] || install -m 600 /dev/null "$f"
+    done
+    if [[ ! -r "$baldosa" ]]; then
+        log "cms link: no $baldosa yet; skipping (the CMS runs without pictures until it exists)"
+        return 0
+    fi
+    for key in ENDPOINT ACCESS_KEY_ID SECRET_ACCESS_KEY PUBLIC_BUCKET PRIVATE_BUCKET; do
+        value="$(env_value "$baldosa" "BALDOSA_STORAGE__$key")"
+        [[ -n "$value" ]] && env_fill "$cms" "CMS_STORAGE__$key" "$value" && log "cms link: storage $key copied from Baldosa"
+    done
+    # app (lower case), the app's env file, the app's key for the secret
+    local pair app file app_key
+    for pair in "baldosa:$baldosa:BALDOSA_CMS__SECRET" "finexito:$finexito:FINEXITO_CMS__SECRET"; do
+        IFS=: read -r app file app_key <<<"$pair"
+        key="CMS_APPS__${app^^}__SECRET"
+        secret="$(env_value "$cms" "$key")"
+        [[ -n "$secret" ]] || secret="$(env_value "$file" "$app_key")"
+        [[ -n "$secret" ]] || secret="$(new_secret)"
+        env_fill "$cms" "$key" "$secret" && log "cms link: $key set"
+        env_fill "$file" "$app_key" "$secret" && log "cms link: $app_key set"
+        [[ "$(env_value "$cms" "$key")" == "$(env_value "$file" "$app_key")" ]] \
+            || log "warning: $key and $app_key differ: $app's content link will refuse requests until they match"
+    done
+    chmod 600 "$cms" "$finexito" "$baldosa"
 }
 
 # --- releases -------------------------------------------------------------------------------------

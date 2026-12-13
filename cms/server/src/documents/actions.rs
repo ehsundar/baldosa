@@ -68,8 +68,9 @@ impl From<WriteError> for ActionError {
             WriteError::Fields(p) => ActionError::Fields(p),
             WriteError::Stale => ActionError::Business {
                 code: "stale",
-                text: "This was changed elsewhere meanwhile. It has been reloaded; please try again."
-                    .into(),
+                text:
+                    "This was changed elsewhere meanwhile. It has been reloaded; please try again."
+                        .into(),
             },
             WriteError::Limit(text) => ActionError::Business {
                 code: "limit",
@@ -168,7 +169,9 @@ pub async fn save(
     expected: Option<i32>,
     params: &Params,
 ) -> Result<i32, WriteError> {
-    let doc = repo::get(&state.db, id).await?.ok_or(WriteError::NotFound)?;
+    let doc = repo::get(&state.db, id)
+        .await?
+        .ok_or(WriteError::NotFound)?;
     let t = state
         .templates
         .get(&doc.template)
@@ -219,7 +222,11 @@ fn authorise(t: &Template, doc: &repo::Doc, actor: Actor<'_>) -> Result<(), Writ
         Actor::Person(u) => u == doc.owner_id,
         Actor::App(app) => app == t.space,
     };
-    if ok { Ok(()) } else { Err(WriteError::NotFound) }
+    if ok {
+        Ok(())
+    } else {
+        Err(WriteError::NotFound)
+    }
 }
 
 /// Deletes `id`. Returns `false` when it did not exist.
@@ -265,8 +272,12 @@ fn id_param(p: &Params) -> Result<Uuid, ActionError> {
 
 fn version_param(p: &Params) -> Result<i32, ActionError> {
     match p.get("version") {
-        Some(FormValue::Integer(n)) => i32::try_from(*n).map_err(|_| invalid("version", "Reload and try again.")),
-        Some(FormValue::Text(s)) => s.parse().map_err(|_| invalid("version", "Reload and try again.")),
+        Some(FormValue::Integer(n)) => {
+            i32::try_from(*n).map_err(|_| invalid("version", "Reload and try again."))
+        }
+        Some(FormValue::Text(s)) => s
+            .parse()
+            .map_err(|_| invalid("version", "Reload and try again.")),
         _ => Err(invalid("version", "Reload and try again.")),
     }
 }
@@ -305,7 +316,9 @@ pub async fn run(
         "content.document.save" => {
             let id = id_param(&params)?;
             let version = version_param(&params)?;
-            let doc = repo::get(ctx.db(), id).await?.ok_or(ActionError::Api(ApiError::NotFound))?;
+            let doc = repo::get(ctx.db(), id)
+                .await?
+                .ok_or(ActionError::Api(ApiError::NotFound))?;
             let t = ctx
                 .state
                 .templates
@@ -321,7 +334,9 @@ pub async fn run(
         "content.document.delete" => {
             let id = id_param(&params)?;
             let version = version_param(&params)?;
-            let doc = repo::get(ctx.db(), id).await?.ok_or(ActionError::Api(ApiError::NotFound))?;
+            let doc = repo::get(ctx.db(), id)
+                .await?
+                .ok_or(ActionError::Api(ApiError::NotFound))?;
             let t = ctx
                 .state
                 .templates

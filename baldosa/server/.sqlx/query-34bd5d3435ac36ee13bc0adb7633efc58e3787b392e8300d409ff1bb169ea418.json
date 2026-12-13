@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rentals SET listing_id = NULL WHERE listing_id = $1 RETURNING x, y",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "34bd5d3435ac36ee13bc0adb7633efc58e3787b392e8300d409ff1bb169ea418"
+}

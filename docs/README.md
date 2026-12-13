@@ -14,7 +14,7 @@ Code comments explain *how*; these documents explain everything else.
 | 05 | [Coins & rentals](05-coins-and-rentals.md) | The internal coin, the ledger, vouchers, renting tiles, expiry |
 | 06 | [API](06-api.md) | HTTP endpoints (draft) |
 | 07 | [Auth](07-auth.md) | How Baldosa learns who is signed in (gateway headers), roles, suspension |
-| 08 | [Media pipeline](08-media-pipeline.md) | Direct uploads to a private bucket, square crops, image worker, variants, accent colour |
+| 08 | [Media pipeline](08-media-pipeline.md) | Direct uploads to a private bucket, square crops, variants, accent colour: the shared `media` crate, run by the CMS (ADR-0029) |
 | 09 | [Infrastructure](09-infrastructure.md) | Hetzner, Cloudflare, DNS, TLS, deployment, backups, secrets |
 | 10 | [Development](10-development.md) | Repo layout, tooling, conventions, local setup |
 | 11 | [Roadmap](11-roadmap.md) | Milestones in build order |
@@ -28,7 +28,7 @@ Code comments explain *how*; these documents explain everything else.
 | 19 | [Admin site](19-admin.md) | One admin site at `/admin/` assembled from each app's section; the admin kit; people and roles |
 | 20 | [Store and wallet](20-store.md) | *Proposed.* The platform store: plans, products as grants, Stripe, invoices, refunds, grant events to apps; the platform coin wallet |
 | 21 | [Bus](21-bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |
-| 22 | [Templates and documents](22-content-templates.md) | *Proposed.* All content from the CMS: templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and Finexito task bodies |
+| 22 | [Templates and documents](22-content-templates.md) | All content from the CMS (built; §0 lists what differs from the design): templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and Finexito task bodies |
 
 ### Architecture Decision Records
 
@@ -65,7 +65,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0026](adr/0026-platform-wallet.md) | One platform coin wallet, next to the store | Accepted; completed by 0028 |
 | [0027](adr/0027-postgres-bus.md) | A shared bus crate on each app's PostgreSQL: pub/sub, retries, schedules | Accepted |
 | [0028](adr/0028-baldosa-local-ledger-retired.md) | Baldosa's own coin ledger and vouchers are retired | Accepted |
-| [0029](adr/0029-cms-templates-and-documents.md) | Content is CMS documents made from templates; apps show it, never serve it | Proposed |
+| [0029](adr/0029-cms-templates-and-documents.md) | Content is CMS documents made from templates; apps show it, never serve it | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

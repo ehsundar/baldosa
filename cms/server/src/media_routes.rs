@@ -46,7 +46,10 @@ pub fn routes() -> Router<AppState> {
             post(post_complete),
         )
         .route("/v1/mounts/{app}/media/images/{id}", get(get_image))
-        .route("/v1/mounts/{app}/media/images/{id}/recrop", post(post_recrop))
+        .route(
+            "/v1/mounts/{app}/media/images/{id}/recrop",
+            post(post_recrop),
+        )
 }
 
 /// The original's key in the private bucket (under the CMS's prefix).
@@ -310,8 +313,7 @@ async fn submit(
         .publisher
         .publish(
             conn,
-            bus::Message::new(jobs::IMAGE_SUBMITTED, json!({ "image_id": id }))
-                .key(id.to_string()),
+            bus::Message::new(jobs::IMAGE_SUBMITTED, json!({ "image_id": id })).key(id.to_string()),
         )
         .await
         .map_err(|e| ApiError::Internal(e.into()))?;
@@ -529,7 +531,10 @@ pub async fn get_image(
         let private = &state.buckets.private;
         let url = private
             .inner()
-            .presign_get(&private.key(&original_key(img.upload_id)), slot_lifetime(&state))
+            .presign_get(
+                &private.key(&original_key(img.upload_id)),
+                slot_lifetime(&state),
+            )
             .await
             .map_err(|e| ApiError::Internal(e.into()))?;
         out["original_url"] = json!(url);

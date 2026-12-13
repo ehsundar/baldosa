@@ -26,4 +26,6 @@ node = "markdown"
 field = "body"
 
 [projection]
+# The Markdown itself: Finexito keeps it for search, previews and offline display.
+body = "body"
 text = "plain(body)"

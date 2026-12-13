@@ -192,6 +192,9 @@ pub fn render(
     })
 }
 
+/// Encoded variants: `(side in px, WebP bytes)`.
+type Variants = Vec<(u32, Vec<u8>)>;
+
 /// Variants (largest first from the square, each smaller from the previous, never upscaled) in the
 /// order of `sizes`, and the accent colour of the smallest.
 fn variants_and_accent(
@@ -199,7 +202,7 @@ fn variants_and_accent(
     sizes: &[u32],
     quality: u8,
     quality_small: u8,
-) -> Result<(Vec<(u32, Vec<u8>)>, String), Rejected> {
+) -> Result<(Variants, String), Rejected> {
     let mut sorted = sizes.to_vec();
     sorted.sort_unstable_by(|a, b| b.cmp(a));
     let smallest = sorted.last().copied().unwrap_or_default();

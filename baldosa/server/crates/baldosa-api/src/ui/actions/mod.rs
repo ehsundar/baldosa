@@ -4,8 +4,8 @@
 //! one [`ActionRoute`] line to [`ROUTES`]. Handlers validate with the same `Form` the screen renders
 //! (`Form::check`), then apply domain rules, and answer business failures with `invalid` / `error`.
 
+pub mod ad;
 pub mod admin;
-pub mod listing;
 pub mod profile;
 pub mod rental;
 pub mod session;
@@ -94,14 +94,14 @@ pub static ROUTES: &[ActionRoute] = &[
         run: rental::renew,
     },
     ActionRoute {
-        id: "listing.save",
+        id: "rental.attach_ad",
         access: Access::Member,
-        run: listing::save,
+        run: ad::attach,
     },
     ActionRoute {
         id: "listing.report",
         access: Access::Member,
-        run: listing::report,
+        run: ad::report,
     },
     ActionRoute {
         id: "admin.listing.hide",

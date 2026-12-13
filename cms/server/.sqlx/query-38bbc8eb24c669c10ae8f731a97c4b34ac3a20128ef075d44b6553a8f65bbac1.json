@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM document_revisions WHERE document_id = $1 AND version <= $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "38bbc8eb24c669c10ae8f731a97c4b34ac3a20128ef075d44b6553a8f65bbac1"
+}

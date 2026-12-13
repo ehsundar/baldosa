@@ -32,7 +32,7 @@ expression: "checked(my_tiles::screen(&urls, &[], &[], NOW))"
     },
     {
       "type": "section",
-      "title": "Archived listings",
+      "title": "Archived ads",
       "children": [
         {
           "type": "list",
@@ -41,7 +41,7 @@ expression: "checked(my_tiles::screen(&urls, &[], &[], NOW))"
             "type": "empty_state",
             "icon": "image",
             "title": "Nothing archived",
-            "message": "Listings of tiles that have reset wait here to be used again."
+            "message": "Ads of tiles that have reset wait here to be used again."
           }
         }
       ]
@@ -50,13 +50,13 @@ expression: "checked(my_tiles::screen(&urls, &[], &[], NOW))"
   "footer": [
     {
       "type": "button",
-      "label": "New listing",
+      "label": "My ads",
       "style": "secondary",
       "action": {
         "type": "navigate",
-        "route": "/listing/edit"
+        "route": "/content/mine/baldosa.ad"
       },
-      "icon": "add"
+      "icon": "image"
     }
   ]
 }

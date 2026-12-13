@@ -506,10 +506,11 @@ async fn unpublish_then_chunk_then_world_across_batches(pool: PgPool) {
     publisher(&pool, &store).drain().await.unwrap();
     store.clear_puts();
 
-    // One job per batch: the unpublish, then the chunk, each followed by world.json.
+    // One job per batch: the unpublish, then the chunk, each followed by world.json (and the
+    // purge of its picture, which writes nothing here: the test images have no variants).
     hide(&pool, c).await;
     let r = small_batches(&pool, &store, 1).drain().await.unwrap();
-    assert_eq!((r.claimed, r.completed, r.failed), (2, 2, 0));
+    assert_eq!((r.claimed, r.completed, r.failed), (3, 3, 0));
     assert_eq!(
         store.ops(),
         vec![

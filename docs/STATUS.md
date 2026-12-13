@@ -200,6 +200,26 @@ in [Store §16](20-store.md#16-open-questions), the production ledger move (runb
 migration 0025). The store was deployed to production on 2026-12-12 with payments off (no Stripe keys yet);
 voucher redemption there is rate-limited per member and per address.
 
+## Content from the CMS — 2026-12-13
+
+[ADR-0029](adr/0029-cms-templates-and-documents.md), [Templates and documents](22-content-templates.md) (§0 lists
+what differs from the proposal). The CMS has templates (repo files: `baldosa.ad`, `finexito.task-body`), people's
+documents with generated BUI forms, picture uploads through the shared `media` crate on its bus, an internal API
+(`:8087`) and signed events to apps; every app gets a `/content/` mount at the gateway. Baldosa's ads are CMS
+documents: the listing editor and Baldosa's upload routes and image worker are gone, a new rental opens the CMS's
+ad picker (`rental.attach_ad`), Baldosa projects ads from the bus and renders its own tile pictures from the CMS's
+masters, and the tile sheet comes from the CMS (bucket sheet as the fallback). Finexito's task descriptions are
+CMS documents, synced both ways on its bus and shown with `embed`. The first deploy needs no hand steps
+(`deploy.sh`'s `cms_link_setup`, Baldosa's start-up `warmup.rs`; [deploy runbook](runbooks/deploy.md)); old
+listings, pictures, uploads and descriptions are dropped (fresh start).
+
+Verified locally end to end through the gateway: dev sign-in; picture upload to the CMS (presigned `PUT` to
+MinIO, processed on the bus, variants and accent colour); ad created from the generated form; coins granted, tile
+bought, the CMS's ad picker, `rental.attach_ad`; the tile picture rendered and the chunk published; the tile sheet
+from the CMS signed in and signed out; an edit in the CMS republished the chunk with the new title and colour;
+a Finexito description sent to the CMS, embedded on the task screen, and an edit in the CMS projected back. Not
+moved yet: Baldosa's publisher outbox onto the bus.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).
@@ -220,8 +240,6 @@ voucher redemption there is rate-limited per member and per address.
   TTL. Planned with production moderation (docs/08 §6.1).
 - **Users who ever held coins cannot be hard-deleted** (ledger rows are permanent and reference the account); an
   anonymisation procedure is not built.
-- **Image worker vs `listing.save` lock order** (image → listing vs listing → image) is not unified; a rare
-  deadlock is absorbed by the save's retry (`[database] deadlock_retries`).
 - **Posting guard** compares `created_at` with `now()`: two transactions starting in the same microsecond are
   indistinguishable (logged, accepted).
 - **Web:** `min_client_versions` is not enforced by the web client; the BUI screen cache is in memory only

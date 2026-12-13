@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE images\n         SET status = 'ready', accent_color = $2, master_sha256 = $3, crop = $4,\n             original_width = $5, original_height = $6, settled_at = now()\n         WHERE id = $1 AND status = 'processing'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bfaffb1445d6d0ab3379a3e5579c52f53cd2ce51bba9891e0974a25be11bdc24"
+}

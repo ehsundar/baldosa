@@ -12,7 +12,6 @@ pub mod publish_jobs;
 pub mod rentals;
 pub mod reports;
 pub mod tiles;
-pub mod uploads;
 pub mod users;
 pub mod wallet;
 pub mod world;

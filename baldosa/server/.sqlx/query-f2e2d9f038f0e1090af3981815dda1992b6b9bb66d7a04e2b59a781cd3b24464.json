@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listings (id, owner_id, title) VALUES ($1, $2, 'Ana''s bakery')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2e2d9f038f0e1090af3981815dda1992b6b9bb66d7a04e2b59a781cd3b24464"
+}

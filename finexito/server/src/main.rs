@@ -1,13 +1,14 @@
 //! `finexito`: serve and migrate.
 
-use std::{path::PathBuf, time::Duration};
+use std::{future::IntoFuture, path::PathBuf, time::Duration};
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use finexito::{
-    MIGRATOR,
     app::{AppState, router},
+    bodies,
     config::{Config, LogFormat},
+    migrate,
 };
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
@@ -48,21 +49,57 @@ async fn main() -> anyhow::Result<()> {
         .context("connecting to the database")?;
     match cli.command {
         Command::Migrate => {
-            MIGRATOR.run(&db).await?;
+            migrate(&db).await?;
             tracing::info!("migrations applied");
         }
         Command::Serve => {
             if config.database.migrate_on_start {
-                MIGRATOR.run(&db).await.context("migrations")?;
+                migrate(&db).await.context("migrations")?;
             }
-            let bind = config.server.bind.clone();
+            let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);
+            // The bus: task descriptions to and from the CMS (finexito::bodies).
+            let bus = bodies::build_bus(db.clone(), &config)
+                .await
+                .context("declaring the bus's subscriptions and schedules")?;
+            let bus = tokio::spawn(bus.run(stop_rx.clone()));
+            let state = AppState::new(config, db);
+            // The CMS's events arrive on a loopback listener that the gateway never routes.
+            let internal = if bodies::enabled(&state.config) {
+                let bind = state.config.internal.bind.clone();
+                let listener = tokio::net::TcpListener::bind(&bind)
+                    .await
+                    .with_context(|| format!("binding the internal listener {bind}"))?;
+                tracing::info!(%bind, "internal listener (CMS events)");
+                let mut stop = stop_rx.clone();
+                Some(tokio::spawn(
+                    axum::serve(listener, bodies::router(state.clone()))
+                        .with_graceful_shutdown(async move {
+                            let _ = stop.wait_for(|s| *s).await;
+                        })
+                        .into_future(),
+                ))
+            } else {
+                None
+            };
+            let bind = state.config.server.bind.clone();
             let listener = tokio::net::TcpListener::bind(&bind)
                 .await
                 .with_context(|| format!("binding {bind}"))?;
             tracing::info!(%bind, "finexito listening");
-            axum::serve(listener, router(AppState::new(config, db)))
+            axum::serve(listener, router(state))
                 .with_graceful_shutdown(shutdown())
                 .await?;
+            let _ = stop_tx.send(true);
+            if let Some(internal) = internal {
+                match internal.await {
+                    Ok(Err(e)) => tracing::error!(error = %e, "internal listener failed"),
+                    Err(e) => tracing::error!(error = %e, "internal listener task failed"),
+                    Ok(Ok(())) => {}
+                }
+            }
+            if let Err(e) = bus.await {
+                tracing::error!(error = %e, "bus task failed");
+            }
         }
     }
     Ok(())

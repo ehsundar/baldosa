@@ -57,7 +57,40 @@ pub struct Config {
     pub coins: CoinsConfig,
     /// The platform store (`docs/20-store.md`): Baldosa's internal listener and the shared secret.
     pub store: StoreConfig,
+    /// The CMS (ADR-0029): ads are CMS documents; Baldosa keeps their projection and renders tile
+    /// pictures from the CMS's masters.
+    pub cms: CmsConfig,
     pub limits: Limits,
+}
+
+/// `[cms]`: the link to the CMS (docs/22-content-templates.md §9).
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CmsConfig {
+    /// HMAC key shared with the CMS (`BALDOSA_CMS__SECRET`, the CMS's `CMS_APPS__BALDOSA__SECRET`):
+    /// events from it (`/internal/cms/events`) and calls to it. Empty switches the link off; a
+    /// development value in production does too (and is logged).
+    pub secret: String,
+    /// The CMS's internal API.
+    pub internal_url: String,
+    /// How often pictures still waiting for their sizes are (re)queued for rendering.
+    pub render_sweep_secs: u64,
+}
+
+impl CmsConfig {
+    pub fn enabled(&self, production: bool) -> bool {
+        !self.secret.is_empty() && !(production && self.secret.starts_with("dev-"))
+    }
+}
+
+impl std::fmt::Debug for CmsConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CmsConfig")
+            .field("secret", &"<redacted>")
+            .field("internal_url", &self.internal_url)
+            .field("render_sweep_secs", &self.render_sweep_secs)
+            .finish()
+    }
 }
 
 /// Rental pricing (`docs/05-coins-and-rentals.md` §5), published in `GET /v1/config`.
@@ -351,8 +384,8 @@ pub struct MediaConfig {
     pub failed_retention_days: u32,
     /// Images no listing has used for this many days are deleted with their variants and originals.
     pub unreferenced_retention_days: u32,
-    /// Upload slots that never completed are deleted this long after they expired.
-    pub abandoned_upload_retention_days: u32,
+    /// Tile pictures no row accounts for are deleted once they are this many days old.
+    pub orphan_grace_days: u32,
     /// Superseded chunk and listing documents stay this long after their successor was written
     /// (`docs/13-published-content.md` §5.2 step 5).
     pub superseded_grace_secs: u64,
@@ -372,6 +405,21 @@ pub struct Limits {
     pub store: StoreLimits,
     /// What may be published on the bus.
     pub bus: bus::Limits,
+    pub cms: CmsLimits,
+}
+
+/// `[limits.cms]`: the link to the CMS.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CmsLimits {
+    /// One call to the CMS's internal API.
+    pub request_timeout_secs: u64,
+    /// Largest master picture read from the CMS, in bytes.
+    pub master_bytes: usize,
+    /// A signed event further than this from now is refused.
+    pub signature_tolerance_secs: u64,
+    /// Pictures queued for rendering per sweep.
+    pub render_batch: i64,
 }
 
 /// Limits §2: images and uploads.

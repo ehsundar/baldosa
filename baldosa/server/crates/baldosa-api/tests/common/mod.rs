@@ -53,8 +53,8 @@ pub const SESSION: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0
 /// The permissions identity's `member` role grants in Baldosa (identity/config/default.toml): what
 /// every signed-in test user has. Admin tests sign in as an email in `auth.admin_emails`.
 pub const MEMBER_PERMISSIONS: &str = "baldosa.profile.update,baldosa.session.revoke_all,\
-baldosa.rental.create,baldosa.rental.renew,baldosa.listing.save,\
-baldosa.listing.report,baldosa.media.upload";
+baldosa.rental.create,baldosa.rental.renew,baldosa.rental.attach_ad,\
+baldosa.listing.report";
 
 /// Requests "through the gateway": the `X-Auth-*` headers the identity service adds for a signed-in
 /// person. The credential the tests pass around is simply the email.

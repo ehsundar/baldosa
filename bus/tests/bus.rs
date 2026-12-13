@@ -1,5 +1,6 @@
 //! The bus against real Postgres (`sqlx::test`, one database per test; DATABASE_URL names a role that
 //! may create databases, e.g. the dev `bus` database).
+#![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::time::Duration;
 

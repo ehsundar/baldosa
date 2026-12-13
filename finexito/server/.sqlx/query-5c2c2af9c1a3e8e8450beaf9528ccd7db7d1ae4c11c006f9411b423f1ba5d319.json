@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tasks SET description = $2, body_version = $3\n         WHERE body_document = $1 AND NOT body_pending AND body_version < $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5c2c2af9c1a3e8e8450beaf9528ccd7db7d1ae4c11c006f9411b423f1ba5d319"
+}

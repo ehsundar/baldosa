@@ -1,8 +1,8 @@
 # 22 · Templates and documents (content from the CMS)
 
-> **Status: proposed (2026-12-13), not built.** Decision: [ADR-0029](adr/0029-cms-templates-and-documents.md).
-> Until it is built, [CMS](18-cms.md), [Published content](13-published-content.md),
-> [Media pipeline](08-media-pipeline.md) and [Finexito](17-finexito.md) describe what runs.
+> **Status: built (2026-12-13).** Decision: [ADR-0029](adr/0029-cms-templates-and-documents.md). What was
+> built differs from the proposal in a few places; [§0](#0-as-built) lists them and wins where the rest of
+> this document disagrees. §9 and §10 describe what runs.
 
 **Summary.** Every piece of content on the platform becomes a **CMS document** made from a **template**.
 A template is a file in the repository that says which **fields** a document has, how each is
@@ -16,6 +16,36 @@ bus**: processing an upload, telling apps about documents, Baldosa rendering its
 publisher. A service that is down or failing only delays work, which retries, or dead-letters it for an
 admin to replay. Baldosa stops storing and serving listings: a rental points at an ad, and the tile sheet is
 the ad's CMS screen. Existing listings and descriptions are not migrated.
+
+## 0. As built
+
+The proposal below was built with these differences (each chosen to ship in one deploy with less to set up and
+less to change at once):
+
+| Proposed | Built | Why |
+|---|---|---|
+| New buckets `cms-public` / `cms-private` and a `cms-cdn` host | The CMS uses Baldosa's buckets under the key prefix `cms/` (`cms/incoming/…`, `cms/masters/{id}.webp`, `cms/i/{id}/{size}.webp`) with Baldosa's R2 token, served by `baldosa-cdn` | No new buckets, token or DNS; `deploy.sh` copies the storage settings ([§0.1](#01-first-deploy)) |
+| BUI 1.3 `image_upload.endpoint` (§6.2) | No BUI change: the `cms_content` snippet also rewrites `/<app>/api/v1/media/*` to the CMS's `/v1/mounts/<app>/media/*`, so the island's default endpoint reaches the CMS | Baldosa's own upload routes are gone, so the path was free |
+| `media/` owns tables in schema `media` | `media/` is storage and processing only (no SQL): the CMS owns `uploads` and `images` in its own schema | One owner of the rows |
+| Baldosa's tables `ads` and `tile_images` | Baldosa keeps `listings` and `images` as the **projection of an ad** (listing id = CMS document id, image id = CMS image id), written only from the bus | Keeps the publisher, chunk documents (`schema: 1`) and their tests unchanged |
+| Baldosa's publisher on the bus (`publish.*`, step 2) | Not moved: the outbox (`publish_jobs`) and its loop stay as they are | A separate change; the publisher already retries on its own ([13](13-published-content.md)) |
+| Topics `document.published` · `hidden` · `unhidden` | `document.saved` (with `hidden` in the payload) and `document.deleted` | Fewer topics; apps compare `version` |
+| Tile sheet only from the CMS | The CMS's view first; when it cannot answer, the bucket sheet `l/{listing}/r{rev}…`, then the native sheet | The wall keeps working while the CMS is down |
+| Finexito creates an empty document and opens the CMS's form | Finexito keeps its one-field sheet; `description` is its projection, sent to the CMS on its bus (`task-body.sync`); the task screen embeds the CMS's view | Writing works while the CMS is down; `create = "app"` stays |
+
+### 0.1 First deploy
+
+`platform/deploy.sh config` runs `cms_link_setup` on every deploy: it copies `BALDOSA_STORAGE__*` to
+`/etc/cms/env` as `CMS_STORAGE__*` and generates the shared secrets (`CMS_APPS__BALDOSA__SECRET` =
+`BALDOSA_CMS__SECRET`, `CMS_APPS__FINEXITO__SECRET` = `FINEXITO_CMS__SECRET`), only where a value is
+missing. Baldosa's start-up runs the one-off warm-up `2026-12-ads-from-the-cms` (`baldosa_api::warmup`,
+recorded in table `warmups`): it rebuilds every chunk and `world.json` and deletes the dropped listings'
+documents (`l/`), tile pictures (`i/`) and uploads. Migrations drop the old listings, pictures, uploads and
+Finexito descriptions (fresh start). Delete `cms_link_setup` and the warm-up's entry once every environment
+has run them ([deploy runbook](runbooks/deploy.md)).
+
+A missing or development secret never stops a service: the link is off, logged at start-up, and work queued
+on the bus waits for it.
 
 ---
 
@@ -67,7 +97,8 @@ rule against `[limits.content]`, renders a sample document and its form, and val
 ```toml
 id = "baldosa.ad"
 space = "baldosa"
-name = "Ad"                 # shown to people: "New ad", "Your ads"
+name = "Ad"                 # shown to people: "New ad", "Edit ad"
+plural = "Ads"              # a plain plural: "Your ads", "No ads yet"
 description = "What people see when they tap a tile you rent."
 
 [policy]
@@ -333,6 +364,8 @@ host's (`/content/…`), so links, history and refresh keys stay in the host app
 
 ### 6.2 Uploads through a mount (BUI 1.3)
 
+> **As built:** not needed; the `cms_content` snippet routes `/<app>/api/v1/media/*` to the CMS ([§0](#0-as-built)).
+
 The `image_upload` island gains `endpoint` (a path on the same API, default `/v1/media`). Generated forms set
 `/v1/content/media`, so a form inside Baldosa uploads through Baldosa's mount to the CMS. Clients older than
 1.3 get the field's fallback ("Update the app to add pictures") and the rest of the form.
@@ -434,120 +467,121 @@ internal_url, templates`; apps `[cms] internal_url = "http://127.0.0.1:8087"`, `
 
 ## 9. Baldosa
 
-### 9.1 Data
+### 9.1 Data (as built)
 
-```sql
-CREATE TABLE ads (                 -- projection of baldosa.ad documents, written only by bus handlers
-  document_id   uuid PRIMARY KEY,
-  owner_id      uuid NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-  rev           int  NOT NULL,
-  title         text NOT NULL,
-  tile_image_id uuid,              -- the CMS image id of the main picture; null when it has none
-  accent_color  text CHECK (accent_color ~ '^#[0-9A-F]{6}$'),   -- the owner's override, if any
-  visible       boolean NOT NULL,
-  updated_at    timestamptz NOT NULL
-);
-CREATE TABLE tile_images (         -- Baldosa's own sizes of a CMS image, in baldosa-public i/{image_id}/
-  image_id     uuid PRIMARY KEY,   -- the CMS image id (one rendering, however many ads use it)
-  status       text NOT NULL CHECK (status IN ('pending', 'ready', 'failed')),
-  accent_color text CHECK (accent_color ~ '^#[0-9A-F]{6}$'),
-  sha256       text,               -- of the master it was rendered from
-  failure      text,
-  updated_at   timestamptz NOT NULL DEFAULT now()
-);
--- rentals.listing_id → rentals.ad_id uuid REFERENCES ads (document_id) ON DELETE SET NULL
-```
+A **listing is Baldosa's projection of an ad**: `listings.id` is the CMS document id, `images.id` the CMS
+image id of its tile picture (position 0 of `listing_images`). Rows are written only by bus handlers
+(`baldosa_api::ads`); nothing in Baldosa edits a listing's content. Migration `0026_ads_from_the_cms.sql`:
 
-Retired (fresh start): `listings`, `listing_images`, `images`, `uploads`, the upload routes and the image
-worker's loop, the listing editor (`/listing/edit`) and `listing.*` actions, published `l/…` documents,
-`baldosa-private`, and `publish_jobs` (§9.2). `public_tiles` becomes: active rentals whose ad is visible and
-whose tile image is `ready`, and whose owner is not suspended.
+- drops every listing, picture and upload (fresh start); rentals stay, empty until their renter attaches an ad;
+- drops `uploads`, `images.upload_id` and the image worker's trigger;
+- adds `listings.cms_version` (the CMS version last applied; older events are ignored) and
+  `listings.cms_hidden` (hidden by the CMS's moderators: `moderation = 'hidden'` while set);
+- adds `warmups` (one-off start-up tasks, [§0.1](#01-first-deploy)).
+
+Retired: the upload routes (`/v1/media/*` now reach the CMS), the image worker, the listing editor
+(`/listing/edit`) and `listing.save`. Kept: the publisher, chunk documents (`schema: 1`), `l/` tile sheets
+(now the fallback, §9.3), reports and Baldosa's own moderation.
 
 ### 9.2 Events and tile pictures (Baldosa's bus)
 
-| Message | Subscription | Does |
-|---|---|---|
-| `cms.document.published` · `hidden` · `unhidden` · `deleted` (from the internal listener, §8.1) | `ads.project` | Upserts or deletes the `ads` row (newer `rev` only); if the main picture changed and the CMS says it is ready, upserts `tile_images` as `pending` and publishes `tile-image.render {image_id}` (dedup `render:{image_id}:{sha256 from the projection}`); publishes `publish.ad {document_id}` |
-| `tile-image.render` | `tile-images.render` | `GET /internal/media/images/{id}/master` from the CMS, then with the `media` crate's code: 64, 256 and 1024 px WebP and the accent colour; `PUT` to `baldosa-public/i/{image_id}/…` (immutable keys, so a retry rewrites the same bytes); marks `ready` and publishes `publish.ad` for every ad using it, in one transaction. A master that does not decode is `Fatal` (`failed`, the tile stays off the wall); the CMS or the bucket unreachable is `Retry` |
-| `publish.ad` | `publish.ad` | The outbox rule "listing edited" of [Published content §5.1](13-published-content.md#51-outbox), now "an ad changed": bump and publish `publish.chunk` for every chunk the ad is placed in |
-| `publish.chunk {cx, cy, version}` | `publish.chunk` | Write `c/{cx}_{cy}/v{n}.json` unless that version is already published; publish `publish.world` |
-| `publish.world` (dedup per second) | `publish.world` | Build and write `world.json` under the advisory lock, from what is published |
-| `publish.withdraw {image_id}` | `publish.withdraw` | Delete `i/{image_id}/` (moderation, an ad deleted and the image used nowhere else) |
+```text
+CMS ── POST 127.0.0.1:8090/internal/cms/events (signed) ──▶ publish cms.document.* (dedup cms:<message id>)
+  cms.document.saved   ──▶ ads-project        upsert the listing (newer version, owner unchanged, tile
+                                              picture ready), queue tile-images.render for a new picture,
+                                              outbox: listing edited / hidden / unhidden
+  cms.document.deleted ──▶ ads-project        take it off the wall, detach its rental, delete it
+  tile-images.render   ──▶ tile-images-render GET /internal/media/images/{id}/master, render 64/256/1024 px
+                                              with the media crate, PUT i/{id}/{size}.webp, mark ready,
+                                              outbox image_ready (a CMS 404 fails the picture)
+  tile-images.sweep    ──▶ tile-images-sweep  every cms.render_sweep_secs: pictures still processing (new,
+                                              or back after moderation purged them) are queued again
+```
 
-The rest of the outbox (rentals, world growth, suspensions) publishes the same `publish.*` messages instead of
-`publish_jobs` rows, in the same transactions as today, so the order rules of
-[Published content §5.2](13-published-content.md#52-loop) still hold: pictures before the chunk that
-references them (a chunk lists only `ready` tile images), chunks before `world.json`.
+The listener accepts and publishes only, so it cannot fail half-way; the work is in subscriptions with
+their own retries (`/admin/bus`). With no `[cms] secret` (or a `dev-` one in production) the link is off:
+nothing listens for events and the subscriptions are not declared.
 
-### 9.3 The wall
+### 9.3 The wall and the tile sheet
 
-Chunk documents move to `schema: 2`: `{x, y, accent, image, title, ad, rev}` where `image` is the tile image
-id (variants on `baldosa-cdn`, as today), `accent` the owner's override or the rendered accent, and
-`ad`/`rev` the document and its revision. `baldosa admin publish --all` once after the switch.
+The wall is unchanged: chunks list a listing's title, accent and tile picture once the picture is ready. Tapping
+an occupied tile, the web client loads the **ad's view from the CMS**, `GET /v1/ui/screens/content/documents/{listing}`
+through Baldosa's mount, shown as the tile's sheet (`id: tile`, `route: /tile/{x}/{y}`, keys
+`tile:{x}:{y}`, `listing:{id}` plus the CMS's), and merges `/tile/{x}/{y}/actions` (a part's toolbar item
+going where one of the sheet's already goes is dropped, so the owner sees one *Edit ad*). When the CMS cannot
+answer, the published `l/{listing}/r{rev}.bui-1.json` is shown, and when that is missing, the native sheet
+from the chunk tile.
 
 ### 9.4 Flows
 
-- **Create an ad.** *Your ads* (Baldosa's nav) opens `/content/mine/baldosa.ad`; **+** opens the generated
-  form (pictures with crop, title, description, website, contact, tile colour, live tile preview). Saving
-  publishes; the event reaches Baldosa in about a second and the tile picture is rendered a moment later.
-- **Attach to a tile.** On a tile the member rents, the actions part offers *Show an ad* →
-  `/content/pick/baldosa.ad?then=rental.attach_ad`; choosing runs Baldosa's `rental.attach_ad`
-  `{x, y, document}`: checks the rental and that `ads.owner_id` is the caller (if the row is missing it asks
-  `GET /internal/documents/{id}` once), sets `rentals.ad_id`, queues the chunk. *Change ad* and *Remove ad*
-  the same way. One ad may show on several tiles.
-- **Tap a tile.** The chunk entry gives `ad`; the client shows the screen `/content/documents/{ad}` from
-  Baldosa's API (so the mount) as the sheet and merges `/tile/{x}/{y}/actions` (Rent, Renew, Show an ad,
-  Report, Share, admin Hide) as today. The CMS answers with a strong `ETag` per revision. A tile whose
-  rental has no ad shows the native "rented, no ad yet" state.
-- **Edit.** From the sheet, the owner's *Edit ad* (in the actions part) navigates to
-  `/content/documents/{ad}/edit`; the wall updates when the event arrives.
+- **Buy a tile.** `rental.create` without a listing navigates to the CMS's picker,
+  `/content/pick/baldosa.ad?then=rental.attach_ad&rental_id={rental}`, which lists the member's ads and
+  offers *New ad*; the new ad's form runs the same `then` once it is saved.
+- **Attach.** `rental.attach_ad {rental_id, document_id}` (permission `baldosa.rental.attach_ad`): when
+  the listing is not here yet (the event is still on its way), it reads `GET /internal/documents/{id}`
+  and projects it first; then `listings::attach` as the old save did (one ad on one paid tile at a time).
+- **Edit.** The rent screen's *Edit your ad*, *My tiles*' archived ads and the tile sheet's *Edit ad* open
+  `/content/documents/{id}/edit`; *Show another ad* opens the picker. *My tiles* links *My ads*
+  (`/content/mine/baldosa.ad`).
 
 ### 9.5 Read-your-own-writes
 
-The CMS action result invalidates `document:{id}`; the open sheet refreshes from the CMS at once. The wall
-follows when Baldosa's bus has rendered the picture and written the new chunk (typically < 5 s for a new
-picture, < 3 s for text); `rental.attach_ad` returns `published` versions as today.
+The CMS's action result refreshes its own screens at once; the wall follows when the event has been projected
+and the tile picture rendered (seconds). `rental.attach_ad` returns `published` versions as the old save did.
 
 ### 9.6 Moderation
 
-Reports stay in Baldosa (they are about a tile). Baldosa's admin *Hide* takes the tile off the wall
-(Baldosa's own `rentals.hidden`), and links to the document in the CMS admin, where an editor hides the ad
-everywhere. A hidden or deleted ad's event takes every tile showing it off the wall, and `publish.withdraw`
-deletes its tile picture from Baldosa's bucket.
+Reports stay in Baldosa. Baldosa's admin *Hide* sets `moderation`; the CMS's moderators hide a document for
+every app (`cms_hidden`). Either takes the tile off the wall and purges its picture; a picture that comes back
+is rendered again from the CMS's master by the sweep.
 
-## 10. Finexito
+## 10. Finexito (as built)
 
-- `tasks.description` is replaced by `tasks.body_document uuid` (null until written) and `tasks.body_text`
-  (the projection's plain text, for search only, capped).
-- **Write.** The task screen's *Description* row: if the task has no document, Finexito's action
-  `todos.task.description` calls `POST /internal/documents {template: "finexito.task-body", owner_id,
-  external_ref: "task:<id>"}`, stores the id and answers `then: navigate /content/documents/{id}/edit`; else it
-  navigates there straight away.
-- **Show.** The task screen embeds `/content/documents/{id}` (fallback: "Description unavailable") and lists
-  `document:{id}` in its refresh keys.
-- **Delete.** Deleting tasks publishes `task.deleted {document_id}` on Finexito's bus (new for Finexito,
-  `bus::migrate` at start-up) in the same transaction; the remote subscription `cms.delete-body` calls
-  `DELETE /internal/documents/{id}` until it succeeds.
-- **Search** matches `body_text`: Finexito's internal listener (`127.0.0.1:8091`) re-publishes CMS events as
-  `cms.document.*`, and the local subscription `tasks.body-text` writes the projection's text (newer `rev`
-  only).
+- Migration `0002_task_bodies_in_the_cms.sql`: drops every description (fresh start); adds
+  `tasks.body_document` (the CMS document, once created), `tasks.body_version` and `tasks.body_pending`
+  (edited here, not in the CMS yet); a trigger records the documents of deleted tasks (however they go: a
+  project's deletion cascades) in `cms_deletions`.
+- **Write.** The *Description* sheet is unchanged. `todos.task.update` with a description keeps the text as
+  the projection, sets `body_pending` and publishes `task-body.sync` in the same transaction. The
+  subscription `task-body-sync` creates (`POST /internal/documents`, template `finexito.task-body`, owner
+  the task's), updates (`PUT`) or, for an empty description, deletes the document, then clears
+  `body_pending`, all while holding the task's row.
+- **Show.** While the description is in the CMS, the task screen `embed`s `/content/documents/{id}` (through
+  Finexito's mount), with the text as the fallback; while an edit is on its way, the text.
+- **From the CMS.** Finexito's internal listener (`127.0.0.1:8091`) publishes CMS events as `cms.document.*`;
+  `task-body-project` writes the projection's `body` (newer version only, never over a pending edit) or
+  clears a deleted document.
+- **Sweep.** `task-bodies-sweep` (every `cms.sweep_secs`) queues descriptions still pending after
+  `limits.cms.resync_after_secs` again and deletes `cms_deletions` in the CMS (a missing document counts as
+  deleted).
+- **Search** keeps matching `description`.
 
-## 11. Limits (`[limits.content]`, new)
+## 11. Limits (as built: the CMS's `[limits.documents]`)
 
 | Key | Default | Caps |
 |---|---|---|
 | `documents_per_owner` | 200 | Per template, across a person's documents (a template's `max_per_owner` may lower it) |
-| `field_text_chars` | 2 000 | Default `max_len` of `text` / `long_text` |
-| `field_markdown_chars` | 20 000 | Upper bound of a `markdown` field |
+| `field_text_chars` | 5 000 | Upper bound of `text` / `long_text` |
+| `field_markdown_chars` | 50 000 | Upper bound of a `markdown` field |
 | `field_items` | 20 | Upper bound of `max_items` |
-| `fields_per_template` | 30 | |
-| `document_bytes` | 64 000 | Serialised fields of one document |
-| `revisions_kept` | 50 | Older revisions of member documents are pruned |
-| `projection_text_chars` | 2 000 | `plain(…)` projections |
+| `fields_per_template` | 40 | |
+| `document_bytes` | 131 072 | Serialised fields of one document |
+| `revisions_kept` | 20 | Older revisions are pruned |
+| `projection_text_chars` | 20 000 | `plain(…)` projections |
+| `list_page_size` | 50 | Rows per page of *mine* and the picker |
+| `signature_tolerance_secs` | 300 | Signed internal requests and events |
+| `event_timeout_secs` | 10 | One delivery to an app |
 
-`[limits.images]` moves with the media crate; the `[limits]` doc ([14](14-limits.md)) gets both when built.
+The CMS also has `[limits.images]` (as Baldosa's were). Baldosa has `[limits.cms]` (`request_timeout_secs`,
+`master_bytes`, `signature_tolerance_secs`, `render_batch`) and Finexito `[limits.cms]`
+(`request_timeout_secs`, `signature_tolerance_secs`, `sweep_batch`, `resync_after_secs`); see
+[Limits](14-limits.md).
 
 ## 12. Build order
+
+All steps are built except step 2 (Baldosa's publisher stays on its outbox, [§0](#0-as-built)), and the
+production step is automatic ([§0.1](#01-first-deploy)).
+
 
 1. **`media/` crate** out of Baldosa with processing on the bus (`media.image.submitted` → `media.process`)
    and cleanup as a bus schedule; Baldosa uses it unchanged otherwise (tests stay green).

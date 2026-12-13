@@ -9,9 +9,9 @@ use cms::{
     config::{Config, LogFormat},
     internal, jobs, migrate, seed,
 };
-use uuid::Uuid;
 use sqlx::postgres::PgPoolOptions;
 use tracing_subscriber::EnvFilter;
+use uuid::Uuid;
 
 #[derive(Parser)]
 #[command(name = "cms", about = "The content service (CMS)")]
@@ -87,9 +87,15 @@ async fn main() -> anyhow::Result<()> {
             .await?;
             let mut tx = state.db.begin().await?;
             for id in &ids {
-                jobs::republish(&mut tx, &state.publisher, &state.config, &state.templates, *id)
-                    .await
-                    .map_err(|e| anyhow::anyhow!("{e}"))?;
+                jobs::republish(
+                    &mut tx,
+                    &state.publisher,
+                    &state.config,
+                    &state.templates,
+                    *id,
+                )
+                .await
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
             }
             tx.commit().await?;
             println!("published document.saved for {} documents", ids.len());
@@ -102,6 +108,9 @@ async fn main() -> anyhow::Result<()> {
 async fn serve(config: Config, db: sqlx::PgPool) -> anyhow::Result<()> {
     if config.database.migrate_on_start {
         migrate(&db).await.context("migrations")?;
+    }
+    for app in config.disconnected_apps() {
+        tracing::warn!(%app, "app not connected (no secret, or a development one in production): no events, no internal calls");
     }
     let state = AppState::new(config, db.clone()).context("templates")?;
     let bus = jobs::build(

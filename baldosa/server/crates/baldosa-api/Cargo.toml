@@ -15,6 +15,7 @@ baldosa-core.workspace = true
 bui.workspace = true
 bui-server.workspace = true
 bus.workspace = true
+media.workspace = true
 
 anyhow.workspace = true
 aws-sdk-s3.workspace = true

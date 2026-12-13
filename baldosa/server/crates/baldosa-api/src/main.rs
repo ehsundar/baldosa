@@ -24,7 +24,7 @@ use baldosa_api::{
     coins::Actor,
     config::Config,
     contracts, db,
-    media::{cleanup::Cleanup, worker::Worker},
+    media::cleanup::Cleanup,
     publisher::{self, Publisher},
     rentals,
     repo::{publish_jobs, world},
@@ -130,7 +130,7 @@ enum AdminCommand {
     /// Run one rental sweeper pass: ended rentals enter their grace window (their tiles leave the
     /// wall), rentals past it expire. `serve` runs it every `sweeper.interval_secs`.
     Sweep,
-    /// Media upkeep: run the cleanup now, or process queued images (`docs/08-media-pipeline.md`).
+    /// Media upkeep: run the cleanup now (`docs/08-media-pipeline.md`).
     Media {
         #[command(subcommand)]
         command: MediaCommand,
@@ -153,10 +153,8 @@ enum AdminCommand {
 
 #[derive(Debug, Subcommand)]
 enum MediaCommand {
-    /// Run the daily cleanup once (expired uploads, unused images, orphans, superseded documents).
+    /// Run the daily cleanup once (unused tile pictures, orphans, superseded documents).
     Cleanup,
-    /// Process every queued image now (the worker inside `serve` normally does this).
-    Process,
 }
 
 #[derive(Debug, Subcommand)]
@@ -361,18 +359,10 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             let storage = Storage::new(&config.storage);
             match command {
                 MediaCommand::Cleanup => {
-                    let report = Cleanup::new(pool, storage.private(), storage.public(), &config)
+                    let report = Cleanup::new(pool, storage.public(), &config)
                         .run_once(time::OffsetDateTime::now_utc())
                         .await?;
                     println!("{report:?}");
-                }
-                MediaCommand::Process => {
-                    let done = Worker::new(pool, storage.private(), storage.public(), &config)
-                        .drain()
-                        .await?;
-                    for (id, outcome) in done {
-                        println!("{id}: {outcome:?}");
-                    }
                 }
             }
         }
@@ -486,6 +476,11 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     if world::ensure_from_config(&pool, &config).await? {
         tracing::info!("created the initial world");
     }
+    // One-off tasks of a deploy (removable: see baldosa_api::warmup).
+    {
+        let storage = Storage::new(&config.storage);
+        baldosa_api::warmup::run(&pool, &storage.public(), &storage.private()).await;
+    }
     let (stop_publisher, shutdown) = watch::channel(false);
     let publisher = config.publisher.enabled.then(|| {
         let store = Storage::new(&config.storage).public();
@@ -497,16 +492,9 @@ async fn serve(config: Config) -> anyhow::Result<()> {
         .context("declaring the bus's subscriptions and schedules")?;
     let bus = tokio::spawn(bus.run(stop_publisher.subscribe()));
     let storage = Storage::new(&config.storage);
-    let image_worker = config.media.worker_enabled.then(|| {
-        tokio::spawn(
-            Worker::new(pool.clone(), storage.private(), storage.public(), &config)
-                .run(stop_publisher.subscribe()),
-        )
-    });
     let media_cleanup = config.media.cleanup_enabled.then(|| {
         tokio::spawn(
-            Cleanup::new(pool.clone(), storage.private(), storage.public(), &config)
-                .run(stop_publisher.subscribe()),
+            Cleanup::new(pool.clone(), storage.public(), &config).run(stop_publisher.subscribe()),
         )
     });
     let bind = config.server.bind.clone();
@@ -527,17 +515,28 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     for problem in config.wallet_problems() {
         tracing::error!(%problem, "store wallet misconfigured: coin payments, balances and grants will fail");
     }
+    let cms_enabled = config
+        .cms
+        .enabled(config.environment == baldosa_api::config::Environment::Production);
     let state = app::AppState::new(pool, config)?;
-    // The store's calls (docs/20-store-contract.md) arrive on a separate loopback listener that the
-    // gateway never routes. With no `store.secret` the store link is off and nothing listens.
-    let internal = if store_enabled {
+    // The store's calls (docs/20-store-contract.md) and the CMS's events (ADR-0029) arrive on a
+    // separate loopback listener that the gateway never routes. With neither link on nothing listens.
+    let internal = if store_enabled || cms_enabled {
+        let mut internal_router = axum::Router::new();
+        if store_enabled {
+            internal_router = internal_router.merge(baldosa_api::store::router(state.clone()));
+        }
+        if cms_enabled {
+            internal_router =
+                internal_router.merge(baldosa_api::ads::router().with_state(state.clone()));
+        }
         let internal_listener = TcpListener::bind(&internal_bind)
             .await
             .with_context(|| format!("binding the store listener {internal_bind}"))?;
-        tracing::info!(addr = %internal_listener.local_addr()?, "store listener");
+        tracing::info!(addr = %internal_listener.local_addr()?, store = store_enabled, cms = cms_enabled, "internal listener");
         let mut stop_internal = stop_publisher.subscribe();
         Some(tokio::spawn(
-            axum::serve(internal_listener, baldosa_api::store::router(state.clone()))
+            axum::serve(internal_listener, internal_router)
                 .with_graceful_shutdown(async move {
                     // Ends with `serve` (the sender is dropped or set at shutdown).
                     let _ = stop_internal.wait_for(|stop| *stop).await;
@@ -545,7 +544,7 @@ async fn serve(config: Config) -> anyhow::Result<()> {
                 .into_future(),
         ))
     } else {
-        tracing::info!("store link off: no store listener");
+        tracing::info!("store and CMS links off: no internal listener");
         None
     };
     let router = app::router(state)?;
@@ -577,10 +576,10 @@ async fn serve(config: Config) -> anyhow::Result<()> {
     {
         tracing::error!(%err, "publisher task failed");
     }
-    for task in [image_worker, media_cleanup].into_iter().flatten() {
-        if let Err(err) = task.await {
-            tracing::error!(%err, "media task failed");
-        }
+    if let Some(task) = media_cleanup
+        && let Err(err) = task.await
+    {
+        tracing::error!(%err, "media task failed");
     }
     tracing::info!("shut down");
     Ok(())

@@ -23,6 +23,10 @@ pub struct Task {
     pub position: i32,
     pub content: String,
     pub description: String,
+    /// The description's CMS document (ADR-0029), once it is there.
+    pub body_document: Option<Uuid>,
+    /// The description was edited here and is not in the CMS yet.
+    pub body_pending: bool,
     pub priority: i16,
     pub completed_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
@@ -74,7 +78,7 @@ pub async fn tasks(c: &mut PgConnection, user: Uuid, q: &TaskQuery) -> sqlx::Res
     sqlx::query_as!(
         Task,
         r#"SELECT t.id, t.project_id, t.section_id, t.parent_id, t.position, t.content, t.description,
-                  t.priority, t.completed_at, t.created_at,
+                  t.body_document, t.body_pending, t.priority, t.completed_at, t.created_at,
                   p.name AS project_name, p.colour AS project_colour, p.is_inbox,
                   s.name AS "section_name?",
                   coalesce((SELECT json_agg(json_build_object('id', l.id, 'name', l.name, 'colour', l.colour)

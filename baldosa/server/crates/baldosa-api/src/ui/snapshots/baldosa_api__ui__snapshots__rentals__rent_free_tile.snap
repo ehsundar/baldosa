@@ -85,8 +85,8 @@ expression: "checked(rent::screen(&config(), &view(Availability::Free, None, 1_2
               "options": [
                 {
                   "value": "",
-                  "label": "A new listing",
-                  "detail": "Set it up after buying"
+                  "label": "Choose after buying",
+                  "detail": "Pick an ad or make a new one"
                 },
                 {
                   "value": "01930000-0000-7000-8000-0000000001f5",

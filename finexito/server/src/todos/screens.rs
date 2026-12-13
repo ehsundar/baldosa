@@ -730,7 +730,15 @@ async fn task_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen, A
         body.push(badge("Completed", Tone::Positive).into());
     }
     if !t.description.is_empty() {
-        body.push(text(&t.description).into());
+        // The description is a CMS document (ADR-0029): its view comes from the CMS (the gateway's
+        // `cms_content` mount); the text kept here is the fallback, and what shows while an edit is
+        // on its way there.
+        match t.body_document.filter(|_| !t.body_pending) {
+            Some(doc) => {
+                body.push(embed(format!("/content/documents/{doc}"), text(&t.description)).into())
+            }
+            None => body.push(text(&t.description).into()),
+        }
     }
     body.push(details.into());
     let sub_rows: Vec<Row> = subtasks.iter().map(|s| todos::task_row(s, 0)).collect();

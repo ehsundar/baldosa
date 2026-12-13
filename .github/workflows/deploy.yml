@@ -31,6 +31,7 @@ on:
       - "baldosa/contracts/**"
       - "bui/**"
       - "bus/**"
+      - "media/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"

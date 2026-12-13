@@ -167,7 +167,7 @@ cleanup_enabled     = true
 cleanup_interval_secs = 86_400
 failed_retention_days = 7
 unreferenced_retention_days = 30
-abandoned_upload_retention_days = 1
+orphan_grace_days = 1
 # Superseded chunk / tile documents are kept this long after their successor was written.
 superseded_grace_secs = 86_400
 
@@ -203,6 +203,17 @@ secret          = "dev-baldosa-store-secret"
 public_path     = "/store"
 subscriber_id   = "baldosa"
 plan_slug       = "baldosa-tiles"
+
+[cms]
+# The CMS (docs/22-content-templates.md, ADR-0029): ads are CMS documents, shown and edited through the
+# gateway's cms_content mount. The CMS sends document events to Baldosa's internal listener
+# (POST /internal/cms/events, Cms-Signature); Baldosa keeps a projection (listings) and renders tile
+# pictures from the CMS's masters (GET {internal_url}/internal/media/images/{id}/master).
+# Shared HMAC key (BALDOSA_CMS__SECRET; the CMS's CMS_APPS__BALDOSA__SECRET). Empty: no link.
+secret            = "dev-baldosa-cms-secret"
+internal_url      = "http://127.0.0.1:8087"
+# Pictures still waiting for their sizes are queued again this often (bus schedule tile-images-sweep).
+render_sweep_secs = 5
 
 # ---------------------------------------------------------------------------------------------------
 # Limits (docs/14-limits.md). Generous defaults; raise freely.
@@ -280,6 +291,12 @@ name_bytes    = 200
 key_bytes     = 500
 # Longest error kept on a delivery, in bytes.
 error_bytes   = 4_000
+
+[limits.cms]
+request_timeout_secs     = 15
+master_bytes             = 67_108_864
+signature_tolerance_secs = 300
+render_batch             = 50
 
 [limits.store]
 # A Store-Signature whose timestamp is further than this from now is refused (401).

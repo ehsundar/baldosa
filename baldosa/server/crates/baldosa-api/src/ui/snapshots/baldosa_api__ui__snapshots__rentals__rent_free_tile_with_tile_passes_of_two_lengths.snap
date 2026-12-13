@@ -86,8 +86,8 @@ expression: s
               "options": [
                 {
                   "value": "",
-                  "label": "A new listing",
-                  "detail": "Set it up after buying"
+                  "label": "Choose after buying",
+                  "detail": "Pick an ad or make a new one"
                 },
                 {
                   "value": "01930000-0000-7000-8000-0000000001f5",
@@ -171,8 +171,8 @@ expression: s
               "options": [
                 {
                   "value": "",
-                  "label": "A new listing",
-                  "detail": "Set it up after buying"
+                  "label": "Choose after buying",
+                  "detail": "Pick an ad or make a new one"
                 },
                 {
                   "value": "01930000-0000-7000-8000-0000000001f5",

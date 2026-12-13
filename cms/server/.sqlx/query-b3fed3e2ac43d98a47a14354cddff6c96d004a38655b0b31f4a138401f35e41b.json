@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.upload_id, i.original_width, i.original_height, u.status AS upload_status\n         FROM images i JOIN uploads u ON u.id = i.upload_id\n         WHERE i.id = $1 AND i.owner_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "upload_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "upload_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "original_width",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "original_width"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "original_height",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "original_height"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "upload_status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "uploads",
+            "name": "status"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "b3fed3e2ac43d98a47a14354cddff6c96d004a38655b0b31f4a138401f35e41b"
+}

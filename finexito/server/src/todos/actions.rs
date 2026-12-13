@@ -385,6 +385,12 @@ async fn task_update(
         priority(p)?,
     )
     .await?;
+    if description.is_some() {
+        // The description is a CMS document (ADR-0029): sent there on the bus.
+        crate::bodies::queue(c, ctx.config(), t.id)
+            .await
+            .map_err(|e| ActionError::Api(crate::error::ApiError::Internal(anyhow::anyhow!(e))))?;
+    }
     Ok(done(p, Some("Saved")))
 }
 

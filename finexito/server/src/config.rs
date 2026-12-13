@@ -43,7 +43,49 @@ pub struct Config {
     pub server: ServerConfig,
     pub log: LogConfig,
     pub database: DatabaseConfig,
+    /// The bus (ADR-0027, `docs/21-bus.md`): pub/sub, retries and schedules in this database.
+    pub bus: bus::Config,
+    /// The link to the CMS (ADR-0029): task descriptions are CMS documents.
+    pub cms: CmsConfig,
+    /// The loopback listener the CMS calls (`/internal/cms/events`); the gateway never routes it.
+    pub internal: InternalConfig,
     pub limits: Limits,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InternalConfig {
+    pub bind: String,
+}
+
+/// `[cms]`: the link to the CMS (docs/22-content-templates.md §9).
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CmsConfig {
+    /// HMAC key shared with the CMS (`FINEXITO_CMS__SECRET`, the CMS's `CMS_APPS__FINEXITO__SECRET`):
+    /// events from it and calls to it. Empty switches the link off (descriptions are kept here and
+    /// sent once it is on); a development value in production does too.
+    pub secret: String,
+    /// The CMS's internal API.
+    pub internal_url: String,
+    /// How often descriptions not yet in the CMS, and deleted tasks' documents, are looked for.
+    pub sweep_secs: u64,
+}
+
+impl CmsConfig {
+    pub fn enabled(&self, production: bool) -> bool {
+        !self.secret.is_empty() && !(production && self.secret.starts_with("dev-"))
+    }
+}
+
+impl std::fmt::Debug for CmsConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CmsConfig")
+            .field("secret", &"<redacted>")
+            .field("internal_url", &self.internal_url)
+            .field("sweep_secs", &self.sweep_secs)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -84,6 +126,23 @@ pub struct Limits {
     pub text: TextLimits,
     pub api: ApiLimits,
     pub admin: AdminLimits,
+    /// What may be published on the bus.
+    pub bus: bus::Limits,
+    pub cms: CmsLimits,
+}
+
+/// `[limits.cms]`: the link to the CMS.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CmsLimits {
+    /// One call to the CMS's internal API.
+    pub request_timeout_secs: u64,
+    /// A signed event further than this from now is refused.
+    pub signature_tolerance_secs: u64,
+    /// Descriptions (and deleted documents) handled per sweep.
+    pub sweep_batch: i64,
+    /// A description still waiting this long is queued again by the sweep.
+    pub resync_after_secs: i64,
 }
 
 /// The admin screens (`src/admin.rs`).
@@ -159,6 +218,16 @@ impl Config {
     fn check(&self) -> Result<(), ConfigError> {
         if self.environment == Environment::Production && self.log.format == LogFormat::Pretty {
             return Err(ConfigError::Invalid("production logs must be json".into()));
+        }
+        let loopback = self
+            .internal
+            .bind
+            .parse::<std::net::SocketAddr>()
+            .is_ok_and(|a| a.ip().is_loopback());
+        if !loopback {
+            return Err(ConfigError::Invalid(
+                "internal.bind must be a loopback address".into(),
+            ));
         }
         Ok(())
     }

@@ -226,9 +226,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bui",
+ "hmac",
  "serde",
  "serde_json",
  "sha2",
+ "thiserror",
  "tracing",
  "uuid",
 ]

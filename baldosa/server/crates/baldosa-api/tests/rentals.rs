@@ -14,7 +14,7 @@ use baldosa_api::{
     config::Config,
     db::MIGRATOR,
     rentals::{self, PayWith, RentError, RentRequest},
-    repo::{chunks, rentals as repo, world},
+    repo::{chunks, world},
 };
 use common::{fake_wallet, *};
 use http_body_util::BodyExt;
@@ -154,7 +154,10 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     assert_eq!(r.body["status"], "ok", "{}", r.body);
     assert!(has_key(&r, "tile:3:-4") && has_key(&r, "wallet") && has_key(&r, "chunk:0:-1"));
     let route = r.body["then"]["route"].as_str().unwrap();
-    assert!(route.starts_with("/listing/edit?rental="), "{route}");
+    assert!(
+        route.starts_with("/content/pick/baldosa.ad?then=rental.attach_ad&rental_id="),
+        "{route}"
+    );
     assert_eq!(balance(&pool, ana_id).await, 700);
 
     // A retry with the same key replays the result; nothing is charged twice.
@@ -162,23 +165,37 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     assert_eq!(again.body, r.body);
     assert_eq!(balance(&pool, ana_id).await, 700);
 
-    // Set up the listing on the new rental: the tile goes on the wall.
+    // Attach an ad (a CMS document, projected as a listing) to the new rental: the tile goes on
+    // the wall.
     let rental: Uuid = route
-        .trim_start_matches("/listing/edit?rental=")
+        .trim_start_matches("/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=")
         .parse()
         .unwrap();
-    let editor = screen(&app, route, Some(&ana)).await;
-    assert_eq!(editor.status, StatusCode::OK, "{}", editor.body);
     let image = ready_image(&pool, ana_id, "#3B82F6").await;
+    let ad = Uuid::now_v7();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query!(
+        "INSERT INTO listings (id, owner_id, title) VALUES ($1, $2, 'Ana''s bakery')",
+        ad,
+        ana_id
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO listing_images (listing_id, position, image_id) VALUES ($1, 0, $2)",
+        ad,
+        image
+    )
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
     let saved = action(
         &app,
-        "listing.save",
+        "rental.attach_ad",
         &ana,
-        json!({
-            "rental_id": rental.to_string(), "title": "Ana's bakery", "description": "Bread",
-            "link_url": "https://example.org", "contact": "", "accent_color": "",
-            "image_ids": [image.to_string()]
-        }),
+        json!({ "rental_id": rental.to_string(), "document_id": ad.to_string() }),
     )
     .await;
     assert_eq!(saved.body["status"], "ok", "{}", saved.body);
@@ -653,105 +670,131 @@ async fn admins_grow_the_world_after_a_preview(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn listings_are_checked_and_shown_on_one_tile(pool: PgPool) {
+async fn ads_from_the_cms_are_attached_to_one_tile(pool: PgPool) {
+    use baldosa_api::ads::{self, Applied, SavedDoc};
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
     let ben = user(&pool, "Ben").await;
-    let theirs = ready_image(&pool, ben, "#222222").await;
-    let mine = ready_image(&pool, ana_id, "#3B82F6").await;
-    let base = |images: Vec<String>, link: &str| {
-        json!({ "title": "Studio", "description": "", "link_url": link, "contact": "",
-                "accent_color": "#aabbcc", "image_ids": images })
+    let (ad, picture) = (Uuid::now_v7(), Uuid::now_v7());
+    let doc = |owner: Uuid, version: i32, status: &str, hidden: bool| -> SavedDoc {
+        serde_json::from_value(json!({
+            "document_id": ad, "template": "baldosa.ad", "space": "baldosa", "owner_id": owner,
+            "version": version, "hidden": hidden,
+            "projection": { "title": " Studio ", "accent": "#aabbcc",
+                            "tile_image": { "id": picture, "status": status } },
+        }))
+        .unwrap()
     };
-    // Someone else's image, a non-https link, no images.
+    let apply = |d: SavedDoc| {
+        let pool = pool.clone();
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            let a = ads::apply_saved(&mut tx, &d).await.unwrap();
+            tx.commit().await.unwrap();
+            a
+        }
+    };
+    // The CMS's `document.saved`: an ad waits for its tile picture, then becomes a listing whose
+    // picture Baldosa renders.
+    assert!(matches!(
+        apply(doc(ana_id, 1, "processing", false)).await,
+        Applied::Skipped(_)
+    ));
+    assert_eq!(
+        apply(doc(ana_id, 2, "ready", false)).await,
+        Applied::Projected {
+            render: Some(picture)
+        }
+    );
+    let row = sqlx::query!(
+        "SELECT title, accent_color, cms_version FROM listings WHERE id = $1",
+        ad
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (
+            row.title.as_str(),
+            row.accent_color.as_deref(),
+            row.cms_version
+        ),
+        ("Studio", Some("#AABBCC"), 2)
+    );
+    // Older versions and another owner's copy are ignored; a repeat queues nothing new.
+    assert!(matches!(
+        apply(doc(ana_id, 1, "ready", false)).await,
+        Applied::Skipped(_)
+    ));
+    assert!(matches!(
+        apply(doc(ben, 3, "ready", false)).await,
+        Applied::Skipped(_)
+    ));
+    assert_eq!(
+        apply(doc(ana_id, 2, "ready", false)).await,
+        Applied::Projected { render: None }
+    );
+
+    // Rent two tiles; the ad can be on only one of them while it is paid.
+    grant(&pool, ana_id, 1_000).await;
+    let mut tiles = Vec::new();
+    for (x, key) in [(0, "one"), (1, "two")] {
+        let r = rentals::create(
+            &pool,
+            &config(),
+            ana_id,
+            RentRequest {
+                x,
+                y: 0,
+                days: 7,
+                listing: None,
+                pay_with: PayWith::Coins,
+            },
+            key,
+            now(),
+        )
+        .await
+        .unwrap();
+        tiles.push(r.rental.id);
+    }
+    let attach = |rental: Uuid, document: Uuid| json!({ "rental_id": rental.to_string(), "document_id": document.to_string() });
+    let r = action(&app, "rental.attach_ad", &ana, attach(tiles[0], ad)).await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    assert!(has_key(&r, "tile:0:0"), "{}", r.body);
+    let r = action(&app, "rental.attach_ad", &ana, attach(tiles[1], ad)).await;
+    assert_eq!(r.body["code"], "listing_in_use", "{}", r.body);
+    // An ad Baldosa has not heard of is fetched from the CMS first (not running here).
     let r = action(
         &app,
-        "listing.save",
+        "rental.attach_ad",
         &ana,
-        base(vec![theirs.to_string()], ""),
+        attach(tiles[1], Uuid::now_v7()),
     )
     .await;
-    assert_eq!(r.body["status"], "invalid", "{}", r.body);
-    let r = action(
-        &app,
-        "listing.save",
-        &ana,
-        base(vec![mine.to_string()], "http://x.org"),
-    )
-    .await;
-    assert!(r.body["field_errors"]["link_url"].is_string(), "{}", r.body);
-    let r = action(&app, "listing.save", &ana, base(vec![], "")).await;
+    // Not found when a local CMS answers, unavailable when none runs.
     assert!(
-        r.body["field_errors"]["image_ids"].is_string(),
+        matches!(r.body["code"].as_str(), Some("unavailable" | "not_found")),
         "{}",
         r.body
     );
-    // A draft (no tile): saved with the colour normalised.
-    let r = action(
-        &app,
-        "listing.save",
-        &ana,
-        base(vec![mine.to_string()], "https://x.org"),
-    )
-    .await;
-    assert_eq!(r.body["status"], "ok", "{}", r.body);
-    let id: Uuid = r.body["then"]["route"]
-        .as_str()
-        .unwrap()
-        .trim_start_matches("/listing/edit?listing=")
-        .parse()
-        .unwrap();
-    let colour = sqlx::query_scalar!("SELECT accent_color FROM listings WHERE id = $1", id)
+
+    // Hidden in the CMS: hidden here. Deleted in the CMS: off the tile, which stays rented.
+    apply(doc(ana_id, 3, "ready", true)).await;
+    let moderation = sqlx::query_scalar!("SELECT moderation FROM listings WHERE id = $1", ad)
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(colour.as_deref(), Some("#AABBCC"));
-    let editor = screen(&app, &format!("/listing/edit?listing={id}"), Some(&ana)).await;
-    assert_eq!(editor.status, StatusCode::OK, "{}", editor.body);
-    assert!(editor.body.to_string().contains("image_upload"));
-
-    // Rent two tiles; the listing can be on only one of them while it is paid.
-    grant(&pool, ana_id, 1_000).await;
-    let one = rentals::create(
-        &pool,
-        &config(),
-        ana_id,
-        RentRequest {
-            x: 0,
-            y: 0,
-            days: 7,
-            listing: Some(id),
-            pay_with: PayWith::Coins,
-        },
-        "one",
-        now(),
-    )
-    .await
-    .unwrap();
-    assert_eq!(one.rental.listing_id, Some(id));
-    let two = rentals::create(
-        &pool,
-        &config(),
-        ana_id,
-        RentRequest {
-            x: 1,
-            y: 0,
-            days: 7,
-            listing: Some(id),
-            pay_with: PayWith::Coins,
-        },
-        "two",
-        now(),
-    )
-    .await;
-    assert!(
-        matches!(two, Err(RentError::ListingInUse { x: 0, y: 0 })),
-        "{two:?}"
-    );
-    let rentals_n = repo::live_of(&pool, ana_id, now()).await.unwrap().len();
-    assert_eq!(rentals_n, 1);
+    assert_eq!(moderation, "hidden");
+    let mut tx = pool.begin().await.unwrap();
+    assert!(ads::apply_deleted(&mut tx, ad).await.unwrap());
+    tx.commit().await.unwrap();
+    let shown = sqlx::query_scalar!("SELECT listing_id FROM rentals WHERE id = $1", tiles[0])
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(shown, None);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -807,11 +850,11 @@ async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
         .unwrap();
 }
 
-/// The sweeper and `listing.save` both lock listing before rental. Each round releases them at the
+/// The sweeper and `rental.attach_ad` both lock listing before rental. Each round releases them at the
 /// same moment from behind a held listing lock; with opposite lock orders (as before) one of them
 /// could be chosen as a deadlock victim. Retries are off, so a deadlock fails the test.
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn the_sweeper_and_listing_save_do_not_deadlock(pool: PgPool) {
+async fn the_sweeper_and_attaching_an_ad_do_not_deadlock(pool: PgPool) {
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -842,22 +885,7 @@ async fn the_sweeper_and_listing_save_do_not_deadlock(pool: PgPool) {
         });
         let save = tokio::spawn({
             let (pool, c) = (pool.clone(), c.clone());
-            async move {
-                baldosa_api::listings::save(
-                    &pool,
-                    &c,
-                    ana,
-                    &baldosa_api::listings::ListingInput {
-                        listing: Some(listing),
-                        rental: Some(rental),
-                        title: format!("Bakery {round}"),
-                        image_ids: vec![image.to_string()],
-                        ..Default::default()
-                    },
-                    now(),
-                )
-                .await
-            }
+            async move { baldosa_api::listings::attach(&pool, &c, ana, rental, listing, now()).await }
         });
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         hold.commit().await.unwrap();

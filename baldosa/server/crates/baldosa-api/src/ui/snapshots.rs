@@ -525,13 +525,12 @@ mod rentals {
     use crate::{
         passes::PassBalance,
         repo::{
-            listings::{Listing, ListingImage, OwnListing},
+            listings::OwnListing,
             rentals::{MyTile, Rental},
             reports::Report,
         },
         ui::screens::{
             admin::{reports, world},
-            listing::{self, EditorView},
             my_tiles, rent, report, tile,
         },
     };
@@ -690,88 +689,6 @@ mod rentals {
                 &view(Availability::Reserved { until }, None, 0)
             ))
         );
-    }
-
-    fn listing_row(moderation: &str) -> Listing {
-        Listing {
-            id: id(500),
-            owner_id: id(1),
-            title: "Ana's bakery".into(),
-            description: "Sourdough every Saturday.".into(),
-            link_url: Some("https://example.org/bakery".into()),
-            contact: Some("hello@example.org".into()),
-            accent_color: Some("#3B82F6".into()),
-            moderation: moderation.into(),
-            rev: 4,
-        }
-    }
-
-    fn ready(n: u128) -> ListingImage {
-        ListingImage {
-            image_id: id(n),
-            status: "ready".into(),
-            accent_color: Some("#F59E0B".into()),
-        }
-    }
-
-    #[test]
-    fn listing_edit_new_for_a_rental() {
-        insta::assert_json_snapshot!(checked(listing::screen(
-            &config(),
-            &EditorView {
-                listing: None,
-                images: Vec::new(),
-                rental: Some(rental(false)),
-                attach: true,
-            }
-        )));
-    }
-
-    #[test]
-    fn listing_edit_existing() {
-        insta::assert_json_snapshot!(checked(listing::screen(
-            &config(),
-            &EditorView {
-                listing: Some(listing_row("visible")),
-                images: vec![
-                    ready(900),
-                    ListingImage {
-                        image_id: id(901),
-                        status: "processing".into(),
-                        accent_color: None,
-                    },
-                ],
-                rental: Some(rental(true)),
-                attach: false,
-            }
-        )));
-    }
-
-    #[test]
-    fn listing_edit_hidden_archived() {
-        insta::assert_json_snapshot!(checked(listing::screen(
-            &config(),
-            &EditorView {
-                listing: Some(listing_row("hidden")),
-                images: vec![ready(900)],
-                rental: None,
-                attach: false,
-            }
-        )));
-    }
-
-    #[test]
-    fn listing_edit_baseline_client_gets_fallbacks() {
-        let s = listing::screen(
-            &config(),
-            &EditorView {
-                listing: Some(listing_row("visible")),
-                images: vec![ready(900)],
-                rental: None,
-                attach: false,
-            },
-        );
-        insta::assert_json_snapshot!(s.for_client(&bui::Capabilities::baseline()));
     }
 
     #[test]

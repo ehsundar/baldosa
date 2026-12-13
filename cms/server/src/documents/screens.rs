@@ -114,7 +114,10 @@ async fn view(ctx: &Ctx, place: &Place, id: Uuid) -> Result<Screen, ApiError> {
         return Err(ApiError::NotFound);
     }
     let images = images_of(ctx, t, &[&doc]).await?;
-    let owner = ctx.viewer.as_ref().is_some_and(|v| v.user_id == doc.owner_id);
+    let owner = ctx
+        .viewer
+        .as_ref()
+        .is_some_and(|v| v.user_id == doc.owner_id);
     let can_edit = owner
         && place.app().is_some_and(|app| {
             ctx.viewer
@@ -154,10 +157,12 @@ async fn edit(ctx: &Ctx, place: &Place, id: Uuid) -> Result<Screen, ApiError> {
         "content.document.save",
     );
     let delete = t.policy.create != Create::App
-        && ctx
-            .viewer
-            .as_ref()
-            .is_some_and(|v| v.can(&permission(place.app().unwrap_or(""), "content.document.delete")));
+        && ctx.viewer.as_ref().is_some_and(|v| {
+            v.can(&permission(
+                place.app().unwrap_or(""),
+                "content.document.delete",
+            ))
+        });
     Ok(render::editor_screen(
         t,
         form,
@@ -220,9 +225,20 @@ async fn page_of(
     let size = ctx.config().limits.documents.list_page_size;
     let page: i64 = match query.get("page") {
         None => 1,
-        Some(p) => p.parse().ok().filter(|p| *p >= 1).ok_or(ApiError::NotFound)?,
+        Some(p) => p
+            .parse()
+            .ok()
+            .filter(|p| *p >= 1)
+            .ok_or(ApiError::NotFound)?,
     };
-    let mut docs = repo::list_owned(ctx.db(), user, &t.id, size + 1, (page - 1).saturating_mul(size)).await?;
+    let mut docs = repo::list_owned(
+        ctx.db(),
+        user,
+        &t.id,
+        size + 1,
+        (page - 1).saturating_mul(size),
+    )
+    .await?;
     let more = docs.len() > usize::try_from(size).unwrap_or(usize::MAX);
     docs.truncate(usize::try_from(size).unwrap_or(0));
     Ok((docs, page, more))
@@ -271,7 +287,7 @@ async fn mine(
         l = l.next(format!("/content/mine/{}?page={}", t.id, page + 1), 3);
     }
     let mut s = Screen::push("content_mine", format!("/content/mine/{}", t.id))
-        .title(t.plural.clone())
+        .title(format!("Your {}", t.plural.to_lowercase()))
         .refresh_on([super::list_key(&t.id)])
         .body(ui![l]);
     if can_create {
@@ -304,7 +320,13 @@ async fn pick(
             for (k, v) in &params {
                 a = a.param(k.clone(), v.clone());
             }
-            render::list_row(ctx.config(), t, d, &images, a.param("document_id", d.id.to_string()))
+            render::list_row(
+                ctx.config(),
+                t,
+                d,
+                &images,
+                a.param("document_id", d.id.to_string()),
+            )
         })
         .collect();
     let mut passthrough = format!("then={then}");
@@ -318,23 +340,30 @@ async fn pick(
         empty_state(format!("No {} yet", t.plural.to_lowercase()))
             .icon(Icon::Inbox)
             .message(format!("Make a new {} to use here.", t.noun()))
-            .button(button(format!("New {}", t.noun()), Action::navigate(new_route.clone()))),
+            .button(button(
+                format!("New {}", t.noun()),
+                Action::navigate(new_route.clone()),
+            )),
     );
     if more {
-        l = l.next(format!("/content/pick/{}?{passthrough}&page={}", t.id, page + 1), 3);
+        l = l.next(
+            format!("/content/pick/{}?{passthrough}&page={}", t.id, page + 1),
+            3,
+        );
     }
-    Ok(
-        Screen::push("content_pick", format!("/content/pick/{}?{passthrough}", t.id))
-            .title(format!("Choose {}", t.noun()))
-            .refresh_on([super::list_key(&t.id)])
-            .body(ui![
-                caption(format!("Pick one of your {}.", t.plural.to_lowercase())),
-                l
-            ])
-            .toolbar(ui![icon_button(
-                Icon::Add,
-                format!("New {}", t.noun()),
-                Action::navigate(new_route)
-            )]),
+    Ok(Screen::push(
+        "content_pick",
+        format!("/content/pick/{}?{passthrough}", t.id),
     )
+    .title(format!("Choose {}", t.noun()))
+    .refresh_on([super::list_key(&t.id)])
+    .body(ui![
+        caption(format!("Pick one of your {}.", t.plural.to_lowercase())),
+        l
+    ])
+    .toolbar(ui![icon_button(
+        Icon::Add,
+        format!("New {}", t.noun()),
+        Action::navigate(new_route)
+    )]))
 }

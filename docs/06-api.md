@@ -111,7 +111,12 @@ Signing in and out happens at the platform identity service (`/auth/login`, `/au
 }
 ```
 
-### 2.3 Media (signed in)
+### 2.3 Media (signed in, answered by the CMS)
+
+Since ADR-0029 these paths are the CMS's: the gateway's `cms_content` mount sends `/baldosa/api/v1/media/*` to the
+CMS as `/v1/mounts/baldosa/media/*`, with Baldosa's identity and permission `baldosa.media.upload`
+([Content templates §7](22-content-templates.md#7-media)). Baldosa itself no longer answers them (`404` straight to
+the API).
 
 | Method | Path | Description |
 |---|---|---|
@@ -146,7 +151,7 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 |---|---|---|
 | `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Buy, Extend, Edit, Report, admin Hide); visitors get "Sign in to buy" on empty tiles | public |
 | `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance | member |
-| `/listing/edit?rental={id}` · `?listing={id}` · no query | Listing editor (`image_upload`, `colour_picker`, `tile_preview` islands); `?rental=` shows the listing on that rental when saved, no query makes an unattached listing | owner |
+| `/content/…` | An ad's sheet, editor, list and picker: CMS screens through the gateway's `cms_content` mount (`/content/documents/{id}`, `…/edit`, `/content/new/baldosa.ad`, `/content/mine/baldosa.ad`, `/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=…`), [Content templates §6](22-content-templates.md#6-mounts) | per template |
 | `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
 | `/wallet` | The platform wallet's balance, your passes ("Buy passes" for web clients), and a link to `/store/wallet` for history and vouchers (web clients) | member |
 | `/me` | Profile, platform account, sign out (here or everywhere); links to "My tiles" and the wallet | member |
@@ -170,9 +175,9 @@ is served from M4.
 
 | Action id | Params | Effect | Coins? |
 |---|---|---|:-:|
-| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` an archived listing). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](05-coins-and-rentals.md#8-passes-from-the-store)). Then `/listing/edit?rental=` when no listing | ✅ |
+| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` one of the member's ads not on a tile). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](05-coins-and-rentals.md#8-passes-from-the-store)). Then the ad picker (`/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=…`) when no ad | ✅ |
 | `rental.renew` | `rental_id, days, pay_with?` | Debits price (`store` mode: holds it in the platform wallet and captures after commit, [Coins §6.1](05-coins-and-rentals.md#61-paying-from-the-platform-wallet-storewallet--store); the wallet unreachable is `wallet_unavailable`) (or, with `pay_with: "pass"`, uses a renewal pass of exactly `days`), extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
-| `listing.save` | `rental_id?, listing_id?, title, description, link_url, contact, image_ids[] (ordered; [0] = tile), accent_color?` | Creates/updates listing, attaches to rental, queues publish. `link_url`: `https://` only; colour stored upper case; images must be the owner's and not failed | |
+| `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `baldosa.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use` | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `profile.update` | `display_name` | | |
 | `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |

@@ -19,8 +19,7 @@ use crate::{
     },
     config::Config,
     error::ApiError,
-    ratelimit::RateLimiter,
-    routes::{auth as auth_routes, config as config_route, health, media, openapi},
+    routes::{auth as auth_routes, config as config_route, health, openapi},
     storage::Storage,
     store::client::StoreClient,
     ui,
@@ -35,9 +34,7 @@ pub struct AppState {
     pub users: Arc<UserCache>,
     /// The platform identity service's internal API.
     pub identity: IdentityClient,
-    /// Upload slot requests per user (`limits.rate.upload_slots_per_user`).
-    pub upload_slot_limit: Arc<RateLimiter>,
-    /// Both buckets: presigned uploads and checks of the private bucket (`[storage]`).
+    /// Both buckets (`[storage]`).
     pub storage: Storage,
     /// The platform wallet's client (balances, holds, grants).
     pub wallet: StoreClient,
@@ -49,7 +46,6 @@ impl AppState {
         Ok(Self {
             users: Arc::new(UserCache::new(&config)),
             identity: IdentityClient::new(&config),
-            upload_slot_limit: Arc::new(RateLimiter::new(config.limits.rate.upload_slots_per_user)),
             storage: Storage::new(&config.storage),
             wallet: StoreClient::new(&config),
             db,
@@ -69,13 +65,6 @@ pub fn router(state: AppState) -> anyhow::Result<Router> {
         .route("/v1/config", get(config_route::get_config))
         .route("/v1/openapi.json", get(openapi::get_openapi))
         .route("/v1/auth/session", get(auth_routes::get_session))
-        .route("/v1/media/uploads", post(media::post_upload))
-        .route(
-            "/v1/media/uploads/{id}/complete",
-            post(media::post_complete),
-        )
-        .route("/v1/media/images/{id}", get(media::get_image))
-        .route("/v1/media/images/{id}/recrop", post(media::post_recrop))
         .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
         .route("/v1/ui/theme", get(ui::get_theme))
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))

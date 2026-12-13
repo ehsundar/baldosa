@@ -210,7 +210,10 @@ fn check_field(
                 Some(Value::String(parsed[0].to_string()))
             } else {
                 Some(Value::Array(
-                    parsed.iter().map(|i| Value::String(i.to_string())).collect(),
+                    parsed
+                        .iter()
+                        .map(|i| Value::String(i.to_string()))
+                        .collect(),
                 ))
             }
         }
@@ -243,7 +246,10 @@ pub fn check(
         && serde_json::to_vec(&data).map_or(usize::MAX, |b| b.len()) > limits.document_bytes
         && let Some(f) = template.fields.first()
     {
-        problems.push(problem(f, "This is too long altogether. Shorten some fields."));
+        problems.push(problem(
+            f,
+            "This is too long altogether. Shorten some fields.",
+        ));
     }
     if problems.is_empty() {
         Ok(Checked { data, images })
@@ -265,9 +271,11 @@ pub fn to_params(template: &Template, data: &Map<String, Value>) -> Params {
                 Some(n) => FormValue::Integer(n),
                 None => continue,
             },
-            Value::Array(a) => {
-                FormValue::List(a.iter().filter_map(|x| x.as_str().map(str::to_owned)).collect())
-            }
+            Value::Array(a) => FormValue::List(
+                a.iter()
+                    .filter_map(|x| x.as_str().map(str::to_owned))
+                    .collect(),
+            ),
             _ => continue,
         };
         p.insert(f.name.clone(), fv);
@@ -354,17 +362,19 @@ pub fn project(
                 .map_or(Value::Null, |s| {
                     Value::String(plain(s, limits.projection_text_chars))
                 }),
-            Projected::ImageAt(f, i) => image_ids(data, f)
-                .get(*i)
-                .map_or(Value::Null, |id| match image(*id) {
-                    Some(facts) => json!({
-                        "id": id,
-                        "status": facts.status,
-                        "accent_color": facts.accent_color,
-                        "master_sha256": facts.master_sha256,
-                    }),
-                    None => json!({ "id": id, "status": "missing" }),
-                }),
+            Projected::ImageAt(f, i) => {
+                image_ids(data, f)
+                    .get(*i)
+                    .map_or(Value::Null, |id| match image(*id) {
+                        Some(facts) => json!({
+                            "id": id,
+                            "status": facts.status,
+                            "accent_color": facts.accent_color,
+                            "master_sha256": facts.master_sha256,
+                        }),
+                        None => json!({ "id": id, "status": "missing" }),
+                    })
+            }
         };
         out.insert(name.clone(), v);
     }
@@ -382,7 +392,9 @@ mod tests {
     }
 
     fn params(v: &[(&str, FormValue)]) -> Params {
-        v.iter().map(|(k, v)| ((*k).to_owned(), v.clone())).collect()
+        v.iter()
+            .map(|(k, v)| ((*k).to_owned(), v.clone()))
+            .collect()
     }
 
     #[test]
@@ -408,7 +420,10 @@ mod tests {
         assert_eq!(ok.data["description"], "Every morning.\nFrom 7.");
         assert_eq!(ok.data["accent"], "#A1B2C3");
         assert!(!ok.data.contains_key("link_url"));
-        assert_eq!(to_params(ad, &ok.data)["images"], FormValue::List(vec![id.to_string()]));
+        assert_eq!(
+            to_params(ad, &ok.data)["images"],
+            FormValue::List(vec![id.to_string()])
+        );
 
         let bad = check(
             ad,
@@ -425,7 +440,10 @@ mod tests {
         let dup = check(
             ad,
             &params(&[
-                ("images", FormValue::List(vec![id.to_string(), id.to_string()])),
+                (
+                    "images",
+                    FormValue::List(vec![id.to_string(), id.to_string()]),
+                ),
                 ("title", "t".into()),
             ]),
             &l,
@@ -438,14 +456,22 @@ mod tests {
     fn a_body_projects_as_plain_text() {
         let (t, l) = setup();
         let body = t.get("finexito.task-body").unwrap();
-        let c = check(body, &params(&[("body", "# Plan\n\n- *one*\n- two".into())]), &l).unwrap();
+        let c = check(
+            body,
+            &params(&[("body", "# Plan\n\n- *one*\n- two".into())]),
+            &l,
+        )
+        .unwrap();
         assert_eq!(
             project(body, &c.data, &l, |_| None),
-            json!({ "text": "Plan\n\none\n\ntwo" })
+            json!({ "body": "# Plan\n\n- *one*\n- two", "text": "Plan\n\none\n\ntwo" })
         );
         // An empty body is fine (not required) and projects as null.
         let e = check(body, &Params::new(), &l).unwrap();
-        assert_eq!(project(body, &e.data, &l, |_| None), json!({ "text": null }));
+        assert_eq!(
+            project(body, &e.data, &l, |_| None),
+            json!({ "body": null, "text": null })
+        );
     }
 
     #[test]

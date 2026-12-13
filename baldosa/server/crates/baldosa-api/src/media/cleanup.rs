@@ -3,7 +3,8 @@
 //!
 //! Rows are deleted before objects: an image that a listing attached meanwhile is kept (the delete
 //! checks references), and an object whose row is gone is at worst left for the orphan sweep, never
-//! the other way round (a row pointing at a deleted object).
+//! the other way round (a row pointing at a deleted object). Uploads and masters are the CMS's
+//! (ADR-0029); Baldosa only owns the tile sizes it renders into `i/`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -15,7 +16,7 @@ use uuid::Uuid;
 use crate::{
     config::{Config, MediaConfig},
     published::{self, ChunkDocument, WORLD_KEY, WorldDocument},
-    repo::{images, listings, uploads},
+    repo::{images, listings},
     storage::ObjectStore,
 };
 
@@ -26,19 +27,14 @@ pub struct Report {
     pub failed_images: usize,
     /// Images unused for `unreferenced_retention_days`.
     pub unreferenced_images: usize,
-    /// Upload rows (and their originals) no image is made from any more.
-    pub originals: usize,
-    /// Upload slots that never completed.
-    pub abandoned_uploads: usize,
-    /// Objects without a row (`i/`, `incoming/`, `originals/`).
+    /// Tile-picture objects without a row (`i/`).
     pub orphan_objects: usize,
     /// Superseded chunk and tile documents.
     pub superseded_documents: usize,
 }
 
-pub struct Cleanup<P, S> {
+pub struct Cleanup<S> {
     pool: PgPool,
-    private: P,
     public: S,
     media: MediaConfig,
 }
@@ -47,11 +43,10 @@ fn days(n: u32) -> Duration {
     Duration::days(i64::from(n))
 }
 
-impl<P: ObjectStore, S: ObjectStore> Cleanup<P, S> {
-    pub fn new(pool: PgPool, private: P, public: S, config: &Config) -> Self {
+impl<S: ObjectStore> Cleanup<S> {
+    pub fn new(pool: PgPool, public: S, config: &Config) -> Self {
         Self {
             pool,
-            private,
             public,
             media: config.media,
         }
@@ -70,15 +65,6 @@ impl<P: ObjectStore, S: ObjectStore> Cleanup<P, S> {
         let deleted = images::delete_unreferenced(&self.pool, &unused, unused_cutoff).await?;
         report.unreferenced_images = self.delete_variants(&deleted).await?;
 
-        let unused_uploads = uploads::unused_completed(&self.pool).await?;
-        report.originals = self.delete_uploads(&unused_uploads).await?;
-        let abandoned = uploads::abandoned(
-            &self.pool,
-            now - days(self.media.abandoned_upload_retention_days),
-        )
-        .await?;
-        report.abandoned_uploads = self.delete_uploads(&abandoned).await?;
-
         report.orphan_objects = self.sweep_orphans(now).await?;
         report.superseded_documents = self.delete_superseded(now).await?;
         Ok(report)
@@ -94,21 +80,10 @@ impl<P: ObjectStore, S: ObjectStore> Cleanup<P, S> {
         Ok(deleted.len())
     }
 
-    async fn delete_uploads(&self, rows: &[(Uuid, String)]) -> anyhow::Result<usize> {
-        let ids: Vec<Uuid> = rows.iter().map(|(id, _)| *id).collect();
-        let deleted = uploads::delete(&self.pool, &ids).await?;
-        let keys: Vec<String> = deleted
-            .iter()
-            .flat_map(|id| [uploads::incoming_key(*id), uploads::original_key(*id)])
-            .collect();
-        self.private.delete(&keys).await?;
-        Ok(deleted.len())
-    }
-
-    /// Objects no row accounts for, older than a day (a younger one may belong to a write in flight):
-    /// variants of deleted images, and private objects that are not their upload's current key.
+    /// Tile pictures no row accounts for, older than `orphan_grace_days` (a younger one may belong to
+    /// a render in flight). Uploads and masters belong to the CMS (ADR-0029).
     async fn sweep_orphans(&self, now: OffsetDateTime) -> anyhow::Result<usize> {
-        let settled = now - days(self.media.abandoned_upload_retention_days);
+        let settled = now - days(self.media.orphan_grace_days);
         let image_ids: HashSet<Uuid> = images::all_ids(&self.pool).await?.into_iter().collect();
         let public: Vec<String> = self
             .public
@@ -122,21 +97,7 @@ impl<P: ObjectStore, S: ObjectStore> Cleanup<P, S> {
             .map(|(key, _)| key)
             .collect();
         self.public.delete(&public).await?;
-
-        let current: HashSet<String> = uploads::all_keys(&self.pool).await?.into_iter().collect();
-        let mut private = Vec::new();
-        for prefix in ["incoming/", "originals/"] {
-            private.extend(
-                self.private
-                    .list_modified(prefix)
-                    .await?
-                    .into_iter()
-                    .filter(|(key, at)| *at < settled && !current.contains(key))
-                    .map(|(key, _)| key),
-            );
-        }
-        self.private.delete(&private).await?;
-        Ok(public.len() + private.len())
+        Ok(public.len())
     }
 
     /// Chunk versions and tile document revisions whose successor was written more than

@@ -201,7 +201,15 @@ no defaults of its own.
   result and every fulfilment, coins included, goes through the bus.
 - Later, if it earns its place: Baldosa's publisher outbox, the image worker's queue, Finexito reminders.
   None of them must move.
-- **Proposed** ([ADR-0029](adr/0029-cms-templates-and-documents.md), [Templates and documents](22-content-templates.md)):
-  every event and background step moves onto the bus: media processing (`media.process`), CMS → app
-  deliveries (`deliver.<app>`, re-published on the app's own bus), Baldosa's tile pictures and its publisher
-  (`publish.*`), and Finexito's calls to the CMS.
+- **Content** ([ADR-0029](adr/0029-cms-templates-and-documents.md), [Templates and documents](22-content-templates.md) §0, §8):
+  - the CMS: picture processing (`media.image.submitted` → `media-process`, then `media.image.settled`),
+    the daily media cleanup, and one delivery subscription per connected app (`deliver.<app>` on
+    `document.*`) that signs and POSTs each event to the app;
+  - the apps re-publish what they receive on their own bus as `cms.document.saved` / `cms.document.deleted`;
+  - Baldosa: `ads-project` (the ad projection), `tile-images-render` (`tile-images.render`) and the scheduled
+    `tile-images-sweep`;
+  - Finexito: `task-body-sync` (`task-body.sync`, a description to the CMS), `task-body-project` and the
+    scheduled `task-bodies-sweep`.
+
+  A service that is down or a link that is off only delays these: the messages wait and retry. Baldosa's
+  publisher outbox has **not** moved yet (it already recovers on its own; see §0 of Templates and documents).

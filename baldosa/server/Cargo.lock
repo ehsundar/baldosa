@@ -540,6 +540,7 @@ dependencies = [
  "image",
  "insta",
  "jsonwebtoken",
+ "media",
  "reqwest",
  "rsa",
  "schemars",
@@ -630,9 +631,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "bui",
+ "hmac",
  "serde",
  "serde_json",
  "sha2",
+ "thiserror",
  "tracing",
  "uuid",
 ]
@@ -1849,6 +1852,19 @@ checksum = "69b6441f590336821bb897fb28fc622898ccceb1d6cea3fde5ea86b090c4de98"
 dependencies = [
  "cfg-if",
  "digest 0.11.3",
+]
+
+[[package]]
+name = "media"
+version = "0.1.0"
+dependencies = [
+ "aws-sdk-s3",
+ "image",
+ "serde",
+ "sha2",
+ "thiserror",
+ "time",
+ "webp",
 ]
 
 [[package]]

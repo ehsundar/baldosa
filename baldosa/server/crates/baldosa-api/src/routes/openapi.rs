@@ -14,7 +14,7 @@ use crate::{app::AppState, routes::config::cache_control};
 #[openapi(
     info(
         title = "Baldosa data API",
-        description = "Auth, media uploads, configuration and health. Public grid data is read from the \
+        description = "Auth, configuration and health. Pictures are uploaded to the CMS (ADR-0029). Public grid data is read from the \
                        bucket, and screens come from the UI API (contract: bui.schema.json)."
     ),
     paths(
@@ -23,22 +23,11 @@ use crate::{app::AppState, routes::config::cache_control};
         crate::routes::config::get_config,
         get_openapi,
         crate::routes::auth::get_session,
-        crate::routes::media::post_upload,
-        crate::routes::media::post_complete,
-        crate::routes::media::get_image,
-        crate::routes::media::post_recrop,
     ),
     components(schemas(
         crate::error::ErrorBody,
         crate::error::ErrorDetail,
         crate::auth::session::UserView,
-        crate::routes::media::CreateUpload,
-        crate::routes::media::UploadSlot,
-        crate::routes::media::CropBody,
-        crate::routes::media::CompleteUpload,
-        crate::routes::media::Recrop,
-        crate::routes::media::ImageAccepted,
-        crate::routes::media::ImageView,
     )),
     tags(
         (name = "health", description = "Liveness and readiness"),
@@ -47,8 +36,6 @@ use crate::{app::AppState, routes::config::cache_control};
                                          service's (/auth/login); the gateway sends the user as X-Auth-* headers. \
                                          Requests not authenticated by a bearer token must send X-Baldosa-Client \
                                          on state-changing requests (CSRF)."),
-        (name = "media", description = "Direct uploads to the private bucket, completion with a square crop, \
-                                          image status (docs/08-media-pipeline.md). Signed in only."),
     )
 )]
 pub struct ApiDoc;

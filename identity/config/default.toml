@@ -162,7 +162,7 @@ permissions = [
     "baldosa.session.revoke_all",
     "baldosa.rental.create",
     "baldosa.rental.renew",
-    "baldosa.listing.save",
+    "baldosa.rental.attach_ad",
     "baldosa.listing.report",
     "baldosa.media.upload",
     "baldosa.content.document.*",

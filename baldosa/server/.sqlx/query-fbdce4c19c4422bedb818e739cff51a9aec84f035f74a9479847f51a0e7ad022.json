@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO listings (id, owner_id, title, accent_color, moderation, cms_version, cms_hidden)\n         VALUES ($1, $2, $3, $4, CASE WHEN $6 THEN 'hidden' ELSE 'visible' END, $5, $6)\n         ON CONFLICT (id) DO UPDATE SET\n             title = EXCLUDED.title,\n             accent_color = EXCLUDED.accent_color,\n             cms_version = EXCLUDED.cms_version,\n             moderation = CASE\n                 WHEN EXCLUDED.cms_hidden THEN 'hidden'\n                 WHEN listings.cms_hidden THEN 'visible'\n                 ELSE listings.moderation END,\n             cms_hidden = EXCLUDED.cms_hidden,\n             updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fbdce4c19c4422bedb818e739cff51a9aec84f035f74a9479847f51a0e7ad022"
+}

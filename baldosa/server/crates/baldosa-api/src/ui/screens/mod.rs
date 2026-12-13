@@ -5,7 +5,6 @@
 
 pub mod admin;
 pub mod gallery;
-pub mod listing;
 pub mod me;
 pub mod my_tiles;
 pub mod rent;
@@ -41,11 +40,6 @@ pub static ROUTES: &[ScreenRoute] = &[
         pattern: "/rent/{x}/{y}",
         access: Access::Member,
         build: rent::build,
-    },
-    ScreenRoute {
-        pattern: "/listing/edit",
-        access: Access::Member,
-        build: listing::build,
     },
     ScreenRoute {
         pattern: "/report/{listing_id}",

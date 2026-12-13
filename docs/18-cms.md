@@ -11,7 +11,10 @@ permissions: every action needs `cms.<action id>` and the admin screens `cms.adm
 comes later; its screens work in any BUI client (`/cms/admin`) and in the admin site's CMS section
 ([Admin site](19-admin.md)).
 
-> **Proposed:** templates, people's documents, generated forms, media and events to apps — [Templates and documents](22-content-templates.md), [ADR-0029](adr/0029-cms-templates-and-documents.md).
+> **Built (ADR-0029):** templates (repo files in `cms/server/templates/`), people's documents, generated forms,
+> picture uploads (the `media` crate, on the CMS's bus) and signed events to apps, an internal API on
+> `127.0.0.1:8087`, and the `/content/` mount every app gets — [Templates and documents](22-content-templates.md),
+> [ADR-0029](adr/0029-cms-templates-and-documents.md).
 
 ## 1. Pieces
 

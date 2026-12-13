@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE images i SET variants = 'withdrawn'\n         WHERE i.variants = 'live'\n           AND i.id IN (SELECT image_id FROM listing_images WHERE listing_id = ANY($1))\n           AND NOT EXISTS (\n               SELECT 1 FROM listing_images li JOIN public_tiles t ON t.listing_id = li.listing_id\n               WHERE li.image_id = i.id\n           )\n         RETURNING i.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "410d0c4786e893bfafdc583afdc37e08e85429884d88c281484fa89ab2ea6bcb"
+}

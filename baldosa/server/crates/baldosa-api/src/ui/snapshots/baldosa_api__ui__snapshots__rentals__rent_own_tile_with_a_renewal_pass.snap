@@ -55,15 +55,28 @@ expression: "checked(rent::screen(&config(), &v))"
       "children": [
         {
           "type": "row",
-          "title": "Edit listing",
-          "subtitle": "Title, pictures, link and colour",
+          "title": "Edit your ad",
+          "subtitle": "Title, picture, text, link and colour",
           "leading": {
             "type": "icon",
             "icon": "edit"
           },
           "action": {
             "type": "navigate",
-            "route": "/listing/edit?rental=01930000-0000-7000-8000-0000000002bc"
+            "route": "/content/documents/01930000-0000-7000-8000-0000000001f4/edit"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Show another ad",
+          "subtitle": "Pick one of your ads or make a new one",
+          "leading": {
+            "type": "icon",
+            "icon": "image"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=01930000-0000-7000-8000-0000000002bc"
           }
         }
       ]

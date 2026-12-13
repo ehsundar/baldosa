@@ -65,7 +65,9 @@ pub async fn build(
     buckets: Buckets,
 ) -> Result<Bus, bus::Error> {
     let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(config.limits.documents.event_timeout_secs))
+        .timeout(Duration::from_secs(
+            config.limits.documents.event_timeout_secs,
+        ))
         .build()
         .map_err(|e| bus::Error::Config(e.to_string()))?;
     let mut b = Bus::builder(pool, config.bus.clone(), config.limits.bus.clone())
@@ -84,8 +86,8 @@ pub async fn build(
             CLEANUP,
             Every(Duration::from_secs(config.media.cleanup_interval_secs)),
         );
-    for (app, a) in &config.apps {
-        if !a.secret.is_empty() {
+    for app in config.apps.keys() {
+        if config.app(app).is_some() {
             b = b.subscribe(&format!("deliver.{app}"), "document.*", deliver);
         }
     }
@@ -207,7 +209,12 @@ pub async fn process_image(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     for (size, body) in &processed.variants {
         buckets
             .public
-            .put(&variant_key(m.image_id, *size), body.clone(), WEBP, CACHE_IMMUTABLE)
+            .put(
+                &variant_key(m.image_id, *size),
+                body.clone(),
+                WEBP,
+                CACHE_IMMUTABLE,
+            )
             .await
             .map_err(HandlerError::retry)?;
     }
@@ -245,7 +252,9 @@ pub async fn process_image(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         .key(m.image_id.to_string()),
     )
     .await?;
-    Ok(Outcome::done_with(json!({ "accent_color": processed.accent_color })))
+    Ok(Outcome::done_with(
+        json!({ "accent_color": processed.accent_color }),
+    ))
 }
 
 /// Publishes `document.saved` for `id` as it is now (its projection follows its pictures).
@@ -291,7 +300,8 @@ pub async fn republish(
 pub async fn image_settled(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let m: ImageMsg = msg.payload_as()?;
     let s = services(ctx)?;
-    let (config, templates, publisher) = (s.config.clone(), s.templates.clone(), s.publisher.clone());
+    let (config, templates, publisher) =
+        (s.config.clone(), s.templates.clone(), s.publisher.clone());
     let docs = repo::documents_using(ctx.tx(), m.image_id).await?;
     for id in &docs {
         republish(ctx.tx(), &publisher, &config, &templates, *id).await?;
@@ -310,7 +320,11 @@ pub async fn deliver(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Some(a) = s.config.app(&app).cloned() else {
         return Err(HandlerError::retry(format!("{app} is not connected")));
     };
-    let template = msg.payload.get("template").and_then(Value::as_str).unwrap_or("");
+    let template = msg
+        .payload
+        .get("template")
+        .and_then(Value::as_str)
+        .unwrap_or("");
     if !a.templates.iter().any(|t| t == template) {
         return Ok(Outcome::Skip(format!("{template} is not {app}'s")));
     }
@@ -370,9 +384,17 @@ pub async fn cleanup(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let sizes = config.limits.images.variant_sizes_px.clone();
     for i in &images {
         let mut keys: Vec<String> = sizes.iter().map(|s| variant_key(i.id, *s)).collect();
-        buckets.public.delete(&keys).await.map_err(HandlerError::retry)?;
+        buckets
+            .public
+            .delete(&keys)
+            .await
+            .map_err(HandlerError::retry)?;
         keys = vec![master_key(i.id)];
-        buckets.private.delete(&keys).await.map_err(HandlerError::retry)?;
+        buckets
+            .private
+            .delete(&keys)
+            .await
+            .map_err(HandlerError::retry)?;
     }
     let ids: Vec<Uuid> = images.iter().map(|i| i.id).collect();
     sqlx::query!("DELETE FROM images WHERE id = ANY($1)", &ids)
@@ -389,7 +411,11 @@ pub async fn cleanup(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     .fetch_all(ctx.pool())
     .await?;
     let keys: Vec<String> = uploads.iter().map(|u| original_key(*u)).collect();
-    buckets.private.delete(&keys).await.map_err(HandlerError::retry)?;
+    buckets
+        .private
+        .delete(&keys)
+        .await
+        .map_err(HandlerError::retry)?;
     sqlx::query!(
         "DELETE FROM uploads u WHERE u.id = ANY($1)
            AND NOT EXISTS (SELECT 1 FROM images i WHERE i.upload_id = u.id)",

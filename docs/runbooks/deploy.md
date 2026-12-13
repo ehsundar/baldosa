@@ -37,6 +37,37 @@ or *Run workflow* in the Actions tab (any branch other than `main` is refused). 
 Migrations run when the new `baldosa-api` / `identity` starts. To rebuild the whole bucket projection (e.g.
 after a fresh database), on the VM: `platform run baldosa-api admin publish --all`.
 
+## First deploy of ADR-0029 (content from the CMS)
+
+Nothing to do by hand: the normal deploy sets it up, and every step is safe to run again.
+
+1. `platform config` runs `cms_link_setup` ([`deploy.sh`](../../platform/deploy.sh)): it fills in what is missing
+   in `/etc/cms/env`, `/etc/baldosa/env` and `/etc/finexito/env` and never changes a value that is set:
+   - `CMS_STORAGE__{ENDPOINT,ACCESS_KEY_ID,SECRET_ACCESS_KEY,PUBLIC_BUCKET,PRIVATE_BUCKET}` copied from
+     `BALDOSA_STORAGE__*` (the CMS stores pictures in Baldosa's buckets, under `cms/`);
+   - one random shared secret per app: `CMS_APPS__BALDOSA__SECRET` = `BALDOSA_CMS__SECRET` and
+     `CMS_APPS__FINEXITO__SECRET` = `FINEXITO_CMS__SECRET`.
+2. The migrations drop the old listings, pictures, uploads and Finexito descriptions (a fresh start, agreed
+   for this release).
+3. `baldosa-api` runs its one-off start-up task `2026-12-ads-from-the-cms` before the bus starts
+   ([`warmup.rs`](../../baldosa/server/crates/baldosa-api/src/warmup.rs), recorded in table `warmups`): it queues
+   a rebuild of every chunk and `world.json`, then deletes the dropped listings' documents (`l/`), tile
+   pictures (`i/`) and old uploads (`incoming/`, `originals/`) from the buckets. If it fails it is logged and
+   tried again at the next start; the service runs either way.
+
+To check afterwards, on the VM:
+
+```bash
+journalctl -u baldosa-api -b | grep -E 'warm-up|internal listener'   # "warm-up done", "cms:true"
+journalctl -u cms -b | grep -iE 'disconnected|listening'              # no "disconnected" app
+journalctl -u finexito -b | grep -i 'internal listener'
+```
+
+A missing secret never stops a service: that link is off and says so at start-up, and the work waits on the
+bus until it is set (then restart the services). **Removing it later:** once every environment has run it,
+delete `cms_link_setup` and its helpers from `deploy.sh` (and its call in `config()`), and the task's entry in
+`warmup.rs` (`TASKS`; the whole module once it is empty). The `warmups` table can stay.
+
 ## Configuration only (without Actions)
 
 ```bash

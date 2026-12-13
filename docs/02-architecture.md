@@ -63,7 +63,7 @@ flowchart LR
 |---|---|---|
 | **Web client** (`baldosa/clients/web/`) | Native shell, grid (WebGL2), web islands; BUI renderer from `@ehsandar/bui` | TypeScript, Vite, React, shadcn/ui |
 | **iOS client** (`baldosa/clients/ios/`) | Native shell, grid (Metal), BUI renderer, iOS islands | Swift 6, SwiftUI, Metal |
-| **API server** (`baldosa/server/`) | Data API, BUI screens and actions, auth, ledger, rentals, image worker, sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
+| **API server** (`baldosa/server/`) | Data API, BUI screens and actions, auth, ledger, rentals, the ad projection and tile pictures (ads are CMS documents, ADR-0029), sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
 | **Database** | All state except image bytes; database `baldosa` on the VM's PostgreSQL ([ADR-0018](adr/0018-shared-host-postgresql.md)) | PostgreSQL 17 |
 | **Identity service** (`identity/`) | Platform sign-in, sessions, tokens; tells the gateway who is calling | Rust, `axum`, `sqlx` ([Identity](16-identity.md)) |
 | **Gateway** | One origin, path routing, `forward_auth`, identity headers, serves the web build | Caddy, native on the VM (`platform/caddy/Caddyfile`, [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)) |
@@ -103,7 +103,7 @@ flowchart TB
         oidc[identity client<br/>internal API]
         jobs[bus · schedules and handlers<br/>sweepers]
         pub[publisher task<br/>outbox → R2]
-        imgw[image worker<br/>private → public bucket]
+        imgw[tile pictures on the bus<br/>CMS master → public bucket]
     end
 
     r_screens --> builders
@@ -131,8 +131,9 @@ Rules of thumb:
   is computed when it changes and published to R2 through a transactional outbox ([Published content](13-published-content.md)).
 - **Three background tasks:** the *bus* ([Bus](21-bus.md): schedules, retries and dead letters in our own
   Postgres; it runs the sweepers — every minute rentals expire and affected chunks are queued), the
-  *publisher* (drains `publish_jobs`, writes bucket objects) and the *image worker* (processes submitted
-  uploads from the private bucket into public variants, [Media pipeline](08-media-pipeline.md)).
+  *publisher* (drains `publish_jobs`, writes bucket objects) and, on the bus, the ad projection and tile-picture
+  renders (`ads-project`, `tile-images-render`, `tile-images-sweep`; uploads themselves are the CMS's since ADR-0029,
+  [Media pipeline](08-media-pipeline.md)).
 
 ## 4. Client internals
 
@@ -234,11 +235,10 @@ sequenceDiagram
     A->>DB: insert rental (EXCLUDE overlap fails → error tile_taken)
     A->>DB: bump chunk version
     A->>DB: COMMIT
-    A-->>C: ActionResult ok · invalidate [tile, chunk, wallet] · then navigate listing editor
-    C->>A: image_upload island: upload slot → PUT original to private bucket → complete with square crop
-    A-->>C: image id (processed by the worker, variants published to the public bucket)
-    C->>A: POST /v1/ui/actions/listing.save {title, …, image_ids}
-    A->>DB: upsert listing, bump chunk version
+    A-->>C: ActionResult ok · invalidate [tile, chunk, wallet] · then navigate the CMS's ad picker
+    Note over C,A: the ad is a CMS document (ADR-0029): made and edited in the CMS, its pictures uploaded there
+    C->>A: POST /v1/ui/actions/rental.attach_ad {rental_id, document_id}
+    A->>DB: project the ad (fetched from the CMS if new), attach it, bump chunk version
     A-->>C: ActionResult ok · invalidate [tile, chunk] · then grid_focus (x,y)
 ```
 

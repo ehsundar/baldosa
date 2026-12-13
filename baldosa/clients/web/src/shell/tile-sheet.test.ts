@@ -73,22 +73,72 @@ describe('tile sheet', () => {
     expect(mergePart(publicTile, { ...part, footer: [] }).footer).toEqual([]);
   });
 
-  it('loads an occupied tile from the CDN, and the actions only when signed in', async () => {
+  it("loads an occupied tile's ad from the CMS, and the actions only when signed in", async () => {
+    const adView: Screen = {
+      bui: '1.0',
+      id: 'content_document',
+      route: '/content/documents/00000000-0000-7000-8000-000000000001',
+      presentation: 'push',
+      title: "Ehsan's bakery",
+      refresh: { keys: ['content:00000000-0000-7000-8000-000000000001'] },
+      toolbar: [
+        {
+          type: 'icon_button',
+          icon: 'edit',
+          label: 'Edit ad',
+          action: { type: 'navigate', route: '/content/documents/x/edit' },
+        },
+      ],
+      body: [{ type: 'text', text: 'Sourdough every Saturday.' }],
+    };
+    const owner: Screen = { ...part, toolbar: adView.toolbar };
     const urls: string[] = [];
     const fetchFn = vi.fn((url: string) => {
       urls.push(url);
-      return Promise.resolve(
-        new Response(JSON.stringify(url.includes('/actions') ? part : publicTile)),
-      );
+      const doc = url.includes('/actions')
+        ? owner
+        : url.includes('/content/')
+          ? adView
+          : publicTile;
+      return Promise.resolve(new Response(JSON.stringify(doc)));
     }) as unknown as typeof fetch;
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
     const deps = { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, imagePx: 1024 };
     const visitor = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: false });
-    expect(urls).toEqual(['https://cdn.test/l/00000000-0000-7000-8000-000000000001/r5.bui-1.json']);
+    expect(urls).toEqual([
+      'https://api.test/v1/ui/screens/content/documents/00000000-0000-7000-8000-000000000001',
+    ]);
+    expect(visitor).toMatchObject({ id: 'tile', route: '/tile/3/-4', presentation: 'sheet' });
+    expect(visitor.body).toEqual(adView.body);
+    expect(visitor.refresh?.keys).toEqual([
+      'tile:3:-4',
+      'listing:00000000-0000-7000-8000-000000000001',
+      'content:00000000-0000-7000-8000-000000000001',
+    ]);
     expect(visitor.footer).toBeUndefined();
     const member = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: true });
     expect(urls).toContain('https://api.test/v1/ui/screens/tile/3/-4/actions');
     expect(member.footer).toEqual(part.footer);
+    // The owner's "Edit ad" is the CMS's; Baldosa's copy of it is dropped.
+    expect(member.toolbar).toHaveLength(1);
+  });
+
+  it('shows the published sheet from the CDN when the CMS cannot answer', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const fetchFn = vi.fn((url: string) =>
+      Promise.resolve(
+        url.includes('/content/')
+          ? new Response('', { status: 502 })
+          : new Response(JSON.stringify(publicTile)),
+      ),
+    ) as unknown as typeof fetch;
+    const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
+    const sheet = await loadTileSheet(
+      { x: 3, y: -4, tile },
+      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false, imagePx: 1024 },
+    );
+    expect(sheet.body).toEqual(publicTile.body);
+    vi.restoreAllMocks();
   });
 
   it('loads an empty tile as a native body plus the actions part', async () => {

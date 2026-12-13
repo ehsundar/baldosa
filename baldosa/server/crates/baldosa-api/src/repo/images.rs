@@ -1,5 +1,6 @@
-//! Images: the worker's queue (`status = 'processing'`, claimed with `SKIP LOCKED`), their derived
-//! values, and the lifecycle of their public variants (`docs/08-media-pipeline.md`).
+//! Tile pictures: Baldosa's renders of the CMS's pictures (ADR-0029). `status = 'processing'` waits
+//! for `tile-images.render` on the bus; the lifecycle of their public variants is
+//! `docs/08-media-pipeline.md`'s.
 
 use sqlx::{PgConnection, PgExecutor, types::Json};
 use time::OffsetDateTime;
@@ -38,7 +39,6 @@ impl From<CropJson> for baldosa_core::media::Crop {
 pub struct Image {
     pub id: Uuid,
     pub owner_id: Uuid,
-    pub upload_id: Option<Uuid>,
     pub crop: Option<Json<CropJson>>,
     pub status: String,
     pub failure_reason: Option<String>,
@@ -51,7 +51,7 @@ pub struct Image {
 pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Image>, sqlx::Error> {
     sqlx::query_as!(
         Image,
-        r#"SELECT id, owner_id, upload_id, crop AS "crop: Json<CropJson>", status, failure_reason,
+        r#"SELECT id, owner_id, crop AS "crop: Json<CropJson>", status, failure_reason,
                   original_width, original_height, accent_color, variants
            FROM images WHERE id = $1"#,
         id
@@ -60,20 +60,16 @@ pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Image>, sql
     .await
 }
 
-/// Queues a new image for the worker.
+/// A new tile picture waiting to be rendered (`tile-images.render`).
 pub async fn insert_processing(
     db: impl PgExecutor<'_>,
     id: Uuid,
     owner: Uuid,
-    upload: Uuid,
-    crop: Option<CropJson>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO images (id, owner_id, upload_id, crop, status) VALUES ($1, $2, $3, $4, 'processing')",
+        "INSERT INTO images (id, owner_id, status) VALUES ($1, $2, 'processing')",
         id,
-        owner,
-        upload,
-        crop.map(Json) as Option<Json<CropJson>>
+        owner
     )
     .execute(db)
     .await?;
@@ -87,70 +83,6 @@ pub async fn count_processing(db: impl PgExecutor<'_>, owner: Uuid) -> Result<i6
         owner
     )
     .fetch_one(db)
-    .await
-}
-
-/// A claimed image: what the worker needs to process it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Claimed {
-    pub id: Uuid,
-    pub upload_id: Option<Uuid>,
-    pub crop: Option<Json<CropJson>>,
-    /// Attempts including this one (the retry budget).
-    pub attempts: i32,
-    /// Drawn fresh by every claim: the worker's fence when it finishes (migration 0020).
-    pub claim_id: Uuid,
-}
-
-/// Claims up to `limit` due images (`FOR UPDATE SKIP LOCKED`), leasing them for `lease_secs`. Each
-/// claim gets a new `claim_id`, so results of an older claim are recognised and dropped.
-pub async fn claim(
-    db: impl PgExecutor<'_>,
-    limit: i64,
-    lease_secs: i64,
-) -> Result<Vec<Claimed>, sqlx::Error> {
-    sqlx::query_as!(
-        Claimed,
-        r#"UPDATE images SET attempts = attempts + 1, claim_id = gen_random_uuid(),
-                             run_after = now() + make_interval(secs => $2::bigint::double precision)
-           WHERE id IN (
-               SELECT id FROM images
-               WHERE status = 'processing' AND run_after <= now()
-               ORDER BY run_after, id
-               LIMIT $1
-               FOR UPDATE SKIP LOCKED
-           )
-           RETURNING id, upload_id, crop AS "crop: Json<CropJson>", attempts,
-                     claim_id AS "claim_id!""#,
-        limit,
-        lease_secs
-    )
-    .fetch_all(db)
-    .await
-}
-
-/// When the next queued image is due (the worker sleeps until then).
-pub async fn next_due(db: impl PgExecutor<'_>) -> Result<Option<OffsetDateTime>, sqlx::Error> {
-    sqlx::query_scalar!("SELECT MIN(run_after) FROM images WHERE status = 'processing'")
-        .fetch_one(db)
-        .await
-}
-
-/// Locks a claimed image to finish it. `Some(variants)` only while it is still processing under the
-/// same claim (`claim_id` unchanged): otherwise another worker took over (or the image was purged and
-/// queued again) and this result is dropped.
-pub async fn lock_claim(
-    conn: &mut PgConnection,
-    id: Uuid,
-    claim: Uuid,
-) -> Result<Option<String>, sqlx::Error> {
-    sqlx::query_scalar!(
-        "SELECT variants FROM images WHERE id = $1 AND status = 'processing' AND claim_id = $2
-         FOR UPDATE",
-        id,
-        claim
-    )
-    .fetch_optional(conn)
     .await
 }
 
@@ -206,32 +138,9 @@ pub async fn mark_failed(
     Ok(())
 }
 
-/// A transient failure: retry after `delay_secs` (only if still under the same claim).
-pub async fn retry_later(
-    db: impl PgExecutor<'_>,
-    id: Uuid,
-    claim: Uuid,
-    error: &str,
-    delay_secs: i64,
-) -> Result<(), sqlx::Error> {
-    sqlx::query!(
-        "UPDATE images SET last_error = $3,
-                run_after = now() + make_interval(secs => $4::bigint::double precision)
-         WHERE id = $1 AND status = 'processing' AND claim_id = $2",
-        id,
-        claim,
-        error,
-        delay_secs
-    )
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
 /// Moderation: of the images the given (now withdrawn) listings show, those no listing on the wall
-/// shows any more and that can be regenerated from an original are marked `withdrawn`. Returns them;
-/// the caller queues `purge_image` jobs. Generated images (no upload, seed data) are left alone:
-/// they could never come back.
+/// shows any more are marked `withdrawn`. Returns them; the caller queues `purge_image` jobs. A
+/// picture that comes back is rendered again from the CMS's master.
 pub async fn withdraw_unshown(
     db: impl PgExecutor<'_>,
     listings: &[Uuid],
@@ -241,7 +150,7 @@ pub async fn withdraw_unshown(
     }
     sqlx::query_scalar!(
         "UPDATE images i SET variants = 'withdrawn'
-         WHERE i.variants = 'live' AND i.upload_id IS NOT NULL
+         WHERE i.variants = 'live'
            AND i.id IN (SELECT image_id FROM listing_images WHERE listing_id = ANY($1))
            AND NOT EXISTS (
                SELECT 1 FROM listing_images li JOIN public_tiles t ON t.listing_id = li.listing_id
@@ -265,8 +174,8 @@ pub async fn of_owner(db: impl PgExecutor<'_>, owner: Uuid) -> Result<Vec<Uuid>,
 }
 
 /// The given listings are back on the wall (republished): their withdrawn images become live again
-/// (a pending purge then does nothing), and purged ones are queued for the worker to regenerate their
-/// variants from the original. Listings still off the wall are ignored, so editing a hidden listing
+/// (a pending purge then does nothing), and purged ones are queued to be rendered again from the CMS's
+/// master (`tile-images-sweep`). Listings still off the wall are ignored, so editing a hidden listing
 /// never brings its pictures back. A re-queued image gets a fresh retry budget (`attempts = 0`) and
 /// no claim: whatever an older claim was still doing is fenced off by `claim_id`.
 pub async fn restore_for(db: impl PgExecutor<'_>, listings: &[Uuid]) -> Result<u64, sqlx::Error> {

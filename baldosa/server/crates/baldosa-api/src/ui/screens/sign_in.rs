@@ -86,8 +86,8 @@ mod tests {
     fn query_values_are_encoded() {
         assert_eq!(encode_query("/rent/3/-4"), "/rent/3/-4");
         assert_eq!(
-            encode_query("/listing/edit?rental=a&b"),
-            "/listing/edit%3Frental%3Da%26b"
+            encode_query("/rent/1/2?rental=a&b"),
+            "/rent/1/2%3Frental%3Da%26b"
         );
     }
 }

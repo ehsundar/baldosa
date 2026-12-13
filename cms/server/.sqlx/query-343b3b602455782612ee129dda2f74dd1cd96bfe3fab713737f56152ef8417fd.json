@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM uploads u WHERE u.id = ANY($1)\n           AND NOT EXISTS (SELECT 1 FROM images i WHERE i.upload_id = u.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "343b3b602455782612ee129dda2f74dd1cd96bfe3fab713737f56152ef8417fd"
+}

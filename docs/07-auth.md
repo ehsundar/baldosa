@@ -71,7 +71,8 @@ token lives in the Keychain. Sign-in stays a **native island** (`sign_in`) in se
 | Grow world, moderate, cancel rentals | | | ✅ |
 
 - **Permissions** ([ADR-0023](adr/0023-permissions-per-action.md)): every action needs `baldosa.<action id>`
-  (`baldosa.rental.create`…), the admin screens `baldosa.admin.view`, uploads `baldosa.media.upload`, from the
+  (`baldosa.rental.create`…), the admin screens `baldosa.admin.view`, uploads `baldosa.media.upload` and ads `baldosa.content.document.*` (both answered by the CMS under Baldosa's
+  identity, ADR-0029), from the
   gateway's `X-Auth-Permissions`. Members get theirs from identity's `member` role. Without it an action answers
   an `error` banner (`forbidden`).
 - **Admins** are people with `baldosa.admin.view` (roles `admin` or `baldosa.admin`;

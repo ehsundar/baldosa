@@ -119,10 +119,10 @@ Implementation notes:
   use). A concurrent rent of the same tile fails on the `EXCLUDE` and rolls back; its hold is released:
   exactly one winner, the loser is not charged.
 - **Lock order** everywhere: the member's user row, then listings (id order), then rentals.
-  `listing.save` and `rental.renew` look up the rental's listing without a lock, lock it, then lock the rental
+  `rental.attach_ad` and `rental.renew` look up the rental's listing without a lock, lock it, then lock the rental
   and re-check; the sweeper reads its candidates without locks and moves each ended rental in its own
   transaction (listing, then the rental with `SKIP LOCKED`, re-checked); `grace → expired` uses `SKIP LOCKED`
-  too. Busy or changed rentals wait for the next pass. `listing.save` and `rental.renew` are retried up to
+  too. Busy or changed rentals wait for the next pass. `rental.attach_ad` and `rental.renew` are retried up to
   `database.deadlock_retries` times if Postgres still picks them as a deadlock victim (40P01).
 - **Renewal** extends from the paid end while active; in the grace window it extends **from now**, so the
   renter does not pay for days the tile was off the wall. The new end may lie at most
@@ -131,8 +131,9 @@ Implementation notes:
   `limits.rentals.max_days`. Only the renter may renew; an expired rental cannot be renewed. Renewing from
   the grace window puts the tile back on the wall, so it is refused (`rental_limit`) when the member already
   has `limits.rentals.active_per_user` paid rentals running.
-- A new rental may show an **archived** listing at once (`listing_id`); otherwise the renter sets one up
-  in `/listing/edit?rental={id}`. A listing still attached to a rental in its grace window moves to the new
+- A new rental may show one of the renter's ads that is not on a tile at once (`listing_id`); otherwise the
+  renter picks or makes one in the CMS's ad picker, which calls `rental.attach_ad` (ads are CMS documents,
+  ADR-0029). A listing still attached to a rental in its grace window moves to the new
   tile.
 - In the UI, too little coin is an `invalid` result on the `days` field (with the shortfall in the
   banner); a taken tile is `error` `tile_taken`. Retries with the same `Idempotency-Key` replay (action

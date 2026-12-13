@@ -75,7 +75,7 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
     },
     {
       "type": "section",
-      "title": "Archived listings",
+      "title": "Archived ads",
       "children": [
         {
           "type": "list",
@@ -90,7 +90,7 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
               },
               "action": {
                 "type": "navigate",
-                "route": "/listing/edit?listing=01930000-0000-7000-8000-0000000001f5"
+                "route": "/content/documents/01930000-0000-7000-8000-0000000001f5/edit"
               }
             }
           ],
@@ -98,7 +98,7 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
             "type": "empty_state",
             "icon": "image",
             "title": "Nothing archived",
-            "message": "Listings of tiles that have reset wait here to be used again."
+            "message": "Ads of tiles that have reset wait here to be used again."
           }
         }
       ]
@@ -107,13 +107,13 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
   "footer": [
     {
       "type": "button",
-      "label": "New listing",
+      "label": "My ads",
       "style": "secondary",
       "action": {
         "type": "navigate",
-        "route": "/listing/edit"
+        "route": "/content/mine/baldosa.ad"
       },
-      "icon": "add"
+      "icon": "image"
     }
   ]
 }

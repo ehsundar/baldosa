@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tasks SET body_document = NULL, body_version = 0,\n                    description = CASE WHEN body_pending THEN description ELSE '' END\n             WHERE body_document = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7f1e785866033af4f72cbce73ca5142bceff6f2a102383716e5918909a78d8b7"
+}

@@ -4,6 +4,7 @@
 //! tests can build the same router.
 
 pub mod admin;
+pub mod ads;
 pub mod app;
 pub mod auth;
 pub mod coins;
@@ -28,3 +29,4 @@ pub mod store;
 pub mod telemetry;
 pub mod ui;
 pub mod wallet;
+pub mod warmup;

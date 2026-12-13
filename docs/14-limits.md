@@ -18,6 +18,12 @@ can warn early. Changing a cap is a config change, not a code change. Defaults b
 
 ## 2. Images and uploads
 
+> **Since ADR-0029 uploads are the CMS's:** these caps are enforced by the CMS with the same values, from
+> `[limits.images]` in `cms/server/config/default.toml` (the `media` crate does the decoding and variants, on
+> the CMS's bus rather than a worker). Baldosa keeps `[limits.images]` for what it checks itself (pictures
+> per ad it projects, the client config) and renders only tile pictures, from the CMS's lossless master,
+> within `[limits.cms]` below.
+
 | Cap | Default | Where enforced |
 |---|---|---|
 | Accepted formats | JPEG, PNG, WebP (HEIC converted on iOS) | complete (magic bytes) |
@@ -190,6 +196,18 @@ The full section lives in `baldosa/server/config/default.toml`: `[limits.images]
 `{ requests, per_secs }`) and `[limits.bus]` (largest message payload and headers, longest topic or name,
 key and stored error: [Bus](21-bus.md) §5; how the bus runs is `[bus]`, not a cap). Durations are in seconds (`*_secs`) or days (`*_days`); sizes in bytes (`*_bytes`).
 Override any value with `BALDOSA_LIMITS__<GROUP>__<KEY>`, e.g. `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`.
+
+Content links (ADR-0029, [Templates and documents](22-content-templates.md) §11):
+
+- Baldosa `[limits.cms]`: `request_timeout_secs` (calls to the CMS's internal API), `master_bytes` (largest
+  master picture it will download to render a tile picture), `signature_tolerance_secs` (the CMS's signed
+  events), `render_batch` (tile pictures per sweep).
+- Finexito `[limits.cms]`: `request_timeout_secs`, `signature_tolerance_secs`, `sweep_batch` (descriptions
+  re-sent per sweep) and `resync_after_secs` (how old a pending description must be before the sweep re-sends
+  it); plus `[limits.bus]`. Override with `FINEXITO_LIMITS__CMS__<KEY>`.
+- The CMS: `[limits.documents]` (fields per template, text and Markdown sizes, items per list field,
+  documents per owner, document size, projection text, page size, revisions kept, signature tolerance, event
+  timeout), `[limits.images]` (as §2) and `[limits.bus]`; override with `CMS_LIMITS__<GROUP>__<KEY>`.
 
 The store's caps live in `store/server/config/default.toml` ([Store](20-store.md) §12): `[limits.shop]`
 (product JSON, grants and prices per product, price ceilings, pending checkouts per person, list sizes),

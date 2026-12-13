@@ -1,6 +1,6 @@
 # ADR-0029 · Content is CMS documents made from templates; apps show it, never serve it
 
-- **Status:** Proposed
+- **Status:** Accepted (built; deviations in [Templates and documents §0](../22-content-templates.md#0-as-built))
 - **Date:** 2026-12-13
 
 ## Context

@@ -115,7 +115,10 @@ pub fn screen(
                     l.accent.as_deref(),
                     Icon::Image,
                 ))
-                .action(Action::navigate(format!("/listing/edit?listing={}", l.id)));
+                .action(Action::navigate(format!(
+                    "/content/documents/{}/edit",
+                    l.id
+                )));
             if l.moderation == "hidden" {
                 r.subtitle("Hidden by a moderator")
             } else {
@@ -136,17 +139,17 @@ pub fn screen(
                 )]
             ),
             section(
-                "Archived listings",
+                "Archived ads",
                 ui![list(archived_rows).empty(
                     empty_state("Nothing archived")
                         .icon(Icon::Image)
-                        .message("Listings of tiles that have reset wait here to be used again.")
+                        .message("Ads of tiles that have reset wait here to be used again.")
                 )]
             ),
         ])
         .footer(ui![button(
-            "New listing",
-            Action::navigate("/listing/edit")
+            "My ads",
+            Action::navigate("/content/mine/baldosa.ad")
         )
-        .icon(Icon::Add)])
+        .icon(Icon::Image)])
 }

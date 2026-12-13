@@ -1,6 +1,7 @@
 # Finexito's server (docs/17-finexito.md), a native process (ADR-0019): the todo app's BUI screens and
 # actions on 127.0.0.1:8083 behind the gateway (/finexito/api). Binary: /opt/finexito/current/finexito
-# (a release, platform/deploy.sh). It holds no secrets; /etc/finexito/env is optional (overrides only).
+# (a release, platform/deploy.sh). /etc/finexito/env (mode 600) holds the secret it shares with the CMS for
+# task descriptions (ADR-0029, platform/env/finexito.env.example); deploy.sh fills it in when missing.
 [Unit]
 Description=Finexito
 After=network-online.target postgresql.service identity.service
@@ -15,6 +16,8 @@ EnvironmentFile=-/etc/finexito/env
 Environment=FINEXITO_ENVIRONMENT=production
 Environment=FINEXITO_LOG__FORMAT=json
 Environment=FINEXITO_SERVER__BIND=127.0.0.1:8083
+# The CMS's events (signed, loopback only, never routed by the gateway).
+Environment=FINEXITO_INTERNAL__BIND=127.0.0.1:8091
 # The host PostgreSQL over its Unix socket; peer authentication (the OS user is the role).
 Environment=DATABASE_URL=postgres://finexito@localhost/finexito?host=/var/run/postgresql
 Restart=always

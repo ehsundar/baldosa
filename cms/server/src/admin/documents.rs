@@ -42,14 +42,27 @@ fn bus_error(e: bus::Error) -> ApiError {
     ApiError::Internal(e.into())
 }
 
-pub async fn documents_list(ctx: &Ctx, query: &BTreeMap<String, String>) -> Result<Screen, ApiError> {
+pub async fn documents_list(
+    ctx: &Ctx,
+    query: &BTreeMap<String, String>,
+) -> Result<Screen, ApiError> {
     let size = ctx.config().limits.content.admin_page_size;
     let page: i64 = match query.get("page") {
         None => 1,
-        Some(p) => p.parse().ok().filter(|p| *p >= 1).ok_or(ApiError::NotFound)?,
+        Some(p) => p
+            .parse()
+            .ok()
+            .filter(|p| *p >= 1)
+            .ok_or(ApiError::NotFound)?,
     };
     let template = query.get("template").map(String::as_str);
-    let mut docs = repo::list_all(ctx.db(), template, size + 1, (page - 1).saturating_mul(size)).await?;
+    let mut docs = repo::list_all(
+        ctx.db(),
+        template,
+        size + 1,
+        (page - 1).saturating_mul(size),
+    )
+    .await?;
     let more = docs.len() > usize::try_from(size).unwrap_or(usize::MAX);
     docs.truncate(usize::try_from(size).unwrap_or(0));
     let mut rows = Vec::new();
@@ -69,8 +82,14 @@ pub async fn documents_list(ctx: &Ctx, query: &BTreeMap<String, String>) -> Resu
             .subtitle(format!(
                 "{} · {}{}",
                 t.name,
-                d.owner_name.clone().unwrap_or_else(|| d.owner_id.to_string()),
-                if d.hidden_at.is_some() { " · hidden" } else { "" }
+                d.owner_name
+                    .clone()
+                    .unwrap_or_else(|| d.owner_id.to_string()),
+                if d.hidden_at.is_some() {
+                    " · hidden"
+                } else {
+                    ""
+                }
             )),
         );
     }
@@ -81,7 +100,10 @@ pub async fn documents_list(ctx: &Ctx, query: &BTreeMap<String, String>) -> Resu
         .map(|t| {
             row(format!("{} ({})", t.plural, t.id))
                 .icon(Icon::Filter)
-                .action(Action::navigate(format!("/admin/documents?template={}", t.id)))
+                .action(Action::navigate(format!(
+                    "/admin/documents?template={}",
+                    t.id
+                )))
                 .into()
         })
         .collect();
@@ -89,7 +111,9 @@ pub async fn documents_list(ctx: &Ctx, query: &BTreeMap<String, String>) -> Resu
         .id("documents")
         .empty(empty_state("No documents").icon(Icon::Inbox));
     if more {
-        let t = template.map(|t| format!("template={t}&")).unwrap_or_default();
+        let t = template
+            .map(|t| format!("template={t}&"))
+            .unwrap_or_default();
         l = l.next(format!("/admin/documents?{t}page={}", page + 1), 3);
     }
     let route = match template {
@@ -103,7 +127,9 @@ pub async fn documents_list(ctx: &Ctx, query: &BTreeMap<String, String>) -> Resu
 }
 
 pub async fn detail(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> {
-    let doc = repo::get(ctx.db(), doc_id).await?.ok_or(ApiError::NotFound)?;
+    let doc = repo::get(ctx.db(), doc_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
     let t = ctx
         .state
         .templates
@@ -125,7 +151,9 @@ pub async fn detail(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> {
         body.push(
             banner(
                 Tone::Danger,
-                doc.hidden_reason.clone().unwrap_or_else(|| "Hidden.".into()),
+                doc.hidden_reason
+                    .clone()
+                    .unwrap_or_else(|| "Hidden.".into()),
             )
             .title(format!("Hidden {}", crate::content::render::rfc3339(at)))
             .into(),
@@ -137,10 +165,15 @@ pub async fn detail(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> {
             (
                 "Owner".to_owned(),
                 bui::DisplayValue::text(
-                    doc.owner_name.clone().unwrap_or_else(|| doc.owner_id.to_string()),
+                    doc.owner_name
+                        .clone()
+                        .unwrap_or_else(|| doc.owner_id.to_string()),
                 ),
             ),
-            ("Version".to_owned(), bui::DisplayValue::text(doc.version.to_string())),
+            (
+                "Version".to_owned(),
+                bui::DisplayValue::text(doc.version.to_string()),
+            ),
         ])
         .into(),
     );
@@ -184,10 +217,12 @@ pub async fn detail(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> {
         .into(),
     );
     body.push(section("Moderation", buttons).into());
-    Ok(Screen::push("cms_admin_document", format!("/admin/documents/{doc_id}"))
-        .title(format!("{} {}", t.name, &doc_id.to_string()[..8]))
-        .refresh_on([key(), documents::key(doc_id)])
-        .body(body))
+    Ok(
+        Screen::push("cms_admin_document", format!("/admin/documents/{doc_id}"))
+            .title(format!("{} {}", t.name, &doc_id.to_string()[..8]))
+            .refresh_on([key(), documents::key(doc_id)])
+            .body(body),
+    )
 }
 
 pub async fn bus_screen(
@@ -253,7 +288,10 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: &Params) -> Result<ActionResult,
             let hide = action_id == "admin.document.hide";
             let reason = text(p, "reason")?;
             if hide && (reason.trim().is_empty() || reason.chars().count() > 200) {
-                return Err(invalid("reason", "Give a reason of at most 200 characters."));
+                return Err(invalid(
+                    "reason",
+                    "Give a reason of at most 200 characters.",
+                ));
             }
             let mut tx = ctx.db().begin().await?;
             if !repo::set_hidden(&mut tx, doc_id, hide.then_some(reason.trim())).await? {
@@ -262,25 +300,44 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: &Params) -> Result<ActionResult,
             repo::audit(
                 &mut tx,
                 Some(user),
-                if hide { "hide_document" } else { "unhide_document" },
+                if hide {
+                    "hide_document"
+                } else {
+                    "unhide_document"
+                },
                 doc_id,
                 &format!("{} document {doc_id}", if hide { "Hid" } else { "Unhid" }),
             )
             .await?;
-            jobs::republish(&mut tx, &state.publisher, &state.config, &state.templates, doc_id)
-                .await
-                .map_err(|e| ApiError::Internal(anyhow::anyhow!("{e}")))?;
+            jobs::republish(
+                &mut tx,
+                &state.publisher,
+                &state.config,
+                &state.templates,
+                doc_id,
+            )
+            .await
+            .map_err(|e| ApiError::Internal(anyhow::anyhow!("{e}")))?;
             tx.commit().await?;
             Ok(ActionResult::ok()
                 .toast(if hide { "Hidden" } else { "Shown again" }, Tone::Positive)
                 .invalidate([key(), documents::key(doc_id)]))
         }
         "admin.document.delete" => {
-            let doc = repo::get(ctx.db(), doc_id).await?.ok_or(ApiError::NotFound)?;
+            let doc = repo::get(ctx.db(), doc_id)
+                .await?
+                .ok_or(ApiError::NotFound)?;
             let space = doc.space.clone();
             doc_actions::delete(state, doc_id, Actor::App(&space), None).await?;
             let mut tx = ctx.db().begin().await?;
-            repo::audit(&mut tx, Some(user), "delete_document", doc_id, &format!("Deleted document {doc_id}")).await?;
+            repo::audit(
+                &mut tx,
+                Some(user),
+                "delete_document",
+                doc_id,
+                &format!("Deleted document {doc_id}"),
+            )
+            .await?;
             tx.commit().await?;
             Ok(ActionResult::ok()
                 .toast("Deleted", Tone::Positive)

@@ -21,7 +21,9 @@ use uuid::Uuid;
 use crate::{
     auth::{self, Viewer},
     config::Config,
-    documents, error::ApiError, media_routes,
+    documents,
+    error::ApiError,
+    media_routes,
     templates::{TemplateError, Templates},
     ui,
 };

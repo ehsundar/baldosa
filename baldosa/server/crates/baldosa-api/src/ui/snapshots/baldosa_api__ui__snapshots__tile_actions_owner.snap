@@ -20,10 +20,10 @@ expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u)))
     {
       "type": "icon_button",
       "icon": "edit",
-      "label": "Edit listing",
+      "label": "Edit ad",
       "action": {
         "type": "navigate",
-        "route": "/listing/edit?listing=01930000-0000-7000-8000-0000000001f4"
+        "route": "/content/documents/01930000-0000-7000-8000-0000000001f4/edit"
       }
     }
   ],

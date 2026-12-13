@@ -8,6 +8,8 @@ on:
     paths:
       - "cms/**"
       - "bui/**"
+      - "bus/**"
+      - "media/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -16,6 +18,8 @@ on:
     paths:
       - "cms/**"
       - "bui/**"
+      - "bus/**"
+      - "media/**"
       - "package.json"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -78,6 +82,12 @@ jobs:
       - run: sqlx migrate run
       - run: cargo sqlx prepare --check -- --all-targets
       - run: cargo test --locked
+      - name: media crate · fmt · clippy · tests (shared with Baldosa, ADR-0029)
+        working-directory: media
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
 
   web:
     name: web · types · format · build

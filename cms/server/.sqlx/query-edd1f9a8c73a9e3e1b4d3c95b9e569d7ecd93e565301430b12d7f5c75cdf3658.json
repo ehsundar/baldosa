@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO document_images (document_id, image_id)\n         SELECT $1, i FROM unnest($2::uuid[]) AS i ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "edd1f9a8c73a9e3e1b4d3c95b9e569d7ecd93e565301430b12d7f5c75cdf3658"
+}

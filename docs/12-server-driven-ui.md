@@ -284,7 +284,7 @@ Every action endpoint returns one `ActionResult`:
   "toast": { "text": "Tile rented until 28 Dec", "tone": "positive" },
   "invalidate": ["tile:3:-4", "chunk:0:-1", "wallet"],
   "published": { "chunk:0,-1": 43 },
-  "then": { "type": "navigate", "route": "/listing/edit?rental=01JD…", "presentation": "replace" }
+  "then": { "type": "navigate", "route": "/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=01JD…", "presentation": "replace" }
 }
 ```
 
@@ -332,9 +332,9 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 | Route | Screen | Default presentation |
 |---|---|---|
 | `/@x,y`, `/@x,y,{z}z` | Grid focused at tile, optionally at a zoom (native, not SDUI) | root |
-| `/tile/{x}/{y}` | Tile detail (public part from the bucket, buttons from the API) | sheet |
+| `/tile/{x}/{y}` | Tile detail (the ad's sheet from the CMS, `/content/documents/{id}`; the bucket's tile document as a fallback; buttons from the API) | sheet |
 | `/rent/{x}/{y}` | Rent flow | sheet |
-| `/listing/edit?rental=` | Listing editor | push |
+| `/content/…` | Ads: sheet, editor, list, picker (CMS screens, [Content templates §6](22-content-templates.md#6-mounts)) | push |
 | `/wallet` | Balance, passes, link to the store's wallet | push |
 | `/me` | Profile, sessions, sign out | push |
 | `/admin/...` | Admin area (admin only) | push |

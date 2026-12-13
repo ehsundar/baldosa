@@ -152,7 +152,11 @@ pub async fn delete(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Err
 }
 
 /// Records which pictures the live version uses.
-pub async fn set_images(conn: &mut PgConnection, id: Uuid, images: &[Uuid]) -> Result<(), sqlx::Error> {
+pub async fn set_images(
+    conn: &mut PgConnection,
+    id: Uuid,
+    images: &[Uuid],
+) -> Result<(), sqlx::Error> {
     sqlx::query!("DELETE FROM document_images WHERE document_id = $1", id)
         .execute(&mut *conn)
         .await?;

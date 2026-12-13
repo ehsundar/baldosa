@@ -47,15 +47,18 @@ pub async fn saved_payload(
         repo::images(&mut *conn, &ids).await?
     };
     let projection = validate::project(t, d.data, &config.limits.documents, |id| {
-        images.iter().find(|i| i.id == id).map(|i| validate::ImageFacts {
-            status: if i.withdrawn_at.is_some() {
-                "withdrawn".into()
-            } else {
-                i.status.clone()
-            },
-            accent_color: i.accent_color.clone(),
-            master_sha256: i.master_sha256.clone(),
-        })
+        images
+            .iter()
+            .find(|i| i.id == id)
+            .map(|i| validate::ImageFacts {
+                status: if i.withdrawn_at.is_some() {
+                    "withdrawn".into()
+                } else {
+                    i.status.clone()
+                },
+                accent_color: i.accent_color.clone(),
+                master_sha256: i.master_sha256.clone(),
+            })
     });
     Ok(json!({
         "document_id": d.id,

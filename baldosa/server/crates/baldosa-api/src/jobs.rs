@@ -7,12 +7,17 @@
 //! | `rentals-sweep` (every `sweeper.interval_secs`, when `sweeper.enabled`) | `rentals.sweep` | [`sweep_rentals`] |
 //! | `idempotency-sweep` (every `limits.api.idempotency_sweep_secs`) | `idempotency.sweep` | [`sweep_idempotency`] |
 //! | `wallet-reconcile` (every `limits.store.reconcile_secs`) | `wallet.reconcile` | [`wallet::reconcile`] |
+//! | `tile-images-sweep` (every `cms.render_sweep_secs`, when the CMS link is on) | `tile-images.sweep` | [`ads::sweep`] |
 //!
 //! | Subscription | Topic | Handler |
 //! |---|---|---|
 //! | `wallet-capture` (retries `limits.store.capture_*`) | `wallet.capture` | [`wallet::capture`] |
 //! | `wallet-release` | `wallet.release` | [`wallet::release`] |
 //! | `wallet-grant` | `wallet.grant` | [`wallet::grant`] |
+//! | `ads-project` (CMS link on) | `cms.document.*` | [`ads::project`] |
+//! | `tile-images-render` (CMS link on) | `tile-images.render` | [`ads::render`] |
+//!
+//! With no CMS secret (`[cms]`) the CMS link is off: Baldosa runs, ads simply do not arrive.
 
 use std::{sync::Arc, time::Duration};
 
@@ -21,7 +26,15 @@ use serde_json::json;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
-use crate::{config::Config, rentals, repo::idempotency, store::client::StoreClient, wallet};
+use crate::{
+    ads,
+    config::{Config, Environment},
+    rentals,
+    repo::idempotency,
+    storage::Storage,
+    store::client::StoreClient,
+    wallet,
+};
 
 /// Moves ended rentals into their grace window and expires those past it.
 pub const RENTALS_SWEEP: &str = "rentals.sweep";
@@ -56,6 +69,27 @@ pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
                 config.limits.api.idempotency_sweep_secs,
             )),
         );
+    if config
+        .cms
+        .enabled(config.environment == Environment::Production)
+    {
+        let public = Storage::new(&config.storage).public();
+        b = b
+            .state(Arc::new(ads::Services::new(
+                Arc::new(config.clone()),
+                public,
+            )?))
+            .subscribe("ads-project", "cms.document.*", ads::project)
+            .subscribe("tile-images-render", ads::RENDER, ads::render)
+            .subscribe("tile-images-sweep", ads::SWEEP, ads::sweep)
+            .schedule(
+                "tile-images-sweep",
+                ads::SWEEP,
+                Every(Duration::from_secs(config.cms.render_sweep_secs)),
+            );
+    } else {
+        tracing::warn!("CMS link off ([cms] secret missing): ads from the CMS are not projected");
+    }
     if config.sweeper.enabled {
         b = b.schedule(
             "rentals-sweep",

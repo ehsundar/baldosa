@@ -168,7 +168,9 @@ impl Field {
         if self.kind == FieldType::Image {
             1
         } else {
-            self.max_items.unwrap_or(limits.field_items).min(limits.field_items)
+            self.max_items
+                .unwrap_or(limits.field_items)
+                .min(limits.field_items)
         }
     }
 
@@ -296,7 +298,7 @@ pub struct Template {
     pub space: String,
     /// "Ad": "New ad", "Edit ad".
     pub name: String,
-    /// "Your ads".
+    /// A plain plural ("Ads"): "Your ads", "No ads yet", "Pick one of your ads".
     pub plural: String,
     pub description: String,
     pub policy: Policy,
@@ -355,7 +357,8 @@ impl Template {
                     !p.is_empty()
                         && p.split('-').all(|w| {
                             !w.is_empty()
-                                && w.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
+                                && w.chars()
+                                    .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
                         })
                 })
         };
@@ -395,13 +398,17 @@ impl Template {
                 return Err(format!("field {}: lengths outside the limits", f.name));
             }
             if f.kind.is_image() {
-                if f.max_items.is_some_and(|m| m == 0 || m > limits.field_items)
+                if f.max_items
+                    .is_some_and(|m| m == 0 || m > limits.field_items)
                     || f.min_images() > f.max_images(limits)
                 {
                     return Err(format!("field {}: item counts outside the limits", f.name));
                 }
             } else if f.min_items.is_some() || f.max_items.is_some() {
-                return Err(format!("field {}: min_items/max_items are for images", f.name));
+                return Err(format!(
+                    "field {}: min_items/max_items are for images",
+                    f.name
+                ));
             }
             if f.kind == FieldType::Choice && f.options.is_empty() {
                 return Err(format!("field {}: a choice needs options", f.name));
@@ -425,7 +432,9 @@ impl Template {
                 return Err("form.preview.island must be tile_preview".into());
             }
             let image_ok = self.field(&p.image).is_some_and(|f| f.kind.is_image());
-            let title_ok = self.field(&p.title).is_some_and(|f| f.kind == FieldType::Text);
+            let title_ok = self
+                .field(&p.title)
+                .is_some_and(|f| f.kind == FieldType::Text);
             let accent_ok = p
                 .accent
                 .as_deref()
@@ -463,7 +472,10 @@ impl Template {
                 NodeKind::Owner | NodeKind::Divider => field.is_none(),
             };
             if !ok {
-                return Err(format!("view node {:?} names a field of the wrong type", v.node));
+                return Err(format!(
+                    "view node {:?} names a field of the wrong type",
+                    v.node
+                ));
             }
         }
         for (name, p) in &self.projection {
@@ -474,7 +486,9 @@ impl Template {
                 Projected::Plain(_) => f.is_some_and(|f| f.kind.is_text()),
             };
             if !ok || name.is_empty() {
-                return Err(format!("projection {name:?} names a field of the wrong type"));
+                return Err(format!(
+                    "projection {name:?} names a field of the wrong type"
+                ));
             }
         }
         Ok(())
@@ -529,10 +543,12 @@ impl Templates {
                     message: format!("must be in a file named after it, not {file}"),
                 });
             }
-            template.check(limits).map_err(|message| TemplateError::Invalid {
-                id: template.id.clone(),
-                message,
-            })?;
+            template
+                .check(limits)
+                .map_err(|message| TemplateError::Invalid {
+                    id: template.id.clone(),
+                    message,
+                })?;
             if by_id.insert(template.id.clone(), template).is_some() {
                 return Err(TemplateError::Invalid {
                     id: (*file).to_owned(),
@@ -590,7 +606,13 @@ mod tests {
         );
         let body = t.get("finexito.task-body").unwrap();
         assert_eq!(body.policy.create, Create::App);
-        assert_eq!(body.projection[0].1, Projected::Plain("body".into()));
+        assert_eq!(
+            body.projection,
+            vec![
+                ("body".into(), Projected::Field("body".into())),
+                ("text".into(), Projected::Plain("body".into())),
+            ]
+        );
     }
 
     #[test]
@@ -625,7 +647,10 @@ label = "Title"
 
     #[test]
     fn projections_parse() {
-        assert_eq!(Projected::parse("title"), Some(Projected::Field("title".into())));
+        assert_eq!(
+            Projected::parse("title"),
+            Some(Projected::Field("title".into()))
+        );
         assert_eq!(
             Projected::parse("images[0]"),
             Some(Projected::ImageAt("images".into(), 0))

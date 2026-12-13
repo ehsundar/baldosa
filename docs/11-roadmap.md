@@ -80,6 +80,9 @@ gantt
 - [x] Screens: `/rent/{x}/{y}`, `/listing/edit`, `/report/{id}`, `/me/tiles`, `/admin/reports`, `/admin/world` (server)
 - [x] Invalidation keys wired from actions to grid chunks (server: `invalidate` + `published` on every rental, listing and moderation action)
 
+- [x] Ads are CMS documents (ADR-0029): made, edited and uploaded in the CMS, attached with `rental.attach_ad`, projected and rendered by Baldosa from the bus; the tile sheet from the CMS
+- [ ] Baldosa's publisher outbox on the bus (ADR-0029, deferred)
+
 **Done when:** ten friends have rented and filled tiles. 🎉 **v1 (web)**
 
 ## M5 · Native iOS

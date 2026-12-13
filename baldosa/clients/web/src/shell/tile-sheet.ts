@@ -1,9 +1,11 @@
 /**
- * The tile sheet (docs/12-server-driven-ui.md §3, docs/13-published-content.md §4):
+ * The tile sheet (docs/12-server-driven-ui.md §3, docs/13-published-content.md §4, ADR-0029):
  *
- * - Occupied tile: the pre-built public screen `l/{listing}/r{rev}.bui-{major}.json` from the bucket
- *   (`listing` and `rev` from the chunk tile, `major` from `world.json` `bui_baseline`), plus — when
- *   signed in — the viewer-specific part `GET /v1/ui/screens/tile/{x}/{y}/actions`.
+ * - Occupied tile: the ad's view from the CMS, `GET /v1/ui/screens/content/documents/{listing}` (the
+ *   gateway's `cms_content` mount; a listing's id is its ad's id), shown as the tile's sheet, plus —
+ *   when signed in — the viewer-specific part `GET /v1/ui/screens/tile/{x}/{y}/actions`. When the
+ *   CMS cannot answer, the pre-built public screen `l/{listing}/r{rev}.bui-{major}.json` from the
+ *   bucket (`listing` and `rev` from the chunk tile, `major` from `world.json` `bui_baseline`).
  * - Empty tile: a native "empty tile" body plus the actions part (which offers "Buy this tile", or
  *   sign-in for visitors).
  * - Occupied tile whose sheet is missing (`404`: a listing published before M2 and not republished
@@ -53,12 +55,26 @@ export function publicTileUrl(cdnBaseUrl: string, tile: ChunkTile, major: number
   return `${cdnBaseUrl}/l/${encodeURIComponent(tile.listing)}/r${tile.rev}.bui-${major}.json`;
 }
 
-/** Merges a viewer-specific part into a sheet (toolbar appended, footer replaced, keys added). */
+/** The navigation target of a toolbar item, if it has one. */
+function navigatesTo(c: Component): string | null {
+  const action = (c as { action?: { type?: string; route?: string } }).action;
+  return action?.type === 'navigate' && typeof action.route === 'string' ? action.route : null;
+}
+
+/**
+ * Merges a viewer-specific part into a sheet (toolbar appended, footer replaced, keys added). A part's
+ * toolbar item that goes where one of the sheet's already goes is dropped (the CMS's "Edit ad").
+ */
 export function mergePart(sheet: Screen, part: Screen | null): Screen {
   if (!part) return sheet;
   const keys = [...(sheet.refresh?.keys ?? [])];
   for (const k of part.refresh?.keys ?? []) if (!keys.includes(k)) keys.push(k);
-  const toolbar: Component[] = [...(sheet.toolbar ?? []), ...(part.toolbar ?? [])];
+  const routes = new Set((sheet.toolbar ?? []).map(navigatesTo).filter((r) => r !== null));
+  const extra = (part.toolbar ?? []).filter((c) => {
+    const r = navigatesTo(c);
+    return r === null || !routes.has(r);
+  });
+  const toolbar: Component[] = [...(sheet.toolbar ?? []), ...extra];
   const merged: Screen = { ...sheet, toolbar, footer: part.footer ?? [] };
   if (keys.length > 0 || sheet.refresh) {
     merged.refresh = { ...(sheet.refresh ?? {}), keys };
@@ -120,6 +136,25 @@ export function fallbackTileSheet(
   };
 }
 
+/** The CMS route of the ad a tile shows. */
+export function adRoute(tile: ChunkTile): string {
+  return `/content/documents/${encodeURIComponent(tile.listing)}`;
+}
+
+/** The CMS's view of an ad, as the sheet of the tile at (x, y). */
+export function asTileSheet(x: number, y: number, tile: ChunkTile, view: Screen): Screen {
+  const keys = [`tile:${x}:${y}`, `listing:${tile.listing}`];
+  for (const k of view.refresh?.keys ?? []) if (!keys.includes(k)) keys.push(k);
+  return {
+    ...view,
+    id: 'tile',
+    route: tileRoute(x, y),
+    presentation: 'sheet',
+    detents: ['medium', 'large'],
+    refresh: { ...(view.refresh ?? {}), keys },
+  };
+}
+
 export interface TileSheetDeps {
   readonly api: ApiClient;
   readonly fetchFn: typeof fetch;
@@ -144,16 +179,26 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
   };
   if (!ref.tile) return mergePart(emptyTileSheet(ref.x, ref.y), await part());
   const tile = ref.tile;
-  const sheet = fetchPublicScreen(
-    deps.fetchFn,
-    publicTileUrl(deps.cdnBaseUrl, tile, deps.major),
-  ).catch((err: unknown) => {
-    if (err instanceof HttpError && err.status === 404) {
-      console.warn('baldosa: no published tile sheet; showing the chunk tile', tile.listing);
-      return fallbackTileSheet(ref.x, ref.y, tile, deps.cdnBaseUrl, deps.imagePx);
-    }
-    throw err;
-  });
+  const bucket = (): Promise<Screen> =>
+    fetchPublicScreen(deps.fetchFn, publicTileUrl(deps.cdnBaseUrl, tile, deps.major)).catch(
+      (err: unknown) => {
+        if (err instanceof HttpError && err.status === 404) {
+          console.warn('baldosa: no published tile sheet; showing the chunk tile', tile.listing);
+          return fallbackTileSheet(ref.x, ref.y, tile, deps.cdnBaseUrl, deps.imagePx);
+        }
+        throw err;
+      },
+    );
+  const sheet = deps.api
+    .screen(adRoute(tile))
+    .then((res) => {
+      if (res.kind !== 'screen') throw new Error('no screen');
+      return asTileSheet(ref.x, ref.y, tile, res.screen);
+    })
+    .catch((err: unknown) => {
+      console.warn('baldosa: the ad could not be loaded from the CMS', tile.listing, err);
+      return bucket();
+    });
   const [loaded, actions] = await Promise.all([
     sheet,
     deps.signedIn ? part() : Promise.resolve(null),

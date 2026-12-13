@@ -32,6 +32,24 @@ struct Wall {
 const ORIGIN: ChunkCoord = ChunkCoord { cx: 0, cy: 0 };
 
 impl Wall {
+    /// A purged picture back on the wall is rendered again from the CMS's master
+    /// (`tile-images.render`); this stands in for it, then publishes.
+    async fn rerender(&self, image: Uuid) {
+        self.change(async |c| {
+            let n = sqlx::query!(
+                "UPDATE images SET status = 'ready', variants = 'live' WHERE id = $1 AND status = 'processing'",
+                image
+            )
+            .execute(&mut *c)
+            .await?
+            .rows_affected();
+            assert_eq!(n, 1, "the picture was queued to be rendered again");
+            outbox::image_ready(c, image).await
+        })
+        .await;
+        self.publish().await;
+    }
+
     async fn new(pool: PgPool) -> Self {
         world(&pool).await;
         let ana = user(&pool, "Ana").await;
@@ -226,13 +244,15 @@ async fn suspending_and_reinstating_a_user(pool: PgPool) {
     })
     .await;
     w.publish().await;
-    // Back under a revision never used before.
-    assert_eq!(w.tile_detail(w.bakery).unwrap().rev, 2);
+    assert!(w.tile_detail(w.bakery).is_none(), "waits for its picture");
+    w.rerender(w.bakery_image).await;
+    // Back under a revision never used before (the picture's return bumped it once more).
+    assert_eq!(w.tile_detail(w.bakery).unwrap().rev, 3);
     assert_eq!(
         w.listing_objects(w.bakery),
         vec![
-            format!("l/{}/r2.bui-1.json", w.bakery),
-            format!("l/{}/r2.json", w.bakery)
+            format!("l/{}/r3.bui-1.json", w.bakery),
+            format!("l/{}/r3.json", w.bakery)
         ]
     );
 }
@@ -255,6 +275,8 @@ async fn hiding_and_unhiding_a_listing(pool: PgPool) {
         w.jobs().await,
         vec![
             ("chunk".to_owned(), "0,0".to_owned()),
+            // Its picture is purged; it is rendered again from the CMS's master if it comes back.
+            ("purge_image".to_owned(), w.bakery_image.to_string()),
             ("unpublish_listing".to_owned(), bakery.to_string()),
         ]
     );
@@ -273,7 +295,9 @@ async fn hiding_and_unhiding_a_listing(pool: PgPool) {
     })
     .await;
     w.publish().await;
-    assert_eq!(w.tile_detail(bakery).unwrap().rev, 2);
+    assert!(w.tile_detail(bakery).is_none(), "waits for its picture");
+    w.rerender(w.bakery_image).await;
+    assert_eq!(w.tile_detail(bakery).unwrap().rev, 3);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

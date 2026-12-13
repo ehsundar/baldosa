@@ -33,7 +33,13 @@ pub fn picture_url(config: &Config, img: Option<&ImageRow>, id: Uuid, size: u32)
 }
 
 fn largest(config: &Config) -> u32 {
-    config.limits.images.variant_sizes_px.last().copied().unwrap_or(256)
+    config
+        .limits
+        .images
+        .variant_sizes_px
+        .last()
+        .copied()
+        .unwrap_or(256)
 }
 
 fn str_of<'a>(doc: &'a Doc, field: Option<&str>) -> Option<&'a str> {
@@ -90,7 +96,9 @@ pub fn body(config: &Config, v: &View<'_>) -> Vec<Component> {
         }
         match node.node {
             NodeKind::Hero => {
-                let ids = field.map(|f| validate::image_ids(&doc.data, f)).unwrap_or_default();
+                let ids = field
+                    .map(|f| validate::image_ids(&doc.data, f))
+                    .unwrap_or_default();
                 if let Some(id) = ids.first() {
                     let img = v.images.get(id);
                     let alt = t
@@ -119,7 +127,9 @@ pub fn body(config: &Config, v: &View<'_>) -> Vec<Component> {
                 }
             }
             NodeKind::Gallery => {
-                let ids = field.map(|f| validate::image_ids(&doc.data, f)).unwrap_or_default();
+                let ids = field
+                    .map(|f| validate::image_ids(&doc.data, f))
+                    .unwrap_or_default();
                 let pics: Vec<Component> = ids
                     .iter()
                     .skip(node.from.unwrap_or(0))
@@ -398,7 +408,11 @@ fn input(config: &Config, f: &Field, values: &Params) -> Component {
                     tf = tf
                         .keyboard(Keyboard::Url)
                         .autocapitalise(Autocapitalise::None)
-                        .placeholder(f.placeholder.clone().unwrap_or("https://example.org".into()))
+                        .placeholder(
+                            f.placeholder
+                                .clone()
+                                .unwrap_or("https://example.org".into()),
+                        )
                         .pattern("^(https://.+)?$", "Use a full https:// address.");
                 }
                 FieldType::Email => {
@@ -445,16 +459,19 @@ pub fn form_of(
             .as_deref()
             .and_then(|a| Colour::parse(&value_text(values, a)));
         let colour = chosen
-            .or_else(|| first_img.and_then(|i| i.accent_color.as_deref()).and_then(Colour::parse))
+            .or_else(|| {
+                first_img
+                    .and_then(|i| i.accent_color.as_deref())
+                    .and_then(Colour::parse)
+            })
             .unwrap_or_else(|| Colour(DEFAULT_ACCENT.to_owned()));
         let title_value = value_text(values, &p.title);
         children.push(
             native(
                 Island::TilePreview(TilePreviewProps {
                     accent_color: colour.clone(),
-                    image_url: first.and_then(|id| {
-                        picture_url(config, first_img, id, largest(config))
-                    }),
+                    image_url: first
+                        .and_then(|id| picture_url(config, first_img, id, largest(config))),
                     alt: if title_value.is_empty() {
                         format!("Your {}", template.noun())
                     } else {
@@ -518,24 +535,22 @@ pub fn editor_screen(
         body.push(
             section(
                 "",
-                ui![
-                    button(
-                        format!("Delete {}", template.noun()),
-                        Action::call("content.document.delete")
-                            .param("id", d.id.to_string())
-                            .param("version", d.version)
+                ui![button(
+                    format!("Delete {}", template.noun()),
+                    Action::call("content.document.delete")
+                        .param("id", d.id.to_string())
+                        .param("version", d.version)
+                )
+                .destructive()
+                .confirm(
+                    confirm(
+                        format!("Delete this {}?", template.noun()),
+                        "Delete",
+                        "Keep"
                     )
+                    .message("This cannot be undone.")
                     .destructive()
-                    .confirm(
-                        confirm(
-                            format!("Delete this {}?", template.noun()),
-                            "Delete",
-                            "Keep"
-                        )
-                        .message("This cannot be undone.")
-                        .destructive()
-                    )
-                ],
+                )],
             )
             .into(),
         );
@@ -567,7 +582,11 @@ pub fn editor_screen(
     .primary()
     .icon(Icon::Check)]);
     if let Some(r) = view_route {
-        s = s.toolbar(ui![icon_button(Icon::Image, "Preview", Action::navigate(r))]);
+        s = s.toolbar(ui![icon_button(
+            Icon::Image,
+            "Preview",
+            Action::navigate(r)
+        )]);
     }
     s
 }
@@ -584,17 +603,25 @@ pub fn list_row(
         .title_field()
         .and_then(|f| str_of(doc, Some(&f.name)))
         .map_or_else(|| format!("Untitled {}", template.noun()), str::to_owned);
-    let mut r = row(name).action(action).trailing_value(DisplayValue::datetime(
-        rfc3339(doc.updated_at),
-        DateStyle::Date,
-    ));
+    let mut r = row(name)
+        .action(action)
+        .trailing_value(DisplayValue::datetime(
+            rfc3339(doc.updated_at),
+            DateStyle::Date,
+        ));
     if let Some(f) = template.image_field()
         && let Some(id) = validate::image_ids(&doc.data, &f.name).first()
         && let Some(url) = picture_url(
             config,
             images.get(id),
             *id,
-            config.limits.images.variant_sizes_px.first().copied().unwrap_or(64),
+            config
+                .limits
+                .images
+                .variant_sizes_px
+                .first()
+                .copied()
+                .unwrap_or(64),
         )
     {
         r = r.leading(RowLeading::Image {

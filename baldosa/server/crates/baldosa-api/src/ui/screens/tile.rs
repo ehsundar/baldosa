@@ -9,7 +9,7 @@
 //! |---|---|---|
 //! | Visitor | footer: "Sign in to buy" (`sign_in`, then the buy flow) | nothing |
 //! | Member | footer: "Buy this tile" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
-//! | Owner | — | toolbar: Edit → `/listing/edit?listing={id}`; footer: Renew → `/rent/{x}/{y}` |
+//! | Owner | — | toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Renew → `/rent/{x}/{y}` |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
 //!
 //! A member's own tile in its grace window is off the wall, so it looks empty here; its "Rent this
@@ -85,8 +85,8 @@ pub fn actions_screen(
         toolbar.push(
             icon_button(
                 Icon::Edit,
-                "Edit listing",
-                Action::navigate(format!("/listing/edit?listing={}", o.listing_id)),
+                "Edit ad",
+                Action::navigate(format!("/content/documents/{}/edit", o.listing_id)),
             )
             .into(),
         );

@@ -8,7 +8,15 @@ finished files. Every image is square; a listing's **first image is its tile**, 
 images. Decision: [ADR-0012](adr/0012-direct-private-uploads-and-async-processing.md). Caps:
 [14 · Limits](14-limits.md).
 
-> **Proposed:** this pipeline would become the shared `media/` crate, owned by the CMS for content images — [Templates and documents §7](22-content-templates.md#7-media), [ADR-0029](adr/0029-cms-templates-and-documents.md).
+> **As built (ADR-0029):** the pipeline is the shared `media/` crate and **the CMS owns uploads**. The upload
+> paths below (`/v1/media/…`) are answered by the CMS through the gateway's `cms_content` mount, the originals
+> and variants live under `cms/` in the same buckets, and processing runs on the CMS's bus, not on a polling
+> worker. Ads are CMS documents, so "attach by saving the listing" (§2.3 step 6) is now saving the ad in the
+> CMS; Baldosa projects it and renders its **tile picture** (`i/{image}/…`) from the CMS's master on its own bus
+> (`tile-images-render`, swept by `tile-images-sweep`). Baldosa's own upload routes, `upload_slots` and image
+> worker are gone. The validation, crop and variant rules below still hold, now in the `media` crate.
+> Details: [Templates and documents §7 and §9](22-content-templates.md#7-media),
+> [ADR-0029](adr/0029-cms-templates-and-documents.md).
 
 ---
 
