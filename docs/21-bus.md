@@ -213,6 +213,9 @@ no defaults of its own.
 
   A service that is down or a link that is off only delays these: the messages wait and retry. Baldosa's
   publisher outbox has **not** moved yet (it already recovers on its own; see §0 of Templates and documents).
+- **Messaging** (proposed, [Messaging §7](23-messaging.md#7-the-flow-on-the-bus)): apps request messages through a
+  remote subscription `deliver.messaging`; inside messaging, `message-plan`, `dispatch-send.<channel>`,
+  `dispatch-status`, `copy-check` and campaign fan-out are bus subscriptions.
 - **Domain events with no subscriber yet** (history in `/admin/bus`, kept `retention_days`; a later consumer
   subscribes to the pattern it needs), each published in the transaction of the change:
   - the CMS: `page.created`, `page.updated` (details, blocks, a restored revision), `page.published`,

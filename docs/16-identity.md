@@ -44,6 +44,11 @@ Database `identity` (`identity/migrations/`), SQL only (ADR-0009):
 
 Tokens, codes and flow ids are 32 random bytes; only their SHA-256 is stored.
 
+> **Proposed ([ADR-0031](adr/0031-people-before-sign-in.md)):** people can be created by email before they
+> first sign in (`POST /internal/users`, an admin **Invite**), so messages and app records point at their id
+> from the first contact; their first sign-in claims the row. Identity adopts the bus for `user.*` events.
+> Detail: [Messaging §11a](23-messaging.md#11a-identitys-part-adr-0031).
+
 ## 3. Apps
 
 Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (overridable with

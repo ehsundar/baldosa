@@ -1,0 +1,568 @@
+# 23 · Messaging (templated messages to people, any channel)
+
+> **Status: proposed (2026-12-14).** Decisions: [ADR-0030](adr/0030-messaging-service.md) (the service,
+> templates, connectors, the bus), [ADR-0031](adr/0031-people-before-sign-in.md) (people in identity before
+> they sign in). Nothing here is built yet; §15 is the build order.
+
+**Summary.** `messaging/` is a platform service that sends **templated messages to identity user ids**
+over any **channel**: the in-app **inbox** always, **email** first, and later SMS, WhatsApp, Telegram and
+push. An app never sends text and never names an address: it asks for a **message template** (code, in
+the repository) with **parameters**, for a **user id**. The template's **wording** is a **CMS document**
+that editors change without a release. Messaging checks the person, their **consent** for the template's
+**category**, renders the wording, keeps the message in the person's inbox, and sends one **dispatch** per
+external channel through the **connector** configured for that channel; providers are switched in config.
+Every step is a delivery on messaging's **bus**, with retries, dead letters and a timeline per message.
+People who have never signed in are created in identity first, so when they sign in they find everything
+that was sent to them.
+
+---
+
+## 1. Ideas
+
+| Term | Meaning |
+|---|---|
+| **Message template** | A file `messaging/server/templates/<id>.toml`: id, category, channels, parameters, who may request it. Code |
+| **Copy** | The wording of a message template: a CMS document of template `messaging.copy`, `external_ref = message:<id>`. Content |
+| **Message** | One request for one person: template, user id, parameters, the copy revision used, the requesting app and its idempotency key |
+| **Channel** | `inbox`, `email`; later `sms`, `whatsapp`, `telegram`, `push` |
+| **Connector** | Code that sends to one provider for one channel (`dev`, `resend`, `postmark`, `smtp`, `twilio-sms`, `telegram-bot`, `web-push`…) |
+| **Dispatch** | One message on one external channel: the connector used, a masked address, its status, the provider's id |
+| **Category** | Why the message is sent, which decides consent: `transactional`, `service`, `invitation`, `marketing` (§6) |
+| **Campaign** | One template sent to an audience, in batches, by an admin (§9) |
+
+```mermaid
+flowchart LR
+    subgraph apps[Apps]
+        bal[Baldosa]
+        fin[Finexito]
+        idn[identity]
+    end
+    bal & fin & idn -- own bus: deliver.messaging --> mi[messaging internal :8089<br/>POST /internal/messages]
+    mi --> mbus[(messaging bus)]
+    mbus -- message-plan --> plan{person · consent · copy}
+    plan -- inbox item --> mdb[(PostgreSQL messaging)]
+    plan -- dispatch.send --> ds[dispatch-send.email]
+    ds -- connector --> prov[Email provider]
+    prov -- webhook --> mp[messaging public :8088<br/>/messaging/hooks/…]
+    mp -- provider.event --> mbus
+    plan -. GET /internal/users/{id} .-> ii[identity internal :8082]
+    cms[CMS bus] -- document.* messaging.copy --> mi
+    browser[Browser in any app] -- /<app>/api/v1/ui/screens/inbox/* --> gw[Caddy messaging_inbox] --> mp
+```
+
+## 2. Message templates (code)
+
+One TOML file per template, `messaging/server/templates/<id>.toml`; `<id>` is `<app>.<name>` and the app
+prefix says who owns it (`platform.` for identity's). Every file is compiled in (`include_str!`); a test
+loads them all, checks every rule against `[limits.messaging]`, and renders each with its sample parameters
+and its seeded copy. Templates change additively (a new optional parameter, another channel, a relaxed
+rule); anything else is a new id, and a test compares each file with `templates/.released/` as the CMS does.
+
+```toml
+id = "baldosa.rental-expiring"
+name = "Rental about to expire"          # admin only
+category = "transactional"               # transactional | service | invitation | marketing
+channels = ["inbox", "email"]            # inbox is always implied; the rest are sent if allowed
+senders = ["baldosa"]                    # apps allowed to request it (default: the id's prefix)
+reach_never_signed_in = false            # may it go to someone who has never signed in? (§6)
+link = "{{tile_url}}"                    # the inbox item's and email button's target (a url parameter)
+
+[[params]]
+name = "x"
+type = "integer"
+min = 0
+[[params]]
+name = "y"
+type = "integer"
+min = 0
+[[params]]
+name = "ends_at"
+type = "datetime"                        # rendered in the person's time zone, en-GB, e.g. "Tue 22 Dec, 18:00"
+[[params]]
+name = "tile_url"
+type = "url"                             # https on public_origin only, unless allow_hosts says otherwise
+[[params]]
+name = "ad_title"
+type = "text"
+max_len = 60
+required = false
+
+[sample]                                 # for tests, the admin preview and "send me a test"
+x = 12
+y = 40
+ends_at = "2026-12-22T18:00:00Z"
+tile_url = "https://ehsandar.dev/baldosa/@12,40"
+ad_title = "Ehsan's bakery"
+```
+
+| Parameter type | Value | Rules | Rendered |
+|---|---|---|---|
+| `text` | one line | `required`, `max_len` (≤ `limits.messaging.param_text_chars`) | Escaped for Markdown, HTML or plain text |
+| `integer` | integer | `min`, `max` | `1,234` |
+| `datetime` | RFC 3339 | — | The person's zone when known, else UTC, en-GB |
+| `url` | `https://…` | host is `public_origin`'s, or in `allow_hosts` | As a link target only, never as visible text |
+| `user` | a user id | — | That person's display name (identity), for "Ana invited you" |
+| `coins` | integer | `min` | "12 coins" |
+
+Parameters are data, never markup: a value never becomes Markdown or HTML, so a name like
+`[click](https://evil)` is shown as typed. Unknown parameters are refused at request time.
+
+## 3. Copy (CMS documents)
+
+The CMS gains one template file, `cms/server/templates/messaging.copy.toml` ([Templates and documents](22-content-templates.md)):
+
+| Field | Type | Cap | Used by |
+|---|---|---|---|
+| `email_subject` | `text` | 150 | email |
+| `email_preheader` | `text` | 150 | email (the grey line after the subject) |
+| `email_body` | `markdown` | 20 000 | email (HTML and a plain-text part) |
+| `email_button` | `text` | 40 | email (the label of the `link` button; none when empty) |
+| `inbox_title` | `text` | 120 | inbox |
+| `inbox_body` | `markdown` | 5 000 | inbox |
+| `sms_text` *(later)* | `long_text` | 640 | sms, whatsapp |
+| `push_title`, `push_body` *(later)* | `text` | 60, 180 | push |
+
+Policy: space `messaging`, `create = "editor"`, `read = "owner"` (editors only in practice),
+`publish = "draft"` (an explicit Publish, so a half-edited email never goes out). One document per message
+template, `external_ref = message:<id>`; the CMS seed creates them from `messaging/server/copy/<id>.md`
+seed files (front matter per field), like fragments.
+
+**Messaging keeps the copy it may use.** The CMS has a subscriber `messaging` (`[subscribers.messaging]
+templates = ["messaging.copy"]`, the same signed delivery as Baldosa's ads). On `cms.document.saved`
+messaging's `copy-check` subscription:
+
+1. finds the message template from `external_ref` (unknown: skipped, shown in the admin);
+2. checks every `{{name}}` in every field against the template's parameters, and that every channel the
+   template uses has its fields (email needs subject and body);
+3. stores the revision in `copies` as `valid` or `refused` with the reasons. A refused revision never
+   replaces the last valid one; the admin's Templates screen shows it in red with the problem.
+
+A message uses the newest valid revision at plan time and records `copy_rev`, so the admin can always show
+exactly what someone received. A template with no valid copy yet makes `message-plan` retry, and
+dead-letter after its attempts (visible, replayable once the copy is published). `messaging admin
+copy-resync` asks the CMS (`GET /internal/documents?template=messaging.copy`) for every live revision, for a
+fresh database or a missed event.
+
+### 3.1 Rendering
+
+- Placeholders are `{{name}}`, nothing else: no conditions, loops, filters or includes. An optional
+  parameter that is absent renders as nothing.
+- Markdown with the CMS's rules (no raw HTML, links `https` only), then:
+  - **email**: one HTML layout in code (`messaging/server/src/render/email.html`, the platform's brand,
+    light and dark), inline CSS, the body, the button, a footer with why the person gets it (the category's
+    sentence, from a CMS fragment) and, unless transactional, the unsubscribe link; plus a plain-text part;
+  - **inbox**: BUI components, by the Markdown-to-BUI code that moves from the CMS to `bui-server`.
+- Rendering is pure (`render(template, copy, params, person) -> Rendered`), tested with every template's
+  sample, and run again for the admin preview.
+
+## 4. People and addresses
+
+- **Recipients are user ids** ([ADR-0031](adr/0031-people-before-sign-in.md) for people who have not
+  signed in). Nothing in messaging accepts an email or a phone number, and nothing stores one in clear
+  except the provider events it receives.
+- **Facts about the person** come from identity when the message is planned, `GET /internal/users/{id}`:
+  status, email, `email_verified`, name, `first_sign_in_at`, time zone (later). A suspended or unknown
+  person: the message is `skipped` with the reason (an unknown id is a `Fatal`, so it shows as dead).
+- **Endpoints** that are not identity's (a push subscription, a Telegram chat id, later) are messaging's,
+  in `endpoints`, registered by the person from messaging's own screens. Phone numbers, when SMS comes, are
+  identity facts (verified by a code), not endpoints.
+- A dispatch keeps a **masked address** (`a•••@gmail.com`) and a SHA-256 of the normalised address, for
+  support and suppression; never the address.
+- **Suppression.** A hard bounce, a complaint or an invalid number puts the address's hash in
+  `suppressions` (channel, hash, reason). A suppressed address is never sent to again, even if another
+  person gets it; the admin can lift a suppression. The inbox is never suppressed.
+
+## 5. Connectors
+
+```rust
+pub enum Channel { Email, Sms, WhatsApp, Telegram, Push }
+
+pub struct Outgoing<'a> {
+    pub dispatch_id: Uuid,            // also the idempotency key sent to the provider
+    pub address: &'a Address,         // Email("…"), Phone("+44…"), Chat("…"), Push(subscription)
+    pub content: &'a Rendered,        // Email { subject, preheader, html, text, headers }, Text { body }, Push { … }
+    pub category: Category,           // providers with separate streams (transactional / broadcast)
+    pub tags: &'a [(&'a str, String)],// template id, message id: echoed back in webhooks
+}
+
+pub struct Sent {
+    pub provider_id: Option<String>,  // matches the provider's webhooks to this dispatch
+}
+
+pub enum SendError {
+    Retry { reason: String, after: Option<Duration> }, // 429, 5xx, timeouts: the bus retries
+    Permanent { reason: String, suppress: bool },      // invalid address, rejected: dispatch failed
+}
+
+pub trait Connector: Send + Sync + 'static {
+    fn id(&self) -> &'static str;                     // "resend", "dev"
+    fn channel(&self) -> Channel;
+    fn send<'a>(&'a self, out: Outgoing<'a>) -> BoxFuture<'a, Result<Sent, SendError>>;
+    /// Provider callbacks (delivered, bounced, complained, opened…), if the provider has them.
+    fn webhook(&self) -> Option<&dyn WebhookVerifier> { None }
+}
+
+pub trait WebhookVerifier: Send + Sync {
+    fn verify(&self, headers: &HeaderMap, body: &[u8]) -> Result<Vec<ProviderEvent>, WebhookError>;
+}
+```
+
+- **Boxed futures, no new crate**: `BoxFuture` is `Pin<Box<dyn Future<Output = …> + Send + 'a>>`, so
+  connectors are `Arc<dyn Connector>` chosen at start-up, with no `async-trait` dependency.
+- **Configuration picks the connector per channel**; the code never names a provider outside
+  `connectors/`:
+
+  ```toml
+  [channels.email]
+  connector = "resend"                     # or "dev", "postmark", "smtp"…
+  from = "ehsandar.dev <hello@ehsandar.dev>"
+  reply_to = ""                            # empty: no Reply-To
+
+  [connectors.resend]
+  kind = "resend"
+  api_key = ""                             # MESSAGING_CONNECTORS__RESEND__API_KEY in /etc/messaging/env
+  webhook_secret = ""                      # MESSAGING_CONNECTORS__RESEND__WEBHOOK_SECRET
+  base_url = "https://api.resend.com"
+
+  [connectors.dev]
+  kind = "dev"                             # keeps what would be sent; never in production for real channels
+  ```
+
+  Several connectors of one kind may exist (two accounts); a channel with no connector is off, and its
+  dispatches are `skipped` ("channel off"). Production refuses `dev` for a channel unless
+  `allow_dev_in_production` names it, and refuses empty keys for an enabled connector.
+- **First connectors.** `dev` (every channel; writes the rendered message to `dev_outbox`, shown in the
+  admin and by `messaging admin outbox`, with a link to open the email's HTML) and **one email provider**
+  over HTTPS with `reqwest` (already a dependency of the platform). Which provider is open (§16); the
+  candidate is Resend (accepts an `Idempotency-Key`, signed webhooks, an EU region), with Postmark a close
+  second (separate transactional and broadcast streams).
+- **Adding a channel** is a `Channel` variant, its `Rendered` shape, the copy fields for it (an additive
+  change to `messaging.copy`), a connector, and config. **Switching a provider** is a config change.
+- Connectors run in `dispatch-send.<channel>` (§7), so a connector never touches the database: it gets an
+  `Outgoing` and returns an outcome. A test double (`connectors::scripted`) returns scripted outcomes.
+
+## 6. Categories and consent
+
+| Category | Examples | Inbox | Email (and later channels) | Unsubscribe link |
+|---|---|---|---|---|
+| `transactional` | Receipt, rental expiring, a report on your ad resolved, sign-in from a new device | always | always (unless suppressed) | no |
+| `service` | A new feature, a change to terms, planned downtime | always | on by default; the person may turn it off per channel | yes |
+| `invitation` | "Ana invited you to Baldosa" | always | only to people who have **never signed in**, at most `limits.messaging.invitations_per_person` in `invitation_window_days`, and one per inviter | yes (also stops further invitations) |
+| `marketing` | Offers, newsletters | always | **only with an opt-in** for that channel | yes |
+
+- **Preferences** are per person, category and channel (`preferences`), with defaults from config
+  (`[categories.service] email = true`). The person changes them on the inbox's **Preferences** screen; an
+  unsubscribe link changes the same rows.
+- **Unsubscribe without signing in.** Non-transactional emails carry `List-Unsubscribe: <https://ehsandar.dev/messaging/u/{token}>`
+  and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). The token is an HMAC of
+  `(user id, category, channel, issued day)` with `[unsubscribe] secret`, so no table is needed; `POST` turns
+  the preference off at once; `GET` shows a small page with the same button (mail scanners only `GET`).
+  Tokens stay valid for `limits.messaging.unsubscribe_token_days`.
+- **Caps.** Non-transactional messages to one person are capped at `limits.messaging.non_transactional_per_person_per_day`;
+  a message over the cap goes to the inbox only. Transactional messages are not capped but are deduplicated
+  (the app's idempotency key).
+- **Consent is checked at plan time**, not at request time, so a preference changed while a campaign is
+  queued is respected. Every decision is written on the dispatch (`skipped: no marketing opt-in`).
+- **Lawful basis** (UK PECR / GDPR) is not code, but the categories map to it: transactional and service
+  are the contract; invitations rely on the inviter's request, capped; marketing needs consent, recorded in
+  `preferences` with `source` (`settings`, `sign_up`, `import`) and time.
+
+## 7. The flow on the bus
+
+### 7.1 Requesting a message (apps → messaging)
+
+```text
+POST 127.0.0.1:8089/internal/messages            Messaging-App: baldosa
+Messaging-Signature: t=…,v1=…                    (the store's signing, 20a, with these header names)
+Idempotency-Key: <the app's bus message id, or a business key>
+
+{ "template": "baldosa.rental-expiring",
+  "to": ["0193…"],                               // 1 … limits.messaging.recipients_per_request user ids
+  "params": { "x": 12, "y": 40, "ends_at": "…", "tile_url": "…" },
+  "correlation_id": "0193…",                     // optional: the app's story (the rental)
+  "send_at": null }                              // optional: a time, at most limits.messaging.max_delay_days ahead
+```
+
+- `202 {"messages": [{"user_id", "message_id"}]}`; the same `(app, Idempotency-Key, user)` again answers
+  the same ids and does nothing. `422` for an unknown template, a template the app may not request, or
+  invalid parameters (named, as sentences); `401` for a bad signature. Nothing is checked against the
+  person here (that is plan time), so the call never needs identity.
+- It inserts one `messages` row per recipient and publishes `message.requested` for each (key = user id,
+  so one person's messages are planned in order; `available_at = send_at`).
+- **Apps call it from their own bus**: a remote subscription `deliver.messaging` on topic
+  `messaging.send` (`{template, to, params, correlation_id}`), with the bus message id as the
+  `Idempotency-Key`. A small shared crate, `messaging-client`, gives the request types, the signing and that
+  handler, so an app's code is `publisher.publish(tx, messaging_client::send("baldosa.rental-expiring", user, params))`
+  in the transaction of the change that caused it.
+
+### 7.2 Inside messaging
+
+| Topic | Subscription | Does |
+|---|---|---|
+| `message.requested` | `message-plan` (local; calls identity first) | Person facts from identity; status and `reach_never_signed_in`; newest valid copy; render; insert the **inbox item**; per external channel of the template: consent, cap, suppression, endpoint → a `dispatches` row `queued` (publish `dispatch.send`, key `user:channel`) or `skipped` with the reason. Message `planned` |
+| `dispatch.send` | `dispatch-send.email` (remote; one per channel) | Resolve the address (identity's email at send time), connector `send` with the dispatch id as idempotency key → `sent` + provider id; `Retry` → back-off; `Permanent` → `failed` (and a suppression when asked). Bus retry policy per channel in `[channels.*] retry` |
+| `provider.event` | `dispatch-status` (local) | Match by provider id (or the tags): `delivered`, `bounced` (suppress if hard), `complained` (suppress, and turn marketing off), `opened` and `clicked` only if `[channels.email] track = true` (off by default) |
+| `cms.document.saved` · `deleted` | `copy-check` (local) | §3 |
+| `campaign.started` · `campaign.batch` | `campaign-fanout` (local) | §9 |
+| `user.created` · `user.erased` … (identity) | `people-sync` (local) | `user.erased`: delete the person's messages, inbox, preferences, endpoints; keep suppressions (hashes) |
+| schedule `inbox-prune` | `inbox-prune` | Archived items older than `retention.archived_inbox_days` |
+
+The provider webhook (`POST /messaging/hooks/{connector}` on the public listener) verifies the provider's
+signature, publishes `provider.event` (dedup by the provider's event id) and answers `200`; it does nothing
+else, so it cannot fail half-way.
+
+### 7.3 States
+
+```mermaid
+stateDiagram-v2
+    [*] --> requested
+    requested --> planned: message-plan
+    requested --> skipped: person suspended / unknown / not allowed
+    state dispatch {
+        [*] --> queued
+        queued --> sent: connector ok
+        queued --> failed: permanent / attempts exhausted
+        queued --> skipped_d: consent / cap / suppressed / channel off
+        sent --> delivered: provider event
+        sent --> bounced
+        delivered --> complained
+    }
+```
+
+A message's own status is `requested`, `planned` or `skipped`; each channel's result is on its dispatch.
+The inbox item exists as soon as the message is planned.
+
+### 7.4 Status back to apps
+
+Not in the first pass: no app needs to know whether an email was opened. When one does, messaging gets
+`[subscribers.<app>] topics = ["dispatch.failed"]` and delivers like the CMS (§8.1 of
+[Templates and documents](22-content-templates.md)).
+
+## 8. The inbox
+
+Every planned message has an **inbox item** (title, body as BUI, link, category, `read_at`,
+`archived_at`). The inbox is BUI served by messaging and shown **inside every app** through a gateway mount,
+like the CMS's `/content/`:
+
+```caddy
+# A host app's inbox (ADR-0030): screens under /inbox/, actions inbox.*, the unread count.
+#   import messaging_inbox <app path> <app id> <identity internal> <messaging upstream>
+(messaging_inbox) {
+	@inbox path {args[0]}/api/v1/ui/screens/inbox {args[0]}/api/v1/ui/screens/inbox/* {args[0]}/api/v1/ui/actions/inbox.* {args[0]}/api/v1/inbox/*
+	handle @inbox {
+		forward_auth {args[2]} { uri /verify?app={args[1]} copy_headers X-Auth-User-Id X-Auth-Name X-Auth-Permissions }
+		uri replace {args[0]}/api/ /v1/mounts/{args[1]}/ 1
+		reverse_proxy {args[3]}
+	}
+}
+```
+
+| Route (as the host sees it) | Presentation | Shows |
+|---|---|---|
+| `/inbox` | push | The person's items, newest first, unread in bold, paged by `limits.messaging.inbox_page_size`; refresh key `inbox` |
+| `/inbox/{id}` | push | One item: title, body, the link as a button; opening it marks it read |
+| `/inbox/preferences` | sheet | Per category (not transactional) and channel: toggles; the email address shown read-only from identity with "managed by your account" |
+| `GET /v1/inbox/unread` | JSON | `{"unread": 3}` for the shell's bell (cheap; `ETag`) |
+
+| Action | Permission (host app's, as for content) | Does |
+|---|---|---|
+| `inbox.read` · `inbox.unread` | `<app>.inbox.read` | Mark |
+| `inbox.archive` · `inbox.archive_all` | `<app>.inbox.archive` | Hide from the list |
+| `inbox.preferences.save` | `<app>.inbox.preferences` | Change preferences |
+
+- The `member` role gains `*.inbox.*` for each app that mounts it (`baldosa.inbox.*`, `finexito.inbox.*`,
+  `store.inbox.*`).
+- **One inbox across apps.** Items from every app appear in every app's inbox, each labelled with its app
+  (a person has one platform account); the item's link opens in the app it belongs to.
+- **The shell.** `createApp` in `@ehsandar/bui` gains an `inbox` option: a bell with the unread count in
+  the app bar, polling `GET /v1/inbox/unread` every `inbox_poll_secs` while visible, opening `/inbox`.
+- **First sign-in.** Because messages were addressed to the person's id all along, the inbox simply has
+  them. Invitations and other items sent before `first_sign_in_at` are shown under "Before you joined".
+
+## 9. Campaigns
+
+An admin sends one template to many people: notices (`service`), marketing (`marketing`) and batches of
+invitations (`invitation`, to people an admin or an import created in identity).
+
+- **Compose** (admin screens): template (only those whose `senders` include `messaging`), parameters (one
+  set for everyone; `user` parameters are per person), audience, time. **Audience**: explicit user ids
+  (pasted, at most `limits.messaging.campaign_ids_max`), a role, everyone, or never-signed-in people with
+  `origin = imported`; consent filters it at plan time, so the screen shows an estimate, not a promise.
+- **Preview** with the sample person; **send me a test** (to the admin's own id, marked `[test]`);
+  **schedule** or **start**, and **pause** / **cancel** while running.
+- **Fan-out on the bus.** `campaign.started` pages the audience (identity's `GET /internal/users?…` for
+  roles and everyone) and publishes one `campaign.batch` per `limits.messaging.campaign_batch_size` ids;
+  each batch inserts messages (idempotency key `campaign:<id>:<user>`) and publishes `message.requested`,
+  so a 50 000-person campaign never runs in one transaction and can be resumed after a crash.
+- **Throughput.** `dispatch-send.email` is throttled per connector (`[connectors.*] per_second`) so a
+  campaign never trips the provider's rate limit; transactional messages share the channel, so campaigns
+  use a separate subscription `dispatch-send.email.bulk` with a lower priority (its own workers).
+
+## 10. Data (database `messaging`)
+
+SQL only, `messaging/server/migrations/`; the bus in schema `bus`.
+
+| Table | Holds |
+|---|---|
+| `copies` | `template`, `rev` (the CMS revision), `document_id`, `fields` jsonb, `status` (`valid`, `refused`), `problems`, `received_at`; the newest valid per template is the one in use |
+| `messages` | `id` (v7), `template`, `user_id`, `app`, `idempotency_key`, `params` jsonb, `category`, `copy_rev`, `campaign_id`, `correlation_id`, `status`, `skip_reason`, `requested_at`, `send_at`, `planned_at`; unique `(app, idempotency_key, user_id)` |
+| `dispatches` | `id` (v7), `message_id`, `channel`, `connector`, `status`, `reason`, `address_masked`, `address_hash`, `provider_id`, `attempts`, `queued_at`, `sent_at`, `final_at` |
+| `inbox_items` | `id`, `message_id`, `user_id`, `app`, `title`, `body` jsonb (BUI), `link`, `category`, `created_at`, `read_at`, `archived_at`; index `(user_id, archived_at, created_at desc)` |
+| `preferences` | `(user_id, category, channel)`, `enabled`, `source`, `updated_at` |
+| `endpoints` | `id`, `user_id`, `channel`, `value` (encrypted at rest later), `status`, `created_at` (push, Telegram: later) |
+| `suppressions` | `(channel, address_hash)`, `reason`, `provider_event`, `created_at`, `lifted_by`, `lifted_at` |
+| `provider_events` | `connector`, `event_id` (unique), `dispatch_id`, `kind`, `payload` jsonb, `received_at` (kept `retention.provider_events_days`) |
+| `campaigns` | `id`, `template`, `params`, `audience` jsonb, `status` (`draft`, `scheduled`, `running`, `paused`, `done`, `cancelled`), `scheduled_at`, `created_by`, counts |
+| `dev_outbox` | `dispatch_id`, `channel`, the rendered content, `created_at` (dev connector only) |
+| `admin_log` | Who did what in the admin (campaigns, suppressions, resends) |
+
+**Retention.** Messages and inbox items are the person's history and stay until they archive and
+`retention.archived_inbox_days` passes, or `user.erased`. Rendered emails are not stored (they can be
+rendered again from `params` + `copy_rev`); provider events and `dev_outbox` are pruned.
+
+## 11. Admin (section *Messaging*)
+
+| Screen | Shows / does |
+|---|---|
+| `/admin` | Last 24 h per channel: requested, sent, delivered, failed, bounced; dead deliveries; copies refused; running campaigns |
+| `/admin/messages?template&user&status&app` | Search; a user id from the platform's People screen links here |
+| `/admin/messages/{id}` | Parameters, copy revision, the inbox item, each dispatch with its attempts and provider events, the bus timeline; **resend** (a new message with the same parameters) |
+| `/admin/templates`, `/admin/templates/{id}` | Definitions, channels, category, senders; copy status per revision (with problems); a preview per channel with the sample; **send me a test** |
+| `/admin/campaigns…` | §9 |
+| `/admin/suppressions` | Search by address (hashed for the lookup, never stored), lift with a note |
+| `/admin/outbox` | The dev connector's messages (development and staging) |
+| `/admin/bus` | The bus admin ([Bus §4](21-bus.md#4-seeing-what-happens)) |
+
+Permissions: `messaging.admin.view`; actions `messaging.admin.message.resend`,
+`messaging.admin.template.test`, `messaging.admin.campaign.*`, `messaging.admin.suppression.lift`,
+`messaging.admin.bus.*`. New role `messaging.admin` (`messaging.admin.*`); `admin` has it through `*`.
+
+## 11a. Identity's part ([ADR-0031](adr/0031-people-before-sign-in.md))
+
+| Change | Detail |
+|---|---|
+| Migration | `users` gains `origin` (`sign_in` default, `invited`, `imported`), `created_by_app`, `created_by_user`, `first_sign_in_at` (back-filled from `last_sign_in_at`) |
+| `POST /internal/users` | `{email, name?, origin, on_behalf_of?}` → `{id, created, signed_in}`; only apps with `create_people = true`; `limits.people_created_per_app_per_day` |
+| `GET /internal/users/{id}` | Also `first_sign_in_at`, `origin` |
+| `GET /internal/users?role=&signed_in=&after=&limit=` | Ids only, for audiences |
+| Sign-in | Joining a never-signed-in row sets `email_verified`, `first_sign_in_at`; publishes `user.first_sign_in` |
+| Bus | Identity adopts the bus: `user.created`, `user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`, delivered to `[subscribers.messaging]`; and `messaging.send` for its own templates (`platform.invitation`) |
+| Admin | People: **Invite** (email, optional name, then the `platform.invitation` message), a "Not signed in yet" badge, **Erase** for never-signed-in people |
+| CLI | `identity invite <email> [--name]`, `identity erase <email>` (refuses people who signed in) |
+
+The invitation chain, end to end and on two buses:
+
+```mermaid
+sequenceDiagram
+    participant A as Admin (or an app's "invite" screen)
+    participant I as identity
+    participant IB as identity bus
+    participant M as messaging
+    participant P as Email provider
+    A->>I: Invite ana@example.com
+    I->>I: create user (origin invited) + publish user.created, messaging.send(platform.invitation) in one transaction
+    IB->>M: deliver.messaging: POST /internal/messages (Idempotency-Key = bus message id)
+    M->>M: message.requested → plan: never signed in, invitation cap ok, copy rev 3 → inbox item + dispatch
+    M->>P: dispatch-send.email (idempotency key = dispatch id)
+    P-->>M: webhook delivered
+    Note over A,P: Later: Ana signs in with Google (verified ana@example.com) → same user id → her inbox shows the invitation
+```
+
+## 12. Configuration and limits
+
+`messaging/server/config/default.toml`, overridable with `MESSAGING_*`; production
+(`MESSAGING_ENVIRONMENT=production`) refuses `dev` connectors on enabled channels, empty provider keys,
+`dev-` secrets and an http `public_origin`.
+
+```toml
+[listen]
+public = "127.0.0.1:8088"
+internal = "127.0.0.1:8089"
+
+[identity]
+internal_url = "http://127.0.0.1:8082"
+service_secret = ""                  # MESSAGING_IDENTITY__SERVICE_SECRET
+
+[apps.baldosa]                       # who may request messages; secret shared with the app
+secret = ""                          # MESSAGING_APPS__BALDOSA__SECRET
+templates = ["baldosa.*"]
+
+[categories.service]
+inbox = true
+email = true
+[categories.marketing]
+email = false                        # opt-in
+
+[unsubscribe]
+secret = ""
+
+[limits.messaging]
+recipients_per_request = 100
+params_bytes = 8192
+param_text_chars = 500
+non_transactional_per_person_per_day = 3
+invitations_per_person = 2
+invitation_window_days = 90
+inbox_page_size = 30
+campaign_batch_size = 500
+campaign_ids_max = 50000
+unsubscribe_token_days = 365
+max_delay_days = 60
+webhook_body_bytes = 262144
+```
+
+Every cap also goes into [Limits](14-limits.md) when built.
+
+## 13. Hosting
+
+| Piece | Where |
+|---|---|
+| Process | `messaging` systemd unit, OS user and database `messaging` (`setup-host.sh --databases "messaging"`), `peer` auth |
+| Public listener `:8088` | Caddy: `/messaging/api/*` (`authed_api`, its admin section), `/messaging/hooks/*` (no auth; signatures checked by the connector), `/messaging/u/*` (unsubscribe, no auth) |
+| Internal listener `:8089` | Apps, the CMS and identity, on loopback only; never routed |
+| Mounts | `import messaging_inbox /<app> <app> 127.0.0.1:8082 127.0.0.1:8088` in each app's block, before its `authed_api` |
+| Web | None of its own at first: the inbox lives in apps, the admin in the admin site; the unsubscribe page is a server-rendered static HTML response (no Node) |
+| Secrets | `/etc/messaging/env`: provider keys, webhook secrets, app secrets, identity service secret, unsubscribe secret; `deploy.sh` generates the shared app secrets where missing, like `cms_link_setup` |
+| DNS (Cloudflare) | SPF and DKIM records the provider gives, DMARC `p=none` then `quarantine`, a return-path subdomain; a runbook section |
+| Backups | Database `messaging` joins the nightly dump |
+
+## 14. Testing
+
+- Templates: every file loads, every sample renders on every channel with its seeded copy, and the
+  released-copy comparison catches breaking changes.
+- Rendering: escaping (Markdown, HTML, header injection in subjects), URL hosts, missing optional values.
+- Consent and planning: a table test over category × preference × signed-in × suppression × cap.
+- Flow: `sqlx::test` with the bus drained by hand (`Bus::drain`) and the `scripted` connector: retries,
+  permanent failures, suppression on bounce, idempotent requests, campaign fan-out and resume.
+- Connectors: the email provider's request shape and webhook signature against recorded fixtures (no
+  network in tests); `dev` end to end in the local stack.
+- Identity: create-by-email, the first sign-in claiming the row, erasure, the per-app cap.
+
+## 15. Build order
+
+1. **Identity** (ADR-0031): migration, `POST /internal/users`, the listing, first-sign-in claim, the bus and
+   its events, Invite / Erase in the admin and CLI.
+2. **Messaging core**: service skeleton (config, listeners, bus, admin section), templates, `messaging.copy`
+   in the CMS with seeds and the `copy-check` subscription, the request API and `messaging-client`,
+   `message-plan`, the inbox, the `dev` connector. First template: `platform.invitation`.
+3. **Inbox in apps**: the `messaging_inbox` snippet, the shell's bell, permissions in `member`.
+4. **Email**: the chosen provider's connector, webhooks, suppressions, unsubscribe, preferences screen,
+   DNS records; staging sends to the owner only (`[channels.email] allow_only = ["<owner id>"]`).
+5. **First real messages**: `baldosa.rental-expiring` (a bus schedule in Baldosa, a day before grace),
+   `store.receipt`, `platform.invitation` live.
+6. **Campaigns**.
+7. Later, each on its own: SMS / WhatsApp (phone numbers in identity first), Telegram (link a chat from the
+   preferences screen), web push (VAPID; a new dependency to decide then), status events to apps,
+   languages.
+
+## 16. Open questions
+
+- **Email provider**: Resend, Postmark, Amazon SES or SMTP? (Account, price, EU region, idempotency.)
+  The design does not depend on it.
+- **Languages**: copy is en-GB only now; a `locale` on the person and one copy document per locale later?
+- **Erasure of people who signed in**: what messaging forgets is clear; the wallet and other permanent
+  records are not (ADR-0031 §5).
+- **From address per app** ("Baldosa <baldosa@…>") or one platform sender?
+- **Quiet hours** for non-transactional messages (needs the person's time zone).
+- **Who may invite**: admins only at first; a member-facing "invite a friend" in Baldosa needs its own caps
+  and abuse handling.

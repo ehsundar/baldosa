@@ -99,7 +99,7 @@ gantt
 
 - Chunk atlases rendered on the server for zoomed-out views
 - Multi-tile listings
-- Expiry reminder emails
+- Expiry reminder emails (through the proposed messaging service, [Messaging](23-messaging.md) §15)
 - Live updates via SSE (invalidation keys pushed from the server)
 - Monetisation, if wanted — options logged in [ADR-0010](adr/0010-future-monetisation-options.md): coin packages, Telegram Stars
 - Android client (Kotlin + Compose), reusing BUI
