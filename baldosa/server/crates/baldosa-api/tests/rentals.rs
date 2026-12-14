@@ -136,6 +136,7 @@ async fn rent(
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
@@ -215,6 +216,7 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn insufficient_funds_are_a_field_error_and_charge_nothing(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
@@ -268,6 +270,7 @@ async fn insufficient_funds_are_a_field_error_and_charge_nothing(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_taken_tile_cannot_be_rented_and_the_grace_window_is_the_renters(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -314,6 +317,7 @@ async fn a_taken_tile_cannot_be_rented_and_the_grace_window_is_the_renters(pool:
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn concurrent_rentals_of_one_tile_have_one_winner(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -343,6 +347,7 @@ async fn concurrent_rentals_of_one_tile_have_one_winner(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renewals_respect_the_paid_ahead_cap_and_the_active_cap(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -422,6 +427,7 @@ async fn renewals_respect_the_paid_ahead_cap_and_the_active_cap(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -442,7 +448,7 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
     let v0 = chunks::state(&pool, chunk).await.unwrap().unwrap().version;
 
     // Nothing to do while the rental runs.
-    let s = rentals::sweep(&pool, now()).await.unwrap();
+    let s = rentals::sweep(&pool, &bus_limits(), now()).await.unwrap();
     assert_eq!((s.ended, s.expired), (0, 0));
 
     // The paid period ends: off the wall at once (reads never wait for the sweeper)…
@@ -454,7 +460,7 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
             .is_empty()
     );
     // …and the sweeper republishes the chunk and unpublishes the listing.
-    let s = rentals::sweep(&pool, now()).await.unwrap();
+    let s = rentals::sweep(&pool, &bus_limits(), now()).await.unwrap();
     assert_eq!((s.ended, s.expired), (1, 0));
     assert!(s.queued.chunks[&chunk] > v0);
     assert!(s.queued.unpublished.contains(&listing));
@@ -475,7 +481,7 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
 
     // After the grace window: expired; the listing is archived and can go on a new tile.
     age_rentals(&pool, 3).await;
-    let s = rentals::sweep(&pool, now()).await.unwrap();
+    let s = rentals::sweep(&pool, &bus_limits(), now()).await.unwrap();
     assert_eq!((s.ended, s.expired), (0, 1));
     grant(&pool, ana, 1_000).await;
     let again = rentals::create(
@@ -497,10 +503,24 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
     assert_eq!(again.rental.listing_id, Some(listing));
     let tiles = chunks::tiles_in(&pool, (0, 0, 31, 31)).await.unwrap();
     assert_eq!((tiles[0].x, tiles[0].y), (5, 5));
+    // Each step is an event on Baldosa's bus (ADR-0029).
+    let ended = topics(&pool, "rental.ended").await;
+    assert_eq!(ended, ["rental.ended", "rental.ended"]);
+    // The first rental was written with SQL (a fixture); `rentals::create` published the second.
+    assert_eq!(topics(&pool, "rental.started").await.len(), 1);
+}
+
+async fn topics(pool: &PgPool, topic: &str) -> Vec<String> {
+    sqlx::query_scalar::<_, String>("SELECT topic FROM bus.messages WHERE topic = $1")
+        .bind(topic)
+        .fetch_all(pool)
+        .await
+        .unwrap()
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn members_cannot_touch_other_members_rentals_or_admin_actions(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
@@ -561,6 +581,7 @@ async fn members_cannot_touch_other_members_rentals_or_admin_actions(pool: PgPoo
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn reports_and_moderation(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
@@ -634,10 +655,13 @@ async fn reports_and_moderation(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(actions, ["listing.hide", "listing.unhide"]);
+    assert_eq!(topics(&pool, "listing.hidden").await.len(), 1);
+    assert_eq!(topics(&pool, "listing.unhidden").await.len(), 1);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn admins_grow_the_world_after_a_preview(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = app(&pool);
@@ -671,6 +695,7 @@ async fn admins_grow_the_world_after_a_preview(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn ads_from_the_cms_are_attached_to_one_tile(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     use baldosa_api::ads::{self, Applied, SavedDoc};
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
@@ -799,6 +824,7 @@ async fn ads_from_the_cms_are_attached_to_one_tile(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -808,7 +834,7 @@ async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
     let first = rent(&pool, ana, 0, 0, 7).await.unwrap();
     // Its paid period ends: in the grace window it no longer counts, so a second tile is allowed…
     age_rentals(&pool, 8).await;
-    rentals::sweep(&pool, now()).await.unwrap();
+    rentals::sweep(&pool, &bus_limits(), now()).await.unwrap();
     let second = rentals::create(
         &pool,
         &c,
@@ -855,6 +881,7 @@ async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
 /// could be chosen as a deadlock victim. Retries are off, so a deadlock fails the test.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_sweeper_and_attaching_an_ad_do_not_deadlock(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -881,7 +908,7 @@ async fn the_sweeper_and_attaching_an_ad_do_not_deadlock(pool: PgPool) {
             .unwrap();
         let sweeper = tokio::spawn({
             let pool = pool.clone();
-            async move { rentals::sweep(&pool, now()).await }
+            async move { rentals::sweep(&pool, &bus_limits(), now()).await }
         });
         let save = tokio::spawn({
             let (pool, c) = (pool.clone(), c.clone());
@@ -899,4 +926,8 @@ async fn the_sweeper_and_attaching_an_ad_do_not_deadlock(pool: PgPool) {
             .unwrap();
         assert_eq!(status, "grace", "round {round}");
     }
+}
+
+fn bus_limits() -> bus::Limits {
+    baldosa_api::config::Config::defaults().unwrap().limits.bus
 }

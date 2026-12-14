@@ -143,6 +143,7 @@ impl Wall {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn an_accent_change_republishes_listing_and_chunk(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let w = Wall::new(pool).await;
     let bakery = w.bakery;
     let q = w
@@ -187,6 +188,7 @@ async fn an_accent_change_republishes_listing_and_chunk(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn an_owner_rename_republishes_every_listing_they_own(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let w = Wall::new(pool).await;
     let ana = w.ana;
     let q = w
@@ -217,6 +219,7 @@ async fn an_owner_rename_republishes_every_listing_they_own(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn suspending_and_reinstating_a_user(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let w = Wall::new(pool).await;
     let ana = w.ana;
     let q = w
@@ -259,6 +262,7 @@ async fn suspending_and_reinstating_a_user(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn hiding_and_unhiding_a_listing(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let w = Wall::new(pool).await;
     let bakery = w.bakery;
     w.change(async |c| {
@@ -302,6 +306,7 @@ async fn hiding_and_unhiding_a_listing(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_ready_tile_image_puts_the_listing_on_the_wall(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let w = Wall::new(pool).await;
     // A new listing whose tile image is still processing: placed, but not on the wall.
     let image = Uuid::now_v7();
@@ -332,6 +337,7 @@ async fn a_ready_tile_image_puts_the_listing_on_the_wall(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_failed_image_leaves_the_tile_detail_or_the_wall(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let w = Wall::new(pool).await;
     // A detail image that fails: the tile detail drops it under a new revision.
     let detail_image = ready_image(&w.pool, w.ana, "#000000").await;
@@ -383,6 +389,7 @@ async fn a_failed_image_leaves_the_tile_detail_or_the_wall(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn deleting_a_user_removes_their_tiles(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let w = Wall::new(pool).await;
     let ana = w.ana;
     w.change(async |c| {
@@ -413,6 +420,7 @@ async fn deleting_a_user_removes_their_tiles(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn changes_with_nothing_on_the_wall_queue_nothing(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let w = Wall::new(pool).await;
     let nobody = user(&w.pool, "Nobody").await;
     let q = w

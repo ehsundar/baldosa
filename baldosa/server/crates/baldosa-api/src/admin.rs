@@ -65,20 +65,22 @@ pub struct Moderated {
 /// objects are removed (`outbox::listing_hidden`); open reports on it are resolved. Audited.
 pub async fn hide_listing(
     db: &PgPool,
+    limits: &bus::Limits,
     actor: Actor,
     listing: Uuid,
 ) -> Result<Moderated, ModerationError> {
-    set_visible(db, actor, listing, false).await
+    set_visible(db, limits, actor, listing, false).await
 }
 
 /// Unhides a listing (`admin.listing.unhide`): it returns under a new revision
 /// (`outbox::listing_unhidden`). Audited.
 pub async fn unhide_listing(
     db: &PgPool,
+    limits: &bus::Limits,
     actor: Actor,
     listing: Uuid,
 ) -> Result<Moderated, ModerationError> {
-    set_visible(db, actor, listing, true).await
+    set_visible(db, limits, actor, listing, true).await
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -93,6 +95,7 @@ pub enum ModerationError {
 
 async fn set_visible(
     db: &PgPool,
+    limits: &bus::Limits,
     actor: Actor,
     listing: Uuid,
     visible: bool,
@@ -114,6 +117,18 @@ async fn set_visible(
         let n = reports::resolve_all_of_listing(&mut *tx, listing, actor.user_id()).await?;
         (q, n)
     };
+    crate::events::publish(
+        &mut tx,
+        limits,
+        if visible {
+            crate::events::LISTING_UNHIDDEN
+        } else {
+            crate::events::LISTING_HIDDEN
+        },
+        listing.to_string(),
+        json!({ "listing_id": listing, "owner_id": l.owner_id, "by": actor.user_id() }),
+    )
+    .await?;
     audit::record(
         &mut *tx,
         actor.user_id(),
@@ -144,6 +159,7 @@ async fn set_visible(
 /// Audited.
 pub async fn resolve_report(
     db: &PgPool,
+    limits: &bus::Limits,
     actor: Actor,
     report: Uuid,
 ) -> Result<bool, ModerationError> {
@@ -152,6 +168,18 @@ pub async fn resolve_report(
         .await?
         .ok_or(ModerationError::NoSuchReport)?;
     if changed {
+        let listing: Uuid =
+            sqlx::query_scalar!("SELECT listing_id FROM reports WHERE id = $1", report)
+                .fetch_one(&mut *tx)
+                .await?;
+        crate::events::publish(
+            &mut tx,
+            limits,
+            crate::events::REPORT_RESOLVED,
+            listing.to_string(),
+            json!({ "listing_id": listing, "report_id": report, "by": actor.user_id() }),
+        )
+        .await?;
         audit::record(
             &mut *tx,
             actor.user_id(),

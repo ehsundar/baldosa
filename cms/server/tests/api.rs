@@ -110,6 +110,7 @@ fn texts(v: &Value) -> String {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn seeded_content_is_public_and_mounted_with_the_hosts_route(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let report = seed::run(&pool, &config(), false).await.unwrap();
     assert_eq!(report.created, seed::SEED.len());
     // Again: nothing changes without --overwrite.
@@ -182,6 +183,7 @@ async fn seeded_content_is_public_and_mounted_with_the_hosts_route(pool: PgPool)
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn admin_needs_an_editor_role(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (status, _) = get(&pool, &VISITOR, "/admin", "1.2").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
     let (status, _) = get(&pool, &member(), "/admin", "1.2").await;
@@ -227,6 +229,7 @@ async fn admin_needs_an_editor_role(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let ed = editor();
     let created = act(
         &pool,
@@ -379,6 +382,7 @@ async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
 /// The admin site asks the CMS for its section (ADR-0024): editors get it, others a 403, visitors 401.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_admin_section_is_for_editors(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let get = |who: Who| {
         let b = with_identity(Request::get("/v1/admin"), &who);
         send(&pool, b.body(Body::empty()).unwrap())
@@ -389,4 +393,54 @@ async fn the_admin_section_is_for_editors(pool: PgPool) {
     assert_eq!(body["entries"][0]["route"], "/admin");
     assert_eq!(get(member()).await.0, StatusCode::FORBIDDEN);
     assert_eq!(get(VISITOR).await.0, StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn page_changes_are_published_on_the_bus(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let ed = editor();
+    let r = act(
+        &pool,
+        &ed,
+        "admin.page.create",
+        json!({"space": "site", "kind": "page", "path": "events-test", "title": "T", "summary": ""}),
+    )
+    .await;
+    let page = r["then"]["route"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("/admin/pages/")
+        .to_owned();
+    act(
+        &pool,
+        &ed,
+        "admin.block.save",
+        json!({"id": page, "version": 1, "index": -1, "type": "markdown", "text": "Hi"}),
+    )
+    .await;
+    act(
+        &pool,
+        &ed,
+        "admin.page.publish",
+        json!({"id": page, "version": 2}),
+    )
+    .await;
+    act(&pool, &ed, "admin.page.unpublish", json!({"id": page})).await;
+    act(&pool, &ed, "admin.page.delete", json!({"id": page})).await;
+    let topics: Vec<String> = sqlx::query_scalar(
+        "SELECT topic FROM bus.messages WHERE topic LIKE 'page.%' ORDER BY published_at, id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        topics,
+        [
+            "page.created",
+            "page.updated",
+            "page.published",
+            "page.unpublished",
+            "page.deleted"
+        ]
+    );
 }

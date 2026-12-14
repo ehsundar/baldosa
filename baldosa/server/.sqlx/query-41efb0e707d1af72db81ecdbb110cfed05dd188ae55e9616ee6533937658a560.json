@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, x, y, listing_id FROM rentals\n         WHERE status = 'active' AND upper(period) <= $1\n         ORDER BY id",
+  "query": "SELECT id, renter_id, x, y, listing_id FROM rentals\n         WHERE status = 'active' AND upper(period) <= $1\n         ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "renter_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "renter_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "x",
         "type_info": "Int4",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "y",
         "type_info": "Int4",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "listing_id",
         "type_info": "Uuid",
         "origin": {
@@ -57,8 +68,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "c6d4e6cb352a3aaaae0c77831f917adc4e3d8356bc6ec0ab8c7cf63cbba5ccaf"
+  "hash": "41efb0e707d1af72db81ecdbb110cfed05dd188ae55e9616ee6533937658a560"
 }

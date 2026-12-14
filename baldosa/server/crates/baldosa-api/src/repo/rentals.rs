@@ -188,6 +188,7 @@ pub async fn extend(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Swept {
     pub id: Uuid,
+    pub renter_id: Uuid,
     pub x: i32,
     pub y: i32,
     pub listing_id: Option<Uuid>,
@@ -201,7 +202,7 @@ pub async fn ended(
 ) -> Result<Vec<Swept>, sqlx::Error> {
     sqlx::query_as!(
         Swept,
-        "SELECT id, x, y, listing_id FROM rentals
+        "SELECT id, renter_id, x, y, listing_id FROM rentals
          WHERE status = 'active' AND upper(period) <= $1
          ORDER BY id",
         now
@@ -252,7 +253,7 @@ pub async fn expire(
              WHERE status = 'grace' AND upper(blocking_period) <= $1
              FOR UPDATE SKIP LOCKED
          )
-         RETURNING id, x, y, listing_id",
+         RETURNING id, renter_id, x, y, listing_id",
         now
     )
     .fetch_all(db)

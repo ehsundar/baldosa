@@ -177,9 +177,9 @@ async fn moderate(ctx: &UiCtx, values: Params, visible: bool) -> Result<ActionRe
     };
     let actor = Actor::Admin(admin.user_id);
     let outcome = if visible {
-        admin::unhide_listing(&ctx.state.db, actor, listing).await
+        admin::unhide_listing(&ctx.state.db, &ctx.config().limits.bus, actor, listing).await
     } else {
-        admin::hide_listing(&ctx.state.db, actor, listing).await
+        admin::hide_listing(&ctx.state.db, &ctx.config().limits.bus, actor, listing).await
     };
     let m = match outcome {
         Ok(m) => m,
@@ -237,7 +237,14 @@ pub fn report_resolve<'a>(
         let Some(report) = uuid(&values, "report_id") else {
             return Ok(not_found("report"));
         };
-        match admin::resolve_report(&ctx.state.db, Actor::Admin(admin.user_id), report).await {
+        match admin::resolve_report(
+            &ctx.state.db,
+            &ctx.config().limits.bus,
+            Actor::Admin(admin.user_id),
+            report,
+        )
+        .await
+        {
             Ok(changed) => Ok(ActionResult::ok()
                 .toast(
                     if changed {

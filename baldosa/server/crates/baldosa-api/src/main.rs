@@ -373,7 +373,8 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             let pool = db::connect(&config.database)
                 .await
                 .context("connecting to the database")?;
-            let s = rentals::sweep(&pool, time::OffsetDateTime::now_utc()).await?;
+            let s =
+                rentals::sweep(&pool, &config.limits.bus, time::OffsetDateTime::now_utc()).await?;
             println!(
                 "{} rental(s) entered their grace window, {} expired; {} chunk(s) queued",
                 s.ended,
@@ -391,11 +392,23 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
             let (listing, m) = match command {
                 ListingCommand::Hide { listing } => (
                     listing,
-                    baldosa_api::admin::hide_listing(&pool, Actor::Cli, listing).await?,
+                    baldosa_api::admin::hide_listing(
+                        &pool,
+                        &config.limits.bus,
+                        Actor::Cli,
+                        listing,
+                    )
+                    .await?,
                 ),
                 ListingCommand::Unhide { listing } => (
                     listing,
-                    baldosa_api::admin::unhide_listing(&pool, Actor::Cli, listing).await?,
+                    baldosa_api::admin::unhide_listing(
+                        &pool,
+                        &config.limits.bus,
+                        Actor::Cli,
+                        listing,
+                    )
+                    .await?,
                 ),
             };
             if m.changed {

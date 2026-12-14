@@ -20,6 +20,7 @@ use uuid::Uuid;
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn world_is_a_single_row_containing_the_origin(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     let second =
         sqlx::query!("INSERT INTO world (id, min_x, max_x, min_y, max_y) VALUES (2, 0, 0, 0, 0)")
@@ -41,6 +42,7 @@ async fn world_is_a_single_row_containing_the_origin(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_world_never_shrinks(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     let err = sqlx::query!("UPDATE world SET max_x = 6")
         .execute(&pool)
@@ -55,6 +57,7 @@ async fn the_world_never_shrinks(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn ensure_creates_the_world_once_and_queues_a_publish(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let config = Config::defaults().unwrap();
     assert!(world::ensure_from_config(&pool, &config).await.unwrap());
     assert!(!world::ensure_from_config(&pool, &config).await.unwrap());
@@ -66,6 +69,7 @@ async fn ensure_creates_the_world_once_and_queues_a_publish(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn growth_records_history_bumps_the_version_and_queues_world(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     let limits = world::growth_limits(&Config::defaults().unwrap());
     let mut tx = pool.begin().await.unwrap();
@@ -109,6 +113,7 @@ async fn growth_records_history_bumps_the_version_and_queues_world(pool: PgPool)
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn chunk_bumps_create_increment_and_respect_a_floor(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let a = ChunkCoord { cx: 0, cy: -1 };
     let b = ChunkCoord { cx: -1, cy: 0 };
     chunks::bump(&pool, &[a, a], 1).await.unwrap();
@@ -131,6 +136,7 @@ async fn chunk_bumps_create_increment_and_respect_a_floor(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn ready_images_need_an_accent_and_failed_ones_a_reason(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let owner = user(&pool, "Ana").await;
     let no_accent = sqlx::query!(
         "INSERT INTO images (id, owner_id, status, ready_at) VALUES ($1, $2, 'ready', now())",
@@ -164,6 +170,7 @@ async fn ready_images_need_an_accent_and_failed_ones_a_reason(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn listings_need_a_tile_image_at_commit(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let owner = user(&pool, "Ana").await;
     let image = ready_image(&pool, owner, "#3B82F6").await;
 
@@ -215,6 +222,7 @@ async fn listings_need_a_tile_image_at_commit(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn listing_images_belong_to_the_listing_owner(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let ana = user(&pool, "Ana").await;
     let ben = user(&pool, "Ben").await;
     let ana_image = ready_image(&pool, ana, "#3B82F6").await;
@@ -242,6 +250,7 @@ async fn listing_images_belong_to_the_listing_owner(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn deleting_a_user_removes_their_content_but_tile_images_stay_required(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let tile = ready_image(&pool, ana, "#3B82F6").await;
@@ -277,6 +286,7 @@ async fn deleting_a_user_removes_their_content_but_tile_images_stay_required(poo
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_tile_holds_one_listing_and_a_listing_one_tile(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let i1 = ready_image(&pool, ana, "#3B82F6").await;
@@ -300,6 +310,7 @@ async fn a_tile_holds_one_listing_and_a_listing_one_tile(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn public_tiles_show_only_visible_ready_listings_inside_the_world(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let tile = ready_image(&pool, ana, "#3B82F6").await;
@@ -372,6 +383,7 @@ async fn public_tiles_show_only_visible_ready_listings_inside_the_world(pool: Pg
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn outbox_keys_are_validated(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     for (kind, key) in [
         ("chunk", "0;1"),
         ("listing", "not-a-uuid"),
@@ -407,6 +419,7 @@ async fn outbox_keys_are_validated(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn claimed_jobs_are_skipped_by_other_publishers(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     for key in ["0,0", "1,0", "2,0"] {
         publish_jobs::enqueue(&pool, JobKind::Chunk, key)
             .await
@@ -428,6 +441,7 @@ async fn claimed_jobs_are_skipped_by_other_publishers(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn failures_back_off_exponentially_up_to_the_cap(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     publish_jobs::enqueue(&pool, JobKind::World, "")
         .await
         .unwrap();

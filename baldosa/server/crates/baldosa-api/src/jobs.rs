@@ -110,7 +110,8 @@ fn config(ctx: &Ctx) -> Result<&Config, HandlerError> {
 /// `docs/05-coins-and-rentals.md` §6) and is idempotent, so it uses the pool, not the delivery's
 /// transaction.
 pub async fn sweep_rentals(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
-    let s = rentals::sweep(ctx.pool(), OffsetDateTime::now_utc()).await?;
+    let limits = config(ctx)?.limits.bus.clone();
+    let s = rentals::sweep(ctx.pool(), &limits, OffsetDateTime::now_utc()).await?;
     if s.ended + s.expired > 0 {
         tracing::info!(ended = s.ended, expired = s.expired, "swept rentals");
     }

@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{id, int, key, text, version};
 use crate::{
     content::{
-        Block, Kind, Refusal, check_block, check_meta, check_path,
+        Block, Kind, Refusal, check_block, check_meta, check_path, events,
         render::page_key,
         repo::{self, Meta},
     },
@@ -37,6 +37,32 @@ pub fn exists(action_id: &str) -> bool {
 
 fn refused(r: Refusal) -> ActionError {
     invalid(r.field, r.message)
+}
+
+/// Publishes a page event (`crate::content::events`) in the action's transaction.
+#[allow(clippy::too_many_arguments)]
+async fn page_event(
+    ctx: &Ctx,
+    c: &mut PgConnection,
+    topic: &str,
+    page: Uuid,
+    space: &str,
+    path: &str,
+    kind: &str,
+    title: &str,
+    by: Uuid,
+    revision: Option<i32>,
+) -> Result<(), ActionError> {
+    let facts = events::PageFacts {
+        id: page,
+        space,
+        path,
+        kind,
+        title,
+    };
+    events::publish(c, &ctx.state.publisher, topic, &facts, by, revision)
+        .await
+        .map_err(|e| ActionError::Api(ApiError::Internal(e.into())))
 }
 
 fn blog_key() -> Key {
@@ -70,6 +96,19 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
                 ),
             )
             .await?;
+            page_event(
+                ctx,
+                c,
+                events::PUBLISHED,
+                page,
+                &locked.space_id,
+                &locked.path,
+                &locked.kind,
+                &locked.title,
+                user,
+                Some(n),
+            )
+            .await?;
             ActionResult::ok()
                 .toast(format!("Published revision {n}"), Tone::Positive)
                 .invalidate([key(), page_key(page), blog_key()])
@@ -84,6 +123,19 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
                     "unpublish",
                     Some(page),
                     &format!("Unpublished {}/{}", locked.space_id, locked.path),
+                )
+                .await?;
+                page_event(
+                    ctx,
+                    c,
+                    events::UNPUBLISHED,
+                    page,
+                    &locked.space_id,
+                    &locked.path,
+                    &locked.kind,
+                    &locked.title,
+                    user,
+                    None,
                 )
                 .await?;
             }
@@ -103,6 +155,19 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
                 &format!("Deleted {}/{}", locked.space_id, locked.path),
             )
             .await?;
+            page_event(
+                ctx,
+                c,
+                events::DELETED,
+                page,
+                &locked.space_id,
+                &locked.path,
+                &locked.kind,
+                &locked.title,
+                user,
+                None,
+            )
+            .await?;
             ActionResult::ok()
                 .toast("Deleted", Tone::Neutral)
                 .invalidate([key(), page_key(page), blog_key()])
@@ -112,7 +177,9 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
                 ))
         }
         "admin.block.save" => block_save(ctx, c, user, &p).await?,
-        "admin.block.move" | "admin.block.delete" => block_edit(c, user, action_id, &p).await?,
+        "admin.block.move" | "admin.block.delete" => {
+            block_edit(ctx, c, user, action_id, &p).await?
+        }
         "admin.revision.restore" => restore(ctx, c, user, &p).await?,
         _ => return Err(ApiError::NotFound.into()),
     };
@@ -159,6 +226,19 @@ async fn create(
         "create",
         Some(page),
         &format!("Created {}/{path}", space.id),
+    )
+    .await?;
+    page_event(
+        ctx,
+        c,
+        events::CREATED,
+        page,
+        &space.id,
+        &path,
+        kind.as_str(),
+        &title,
+        user,
+        None,
     )
     .await?;
     Ok(ActionResult::ok()
@@ -227,6 +307,19 @@ async fn update(
         &format!("Edited the details of {}/{path}", locked.space_id),
     )
     .await?;
+    page_event(
+        ctx,
+        c,
+        events::UPDATED,
+        page,
+        &locked.space_id,
+        &path,
+        kind.as_str(),
+        &title,
+        user,
+        None,
+    )
+    .await?;
     Ok(saved(page, "Saved"))
 }
 
@@ -259,6 +352,7 @@ fn index(p: &Params, len: usize) -> Result<usize, ActionError> {
 }
 
 async fn write_blocks(
+    ctx: &Ctx,
     c: &mut PgConnection,
     page: Uuid,
     locked: &repo::Locked,
@@ -280,7 +374,19 @@ async fn write_blocks(
     )
     .await?
     .ok_or_else(stale)?;
-    Ok(())
+    page_event(
+        ctx,
+        c,
+        events::UPDATED,
+        page,
+        &locked.space_id,
+        &locked.path,
+        &locked.kind,
+        &locked.title,
+        user,
+        None,
+    )
+    .await
 }
 
 async fn block_save(
@@ -316,7 +422,7 @@ async fn block_save(
         let i = index(p, blocks.len())?;
         blocks[i] = block;
     }
-    write_blocks(c, page, &locked, &blocks, user).await?;
+    write_blocks(ctx, c, page, &locked, &blocks, user).await?;
     repo::audit(
         c,
         Some(user),
@@ -337,6 +443,7 @@ fn content_field(b: &Block) -> &'static str {
 }
 
 async fn block_edit(
+    ctx: &Ctx,
     c: &mut PgConnection,
     user: Uuid,
     action_id: &str,
@@ -358,7 +465,7 @@ async fn block_edit(
         blocks.swap(i, j);
         ("Moved a block of", "Block moved")
     };
-    write_blocks(c, page, &locked, &blocks, user).await?;
+    write_blocks(ctx, c, page, &locked, &blocks, user).await?;
     repo::audit(
         c,
         Some(user),
@@ -404,6 +511,19 @@ async fn restore(
             "Restored revision {} of {}/{} to the draft",
             r.number, locked.space_id, locked.path
         ),
+    )
+    .await?;
+    page_event(
+        ctx,
+        c,
+        events::UPDATED,
+        r.page_id,
+        &locked.space_id,
+        &locked.path,
+        &r.kind,
+        &r.title,
+        user,
+        None,
     )
     .await?;
     Ok(ActionResult::ok()

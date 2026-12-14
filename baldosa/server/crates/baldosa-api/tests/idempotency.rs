@@ -61,6 +61,7 @@ async fn stored(pool: &PgPool, user: Uuid) -> Option<(Uuid, Option<serde_json::V
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_second_claim_waits_for_the_first(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let user = common::user(&pool, "Ana").await;
     claimed(claim(&pool, user, &hash(1)).await);
     assert_eq!(claim(&pool, user, &hash(1)).await, Claim::InProgress);
@@ -73,6 +74,7 @@ async fn a_second_claim_waits_for_the_first(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn stored_results_are_replayed(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let user = common::user(&pool, "Ana").await;
     let id = claimed(claim(&pool, user, &hash(1)).await);
     let result = json!({ "status": "ok" });
@@ -92,6 +94,7 @@ async fn stored_results_are_replayed(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn abandoned_claims_are_taken_over(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let user = common::user(&pool, "Ana").await;
     let first = claimed(claim(&pool, user, &hash(1)).await);
     back_date(&pool, user, CLAIM - 5).await;
@@ -108,6 +111,7 @@ async fn abandoned_claims_are_taken_over(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_stale_claimer_cannot_store_or_release(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let user = common::user(&pool, "Ana").await;
     let stale = claimed(claim(&pool, user, &hash(1)).await);
     back_date(&pool, user, CLAIM + 1).await;
@@ -151,6 +155,7 @@ async fn a_stale_claimer_cannot_store_or_release(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_released_claim_can_be_claimed_again(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let user = common::user(&pool, "Ana").await;
     let id = claimed(claim(&pool, user, &hash(1)).await);
     assert!(
@@ -164,6 +169,7 @@ async fn a_released_claim_can_be_claimed_again(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn concurrent_claims_have_one_winner(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let user = common::user(&pool, "Ana").await;
     for round in 0..3 {
         if round > 0 {

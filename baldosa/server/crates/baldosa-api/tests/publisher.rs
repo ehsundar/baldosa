@@ -77,6 +77,7 @@ async fn three_listings(pool: &PgPool) -> (Uuid, Uuid, Uuid) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, b, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
     let report = publisher(&pool, &store).drain().await.unwrap();
@@ -152,6 +153,7 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn republishing_the_same_versions_writes_nothing_but_world(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     three_listings(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
@@ -177,6 +179,7 @@ async fn republishing_the_same_versions_writes_nothing_but_world(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn edits_publish_new_versions_and_keep_old_ones(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, _, _) = three_listings(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
@@ -215,6 +218,7 @@ async fn edits_publish_new_versions_and_keep_old_ones(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_chunk_job_alone_publishes_the_listing_documents_it_references(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, b, _) = three_listings(&pool).await;
     sqlx::query!("DELETE FROM publish_jobs WHERE kind = 'listing'")
         .execute(&pool)
@@ -235,6 +239,7 @@ async fn a_chunk_job_alone_publishes_the_listing_documents_it_references(pool: P
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn failed_chunks_retry_and_world_never_references_them(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     three_listings(&pool).await;
     let store = MemoryStore::new();
     store.fail_puts_matching("c/-1_-1/");
@@ -274,6 +279,7 @@ async fn failed_chunks_retry_and_world_never_references_them(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_failed_world_write_keeps_its_jobs(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     three_listings(&pool).await;
     let store = MemoryStore::new();
     store.fail_puts_matching("world.json");
@@ -293,6 +299,7 @@ async fn a_failed_world_write_keeps_its_jobs(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn unpublishing_removes_listing_objects_and_the_tile(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, _, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
@@ -321,6 +328,7 @@ async fn unpublishing_removes_listing_objects_and_the_tile(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn full_rebuild_rewrites_every_object_under_new_keys(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, b, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
@@ -371,6 +379,7 @@ async fn full_rebuild_rewrites_every_object_under_new_keys(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn full_rebuild_after_a_database_restore_skips_keys_already_in_the_bucket(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, _, _) = three_listings(&pool).await;
     // The bucket holds versions written after the dump the database was restored from.
     let store = MemoryStore::new();
@@ -393,6 +402,7 @@ async fn full_rebuild_after_a_database_restore_skips_keys_already_in_the_bucket(
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn restore_missing_writes_only_absent_keys(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, b, _) = three_listings(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
@@ -444,6 +454,7 @@ async fn restore_missing_writes_only_absent_keys(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_retried_unpublish_keeps_a_listing_that_is_back_on_the_wall(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (_, _, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
@@ -501,6 +512,7 @@ async fn a_retried_unpublish_keeps_a_listing_that_is_back_on_the_wall(pool: PgPo
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn unpublish_then_chunk_then_world_across_batches(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (_, _, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
     publisher(&pool, &store).drain().await.unwrap();
@@ -526,6 +538,7 @@ async fn unpublish_then_chunk_then_world_across_batches(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn concurrent_publishers_never_rewrite_or_regress(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, b, _) = three_listings(&pool).await;
     for i in 0..12 {
         let listing = if i % 2 == 0 { a } else { b };
@@ -591,6 +604,7 @@ async fn concurrent_publishers_never_rewrite_or_regress(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn an_idle_publisher_waits_at_least_the_floor(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     three_listings(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
@@ -612,6 +626,7 @@ async fn an_idle_publisher_waits_at_least_the_floor(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn world_growth_republishes_world_json(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     let store = MemoryStore::new();
     let p = publisher(&pool, &store);
@@ -634,6 +649,7 @@ async fn world_growth_republishes_world_json(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn invalid_jobs_fail_without_blocking_others(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     // A valid-looking key for a chunk that has no row: nothing to publish, job completes.
     publish_jobs::enqueue(&pool, JobKind::Chunk, "99,99")
@@ -647,6 +663,7 @@ async fn invalid_jobs_fail_without_blocking_others(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn an_invalid_tile_sheet_blocks_only_its_chunk_and_retries(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (a, _b, c) = three_listings(&pool).await;
     // Listing c's sheet exceeds the BUI document cap: the publisher refuses to write it
     // (`PublishError::InvalidSheet`), so its chunk (-1,-1) cannot reference it.

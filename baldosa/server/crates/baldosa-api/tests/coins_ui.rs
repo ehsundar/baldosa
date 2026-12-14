@@ -109,6 +109,7 @@ fn find_list<'a>(v: &'a Value, id: &str) -> Option<&'a Value> {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn coin_actions_need_an_idempotency_key(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let app = app(&pool);
     let (admin, _) = sign_in(&app, "boss@example.com").await;
@@ -122,6 +123,7 @@ async fn coin_actions_need_an_idempotency_key(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn admins_grant_coins_with_a_memo(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let wallet = fake_wallet::start_current(&pool).await;
     let app = app(&pool);
     let (admin, _) = sign_in(&app, "boss@example.com").await;
@@ -191,6 +193,7 @@ async fn admins_grant_coins_with_a_memo(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn admin_screens_are_admin_only_and_valid(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let app = app(&pool);
     let (admin, admin_id) = sign_in(&app, "boss@example.com").await;
@@ -262,6 +265,7 @@ async fn admin_screens_are_admin_only_and_valid(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn admins_suspend_and_reactivate_members(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let app = app(&pool);
     let (admin, admin_id) = sign_in(&app, "boss@example.com").await;
@@ -312,6 +316,7 @@ async fn admins_suspend_and_reactivate_members(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn config_carries_pricing(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let app = app(&pool);
     let r = send(

@@ -104,6 +104,7 @@ fn labels(components: &Value) -> Vec<String> {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn theme_is_cached_by_etag(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
     let r = send(
         &app,
@@ -126,6 +127,7 @@ async fn theme_is_cached_by_etag(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn me_needs_sign_in_and_is_etag_cached(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
     let r = get_screen(&app, "/me", None).await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
@@ -152,6 +154,7 @@ async fn me_needs_sign_in_and_is_etag_cached(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn capability_headers_are_negotiated(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
     // Declared island: the native sign-in buttons.
     let r = get_screen(&app, "/sign-in", None).await;
@@ -184,6 +187,7 @@ async fn capability_headers_are_negotiated(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn old_clients_get_update_required(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let mut c = config(true);
     c.public.min_client_versions.web = "1.0.0".into();
     let app = app_with(&pool, c);
@@ -207,6 +211,7 @@ async fn old_clients_get_update_required(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn sign_in_screen_keeps_a_safe_then_route(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
     let r = get_screen(&app, "/sign-in?then=%2Frent%2F3%2F-4", None).await;
     assert_eq!(r.body["route"], "/sign-in?then=/rent/3/-4");
@@ -233,6 +238,7 @@ async fn sign_in_screen_keeps_a_safe_then_route(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     common::world(&pool).await;
     let app = app(&pool);
     let (owner_cookie, owner) = sign_in(&app, "owner@example.com").await;
@@ -267,6 +273,7 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn gallery_is_for_admins_or_dev(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let dev = app(&pool);
     let (member, _) = sign_in(&dev, "ana@example.com").await;
     let (admin, _) = sign_in(&dev, "boss@example.com").await;
@@ -297,6 +304,7 @@ async fn gallery_is_for_admins_or_dev(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn profile_update_validates_and_republishes_tiles(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     common::world(&pool).await;
     let app = app(&pool);
     let (cookie, user) = sign_in(&app, "ana@example.com").await;
@@ -378,6 +386,7 @@ async fn profile_update_validates_and_republishes_tiles(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn actions_check_access_and_existence(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
     let r = send(
         &app,
@@ -442,6 +451,7 @@ async fn fake_identity(accept: bool) -> (String, std::sync::Arc<std::sync::Mutex
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn sign_out_everywhere_ends_every_platform_session(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (url, seen) = fake_identity(true).await;
     let mut c = Config::defaults().unwrap();
     c.auth.identity_internal_url = url;
@@ -460,6 +470,7 @@ async fn sign_out_everywhere_ends_every_platform_session(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn sign_out_everywhere_reports_an_unavailable_identity_service(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (url, _) = fake_identity(false).await;
     let mut c = Config::defaults().unwrap();
     c.auth.identity_internal_url = url;
@@ -485,6 +496,7 @@ async fn action_with_key(app: &Router, id: &str, cookie: &str, key: &str, body: 
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
     let (ana, _) = sign_in(&app, "ana@example.com").await;
     let body = json!({ "display_name": "Ana B" });
@@ -516,6 +528,7 @@ async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPo
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
     let as_user = |b: axum::http::request::Builder, perms: &'static str| {
         b.header("x-auth-user-id", common::uid("mod@example.com").to_string())

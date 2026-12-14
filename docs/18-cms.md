@@ -147,7 +147,14 @@ Every cap is under `[limits.content]` and `[limits.api]` in `cms/server/config/d
 gateway: `http://localhost:8000/cms/`, and every app's `/pages/…`. An existing dev volume needs
 `just dev-dbs` once. Tests: `cd cms/server && cargo test` (Postgres through `sqlx::test`).
 
-## 7. Open questions
+## 7. Page events
+
+Every admin change of a page is published on the CMS's bus in the same transaction ([Bus](21-bus.md) §7):
+`page.created`, `page.updated` (details, block edits, a restored revision), `page.published`,
+`page.unpublished`, `page.deleted`, keyed by the page id. Documents publish their own
+([Templates and documents](22-content-templates.md) §8).
+
+## 8. Open questions
 
 - Publishing content to the public bucket ([ADR-0011](adr/0011-bucket-first-public-reads.md)) once traffic
   needs it; today every view reaches the CMS (with strong `ETag`s).

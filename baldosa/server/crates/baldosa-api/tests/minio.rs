@@ -48,6 +48,7 @@ async fn json<T: serde::de::DeserializeOwned>(bucket: &S3Bucket, key: &str) -> T
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn seed_and_publish_to_minio(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let config = Config::defaults().unwrap();
     let storage = Storage::new(&config.storage);
     let Some((name, bucket)) = test_bucket(&storage).await else {

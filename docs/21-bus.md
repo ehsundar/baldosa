@@ -213,3 +213,12 @@ no defaults of its own.
 
   A service that is down or a link that is off only delays these: the messages wait and retry. Baldosa's
   publisher outbox has **not** moved yet (it already recovers on its own; see §0 of Templates and documents).
+- **Domain events with no subscriber yet** (history in `/admin/bus`, kept `retention_days`; a later consumer
+  subscribes to the pattern it needs), each published in the transaction of the change:
+  - the CMS: `page.created`, `page.updated` (details, blocks, a restored revision), `page.published`,
+    `page.unpublished`, `page.deleted` (`cms::content::events`; key = page id; payload `page_id`, `space`,
+    `path`, `kind`, `title`, `by`, `revision` when published);
+  - Baldosa (`baldosa_api::events`; key = the renter or the listing): `rental.started`, `rental.renewed`
+    (`rental_id`, `renter_id`, `x`, `y`, `until`, `paid_with`), `rental.listing_changed` (an ad attached),
+    `rental.ended` (`status` `grace` or `expired`), `listing.hidden` / `listing.unhidden` (an admin),
+    `listing.reported`, `report.resolved`.

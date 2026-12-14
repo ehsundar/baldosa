@@ -17,12 +17,14 @@ use baldosa_core::{
     passes::PassKind,
     rentals::{self as rules, Pricing, RentalCaps, RentalError},
 };
+use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
     config::Config,
+    events,
     outbox::{self, Queued},
     repo::{
         listings, passes,
@@ -545,6 +547,18 @@ async fn create_tx(
     let row = repo::get(&mut *tx, rental.id)
         .await?
         .ok_or_else(|| anyhow::anyhow!("rental {} vanished", rental.id))?;
+    events::publish(
+        &mut tx,
+        &config.limits.bus,
+        events::RENTAL_STARTED,
+        user.to_string(),
+        json!({
+            "rental_id": rental.id, "renter_id": user, "x": x, "y": y, "listing_id": req.listing,
+            "until": rental.end.format(&time::format_description::well_known::Rfc3339).ok(),
+            "paid_with": paid_with_name(req.pay_with),
+        }),
+    )
+    .await?;
     tx.commit().await?;
     Ok(Rented {
         rental: row,
@@ -886,6 +900,18 @@ async fn renew_now(
     let row = repo::get(&mut *tx, r.id)
         .await?
         .ok_or(RentError::NoSuchRental)?;
+    events::publish(
+        &mut tx,
+        &config.limits.bus,
+        events::RENTAL_RENEWED,
+        user.to_string(),
+        json!({
+            "rental_id": r.id, "renter_id": user, "x": r.x, "y": r.y,
+            "until": at(new_end)?.format(&time::format_description::well_known::Rfc3339).ok(),
+            "paid_with": paid_with_name(pay_with),
+        }),
+    )
+    .await?;
     tx.commit().await?;
     Ok(Some(Rented {
         rental: row,
@@ -895,6 +921,13 @@ async fn renew_now(
         queued,
         replayed: false,
     }))
+}
+
+fn paid_with_name(p: PayWith) -> &'static str {
+    match p {
+        PayWith::Coins => "coins",
+        PayWith::Pass => "pass",
+    }
 }
 
 /// What one sweep did.
@@ -916,10 +949,14 @@ pub struct Sweep {
 /// `rental.renew`): candidates are read without locks, then each ended rental is moved in its own
 /// transaction that locks its listing, then the rental with `SKIP LOCKED`, and re-checks it. A rental
 /// that is busy, changed meanwhile, or whose transaction lost a deadlock is left for the next pass.
-pub async fn sweep(db: &PgPool, now: OffsetDateTime) -> Result<Sweep, sqlx::Error> {
+pub async fn sweep(
+    db: &PgPool,
+    limits: &bus::Limits,
+    now: OffsetDateTime,
+) -> Result<Sweep, sqlx::Error> {
     let mut out = Sweep::default();
     for candidate in repo::ended(db, now).await? {
-        match end_paid_period(db, candidate, now).await {
+        match end_paid_period(db, limits, candidate, now).await {
             Ok(Some(queued)) => {
                 out.ended += 1;
                 out.queued.merge(queued);
@@ -931,13 +968,40 @@ pub async fn sweep(db: &PgPool, now: OffsetDateTime) -> Result<Sweep, sqlx::Erro
             Err(e) => return Err(e),
         }
     }
-    out.expired = repo::expire(db, now).await?.len();
+    let mut tx = db.begin().await?;
+    let expired = repo::expire(&mut *tx, now).await?;
+    for r in &expired {
+        ended_event(&mut tx, limits, r, "expired").await?;
+    }
+    tx.commit().await?;
+    out.expired = expired.len();
     Ok(out)
+}
+
+/// `rental.ended` ([`crate::events`]).
+async fn ended_event(
+    conn: &mut sqlx::PgConnection,
+    limits: &bus::Limits,
+    r: &repo::Swept,
+    status: &str,
+) -> Result<(), sqlx::Error> {
+    events::publish(
+        conn,
+        limits,
+        events::RENTAL_ENDED,
+        r.renter_id.to_string(),
+        json!({
+            "rental_id": r.id, "renter_id": r.renter_id, "x": r.x, "y": r.y,
+            "listing_id": r.listing_id, "status": status,
+        }),
+    )
+    .await
 }
 
 /// Moves one ended rental to `grace` and republishes its listing; `None` when it was skipped.
 async fn end_paid_period(
     db: &PgPool,
+    limits: &bus::Limits,
     candidate: repo::Swept,
     now: OffsetDateTime,
 ) -> Result<Option<Queued>, sqlx::Error> {
@@ -953,6 +1017,7 @@ async fn end_paid_period(
         return Ok(None);
     }
     repo::set_grace(&mut *tx, r.id).await?;
+    ended_event(&mut tx, limits, &candidate, "grace").await?;
     let queued = match r.listing_id {
         Some(listing) => outbox::rental_changed(&mut tx, &[listing], &[(r.x, r.y)]).await?,
         None => Queued::default(),

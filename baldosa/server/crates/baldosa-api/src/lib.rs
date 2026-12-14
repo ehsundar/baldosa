@@ -12,6 +12,7 @@ pub mod config;
 pub mod contracts;
 pub mod db;
 pub mod error;
+pub mod events;
 pub mod jobs;
 pub mod listings;
 pub mod media;

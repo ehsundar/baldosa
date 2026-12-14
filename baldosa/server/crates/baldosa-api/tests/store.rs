@@ -184,6 +184,7 @@ fn rent_req(x: i64, y: i64, days: u32, pay_with: PayWith) -> RentRequest {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn every_route_needs_a_fresh_valid_signature(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let store = FakeStore::new(&pool, config());
     let t = now().unix_timestamp();
@@ -220,6 +221,7 @@ async fn every_route_needs_a_fresh_valid_signature(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn grant_types_are_declared_with_their_schema(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let store = FakeStore::new(&pool, config());
     let r = store.get("/grant-types").await;
@@ -239,6 +241,7 @@ async fn grant_types_are_declared_with_their_schema(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn grants_are_described_in_order_or_refused_by_index(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let store = FakeStore::new(&pool, config());
     let r = store
@@ -287,6 +290,7 @@ async fn grants_are_described_in_order_or_refused_by_index(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_grant_delivered_twice_is_applied_once(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
@@ -323,6 +327,7 @@ async fn a_grant_delivered_twice_is_applied_once(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
@@ -379,6 +384,7 @@ async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn other_topics_are_skipped_and_unknown_revokes_retried(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
@@ -399,6 +405,7 @@ async fn other_topics_are_skipped_and_unknown_revokes_retried(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_full_revoke_takes_everything_back_once(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
@@ -423,6 +430,7 @@ async fn a_full_revoke_takes_everything_back_once(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_revoke_after_partial_use_keeps_what_was_used(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -508,6 +516,7 @@ async fn fake_identity(known: Uuid, status: &'static str) -> String {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let newcomer = Uuid::now_v7();
     // Identity unreachable: retried, nothing written.
@@ -604,6 +613,7 @@ async fn screen(app: &Router, route: &str, email: &str) -> Value {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = router(AppState::new(pool.clone(), config()).unwrap()).unwrap();
@@ -718,6 +728,7 @@ async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_failed_purchase_uses_no_pass(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -818,6 +829,7 @@ async fn a_failed_purchase_uses_no_pass(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_database_refuses_an_unpaid_rental_and_overused_passes(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
@@ -922,6 +934,7 @@ async fn the_database_refuses_an_unpaid_rental_and_overused_passes(pool: PgPool)
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_rejected_grant_stays_rejected_and_malformed_ones_are_recorded(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
@@ -979,6 +992,7 @@ async fn a_rejected_grant_stays_rejected_and_malformed_ones_are_recorded(pool: P
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_retry_after_the_last_pass_replays_instead_of_no_pass_left(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let app = router(AppState::new(pool.clone(), config()).unwrap()).unwrap();
@@ -1001,6 +1015,7 @@ async fn a_retry_after_the_last_pass_replays_instead_of_no_pass_left(pool: PgPoo
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn deleting_a_pass_rental_gives_the_pass_back_and_passes_belong_to_the_renter(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
@@ -1057,6 +1072,7 @@ async fn deleting_a_pass_rental_gives_the_pass_back_and_passes_belong_to_the_ren
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_pass_use_racing_a_revoke_of_the_oldest_lot_takes_the_next(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
     let ana = user(&pool, "Ana").await;

@@ -39,6 +39,7 @@ fn get(uri: &str) -> Request<Body> {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn healthz_is_ok_with_a_database(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (status, _, body) = send(app(pool), get("/healthz")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body, serde_json::json!({ "status": "ok" }));
@@ -46,6 +47,7 @@ async fn healthz_is_ok_with_a_database(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn healthz_is_unavailable_when_the_database_is_gone(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(pool.clone());
     pool.close().await;
     let (status, _, body) = send(app, get("/healthz")).await;
@@ -57,6 +59,7 @@ async fn healthz_is_unavailable_when_the_database_is_gone(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn readyz_is_unavailable_when_the_database_is_gone(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let app = app(pool.clone());
     pool.close().await;
     let (status, _, body) = send(app, get("/readyz")).await;
@@ -87,6 +90,7 @@ fn assert_no_internals(body: &Value) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn readyz_reports_the_applied_migration(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (status, _, body) = send(app(pool), get("/readyz")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["status"], "ready");
@@ -107,6 +111,7 @@ async fn readyz_is_unavailable_before_migrations(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn config_publishes_client_limits_with_caching(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (status, headers, body) = send(app(pool), get("/v1/config")).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CACHE_CONTROL], "public, max-age=300");
@@ -135,6 +140,7 @@ async fn config_publishes_client_limits_with_caching(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn openapi_is_served(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (status, _, body) = send(app(pool), get("/v1/openapi.json")).await;
     assert_eq!(status, StatusCode::OK);
     assert!(body["openapi"].as_str().unwrap().starts_with("3."));
@@ -143,6 +149,7 @@ async fn openapi_is_served(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn unknown_routes_use_the_error_shape(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (status, _, body) = send(app(pool), get("/v1/nope")).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(body["error"]["code"], "not_found");
@@ -165,6 +172,7 @@ fn preflight(origin: &str) -> Request<Body> {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn cors_allows_the_local_web_origin(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (status, headers, _) = send(app(pool), preflight("http://localhost:5173")).await;
     assert!(status.is_success());
     assert_eq!(
@@ -181,6 +189,7 @@ async fn cors_allows_the_local_web_origin(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn cors_rejects_other_origins(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
     let (_, headers, _) = send(app(pool), preflight("https://evil.example")).await;
     assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
 }

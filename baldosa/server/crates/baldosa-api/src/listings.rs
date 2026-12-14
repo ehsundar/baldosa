@@ -3,12 +3,14 @@
 //! the projection itself is written by `crate::ads` from the CMS's events. Every public change is
 //! queued through `crate::outbox` in the same transaction.
 
+use serde_json::json;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
     config::Config,
+    events,
     outbox::{self, Queued},
     repo::{listings as repo, rentals, reports},
 };
@@ -90,7 +92,7 @@ pub async fn attach(
 ) -> Result<Saved, ListingError> {
     let mut retries = config.database.deadlock_retries;
     loop {
-        match attach_once(db, owner, rental, listing, now).await {
+        match attach_once(db, &config.limits.bus, owner, rental, listing, now).await {
             Err(ListingError::Database(e)) if crate::db::is_deadlock(&e) && retries > 0 => {
                 tracing::info!(%listing, "rental.attach_ad was a deadlock victim; retrying");
                 retries -= 1;
@@ -102,6 +104,7 @@ pub async fn attach(
 
 async fn attach_once(
     db: &PgPool,
+    limits: &bus::Limits,
     owner: Uuid,
     rental: Uuid,
     id: Uuid,
@@ -161,6 +164,14 @@ async fn attach_once(
             }
             Err(e) => return Err(e.into()),
         }
+        events::publish(
+            &mut tx,
+            limits,
+            events::RENTAL_LISTING_CHANGED,
+            owner.to_string(),
+            json!({ "rental_id": r.id, "renter_id": owner, "x": r.x, "y": r.y, "listing_id": id }),
+        )
+        .await?;
     }
     tiles.push((r.x, r.y));
     let queued = outbox::rental_changed(&mut tx, &republish, &tiles).await?;
@@ -201,8 +212,22 @@ pub async fn report(
     if l.owner_id == reporter {
         return Err(ListingError::OwnListing);
     }
-    match reports::insert(db, Uuid::now_v7(), listing, reporter, reason).await {
-        Ok(filed) => Ok(filed),
+    let report = Uuid::now_v7();
+    let mut tx = db.begin().await?;
+    match reports::insert(&mut *tx, report, listing, reporter, reason).await {
+        Ok(true) => {
+            events::publish(
+                &mut tx,
+                &config.limits.bus,
+                events::LISTING_REPORTED,
+                listing.to_string(),
+                json!({ "listing_id": listing, "report_id": report, "reporter_id": reporter }),
+            )
+            .await?;
+            tx.commit().await?;
+            Ok(true)
+        }
+        Ok(false) => Ok(false),
         Err(e) if is_unique_violation(&e) => Ok(false),
         Err(e) => Err(e.into()),
     }
