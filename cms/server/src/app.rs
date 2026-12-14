@@ -1,4 +1,4 @@
-//! Application state and the router. The gateway mounts this API at `/cms/api` and strips that
+//! Application state and the router. The gateway mounts this API at `/c/api` and strips that
 //! prefix, so routes start at `/v1`. It also sends other apps' `/pages/` screens here as
 //! `/v1/ui/screens/mounts/<app>/pages/…` (ADR-0021).
 

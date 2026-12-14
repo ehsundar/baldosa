@@ -24,7 +24,7 @@ Code comments explain *how*; these documents explain everything else.
 | 15 | [Design system](15-design-system.md) | shadcn/ui in `@ehsandar/bui`: brand, tokens, components, Baldosa's chrome |
 | 16 | [Identity & gateway](16-identity.md) | The platform identity service, sign-in flows, sessions and tokens, the Caddy gateway, adding an app |
 | 17 | [Finexito](17-finexito.md) | The task manager at `/finexito`: screens, rules, what it took from the earlier Finexito |
-| 18 | [CMS (content)](18-cms.md) | The content service at `/cms`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
+| 18 | [CMS (content)](18-cms.md) | The content service at `/c`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
 | 19 | [Admin site](19-admin.md) | One admin site at `/admin/` assembled from each app's section; the admin kit; people and roles |
 | 20 | [Store and wallet](20-store.md) | *Proposed.* The platform store: plans, products as grants, Stripe, invoices, refunds, grant events to apps; the platform coin wallet |
 | 21 | [Bus](21-bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |

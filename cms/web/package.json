@@ -2,7 +2,7 @@
   "name": "@ehsandar/cms-web",
   "version": "0.1.0",
   "private": true,
-  "description": "The CMS's web app (pages, blog, admin screens): the shared BUI shell. Built statically, served by Caddy at /cms/.",
+  "description": "The CMS's web app (pages, blog, admin screens): the shared BUI shell. Built statically, served by Caddy at /c/.",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5175 --strictPort",

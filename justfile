@@ -21,7 +21,7 @@ store_db := "postgres://store:store@localhost:5432/store"
 # The bus crate's own database: its offline query cache is prepared against it, its tests start from it.
 bus_db := "postgres://bus:bus@localhost:5432/bus"
 
-# Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /cms/, /store/ and /admin/: infra, migrations, the
+# Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /c/, /store/ and /admin/: infra, migrations, the
 # identity service (:8081/:8082, dev sign-in on), the API on :8080 and the web client on :5173.
 # BALDOSA_DEV_AUTH=1 (dev tools in the API) unless the environment already sets it.
 dev: infra-up migrate
@@ -57,7 +57,7 @@ finexito:
     pnpm -C finexito/web dev &
     wait
 
-# Run only the CMS's server (:8084) and web app (:5175); through the gateway: http://localhost:8000/cms/
+# Run only the CMS's server (:8084) and web app (:5175); through the gateway: http://localhost:8000/c/
 # (and every app's /pages/…). Load the showcase content once with `just cms-seed`.
 cms:
     #!/usr/bin/env bash

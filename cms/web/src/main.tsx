@@ -12,7 +12,7 @@ createApp({
   appId: 'cms',
   name: 'ehsandar.dev',
   basePath: import.meta.env.BASE_URL,
-  apiBaseUrl: '/cms/api',
+  apiBaseUrl: '/c/api',
   version: __CMS_VERSION__,
   nav: [
     { label: 'Home', route: '/', icon: 'star' },

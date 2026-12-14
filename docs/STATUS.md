@@ -143,7 +143,7 @@ unchanged, the shell, panel, dock and islands are React. Live since 2026-12-06: 
 ## CMS and platform roles — 2026-12-06
 
 [ADR-0021](adr/0021-cms-content-service-mounts-and-embeds.md), [ADR-0022](adr/0022-platform-roles.md),
-[CMS](18-cms.md): the content service `cms/` (server on :8084, web app at `/cms/`) with spaces, pages,
+[CMS](18-cms.md): the content service `cms/` (server on :8084, web app at `/c/`) with spaces, pages,
 posts and fragments, Markdown and BUI blocks, drafts and revisions, and BUI admin screens and actions for
 editors. Apps show its pages at `/<app>/pages/…` through a gateway mount (`cms_pages`, Baldosa and Finexito)
 and pieces inside their screens with BUI 1.2's `embed` (web renderer done; Baldosa's buy screen and listing
@@ -151,7 +151,7 @@ editor embed CMS fragments). The identity service keeps platform roles (`identit
 permissions (since 2026-12-07, [ADR-0023](adr/0023-permissions-per-action.md): every action of every app
 needs `<app>.<action id>`, roles are sets of permissions, everyone gets `member`).
 Showcase content: `just cms-seed`. Verified locally end to end through the gateway (mounts, embeds, 1.1
-fallbacks, roles 401/403/200). Live since 2026-12-06 (at `/cms/` since 2026-12-09, when the CRM was renamed the CMS)
+fallbacks, roles 401/403/200). Live since 2026-12-06 (at `/cms/` from 2026-12-09, when the CRM was renamed the CMS; at `/c/` since 2026-12-14)
 (database `cms` created and added to the nightly backup, showcase content seeded); the admin site's own look
 is still to come, and editors need a role granted (`platform run identity grant <email> cms.editor`).
 

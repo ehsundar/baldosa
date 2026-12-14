@@ -49,11 +49,16 @@ http://ehsandar.dev {
 		import spa /srv/www/finexito/current
 	}
 
-	# --- CMS: pages, blog, admin screens (docs/18-cms.md) ----------------------------------------------
-	import authed_api /cms/api cms 127.0.0.1:8082 127.0.0.1:8084
-	redir /cms /cms/ 308
-	handle_path /cms/* {
+	# --- CMS: pages, blog, admin screens at /c (docs/18-cms.md) -----------------------------------------
+	import authed_api /c/api cms 127.0.0.1:8082 127.0.0.1:8084
+	redir /c /c/ 308
+	handle_path /c/* {
 		import spa /srv/www/cms/current
+	}
+	# The CMS's old path (until 2026-12): links and bookmarks keep working.
+	redir /cms /c/ 308
+	handle_path /cms/* {
+		redir * /c{uri} 308
 	}
 
 	# --- Store and wallet (docs/20-store.md) -----------------------------------------------------------

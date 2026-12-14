@@ -306,7 +306,7 @@ run() {
 
 smoke() {
     local path failed=0
-    local -a paths=(/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /cms/api/healthz /cms/ /admin/ /)
+    local -a paths=(/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /)
     # The store is checked once it has a release (deploys leave it out until vars.STORE_ENABLED).
     if [[ -e "$(app_root store-api)/current" ]]; then
         paths+=(/store/api/healthz /store/)

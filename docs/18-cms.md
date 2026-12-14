@@ -1,14 +1,14 @@
 # 18 · CMS (content)
 
 **Summary.** The CMS is the platform's content service ([ADR-0021](adr/0021-cms-content-service-mounts-and-embeds.md)):
-the site's pages and blog at `https://ehsandar.dev/cms/`, and pages and snippets that other apps show as
+the site's pages and blog at `https://ehsandar.dev/c/`, and pages and snippets that other apps show as
 their own. Content lives in **spaces** (`site`, `baldosa`, `finexito`); a page is Markdown and BUI blocks,
 edited as a draft and published as immutable revisions. Apps show a CMS page at their own path through a
 **gateway mount** (`/baldosa/pages/listing/features`) and a piece of one inside their screens with the BUI
 1.2 **`embed`** component. Admin screens and actions are BUI on the same API, for people with the
 permissions: every action needs `cms.<action id>` and the admin screens `cms.admin.view`
 ([ADR-0023](adr/0023-permissions-per-action.md); the role `cms.editor` grants `cms.admin.*`). The admin site's own look
-comes later; its screens work in any BUI client (`/cms/admin`) and in the admin site's CMS section
+comes later; its screens work in any BUI client (`/c/admin`) and in the admin site's CMS section
 ([Admin site](19-admin.md)).
 
 > **Built (ADR-0029):** templates (repo files in `cms/server/templates/`), people's documents, generated forms,
@@ -21,8 +21,8 @@ comes later; its screens work in any BUI client (`/cms/admin`) and in the admin 
 ```mermaid
 flowchart LR
     b[Browser] --> gw[Caddy]
-    gw -- /cms/* --> web[/srv/www/cms: static build/]
-    gw -- /cms/api/* → forward_auth --> srv[cms :8084]
+    gw -- /c/* --> web[/srv/www/cms: static build/]
+    gw -- /c/api/* → forward_auth --> srv[cms :8084]
     gw -- /baldosa/api/v1/ui/screens/pages/* → forward_auth --> srv
     gw -- /finexito/api/v1/ui/screens/pages/* --> srv
     srv -- socket, peer --> pg[(PostgreSQL cms)]
@@ -32,7 +32,7 @@ flowchart LR
 |---|---|---|
 | Server | `cms/server` → `/opt/cms`, `cms.service`, `127.0.0.1:8084` | BUI screens and actions, migrations at start-up, `cms seed`, health `/healthz` |
 | Web app | `cms/web` → `/srv/www/cms` | `createApp({ appId: 'cms', nav: Home, Blog })`; a Vite static build |
-| Sign-in | identity, app id `cms`, path `/cms` | Only editors need it; content is public |
+| Sign-in | identity, app id `cms`, path `/c` | Only editors need it; content is public |
 | Mounts | `import cms_pages /<app> <app> …` in the Caddyfiles | `/<app>/api/v1/ui/screens/pages/*` → `/v1/ui/screens/mounts/<app>/pages/*` |
 | Data | host PostgreSQL, database `cms` | `migrations/`; editors are platform users, created on first sight |
 
@@ -40,11 +40,11 @@ flowchart LR
 
 | Where | Route the client asks for | CMS route | The screen's `route` |
 |---|---|---|---|
-| CMS home | `/cms/` → `/` | `/` (the `site` page `home`) | `/` |
-| Blog | `/cms/blog` | `/blog[?page=N]` | `/blog` |
-| A site page or post | `/cms/about`, `/cms/blog/hello-world` | `/{path}` | `/{path}` |
+| CMS home | `/c/` → `/` | `/` (the `site` page `home`) | `/` |
+| Blog | `/c/blog` | `/blog[?page=N]` | `/blog` |
+| A site page or post | `/c/about`, `/c/blog/hello-world` | `/{path}` | `/{path}` |
 | A page in an app | `/baldosa/pages/listing/features` | `/mounts/baldosa/pages/listing/features` | `/pages/listing/features` |
-| Any space, standalone | `/cms/spaces/baldosa/listing/features` | `/spaces/{space}/{path}` | the same |
+| Any space, standalone | `/c/spaces/baldosa/listing/features` | `/spaces/{space}/{path}` | the same |
 
 - **Whole pages in an app.** Every app that mounts the CMS reserves `/pages/` (it must not define its own
   screens there). The host's server needs no code; its client shows the screen like its own, with its own
@@ -144,7 +144,7 @@ Every cap is under `[limits.content]` and `[limits.api]` in `cms/server/config/d
 ## 6. Running it
 
 `just dev` runs everything; `just cms` only the server (:8084) and the web app (:5175). Through the local
-gateway: `http://localhost:8000/cms/`, and every app's `/pages/…`. An existing dev volume needs
+gateway: `http://localhost:8000/c/`, and every app's `/pages/…`. An existing dev volume needs
 `just dev-dbs` once. Tests: `cd cms/server && cargo test` (Postgres through `sqlx::test`).
 
 ## 7. Page events

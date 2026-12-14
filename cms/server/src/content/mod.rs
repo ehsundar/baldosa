@@ -85,7 +85,7 @@ pub struct Space {
     pub id: String,
     pub name: String,
     pub description: String,
-    /// The web path of the app that shows it (`/cms`, `/baldosa`).
+    /// The web path of the app that shows it (`/c`, `/baldosa`).
     pub base_path: String,
     /// Shown inside its app under `/pages/…` through the gateway mount.
     pub mounted: bool,
@@ -356,7 +356,7 @@ mod tests {
         );
         let site = Space {
             mounted: false,
-            base_path: "/cms".into(),
+            base_path: "/c".into(),
             ..s
         };
         assert_eq!(site.route_of("blog/x"), "/blog/x");

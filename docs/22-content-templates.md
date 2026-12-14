@@ -310,7 +310,7 @@ The generated form carries the same rules as BUI input constraints (`required`, 
 ## 5. Generated screens and actions
 
 Routes as the host app sees them (through its mount, §6); the CMS's own app shows the same screens at
-`/cms/content/…` (the "standalone" view, not linked from apps).
+`/c/content/…` (the "standalone" view, not linked from apps).
 
 | Route | Presentation | Shows | Who |
 |---|---|---|---|

@@ -131,7 +131,7 @@ service_secret = ""
 
 [apps.cms]
 name = "ehsandar.dev"
-path_prefix = "/cms"
+path_prefix = "/c"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false
 redirect_uris = []

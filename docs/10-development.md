@@ -56,7 +56,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── cms/                             # content: pages, blog, mounts and embeds (docs/18-cms.md)
 │   ├── server/                      # crate `cms`: axum, hand-written SQL, Markdown → BUI, admin screens
 │   │   └── seed/                    # showcase content (`just cms-seed`)
-│   └── web/                         # createApp from @ehsandar/bui (served under /cms/)
+│   └── web/                         # createApp from @ehsandar/bui (served under /c/)
 ├── store/                           # the store and the platform wallet (docs/20-store.md)
 │   ├── server/                      # crate `store`: axum, hand-written SQL, BUI screens, Stripe, the bus (`just store-seed`)
 │   └── web/                         # createApp from @ehsandar/bui (served under /store/)

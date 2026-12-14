@@ -1,5 +1,5 @@
 # The CMS (docs/18-cms.md), a native process (ADR-0019): content pages, the blog and admin screens as BUI
-# on 127.0.0.1:8084 behind the gateway (/cms/api, and every app's /pages/ mount). Binary: /opt/cms/current/cms
+# on 127.0.0.1:8084 behind the gateway (/c/api, and every app's /pages/ mount). Binary: /opt/cms/current/cms
 # (a release, platform/deploy.sh). /etc/cms/env (mode 600) holds the R2 token it shares with Baldosa and the
 # secrets it shares with each app (ADR-0029, platform/env/cms.env.example); deploy.sh fills in what is missing.
 [Unit]

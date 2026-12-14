@@ -11,9 +11,9 @@ const baldosa: Mount = {
 const cms: Mount = {
   ...baldosa,
   id: 'cms',
-  prefix: '/cms',
-  apiBaseUrl: '/cms/api',
-  appPath: '/cms',
+  prefix: '/c',
+  apiBaseUrl: '/c/api',
+  appPath: '/c',
 };
 
 describe('mounts', () => {
@@ -21,7 +21,7 @@ describe('mounts', () => {
     expect(mountOf([baldosa, cms], '/baldosa')).toBe(baldosa);
     expect(mountOf([baldosa, cms], '/baldosa/users/1')).toBe(baldosa);
     expect(mountOf([baldosa, cms], '/baldosa?q=1')).toBe(baldosa);
-    expect(mountOf([baldosa, cms], '/cms/pages')).toBe(cms);
+    expect(mountOf([baldosa, cms], '/c/pages')).toBe(cms);
     expect(mountOf([baldosa, cms], '/baldosas')).toBeNull();
     expect(mountOf([baldosa, cms], '/')).toBeNull();
   });

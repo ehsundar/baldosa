@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn links_are_allow_listed() {
         let v = convert(
-            "[own](https://ehsandar.dev/cms/) [far](https://example.com) [js](javascript:alert(1)) [mail](mailto:a@b.c)",
+            "[own](https://ehsandar.dev/c/) [far](https://example.com) [js](javascript:alert(1)) [mail](mailto:a@b.c)",
         );
         let spans = v[0]["spans"].as_array().unwrap();
         let own = spans.iter().find(|s| s["text"] == "own").unwrap();

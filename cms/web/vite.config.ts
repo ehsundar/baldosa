@@ -7,9 +7,9 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string;
 };
 
-// A static build served by Caddy at https://ehsandar.dev/cms/ (ADR-0019, ADR-0020): no server.
+// A static build served by Caddy at https://ehsandar.dev/c/ (ADR-0019, ADR-0020): no server.
 export default defineConfig({
-  base: '/cms/',
+  base: '/c/',
   appType: 'spa',
   plugins: [react(), tailwindcss()],
   define: { __CMS_VERSION__: JSON.stringify(pkg.version) },

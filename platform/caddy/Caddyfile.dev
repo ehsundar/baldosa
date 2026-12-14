@@ -1,7 +1,7 @@
 # The local gateway (baldosa/infra/docker-compose.dev.yml, service `gateway`): the same path rules as
 # production (Caddyfile), but every upstream is a dev server on the host machine and the Baldosa web
 # apps are Vite dev servers rather than static directories. http://localhost:8000/baldosa/,
-# http://localhost:8000/finexito/, http://localhost:8000/cms/, http://localhost:8000/store/,
+# http://localhost:8000/finexito/, http://localhost:8000/c/, http://localhost:8000/store/,
 # http://localhost:8000/admin/
 {
 	admin off
@@ -37,10 +37,15 @@ http://localhost:8000 {
 		reverse_proxy host.docker.internal:5174
 	}
 
-	import authed_api /cms/api cms host.docker.internal:8082 host.docker.internal:8084
-	redir /cms /cms/ 308
-	handle /cms/* {
+	import authed_api /c/api cms host.docker.internal:8082 host.docker.internal:8084
+	redir /c /c/ 308
+	handle /c/* {
 		reverse_proxy host.docker.internal:5175
+	}
+	# The CMS's old path.
+	redir /cms /c/ 308
+	handle_path /cms/* {
+		redir * /c{uri} 308
 	}
 
 	# Stripe's webhook: no platform sign-in (the store checks the signature); `stripe listen

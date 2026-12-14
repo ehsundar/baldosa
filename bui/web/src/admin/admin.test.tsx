@@ -5,7 +5,7 @@ import { AdminApp, navFor, parseRegistry, parseSection, probe, type RegisteredAp
 const apps: RegisteredApp[] = [
   { id: 'platform', name: 'Platform', path: '/admin', api: '/auth/admin' },
   { id: 'baldosa', name: 'Baldosa', path: '/baldosa', api: '/baldosa/api' },
-  { id: 'cms', name: 'CMS', path: '/cms', api: '/cms/api' },
+  { id: 'cms', name: 'CMS', path: '/c', api: '/c/api' },
   { id: 'finexito', name: 'Finexito', path: '/finexito', api: '/finexito/api' },
 ];
 
@@ -35,7 +35,7 @@ function fakeFetch(calls: string[]): typeof fetch {
       return Promise.resolve(
         json(200, section('baldosa', 'Baldosa', ['/admin/vouchers', '/tile/1/2'])),
       );
-    if (url === '/cms/api/v1/admin') return Promise.resolve(json(403, { error: 'forbidden' }));
+    if (url === '/c/api/v1/admin') return Promise.resolve(json(403, { error: 'forbidden' }));
     if (url === '/finexito/api/v1/admin') return Promise.resolve(new Response('', { status: 502 }));
     if (url.startsWith('/auth/admin/v1/ui/screens/admin'))
       return Promise.resolve(
