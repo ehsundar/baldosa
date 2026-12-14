@@ -50,6 +50,7 @@ pub fn admin_section() -> Section {
         .entry("People", "/admin/people", Icon::User)
         .entry("Roles", "/admin/roles", Icon::Lock)
         .entry("Sign-ins", "/admin/sign-ins", Icon::SignIn)
+        .entry("Bus", bus::admin::ROUTE, Icon::Refresh)
 }
 
 /// The signed-in person asking.

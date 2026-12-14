@@ -90,6 +90,49 @@ admin_page_size = 100
 admin_recent = 10
 admin_search_max = 100
 admin_screen_bytes = 200000
+# People created before they sign in (ADR-0031): per app (the admin site counts as `platform`), per
+# rolling day; 0 stops an app creating any.
+people_created_per_app_per_day = 500
+# Largest page of ids from GET /internal/users (messaging's audiences).
+internal_users_page = 1000
+# One signed delivery of an event to a subscriber.
+event_timeout_secs = 10
+
+[limits.bus]
+payload_bytes = 65_536
+headers_bytes = 4_096
+name_bytes    = 200
+key_bytes     = 500
+error_bytes   = 4_000
+
+[people]
+# People created before they sign in (an admin's Invite, an app with create_people) who never sign in
+# are erased after this many days, and `user.erased` tells every subscriber. 0 keeps them.
+never_signed_in_erase_days = 365
+erase_interval_secs = 3600
+
+[bus]
+# The bus (docs/21-bus.md): user.* events, their deliveries to [subscribers.*], and the erasure of
+# people who never signed in. Admin screens: the admin site's Platform → Bus.
+workers              = 2
+beat_ms              = 1_000
+lease_secs           = 60
+handler_timeout_secs = 30
+retention_days       = 30
+prune_every_secs     = 60
+batch_size           = 500
+retry_base_ms        = 5_000
+retry_max_ms         = 3_600_000
+max_attempts         = 30
+
+# Services told about people (docs/16-identity.md §14): each gets the user.* events matching `topics`,
+# POSTed to `events_url` and signed with `secret` (header Identity-Signature, the store's scheme), retried
+# on the bus until it answers 2xx. An empty secret leaves it unconnected (events wait). Messaging
+# (docs/23-messaging.md) will be the first:
+#   [subscribers.messaging]
+#   events_url = "http://127.0.0.1:8089/internal/identity/events"
+#   secret = ""            # IDENTITY_SUBSCRIBERS__MESSAGING__SECRET
+#   topics = ["user.*"]
 
 # Registered apps (docs/16-identity.md §3). The key is the app id used in URLs (?app=baldosa).
 #   path_prefix       browser sign-in may only return to same-origin paths under it
@@ -98,6 +141,8 @@ admin_screen_bytes = 200000
 #   redirect_uris     native (code + PKCE) redirect URIs, exact match
 #   service_secret    bearer secret for the internal API (IDENTITY_APPS__<ID>__SERVICE_SECRET)
 #   api               its API through the gateway, for the admin site (default `<path_prefix>/api`)
+#   create_people     may create people before they sign in, POST /internal/users (ADR-0031; default false)
+#   list_people       may page through people's ids, GET /internal/users (default false)
 #
 # The admin site (/admin/) lists every app here and asks each for its admin section (ADR-0024); an
 # app without one is simply not shown. Removing an app's block removes it from the admin site too.

@@ -16,6 +16,7 @@ use crate::{
         page, read_cookies, same_origin, set_cookie,
     },
     config::{AppConfig, Config, SECS_PER_DAY},
+    events,
     google::{self, ProviderError, ProviderIdentity},
     repo::{self, Event, Flow, IdentityClaim, LiveSession, NewFlow, NewSession},
     tokens,
@@ -345,7 +346,7 @@ pub async fn complete(
             .collect()
     });
     let mut tx = state.db.begin().await?;
-    let user = repo::upsert_user(
+    let signed_in = repo::upsert_user(
         &mut tx,
         &IdentityClaim {
             provider,
@@ -357,6 +358,23 @@ pub async fn complete(
         &config.default_roles,
     )
     .await?;
+    let user = signed_in.user;
+    // ADR-0031: a new person, or the first sign-in of someone created before, is news to subscribers.
+    if signed_in.created {
+        events::created(
+            &state.publisher,
+            &mut tx,
+            user.id,
+            events::Origin::SignIn,
+            None,
+        )
+        .await
+        .map_err(|e| PageError::Internal(e.into()))?;
+    } else if signed_in.first_sign_in {
+        events::first_sign_in(&state.publisher, &mut tx, user.id, &user.origin)
+            .await
+            .map_err(|e| PageError::Internal(e.into()))?;
+    }
     let ev = |outcome| Event {
         user_id: Some(user.id),
         app_id: &flow.app_id,

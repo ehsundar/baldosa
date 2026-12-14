@@ -2,7 +2,8 @@
 
 > **Status: proposed (2026-12-14).** Decisions: [ADR-0030](adr/0030-messaging-service.md) (the service,
 > templates, connectors, the bus), [ADR-0031](adr/0031-people-before-sign-in.md) (people in identity before
-> they sign in). Nothing here is built yet; §15 is the build order.
+> they sign in). Step 1 of §15, identity's part, is built ([Identity §14](16-identity.md#14-people-before-they-sign-in-and-events));
+> the messaging service is not yet.
 
 **Summary.** `messaging/` is a platform service that sends **templated messages to identity user ids**
 over any **channel**: the in-app **inbox** always, **email** first, and later SMS, WhatsApp, Telegram and
@@ -439,6 +440,10 @@ Permissions: `messaging.admin.view`; actions `messaging.admin.message.resend`,
 
 ## 11a. Identity's part ([ADR-0031](adr/0031-people-before-sign-in.md))
 
+> **Built 2026-12-14**, as below except: identity publishes **no** `messaging.send`; messaging turns
+> `user.created` with `origin` `invited` into `platform.invitation` (identity stays unaware of templates). The
+> admin button is **Add someone**. As built: [Identity §14](16-identity.md#14-people-before-they-sign-in-and-events).
+
 | Change | Detail |
 |---|---|
 | Migration | `users` gains `origin` (`sign_in` default, `invited`, `imported`), `created_by_app`, `created_by_user`, `first_sign_in_at` (back-filled from `last_sign_in_at`) |
@@ -446,7 +451,7 @@ Permissions: `messaging.admin.view`; actions `messaging.admin.message.resend`,
 | `GET /internal/users/{id}` | Also `first_sign_in_at`, `origin` |
 | `GET /internal/users?role=&signed_in=&after=&limit=` | Ids only, for audiences |
 | Sign-in | Joining a never-signed-in row sets `email_verified`, `first_sign_in_at`; publishes `user.first_sign_in` |
-| Bus | Identity adopts the bus: `user.created`, `user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`, delivered to `[subscribers.messaging]`; and `messaging.send` for its own templates (`platform.invitation`) |
+| Bus | Identity adopts the bus: `user.created`, `user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`, delivered to `[subscribers.messaging]` |
 | Admin | People: **Invite** (email, optional name, then the `platform.invitation` message), a "Not signed in yet" badge, **Erase** for never-signed-in people |
 | CLI | `identity invite <email> [--name]`, `identity erase <email>` (refuses people who signed in) |
 
@@ -460,9 +465,9 @@ sequenceDiagram
     participant M as messaging
     participant P as Email provider
     A->>I: Invite ana@example.com
-    I->>I: create user (origin invited) + publish user.created, messaging.send(platform.invitation) in one transaction
-    IB->>M: deliver.messaging: POST /internal/messages (Idempotency-Key = bus message id)
-    M->>M: message.requested → plan: never signed in, invitation cap ok, copy rev 3 → inbox item + dispatch
+    I->>I: create user (origin invited) + publish user.created in one transaction
+    IB->>M: deliver.messaging: POST /internal/identity/events (Idempotency-Key = bus message id)
+    M->>M: user.created (invited) → message.requested(platform.invitation) → plan: never signed in, invitation cap ok, copy rev 3 → inbox item + dispatch
     M->>P: dispatch-send.email (idempotency key = dispatch id)
     P-->>M: webhook delivered
     Note over A,P: Later: Ana signs in with Google (verified ana@example.com) → same user id → her inbox shows the invitation
@@ -541,7 +546,7 @@ Every cap also goes into [Limits](14-limits.md) when built.
 ## 15. Build order
 
 1. **Identity** (ADR-0031): migration, `POST /internal/users`, the listing, first-sign-in claim, the bus and
-   its events, Invite / Erase in the admin and CLI.
+   its events, Invite / Erase in the admin and CLI. **Done 2026-12-14.**
 2. **Messaging core**: service skeleton (config, listeners, bus, admin section), templates, `messaging.copy`
    in the CMS with seeds and the `copy-check` subscription, the request API and `messaging-client`,
    `message-plan`, the inbox, the `dev` connector. First template: `platform.invitation`.

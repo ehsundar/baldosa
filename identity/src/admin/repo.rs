@@ -9,6 +9,8 @@ pub struct Counts {
     pub active_week: i64,
     pub suspended: i64,
     pub live_sessions: i64,
+    /// Created before they sign in and not signed in yet (ADR-0031).
+    pub never_signed_in: i64,
 }
 
 pub async fn counts(db: &PgPool) -> Result<Counts, sqlx::Error> {
@@ -18,7 +20,8 @@ pub async fn counts(db: &PgPool) -> Result<Counts, sqlx::Error> {
              (SELECT count(*) FROM users) AS "people!",
              (SELECT count(*) FROM users WHERE last_sign_in_at > now() - interval '7 days') AS "active_week!",
              (SELECT count(*) FROM users WHERE status = 'suspended') AS "suspended!",
-             (SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND expires_at > now()) AS "live_sessions!""#
+             (SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND expires_at > now()) AS "live_sessions!",
+             (SELECT count(*) FROM users WHERE first_sign_in_at IS NULL) AS "never_signed_in!""#
     )
     .fetch_one(db)
     .await
@@ -34,6 +37,9 @@ pub struct Person {
     pub last_sign_in_at: Option<OffsetDateTime>,
     pub live_sessions: i64,
     pub roles: Vec<String>,
+    /// `sign_in`, `invited` or `imported` (ADR-0031).
+    pub origin: String,
+    pub first_sign_in_at: Option<OffsetDateTime>,
 }
 
 /// People whose email or name contains `q` (any when empty), newest first.
@@ -44,7 +50,8 @@ pub async fn people(db: &PgPool, q: &str, limit: i64) -> Result<Vec<Person>, sql
         r#"SELECT u.id, u.email, u.name, u.picture_url, u.status, u.created_at, u.last_sign_in_at,
                   (SELECT count(*) FROM sessions s
                     WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS "live_sessions!",
-                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "roles!"
+                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "roles!",
+                  u.origin, u.first_sign_in_at
              FROM users u
             WHERE $1 = '' OR u.email ILIKE $2 OR u.name ILIKE $2
             ORDER BY u.created_at DESC, u.id DESC
@@ -63,7 +70,8 @@ pub async fn person(db: &PgPool, id: Uuid) -> Result<Option<Person>, sqlx::Error
         r#"SELECT u.id, u.email, u.name, u.picture_url, u.status, u.created_at, u.last_sign_in_at,
                   (SELECT count(*) FROM sessions s
                     WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS "live_sessions!",
-                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "roles!"
+                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "roles!",
+                  u.origin, u.first_sign_in_at
              FROM users u WHERE u.id = $1"#,
         id,
     )

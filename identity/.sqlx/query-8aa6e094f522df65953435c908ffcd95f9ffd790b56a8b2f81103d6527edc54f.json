@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n             (SELECT count(*) FROM users) AS \"people!\",\n             (SELECT count(*) FROM users WHERE last_sign_in_at > now() - interval '7 days') AS \"active_week!\",\n             (SELECT count(*) FROM users WHERE status = 'suspended') AS \"suspended!\",\n             (SELECT count(*) FROM sessions WHERE revoked_at IS NULL AND expires_at > now()) AS \"live_sessions!\",\n             (SELECT count(*) FROM users WHERE first_sign_in_at IS NULL) AS \"never_signed_in!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "people!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "active_week!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "suspended!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "live_sessions!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "never_signed_in!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "8aa6e094f522df65953435c908ffcd95f9ffd790b56a8b2f81103d6527edc54f"
+}

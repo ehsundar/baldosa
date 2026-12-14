@@ -91,6 +91,9 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 |---|---|
 | JSON request body | **256 KB** |
 | Platform sessions per user | **30** (oldest evicted; identity service `limits.sessions_per_user`, [Identity](16-identity.md)) |
+| People one app may create before they sign in, per rolling day | **500** (identity `limits.people_created_per_app_per_day`, [Identity §14](16-identity.md#14-people-before-they-sign-in-and-events)) |
+| Ids per page of `GET /internal/users` | **1 000** (identity `limits.internal_users_page`) |
+| People who never signed in are erased after | **365 days** (identity `people.never_signed_in_erase_days`; 0 keeps them) |
 | Platform session lifetime | 30 days sliding (browser), 60 days (native refresh); access tokens 15 min |
 | Signed-in user cache | 60 s (`auth.user_cache_secs`), 10 000 entries |
 | BUI screen document | < 100 KB (paginate lists beyond) |

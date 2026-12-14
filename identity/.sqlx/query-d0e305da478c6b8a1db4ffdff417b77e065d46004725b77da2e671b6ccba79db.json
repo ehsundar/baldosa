@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM users u\n          WHERE u.id = $1 AND u.first_sign_in_at IS NULL\n            AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d0e305da478c6b8a1db4ffdff417b77e065d46004725b77da2e671b6ccba79db"
+}

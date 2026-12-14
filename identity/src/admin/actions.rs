@@ -7,6 +7,10 @@ use bui::{Action, ActionResult, FormValue, Key, Params, Presentation, Tone};
 use uuid::Uuid;
 
 use super::{AdminError, Ctx, repo};
+use crate::{
+    events::{self, CreatedBy, Origin},
+    people::{self, PeopleError},
+};
 
 pub const SEARCH: &str = "admin.people.search";
 pub const SUSPEND: &str = "admin.person.suspend";
@@ -14,11 +18,17 @@ pub const RESTORE: &str = "admin.person.restore";
 pub const SIGN_OUT: &str = "admin.person.sign_out";
 pub const GRANT: &str = "admin.role.grant";
 pub const REVOKE: &str = "admin.role.revoke";
+/// Create a person by email before they sign in (ADR-0031).
+pub const INVITE: &str = "admin.person.invite";
+/// Erase a person who never signed in.
+pub const ERASE: &str = "admin.person.erase";
 
-const ACTIONS: [&str; 6] = [SEARCH, SUSPEND, RESTORE, SIGN_OUT, GRANT, REVOKE];
+const ACTIONS: [&str; 8] = [
+    SEARCH, SUSPEND, RESTORE, SIGN_OUT, GRANT, REVOKE, INVITE, ERASE,
+];
 
 pub fn exists(action_id: &str) -> bool {
-    ACTIONS.contains(&action_id)
+    ACTIONS.contains(&action_id) || bus::admin::ACTIONS.contains(&action_id)
 }
 
 /// Every Platform screen refreshes on this.
@@ -49,6 +59,16 @@ pub async fn run(ctx: &Ctx<'_>, action_id: &str, p: &Params) -> Result<ActionRes
     if action_id == SEARCH {
         return Ok(search(ctx, p));
     }
+    if action_id == INVITE {
+        return invite(ctx, p).await;
+    }
+    if bus::admin::ACTIONS.contains(&action_id) {
+        return bus::admin::action(ctx.db(), &ctx.admin.user_id.to_string(), action_id, p)
+            .await
+            .map_err(|e| AdminError::Internal(e.into()))?
+            .map(|r| r.invalidate([bus::admin::key()]))
+            .ok_or(AdminError::NotFound);
+    }
     let id: Uuid = text(p, "id").parse().map_err(|_| AdminError::NotFound)?;
     let person = repo::person(ctx.db(), id)
         .await?
@@ -73,18 +93,63 @@ pub async fn run(ctx: &Ctx<'_>, action_id: &str, p: &Params) -> Result<ActionRes
         }
     }
 
+    if action_id == ERASE && person.first_sign_in_at.is_some() {
+        return Ok(refused(
+            "Only people who never signed in can be erased here.",
+        ));
+    }
+    let publisher = &ctx.state.publisher;
+    let bus_error = |e: bus::Error| AdminError::Internal(e.into());
     let mut tx = ctx.db().begin().await?;
     let (done, what, toast) = match action_id {
         SUSPEND => {
             let changed = repo::set_status(&mut tx, id, "suspended").await?;
             let ended = crate::repo::revoke_all(&mut tx, id).await?;
+            if changed {
+                events::status(publisher, &mut tx, id, true)
+                    .await
+                    .map_err(bus_error)?;
+            }
             (changed, format!("ended {ended} sessions"), "Suspended")
         }
-        RESTORE => (
-            repo::set_status(&mut tx, id, "active").await?,
-            String::new(),
-            "Restored",
-        ),
+        RESTORE => {
+            let changed = repo::set_status(&mut tx, id, "active").await?;
+            if changed {
+                events::status(publisher, &mut tx, id, false)
+                    .await
+                    .map_err(bus_error)?;
+            }
+            (changed, String::new(), "Restored")
+        }
+        ERASE => {
+            // The audit row is written first; erasing sets its subject id to NULL, the email stays.
+            repo::record(
+                &mut tx,
+                &repo::NewAudit {
+                    actor_id: admin.user_id,
+                    actor_email: &admin.email,
+                    action: "person.erase",
+                    subject_id: id,
+                    subject_email: &person.email,
+                    detail: "",
+                },
+            )
+            .await?;
+            let erased = people::erase_in(&mut tx, publisher, id)
+                .await
+                .map_err(|e| AdminError::Internal(e.into()))?;
+            if !erased {
+                return Ok(refused(
+                    "Only people who never signed in can be erased here.",
+                ));
+            }
+            tx.commit().await?;
+            ctx.state.cache.evict_user(id);
+            return Ok(ActionResult::ok()
+                .toast("Erased", Tone::Positive)
+                .invalidate([key()])
+                .then(Action::navigate_as("/admin/people", Presentation::Replace)));
+        }
         SIGN_OUT => {
             let ended = crate::repo::revoke_all(&mut tx, id).await?;
             (
@@ -131,6 +196,78 @@ pub async fn run(ctx: &Ctx<'_>, action_id: &str, p: &Params) -> Result<ActionRes
         result = result.then(Action::dismiss());
     }
     Ok(result)
+}
+
+/// Creates a person by email before they sign in (ADR-0031), on behalf of this admin. Someone who
+/// already exists is left as they are.
+async fn invite(ctx: &Ctx<'_>, p: &Params) -> Result<ActionResult, AdminError> {
+    let admin = &ctx.admin;
+    let email = text(p, "email");
+    let name = text(p, "name");
+    let result = people::create(
+        ctx.db(),
+        &ctx.state.publisher,
+        ctx.config(),
+        &email,
+        Some(name.as_str()),
+        Origin::Invited,
+        CreatedBy {
+            app: super::APP,
+            user: Some(admin.user_id),
+        },
+    )
+    .await;
+    let c = match result {
+        Ok(c) => c,
+        Err(e @ PeopleError::InvalidEmail) => {
+            return Ok(ActionResult::invalid(
+                [("email".to_owned(), e.to_string())],
+                "Please check the highlighted field.",
+            ));
+        }
+        Err(e @ PeopleError::InvalidName) => {
+            return Ok(ActionResult::invalid(
+                [("name".to_owned(), e.to_string())],
+                "Please check the highlighted field.",
+            ));
+        }
+        Err(e @ PeopleError::OverCap) => {
+            return Ok(ActionResult::error("over_cap", e.to_string()));
+        }
+        Err(e) => return Err(AdminError::Internal(e.into())),
+    };
+    if c.created {
+        let mut conn = ctx.db().acquire().await?;
+        repo::record(
+            &mut conn,
+            &repo::NewAudit {
+                actor_id: admin.user_id,
+                actor_email: &admin.email,
+                action: "person.invite",
+                subject_id: c.user.id,
+                subject_email: &c.user.email,
+                detail: "",
+            },
+        )
+        .await?;
+    }
+    let toast = match (c.created, c.user.first_sign_in_at) {
+        (true, _) => "Added: they'll see their messages when they sign in",
+        (false, Some(_)) => "Already a member",
+        (false, None) => "Already added, not signed in yet",
+    };
+    Ok(ActionResult::ok()
+        .toast(
+            toast,
+            if c.created {
+                Tone::Positive
+            } else {
+                Tone::Neutral
+            },
+        )
+        .invalidate([key()])
+        // The people list is newest first, so a new person is at the top when the sheet closes.
+        .then(Action::dismiss()))
 }
 
 /// Opens the people list for the query (the search form's submit).

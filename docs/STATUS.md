@@ -220,6 +220,21 @@ from the CMS signed in and signed out; an edit in the CMS republished the chunk 
 a Finexito description sent to the CMS, embedded on the task screen, and an edit in the CMS projected back. Not
 moved yet: Baldosa's publisher outbox onto the bus.
 
+## People before they sign in — 2026-12-14 (built locally, not deployed)
+
+[ADR-0031](adr/0031-people-before-sign-in.md), [Identity §14](16-identity.md#14-people-before-they-sign-in-and-events):
+step 1 of the proposed messaging service ([ADR-0030](adr/0030-messaging-service.md), [Messaging](23-messaging.md)).
+Identity can create a person from an email before they sign in (admin **Add someone**, `identity invite`,
+`POST /internal/users` for apps with `create_people`, capped per app per day); their first Google sign-in with
+that verified email claims the row and keeps the id. People who never signed in can be erased (admin, CLI, and
+automatically after `people.never_signed_in_erase_days`). Identity now runs the bus: `user.created`,
+`user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`, with signed, retried deliveries to
+`[subscribers.*]` (none configured yet) and its screens under Platform → Bus. Migration `0006` back-fills
+`first_sign_in_at`; the first start creates schema `bus` in the identity database (no hand steps).
+Verified: 37 identity tests (internal API, claim on sign-in, caps, erasure and its schedule, the admin's Add
+and Erase, signed deliveries with retry and per-person order); `identity invite` / `erase` against the local
+database. Next: the messaging service (step 2).
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).

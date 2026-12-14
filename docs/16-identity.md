@@ -35,7 +35,7 @@ Database `identity` (`identity/migrations/`), SQL only (ADR-0009):
 
 | Table | Holds |
 |---|---|
-| `users` | Platform user id (UUID v7), email (unique, case-insensitive), `email_verified`, name, picture, status (`active` / `suspended`) |
+| `users` | Platform user id (UUID v7), email (unique, case-insensitive), `email_verified`, name, picture, status (`active` / `suspended`); `origin` (`sign_in`, `invited`, `imported`), `created_by_app`, `created_by_user` and `first_sign_in_at` (NULL until the first sign-in) for people created before they sign in (§14) |
 | `identities` | `(provider, subject)` → user: `google` (the Google `sub`) or `dev` |
 | `sessions` | `kind` `browser` or `native`; `app_id` (native); SHA-256 of the token and of the previous refresh token (reuse detection); sliding `expires_at`; `revoked_at` |
 | `login_flows` | A sign-in in progress: app, `return_to` or native redirect, Google `state`, PKCE verifier and nonce (hashed flow id in the `ehsandar_flow` cookie) |
@@ -44,10 +44,7 @@ Database `identity` (`identity/migrations/`), SQL only (ADR-0009):
 
 Tokens, codes and flow ids are 32 random bytes; only their SHA-256 is stored.
 
-> **Proposed ([ADR-0031](adr/0031-people-before-sign-in.md)):** people can be created by email before they
-> first sign in (`POST /internal/users`, an admin **Invite**), so messages and app records point at their id
-> from the first contact; their first sign-in claims the row. Identity adopts the bus for `user.*` events.
-> Detail: [Messaging §11a](23-messaging.md#11a-identitys-part-adr-0031).
+Schema `bus` holds identity's bus ([Bus](21-bus.md)): `user.*` events and their deliveries (§14).
 
 ## 3. Apps
 
@@ -63,6 +60,8 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 | `redirect_uris` | Native redirect URIs, exact match (`dev.ehsandar.baldosa:/auth/callback`) |
 | `service_secret` | Bearer secret the app uses for `/internal/*`; empty means no internal access (Finexito); production refuses a short or `dev-` one |
 | `api` | The app's API through the gateway, for the admin site (§13); default `<path_prefix>/api` |
+| `create_people` | May create people before they sign in, `POST /internal/users` (§14); default false |
+| `list_people` | May page through people's ids, `GET /internal/users`; default false |
 
 `[apps.platform]` is the admin site itself (`/admin/`, [Admin site](19-admin.md)); its API is this service's
 `/auth/admin`. Every registered app is offered to the admin site; removing an app's block removes it there too.
@@ -169,8 +168,10 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 
 | Method | Path | |
 |---|---|---|
-| `GET` | `/internal/users/{id}` | `{id, email, name, picture, status, created_at, roles}` |
-| `POST` | `/internal/users/{id}/sign-out` | Ends every session of the user (`204`) |
+| `GET` | `/internal/users/{id}` | `{id, email, email_verified, name, picture, status, created_at, roles, origin, first_sign_in_at}` (`first_sign_in_at` RFC 3339 or `null`) |
+| `POST` | `/internal/users/{id}/sign-out` | Ends every session of the user (`{revoked}`) |
+| `POST` | `/internal/users` | Apps with `create_people`: `{email, name?, origin: "invited" \| "imported", on_behalf_of?}` → `201` (created) or `200` (existed) `{id, created, signed_in}`; `422` for a bad email, name, origin or inviter; `429` over `limits.people_created_per_app_per_day` (§14) |
+| `GET` | `/internal/users?role=&signed_in=&after=&limit=` | Apps with `list_people`: `{ids, next}`, active people in id order, at most `limits.internal_users_page`; ids only, never emails |
 
 ## 10. Operations
 
@@ -181,6 +182,8 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 | `identity keygen` | Print a new signing key |
 | `identity suspend <email>` / `identity restore <email>` | Suspend (ends every session) or restore a user |
 | `identity grant <email> <role>` / `identity revoke <email> <role>` / `identity roles [<email>]` | Roles and permissions (§12); apps see a change within `limits.verify_cache_secs` |
+| `identity invite <email> [--name <name>] [--imported]` | Create a person before they sign in (§14); prints their id. Sends nothing by itself |
+| `identity erase <email>` | Erase a person who never signed in; refuses anyone who did |
 
 In production: `platform run identity suspend someone@example.com`.
 
@@ -263,14 +266,17 @@ gets its list of apps and its own section from this service, on the public liste
 | Screen | Shows |
 |---|---|
 | `/admin` | Counts (people, signed in this week, suspended, live sessions), registered apps, recent admin actions |
-| `/admin/people?q=` | Search by email or name; the newest `admin_page_size` |
-| `/admin/people/{id}` | Facts, roles (grant, revoke), sign out everywhere, suspend / restore, recent sign-ins, admin actions about them |
+| `/admin/people?q=` | Search by email or name; the newest `admin_page_size`; **Add someone**; a "Not signed in yet" badge (§14) |
+| `/admin/people/invite` | Sheet: an email and an optional name, creating the person before they sign in |
+| `/admin/people/{id}` | Facts (how they were added, first sign-in), roles (grant, revoke), sign out everywhere, suspend / restore, **Erase** (never signed in only), recent sign-ins, admin actions about them |
 | `/admin/people/{id}/grant` | Sheet: the roles this admin may grant them |
 | `/admin/roles` | Every role, its permissions and how many people have it |
 | `/admin/sign-ins` | The latest sign-in events |
+| `/admin/bus…` | Identity's bus (`bus::admin`, [Bus §4](21-bus.md#4-seeing-what-happens)): events, deliveries to subscribers, dead letters, the erasure schedule |
 
 Actions: `admin.people.search`, `admin.person.suspend` (also ends every session), `admin.person.restore`,
-`admin.person.sign_out`, `admin.role.grant`, `admin.role.revoke`. Each one sets a state, so it is idempotent
+`admin.person.sign_out`, `admin.role.grant`, `admin.role.revoke`, `admin.person.invite`, `admin.person.erase`,
+and the bus's `admin.bus.*`. Each one sets a state, so it is idempotent
 by nature (an `Idempotency-Key` is accepted, not stored); each writes `admin_audit` (who, what, about whom)
 and evicts the person from the verify cache so apps see the change at once.
 
@@ -280,3 +286,38 @@ someone whose patterns cover every pattern of that person's roles, not counting 
 `platform.admin` manages members but not editors or admins); default roles can be granted and revoked by
 anyone allowed to grant. Nobody changes their own account on the admin site; the `identity` command is the
 way round all of this. Limits: `admin_page_size`, `admin_recent`, `admin_search_max`, `admin_screen_bytes`.
+
+## 14. People before they sign in, and events
+
+[ADR-0031](adr/0031-people-before-sign-in.md). Messages ([Messaging](23-messaging.md)) and app records go to
+user ids only, so someone who has never signed in must exist first.
+
+- **Creating.** An admin's **Add someone**, `identity invite`, or an app with `create_people` calling
+  `POST /internal/users` creates a person from an email: `email_verified = false`, `origin` `invited` or
+  `imported`, who asked (`created_by_app`, `created_by_user`), no identities, no sessions, the
+  `default_roles`. Asking again for the same email (any case) returns the same person, and someone who
+  already signed in is returned as they are. Each app (the admin site and the CLI count as `platform`) may
+  create at most `limits.people_created_per_app_per_day` per rolling day. Nothing is sent from identity:
+  an invitation is messaging's reaction to `user.created`.
+- **Claiming.** A sign-in whose verified email matches attaches the identity to that row (§4's "else by
+  verified email"), sets `email_verified` and `first_sign_in_at`, and keeps `origin`. The id never changes,
+  so everything sent or recorded before is theirs.
+- **Erasing.** People who never signed in can be erased (admin **Erase**, `identity erase`) and are erased
+  automatically `people.never_signed_in_erase_days` after they were created (a bus schedule every
+  `people.erase_interval_secs`; 0 turns it off). People who signed in are never erased this way.
+- **Events.** Identity publishes on its own bus (schema `bus`), in the transaction of each change, keyed by
+  the user id so one person's events stay in order:
+
+  | Topic | Payload |
+  |---|---|
+  | `user.created` | `{user_id, origin, created_by_app, created_by_user, signed_in}` (also for people who simply signed in) |
+  | `user.first_sign_in` | `{user_id, origin}` (people created before they signed in) |
+  | `user.suspended` · `user.restored` | `{user_id}` (admin site or CLI) |
+  | `user.erased` | `{user_id}`: forget this id |
+
+- **Subscribers.** Each `[subscribers.<id>]` (`events_url`, `secret`, `topics`) gets a bus subscription
+  `deliver.<id>` that POSTs `{id, topic, payload}` with `Identity-Signature` (the store's signing,
+  [20a](20-store-contract.md#signing-both-directions)) and `Idempotency-Key` = the message id, retried with
+  back-off until it answers `2xx` and dead after `bus.max_attempts`, replayable on the admin site
+  (Platform → Bus). A subscriber without a secret (or with a `dev-` one in production) is not connected and
+  its events wait. None is configured yet; messaging will be the first.

@@ -1,16 +1,28 @@
-//! App-to-identity API on the internal listener (docs/16-identity.md §7). Apps authenticate with
+//! App-to-identity API on the internal listener (docs/16-identity.md §9). Apps authenticate with
 //! their `service_secret` as a bearer token.
+//!
+//! | Request | Who | |
+//! |---|---|---|
+//! | `GET /internal/users/{id}` | any app with a secret | A person's profile, including `origin` and `first_sign_in_at` |
+//! | `POST /internal/users/{id}/sign-out` | any app with a secret | Ends every session |
+//! | `POST /internal/users` | apps with `create_people` | Find or create a person by email before they sign in (ADR-0031) |
+//! | `GET /internal/users?role=&signed_in=&after=&limit=` | apps with `list_people` | A page of active people's ids |
 
 use axum::{
     Json,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
 use uuid::Uuid;
 
+use serde::Deserialize;
+
 use crate::{
     app::{AppState, bearer, json_error},
+    config::AppConfig,
+    events::{CreatedBy, Origin},
+    people::{self, PeopleError},
     repo, tokens,
 };
 
@@ -23,6 +35,38 @@ fn caller<'a>(state: &'a AppState, headers: &HeaderMap) -> Option<&'a str> {
         .iter()
         .find(|(_, a)| !a.service_secret.is_empty() && tokens::hash(&a.service_secret) == presented)
         .map(|(id, _)| id.as_str())
+}
+
+/// The calling app and its configuration, or the `401` to answer.
+fn caller_app<'a>(
+    state: &'a AppState,
+    headers: &HeaderMap,
+) -> Result<(&'a str, &'a AppConfig), Response> {
+    caller(state, headers)
+        .and_then(|id| Some((id, state.config.app(id)?)))
+        .ok_or_else(|| {
+            json_error(
+                StatusCode::UNAUTHORIZED,
+                "invalid_client",
+                "Unknown service secret.",
+            )
+        })
+}
+
+fn unavailable(e: &dyn std::fmt::Display, what: &str) -> Response {
+    tracing::warn!(error = %e, "{what} failed");
+    json_error(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "unavailable",
+        "Try again shortly.",
+    )
+}
+
+fn rfc3339(t: Option<time::OffsetDateTime>) -> Option<String> {
+    t.and_then(|t| {
+        t.format(&time::format_description::well_known::Rfc3339)
+            .ok()
+    })
 }
 
 /// `GET /internal/users/{id}`: a user's identity profile.
@@ -49,8 +93,10 @@ pub async fn user(
         Ok(Some((roles, u))) => {
             tracing::debug!(%app, user = %id, "profile read");
             Json(serde_json::json!({
-                "id": u.id, "email": u.email, "name": u.name, "picture": u.picture_url,
-                "status": u.status, "created_at": u.created_at.unix_timestamp(), "roles": roles,
+                "id": u.id, "email": u.email, "email_verified": u.email_verified, "name": u.name,
+                "picture": u.picture_url, "status": u.status, "created_at": u.created_at.unix_timestamp(),
+                "roles": roles, "origin": u.origin,
+                "first_sign_in_at": rfc3339(u.first_sign_in_at),
             }))
             .into_response()
         }
@@ -98,5 +144,147 @@ pub async fn sign_out_everywhere(
                 "Try again shortly.",
             )
         }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreatePerson {
+    email: String,
+    #[serde(default)]
+    name: Option<String>,
+    /// `invited` or `imported`.
+    origin: String,
+    /// The person who asked (an inviter), if any.
+    #[serde(default)]
+    on_behalf_of: Option<Uuid>,
+}
+
+/// `POST /internal/users`: the person with this email, created before they sign in when there is none
+/// (ADR-0031). `201` when created, `200` when they existed; either way `{id, created, signed_in}`.
+pub async fn create_person(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    let (app, cfg) = match caller_app(&state, &headers) {
+        Ok(c) => c,
+        Err(r) => return r,
+    };
+    if !cfg.create_people {
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "This app may not create people.",
+        );
+    }
+    let req: CreatePerson = match serde_json::from_slice(&body) {
+        Ok(r) => r,
+        Err(e) => return json_error(StatusCode::BAD_REQUEST, "invalid_request", &e.to_string()),
+    };
+    let Some(origin) = Origin::parse_requested(&req.origin) else {
+        return json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_origin",
+            "origin must be \"invited\" or \"imported\".",
+        );
+    };
+    if let Some(by) = req.on_behalf_of {
+        match repo::user_by_id(&state.db, by).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                return json_error(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "invalid_on_behalf_of",
+                    "No such user.",
+                );
+            }
+            Err(e) => return unavailable(&e, "inviter look-up"),
+        }
+    }
+    let result = people::create(
+        &state.db,
+        &state.publisher,
+        &state.config,
+        &req.email,
+        req.name.as_deref(),
+        origin,
+        CreatedBy {
+            app,
+            user: req.on_behalf_of,
+        },
+    )
+    .await;
+    match result {
+        Ok(c) => {
+            let status = if c.created {
+                StatusCode::CREATED
+            } else {
+                StatusCode::OK
+            };
+            (
+                status,
+                Json(serde_json::json!({
+                    "id": c.user.id,
+                    "created": c.created,
+                    "signed_in": c.user.first_sign_in_at.is_some(),
+                })),
+            )
+                .into_response()
+        }
+        Err(e @ (PeopleError::InvalidEmail | PeopleError::InvalidName)) => json_error(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_person",
+            &e.to_string(),
+        ),
+        Err(e @ PeopleError::OverCap) => {
+            tracing::warn!(%app, "people creation cap reached");
+            json_error(StatusCode::TOO_MANY_REQUESTS, "over_cap", &e.to_string())
+        }
+        Err(e) => unavailable(&e, "creating a person"),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ListQuery {
+    #[serde(default)]
+    role: Option<String>,
+    #[serde(default)]
+    signed_in: Option<bool>,
+    #[serde(default)]
+    after: Option<Uuid>,
+    #[serde(default)]
+    limit: Option<i64>,
+}
+
+/// `GET /internal/users?role=&signed_in=&after=&limit=`: a page of active people's ids in id order, and
+/// `next` (the `after` of the following page, `null` at the end). Ids only, never emails.
+pub async fn list_people(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(q): Query<ListQuery>,
+) -> Response {
+    let cfg = match caller_app(&state, &headers) {
+        Ok((_, c)) => c,
+        Err(r) => return r,
+    };
+    if !cfg.list_people {
+        return json_error(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "This app may not list people.",
+        );
+    }
+    let max = state.config.limits.internal_users_page;
+    let limit = q.limit.unwrap_or(max).clamp(1, max);
+    match repo::user_ids(&state.db, q.role.as_deref(), q.signed_in, q.after, limit).await {
+        Ok(ids) => {
+            let next = (i64::try_from(ids.len()).unwrap_or(i64::MAX) == limit)
+                .then(|| ids.last().copied())
+                .flatten();
+            Json(serde_json::json!({ "ids": ids, "next": next })).into_response()
+        }
+        Err(e) => unavailable(&e, "listing people"),
     }
 }

@@ -18,6 +18,8 @@ use super::{
 };
 
 const SEARCH_FORM: &str = "search";
+const INVITE_FORM: &str = "invite";
+const NOT_SIGNED_IN: &str = "Not signed in yet";
 
 /// Builds the screen for `path`, or 404.
 pub async fn build(
@@ -29,10 +31,12 @@ pub async fn build(
     match segments.as_slice() {
         ["admin"] => overview(ctx).await,
         ["admin", "people"] => people(ctx, query.get("q").map_or("", |q| q.trim())).await,
+        ["admin", "people", "invite"] => invite_sheet(ctx),
         ["admin", "people", id] => person(ctx, uuid(id)?).await,
         ["admin", "people", id, "grant"] => grant_sheet(ctx, uuid(id)?).await,
         ["admin", "roles"] => roles(ctx).await,
         ["admin", "sign-ins"] => sign_ins(ctx).await,
+        ["admin", "bus", ..] => bus_screen(ctx, path, query).await,
         _ => Err(AdminError::NotFound),
     }
 }
@@ -59,6 +63,8 @@ fn person_row(p: &repo::Person) -> bui::Row {
     }
     if p.status == "suspended" {
         r = r.badge(badge("Suspended", Tone::Danger));
+    } else if p.first_sign_in_at.is_none() {
+        r = r.badge(badge(NOT_SIGNED_IN, Tone::Neutral));
     } else if let Some(at) = p.last_sign_in_at {
         r = r.trailing_value(when(at, DateStyle::Relative));
     }
@@ -86,6 +92,10 @@ async fn overview(ctx: &Ctx<'_>) -> Result<Screen, AdminError> {
         (
             "Live sessions".to_owned(),
             DisplayValue::number(c.live_sessions),
+        ),
+        (
+            NOT_SIGNED_IN.to_owned(),
+            DisplayValue::number(c.never_signed_in),
         ),
     ]);
     let app_rows = apps
@@ -115,6 +125,10 @@ async fn overview(ctx: &Ctx<'_>) -> Result<Screen, AdminError> {
                     .icon(Icon::SignIn)
                     .subtitle("Every sign-in, newest first")
                     .action(Action::navigate("/admin/sign-ins")),
+                row("Bus")
+                    .icon(Icon::Refresh)
+                    .subtitle("Events about people, and their deliveries to other services")
+                    .action(Action::navigate(bus::admin::ROUTE)),
             ])]),
             section("Apps", ui![list(app_rows)]),
             caption("An app joins the admin site when it is registered with the identity service and serves an admin section."),
@@ -174,7 +188,7 @@ async fn people(ctx: &Ctx<'_>, q: &str) -> Result<Screen, AdminError> {
             "Nobody found"
         })
         .icon(Icon::Search)
-        .message("People appear here after their first sign-in.")
+        .message("People appear here after their first sign-in, or when someone adds them.")
         .into()
     } else {
         list(rows.iter().map(person_row).collect()).into()
@@ -182,8 +196,18 @@ async fn people(ctx: &Ctx<'_>, q: &str) -> Result<Screen, AdminError> {
     let mut body = ui![
         search,
         button("Search", Action::submit_form(actions::SEARCH, SEARCH_FORM)).icon(Icon::Search),
-        results,
     ];
+    if can(ctx, actions::INVITE) {
+        body.push(
+            button(
+                "Add someone",
+                Action::navigate_as("/admin/people/invite", Presentation::Sheet),
+            )
+            .icon(Icon::Add)
+            .into(),
+        );
+    }
+    body.push(results);
     if shown >= size {
         body.push(
             caption(format!(
@@ -208,12 +232,17 @@ async fn person(ctx: &Ctx<'_>, id: Uuid) -> Result<Screen, AdminError> {
     let audit = repo::audit(ctx.db(), Some(id), recent).await?;
     let manage = ctx.admin.may_manage(config, id, &p.roles);
     let suspended = p.status == "suspended";
+    let never_signed_in = p.first_sign_in_at.is_none();
 
     let mut facts = vec![
         ("Email".to_owned(), DisplayValue::text(p.email.clone())),
         (
             "Status".to_owned(),
-            DisplayValue::text(if suspended { "Suspended" } else { "Active" }),
+            DisplayValue::text(match (suspended, never_signed_in) {
+                (true, _) => "Suspended",
+                (false, true) => NOT_SIGNED_IN,
+                (false, false) => "Active",
+            }),
         ),
         ("Joined".to_owned(), when(p.created_at, DateStyle::Date)),
         (
@@ -221,6 +250,22 @@ async fn person(ctx: &Ctx<'_>, id: Uuid) -> Result<Screen, AdminError> {
             DisplayValue::number(p.live_sessions),
         ),
     ];
+    match p.origin.as_str() {
+        "invited" => facts.push((
+            "Added".to_owned(),
+            DisplayValue::text("Invited before signing in"),
+        )),
+        "imported" => facts.push((
+            "Added".to_owned(),
+            DisplayValue::text("Imported before signing in"),
+        )),
+        _ => {}
+    }
+    if let Some(at) = p.first_sign_in_at
+        && p.origin != "sign_in"
+    {
+        facts.push(("First sign-in".to_owned(), when(at, DateStyle::DateTime)));
+    }
     if let Some(at) = p.last_sign_in_at {
         facts.push(("Last sign-in".to_owned(), when(at, DateStyle::DateTime)));
     }
@@ -340,6 +385,22 @@ async fn person(ctx: &Ctx<'_>, id: Uuid) -> Result<Screen, AdminError> {
             .into(),
         );
     }
+    if manage && never_signed_in && can(ctx, actions::ERASE) {
+        account.push(
+            button(
+                "Erase",
+                Action::call(actions::ERASE).param("id", id.to_string()),
+            )
+            .icon(Icon::Delete)
+            .destructive()
+            .confirm(
+                confirm("Erase this person?", "Erase", "Cancel")
+                    .message("They never signed in. Their account is deleted and every app is told to forget them. This cannot be undone.")
+                    .destructive(),
+            )
+            .into(),
+        );
+    }
     if !account.is_empty() {
         body.push(section("Account", account).into());
     } else if !manage {
@@ -357,6 +418,85 @@ async fn person(ctx: &Ctx<'_>, id: Uuid) -> Result<Screen, AdminError> {
             .refresh_on([key(), person_key(id)])
             .body(body),
     )
+}
+
+/// The Invite sheet: an email and an optional name (ADR-0031).
+fn invite_sheet(ctx: &Ctx<'_>) -> Result<Screen, AdminError> {
+    if !can(ctx, actions::INVITE) {
+        return Err(AdminError::Forbidden);
+    }
+    let limits = &ctx.config().limits;
+    let cap = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    Ok(Screen::sheet("platform_admin_invite", "/admin/people/invite")
+        .title("Add someone")
+        .body(ui![
+            form(
+                INVITE_FORM,
+                ui![
+                    text_field("email", "Email")
+                        .keyboard(Keyboard::Email)
+                        .autocapitalise(Autocapitalise::None)
+                        .max_len(cap(limits.email_max))
+                        .required(),
+                    text_field("name", "Name (optional)").max_len(cap(limits.name_max)),
+                ]
+            )
+            .on_submit(Action::submit(actions::INVITE)),
+            caption("They get an account now, without signing in, so messages and anything apps record can reach them. When they sign in with this email, it becomes theirs and they see everything sent to them. Nothing is sent from here."),
+        ])
+        .footer(ui![button(
+            "Add",
+            Action::submit_form(actions::INVITE, INVITE_FORM)
+        )
+        .primary()]))
+}
+
+/// The bus's own screens (`bus::admin`, docs/21-bus.md §4) under `/admin/bus`.
+async fn bus_screen(
+    ctx: &Ctx<'_>,
+    path: &str,
+    query: &BTreeMap<String, String>,
+) -> Result<Screen, AdminError> {
+    let db = ctx.db();
+    let page = usize::try_from(ctx.config().limits.admin_page_size).unwrap_or(100);
+    let get = |k: &str| query.get(k).cloned();
+    let rest = path.trim_start_matches(bus::admin::ROUTE).trim_matches('/');
+    let segments: Vec<&str> = if rest.is_empty() {
+        Vec::new()
+    } else {
+        rest.split('/').collect()
+    };
+    let screen = match segments.as_slice() {
+        [] => Some(bus::admin::overview(db, page).await),
+        ["messages"] => {
+            let f = bus::admin::message_filter(get).ok_or(AdminError::NotFound)?;
+            Some(bus::admin::messages(db, &f, page).await)
+        }
+        ["messages", id] => bus::admin::message(db, uuid(id)?).await.transpose(),
+        ["deliveries"] => {
+            let f = bus::admin::delivery_filter(get).ok_or(AdminError::NotFound)?;
+            Some(bus::admin::deliveries(db, &f, page).await)
+        }
+        ["deliveries", id] => {
+            bus::admin::delivery(db, id.parse().map_err(|_| AdminError::NotFound)?)
+                .await
+                .transpose()
+        }
+        ["timeline", id] => Some(bus::admin::timeline(db, uuid(id)?, page * 4).await),
+        ["schedules"] => Some(bus::admin::schedules(db).await),
+        ["schedules", name] => bus::admin::schedule(db, name).await.transpose(),
+        ["log"] => {
+            let before = match query.get("before") {
+                Some(b) => Some(b.parse::<i64>().map_err(|_| AdminError::NotFound)?),
+                None => None,
+            };
+            Some(bus::admin::log(db, before, page).await)
+        }
+        _ => None,
+    };
+    screen
+        .ok_or(AdminError::NotFound)?
+        .map_err(|e| AdminError::Internal(e.into()))
 }
 
 async fn grant_sheet(ctx: &Ctx<'_>, id: Uuid) -> Result<Screen, AdminError> {

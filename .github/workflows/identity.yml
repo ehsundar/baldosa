@@ -5,10 +5,14 @@ on:
     branches: [main]
     paths:
       - "identity/**"
+      - "bui/**"
+      - "bus/**"
       - ".github/workflows/identity.yml"
   pull_request:
     paths:
       - "identity/**"
+      - "bui/**"
+      - "bus/**"
       - ".github/workflows/identity.yml"
   # deploy.yml runs these checks before anything reaches the VM.
   workflow_call:

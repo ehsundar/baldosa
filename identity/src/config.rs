@@ -53,6 +53,54 @@ pub struct Config {
     pub default_roles: Vec<String>,
     /// Roles: named sets of permission patterns (ADR-0023).
     pub roles: BTreeMap<String, RoleConfig>,
+    /// People created before they sign in (ADR-0031).
+    pub people: PeopleConfig,
+    /// The bus (ADR-0027): `user.*` events and their deliveries to subscribers.
+    pub bus: bus::Config,
+    /// Services told about people (`user.*`), signed and retried on the bus.
+    #[serde(default)]
+    pub subscribers: BTreeMap<String, SubscriberConfig>,
+}
+
+/// People who never signed in (ADR-0031).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeopleConfig {
+    /// People who never signed in are erased this many days after they were created; 0 keeps them.
+    pub never_signed_in_erase_days: i64,
+    /// How often the erasure runs, in seconds.
+    pub erase_interval_secs: u64,
+}
+
+/// A service that receives identity's events (docs/16-identity.md §14).
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SubscriberConfig {
+    /// Where events are POSTed, signed (`Identity-Signature`), e.g. `http://127.0.0.1:8089/internal/identity/events`.
+    pub events_url: String,
+    /// The shared HMAC key (`IDENTITY_SUBSCRIBERS__<ID>__SECRET`). Empty: not connected.
+    #[serde(default)]
+    pub secret: String,
+    /// Topic patterns it wants (`user.*`).
+    #[serde(deserialize_with = "list")]
+    pub topics: Vec<String>,
+}
+
+impl SubscriberConfig {
+    /// Whether events are delivered: a secret is set, and not a development one in production.
+    pub fn connected(&self, environment: Environment) -> bool {
+        !self.secret.is_empty()
+            && !(environment == Environment::Production && self.secret.starts_with("dev-"))
+    }
+}
+
+impl std::fmt::Debug for SubscriberConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SubscriberConfig")
+            .field("events_url", &self.events_url)
+            .field("topics", &self.topics)
+            .finish_non_exhaustive()
+    }
 }
 
 /// A role: what it is for, and the permission patterns it grants (`baldosa.rental.create`,
@@ -181,6 +229,14 @@ pub struct Limits {
     pub admin_recent: i64,
     pub admin_search_max: usize,
     pub admin_screen_bytes: usize,
+    /// People one app may create before they sign in, per rolling day (ADR-0031).
+    pub people_created_per_app_per_day: i64,
+    /// Largest page of `GET /internal/users`.
+    pub internal_users_page: i64,
+    /// Signed requests to subscribers: timeout of one delivery.
+    pub event_timeout_secs: u64,
+    /// The bus's caps (payload, header, name, key and error sizes).
+    pub bus: bus::Limits,
 }
 
 #[derive(Clone, Deserialize)]
@@ -199,6 +255,12 @@ pub struct AppConfig {
     /// The app's API through the gateway, for the admin site; `<path_prefix>/api` when unset.
     #[serde(default)]
     pub api: Option<String>,
+    /// May create people before they sign in (`POST /internal/users`, ADR-0031).
+    #[serde(default)]
+    pub create_people: bool,
+    /// May page through people's ids (`GET /internal/users`), for audiences.
+    #[serde(default)]
+    pub list_people: bool,
 }
 
 impl AppConfig {
@@ -219,6 +281,8 @@ impl std::fmt::Debug for AppConfig {
             .field("skip_chooser", &self.skip_chooser)
             .field("redirect_uris", &self.redirect_uris)
             .field("api", &self.api)
+            .field("create_people", &self.create_people)
+            .field("list_people", &self.list_people)
             .finish_non_exhaustive()
     }
 }
@@ -384,6 +448,34 @@ impl Config {
                 }
             }
         }
+        for (id, sub) in &self.subscribers {
+            if !sub.events_url.starts_with("http://") && !sub.events_url.starts_with("https://") {
+                return invalid(format!(
+                    "subscribers.{id}.events_url must be an http(s) URL"
+                ));
+            }
+            if sub.topics.is_empty() || !sub.topics.iter().all(|t| bus::is_pattern(t)) {
+                return invalid(format!(
+                    "subscribers.{id}.topics must be topic patterns like \"user.*\""
+                ));
+            }
+        }
+        if self.people.never_signed_in_erase_days < 0 || self.people.erase_interval_secs == 0 {
+            return invalid(
+                "people.never_signed_in_erase_days must be ≥ 0 and erase_interval_secs > 0".into(),
+            );
+        }
+        if self.limits.people_created_per_app_per_day < 0 || self.limits.internal_users_page < 1 {
+            return invalid(
+                "limits.people_created_per_app_per_day must be ≥ 0 and internal_users_page ≥ 1"
+                    .into(),
+            );
+        }
+        self.limits
+            .bus
+            .validate()
+            .and_then(|()| self.bus.validate())
+            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
         if self.environment == Environment::Production {
             if self.dev_auth {
                 return invalid("dev_auth is refused in production".into());

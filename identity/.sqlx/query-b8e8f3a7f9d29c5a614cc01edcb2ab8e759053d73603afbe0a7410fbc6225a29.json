@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO user_roles (user_id, role, granted_by)\n         SELECT $1, role, 'default' FROM unnest($2::text[]) AS role\n         ON CONFLICT (user_id, role) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b8e8f3a7f9d29c5a614cc01edcb2ab8e759053d73603afbe0a7410fbc6225a29"
+}

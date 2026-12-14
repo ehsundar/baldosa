@@ -68,7 +68,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0028](adr/0028-baldosa-local-ledger-retired.md) | Baldosa's own coin ledger and vouchers are retired | Accepted |
 | [0029](adr/0029-cms-templates-and-documents.md) | Content is CMS documents made from templates; apps show it, never serve it | Accepted |
 | [0030](adr/0030-messaging-service.md) | A platform messaging service: templated messages to user ids, through swappable connectors | Proposed |
-| [0031](adr/0031-people-before-sign-in.md) | People can exist in identity before they first sign in | Proposed |
+| [0031](adr/0031-people-before-sign-in.md) | People can exist in identity before they first sign in | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

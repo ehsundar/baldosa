@@ -9,10 +9,15 @@ use uuid::Uuid;
 pub struct User {
     pub id: Uuid,
     pub email: String,
+    pub email_verified: bool,
     pub name: Option<String>,
     pub picture_url: Option<String>,
     pub status: String,
     pub created_at: OffsetDateTime,
+    /// `sign_in`, `invited` or `imported` (ADR-0031).
+    pub origin: String,
+    /// `None` for a person created before they ever signed in.
+    pub first_sign_in_at: Option<OffsetDateTime>,
 }
 
 impl User {
@@ -30,14 +35,25 @@ pub struct IdentityClaim<'a> {
     pub picture: Option<&'a str>,
 }
 
+/// The person behind a sign-in, and what the sign-in did to them.
+#[derive(Debug)]
+pub struct SignedIn {
+    pub user: User,
+    /// A new row (no one had this account or email): `user.created` with origin `sign_in`.
+    pub created: bool,
+    /// The first sign-in of a person created before (ADR-0031): `user.first_sign_in`.
+    pub first_sign_in: bool,
+}
+
 /// The user behind an external account: by provider subject, else the user with that (verified)
-/// email, else a new user. Name, picture and email are refreshed from the provider on every sign-in.
-/// A new user gets `default_roles`.
+/// email, which may be a person created before they ever signed in (ADR-0031), else a new user.
+/// Name, picture and email are refreshed from the provider on every sign-in. A new user gets
+/// `default_roles`.
 pub async fn upsert_user(
     conn: &mut PgConnection,
     claim: &IdentityClaim<'_>,
     default_roles: &[String],
-) -> Result<User, sqlx::Error> {
+) -> Result<SignedIn, sqlx::Error> {
     let linked = sqlx::query_scalar!(
         "SELECT user_id FROM identities WHERE provider = $1 AND subject = $2 FOR UPDATE",
         claim.provider,
@@ -45,6 +61,7 @@ pub async fn upsert_user(
     )
     .fetch_optional(&mut *conn)
     .await?;
+    let mut created = false;
     let user_id = match linked {
         Some(id) => id,
         None => {
@@ -68,14 +85,8 @@ pub async fn upsert_user(
                     )
                     .execute(&mut *conn)
                     .await?;
-                    sqlx::query!(
-                        "INSERT INTO user_roles (user_id, role, granted_by)
-                         SELECT $1, role, 'default' FROM unnest($2::text[]) AS role",
-                        id,
-                        default_roles,
-                    )
-                    .execute(&mut *conn)
-                    .await?;
+                    grant_default_roles(&mut *conn, id, default_roles).await?;
+                    created = true;
                     id
                 }
             };
@@ -99,53 +110,226 @@ pub async fn upsert_user(
     )
     .execute(&mut *conn)
     .await?;
-    sqlx::query_as!(
+    let first = sqlx::query_scalar!(
+        "SELECT first_sign_in_at IS NULL AS \"first!\" FROM users WHERE id = $1 FOR UPDATE",
+        user_id,
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    let user = sqlx::query_as!(
         User,
         r#"UPDATE users
               SET email = $2, email_verified = true,
                   name = COALESCE($3, name), picture_url = COALESCE($4, picture_url),
-                  updated_at = now(), last_sign_in_at = now()
+                  updated_at = now(), last_sign_in_at = now(),
+                  first_sign_in_at = COALESCE(first_sign_in_at, now())
             WHERE id = $1
-        RETURNING id, email, name, picture_url, status, created_at"#,
+        RETURNING id, email, email_verified, name, picture_url, status, created_at, origin,
+                  first_sign_in_at"#,
         user_id,
         claim.email,
         claim.name,
         claim.picture,
     )
     .fetch_one(&mut *conn)
-    .await
+    .await?;
+    Ok(SignedIn {
+        user,
+        created,
+        first_sign_in: first && !created,
+    })
+}
+
+async fn grant_default_roles(
+    conn: &mut PgConnection,
+    id: Uuid,
+    default_roles: &[String],
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO user_roles (user_id, role, granted_by)
+         SELECT $1, role, 'default' FROM unnest($2::text[]) AS role
+         ON CONFLICT (user_id, role) DO NOTHING",
+        id,
+        default_roles,
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 pub async fn user_by_id(db: &PgPool, id: Uuid) -> Result<Option<User>, sqlx::Error> {
     sqlx::query_as!(
         User,
-        "SELECT id, email, name, picture_url, status, created_at FROM users WHERE id = $1",
+        "SELECT id, email, email_verified, name, picture_url, status, created_at, origin,
+                first_sign_in_at
+           FROM users WHERE id = $1",
         id
     )
     .fetch_optional(db)
     .await
 }
 
-/// Suspends or restores the user with this email; the user's id when found. Suspending also ends
-/// every session.
+pub async fn user_by_email(
+    conn: &mut PgConnection,
+    email: &str,
+) -> Result<Option<User>, sqlx::Error> {
+    sqlx::query_as!(
+        User,
+        "SELECT id, email, email_verified, name, picture_url, status, created_at, origin,
+                first_sign_in_at
+           FROM users WHERE lower(email) = lower($1)",
+        email
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// A person to create before they sign in (ADR-0031).
+pub struct NewPerson<'a> {
+    pub email: &'a str,
+    pub name: Option<&'a str>,
+    pub origin: &'static str,
+    pub created_by_app: &'a str,
+    pub created_by_user: Option<Uuid>,
+}
+
+/// The person with this email, created (unverified, never signed in, with `default_roles`) when there
+/// is none. Whether it was created. Concurrent calls for one email create one row.
+pub async fn find_or_create_person(
+    conn: &mut PgConnection,
+    p: &NewPerson<'_>,
+    default_roles: &[String],
+) -> Result<(User, bool), sqlx::Error> {
+    let id = Uuid::now_v7();
+    let inserted = sqlx::query_scalar!(
+        "INSERT INTO users (id, email, email_verified, name, origin, created_by_app, created_by_user)
+         VALUES ($1, $2, false, $3, $4, $5, $6)
+         ON CONFLICT (lower(email)) DO NOTHING
+         RETURNING id",
+        id,
+        p.email,
+        p.name,
+        p.origin,
+        p.created_by_app,
+        p.created_by_user,
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if inserted.is_some() {
+        grant_default_roles(&mut *conn, id, default_roles).await?;
+    }
+    let user = user_by_email(&mut *conn, p.email)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    Ok((user, inserted.is_some()))
+}
+
+/// How many people `app` created in the last day (its cap is `limits.people_created_per_app_per_day`).
+pub async fn people_created_today(conn: &mut PgConnection, app: &str) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM users
+            WHERE created_by_app = $1 AND created_at > now() - interval '1 day'"#,
+        app
+    )
+    .fetch_one(conn)
+    .await
+}
+
+/// A page of active people's ids in id order after `after`: with `role` only those holding it, with
+/// `signed_in` only those who did (or did not) sign in.
+pub async fn user_ids(
+    db: &PgPool,
+    role: Option<&str>,
+    signed_in: Option<bool>,
+    after: Option<Uuid>,
+    limit: i64,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT u.id FROM users u
+            WHERE u.status = 'active'
+              AND ($1::uuid IS NULL OR u.id > $1)
+              AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $2))
+              AND ($3::boolean IS NULL OR (u.first_sign_in_at IS NOT NULL) = $3)
+            ORDER BY u.id
+            LIMIT $4"#,
+        after,
+        role,
+        signed_in,
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Deletes a person who never signed in (no identities, no first sign-in): their roles and anything
+/// else that cascades go with them. Whether a row was deleted; people who signed in are never erased.
+pub async fn erase_never_signed_in(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query!(
+        "DELETE FROM users u
+          WHERE u.id = $1 AND u.first_sign_in_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM identities i WHERE i.user_id = u.id)",
+        id,
+    )
+    .execute(conn)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// People who never signed in and were created more than `days` ago, oldest first.
+pub async fn stale_never_signed_in(
+    db: &PgPool,
+    days: i64,
+    limit: i64,
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM users
+          WHERE first_sign_in_at IS NULL AND created_at < now() - make_interval(days => $1::int)
+          ORDER BY created_at
+          LIMIT $2",
+        i32::try_from(days).unwrap_or(i32::MAX),
+        limit,
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Suspends or restores the user with this email, publishing `user.suspended` / `user.restored` when
+/// the status changed; the user's id when found. Suspending also ends every session.
 pub async fn set_status_by_email(
     db: &PgPool,
+    publisher: &bus::Publisher,
     email: &str,
     status: &str,
-) -> Result<Option<Uuid>, sqlx::Error> {
+) -> anyhow::Result<Option<Uuid>> {
     let mut tx = db.begin().await?;
-    let id = sqlx::query_scalar!(
-        "UPDATE users SET status = $2, updated_at = now() WHERE lower(email) = lower($1) RETURNING id",
+    let Some(id) = sqlx::query_scalar!(
+        "SELECT id FROM users WHERE lower(email) = lower($1) FOR UPDATE",
         email,
-        status,
     )
     .fetch_optional(&mut *tx)
-    .await?;
-    if let (Some(id), "suspended") = (id, status) {
+    .await?
+    else {
+        return Ok(None);
+    };
+    let changed = sqlx::query!(
+        "UPDATE users SET status = $2, updated_at = now() WHERE id = $1 AND status <> $2",
+        id,
+        status,
+    )
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        == 1;
+    let suspended = status == "suspended";
+    if suspended {
         revoke_all(&mut tx, id).await?;
     }
+    if changed {
+        crate::events::status(publisher, &mut tx, id, suspended).await?;
+    }
     tx.commit().await?;
-    Ok(id)
+    Ok(Some(id))
 }
 
 /// `true` for a well-formed role name: `admin`, or `<app>.<role>` (lower-case words), as the table's

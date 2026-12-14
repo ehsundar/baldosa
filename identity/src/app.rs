@@ -28,6 +28,8 @@ pub struct AppState {
     pub signer: Arc<Signer>,
     pub google: Arc<dyn GoogleExchange>,
     pub cache: Arc<VerifyCache>,
+    /// Publishes `user.*` events in the caller's transaction (ADR-0031).
+    pub publisher: bus::Publisher,
 }
 
 impl AppState {
@@ -41,7 +43,9 @@ impl AppState {
             Duration::from_secs(config.limits.verify_cache_secs),
             config.limits.verify_cache_max_entries,
         );
+        let publisher = bus::Publisher::new(config.limits.bus.clone());
         Self {
+            publisher,
             config: Arc::new(config),
             db,
             signer: Arc::new(signer),
@@ -85,14 +89,20 @@ pub fn public_router(state: AppState) -> Router {
 /// The gateway's `forward_auth` target and the app-to-identity API. Bound to its own port, which the
 /// gateway never routes, so nothing here is reachable from the internet.
 pub fn internal_router(state: AppState) -> Router {
+    let limit = state.config.limits.form_body_max_bytes;
     Router::new()
         .route("/verify", get(gateway::verify))
+        .route(
+            "/internal/users",
+            get(internal::list_people).post(internal::create_person),
+        )
         .route("/internal/users/{id}", get(internal::user))
         .route(
             "/internal/users/{id}/sign-out",
             post(internal::sign_out_everywhere),
         )
         .route("/healthz", get(healthz))
+        .layer(RequestBodyLimitLayer::new(limit))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

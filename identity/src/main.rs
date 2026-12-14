@@ -5,11 +5,11 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use anyhow::Context;
 use clap::{Parser, Subcommand};
 use identity::{
-    MIGRATOR,
     app::{AppState, internal_router, public_router},
     config::{Config, LogFormat},
+    events::{CreatedBy, Origin},
     google::HttpGoogle,
-    repo,
+    people, repo,
     signing::{self, Signer},
 };
 use sqlx::postgres::PgPoolOptions;
@@ -40,6 +40,19 @@ enum Command {
     Suspend { email: String },
     /// Restore a suspended user by email.
     Restore { email: String },
+    /// Create a person by email before they sign in (ADR-0031), as `invited`; their first sign-in with
+    /// that verified email claims the row. Prints their id. Sends nothing by itself: messaging reacts
+    /// to `user.created`.
+    Invite {
+        email: String,
+        #[arg(long)]
+        name: Option<String>,
+        /// `imported` instead of `invited` (from a list whose consent is recorded elsewhere).
+        #[arg(long)]
+        imported: bool,
+    },
+    /// Erase a person who never signed in (refuses anyone who did); subscribers are told `user.erased`.
+    Erase { email: String },
     /// Grant a role defined under [roles] (`member`, `admin`, `cms.editor`…) to a user by email
     /// (ADR-0023). Running services see it within limits.verify_cache_secs.
     Grant { email: String, role: String },
@@ -68,19 +81,68 @@ async fn main() -> anyhow::Result<()> {
         .connect(&config.database.url)
         .await
         .context("connecting to the database")?;
+    let publisher = bus::Publisher::new(config.limits.bus.clone());
     match cli.command {
         Command::Migrate => {
-            MIGRATOR.run(&db).await?;
+            identity::migrate(&db).await?;
             tracing::info!("migrations applied");
         }
         Command::Suspend { email } => report(
-            repo::set_status_by_email(&db, &email, "suspended").await?,
+            repo::set_status_by_email(&db, &publisher, &email, "suspended").await?,
             "suspended",
         ),
         Command::Restore { email } => report(
-            repo::set_status_by_email(&db, &email, "active").await?,
+            repo::set_status_by_email(&db, &publisher, &email, "active").await?,
             "restored",
         ),
+        Command::Invite {
+            email,
+            name,
+            imported,
+        } => {
+            let origin = if imported {
+                Origin::Imported
+            } else {
+                Origin::Invited
+            };
+            let c = people::create(
+                &db,
+                &publisher,
+                &config,
+                &email,
+                name.as_deref(),
+                origin,
+                CreatedBy {
+                    app: identity::admin::APP,
+                    user: None,
+                },
+            )
+            .await?;
+            match (c.created, c.user.first_sign_in_at) {
+                (true, _) => println!("created {} ({})", c.user.id, origin.as_str()),
+                (false, Some(_)) => println!("already a member: {}", c.user.id),
+                (false, None) => println!("already created, not signed in yet: {}", c.user.id),
+            }
+        }
+        Command::Erase { email } => {
+            let mut conn = db.acquire().await?;
+            match repo::user_by_email(&mut conn, &email).await? {
+                None => println!("no user with that email"),
+                Some(u) if u.first_sign_in_at.is_some() => {
+                    anyhow::bail!(
+                        "{} has signed in; only people who never did can be erased",
+                        u.id
+                    )
+                }
+                Some(u) => {
+                    if people::erase(&db, &publisher, u.id).await? {
+                        println!("erased {}", u.id);
+                    } else {
+                        println!("{} could not be erased (signed in meanwhile?)", u.id);
+                    }
+                }
+            }
+        }
         Command::Grant { email, role } => {
             anyhow::ensure!(
                 config.roles.contains_key(&role),
@@ -146,7 +208,7 @@ fn init_tracing(config: &Config) {
 
 async fn serve(config: Config, db: sqlx::PgPool) -> anyhow::Result<()> {
     if config.database.migrate_on_start {
-        MIGRATOR.run(&db).await.context("migrations")?;
+        identity::migrate(&db).await.context("migrations")?;
     }
     let signer = Signer::from_config(&config.signing)?;
     let google = Arc::new(HttpGoogle::new(&config.google)?);
@@ -155,7 +217,12 @@ async fn serve(config: Config, db: sqlx::PgPool) -> anyhow::Result<()> {
     if !config.google.is_configured() {
         tracing::warn!("google.client_id / client_secret unset: Google sign-in is not offered");
     }
-    let state = AppState::new(config, db, signer, google);
+    let state = AppState::new(config, db.clone(), signer, google);
+    let bus = identity::jobs::build(db, state.config.clone())
+        .await
+        .context("building the bus")?;
+    let (stop, _) = tokio::sync::watch::channel(false);
+    let bus_task = tokio::spawn(bus.run(stop.subscribe()));
     let public = tokio::net::TcpListener::bind(&bind)
         .await
         .with_context(|| format!("binding {bind}"))?;
@@ -165,7 +232,10 @@ async fn serve(config: Config, db: sqlx::PgPool) -> anyhow::Result<()> {
     tracing::info!(%bind, %internal_bind, "identity listening");
     let a = axum::serve(public, public_router(state.clone())).with_graceful_shutdown(shutdown());
     let b = axum::serve(internal, internal_router(state)).with_graceful_shutdown(shutdown());
-    tokio::try_join!(async { a.await }, async { b.await })?;
+    let served = tokio::try_join!(async { a.await }, async { b.await });
+    let _ = stop.send(true);
+    let _ = bus_task.await;
+    served?;
     Ok(())
 }
 

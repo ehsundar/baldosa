@@ -213,6 +213,10 @@ no defaults of its own.
 
   A service that is down or a link that is off only delays these: the messages wait and retry. Baldosa's
   publisher outbox has **not** moved yet (it already recovers on its own; see §0 of Templates and documents).
+- **Identity** ([Identity §14](16-identity.md#14-people-before-they-sign-in-and-events)): `user.created`,
+  `user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`; one `deliver.<subscriber>` per
+  connected `[subscribers.*]`; the schedule `people-erase` (people who never signed in, after
+  `people.never_signed_in_erase_days`). Its screens are on the admin site under Platform → Bus.
 - **Messaging** (proposed, [Messaging §7](23-messaging.md#7-the-flow-on-the-bus)): apps request messages through a
   remote subscription `deliver.messaging`; inside messaging, `message-plan`, `dispatch-send.<channel>`,
   `dispatch-status`, `copy-check` and campaign fan-out are bus subscriptions.

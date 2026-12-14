@@ -1,6 +1,6 @@
 # ADR-0031 · People can exist in identity before they first sign in
 
-- **Status:** Proposed
+- **Status:** Accepted (built 2026-12-14; detail in [Identity §14](../16-identity.md#14-people-before-they-sign-in-and-events))
 - **Date:** 2026-12-14
 
 ## Context
@@ -27,8 +27,8 @@ duplicated.
 2. **Who may create people.** Identity's internal API gains `POST /internal/users` `{email, name?, origin,
    on_behalf_of?}` (find or create, case-insensitive, idempotent by email; answers `{id, created,
    signed_in}`), allowed only to apps with `create_people = true` in `[apps.<id>]`, and capped per app per
-   day (`limits.people_created_per_app_per_day`). The admin site's People gets **Invite** (an email and an
-   optional name; permission `platform.admin.person.invite`). The email input lives only there and in the
+   day (`limits.people_created_per_app_per_day`). The admin site's People gets **Add someone** (an email and
+   an optional name; permission `platform.admin.person.invite`). The email input lives only there and in the
    app screens whose feature is "invite someone"; messaging never takes one.
 3. **The first sign-in claims the row.** A sign-in with a verified email equal to a never-signed-in row
    attaches the identity to it, sets `email_verified`, `first_sign_in_at` and `origin` stays as it was (for
@@ -36,9 +36,10 @@ duplicated.
 4. **Identity gets the bus** ([ADR-0027](0027-postgres-bus.md)) in its own database, publishing
    `user.created` (with `origin`), `user.first_sign_in`, `user.suspended` / `user.restored` and
    `user.erased`, delivered to subscribing apps (messaging first) like the CMS's events, signed and retried.
-   Creating a person and sending an invitation is therefore one reliable chain even if messaging is down.
+   Identity sends no messages itself: messaging turns `user.created` with origin `invited` into the
+   invitation, so creating a person and inviting them is one reliable chain even if messaging is down.
 5. **Erasure.** A person who never signed in can be erased (on request, by an admin, or automatically after
-   `retention.never_signed_in_days` with no sign-in): the row is deleted and `user.erased` tells every
+   `people.never_signed_in_erase_days` with no sign-in): the row is deleted and `user.erased` tells every
    subscriber to forget the id. Erasure of people who did sign in stays an open question (apps such as the
    wallet keep permanent records).
 6. **Listing for audiences.** `GET /internal/users?role=&signed_in=&after=&limit=` pages through ids (no

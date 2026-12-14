@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT u.id, u.email, u.name, u.picture_url, u.status, u.created_at, u.last_sign_in_at,\n                  (SELECT count(*) FROM sessions s\n                    WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS \"live_sessions!\",\n                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS \"roles!\"\n             FROM users u WHERE u.id = $1",
+  "query": "SELECT u.id, u.email, u.name, u.picture_url, u.status, u.created_at, u.last_sign_in_at,\n                  (SELECT count(*) FROM sessions s\n                    WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > now()) AS \"live_sessions!\",\n                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS \"roles!\",\n                  u.origin, u.first_sign_in_at\n             FROM users u\n            WHERE $1 = '' OR u.email ILIKE $2 OR u.name ILIKE $2\n            ORDER BY u.created_at DESC, u.id DESC\n            LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -91,11 +91,35 @@
         "name": "roles!",
         "type_info": "TextArray",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "origin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "first_sign_in_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "first_sign_in_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text",
+        "Text",
+        "Int8"
       ]
     },
     "nullable": [
@@ -107,8 +131,10 @@
       false,
       true,
       null,
-      null
+      null,
+      false,
+      true
     ]
   },
-  "hash": "c00add603474e9a920dfeca2d7c64e78c3f62bed9747e4c614676b9d5effc543"
+  "hash": "bfd6f25d7f9ad4d91a3b4c6db17638c6f62d15f99950066cafba8485ac8c958a"
 }

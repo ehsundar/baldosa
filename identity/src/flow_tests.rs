@@ -49,13 +49,14 @@ impl GoogleExchange for FakeGoogle {
     }
 }
 
-struct Harness {
-    public: Router,
-    internal: Router,
-    state: AppState,
+pub(crate) struct Harness {
+    pub(crate) public: Router,
+    pub(crate) internal: Router,
+    pub(crate) state: AppState,
 }
 
-fn harness(db: PgPool, tweak: impl FnOnce(&mut Config)) -> Harness {
+pub(crate) async fn harness(db: PgPool, tweak: impl FnOnce(&mut Config)) -> Harness {
+    bus::migrate(&db).await.unwrap();
     let mut config = Config::defaults().unwrap();
     config.google.client_id = "web-client".into();
     config.google.client_secret = "secret".into();
@@ -69,10 +70,10 @@ fn harness(db: PgPool, tweak: impl FnOnce(&mut Config)) -> Harness {
     }
 }
 
-struct Resp {
-    status: StatusCode,
+pub(crate) struct Resp {
+    pub(crate) status: StatusCode,
     headers: axum::http::HeaderMap,
-    body: String,
+    pub(crate) body: String,
 }
 
 impl Resp {
@@ -100,7 +101,7 @@ impl Resp {
     }
 }
 
-async fn send(router: &Router, req: Request<Body>) -> Resp {
+pub(crate) async fn send(router: &Router, req: Request<Body>) -> Resp {
     let resp = router.clone().oneshot(req).await.unwrap();
     let status = resp.status();
     let headers = resp.headers().clone();
@@ -139,7 +140,7 @@ fn param(url: &str, name: &str) -> Option<String> {
 }
 
 /// Browser sign-in through the fake Google; returns the session cookie value.
-async fn browser_sign_in(h: &Harness, who: &str, return_to: &str) -> String {
+pub(crate) async fn browser_sign_in(h: &Harness, who: &str, return_to: &str) -> String {
     let start = send(
         &h.public,
         get(
@@ -183,7 +184,7 @@ async fn verify(h: &Harness, query: &str, cookie: Option<&str>, bearer: Option<&
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn browser_sign_in_reaches_the_gateway_and_signs_out(db: PgPool) {
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     let session = browser_sign_in(&h, "ana", "/baldosa/@3,4").await;
 
     let v = verify(&h, "app=baldosa", Some(&session), None).await;
@@ -259,7 +260,7 @@ async fn browser_sign_in_reaches_the_gateway_and_signs_out(db: PgPool) {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn verify_requires_when_asked_and_refuses_unknown_apps(db: PgPool) {
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     let anon = verify(&h, "app=baldosa&require=1", None, None).await;
     assert_eq!(anon.status, StatusCode::UNAUTHORIZED);
     let bad = verify(&h, "app=baldosa", None, Some("not-a-jwt")).await;
@@ -273,7 +274,7 @@ async fn verify_requires_when_asked_and_refuses_unknown_apps(db: PgPool) {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn sign_in_refuses_foreign_return_paths_and_stolen_states(db: PgPool) {
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     for bad in [
         "https://evil.example/baldosa",
         "//evil.example",
@@ -326,7 +327,7 @@ async fn sign_in_refuses_foreign_return_paths_and_stolen_states(db: PgPool) {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn cancelling_at_google_returns_to_the_app(db: PgPool) {
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     let start = send(
         &h.public,
         get("/auth/login?app=baldosa&return_to=/baldosa/@1,1", &[]),
@@ -348,7 +349,7 @@ async fn cancelling_at_google_returns_to_the_app(db: PgPool) {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn dev_sign_in_shows_the_chooser_and_needs_our_origin(db: PgPool) {
-    let h = harness(db, |c| c.dev_auth = true);
+    let h = harness(db, |c| c.dev_auth = true).await;
     let start = send(&h.public, get("/auth/login?app=baldosa", &[])).await;
     assert_eq!(start.status, StatusCode::OK);
     assert!(start.body.contains("Continue with Google"));
@@ -373,18 +374,23 @@ async fn dev_sign_in_shows_the_chooser_and_needs_our_origin(db: PgPool) {
     assert_eq!(v.header("x-auth-email"), Some("Bo@Example.com"));
 
     // Without dev_auth the endpoint is refused outright.
-    let off = harness(h.state.db.clone(), |_| {});
+    let off = harness(h.state.db.clone(), |_| {}).await;
     let refused = send(&off.public, post("http://localhost:8000")).await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn suspended_users_cannot_sign_in_and_lose_their_sessions(db: PgPool) {
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     let session = browser_sign_in(&h, "mal", "/baldosa").await;
-    crate::repo::set_status_by_email(&h.state.db, "MAL@example.com", "suspended")
-        .await
-        .unwrap();
+    crate::repo::set_status_by_email(
+        &h.state.db,
+        &h.state.publisher,
+        "MAL@example.com",
+        "suspended",
+    )
+    .await
+    .unwrap();
     h.state.cache.evict_user(uuid::Uuid::nil());
     let v = verify(&h, "app=baldosa", Some(&session), None).await;
     assert!(v.header("x-auth-user-id").is_none());
@@ -427,7 +433,7 @@ fn enc(s: &str) -> String {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn native_apps_get_tokens_that_the_gateway_accepts(db: PgPool) {
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     // An unregistered redirect is refused on the page, never redirected to.
     let evil = send(
         &h.public,
@@ -561,7 +567,7 @@ async fn native_apps_get_tokens_that_the_gateway_accepts(db: PgPool) {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn apps_read_profiles_and_sign_users_out_with_their_secret(db: PgPool) {
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     let session = browser_sign_in(&h, "ana", "/baldosa").await;
     let id = verify(&h, "app=baldosa", Some(&session), None)
         .await
@@ -622,7 +628,7 @@ async fn apps_read_profiles_and_sign_users_out_with_their_secret(db: PgPool) {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn jwks_and_metadata_are_published(db: PgPool) {
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     let jwks = send(&h.public, get("/auth/.well-known/jwks.json", &[])).await;
     assert!(jwks.body.contains("\"crv\":\"Ed25519\""));
     let meta = send(
@@ -638,7 +644,7 @@ async fn jwks_and_metadata_are_published(db: PgPool) {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn roles_grant_permissions_per_app(db: PgPool) {
-    let h = harness(db.clone(), |_| {});
+    let h = harness(db.clone(), |_| {}).await;
     let session = browser_sign_in(&h, "ana", "/baldosa").await;
     // A new user is a member: customer-facing permissions, only this app's.
     assert_eq!(
@@ -673,7 +679,7 @@ async fn roles_grant_permissions_per_app(db: PgPool) {
             .is_none()
     );
     // A fresh harness has an empty verify cache.
-    let h = harness(db.clone(), |_| {});
+    let h = harness(db.clone(), |_| {}).await;
     let v = verify(&h, "app=cms", Some(&session), None).await;
     assert_eq!(v.header("x-auth-permissions"), Some("cms.admin.*"));
     let me = send(
@@ -698,14 +704,14 @@ async fn roles_grant_permissions_per_app(db: PgPool) {
             .await
             .unwrap()
     );
-    let h = harness(db, |_| {});
+    let h = harness(db, |_| {}).await;
     let v = verify(&h, "app=baldosa", Some(&session), None).await;
     assert!(v.header("x-auth-user-id").is_some());
     assert!(v.header("x-auth-permissions").is_none());
 }
 
 /// A BUI request to the admin section as the browser sends it.
-fn admin_req(
+pub(crate) fn admin_req(
     method: &str,
     uri: &str,
     session: Option<&str>,
@@ -730,7 +736,7 @@ fn admin_req(
     }
 }
 
-async fn admin_action(
+pub(crate) async fn admin_action(
     h: &Harness,
     session: &str,
     id: &str,
@@ -750,7 +756,7 @@ async fn admin_action(
     serde_json::from_str(&r.body).unwrap()
 }
 
-async fn user_id(db: &PgPool, email: &str) -> uuid::Uuid {
+pub(crate) async fn user_id(db: &PgPool, email: &str) -> uuid::Uuid {
     crate::repo::roles_by_email(db, email)
         .await
         .unwrap()
@@ -760,7 +766,7 @@ async fn user_id(db: &PgPool, email: &str) -> uuid::Uuid {
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPool) {
-    let h = harness(db.clone(), |_| {});
+    let h = harness(db.clone(), |_| {}).await;
     let ana = browser_sign_in(&h, "ana", "/baldosa").await;
     let ben = browser_sign_in(&h, "ben", "/baldosa").await;
     let boss = browser_sign_in(&h, "boss", "/baldosa").await;
@@ -1003,7 +1009,7 @@ async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPo
 /// cache is not refreshed by hits.
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn cached_sessions_pick_up_role_changes_while_in_use(db: PgPool) {
-    let h = harness(db.clone(), |c| c.limits.verify_cache_secs = 1);
+    let h = harness(db.clone(), |c| c.limits.verify_cache_secs = 1).await;
     let ana = browser_sign_in(&h, "ana", "/baldosa").await;
     assert!(
         verify(&h, "app=cms", Some(&ana), None)
