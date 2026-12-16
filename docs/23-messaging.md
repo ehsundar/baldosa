@@ -410,6 +410,13 @@ like the CMS's `/content/`:
 | `inbox.archive` · `inbox.archive_all` | `<app>.inbox.archive` | Hide from the list |
 | `inbox.preferences.save` | `<app>.inbox.preferences` | Change preferences |
 
+- As built (step 2, tested directly; the snippet, the bell and the `member` permissions are step 3, the
+  preferences screen step 4): messaging answers `GET /v1/mounts/{app}/ui/screens/inbox[/{id}]`,
+  `POST /v1/mounts/{app}/ui/actions/inbox.*` and `GET /v1/mounts/{app}/inbox/unread` (weak `ETag` of the
+  count), so the snippet's rewrite is `{args[0]}/api/v1/ → /v1/mounts/{args[1]}/` for screens and actions
+  and `{args[0]}/api/v1/inbox/ → /v1/mounts/{args[1]}/inbox/`. Unread items carry a "New" badge (BUI rows
+  have no bold); `inbox.archive_all` is a confirmed toolbar button; an archived item still opens from a
+  link. Actions are idempotent per `Idempotency-Key` under `<app>:<action>`.
 - The `member` role gains `*.inbox.*` for each app that mounts it (`baldosa.inbox.*`, `finexito.inbox.*`,
   `store.inbox.*`).
 - **One inbox across apps.** Items from every app appear in every app's inbox, each labelled with its app

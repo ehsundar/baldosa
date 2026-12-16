@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE inbox_items SET archived_at = now(), read_at = coalesce(read_at, now())\n              WHERE user_id = $1 AND archived_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "013cc285bff559b6d0d2996ae3dd26cafca3ed3c6f1f2f3244ce688f3ceb1b6e"
+}

@@ -11,6 +11,7 @@ pub mod connectors;
 pub mod copy;
 pub mod error;
 pub mod identity;
+pub mod inbox;
 pub mod internal;
 pub mod jobs;
 pub mod plan;

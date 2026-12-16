@@ -2,7 +2,7 @@
 //!
 //! - `GET /v1/ui/screens{route}` → a screen adapted to the client (`Screen::for_client`), validated,
 //!   with a strong `ETag` (`If-None-Match` → 304). Only `/admin/…` exists here; the inbox is mounted
-//!   in apps.
+//!   in apps ([`crate::inbox`], `/v1/mounts/{app}/…`).
 //! - `POST /v1/ui/actions/{id}` → an `ActionResult`, run at most once per `(user, action,
 //!   Idempotency-Key)`. Every action needs `messaging.<action id>` (ADR-0023).
 //!
@@ -170,6 +170,8 @@ pub async fn post_action(
 pub enum Scope {
     /// `admin.*` on messaging's own API.
     Admin,
+    /// `inbox.*` in a host app's mount.
+    Inbox,
 }
 
 /// Runs an action and turns what the user can fix into an `invalid` result, refusals into `error`.
@@ -181,6 +183,7 @@ async fn run(
 ) -> Result<ActionResult, ApiError> {
     let ran = match scope {
         Scope::Admin => admin::actions::run(ctx, action_id, params).await,
+        Scope::Inbox => crate::inbox::run(ctx, action_id, params).await,
     };
     match ran {
         Ok(r) => Ok(r),

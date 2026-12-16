@@ -18,7 +18,7 @@ use crate::{
     auth,
     config::Config,
     error::ApiError,
-    internal,
+    inbox, internal,
     templates::{TemplateError, Templates},
     ui,
 };
@@ -53,6 +53,17 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))
         .route("/v1/ui/actions/{action_id}", post(ui::post_action))
         .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
+        // A host app's inbox (gateway mount, docs/23-messaging.md §8).
+        .route("/v1/mounts/{app}/ui/screens/inbox", get(inbox::get_list))
+        .route(
+            "/v1/mounts/{app}/ui/screens/inbox/{*rest}",
+            get(inbox::get_screen),
+        )
+        .route(
+            "/v1/mounts/{app}/ui/actions/{action_id}",
+            post(inbox::post_action),
+        )
+        .route("/v1/mounts/{app}/inbox/unread", get(inbox::get_unread))
         .route(
             "/v1/admin/outbox/{dispatch}/html",
             get(crate::admin::messages::outbox_html),
