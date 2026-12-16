@@ -46,7 +46,7 @@ jobs:
         working-directory: cms/server
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17  # the official image; Docker Hub rate-limits shared runners
         env:
           POSTGRES_USER: cms
           POSTGRES_PASSWORD: cms

@@ -36,7 +36,7 @@ jobs:
         working-directory: messaging/server
     services:
       postgres:
-        image: postgres:17
+        image: public.ecr.aws/docker/library/postgres:17  # the official image; Docker Hub rate-limits shared runners
         env:
           POSTGRES_USER: messaging
           POSTGRES_PASSWORD: messaging
