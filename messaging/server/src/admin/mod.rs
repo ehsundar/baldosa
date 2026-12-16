@@ -1,0 +1,45 @@
+//! Messaging's section of the admin site (docs/23-messaging.md §11, ADR-0024): screens under `/admin`
+//! and `admin.*` actions. The screens need `messaging.admin.view`, each action
+//! `messaging.<action id>` (ADR-0023; the role `messaging.admin` grants `messaging.admin.*`).
+//!
+//! | Route | Shows |
+//! |---|---|
+//! | `/admin` | Overview: configuration problems |
+//! | `/admin/bus/…` | The bus's screens (`bus::admin`) |
+
+pub mod actions;
+pub mod screens;
+
+use bui::{FormValue, Key, Params};
+
+use crate::error::{ActionError, invalid};
+
+/// Messaging's section of the admin site. A new admin screen gets its entry here, next to the screen.
+pub fn admin_section() -> bui_server::admin::Section {
+    bui_server::admin::Section::new(crate::auth::APP, "Messaging")
+        .icon(bui::Icon::Inbox)
+        .entry("Overview", "/admin", bui::Icon::Info)
+        .entry("Bus", bus::admin::ROUTE, bui::Icon::Refresh)
+}
+
+/// The invalidation key every admin screen lists.
+pub fn key() -> Key {
+    Key("messaging_admin".to_owned())
+}
+
+/// A text value; missing is empty.
+pub fn text(p: &Params, name: &str) -> Result<String, ActionError> {
+    match p.get(name) {
+        None => Ok(String::new()),
+        Some(FormValue::Text(s)) => Ok(s.clone()),
+        Some(_) => Err(invalid(name, "Expected text.")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_admin_section_is_well_formed() {
+        super::admin_section().check().unwrap();
+    }
+}

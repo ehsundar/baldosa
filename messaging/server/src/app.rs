@@ -1,0 +1,69 @@
+//! Application state and the two routers. The gateway sends `/messaging/api/*` here with that prefix
+//! stripped (admin screens and actions, the admin section), so routes start at `/v1`; each app's inbox
+//! mount arrives as `/v1/mounts/<app>/…`. The internal API ([`crate::internal`]) has its own listener on
+//! loopback, never routed by the gateway.
+
+use std::sync::Arc;
+
+use axum::{
+    Router,
+    extract::{DefaultBodyLimit, State},
+    middleware,
+    routing::{get, post},
+};
+use sqlx::PgPool;
+use tower_http::trace::TraceLayer;
+
+use crate::{auth, config::Config, error::ApiError, internal, ui};
+
+#[derive(Clone)]
+pub struct AppState {
+    pub config: Arc<Config>,
+    pub db: PgPool,
+    /// Publishes on messaging's bus within a caller's transaction.
+    pub publisher: bus::Publisher,
+}
+
+impl AppState {
+    pub fn new(config: Config, db: PgPool) -> Self {
+        Self {
+            publisher: bus::Publisher::new(config.limits.bus.clone()),
+            config: Arc::new(config),
+            db,
+        }
+    }
+}
+
+/// The public API (`server.bind`).
+pub fn router(state: AppState) -> Router {
+    let body_limit = state.config.limits.api.body_bytes;
+    Router::new()
+        .route("/v1/ui/screens", get(ui::get_root_screen))
+        .route("/v1/ui/screens/", get(ui::get_root_screen))
+        .route("/v1/ui/screens/{*route}", get(ui::get_screen))
+        .route("/v1/ui/actions/{action_id}", post(ui::post_action))
+        .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
+        .layer(middleware::from_fn(auth::middleware))
+        .route("/healthz", get(healthz))
+        .layer(DefaultBodyLimit::max(body_limit))
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+/// The internal API for apps, the CMS and identity (`server.internal_bind`); each route checks its
+/// caller's signature itself.
+pub fn internal_router(state: AppState) -> Router {
+    let body_limit = state.config.limits.api.internal_body_bytes;
+    internal::routes()
+        .route("/healthz", get(healthz))
+        .layer(DefaultBodyLimit::max(body_limit))
+        .layer(TraceLayer::new_for_http())
+        .with_state(state)
+}
+
+async fn healthz(State(state): State<AppState>) -> Result<&'static str, ApiError> {
+    sqlx::query_scalar!("SELECT 1 AS \"one!\"")
+        .fetch_one(&state.db)
+        .await?;
+    Ok("ok")
+}

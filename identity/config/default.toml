@@ -128,11 +128,12 @@ max_attempts         = 30
 # Services told about people (docs/16-identity.md §14): each gets the user.* events matching `topics`,
 # POSTed to `events_url` and signed with `secret` (header Identity-Signature, the store's scheme), retried
 # on the bus until it answers 2xx. An empty secret leaves it unconnected (events wait). Messaging
-# (docs/23-messaging.md) will be the first:
-#   [subscribers.messaging]
-#   events_url = "http://127.0.0.1:8089/internal/identity/events"
-#   secret = ""            # IDENTITY_SUBSCRIBERS__MESSAGING__SECRET
-#   topics = ["user.*"]
+# (docs/23-messaging.md) is the first.
+[subscribers.messaging]
+events_url = "http://127.0.0.1:8089/internal/identity/events"
+# IDENTITY_SUBSCRIBERS__MESSAGING__SECRET; messaging's MESSAGING_IDENTITY__EVENTS_SECRET.
+secret = "dev-messaging-identity-secret"
+topics = ["user.*"]
 
 # Registered apps (docs/16-identity.md §3). The key is the app id used in URLs (?app=baldosa).
 #   path_prefix       browser sign-in may only return to same-origin paths under it
@@ -193,6 +194,19 @@ redirect_uris = []
 # Empty: the store does not call the internal API (who the buyer is comes in the X-Auth-* headers).
 service_secret = ""
 
+# Messaging (docs/23-messaging.md, ADR-0030): no web app of its own; its admin is a section of the admin
+# site (its API at /messaging/api). It reads people's facts (GET /internal/users/{id}) with its service
+# secret (messaging's MESSAGING_IDENTITY__SERVICE_SECRET). Empty here because production refuses a
+# development secret and messaging is not deployed yet: `just identity` and `just dev` set
+# IDENTITY_APPS__MESSAGING__SERVICE_SECRET=dev-messaging-service-secret.
+[apps.messaging]
+name = "Messaging"
+path_prefix = "/messaging"
+sign_in_methods = ["google", "dev"]
+skip_chooser = false
+redirect_uris = []
+service_secret = ""
+
 # Roles (ADR-0023, docs/16-identity.md §12): named sets of permissions. Every action an app runs needs
 # the permission `<app>.<action id>`; a pattern ending in `.*` grants everything under it, `*` grants
 # everything. People get roles with `identity grant <email> <role>`; every new user gets
@@ -238,6 +252,10 @@ permissions = ["finexito.admin.*"]
 [roles."store.admin"]
 description = "The store's and wallet's admin: catalogue, orders and refunds, the bus, coin grants, vouchers."
 permissions = ["store.admin.*"]
+
+[roles."messaging.admin"]
+description = "Messaging's admin: messages, templates and their copy, the outbox, the bus."
+permissions = ["messaging.admin.*"]
 
 # Granting and revoking is limited to roles within the granter's own permissions, and suspending to
 # people with no more power than the admin (ADR-0024), so this role cannot make anyone an `admin`.

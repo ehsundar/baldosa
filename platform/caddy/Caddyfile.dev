@@ -61,6 +61,10 @@ http://localhost:8000 {
 		reverse_proxy host.docker.internal:5177
 	}
 
+	# Messaging (docs/23-messaging.md): its API for the admin site's section. Development only for now:
+	# production's Caddyfile gets it with the service's deploy (step 4).
+	import authed_api /messaging/api messaging host.docker.internal:8082 host.docker.internal:8088
+
 	redir /admin /admin/ 308
 	handle /admin/* {
 		reverse_proxy host.docker.internal:5176

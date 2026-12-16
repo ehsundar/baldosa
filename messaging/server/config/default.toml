@@ -1,0 +1,125 @@
+# Messaging configuration: defaults for local development (docs/23-messaging.md §12, ADR-0030).
+#
+# Layers, later wins:
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. an optional TOML file named by `--config <path>` or MESSAGING_CONFIG
+#   3. environment variables: MESSAGING_<SECTION>__<KEY> (double underscore between levels),
+#      e.g. MESSAGING_APPS__BALDOSA__SECRET=… or MESSAGING_LIMITS__MESSAGING__INBOX_PAGE_SIZE=50.
+#      DATABASE_URL overrides database.url.
+#
+# Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
+
+# "development" or "production". Production refuses an http public_origin and pretty logs, and switches
+# off every link whose secret is empty or a development one (`dev-…`).
+environment = "development"
+# The platform's public address: which `https` links are our own (url parameters, links in copy).
+public_origin = "https://ehsandar.dev"
+
+[server]
+# Loopback only. `bind` is the public API (the gateway sends /messaging/api/* here, prefix stripped, and
+# each app's inbox mount as /v1/mounts/<app>/…); `internal_bind` is for apps, the CMS and identity
+# (/internal/…), never routed by the gateway.
+bind = "127.0.0.1:8088"
+internal_bind = "127.0.0.1:8089"
+
+[log]
+# "pretty" (development) or "json" (production).
+format = "pretty"
+filter = "info,messaging=debug,bus=info,tower_http=info,sqlx=warn"
+
+[database]
+url = "postgres://messaging:messaging@localhost:5432/messaging"
+max_connections = 10
+acquire_timeout_secs = 5
+migrate_on_start = true
+
+[identity]
+# Identity's internal API: person facts at plan and send time (GET /internal/users/{id}).
+internal_url = "http://127.0.0.1:8082"
+# Bearer secret for that API (MESSAGING_IDENTITY__SERVICE_SECRET; identity's
+# IDENTITY_APPS__MESSAGING__SERVICE_SECRET). Empty: planning waits (retries) until it is set.
+service_secret = "dev-messaging-service-secret"
+# Checks identity's user.* events on /internal/identity/events (Identity-Signature;
+# MESSAGING_IDENTITY__EVENTS_SECRET, identity's IDENTITY_SUBSCRIBERS__MESSAGING__SECRET). Empty: refused.
+events_secret = "dev-messaging-identity-secret"
+
+[cms]
+# Checks the CMS's document.* events on /internal/cms/events (Cms-Signature; MESSAGING_CMS__SECRET, the
+# CMS's CMS_APPS__MESSAGING__SECRET). Empty: refused.
+secret = "dev-messaging-cms-secret"
+
+# Apps that may request messages (POST /internal/messages, signed with Messaging-App and
+# Messaging-Signature). `templates` are patterns of the message templates it may ask for (a template's
+# own `senders` must name the app too). Empty secret: not connected.
+[apps.baldosa]
+secret = "dev-baldosa-messaging-secret"
+templates = ["baldosa.*"]
+
+[bus]
+# The bus (docs/21-bus.md): every step of a message, copy checks and people events. Admin: /admin/bus.
+workers              = 4
+beat_ms              = 1_000
+lease_secs           = 60
+handler_timeout_secs = 30
+retention_days       = 30
+prune_every_secs     = 60
+batch_size           = 500
+retry_base_ms        = 2_000
+retry_max_ms         = 600_000
+max_attempts         = 25
+
+[limits.messaging]
+# User ids in one POST /internal/messages.
+recipients_per_request = 100
+# Serialised parameters of one message.
+params_bytes = 8192
+# Upper bound of a `text` parameter's max_len.
+param_text_chars = 500
+# Parameters one template may declare.
+params_per_template = 30
+# Non-transactional emails (service, invitation, marketing) to one person per rolling day; over it, the
+# message goes to the inbox only.
+non_transactional_per_person_per_day = 3
+# Invitations to one person within invitation_window_days (and at most one per inviter).
+invitations_per_person = 2
+invitation_window_days = 90
+# Items per page of the inbox.
+inbox_page_size = 30
+# (Campaigns, unsubscribe tokens and provider webhooks bring their caps with them: steps 4 and 6.)
+# How far ahead send_at may be.
+max_delay_days = 60
+# Longest Idempotency-Key, Messaging-App and correlation id of a request.
+idempotency_key_chars = 200
+# Signed internal requests and events: how far `t` may be from now.
+signature_tolerance_secs = 300
+# One call to identity's internal API.
+identity_timeout_secs = 10
+# One send through a connector.
+connector_timeout_secs = 30
+
+[limits.api]
+# Largest request body on the public listener, and on the internal one (a request with
+# recipients_per_request ids and params_bytes of parameters fits).
+body_bytes = 65536
+internal_body_bytes = 131072
+# Largest BUI screen document, in bytes (docs/12-server-driven-ui.md §15).
+bui_screen_bytes = 200000
+# Longest Idempotency-Key of a BUI action, in bytes.
+idempotency_key_max_bytes = 128
+# How long an action result is kept for replays; after claim_secs an unfinished claim is abandoned.
+idempotency_ttl_secs = 86400
+idempotency_claim_secs = 60
+# How often expired action results are deleted.
+idempotency_sweep_secs = 3600
+
+[limits.admin]
+# Rows per admin list; characters of a search.
+page_size = 100
+search_chars = 200
+
+[limits.bus]
+payload_bytes = 65_536
+headers_bytes = 4_096
+name_bytes    = 200
+key_bytes     = 500
+error_bytes   = 4_000

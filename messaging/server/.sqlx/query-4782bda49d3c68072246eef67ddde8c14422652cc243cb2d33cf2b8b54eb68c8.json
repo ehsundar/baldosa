@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO action_idempotency (user_id, action_id, key, request_hash, claim_id)\n               VALUES ($1, $2, $3, $4, $7)\n               ON CONFLICT (user_id, action_id, key) DO UPDATE\n                 SET request_hash = EXCLUDED.request_hash, result = NULL, created_at = now(),\n                     claim_id = EXCLUDED.claim_id\n                 WHERE action_idempotency.created_at < now() - make_interval(secs => $5::bigint)\n                    OR (action_idempotency.result IS NULL\n                        AND action_idempotency.created_at < now() - make_interval(secs => $6::bigint))\n               RETURNING claim_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "claim_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "action_idempotency",
+            "name": "claim_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bytea",
+        "Int8",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4782bda49d3c68072246eef67ddde8c14422652cc243cb2d33cf2b8b54eb68c8"
+}

@@ -22,6 +22,9 @@ finexito_db := "postgres://finexito_dev:finexito_dev@" + pg + "/finexito_dev"
 cms_db := "postgres://cms_dev:cms_dev@" + pg + "/cms_dev"
 store_db := "postgres://store_dev:store_dev@" + pg + "/store_dev"
 messaging_db := "postgres://messaging_dev:messaging_dev@" + pg + "/messaging_dev"
+# Messaging's service secret for identity's internal API in development (identity's default is empty: production
+# refuses development secrets).
+messaging_identity_secret := env("IDENTITY_APPS__MESSAGING__SERVICE_SECRET", "dev-messaging-service-secret")
 # The bus crate's own database: its offline query cache is prepared against it, its tests start from it.
 bus_db := "postgres://bus_dev:bus_dev@" + pg + "/bus_dev"
 
@@ -32,7 +35,7 @@ dev: db-check infra-up migrate
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
-    (cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve) &
+    (cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" IDENTITY_APPS__MESSAGING__SERVICE_SECRET="{{ messaging_identity_secret }}" cargo run -- serve) &
     (cd baldosa/server && BALDOSA_DEV_AUTH="${BALDOSA_DEV_AUTH:-1}" cargo run --bin baldosa -- serve) &
     (cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo run -- serve) &
     (cd cms/server && DATABASE_URL="{{ cms_db }}" cargo run -- serve) &
@@ -82,6 +85,11 @@ store:
     pnpm -C store/web dev &
     wait
 
+# Messaging has no web app: its admin is a section of the admin site (http://localhost:8000/admin/).
+# Run only the messaging service (:8088 public, :8089 internal; docs/23-messaging.md).
+messaging:
+    cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo run -- serve
+
 # Run only the admin site's shell (:5176); through the gateway: http://localhost:8000/admin/. It shows the
 # section of every app that is running (`just dev` runs them all); grant yourself `admin` with `just grant`.
 admin:
@@ -102,7 +110,7 @@ grant email role:
 
 # Run only the identity service (:8081 public, :8082 internal), with the dev sign-in.
 identity:
-    cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve
+    cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" IDENTITY_APPS__MESSAGING__SERVICE_SECRET="{{ messaging_identity_secret }}" cargo run -- serve
 
 # Create or re-assert every `<app>_dev` role and database on the VM's PostgreSQL (ADR-0032; safe to repeat).
 # Needs root SSH to the VM. Add a new app's name to platform/postgres/dev-dbs.sh first.
@@ -145,6 +153,7 @@ migrate:
     cd finexito/server && SQLX_OFFLINE=true DATABASE_URL="{{ finexito_db }}" cargo run -q -- migrate
     cd cms/server && SQLX_OFFLINE=true DATABASE_URL="{{ cms_db }}" cargo run -q -- migrate
     cd store/server && SQLX_OFFLINE=true DATABASE_URL="{{ store_db }}" cargo run -q -- migrate
+    cd messaging/server && SQLX_OFFLINE=true DATABASE_URL="{{ messaging_db }}" cargo run -q -- migrate
 
 # New sequential SQL migration: just migration-add create_rentals
 migration-add name:
@@ -210,6 +219,9 @@ check:
     cd store/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
     cd store/server && DATABASE_URL="{{ store_db }}" cargo sqlx prepare --check -- --all-targets
     pnpm -C store/web typecheck && pnpm -C store/web lint
+    cd messaging/server && cargo fmt --check
+    cd messaging/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
+    cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo sqlx prepare --check -- --all-targets
     pnpm -C admin/web typecheck && pnpm -C admin/web lint
     just gen-check
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web typecheck && pnpm -C baldosa/clients/web lint; else echo "baldosa/clients/web not found: skipping web checks"; fi
@@ -226,6 +238,7 @@ test:
     cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo test
     cd cms/server && DATABASE_URL="{{ cms_db }}" cargo test
     cd store/server && DATABASE_URL="{{ store_db }}" cargo test
+    cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo test
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web test; else echo "baldosa/clients/web not found: skipping web tests"; fi
 
 # Format Rust code.
@@ -237,6 +250,7 @@ fmt:
     cd finexito/server && cargo fmt
     cd cms/server && cargo fmt
     cd store/server && cargo fmt
+    cd messaging/server && cargo fmt
 
 # --- Production (docs/09-infrastructure.md, docs/runbooks/deploy.md) ---------------------------------
 

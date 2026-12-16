@@ -60,6 +60,8 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── store/                           # the store and the platform wallet (docs/20-store.md)
 │   ├── server/                      # crate `store`: axum, hand-written SQL, BUI screens, Stripe, the bus (`just store-seed`)
 │   └── web/                         # createApp from @ehsandar/bui (served under /store/)
+├── messaging/                       # messages to people: inbox, email, connectors (docs/23-messaging.md)
+│   └── server/                      # crate `messaging`: axum, hand-written SQL, the bus, BUI admin and inbox (`just messaging`)
 ├── identity/                        # platform identity service (own Cargo workspace, docs/16-identity.md)
 │   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
 │   └── migrations/  src/  .sqlx/
@@ -77,6 +79,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── landing/                         # the personal landing page (static)
 └── .github/workflows/
     ├── server.yml  bui.yml  identity.yml  web.yml   # checks (also called by deploy.yml)
+    ├── messaging.yml                # messaging's checks (not deployed yet)
     └── deploy.yml                   # push to main / v* tag / manual: checks, binaries, web → VM, smoke test
 ```
 
@@ -158,6 +161,7 @@ See the [local development runbook](runbooks/local-development.md).
 | Identity service | `http://localhost:8081` (public), `:8082` (internal) |
 | Web client (Vite, direct) | `http://localhost:5173/baldosa/` |
 | Store | `http://localhost:8000/store/` (gateway); server `:8085` (public), `:8086` (internal); Vite `:5177`; Baldosa's internal listener `:8090` |
+| Messaging | server `:8088` (public: its admin section through `/messaging/api`), `:8089` (internal: apps, the CMS, identity); no web app |
 | iOS client | Simulator → `http://localhost:8080` |
 | Postgres (dev databases on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md)) | `db.vpn.internal:5432`, `<app>_dev` |
 | MinIO (R2 stand-in) | `http://localhost:9000` (console `:9001`) |
