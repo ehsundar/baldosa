@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.id, d.template, d.space, d.owner_id, u.display_name AS owner_name, d.data,\n                  d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at\n           FROM documents d JOIN users u ON u.id = d.owner_id\n           WHERE d.owner_id = $1 AND d.template = $2\n           ORDER BY d.updated_at DESC, d.id\n           LIMIT $3 OFFSET $4",
+  "query": "SELECT d.id, d.template, d.space, d.owner_id AS \"owner_id?\", u.display_name AS \"owner_name?\",\n                  d.external_ref, d.data,\n                  d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at\n           FROM documents d LEFT JOIN users u ON u.id = d.owner_id\n           WHERE d.id = $1",
   "describe": {
     "columns": [
       {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "owner_id",
+        "name": "owner_id?",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -49,7 +49,7 @@
       },
       {
         "ordinal": 4,
-        "name": "owner_name",
+        "name": "owner_name?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "external_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "external_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "data",
         "type_info": "Jsonb",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "version",
         "type_info": "Int4",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "hidden_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "hidden_reason",
         "type_info": "Text",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -127,17 +138,15 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
-        "Int8",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
       false,
-      false,
+      true,
+      true,
       true,
       false,
       false,
@@ -147,5 +156,5 @@
       false
     ]
   },
-  "hash": "4f41f94ca2b134004c217dce4e3c7b1484cdf4e47da9980ec8c82ea1967414fd"
+  "hash": "014498cd1f959407491c833efdf49ce29db871dfa53e3f20b0887a132a9daedd"
 }

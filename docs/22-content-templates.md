@@ -31,6 +31,9 @@ less to change at once):
 | Baldosa's publisher on the bus (`publish.*`, step 2) | Not moved: the outbox (`publish_jobs`) and its loop stay as they are | A separate change; the publisher already retries on its own ([13](13-published-content.md)) |
 | Topics `document.published` · `hidden` · `unhidden` | `document.saved` (with `hidden` in the payload) and `document.deleted` | Fewer topics; apps compare `version` |
 | Tile sheet only from the CMS | The CMS's view first; when it cannot answer, the bucket sheet `l/{listing}/r{rev}…`, then the native sheet | The wall keeps working while the CMS is down |
+| Editor content (`owner_id` null, `external_ref`, §3) from the start | Added with Messaging (migration `0004_messaging_copy`, [23](23-messaging.md) §5): `owner_id` may be null only for `create = "editor"` templates, `external_ref` is unique per template and only editors set it (admin screens, `cms seed`); both are in `document.saved` and `document.deleted`. The first editor template is `messaging.copy` in the unmounted space `messaging` | Built when the first app needed it |
+| Admin documents: moderation only | Also **+** new (`/admin/documents/new/{template}`) and **Edit** (`/admin/documents/{id}/edit`) for editor templates, with the generated form; actions `admin.document.create` · `save` | Editor content needs a place to be written |
+| `cms admin resend --app <app> [--template t]` | `cms resend [--document id] [--template t] [--app a]` | The CLI has no `admin` group |
 | Finexito creates an empty document and opens the CMS's form | Finexito keeps its one-field sheet; `description` is its projection, sent to the CMS on its bus (`task-body.sync`); the task screen embeds the CMS's view | Writing works while the CMS is down; `create = "app"` stays |
 
 ### 0.1 First deploy
@@ -327,6 +330,8 @@ Routes as the host app sees them (through its mount, §6); the CMS's own app sho
 | `content.document.publish` | `id`, `version` | For `draft` templates |
 | `content.document.delete` | `id` | Owner only (an app-created document only through the app, §8.2) |
 | `admin.document.hide` · `unhide` · `delete` | `id` | Editors (`cms.admin.document.*`), for moderation |
+| `admin.document.create` | `template`, `external_ref`, the fields | Editors, `create = editor` templates: a document owned by nobody (as built, [§0](#0-as-built)) |
+| `admin.document.save` | `id`, `version`, the fields | Editors, `create = editor` templates (`stale` on a version mismatch) |
 
 Permissions ([ADR-0023](adr/0023-permissions-per-action.md)): `cms.content.document.<verb>`; the `member` role
 gains `cms.content.*`. Template policies are checked after the permission.
@@ -459,7 +464,7 @@ waiting for, which is idempotent and simply retried by the person.
 | A bucket is unreachable | `media.process`, `tile-images.render` or a `publish.*` delivery retries | Automatic |
 | A bad image | `media.process` fails it at once (`Fatal`): image `failed`, the form says why | The owner uploads another |
 | A handler bug | Deliveries go dead after their attempts; others keep flowing (ordering is per document) | Fix, deploy, replay the dead deliveries |
-| Lost state in an app (restore from backup) | — | `cms admin resend --app <app> [--template t]` publishes `document.published` again for every live document (new messages, so apps re-apply them); Baldosa then re-renders missing tile pictures and `baldosa admin publish --all` |
+| Lost state in an app (restore from backup) | — | `cms resend --app <app> [--template t]` (as built) publishes `document.saved` again for every live document (new messages, so apps re-apply them); Baldosa then re-renders missing tile pictures and `baldosa admin publish --all` |
 
 Config: CMS `[apps.<id>] secret = "…"` (env `CMS_APPS__FINEXITO__SECRET`) and `[subscribers.<id>]
 internal_url, templates`; apps `[cms] internal_url = "http://127.0.0.1:8087"`, `secret`. Local dev secrets
@@ -588,7 +593,8 @@ production step is automatic ([§0.1](#01-first-deploy)).
 2. **Baldosa's publisher on the bus** (`publish.*` instead of `publish_jobs`), same documents and order.
 3. **CMS documents:** templates, validation, generated screens and actions, mounts (`cms_content`, BUI 1.3
    `endpoint`), media in the CMS with its buckets and masters, internal API, the bus with `deliver.<app>`
-   subscriptions, `cms admin resend`, admin documents. Templates `baldosa.ad` and `finexito.task-body`.
+   subscriptions, `cms resend`, admin documents. Templates `baldosa.ad` and `finexito.task-body` (and,
+   with Messaging, `messaging.copy`).
 4. **Finexito:** its bus, body documents, internal listener, search projection, `cms.delete-body`.
 5. **Baldosa:** internal listener for CMS events, `ads.project`, `tile-images.render`, the attach flow, chunk
    `schema: 2`, the tile sheet from the mount; retire listings and uploads; `publish --all`.

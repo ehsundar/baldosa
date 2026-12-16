@@ -110,6 +110,13 @@ secret = "dev-finexito-cms-secret"
 events_url = "http://127.0.0.1:8091/internal/cms/events"
 templates = ["finexito.task-body"]
 
+[apps.messaging]
+# Messaging (docs/23-messaging.md §5) receives the wording of messages (messaging.copy) on its internal
+# listener. Empty secret: not connected (CMS_APPS__MESSAGING__SECRET; Messaging's MESSAGING_CMS__SECRET).
+secret = "dev-messaging-cms-secret"
+events_url = "http://127.0.0.1:8089/internal/cms/events"
+templates = ["messaging.copy"]
+
 [bus]
 # The bus (docs/21-bus.md): picture processing, cleanup and events to apps. Admin screens: /admin/bus.
 workers              = 4

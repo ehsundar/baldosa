@@ -266,7 +266,7 @@ pub async fn republish(
     id: Uuid,
 ) -> Result<bool, HandlerError> {
     let doc = sqlx::query!(
-        "SELECT template, owner_id, version, data, hidden_at FROM documents WHERE id = $1",
+        "SELECT template, owner_id, external_ref, version, data, hidden_at FROM documents WHERE id = $1",
         id
     )
     .fetch_optional(&mut *conn)
@@ -287,6 +287,7 @@ pub async fn republish(
         &events::Saved {
             id,
             owner: doc.owner_id,
+            external_ref: doc.external_ref.as_deref(),
             version: doc.version,
             hidden: doc.hidden_at.is_some(),
             data: &data,

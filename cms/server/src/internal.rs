@@ -197,7 +197,7 @@ async fn create(State(state): State<AppState>, headers: HeaderMap, body: Bytes) 
     {
         return internal(e);
     }
-    match actions::create(&state, t, b.owner.id, &params).await {
+    match actions::create(&state, t, Some(b.owner.id), None, &params).await {
         Ok(id) => (
             StatusCode::CREATED,
             Json(json!({ "document_id": id, "version": 1 })),
@@ -240,6 +240,7 @@ async fn read(State(state): State<AppState>, headers: HeaderMap, Path(id): Path<
     let saved = events::Saved {
         id,
         owner: doc.owner_id,
+        external_ref: doc.external_ref.as_deref(),
         version: doc.version,
         hidden: doc.hidden_at.is_some(),
         data: &doc.data,

@@ -29,8 +29,8 @@ enum Command {
     Serve,
     /// Apply pending migrations and exit.
     Migrate,
-    /// Load the showcase content (cms/server/seed/) and publish it. Pages that already exist are
-    /// left alone unless --overwrite.
+    /// Load the showcase content (cms/server/seed/) and publish it, and the first wording of every
+    /// message (messaging/server/copy/). What already exists is left alone unless --overwrite.
     Seed {
         #[arg(long)]
         overwrite: bool,
@@ -44,6 +44,10 @@ enum Command {
         /// Only documents of this template (e.g. baldosa.ad).
         #[arg(long)]
         template: Option<String>,
+        /// Only documents of the templates this app receives (`apps.<app>.templates`), e.g.
+        /// messaging after its database was rebuilt.
+        #[arg(long)]
+        app: Option<String>,
     },
 }
 
@@ -72,16 +76,36 @@ async fn main() -> anyhow::Result<()> {
             migrate(&db).await?;
             let report = seed::run(&db, &config, overwrite).await?;
             println!("{report}");
+            let state = AppState::new(config, db)?;
+            let report = seed::copies(&state, overwrite).await?;
+            println!("{report} (message wording)");
         }
-        Command::Resend { document, template } => {
+        Command::Resend {
+            document,
+            template,
+            app,
+        } => {
             migrate(&db).await?;
+            let of_app: Option<Vec<String>> = match &app {
+                None => None,
+                Some(a) => Some(
+                    config
+                        .apps
+                        .get(a)
+                        .with_context(|| format!("no [apps.{a}] in the configuration"))?
+                        .templates
+                        .clone(),
+                ),
+            };
             let state = AppState::new(config, db)?;
             let ids = sqlx::query_scalar!(
                 "SELECT id FROM documents
                  WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR template = $2)
+                   AND ($3::text[] IS NULL OR template = ANY($3))
                  ORDER BY id",
                 document,
-                template
+                template,
+                of_app.as_deref()
             )
             .fetch_all(&state.db)
             .await?;

@@ -82,11 +82,12 @@ impl From<WriteError> for ActionError {
     }
 }
 
-/// Checks `params` and that every picture exists, belongs to `owner` and did not fail.
+/// Checks `params` and that every picture exists, belongs to `owner` (any owner for an editor
+/// document) and did not fail.
 async fn check(
     state: &AppState,
     t: &Template,
-    owner: Uuid,
+    owner: Option<Uuid>,
     params: &Params,
 ) -> Result<validate::Checked, WriteError> {
     let checked =
@@ -98,7 +99,9 @@ async fn check(
     for f in t.fields.iter().filter(|f| f.kind.is_image()) {
         for id in validate::image_ids(&checked.data, &f.name) {
             let ok = found.iter().find(|i| i.id == id).is_some_and(|i| {
-                i.owner_id == owner && i.status != "failed" && i.withdrawn_at.is_none()
+                owner.is_none_or(|o| i.owner_id == o)
+                    && i.status != "failed"
+                    && i.withdrawn_at.is_none()
             });
             if !ok {
                 return Err(WriteError::Fields(vec![(
@@ -111,29 +114,70 @@ async fn check(
     Ok(checked)
 }
 
-/// Creates a document of `t` owned by `owner`.
+/// The field an editor document's `external_ref` is entered in (admin screens).
+pub const EXTERNAL_REF: &str = "external_ref";
+
+/// Checks an `external_ref`: 1 to 200 characters, no spaces, not used by another document of `t`.
+pub async fn check_ref(state: &AppState, t: &Template, r: &str) -> Result<(), WriteError> {
+    let n = r.chars().count();
+    if n == 0 || n > 200 || r.chars().any(char::is_whitespace) {
+        return Err(WriteError::Fields(vec![(
+            EXTERNAL_REF.into(),
+            "Use 1 to 200 characters without spaces.".into(),
+        )]));
+    }
+    if repo::by_ref(&state.db, &t.id, r).await?.is_some() {
+        return Err(WriteError::Fields(vec![(
+            EXTERNAL_REF.into(),
+            format!("Another {} is named {r}.", t.noun()),
+        )]));
+    }
+    Ok(())
+}
+
+/// Creates a document of `t` owned by `owner`, or by nobody (`None`, only for `create = "editor"`
+/// templates), optionally named `external_ref`.
 pub async fn create(
     state: &AppState,
     t: &Template,
-    owner: Uuid,
+    owner: Option<Uuid>,
+    external_ref: Option<&str>,
     params: &Params,
 ) -> Result<Uuid, WriteError> {
     let limits = &state.config.limits.documents;
-    let max = t
-        .policy
-        .max_per_owner
-        .unwrap_or(limits.documents_per_owner)
-        .min(limits.documents_per_owner);
-    if repo::count_owned(&state.db, owner, &t.id).await? >= i64::from(max) {
-        return Err(WriteError::Limit(format!(
-            "You have {max} {} already. Delete one to make another.",
-            t.plural.to_lowercase()
-        )));
+    match owner {
+        Some(owner) => {
+            let max = t
+                .policy
+                .max_per_owner
+                .unwrap_or(limits.documents_per_owner)
+                .min(limits.documents_per_owner);
+            if repo::count_owned(&state.db, owner, &t.id).await? >= i64::from(max) {
+                return Err(WriteError::Limit(format!(
+                    "You have {max} {} already. Delete one to make another.",
+                    t.plural.to_lowercase()
+                )));
+            }
+        }
+        None if t.policy.create == Create::Editor => {}
+        None => return Err(WriteError::NotFound),
+    }
+    if let Some(r) = external_ref {
+        check_ref(state, t, r).await?;
     }
     let checked = check(state, t, owner, params).await?;
     let id = Uuid::now_v7();
     let mut tx = state.db.begin().await?;
-    repo::insert(&mut tx, id, &t.id, &t.space, owner, &checked.data).await?;
+    repo::insert(
+        &mut tx,
+        id,
+        &t.id,
+        &t.space,
+        owner,
+        external_ref,
+        &checked.data,
+    )
+    .await?;
     repo::set_images(&mut tx, id, &checked.images).await?;
     events::saved(
         &mut tx,
@@ -143,6 +187,7 @@ pub async fn create(
         &events::Saved {
             id,
             owner,
+            external_ref,
             version: 1,
             hidden: false,
             data: &checked.data,
@@ -153,10 +198,13 @@ pub async fn create(
     Ok(id)
 }
 
-/// Who is changing a document: its owner (`Person`) or the app of its space (internal API).
+/// Who is changing a document: its owner (`Person`), an editor (`Editor`: documents of
+/// `create = "editor"` templates, admin screens) or the app of its space (internal API, and admin
+/// deletion).
 #[derive(Debug, Clone, Copy)]
 pub enum Actor<'a> {
     Person(Uuid),
+    Editor(Uuid),
     App(&'a str),
 }
 
@@ -187,7 +235,7 @@ pub async fn save(
         return Ok(doc.version);
     }
     let saved_by = match actor {
-        Actor::Person(u) => Some(u),
+        Actor::Person(u) | Actor::Editor(u) => Some(u),
         Actor::App(_) => None,
     };
     let version = repo::update(
@@ -207,6 +255,7 @@ pub async fn save(
         &events::Saved {
             id,
             owner: doc.owner_id,
+            external_ref: doc.external_ref.as_deref(),
             version,
             hidden: doc.hidden_at.is_some(),
             data: &checked.data,
@@ -219,7 +268,8 @@ pub async fn save(
 
 fn authorise(t: &Template, doc: &repo::Doc, actor: Actor<'_>) -> Result<(), WriteError> {
     let ok = match actor {
-        Actor::Person(u) => u == doc.owner_id,
+        Actor::Person(u) => doc.owner_id == Some(u),
+        Actor::Editor(_) => t.policy.create == Create::Editor,
         Actor::App(app) => app == t.space,
     };
     if ok {
@@ -252,7 +302,7 @@ pub async fn delete(
         return Err(WriteError::Stale);
     }
     repo::delete(&mut tx, id).await?;
-    events::deleted(&mut tx, &state.publisher, t, id, doc.owner_id).await?;
+    events::deleted(&mut tx, &state.publisher, t, &doc).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -296,7 +346,7 @@ pub async fn run(
                 .and_then(|id| ctx.state.templates.get(id))
                 .filter(|t| t.space == app && t.policy.create == Create::Member)
                 .ok_or(ActionError::Api(ApiError::NotFound))?;
-            let id = create(&ctx.state, t, user, &params).await?;
+            let id = create(&ctx.state, t, Some(user), None, &params).await?;
             let done = ActionResult::ok()
                 .toast(format!("{} saved.", t.name), Tone::Positive)
                 .invalidate([super::list_key(&t.id)]);

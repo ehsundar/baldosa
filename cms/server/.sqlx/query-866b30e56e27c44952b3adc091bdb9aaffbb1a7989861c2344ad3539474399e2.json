@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM documents\n                 WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR template = $2)\n                 ORDER BY id",
+  "query": "SELECT id FROM documents\n                 WHERE ($1::uuid IS NULL OR id = $1) AND ($2::text IS NULL OR template = $2)\n                   AND ($3::text[] IS NULL OR template = ANY($3))\n                 ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -18,12 +18,13 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Text"
+        "Text",
+        "TextArray"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "7da49efdb9a4f6e9d29efbbb1855851e9a8924b2c18447bd75609abcb77f9e8d"
+  "hash": "866b30e56e27c44952b3adc091bdb9aaffbb1a7989861c2344ad3539474399e2"
 }

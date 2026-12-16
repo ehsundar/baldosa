@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT template, owner_id, version, data, hidden_at FROM documents WHERE id = $1",
+  "query": "SELECT template, owner_id, external_ref, version, data, hidden_at FROM documents WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "external_ref",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "documents",
+            "name": "external_ref"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "version",
         "type_info": "Int4",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "data",
         "type_info": "Jsonb",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "hidden_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -66,11 +77,12 @@
     },
     "nullable": [
       false,
-      false,
+      true,
+      true,
       false,
       false,
       true
     ]
   },
-  "hash": "8fc784f2f9b26e1042a38f8f7214f5bb5ed123a166f563476f209bb54578254b"
+  "hash": "1087650db75be9248c8f7cf4b379d52df920a55fda8617a4b43101699a7c3ead"
 }

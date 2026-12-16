@@ -198,7 +198,8 @@ async fn admin_needs_an_editor_role(pool: PgPool) {
             .as_array()
             .unwrap()
             .len(),
-        3
+        4,
+        "site, baldosa, finexito, messaging"
     );
 
     let body = json!({"space": "site", "kind": "page", "path": "x", "title": "X"});
@@ -443,4 +444,130 @@ async fn page_changes_are_published_on_the_bus(pool: PgPool) {
             "page.deleted"
         ]
     );
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn message_wording_is_seeded_and_edited_by_editors(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let state = AppState::new(config(), pool.clone()).unwrap();
+    let r = seed::copies(&state, false).await.unwrap();
+    assert_eq!((r.created, r.skipped), (seed::COPY.len(), 0));
+    let r = seed::copies(&state, false).await.unwrap();
+    assert_eq!((r.created, r.skipped), (0, seed::COPY.len()));
+
+    // Owned by nobody, named for Messaging, and every field is in the event.
+    let (id, owner): (Uuid, Option<Uuid>) = sqlx::query_as(
+        "SELECT id, owner_id FROM documents WHERE external_ref = 'message:platform.invitation'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(owner, None);
+    let saved = |version: i32| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, Value>(
+                "SELECT payload FROM bus.messages
+                 WHERE topic = 'document.saved' AND payload->>'document_id' = $1
+                   AND (payload->>'version')::int = $2",
+            )
+            .bind(id.to_string())
+            .bind(version)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let p = saved(1).await;
+    assert_eq!(p["external_ref"], "message:platform.invitation");
+    assert_eq!(p["owner_id"], Value::Null);
+    assert_eq!(p["template"], "messaging.copy");
+    assert_eq!(p["projection"]["inbox_title"], "Welcome to ehsandar.dev");
+    assert!(
+        p["projection"]["email_body"]
+            .as_str()
+            .unwrap()
+            .contains("{{inviter}}")
+    );
+
+    // Editors see, create and edit them in the admin screens.
+    let ed = editor();
+    let list = screen(&pool, &ed, "/admin/documents?template=messaging.copy").await;
+    assert!(texts(&list).contains("/admin/documents/new/messaging.copy"));
+    assert!(texts(&list).contains("message:platform.invitation"));
+    let detail = screen(&pool, &ed, &format!("/admin/documents/{id}")).await;
+    assert!(texts(&detail).contains(&format!("/admin/documents/{id}/edit")));
+    let edit = screen(&pool, &ed, &format!("/admin/documents/{id}/edit")).await;
+    assert!(texts(&edit).contains("admin.document.save"));
+    let new = screen(&pool, &ed, "/admin/documents/new/messaging.copy").await;
+    assert!(texts(&new).contains("external_ref"));
+    let (status, _) = get(&pool, &ed, "/admin/documents/new/baldosa.ad", "1.2").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let r = act(
+        &pool,
+        &ed,
+        "admin.document.save",
+        json!({"id": id, "version": 1, "inbox_title": "Welcome!", "inbox_body": "Hi {{inviter}}."}),
+    )
+    .await;
+    assert_eq!(r["toast"]["text"], "Saved.");
+    let p = saved(2).await;
+    assert_eq!(p["projection"]["inbox_title"], "Welcome!");
+    assert_eq!(p["external_ref"], "message:platform.invitation");
+    let (_, stale) = act_raw(
+        &pool,
+        &ed,
+        "admin.document.save",
+        json!({"id": id, "version": 1, "inbox_title": "Again"}),
+    )
+    .await;
+    assert_eq!(stale["code"], "stale", "{stale}");
+
+    let (_, dup) = act_raw(
+        &pool,
+        &ed,
+        "admin.document.create",
+        json!({"template": "messaging.copy", "external_ref": "message:platform.invitation", "inbox_title": "T"}),
+    )
+    .await;
+    assert_eq!(dup["status"], "invalid", "{dup}");
+    assert!(texts(&dup).contains("external_ref"));
+    let r = act(
+        &pool,
+        &ed,
+        "admin.document.create",
+        json!({"template": "messaging.copy", "external_ref": "message:test.hello", "inbox_title": "Hello"}),
+    )
+    .await;
+    assert!(
+        r["then"]["route"]
+            .as_str()
+            .unwrap()
+            .starts_with("/admin/documents/")
+    );
+    let (status, _) = act_raw(
+        &pool,
+        &ed,
+        "admin.document.create",
+        json!({"template": "baldosa.ad", "title": "No"}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Members don't get the actions.
+    let (_, refused) = act_raw(
+        &pool,
+        &member(),
+        "admin.document.create",
+        json!({"template": "messaging.copy", "inbox_title": "No"}),
+    )
+    .await;
+    assert_ne!(refused["status"], "ok", "{refused}");
+
+    // --overwrite brings back the file's wording as the next version.
+    let r = seed::copies(&state, true).await.unwrap();
+    assert_eq!(r.updated, seed::COPY.len());
+    let p = saved(3).await;
+    assert_eq!(p["projection"]["inbox_title"], "Welcome to ehsandar.dev");
 }

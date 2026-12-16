@@ -5,6 +5,12 @@
 //! ```` ```fragment ```` (a fragment path), which become blocks of their own. `{{origin}}` is replaced
 //! by the configured public origin. Each page is created and published; existing pages are left alone
 //! unless `overwrite`, which writes the draft and publishes it again.
+//!
+//! It also creates the first wording of every message (docs/23-messaging.md §5): a `messaging.copy`
+//! document per file in `messaging/server/copy/<template id>.md`, named `message:<template id>`
+//! (`external_ref`) and owned by nobody. Such a file is front matter only, one TOML string per field.
+//! An existing document is left alone unless `overwrite`, which saves the file's fields as its next
+//! version (Messaging receives it as a new revision).
 
 use std::fmt;
 
@@ -12,10 +18,49 @@ use anyhow::{Context, bail};
 use serde::Deserialize;
 use sqlx::PgPool;
 
+use bui::{FormValue, Params};
+
 use crate::{
+    app::AppState,
     config::Config,
     content::{Block, Kind, check_block, check_meta, check_path, repo},
+    documents::{
+        actions::{self as doc_actions, Actor},
+        repo as doc_repo,
+    },
 };
+
+/// The CMS template of message wording, and the prefix of its documents' `external_ref`.
+pub const COPY_TEMPLATE: &str = "messaging.copy";
+pub const COPY_REF_PREFIX: &str = "message:";
+
+/// `(message template id, file)` of every message's first wording, from Messaging's directory.
+pub const COPY: [(&str, &str); 1] = [(
+    "platform.invitation",
+    include_str!("../../../messaging/server/copy/platform.invitation.md"),
+)];
+
+/// A wording file's fields as form values (see the module docs).
+pub fn copy_params(file: &str) -> anyhow::Result<Params> {
+    let rest = file
+        .strip_prefix("+++\n")
+        .context("a wording file starts with +++")?;
+    let (front, body) = rest
+        .split_once("\n+++")
+        .context("front matter ends with +++")?;
+    if !body.trim().is_empty() {
+        bail!("a wording file is front matter only");
+    }
+    let table: toml::Table = toml::from_str(front).context("front matter")?;
+    let mut params = Params::new();
+    for (k, v) in table {
+        let toml::Value::String(s) = v else {
+            bail!("{k}: every field is a string");
+        };
+        params.insert(k, FormValue::Text(s));
+    }
+    Ok(params)
+}
 
 /// `(space, path, file)` of every seed page. Fragments come first so pages that include them render.
 pub const SEED: [(&str, &str, &str); 14] = [
@@ -208,6 +253,36 @@ impl fmt::Display for Report {
     }
 }
 
+/// Creates (or, with `overwrite`, saves again) every message's wording (see the module docs).
+pub async fn copies(state: &AppState, overwrite: bool) -> anyhow::Result<Report> {
+    let mut report = Report::default();
+    let t = state
+        .templates
+        .get(COPY_TEMPLATE)
+        .context("the messaging.copy template")?;
+    for (template, file) in COPY {
+        let params = copy_params(file).with_context(|| format!("copy/{template}.md"))?;
+        let external_ref = format!("{COPY_REF_PREFIX}{template}");
+        let failed = |e: doc_actions::WriteError| anyhow::anyhow!("copy/{template}.md: {e:?}");
+        match doc_repo::by_ref(&state.db, &t.id, &external_ref).await? {
+            Some(_) if !overwrite => report.skipped += 1,
+            Some(id) => {
+                doc_actions::save(state, id, Actor::App(&t.space), None, &params)
+                    .await
+                    .map_err(failed)?;
+                report.updated += 1;
+            }
+            None => {
+                doc_actions::create(state, t, None, Some(&external_ref), &params)
+                    .await
+                    .map_err(failed)?;
+                report.created += 1;
+            }
+        }
+    }
+    Ok(report)
+}
+
 /// Loads every seed page (see the module docs).
 pub async fn run(db: &PgPool, config: &Config, overwrite: bool) -> anyhow::Result<Report> {
     let mut report = Report::default();
@@ -310,6 +385,38 @@ mod tests {
         let mut listed: Vec<String> = SEED.iter().map(|(s, p, _)| format!("{s}/{p}")).collect();
         listed.sort();
         assert_eq!(listed, on_disk, "add every file under seed/ to SEED");
+    }
+
+    #[test]
+    fn every_wording_file_is_listed_and_valid() {
+        let config = Config::defaults().unwrap();
+        let templates = crate::templates::Templates::load(&config.limits.documents).unwrap();
+        let t = templates.get(COPY_TEMPLATE).unwrap();
+        for (template, file) in COPY {
+            let params = copy_params(file).unwrap();
+            crate::templates::validate::check(t, &params, &config.limits.documents)
+                .unwrap_or_else(|p| panic!("{template}: {p:?}"));
+        }
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../messaging/server/copy");
+        let mut on_disk: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter_map(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .strip_suffix(".md")
+                    .map(str::to_owned)
+            })
+            .collect();
+        on_disk.sort();
+        let mut listed: Vec<String> = COPY.iter().map(|(t, _)| (*t).to_owned()).collect();
+        listed.sort();
+        assert_eq!(
+            listed, on_disk,
+            "add every file of messaging/server/copy to COPY"
+        );
+        assert!(copy_params("+++\nx = 1\n+++\n").is_err());
+        assert!(copy_params("+++\nx = \"a\"\n+++\nbody\n").is_err());
     }
 
     #[test]

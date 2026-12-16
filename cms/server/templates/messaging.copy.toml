@@ -1,0 +1,103 @@
+# The wording of one message template (docs/23-messaging.md §5, ADR-0030). One document per message
+# template, named by external_ref `message:<template id>` (`message:platform.invitation`), written by
+# editors in the admin screens (`cms seed` creates the first version from messaging/server/copy/). Every
+# save is a new revision; Messaging receives all the fields with `document.saved`, checks them against
+# the template's parameters and keeps every revision. `{{name}}` is a parameter; a `url` parameter goes
+# only in a Markdown link target: `[Open]({{join_url}})`.
+id = "messaging.copy"
+space = "messaging"
+name = "Message wording"
+plural = "Message wording"
+description = "What one message says, in the inbox and by email."
+
+[policy]
+create = "editor"
+read = "owner"
+publish = "on_save"
+
+[[fields]]
+name = "inbox_title"
+type = "text"
+label = "Inbox title"
+help = "The message's title in the inbox. Required."
+required = true
+max_len = 120
+
+[[fields]]
+name = "inbox_body"
+type = "markdown"
+label = "Inbox text"
+help = "Markdown. Empty: the inbox shows the title and the link only."
+max_len = 5000
+lines = 6
+
+[[fields]]
+name = "email_subject"
+type = "text"
+label = "Email subject"
+help = "Required when the template sends email."
+max_len = 150
+
+[[fields]]
+name = "email_preheader"
+type = "text"
+label = "Email preheader"
+help = "The line mail apps show after the subject."
+max_len = 150
+
+[[fields]]
+name = "email_body"
+type = "markdown"
+label = "Email text"
+help = "Markdown. Required when the template sends email."
+max_len = 20000
+lines = 12
+
+[[fields]]
+name = "email_button"
+type = "text"
+label = "Email button"
+help = "The button's label; it opens the template's link. Empty: no button."
+max_len = 40
+
+[form]
+submit_label = "Save"
+
+[[view]]
+node = "title"
+field = "inbox_title"
+
+[[view]]
+node = "markdown"
+field = "inbox_body"
+
+[[view]]
+node = "divider"
+
+[[view]]
+node = "text"
+field = "email_subject"
+label = "Email subject"
+
+[[view]]
+node = "text"
+field = "email_preheader"
+label = "Preheader"
+
+[[view]]
+node = "markdown"
+field = "email_body"
+
+[[view]]
+node = "text"
+field = "email_button"
+label = "Button"
+
+[projection]
+# Every field as written: Messaging fills in the parameters and renders the messages itself.
+inbox_title = "inbox_title"
+inbox_body = "inbox_body"
+email_subject = "email_subject"
+email_preheader = "email_preheader"
+email_body = "email_body"
+email_button = "email_button"

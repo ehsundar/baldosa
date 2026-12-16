@@ -63,7 +63,7 @@ impl Place {
 
 /// Whether `viewer` may read `doc` (its template's `read` policy, hidden documents, moderators).
 pub fn can_read(template: &Template, doc: &repo::Doc, viewer: Option<&Viewer>) -> bool {
-    let owner = viewer.is_some_and(|v| v.user_id == doc.owner_id);
+    let owner = viewer.is_some_and(|v| doc.owner_id == Some(v.user_id));
     let moderator = viewer.is_some_and(|v| v.can(MODERATE));
     if owner || moderator {
         return true;

@@ -136,6 +136,18 @@ holds the site's home, about page and four posts, Baldosa's *What a listing gets
 fragments plus the `sign-in-intro`, `about-coins` and `report-policy` copy, and Finexito's quick add help
 and tip. In production: `platform run cms-api seed`.
 
+The same command creates the first wording of every message ([23](23-messaging.md) §5): one
+`messaging.copy` document per file in `messaging/server/copy/<template id>.md` (a row in `COPY` in
+`seed.rs`, which a test checks against the directory), named `message:<template id>` (`external_ref`) and
+owned by nobody. Those files are front matter only, one TOML string per field. After that, editors change
+the wording in the admin's **Documents** (filter *Message wording*: **+** new, **Edit** on a document); every
+save is a new version that Messaging receives on its internal listener (`[apps.messaging]`).
+`--overwrite` saves the files' wording again as the next version.
+
+`cms resend [--document id] [--template t] [--app a]` publishes `document.saved` again for the chosen
+documents (`--app`: the templates in `apps.<a>.templates`), for an app that lost events or was rebuilt:
+`cms resend --app messaging` after Messaging's database was recreated.
+
 To make someone an editor: `identity grant <email> cms.editor` (locally `just grant <email> cms.editor`).
 
 Every cap is under `[limits.content]` and `[limits.api]` in `cms/server/config/default.toml`

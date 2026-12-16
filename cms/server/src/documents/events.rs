@@ -3,8 +3,11 @@
 //!
 //! | Topic | Payload |
 //! |---|---|
-//! | `document.saved` | `{document_id, template, space, owner_id, version, hidden, projection}` (also after a moderation change, and when one of its pictures settles) |
-//! | `document.deleted` | `{document_id, template, space, owner_id}` |
+//! | `document.saved` | `{document_id, template, space, owner_id, external_ref, version, hidden, projection}` (also after a moderation change, and when one of its pictures settles) |
+//! | `document.deleted` | `{document_id, template, space, owner_id, external_ref}` |
+//!
+//! `owner_id` is `null` for an editor document (`create = "editor"`); `external_ref` is the document's
+//! name in the app that uses it (`message:platform.invitation`), or `null`.
 
 use serde_json::{Map, Value, json};
 use sqlx::PgConnection;
@@ -22,7 +25,8 @@ pub const DELETED: &str = "document.deleted";
 /// What [`saved`] needs to know about the document.
 pub struct Saved<'a> {
     pub id: Uuid,
-    pub owner: Uuid,
+    pub owner: Option<Uuid>,
+    pub external_ref: Option<&'a str>,
     pub version: i32,
     pub hidden: bool,
     pub data: &'a Map<String, Value>,
@@ -65,6 +69,7 @@ pub async fn saved_payload(
         "template": t.id,
         "space": t.space,
         "owner_id": d.owner,
+        "external_ref": d.external_ref,
         "version": d.version,
         "hidden": d.hidden,
         "projection": projection,
@@ -94,17 +99,22 @@ pub async fn deleted(
     conn: &mut PgConnection,
     publisher: &bus::Publisher,
     t: &Template,
-    id: Uuid,
-    owner: Uuid,
+    doc: &repo::Doc,
 ) -> Result<(), bus::Error> {
     publisher
         .publish(
             conn,
             bus::Message::new(
                 DELETED,
-                json!({ "document_id": id, "template": t.id, "space": t.space, "owner_id": owner }),
+                json!({
+                    "document_id": doc.id,
+                    "template": t.id,
+                    "space": t.space,
+                    "owner_id": doc.owner_id,
+                    "external_ref": doc.external_ref,
+                }),
             )
-            .key(id.to_string()),
+            .key(doc.id.to_string()),
         )
         .await?;
     Ok(())

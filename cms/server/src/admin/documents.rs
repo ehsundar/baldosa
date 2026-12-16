@@ -3,11 +3,15 @@
 //! | Route | Shows |
 //! |---|---|
 //! | `/admin/documents[?template=…&page=N]` | every document, newest first |
-//! | `/admin/documents/{id}` | one document as people see it, with Hide / Unhide / Delete |
+//! | `/admin/documents/{id}` | one document as people see it, with Hide / Unhide / Delete (and Edit for an editor document) |
+//! | `/admin/documents/new/{template}` | a new editor document (`create = "editor"` templates), with its `external_ref` |
+//! | `/admin/documents/{id}/edit` | an editor document's form |
 //! | `/admin/bus/…` | the bus's screens (`bus::admin`) |
 //!
 //! | Action | Params | |
 //! |---|---|---|
+//! | `admin.document.create` | `template`, `external_ref`, the fields | a new editor document, owned by nobody |
+//! | `admin.document.save` | `id`, `version`, the fields | the next version of an editor document (`stale` if someone saved meanwhile) |
 //! | `admin.document.hide` | `id`, `reason` | hidden from everyone but its owner; apps are told (`document.saved`, `hidden`) |
 //! | `admin.document.unhide` | `id` | shown again |
 //! | `admin.document.delete` | `id` | deleted; apps are told (`document.deleted`) |
@@ -15,7 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use bui::{Action, ActionResult, Icon, Params, Screen, Tone, build::*};
+use bui::{Action, ActionResult, FormValue, Icon, Params, Screen, Tone, build::*};
 use uuid::Uuid;
 
 use super::{id, key, text};
@@ -29,14 +33,26 @@ use crate::{
     },
     error::{ActionError, ApiError, invalid},
     jobs,
+    templates::{Create, Template, validate},
     ui::Ctx,
 };
 
-pub const ACTIONS: [&str; 3] = [
+pub const ACTIONS: [&str; 5] = [
+    "admin.document.create",
+    "admin.document.save",
     "admin.document.hide",
     "admin.document.unhide",
     "admin.document.delete",
 ];
+
+/// Who a document belongs to, for editors.
+fn owner_label(d: &repo::Doc) -> String {
+    match (&d.owner_name, d.owner_id) {
+        (Some(n), _) if !n.trim().is_empty() => n.clone(),
+        (_, Some(id)) => id.to_string(),
+        (_, None) => "Editors".to_owned(),
+    }
+}
 
 fn bus_error(e: bus::Error) -> ApiError {
     ApiError::Internal(e.into())
@@ -81,10 +97,8 @@ pub async fn documents_list(
             )
             .subtitle(format!(
                 "{} · {}{}",
-                t.name,
-                d.owner_name
-                    .clone()
-                    .unwrap_or_else(|| d.owner_id.to_string()),
+                d.external_ref.as_deref().unwrap_or(&t.name),
+                owner_label(d),
                 if d.hidden_at.is_some() {
                     " · hidden"
                 } else {
@@ -120,10 +134,21 @@ pub async fn documents_list(
         Some(t) => format!("/admin/documents?template={t}"),
         None => "/admin/documents".to_owned(),
     };
-    Ok(Screen::push("cms_admin_documents", route)
+    let mut screen = Screen::push("cms_admin_documents", route)
         .title("Documents")
         .refresh_on([key()])
-        .body(ui![section("Templates", filters), l]))
+        .body(ui![section("Templates", filters), l]);
+    if let Some(t) = template
+        .and_then(|t| ctx.state.templates.get(t))
+        .filter(|t| t.policy.create == Create::Editor)
+    {
+        screen = screen.toolbar(ui![icon_button(
+            Icon::Add,
+            format!("New {}", t.noun()),
+            Action::navigate(format!("/admin/documents/new/{}", t.id))
+        )]);
+    }
+    Ok(screen)
 }
 
 pub async fn detail(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> {
@@ -164,15 +189,15 @@ pub async fn detail(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> {
             ("Template".to_owned(), bui::DisplayValue::text(t.id.clone())),
             (
                 "Owner".to_owned(),
-                bui::DisplayValue::text(
-                    doc.owner_name
-                        .clone()
-                        .unwrap_or_else(|| doc.owner_id.to_string()),
-                ),
+                bui::DisplayValue::text(owner_label(&doc)),
             ),
             (
                 "Version".to_owned(),
                 bui::DisplayValue::text(doc.version.to_string()),
+            ),
+            (
+                "Name in the app".to_owned(),
+                bui::DisplayValue::text(doc.external_ref.clone().unwrap_or_else(|| "—".into())),
             ),
         ])
         .into(),
@@ -217,12 +242,87 @@ pub async fn detail(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> {
         .into(),
     );
     body.push(section("Moderation", buttons).into());
-    Ok(
-        Screen::push("cms_admin_document", format!("/admin/documents/{doc_id}"))
-            .title(format!("{} {}", t.name, &doc_id.to_string()[..8]))
-            .refresh_on([key(), documents::key(doc_id)])
-            .body(body),
-    )
+    let mut screen = Screen::push("cms_admin_document", format!("/admin/documents/{doc_id}"))
+        .title(format!("{} {}", t.name, &doc_id.to_string()[..8]))
+        .refresh_on([key(), documents::key(doc_id)])
+        .body(body);
+    if t.policy.create == Create::Editor {
+        screen = screen.toolbar(ui![icon_button(
+            Icon::Edit,
+            "Edit",
+            Action::navigate(format!("/admin/documents/{doc_id}/edit"))
+        )]);
+    }
+    Ok(screen)
+}
+
+/// An editor template (`create = "editor"`), or 404.
+fn editor_template<'a>(ctx: &'a Ctx, id: &str) -> Result<&'a Template, ApiError> {
+    ctx.state
+        .templates
+        .get(id)
+        .filter(|t| t.policy.create == Create::Editor)
+        .ok_or(ApiError::NotFound)
+}
+
+/// `/admin/documents/new/{template}`: the template's form, after the document's name in the app.
+pub async fn new_document(ctx: &Ctx, template_id: &str) -> Result<Screen, ApiError> {
+    let t = editor_template(ctx, template_id)?;
+    let mut form = render::form_of(
+        ctx.config(),
+        t,
+        &Params::new(),
+        &std::collections::HashMap::new(),
+        vec![("template".to_owned(), FormValue::Text(t.id.clone()))],
+        "admin.document.create",
+    );
+    form.children.insert(
+        1,
+        text_field(doc_actions::EXTERNAL_REF, "Name in the app")
+            .help(
+                "How the app finds it, such as message:platform.invitation. It can't change later.",
+            )
+            .max_len(200)
+            .into(),
+    );
+    Ok(render::editor_screen(
+        t,
+        form,
+        format!("/admin/documents/new/{}", t.id),
+        "admin.document.create",
+        None,
+        None,
+        false,
+    ))
+}
+
+/// `/admin/documents/{id}/edit`: an editor document's form.
+pub async fn edit_document(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> {
+    let doc = repo::get(ctx.db(), doc_id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let t = editor_template(ctx, &doc.template)?;
+    let images = images_of(ctx, t, &[&doc]).await?;
+    let form = render::form_of(
+        ctx.config(),
+        t,
+        &validate::to_params(t, &doc.data),
+        &images,
+        vec![
+            ("id".into(), FormValue::Text(doc_id.to_string())),
+            ("version".into(), FormValue::Integer(doc.version.into())),
+        ],
+        "admin.document.save",
+    );
+    Ok(render::editor_screen(
+        t,
+        form,
+        format!("/admin/documents/{doc_id}/edit"),
+        "admin.document.save",
+        Some(&doc),
+        Some(format!("/admin/documents/{doc_id}")),
+        false,
+    ))
 }
 
 pub async fn bus_screen(
@@ -281,9 +381,52 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: &Params) -> Result<ActionResult,
             .map(|r| r.invalidate([key()]))
             .ok_or_else(|| ApiError::NotFound.into());
     }
-    let doc_id = id(p, "id")?;
     let state = &ctx.state;
+    if action_id == "admin.document.create" {
+        let t = editor_template(ctx, &text(p, "template")?)?;
+        let external_ref = text(p, doc_actions::EXTERNAL_REF)?;
+        let external_ref = Some(external_ref.trim()).filter(|r| !r.is_empty());
+        let doc_id = doc_actions::create(state, t, None, external_ref, p).await?;
+        let mut tx = ctx.db().begin().await?;
+        repo::audit(
+            &mut tx,
+            Some(user),
+            "create_document",
+            doc_id,
+            &format!(
+                "Created {} {}",
+                t.id,
+                external_ref.map_or_else(|| doc_id.to_string(), str::to_owned)
+            ),
+        )
+        .await?;
+        tx.commit().await?;
+        return Ok(ActionResult::ok()
+            .toast(format!("{} saved.", t.name), Tone::Positive)
+            .invalidate([key(), documents::list_key(&t.id)])
+            .then(Action::navigate(format!("/admin/documents/{doc_id}"))));
+    }
+    let doc_id = id(p, "id")?;
     match action_id {
+        "admin.document.save" => {
+            let expected = super::version(p)?;
+            let v =
+                doc_actions::save(state, doc_id, Actor::Editor(user), Some(expected), p).await?;
+            let mut tx = ctx.db().begin().await?;
+            repo::audit(
+                &mut tx,
+                Some(user),
+                "save_document",
+                doc_id,
+                &format!("Saved document {doc_id} (version {v})"),
+            )
+            .await?;
+            tx.commit().await?;
+            Ok(ActionResult::ok()
+                .toast("Saved.", Tone::Positive)
+                .invalidate([key(), documents::key(doc_id)])
+                .then(Action::dismiss()))
+        }
         "admin.document.hide" | "admin.document.unhide" => {
             let hide = action_id == "admin.document.hide";
             let reason = text(p, "reason")?;

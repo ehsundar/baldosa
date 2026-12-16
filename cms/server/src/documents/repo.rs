@@ -11,8 +11,11 @@ pub struct Doc {
     pub id: Uuid,
     pub template: String,
     pub space: String,
-    pub owner_id: Uuid,
+    /// `None`: an editor document (`create = "editor"`), owned by nobody.
+    pub owner_id: Option<Uuid>,
     pub owner_name: Option<String>,
+    /// Its name in the app that uses it (`message:platform.invitation`), unique per template.
+    pub external_ref: Option<String>,
     pub data: Map<String, Value>,
     pub version: i32,
     pub hidden_at: Option<OffsetDateTime>,
@@ -25,8 +28,9 @@ struct DocRow {
     id: Uuid,
     template: String,
     space: String,
-    owner_id: Uuid,
+    owner_id: Option<Uuid>,
     owner_name: Option<String>,
+    external_ref: Option<String>,
     data: Value,
     version: i32,
     hidden_at: Option<OffsetDateTime>,
@@ -43,6 +47,7 @@ impl From<DocRow> for Doc {
             space: r.space,
             owner_id: r.owner_id,
             owner_name: r.owner_name,
+            external_ref: r.external_ref,
             data: match r.data {
                 Value::Object(m) => m,
                 _ => Map::new(),
@@ -59,9 +64,10 @@ impl From<DocRow> for Doc {
 pub async fn get(db: &PgPool, id: Uuid) -> Result<Option<Doc>, sqlx::Error> {
     let r = sqlx::query_as!(
         DocRow,
-        r#"SELECT d.id, d.template, d.space, d.owner_id, u.display_name AS owner_name, d.data,
+        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.display_name AS "owner_name?",
+                  d.external_ref, d.data,
                   d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at
-           FROM documents d JOIN users u ON u.id = d.owner_id
+           FROM documents d LEFT JOIN users u ON u.id = d.owner_id
            WHERE d.id = $1"#,
         id
     )
@@ -74,9 +80,10 @@ pub async fn get(db: &PgPool, id: Uuid) -> Result<Option<Doc>, sqlx::Error> {
 pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<Doc>, sqlx::Error> {
     let r = sqlx::query_as!(
         DocRow,
-        r#"SELECT d.id, d.template, d.space, d.owner_id, u.display_name AS owner_name, d.data,
+        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.display_name AS "owner_name?",
+                  d.external_ref, d.data,
                   d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at
-           FROM documents d JOIN users u ON u.id = d.owner_id
+           FROM documents d LEFT JOIN users u ON u.id = d.owner_id
            WHERE d.id = $1
            FOR UPDATE OF d"#,
         id
@@ -91,15 +98,18 @@ pub async fn insert(
     id: Uuid,
     template: &str,
     space: &str,
-    owner: Uuid,
+    owner: Option<Uuid>,
+    external_ref: Option<&str>,
     data: &Map<String, Value>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO documents (id, template, space, owner_id, data) VALUES ($1, $2, $3, $4, $5)",
+        "INSERT INTO documents (id, template, space, owner_id, external_ref, data)
+         VALUES ($1, $2, $3, $4, $5, $6)",
         id,
         template,
         space,
         owner,
+        external_ref,
         Value::Object(data.clone())
     )
     .execute(&mut *conn)
@@ -190,6 +200,21 @@ pub async fn set_hidden(
         == 1)
 }
 
+/// The document of `template` named `external_ref`, if any.
+pub async fn by_ref(
+    db: &PgPool,
+    template: &str,
+    external_ref: &str,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM documents WHERE template = $1 AND external_ref = $2",
+        template,
+        external_ref
+    )
+    .fetch_optional(db)
+    .await
+}
+
 pub async fn count_owned(db: &PgPool, owner: Uuid, template: &str) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM documents WHERE owner_id = $1 AND template = $2"#,
@@ -210,9 +235,10 @@ pub async fn list_owned(
 ) -> Result<Vec<Doc>, sqlx::Error> {
     let rows = sqlx::query_as!(
         DocRow,
-        r#"SELECT d.id, d.template, d.space, d.owner_id, u.display_name AS owner_name, d.data,
+        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.display_name AS "owner_name?",
+                  d.external_ref, d.data,
                   d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at
-           FROM documents d JOIN users u ON u.id = d.owner_id
+           FROM documents d LEFT JOIN users u ON u.id = d.owner_id
            WHERE d.owner_id = $1 AND d.template = $2
            ORDER BY d.updated_at DESC, d.id
            LIMIT $3 OFFSET $4"#,
@@ -235,9 +261,10 @@ pub async fn list_all(
 ) -> Result<Vec<Doc>, sqlx::Error> {
     let rows = sqlx::query_as!(
         DocRow,
-        r#"SELECT d.id, d.template, d.space, d.owner_id, u.display_name AS owner_name, d.data,
+        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.display_name AS "owner_name?",
+                  d.external_ref, d.data,
                   d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at
-           FROM documents d JOIN users u ON u.id = d.owner_id
+           FROM documents d LEFT JOIN users u ON u.id = d.owner_id
            WHERE $1::text IS NULL OR d.template = $1
            ORDER BY d.updated_at DESC, d.id
            LIMIT $2 OFFSET $3"#,

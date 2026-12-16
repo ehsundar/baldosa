@@ -20,6 +20,10 @@ pub const FILES: &[(&str, &str)] = &[
         "finexito.task-body.toml",
         include_str!("../../templates/finexito.task-body.toml"),
     ),
+    (
+        "messaging.copy.toml",
+        include_str!("../../templates/messaging.copy.toml"),
+    ),
 ];
 
 /// Why the templates could not be loaded (a start-up error).
@@ -613,6 +617,23 @@ mod tests {
                 ("text".into(), Projected::Plain("body".into())),
             ]
         );
+        // Messaging renders the wording itself, so every field is projected as written.
+        let copy = t.get("messaging.copy").unwrap();
+        assert_eq!(copy.policy.create, Create::Editor);
+        assert_eq!(copy.policy.publish, Publish::OnSave);
+        let mut projected: Vec<_> = copy
+            .projection
+            .iter()
+            .map(|(n, p)| (n.as_str(), p.clone()))
+            .collect();
+        projected.sort_by(|a, b| a.0.cmp(b.0));
+        let mut fields: Vec<_> = copy
+            .fields
+            .iter()
+            .map(|f| (f.name.as_str(), Projected::Field(f.name.clone())))
+            .collect();
+        fields.sort_by(|a, b| a.0.cmp(b.0));
+        assert_eq!(projected, fields);
     }
 
     #[test]

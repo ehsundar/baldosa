@@ -117,7 +117,7 @@ async fn view(ctx: &Ctx, place: &Place, id: Uuid) -> Result<Screen, ApiError> {
     let owner = ctx
         .viewer
         .as_ref()
-        .is_some_and(|v| v.user_id == doc.owner_id);
+        .is_some_and(|v| doc.owner_id == Some(v.user_id));
     let can_edit = owner
         && place.app().is_some_and(|app| {
             ctx.viewer
@@ -140,7 +140,7 @@ async fn edit(ctx: &Ctx, place: &Place, id: Uuid) -> Result<Screen, ApiError> {
     let user = require(ctx, place, "content.document.save")?;
     let doc = repo::get(ctx.db(), id).await?.ok_or(ApiError::NotFound)?;
     let t = template(ctx, place, &doc.template)?;
-    if doc.owner_id != user {
+    if doc.owner_id != Some(user) {
         return Err(ApiError::NotFound);
     }
     let images = images_of(ctx, t, &[&doc]).await?;

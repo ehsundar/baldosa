@@ -63,7 +63,11 @@ pub async fn build(
         ["admin", "pages", id, "revisions"] => revisions(ctx, uuid(id)?).await,
         ["admin", "revisions", id] => revision(ctx, uuid(id)?).await,
         ["admin", "documents"] => super::documents::documents_list(ctx, query).await,
+        ["admin", "documents", "new", template] => {
+            super::documents::new_document(ctx, template).await
+        }
         ["admin", "documents", id] => super::documents::detail(ctx, uuid(id)?).await,
+        ["admin", "documents", id, "edit"] => super::documents::edit_document(ctx, uuid(id)?).await,
         _ => Err(ApiError::NotFound),
     }
 }
