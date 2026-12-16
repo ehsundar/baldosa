@@ -1,7 +1,7 @@
 name: messaging
 
-# Messaging (docs/23-messaging.md): the server (messaging/server), on the shared bui/ and bus/ crates, so
-# their changes run these checks too. Not part of deploy.yml yet: the service is development-only until
+# Messaging (docs/23-messaging.md): the server (messaging/server) and messaging-client (messaging/client),
+# on the shared bui/ and bus/ crates, so their changes run these checks too. Not part of deploy.yml yet: the service is development-only until
 # step 4 (its systemd unit, gateway routes and backups come with the email provider).
 on:
   push:
@@ -73,4 +73,22 @@ jobs:
         run: SQLX_OFFLINE=true cargo clippy --all-targets --locked -- -D warnings
       - run: sqlx migrate run
       - run: cargo sqlx prepare --check -- --all-targets
+      - run: cargo test --locked
+
+  client:
+    name: client · fmt · clippy · tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: messaging/client
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: messaging/client
+      - run: cargo fmt --check
+      - name: clippy (the bus crate's offline sqlx cache)
+        run: SQLX_OFFLINE=true cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --locked

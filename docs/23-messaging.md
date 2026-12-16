@@ -297,6 +297,20 @@ Idempotency-Key: <the app's bus message id, or a business key>
   person here (that is plan time), so the call never needs identity.
 - It inserts one `messages` row per recipient and publishes `message.requested` for each (key = user id,
   so one person's messages are planned in order; `available_at = send_at`).
+- As built: `400 invalid` or `missing_idempotency_key` (at most `limits.messaging.idempotency_key_chars`),
+  `409 idempotency_key_reused` (the key was used for another template), and the `422` codes
+  `unknown_template`, `template_not_allowed` (the template's `senders` and the app's `templates` patterns
+  must both allow it), `invalid_params` (with `problems`, one sentence each), `params_too_large`,
+  `bad_recipients`, `send_at_too_late`; every refusal is `{error, message, problems}`. Repeated recipients
+  count once. Messaging's own messages (invitations, app `messaging`) go through the same code without HTTP.
+
+**`messaging-client`** (`messaging/client`, a path dependency like `bus`) holds the wire types
+(`MessageRequest`, `Accepted`, `Refusal`), the signing (`signed_headers`), `send(template, user, params)` and
+`request(&MessageRequest)`, which return the `bus::Message` (topic `messaging.send`, key the first
+recipient) an app publishes in its own transaction, and `deliver`, the handler of the app's
+`deliver.messaging` subscription: it posts the request with the bus message id as `Idempotency-Key`; a
+refusal is fatal (a dead delivery in the app's bus admin), anything else is retried. The app puts a
+`messaging_client::Client` (its id, secret, `http://127.0.0.1:8089`, a timeout) in its bus state.
 - **Apps call it from their own bus**: a remote subscription `deliver.messaging` on topic
   `messaging.send` (`{template, to, params, correlation_id}`), with the bus message id as the
   `Idempotency-Key`. A small shared crate, `messaging-client`, gives the request types, the signing and that

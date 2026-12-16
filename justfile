@@ -222,6 +222,8 @@ check:
     cd messaging/server && cargo fmt --check
     cd messaging/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
     cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo sqlx prepare --check -- --all-targets
+    cd messaging/client && cargo fmt --check
+    cd messaging/client && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
     pnpm -C admin/web typecheck && pnpm -C admin/web lint
     just gen-check
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web typecheck && pnpm -C baldosa/clients/web lint; else echo "baldosa/clients/web not found: skipping web checks"; fi
@@ -239,6 +241,7 @@ test:
     cd cms/server && DATABASE_URL="{{ cms_db }}" cargo test
     cd store/server && DATABASE_URL="{{ store_db }}" cargo test
     cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo test
+    cd messaging/client && cargo test
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web test; else echo "baldosa/clients/web not found: skipping web tests"; fi
 
 # Format Rust code.
@@ -251,6 +254,7 @@ fmt:
     cd cms/server && cargo fmt
     cd store/server && cargo fmt
     cd messaging/server && cargo fmt
+    cd messaging/client && cargo fmt
 
 # --- Production (docs/09-infrastructure.md, docs/runbooks/deploy.md) ---------------------------------
 

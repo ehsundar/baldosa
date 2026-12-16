@@ -12,6 +12,7 @@ pub mod error;
 pub mod internal;
 pub mod jobs;
 pub mod render;
+pub mod requests;
 pub mod templates;
 pub mod ui;
 

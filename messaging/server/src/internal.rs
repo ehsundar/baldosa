@@ -4,12 +4,15 @@
 //! | Request | Caller | Signature |
 //! |---|---|---|
 //! | `GET /healthz` | anyone on the host | — |
+//! | `POST /internal/messages` | apps (`messaging_client`) | `Messaging-App` + `Messaging-Signature`, `apps.<id>.secret` ([`crate::requests`]) |
 //! | `POST /internal/cms/events` | the CMS (`deliver.messaging`) | `Cms-Signature`, `cms.secret` ([`crate::cms`]) |
 
 use axum::{Router, routing::post};
 
-use crate::{app::AppState, cms};
+use crate::{app::AppState, cms, requests};
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/internal/cms/events", post(cms::events))
+    Router::new()
+        .route("/internal/messages", post(requests::post))
+        .route("/internal/cms/events", post(cms::events))
 }

@@ -61,7 +61,8 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── server/                      # crate `store`: axum, hand-written SQL, BUI screens, Stripe, the bus (`just store-seed`)
 │   └── web/                         # createApp from @ehsandar/bui (served under /store/)
 ├── messaging/                       # messages to people: inbox, email, connectors (docs/23-messaging.md)
-│   └── server/                      # crate `messaging`: axum, hand-written SQL, the bus, BUI admin and inbox (`just messaging`)
+│   ├── server/                      # crate `messaging`: axum, hand-written SQL, the bus, BUI admin and inbox (`just messaging`)
+│   └── client/                      # crate `messaging-client`: what apps use to ask for a message (request types, signing, deliver.messaging)
 ├── identity/                        # platform identity service (own Cargo workspace, docs/16-identity.md)
 │   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
 │   └── migrations/  src/  .sqlx/
