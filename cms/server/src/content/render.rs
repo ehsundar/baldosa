@@ -10,7 +10,9 @@ use sqlx::PgPool;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
-use super::{Block, Kind, Space, markdown, nothing_here, repo};
+use bui_server::markdown;
+
+use super::{Block, Kind, Space, nothing_here, repo};
 use crate::config::Config;
 
 /// Published fragments by path.

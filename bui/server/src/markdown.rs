@@ -1,4 +1,5 @@
-//! Markdown → BUI, on the server (clients never parse Markdown; ADR-0008).
+//! Markdown → BUI, on the server (clients never parse Markdown; ADR-0008). Feature `markdown`; used by
+//! the CMS (pages, `markdown` fields) and messaging (inbox bodies).
 //!
 //! | Markdown | BUI |
 //! |---|---|
@@ -363,12 +364,14 @@ mod tests {
 
     #[test]
     fn output_is_a_valid_bui_document() {
-        let md = include_str!("../../seed/site/blog/hello-world.md");
+        let md = "# Hello\n\nA paragraph with **bold**, *italic* and [a link](https://ehsandar.dev/c/).\n\n\
+                  ## Lists\n\n- one\n- two\n  - deep\n\n1. first\n2. second\n\n> A quote.\n\n\
+                  ```\nlet x = 1;\n```\n\n![A picture](https://cdn.test/a.webp)\n\n---\n\nThe end.";
         let screen = bui::Screen::push("t", "/t").body(to_components(md, "ehsandar.dev"));
-        screen
-            .validate(&crate::content::policy(
-                &crate::config::Config::defaults().unwrap(),
-            ))
-            .unwrap();
+        let policy = bui::validate::Policy {
+            max_document_bytes: 100_000,
+            ..Default::default()
+        };
+        screen.validate(&policy).unwrap();
     }
 }

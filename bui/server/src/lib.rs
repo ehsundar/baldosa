@@ -9,6 +9,7 @@
 //! - [`permissions`]: the caller's permissions from `X-Auth-Permissions` (ADR-0023).
 //!
 //! - [`admin`]: the admin kit, an app's section of the admin site (ADR-0024).
+//! - `markdown` (feature `markdown`): Markdown → BUI components, on the server.
 //! - [`signing`]: HMAC signatures of internal requests between apps (the store's and the CMS's).
 //!
 //! Screens, actions, which permission each needs, and errors stay in the app.
@@ -17,6 +18,8 @@ pub mod admin;
 pub mod documents;
 pub mod http;
 pub mod idempotency;
+#[cfg(feature = "markdown")]
+pub mod markdown;
 pub mod permissions;
 pub mod routes;
 pub mod signing;

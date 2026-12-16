@@ -568,6 +568,7 @@ dependencies = [
  "axum",
  "bui",
  "hmac",
+ "pulldown-cmark",
  "serde",
  "serde_json",
  "sha2",

@@ -1,10 +1,9 @@
 //! Content: spaces, pages and their blocks (docs/18-cms.md §3).
 //!
 //! A page's body is a list of [`Block`]s stored as JSON. Clients never see blocks: [`render`] turns
-//! them into BUI components (Markdown is converted here, on the server; ADR-0008).
+//! them into BUI components (Markdown by `bui_server::markdown`, on the server; ADR-0008).
 
 pub mod events;
-pub mod markdown;
 pub mod render;
 pub mod repo;
 pub mod screens;

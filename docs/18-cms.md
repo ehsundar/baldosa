@@ -84,7 +84,7 @@ flowchart LR
 
 | Block | Becomes |
 |---|---|
-| `{"type": "markdown", "text": "…"}` | BUI, converted on the server: `#` → title, `##`+ → headline, paragraphs → `rich_text` (bold, italic, links), lists → a tight `vstack` of `rich_text` (`•`, `◦`, `1.`), quotes → `card`, code → `mono` text, `![alt](https://…)` → `image`, `---` → `divider`. Raw HTML is dropped. Links: `/route` navigates in the app showing the page; `https://` opens (trusted on `public_origin`'s host); `mailto:` opens mail; anything else stays text |
+| `{"type": "markdown", "text": "…"}` | BUI, converted on the server (`bui_server::markdown`, shared with messaging): `#` → title, `##`+ → headline, paragraphs → `rich_text` (bold, italic, links), lists → a tight `vstack` of `rich_text` (`•`, `◦`, `1.`), quotes → `card`, code → `mono` text, `![alt](https://…)` → `image`, `---` → `divider`. Raw HTML is dropped. Links: `/route` navigates in the app showing the page; `https://` opens (trusted on `public_origin`'s host); `mailto:` opens mail; anything else stays text |
 | `{"type": "bui", "component": {…}}` | That component, as it is. It must validate on its own and hold no form or input; at most `bui_block_bytes` |
 | `{"type": "fragment", "path": "blocks/x"}` | The published blocks of that fragment of the same space, in place; one level (fragments inside it are skipped), skipped while unpublished |
 

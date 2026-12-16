@@ -15,10 +15,15 @@ axum = { version = "0.8", default-features = false }
 serde = "1"
 serde_json = "1"
 hmac = "0.13"
+pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 sha2 = "0.11"
 thiserror = "2"
 tracing = "0.1"
 uuid = { version = "1", features = ["v7"] }
+
+[features]
+# Markdown → BUI components (`markdown`), for apps that show Markdown (the CMS, messaging).
+markdown = ["dep:pulldown-cmark"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

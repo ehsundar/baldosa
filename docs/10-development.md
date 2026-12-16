@@ -23,7 +23,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── docs/                            # shared docs and ADRs (this folder)
 ├── bui/                             # BUI, shared by every app (ADR-0020)
 │   ├── rust/                        # crate `bui`: protocol types, builders, capabilities, validation, schema, fixtures
-│   ├── server/                      # crate `bui-server`: headers, ETags, document checks, idempotent actions (axum)
+│   ├── server/                      # crate `bui-server`: headers, ETags, document checks, idempotent actions (axum), Markdown → BUI
 │   ├── web/                         # @ehsandar/bui: shadcn/ui components, BUI renderer, app shell (React, Vite)
 │   └── contracts/                   # generated, committed: bui.schema.json, bui-fixtures/ (one JSON per component/action/state)
 ├── bus/                             # crate `bus`: pub/sub, retries, schedules on each app's Postgres, admin screens (ADR-0027)
@@ -54,7 +54,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── server/                      # crate `finexito`: axum, hand-written SQL, BUI screens and actions
 │   └── web/                         # createApp from @ehsandar/bui (served under /finexito/)
 ├── cms/                             # content: pages, blog, mounts and embeds (docs/18-cms.md)
-│   ├── server/                      # crate `cms`: axum, hand-written SQL, Markdown → BUI, admin screens
+│   ├── server/                      # crate `cms`: axum, hand-written SQL, templates and documents, admin screens
 │   │   └── seed/                    # showcase content (`just cms-seed`)
 │   └── web/                         # createApp from @ehsandar/bui (served under /c/)
 ├── store/                           # the store and the platform wallet (docs/20-store.md)

@@ -43,8 +43,8 @@ jobs:
         with:
           workspaces: bui/server
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo clippy --all-targets --all-features --locked -- -D warnings
+      - run: cargo test --all-features --locked
 
   rust:
     name: crate · fmt · clippy · tests · contracts

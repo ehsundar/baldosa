@@ -190,7 +190,7 @@ check:
     cd bui/rust && cargo fmt --check
     cd bui/rust && cargo clippy --all-targets -- -D warnings
     cd bui/server && cargo fmt --check
-    cd bui/server && cargo clippy --all-targets -- -D warnings
+    cd bui/server && cargo clippy --all-targets --all-features -- -D warnings
     cd bus && cargo fmt --check
     cd bus && SQLX_OFFLINE=true cargo clippy --all-targets --all-features -- -D warnings
     BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh --check
@@ -219,7 +219,7 @@ check:
 test:
     cd baldosa/server && cargo test
     cd bui/rust && cargo test
-    cd bui/server && cargo test
+    cd bui/server && cargo test --all-features
     cd bus && DATABASE_URL="{{ bus_db }}" cargo test --all-features
     pnpm -C bui/web test
     cd identity && DATABASE_URL="{{ identity_db }}" cargo test

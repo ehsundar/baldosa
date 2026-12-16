@@ -12,7 +12,7 @@ path = "src/main.rs"
 
 [dependencies]
 bui = { path = "../../bui/rust" }
-bui-server = { path = "../../bui/server" }
+bui-server = { path = "../../bui/server", features = ["markdown"] }
 bus = { path = "../../bus", features = ["admin"] }
 media = { path = "../../media" }
 

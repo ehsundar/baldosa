@@ -11,13 +11,14 @@ use bui::{
     islands::{ColourPickerProps, ImageUploadProps, TilePreviewProps},
     validate::{UrlUse, check_url},
 };
+use bui_server::markdown;
 use serde_json::Value;
 use uuid::Uuid;
 
 use super::repo::{Doc, ImageRow};
 use crate::{
     config::Config,
-    content::{markdown, policy, render::rfc3339},
+    content::{policy, render::rfc3339},
     templates::{Field, FieldType, NodeKind, Template, validate},
 };
 
