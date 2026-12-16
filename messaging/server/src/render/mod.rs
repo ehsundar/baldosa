@@ -1,0 +1,316 @@
+//! Rendering (docs/23-messaging.md §3.1): a template, a copy revision and checked parameters become
+//! what each channel shows. Pure: no database, no network, so every template is rendered in tests with
+//! its sample and seeded copy, and again for the admin's preview.
+//!
+//! - Placeholders are filled first. In a line (subject, title…) a value is plain text; in Markdown it is
+//!   escaped so it can never become markup (`[click](https://evil)` stays those characters), and a `url`
+//!   parameter is only ever a link's target.
+//! - The inbox gets BUI components (`bui_server::markdown`, as the CMS's pages).
+//! - Email gets one HTML layout (`email.html`: light and dark, inline styles) and a plain-text part.
+
+pub mod email;
+
+use std::collections::BTreeMap;
+
+use bui::Component;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::{
+    copy::{CopyFields, fill},
+    templates::{Category, Channel, ParamValue, Template, Values, params::display},
+};
+
+/// The platform's address, for links and the email's footer.
+#[derive(Debug, Clone, Copy)]
+pub struct Site<'a> {
+    /// `https://ehsandar.dev`.
+    pub origin: &'a str,
+    /// `ehsandar.dev`: links there are our own.
+    pub host: &'a str,
+}
+
+/// What the inbox keeps.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Inbox {
+    pub title: String,
+    pub body: Vec<Component>,
+    /// The item's button target (the template's `link`).
+    pub link: Option<String>,
+}
+
+/// An email, ready for a connector.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Email {
+    pub subject: String,
+    pub preheader: String,
+    pub html: String,
+    pub text: String,
+}
+
+/// Everything a message becomes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rendered {
+    pub inbox: Inbox,
+    /// When the template uses email.
+    pub email: Option<Email>,
+}
+
+/// Why the person gets this email: the footer's sentence per category. A code fallback until a CMS
+/// fragment holds it (docs/23-messaging.md §3.1).
+pub fn footer_sentence(category: Category) -> &'static str {
+    match category {
+        Category::Transactional => {
+            "You're receiving this email because of something you did on ehsandar.dev."
+        }
+        Category::Service => {
+            "You're receiving this email because you have an account on ehsandar.dev."
+        }
+        Category::Invitation => {
+            "You're receiving this email because someone invited you to ehsandar.dev. You won't get more than a few."
+        }
+        Category::Marketing => {
+            "You're receiving this email because you asked for news from ehsandar.dev."
+        }
+    }
+}
+
+/// Backslash-escapes every ASCII punctuation character, so the text stays text in Markdown.
+pub fn escape_markdown(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        if c.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out
+}
+
+/// One line: control characters (line breaks included) become spaces, so a subject cannot carry a
+/// header.
+fn one_line(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+/// Fills a line field.
+fn line(text: &str, values: &Values, names: &BTreeMap<Uuid, String>) -> String {
+    one_line(&fill(text, |name, _| match values.get(name) {
+        // A url is never visible text (copy-check refuses it here).
+        Some(ParamValue::Url(_)) | None => String::new(),
+        Some(v) => display(v, names),
+    }))
+}
+
+/// Fills a Markdown field.
+fn markdown(text: &str, values: &Values, names: &BTreeMap<Uuid, String>) -> String {
+    fill(text, |name, link_target| match values.get(name) {
+        Some(ParamValue::Url(u)) if link_target => u.clone(),
+        Some(ParamValue::Url(_)) | None => String::new(),
+        Some(v) if !link_target => escape_markdown(&display(v, names)),
+        Some(_) => String::new(),
+    })
+}
+
+/// Renders `template` with `copy` and `values`. `names` are the display names of `user` values.
+pub fn render(
+    template: &Template,
+    copy: &CopyFields,
+    values: &Values,
+    names: &BTreeMap<Uuid, String>,
+    site: Site<'_>,
+) -> Rendered {
+    let link = template.link.as_ref().and_then(|l| match values.get(l) {
+        Some(ParamValue::Url(u)) => Some(u.clone()),
+        _ => None,
+    });
+    let inbox = Inbox {
+        title: line(&copy.inbox_title, values, names),
+        body: bui_server::markdown::to_components(
+            &markdown(&copy.inbox_body, values, names),
+            site.host,
+        ),
+        link: link.clone(),
+    };
+    let email = template.external.contains(&Channel::Email).then(|| {
+        let subject = line(&copy.email_subject, values, names);
+        let preheader = line(&copy.email_preheader, values, names);
+        let body = markdown(&copy.email_body, values, names);
+        let button = line(&copy.email_button, values, names);
+        let button = link
+            .as_deref()
+            .filter(|_| !button.is_empty())
+            .map(|href| (button.as_str(), href));
+        let footer = footer_sentence(template.category);
+        Email {
+            html: email::html(&subject, &preheader, &body, button, footer, site),
+            text: email::text(&body, button, footer, site),
+            subject,
+            preheader,
+        }
+    });
+    Rendered { inbox, email }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        config::Config,
+        copy::{SEEDS, parse_seed},
+        templates::Templates,
+    };
+    use serde_json::{Value, json};
+
+    const SITE: Site<'static> = Site {
+        origin: "https://ehsandar.dev",
+        host: "ehsandar.dev",
+    };
+
+    fn templates() -> Templates {
+        Templates::load(&Config::defaults().unwrap().limits.messaging).unwrap()
+    }
+
+    #[test]
+    fn every_template_renders_its_sample_with_its_seeded_copy() {
+        let ts = templates();
+        let policy = bui::Policy {
+            max_document_bytes: 200_000,
+            ..Default::default()
+        };
+        for t in ts.all() {
+            let (_, seed) = SEEDS.iter().find(|(id, _)| *id == t.id).unwrap();
+            let copy = parse_seed(seed).unwrap();
+            let values = t.check_params(&t.sample, SITE.host).unwrap();
+            let names: BTreeMap<Uuid, String> = crate::templates::params::users(&values)
+                .into_iter()
+                .map(|id| (id, "Ana López".to_owned()))
+                .collect();
+            let r = render(t, &copy, &values, &names, SITE);
+            assert!(!r.inbox.title.is_empty(), "{}", t.id);
+            bui::Screen::push("t", "/t")
+                .body(r.inbox.body.clone())
+                .validate(&policy)
+                .unwrap();
+            if t.external.contains(&Channel::Email) {
+                let e = r.email.unwrap();
+                assert!(!e.subject.is_empty() && !e.text.is_empty());
+                assert!(e.html.contains("<!DOCTYPE html>"));
+                assert!(!e.html.contains("{{"), "{}: a placeholder was left", t.id);
+            }
+        }
+    }
+
+    #[test]
+    fn the_invitation_reads_well() {
+        let ts = templates();
+        let t = ts.get("platform.invitation").unwrap();
+        let copy = parse_seed(SEEDS[0].1).unwrap();
+        let values = t.check_params(&t.sample, SITE.host).unwrap();
+        let id: Uuid = t.sample["inviter"].as_str().unwrap().parse().unwrap();
+        let names = BTreeMap::from([(id, "Ana".to_owned())]);
+        let r = render(t, &copy, &values, &names, SITE);
+        let e = r.email.unwrap();
+        assert_eq!(e.subject, "Ana invited you to ehsandar.dev");
+        assert!(
+            e.html.contains("href=\"https://ehsandar.dev/\""),
+            "{}",
+            e.html
+        );
+        assert!(e.html.contains("Accept the invitation"));
+        assert!(
+            e.text
+                .contains("Accept the invitation: https://ehsandar.dev/"),
+            "{}",
+            e.text
+        );
+        assert!(e.text.contains("Ana invited you"), "{}", e.text);
+        assert_eq!(r.inbox.link.as_deref(), Some("https://ehsandar.dev/"));
+    }
+
+    fn hostile_template() -> Template {
+        let text = r#"
+id = "baldosa.test"
+name = "Test"
+category = "service"
+channels = ["inbox", "email"]
+link = "{{u}}"
+[[params]]
+name = "t"
+type = "text"
+[[params]]
+name = "u"
+type = "url"
+[sample]
+t = "x"
+u = "https://ehsandar.dev/"
+"#;
+        Templates::from_files(
+            &[("baldosa.test.toml", text)],
+            &Config::defaults().unwrap().limits.messaging,
+        )
+        .unwrap()
+        .get("baldosa.test")
+        .cloned()
+        .unwrap()
+    }
+
+    #[test]
+    fn values_never_become_markup_or_headers() {
+        let t = hostile_template();
+        let copy = CopyFields {
+            email_subject: "Hi {{t}}".into(),
+            email_body: "Dear {{t}}, [open]({{u}}).".into(),
+            email_button: "Open".into(),
+            inbox_title: "{{t}}".into(),
+            inbox_body: "Dear {{t}}".into(),
+            ..CopyFields::default()
+        };
+        let given: serde_json::Map<String, Value> = json!({
+            "t": "[click](https://evil.test) <script>alert(1)</script> **bold**",
+            "u": "https://ehsandar.dev/x?a=1&b=2"
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        let values = t.check_params(&given, SITE.host).unwrap();
+        let r = render(&t, &copy, &values, &BTreeMap::new(), SITE);
+        let e = r.email.unwrap();
+        assert!(!e.html.contains("evil.test\""), "{}", e.html);
+        assert!(!e.html.contains("<script>"));
+        assert!(e.html.contains("&lt;script&gt;"));
+        assert!(!e.html.contains("<strong>bold"));
+        assert!(
+            e.html
+                .contains("href=\"https://ehsandar.dev/x?a=1&amp;b=2\""),
+            "{}",
+            e.html
+        );
+        assert!(e.text.contains("[click](https://evil.test)"), "{}", e.text);
+        // The inbox shows the characters, with no link to evil.test.
+        let json = serde_json::to_string(&r.inbox.body).unwrap();
+        assert!(json.contains("[click](https://evil.test)"), "{json}");
+        assert!(!json.contains("\"url\":\"https://evil.test"));
+        // A line break in a value never reaches a subject.
+        let mut v = values.clone();
+        v.insert("t".into(), ParamValue::Text("a\r\nBcc: x@evil.test".into()));
+        let r = render(&t, &copy, &v, &BTreeMap::new(), SITE);
+        assert!(!r.email.unwrap().subject.contains('\n'));
+    }
+
+    #[test]
+    fn a_missing_optional_value_renders_as_nothing() {
+        let t = hostile_template();
+        let copy = CopyFields {
+            inbox_title: "A{{t}}B".into(),
+            ..CopyFields::default()
+        };
+        let r = render(&t, &copy, &Values::new(), &BTreeMap::new(), SITE);
+        assert_eq!(r.inbox.title, "AB");
+        assert_eq!(r.inbox.link, None);
+    }
+}

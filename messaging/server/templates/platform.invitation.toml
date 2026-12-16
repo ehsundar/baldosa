@@ -1,0 +1,21 @@
+# Sent by messaging itself when identity creates a person with origin `invited` (an admin's Add someone,
+# or an app with create_people): identity's user.created → people-sync (docs/23-messaging.md §11a).
+id = "platform.invitation"
+name = "Invitation"
+category = "invitation"
+channels = ["inbox", "email"]
+senders = ["messaging"]
+reach_never_signed_in = true
+link = "{{join_url}}"
+
+[[params]]
+name = "inviter"
+type = "user"
+
+[[params]]
+name = "join_url"
+type = "url"
+
+[sample]
+inviter = "01930000-0000-7000-8000-000000000001"
+join_url = "https://ehsandar.dev/"

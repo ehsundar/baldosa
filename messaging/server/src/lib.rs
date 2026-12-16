@@ -6,9 +6,12 @@ pub mod admin;
 pub mod app;
 pub mod auth;
 pub mod config;
+pub mod copy;
 pub mod error;
 pub mod internal;
 pub mod jobs;
+pub mod render;
+pub mod templates;
 pub mod ui;
 
 /// Embedded migrations (`migrations/`), run by `messaging migrate` and at start-up.
