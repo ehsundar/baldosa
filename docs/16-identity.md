@@ -320,4 +320,6 @@ user ids only, so someone who has never signed in must exist first.
   [20a](20-store-contract.md#signing-both-directions)) and `Idempotency-Key` = the message id, retried with
   back-off until it answers `2xx` and dead after `bus.max_attempts`, replayable on the admin site
   (Platform → Bus). A subscriber without a secret (or with a `dev-` one in production) is not connected and
-  its events wait. None is configured yet; messaging will be the first.
+  its events wait. Messaging is the first: `[subscribers.messaging]` (`user.*` to
+  `http://127.0.0.1:8089/internal/identity/events`), with `[apps.messaging]` (its internal-API
+  `service_secret` is empty by default; `just` sets the development one) and the role `messaging.admin`.

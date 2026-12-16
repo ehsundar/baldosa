@@ -1,9 +1,10 @@
 # 23 · Messaging (templated messages to people, any channel)
 
-> **Status: proposed (2026-12-14).** Decisions: [ADR-0030](adr/0030-messaging-service.md) (the service,
-> templates, connectors, the bus), [ADR-0031](adr/0031-people-before-sign-in.md) (people in identity before
-> they sign in). Step 1 of §15, identity's part, is built ([Identity §14](16-identity.md#14-people-before-they-sign-in-and-events));
-> the messaging service is not yet.
+> **Status: accepted; steps 1 and 2 of §15 built (2026-12-16, locally, not deployed).** Decisions:
+> [ADR-0030](adr/0030-messaging-service.md) (the service, templates, connectors, the bus),
+> [ADR-0031](adr/0031-people-before-sign-in.md) (people in identity before they sign in). Step 1, identity's
+> part: [Identity §14](16-identity.md#14-people-before-they-sign-in-and-events). Step 2, the messaging core:
+> as built in §15a. Steps 3–7 (the inbox in apps, email providers, campaigns…) are not built.
 
 **Summary.** `messaging/` is a platform service that sends **templated messages to identity user ids**
 over any **channel**: the in-app **inbox** always, **email** first, and later SMS, WhatsApp, Telegram and
@@ -326,7 +327,7 @@ refusal is fatal (a dead delivery in the app's bus admin), anything else is retr
 | `provider.event` | `dispatch-status` (local) | Match by provider id (or the tags): `delivered`, `bounced` (suppress if hard), `complained` (suppress, and turn marketing off), `opened` and `clicked` only if `[channels.email] track = true` (off by default) |
 | `cms.document.saved` · `deleted` | `copy-check` (local) | §3 |
 | `campaign.started` · `campaign.batch` | `campaign-fanout` (local) | §9 |
-| `user.created` · `user.erased` … (identity) | `people-sync` (local) | `user.erased`: delete the person's messages, inbox, preferences, endpoints; keep suppressions (hashes) |
+| `identity.user.created` · `identity.user.erased` (identity's `user.*`, relayed) | `people-sync` (local) | `user.created` with `origin` `invited`: a `platform.invitation` request; `user.erased`: delete the person's messages, inbox, preferences, endpoints; keep suppressions (hashes) |
 | schedule `inbox-prune` | `inbox-prune` | Archived items older than `retention.archived_inbox_days` |
 
 As built (step 2):
@@ -338,6 +339,16 @@ As built (step 2):
 - The rendered content is kept on the dispatch (`dispatches.content`, migration 0002) from plan to send,
   so sending never renders again, and cleared once the dispatch is final. The address is read from
   identity again at send time (masked and hashed on the dispatch; never stored).
+- Identity's events arrive at `POST /internal/identity/events` (`Identity-Signature`,
+  `identity.events_secret`; identity's `[subscribers.messaging]`), are relayed onto messaging's bus as
+  `identity.user.created` / `identity.user.erased` (dedup `identity:<identity's message id>`, key the user
+  id; other `user.*` topics are answered `ignored`) and handled by `people-sync`. The CMS's receiver is the
+  same code (`internal::relay`). `user.created` with `origin` `invited` becomes a `platform.invitation`
+  request from app `messaging` (key `invitation:<user id>`): `inviter` = `created_by_user`, `join_url` =
+  `<public_origin>/<created_by_app>/`, or `<public_origin>/` for identity's own admin (`platform`). Without a
+  `created_by_user` (identity's CLI) nothing is sent: the template names the inviter. `user.erased` deletes
+  the person's messages (with dispatches, inbox items and dev outbox entries) and preferences, and clears
+  their id as `messages.inviter`.
 - Consent at plan time: transactional always; otherwise the person's `preferences` row, else
   `[categories.<category>] <channel>`; invitations only to people who never signed in, at most
   `invitations_per_person` emailed in `invitation_window_days` and one per inviter (the template's first
@@ -525,6 +536,11 @@ sequenceDiagram
 (`MESSAGING_ENVIRONMENT=production`) refuses `dev` connectors on enabled channels, empty provider keys,
 `dev-` secrets and an http `public_origin`.
 
+As built (step 2): the listeners are `[server] bind` / `internal_bind`; `[identity]` also has `events_secret`
+(identity's events) and `[cms] secret` (the CMS's); `[channels.email] connector = "dev"` and
+`[connectors.dev]`; the caps are in [Limits §8](14-limits.md#8-configuration). `[unsubscribe]` and the
+campaign, unsubscribe and webhook caps come with steps 4 and 6. As designed:
+
 ```toml
 [listen]
 public = "127.0.0.1:8088"
@@ -562,7 +578,7 @@ max_delay_days = 60
 webhook_body_bytes = 262144
 ```
 
-Every cap also goes into [Limits](14-limits.md) when built.
+Every cap is also listed in [Limits](14-limits.md#8-configuration).
 
 ## 13. Hosting
 
@@ -595,7 +611,8 @@ Every cap also goes into [Limits](14-limits.md) when built.
    its events, Invite / Erase in the admin and CLI. **Done 2026-12-14.**
 2. **Messaging core**: service skeleton (config, listeners, bus, admin section), templates, `messaging.copy`
    in the CMS with seeds and the `copy-check` subscription, the request API and `messaging-client`,
-   `message-plan`, the inbox, the `dev` connector. First template: `platform.invitation`.
+   `message-plan`, the inbox, the `dev` connector. First template: `platform.invitation`. **Done
+   2026-12-16** (§15a).
 3. **Inbox in apps**: the `messaging_inbox` snippet, the shell's bell, permissions in `member`.
 4. **Email**: the chosen provider's connector, webhooks, suppressions, unsubscribe, preferences screen,
    DNS records; staging sends to the owner only (`[channels.email] allow_only = ["<owner id>"]`).
@@ -605,6 +622,37 @@ Every cap also goes into [Limits](14-limits.md) when built.
 7. Later, each on its own: SMS / WhatsApp (phone numbers in identity first), Telegram (link a chat from the
    preferences screen), web push (VAPID; a new dependency to decide then), status events to apps,
    languages.
+
+## 15a. Step 2 as built (2026-12-16)
+
+Decisions taken while building it (also in [ADR-0030](adr/0030-messaging-service.md#as-built-step-2) and
+[Templates §0](22-content-templates.md)):
+
+1. **Copy** is `messaging.copy` in the CMS space `messaging` (not mounted). Documents get `external_ref`
+   (unique per template, in `document.saved` / `document.deleted`) and a null `owner_id`, allowed only for
+   `create = "editor"` templates; the CMS admin creates and edits editor documents with the generated form;
+   `cms seed` seeds them from `messaging/server/copy/<id>.md`. Publish policy `on_save`: the CMS `version`
+   is the revision, and messaging keeps every revision in `copies` (primary key `(document_id, rev)`,
+   `withdrawn_at` for hidden or deleted documents). Resync: `cms resend --app messaging`. CMS config
+   `[apps.messaging]`, events to `http://127.0.0.1:8089/internal/cms/events` (§3).
+2. **Identity's events** arrive at `/internal/identity/events` and become `identity.user.*` on messaging's
+   bus; `people-sync` turns an invited person into `platform.invitation` (app `platform`) and forgets an
+   erased one (§7).
+3. Messaging is **registered in identity's config**: `[apps.messaging]` (its `service_secret` is empty by
+   default, set by `just` in development, so production never runs with a dev secret),
+   `[subscribers.messaging]` and the role `messaging.admin`.
+4. Markdown → BUI is **`bui_server::markdown`** (feature `markdown`), shared by the CMS and messaging.
+5. **Email** is rendered in step 2 and goes through `dispatch-send.email` to the `dev` connector
+   (`dev_outbox`, the admin's Outbox). Consent = `[categories.*]` defaults + `preferences` + the invitation
+   caps.
+6. **Hosting is development only** for now: `messaging/justfile`, `Caddyfile.dev`, CI `messaging.yml`. No
+   systemd unit, no production Caddy route, no deploy.
+7. **Admin**: Overview, Messages, Templates, Outbox, Bus. **Inbox**: its screens, the `inbox.*` actions and
+   the unread count at `/v1/mounts/{app}/…`, tested directly; the gateway snippet and the bell are step 3.
+
+Other differences from the design above: listeners are `[server] bind` / `internal_bind`; the send topic is
+per channel; an unknown person is skipped rather than dead; rendered content waits on the dispatch; an
+invitation from identity's CLI (no inviter) is not sent.
 
 ## 16. Open questions
 

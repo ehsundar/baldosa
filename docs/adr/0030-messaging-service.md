@@ -1,6 +1,6 @@
 # ADR-0030 · A platform messaging service: templated messages to user ids, through swappable connectors
 
-- **Status:** Proposed
+- **Status:** Accepted (step 2, the messaging core, built 2026-12-16)
 - **Date:** 2026-12-14
 
 ## Context
@@ -82,6 +82,26 @@ native processes behind one Caddy ([ADR-0019](0019-native-processes-one-caddy-mo
     fanned out in batches on the bus.
 
 Detail: [Messaging](../23-messaging.md).
+
+### As built (step 2)
+
+Built locally on 2026-12-16 (not deployed), with these decisions ([Messaging §15a](../23-messaging.md#15a-step-2-as-built-2026-12-16)):
+
+1. Copy: CMS template `messaging.copy` in the unmounted space `messaging`; editor documents (null
+   `owner_id`, only for `create = "editor"` templates) with a unique `external_ref`, created and edited in
+   the CMS admin, seeded by `cms seed` from `messaging/server/copy/<id>.md`; publish `on_save`, the CMS
+   `version` is the revision and messaging keeps every revision; resync with `cms resend --app messaging`.
+2. Identity's `user.*` events arrive at `/internal/identity/events` and are re-published as
+   `identity.user.*`; `people-sync` sends `platform.invitation` for `user.created` with origin `invited` and
+   forgets a person on `user.erased`.
+3. Messaging is registered in identity's config: `[apps.messaging]`, `[subscribers.messaging]`, role
+   `messaging.admin`.
+4. Markdown → BUI lives in `bui_server::markdown` (feature `markdown`).
+5. Email is rendered and sent through `dispatch-send.email` to the `dev` connector (`dev_outbox`); consent
+   is config defaults, the `preferences` table and the invitation caps.
+6. Hosting is development only (justfile, `Caddyfile.dev`, CI `messaging.yml`).
+7. Admin: overview, messages, templates, outbox, bus; the inbox's screens, actions and unread count are
+   served at `/v1/mounts/{app}/…` and tested directly (the snippet and the bell are step 3).
 
 ## Alternatives considered
 

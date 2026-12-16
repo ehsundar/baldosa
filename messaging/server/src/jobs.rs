@@ -5,6 +5,7 @@
 //! |---|---|---|
 //! | `message-plan` | `message.requested` | [`crate::plan::message_plan`]: inbox item and dispatches |
 //! | `dispatch-send.<channel>` | `dispatch.send.<channel>` | [`crate::plan::dispatch_send`]: the channel's connector |
+//! | `people-sync` | `identity.user.*` | [`crate::people::people_sync`]: invitations, erasure |
 //! | `copy-check` | `cms.document.*` | [`crate::cms::copy_check`]: stores each copy revision, valid or refused |
 //! | `idempotency-sweep` | `idempotency.sweep` (schedule, every `limits.api.idempotency_sweep_secs`) | [`sweep_idempotency`] |
 
@@ -19,7 +20,7 @@ use crate::{
     config::Config,
     connectors::Connectors,
     identity::Identity,
-    plan,
+    people, plan,
     templates::{Channel, Templates},
 };
 
@@ -71,6 +72,7 @@ pub async fn build(pool: PgPool, services: Services) -> Result<Bus, bus::Error> 
         );
     }
     b.subscribe("copy-check", "cms.document.*", cms::copy_check)
+        .subscribe("people-sync", "identity.user.*", people::people_sync)
         .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
         .schedule(
             "idempotency-sweep",

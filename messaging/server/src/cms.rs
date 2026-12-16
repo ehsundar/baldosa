@@ -7,11 +7,10 @@
 //! "ignored"}`, `401` for a bad signature, `503` while the CMS link is switched off by the configuration.
 
 use axum::{
-    Json,
     body::Bytes,
     extract::State,
-    http::{HeaderMap, Method, StatusCode, Uri},
-    response::{IntoResponse, Response},
+    http::{HeaderMap, Method, Uri},
+    response::Response,
 };
 use bus::{Ctx, Delivered, HandlerResult, Outcome};
 use serde::Deserialize;
@@ -23,6 +22,7 @@ use uuid::Uuid;
 use crate::{
     app::AppState,
     copy::{self, CMS_TEMPLATE, CopyFields, REF_PREFIX},
+    internal::{Relay, relay},
     jobs::services,
 };
 
@@ -30,17 +30,6 @@ use crate::{
 pub const SIGNATURE_HEADER: &str = "cms-signature";
 pub const DOCUMENT_SAVED: &str = "cms.document.saved";
 pub const DOCUMENT_DELETED: &str = "cms.document.deleted";
-
-fn answer(status: StatusCode, body: Value) -> Response {
-    (status, Json(body)).into_response()
-}
-
-#[derive(Deserialize)]
-struct Envelope {
-    id: Uuid,
-    topic: String,
-    payload: Value,
-}
 
 /// `POST /internal/cms/events`: checks the CMS's signature and puts the event on messaging's bus, once.
 pub async fn events(
@@ -50,69 +39,25 @@ pub async fn events(
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
-    let Some(secret) = state.config.cms_secret() else {
-        return answer(
-            StatusCode::SERVICE_UNAVAILABLE,
-            json!({ "error": "cms_disabled" }),
-        );
-    };
-    let target = uri.path_and_query().map_or(uri.path(), |p| p.as_str());
-    if let Err(e) = bui_server::signing::verify(
-        secret,
-        headers.get(SIGNATURE_HEADER).and_then(|v| v.to_str().ok()),
-        method.as_str(),
-        target,
+    let secret = state.config.cms_secret().map(str::to_owned);
+    relay(
+        &state,
+        &Relay {
+            source: "cms",
+            secret: secret.as_deref(),
+            signature_header: SIGNATURE_HEADER,
+            topics: &[
+                ("document.saved", DOCUMENT_SAVED),
+                ("document.deleted", DOCUMENT_DELETED),
+            ],
+            key_field: "document_id",
+        },
+        &method,
+        &uri,
+        &headers,
         &body,
-        OffsetDateTime::now_utc().unix_timestamp(),
-        state.config.limits.messaging.signature_tolerance_secs,
-    ) {
-        tracing::warn!(error = %e, "CMS event with a bad signature");
-        return answer(
-            StatusCode::UNAUTHORIZED,
-            json!({ "error": "invalid_signature" }),
-        );
-    }
-    let Ok(env) = serde_json::from_slice::<Envelope>(&body) else {
-        return answer(StatusCode::BAD_REQUEST, json!({ "error": "invalid" }));
-    };
-    let topic = match env.topic.as_str() {
-        "document.saved" => DOCUMENT_SAVED,
-        "document.deleted" => DOCUMENT_DELETED,
-        _ => return answer(StatusCode::OK, json!({ "status": "ignored" })),
-    };
-    let key = env
-        .payload
-        .get("document_id")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let run = async {
-        let mut tx = state.db.begin().await?;
-        let p = state
-            .publisher
-            .publish(
-                &mut tx,
-                bus::Message::new(topic, env.payload)
-                    .key(key)
-                    .dedup(format!("cms:{}", env.id)),
-            )
-            .await?;
-        tx.commit().await?;
-        Ok::<bool, anyhow::Error>(p.duplicate)
-    };
-    match run.await {
-        Ok(duplicate) => answer(
-            StatusCode::OK,
-            json!({ "status": if duplicate { "duplicate" } else { "accepted" } }),
-        ),
-        Err(e) => {
-            tracing::error!(error = %e, "could not accept a CMS event");
-            answer(
-                StatusCode::SERVICE_UNAVAILABLE,
-                json!({ "error": "unavailable" }),
-            )
-        }
-    }
+    )
+    .await
 }
 
 #[derive(Deserialize)]

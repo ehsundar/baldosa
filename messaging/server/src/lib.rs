@@ -14,6 +14,7 @@ pub mod identity;
 pub mod inbox;
 pub mod internal;
 pub mod jobs;
+pub mod people;
 pub mod plan;
 pub mod render;
 pub mod requests;

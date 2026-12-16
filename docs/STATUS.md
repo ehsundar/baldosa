@@ -235,6 +235,21 @@ Verified: 37 identity tests (internal API, claim on sign-in, caps, erasure and i
 and Erase, signed deliveries with retry and per-person order); `identity invite` / `erase` against the local
 database. Next: the messaging service (step 2).
 
+## Messaging core — 2026-12-16 (built locally, not deployed)
+
+Step 2 of [Messaging](23-messaging.md) ([ADR-0030](adr/0030-messaging-service.md), as built in §15a):
+`messaging/` (server and `messaging-client`). Message templates as code (`platform.invitation`); wording
+from the CMS (`messaging.copy` editor documents in the space `messaging`, `external_ref`, `on_save`, seeded
+from `messaging/server/copy/`, every revision kept and checked by `copy-check`); signed requests at
+`POST /internal/messages`; `message-plan` (identity's facts, consent, invitation and daily caps, rendering,
+the inbox item, one dispatch per channel) and `dispatch-send.email` through the `dev` connector into the
+admin's Outbox; the inbox's screens, `inbox.*` actions and unread count at `/v1/mounts/{app}/…`; identity's
+`user.*` events at `/internal/identity/events` → `people-sync` (invitations, erasure); admin Overview,
+Messages, Templates, Outbox and Bus. Markdown → BUI moved to `bui_server::markdown`. Hosting is development
+only (no unit, no production route). Verified: messaging 27 unit and 18 integration tests, the client's 2,
+the CMS's tests (editor documents, seeded wording), clippy and `sqlx prepare --check` against the dev
+databases. Next: step 3, the inbox in apps.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).

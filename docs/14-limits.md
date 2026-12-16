@@ -212,6 +212,13 @@ Content links (ADR-0029, [Templates and documents](22-content-templates.md) §11
   documents per owner, document size, projection text, page size, revisions kept, signature tolerance, event
   timeout), `[limits.images]` (as §2) and `[limits.bus]`; override with `CMS_LIMITS__<GROUP>__<KEY>`.
 
+Messaging's caps live in `messaging/server/config/default.toml` ([Messaging](23-messaging.md) §12):
+`[limits.messaging]` (recipients per request, parameter bytes, `text` parameter length and parameters per
+template, non-transactional emails per person per day, invitations per person and window, inbox page size,
+`send_at` horizon, idempotency key length, signature tolerance, identity and connector timeouts),
+`[limits.api]` (request bodies: 64 KB public, 128 KB internal; BUI screen size; action idempotency),
+`[limits.admin]` and `[limits.bus]`; override with `MESSAGING_LIMITS__<GROUP>__<KEY>`.
+
 The store's caps live in `store/server/config/default.toml` ([Store](20-store.md) §12): `[limits.shop]`
 (product JSON, grants and prices per product, price ceilings, pending checkouts per person, list sizes),
 `[limits.events]` (deliveries to apps: attempts, back-off, timeouts, signature tolerance),

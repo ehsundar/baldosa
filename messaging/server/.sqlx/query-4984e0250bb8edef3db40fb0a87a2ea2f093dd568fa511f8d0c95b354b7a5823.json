@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messages SET inviter = NULL WHERE inviter = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4984e0250bb8edef3db40fb0a87a2ea2f093dd568fa511f8d0c95b354b7a5823"
+}
