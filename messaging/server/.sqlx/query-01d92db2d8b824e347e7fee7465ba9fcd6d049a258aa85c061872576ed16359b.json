@@ -1,0 +1,96 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.dispatch_id, o.channel, o.connector, o.address_masked, o.created_at,\n                  o.content->>'subject' AS subject, m.template\n             FROM dev_outbox o JOIN dispatches d ON d.id = o.dispatch_id\n             JOIN messages m ON m.id = d.message_id\n            ORDER BY o.created_at DESC, o.dispatch_id DESC\n            LIMIT $1 OFFSET $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dispatch_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dev_outbox",
+            "name": "dispatch_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "channel",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dev_outbox",
+            "name": "channel"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "connector",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dev_outbox",
+            "name": "connector"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "address_masked",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dev_outbox",
+            "name": "address_masked"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "dev_outbox",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "subject",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "template",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "template"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "01d92db2d8b824e347e7fee7465ba9fcd6d049a258aa85c061872576ed16359b"
+}

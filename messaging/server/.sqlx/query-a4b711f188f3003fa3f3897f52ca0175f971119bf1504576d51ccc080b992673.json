@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE dispatches SET status = $2, reason = $3, attempts = $4, final_at = now(), content = NULL\n          WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4b711f188f3003fa3f3897f52ca0175f971119bf1504576d51ccc080b992673"
+}

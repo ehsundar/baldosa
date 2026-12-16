@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                     SELECT 1 FROM dispatches d JOIN messages m ON m.id = d.message_id\n                      WHERE m.user_id = $1 AND m.inviter = $2 AND m.category = 'invitation'\n                        AND d.channel = $3 AND d.status <> 'skipped' AND m.id <> $4) AS \"x!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8c86d139086f108667d0ceaf3907e1e8fa1b8c53bd0dc83c2f7adcda26745cb8"
+}

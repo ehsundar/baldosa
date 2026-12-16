@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE messages SET status = 'planned', planned_at = now(), copy_document = $2, copy_rev = $3\n          WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efb41f8ec1ef384f6adccece9f6a91b83da19488d7454c523157e35b6c64aa31"
+}

@@ -19,6 +19,10 @@ pub async fn build(
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     match segments.as_slice() {
         ["admin"] => overview(ctx).await,
+        ["admin", "messages"] => super::messages::messages_list(ctx, query).await,
+        ["admin", "messages", id] => super::messages::detail(ctx, id).await,
+        ["admin", "outbox"] => super::messages::outbox(ctx, query).await,
+        ["admin", "outbox", id] => super::messages::outbox_item(ctx, id).await,
         ["admin", "templates"] => super::templates::templates_list(ctx).await,
         ["admin", "templates", id] => super::templates::detail(ctx, id).await,
         ["admin", "templates", id, "copies", document, rev] => {
@@ -59,6 +63,20 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
             )
         })
         .collect();
+    let counts = sqlx::query!(
+        r#"SELECT 'messages ' || status AS "what!", count(*) AS "n!" FROM messages
+            WHERE requested_at > now() - interval '1 day' GROUP BY status
+           UNION ALL
+           SELECT channel || ' ' || status, count(*) FROM dispatches
+            WHERE queued_at > now() - interval '1 day' GROUP BY channel, status
+           ORDER BY 1"#
+    )
+    .fetch_all(ctx.db())
+    .await?;
+    let day: Vec<_> = counts
+        .into_iter()
+        .map(|c| (c.what, bui::DisplayValue::text(c.n.to_string())))
+        .collect();
     let mut body = Vec::new();
     if !problems.is_empty() {
         body.push(
@@ -76,6 +94,11 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
         )
         .into(),
     );
+    body.push(if day.is_empty() {
+        section("Last 24 hours", ui![caption("Nothing requested.")]).into()
+    } else {
+        section("Last 24 hours", ui![key_value(day)]).into()
+    });
     body.push(
         section(
             "Copy",

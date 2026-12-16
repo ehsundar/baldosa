@@ -55,6 +55,14 @@ pub struct Config {
     pub cms: CmsConfig,
     #[serde(default)]
     pub apps: BTreeMap<String, AppConfig>,
+    /// External channels by name (`email`): which connector sends them.
+    #[serde(default)]
+    pub channels: BTreeMap<String, ChannelConfig>,
+    #[serde(default)]
+    pub connectors: BTreeMap<String, ConnectorConfig>,
+    /// Consent defaults: category (`service`, `invitation`, `marketing`) → channel → on.
+    #[serde(default)]
+    pub categories: BTreeMap<String, BTreeMap<String, bool>>,
     pub bus: bus::Config,
     pub limits: Limits,
     /// What is wrong with a part of the configuration ([`Config::problems`]); filled in when loading.
@@ -73,6 +81,8 @@ pub enum Part {
     CmsEvents,
     /// One app: its requests are refused.
     App(String),
+    /// One external channel: switched off, its dispatches skipped.
+    Channel(String),
     /// Something degraded but working; the message says what.
     Degraded(&'static str),
 }
@@ -91,6 +101,7 @@ impl std::fmt::Display for Problem {
             Part::IdentityEvents => write!(f, "identity events: {}", self.message),
             Part::CmsEvents => write!(f, "CMS events: {}", self.message),
             Part::App(id) => write!(f, "app {id}: {}", self.message),
+            Part::Channel(c) => write!(f, "channel {c}: {}", self.message),
             Part::Degraded(what) => write!(f, "{what}: {}", self.message),
         }
     }
@@ -158,6 +169,31 @@ impl std::fmt::Debug for CmsConfig {
             .field("secret", &"<redacted>")
             .finish()
     }
+}
+
+/// One external channel.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChannelConfig {
+    /// A `[connectors.*]` name; empty: off.
+    pub connector: String,
+    /// Email: the From header.
+    #[serde(default)]
+    pub from: String,
+    /// Email: Reply-To; empty: none.
+    #[serde(default)]
+    pub reply_to: String,
+    /// Staging: may a `dev` connector serve this channel in production?
+    #[serde(default)]
+    pub allow_dev_in_production: bool,
+}
+
+/// A connector, by kind.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ConnectorConfig {
+    /// Keeps what would be sent (`dev_outbox`).
+    Dev,
 }
 
 /// An app that may request messages.
@@ -327,6 +363,28 @@ impl Config {
         (!self.has_problem(&Part::CmsEvents)).then_some(self.cms.secret.as_str())
     }
 
+    /// A channel that is on: its configuration and connector's name (`None`: off, unknown or switched
+    /// off by a problem).
+    pub fn channel(&self, name: &str) -> Option<(&ChannelConfig, &str)> {
+        let c = self.channels.get(name)?;
+        if c.connector.is_empty() || self.has_problem(&Part::Channel(name.to_owned())) {
+            return None;
+        }
+        Some((c, c.connector.as_str()))
+    }
+
+    /// Whether `category` may use `channel` for someone without a `preferences` row. Transactional
+    /// messages always may; anything unlisted may not.
+    pub fn consent_default(&self, category: &str, channel: &str) -> bool {
+        category == "transactional"
+            || self
+                .categories
+                .get(category)
+                .and_then(|c| c.get(channel))
+                .copied()
+                .unwrap_or(false)
+    }
+
     /// Whether calls to identity can be made.
     pub fn identity_available(&self) -> bool {
         !self.has_problem(&Part::Identity)
@@ -365,6 +423,27 @@ impl Config {
                 "public_origin must be an https origin (BUI links are https only), not {:?}",
                 self.public_origin
             ));
+        }
+        for (name, c) in &self.channels {
+            if crate::templates::Channel::parse(name)
+                .is_none_or(|ch| ch == crate::templates::Channel::Inbox)
+            {
+                return bad(format!("[channels.{name}]: not an external channel"));
+            }
+            if !c.connector.is_empty() && !self.connectors.contains_key(&c.connector) {
+                return bad(format!(
+                    "[channels.{name}] connector {:?} is not in [connectors]",
+                    c.connector
+                ));
+            }
+        }
+        for (category, channels) in &self.categories {
+            let known = matches!(category.as_str(), "service" | "invitation" | "marketing");
+            if !known || channels.keys().any(|c| !self.channels.contains_key(c)) {
+                return bad(format!(
+                    "[categories.{category}]: categories are service, invitation and marketing, each naming configured channels"
+                ));
+            }
         }
         let m = &self.limits.messaging;
         if m.recipients_per_request == 0 || m.inbox_page_size <= 0 || m.params_bytes == 0 {
@@ -423,6 +502,16 @@ impl Config {
         }
         if let Some(why) = self.secret_problem(&self.cms.secret) {
             add(Part::CmsEvents, format!("[cms] secret: {why}"));
+        }
+        for (name, c) in &self.channels {
+            let dev = self.connectors.get(&c.connector) == Some(&ConnectorConfig::Dev);
+            if self.production() && dev && !c.allow_dev_in_production {
+                add(
+                    Part::Channel(name.clone()),
+                    "the dev connector is refused in production (allow_dev_in_production for staging)"
+                        .into(),
+                );
+            }
         }
         for (id, a) in &self.apps {
             let why = if !is_word(id) {
@@ -488,15 +577,33 @@ mod tests {
             secret = "test-cms-app-secret"
             [apps.baldosa]
             secret = "test-baldosa-app-secret"
+            [channels.email]
+            connector = "dev"
+            allow_dev_in_production = true
             "#,
         )
         .unwrap();
         assert!(ok.problems().is_empty(), "{:?}", ok.problems());
+        assert!(c.channel("email").is_none(), "dev is refused in production");
+        assert!(ok.channel("email").is_some(), "unless allowed (staging)");
+    }
+
+    #[test]
+    fn consent_defaults() {
+        let c = Config::defaults().unwrap();
+        assert!(c.consent_default("transactional", "email"));
+        assert!(c.consent_default("service", "email"));
+        assert!(c.consent_default("invitation", "email"));
+        assert!(!c.consent_default("marketing", "email"));
+        assert!(!c.consent_default("service", "sms"));
     }
 
     #[test]
     fn unsafe_settings_are_refused() {
         for bad in [
+            "[channels.email]\nconnector = \"nope\"",
+            "[channels.inbox]\nconnector = \"dev\"",
+            "[categories.transactional]\nemail = false",
             "[server]\ninternal_bind = \"0.0.0.0:8089\"",
             "public_origin = \"http://localhost:8000\"",
             "environment = \"production\"\n[server]\nbind = \"0.0.0.0:8088\"",

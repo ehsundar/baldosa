@@ -53,6 +53,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))
         .route("/v1/ui/actions/{action_id}", post(ui::post_action))
         .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
+        .route(
+            "/v1/admin/outbox/{dispatch}/html",
+            get(crate::admin::messages::outbox_html),
+        )
         .layer(middleware::from_fn(auth::middleware))
         .route("/healthz", get(healthz))
         .layer(DefaultBodyLimit::max(body_limit))

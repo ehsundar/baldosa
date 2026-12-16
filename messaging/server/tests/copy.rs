@@ -25,9 +25,12 @@ const PATH: &str = "/internal/cms/events";
 async fn setup(pool: &PgPool) -> (AppState, bus::Bus) {
     migrate(pool).await.unwrap();
     let s = AppState::new(Config::defaults().unwrap(), pool.clone()).unwrap();
-    let b = jobs::build(pool.clone(), s.config.clone(), s.templates.clone())
-        .await
-        .unwrap();
+    let b = jobs::build(
+        pool.clone(),
+        jobs::Services::new(s.config.clone(), s.templates.clone()).unwrap(),
+    )
+    .await
+    .unwrap();
     (s, b)
 }
 

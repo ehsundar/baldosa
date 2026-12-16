@@ -20,9 +20,12 @@ use uuid::Uuid;
 async fn state(pool: &PgPool) -> AppState {
     migrate(pool).await.unwrap();
     let s = AppState::new(Config::defaults().unwrap(), pool.clone()).unwrap();
-    jobs::build(pool.clone(), s.config.clone(), s.templates.clone())
-        .await
-        .unwrap();
+    jobs::build(
+        pool.clone(),
+        jobs::Services::new(s.config.clone(), s.templates.clone()).unwrap(),
+    )
+    .await
+    .unwrap();
     s
 }
 

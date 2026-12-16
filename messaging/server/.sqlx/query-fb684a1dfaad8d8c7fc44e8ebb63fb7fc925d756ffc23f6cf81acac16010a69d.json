@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT o.content, o.address_masked, d.message_id\n           FROM dev_outbox o JOIN dispatches d ON d.id = o.dispatch_id\n          WHERE o.dispatch_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "content",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "dev_outbox",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "address_masked",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dev_outbox",
+            "name": "address_masked"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dispatches",
+            "name": "message_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "fb684a1dfaad8d8c7fc44e8ebb63fb7fc925d756ffc23f6cf81acac16010a69d"
+}

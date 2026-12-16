@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO dispatches (id, message_id, channel, connector, status, reason,\n                                     address_masked, address_hash, content, final_at)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9,\n                     CASE WHEN $5 = 'skipped' THEN now() END)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "43b5db21737859181dfb0871ad2ed1e6a33fac6ad37d9bc858e582f5fabbcac9"
+}

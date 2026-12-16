@@ -3,6 +3,8 @@
 //!
 //! | Subscription | Pattern | Handler |
 //! |---|---|---|
+//! | `message-plan` | `message.requested` | [`crate::plan::message_plan`]: inbox item and dispatches |
+//! | `dispatch-send.<channel>` | `dispatch.send.<channel>` | [`crate::plan::dispatch_send`]: the channel's connector |
 //! | `copy-check` | `cms.document.*` | [`crate::cms::copy_check`]: stores each copy revision, valid or refused |
 //! | `idempotency-sweep` | `idempotency.sweep` (schedule, every `limits.api.idempotency_sweep_secs`) | [`sweep_idempotency`] |
 
@@ -12,7 +14,14 @@ use bus::{Bus, Ctx, Delivered, Every, HandlerError, HandlerResult, Outcome};
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::{cms, config::Config, templates::Templates};
+use crate::{
+    cms,
+    config::Config,
+    connectors::Connectors,
+    identity::Identity,
+    plan,
+    templates::{Channel, Templates},
+};
 
 pub const IDEMPOTENCY_SWEEP: &str = "idempotency.sweep";
 
@@ -21,6 +30,21 @@ pub struct Services {
     pub config: Arc<Config>,
     pub templates: Arc<Templates>,
     pub publisher: bus::Publisher,
+    pub identity: Identity,
+    pub connectors: Connectors,
+}
+
+impl Services {
+    /// From the configuration: identity's client and the configured connectors.
+    pub fn new(config: Arc<Config>, templates: Arc<Templates>) -> Result<Self, reqwest::Error> {
+        Ok(Self {
+            publisher: bus::Publisher::new(config.limits.bus.clone()),
+            identity: Identity::new(&config)?,
+            connectors: Connectors::from_config(&config),
+            config,
+            templates,
+        })
+    }
 }
 
 pub fn services(ctx: &Ctx) -> Result<Arc<Services>, HandlerError> {
@@ -30,19 +54,23 @@ pub fn services(ctx: &Ctx) -> Result<Arc<Services>, HandlerError> {
 }
 
 /// Declares messaging's subscriptions and schedules on `pool` (migrated) and returns the bus to run.
-pub async fn build(
-    pool: PgPool,
-    config: Arc<Config>,
-    templates: Arc<Templates>,
-) -> Result<Bus, bus::Error> {
-    let services = Arc::new(Services {
-        publisher: bus::Publisher::new(config.limits.bus.clone()),
-        config: config.clone(),
-        templates,
-    });
-    Bus::builder(pool, config.bus.clone(), config.limits.bus.clone())
-        .state(services)
-        .subscribe("copy-check", "cms.document.*", cms::copy_check)
+pub async fn build(pool: PgPool, services: Services) -> Result<Bus, bus::Error> {
+    let config = services.config.clone();
+    let mut b = Bus::builder(pool, config.bus.clone(), config.limits.bus.clone())
+        .state(Arc::new(services))
+        .subscribe(
+            "message-plan",
+            crate::requests::MESSAGE_REQUESTED,
+            plan::message_plan,
+        );
+    for channel in Channel::EXTERNAL {
+        b = b.subscribe(
+            &format!("dispatch-send.{}", channel.as_str()),
+            &plan::send_topic(channel),
+            plan::dispatch_send,
+        );
+    }
+    b.subscribe("copy-check", "cms.document.*", cms::copy_check)
         .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
         .schedule(
             "idempotency-sweep",

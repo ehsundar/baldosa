@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"n!\" FROM dispatches d JOIN messages m ON m.id = d.message_id\n                WHERE m.user_id = $1 AND m.category = 'invitation' AND d.channel = $2\n                  AND d.status <> 'skipped' AND d.queued_at > $3 AND m.id <> $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3b823253d9f4704904b7f26000cfcb568751305d1fb2ee1bb35b61c84a00b3a1"
+}

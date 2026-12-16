@@ -329,6 +329,24 @@ refusal is fatal (a dead delivery in the app's bus admin), anything else is retr
 | `user.created` · `user.erased` … (identity) | `people-sync` (local) | `user.erased`: delete the person's messages, inbox, preferences, endpoints; keep suppressions (hashes) |
 | schedule `inbox-prune` | `inbox-prune` | Archived items older than `retention.archived_inbox_days` |
 
+As built (step 2):
+
+- The send topic is per channel, `dispatch.send.<channel>` (`dispatch.send.email`), so each
+  `dispatch-send.<channel>` subscription sees only its own; key `user:channel`, dedup `send:<dispatch id>`.
+- An unknown person is `skipped` ("identity does not know this person"), like a suspended one, rather than a
+  dead delivery: the Messages screen shows it. Identity being away, or no valid copy yet, is retried.
+- The rendered content is kept on the dispatch (`dispatches.content`, migration 0002) from plan to send,
+  so sending never renders again, and cleared once the dispatch is final. The address is read from
+  identity again at send time (masked and hashed on the dispatch; never stored).
+- Consent at plan time: transactional always; otherwise the person's `preferences` row, else
+  `[categories.<category>] <channel>`; invitations only to people who never signed in, at most
+  `invitations_per_person` emailed in `invitation_window_days` and one per inviter (the template's first
+  `user` parameter, `messages.inviter`); every non-transactional message counts towards
+  `non_transactional_per_person_per_day`. Only queued or sent dispatches count.
+- A connector's `Retry` after the bus's `max_attempts` marks the dispatch `failed` ("gave up after …").
+- Connectors: `dev` (keeps what it "sent" in `dev_outbox`; production switches a channel served by it off
+  unless `allow_dev_in_production`) and `scripted` (tests). Webhooks and the email provider are step 4.
+
 The provider webhook (`POST /messaging/hooks/{connector}` on the public listener) verifies the provider's
 signature, publishes `provider.event` (dedup by the provider's event id) and answers `200`; it does nothing
 else, so it cannot fail half-way.

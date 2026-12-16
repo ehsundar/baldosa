@@ -55,6 +55,31 @@ secret = "dev-messaging-cms-secret"
 secret = "dev-baldosa-messaging-secret"
 templates = ["baldosa.*"]
 
+# External channels (docs/23-messaging.md §5). `connector` names a [connectors.*] entry; empty: the
+# channel is off and its dispatches are skipped ("channel off"). Production refuses a `dev` connector
+# unless `allow_dev_in_production` (staging), and switches the channel off instead.
+[channels.email]
+connector = "dev"
+from = "ehsandar.dev <hello@ehsandar.dev>"
+reply_to = ""
+allow_dev_in_production = false
+
+# Connectors by name. Kinds: "dev" (keeps what would be sent in dev_outbox, shown in the admin's Outbox).
+# The email provider comes with step 4.
+[connectors.dev]
+kind = "dev"
+
+# Consent defaults per category and channel when the person has no `preferences` row (§6). Transactional
+# messages always go; invitations also follow the invitation caps in [limits.messaging].
+[categories.service]
+email = true
+
+[categories.invitation]
+email = true
+
+[categories.marketing]
+email = false
+
 [bus]
 # The bus (docs/21-bus.md): every step of a message, copy checks and people events. Admin: /admin/bus.
 workers              = 4

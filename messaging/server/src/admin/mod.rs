@@ -5,10 +5,12 @@
 //! | Route | Shows |
 //! |---|---|
 //! | `/admin` | Overview: configuration problems, templates without copy |
+//! | `/admin/messages…`, `/admin/outbox…` | Messages and the dev connector's outbox ([`messages`]) |
 //! | `/admin/templates…` | Templates and their copy ([`templates`]) |
 //! | `/admin/bus/…` | The bus's screens (`bus::admin`) |
 
 pub mod actions;
+pub mod messages;
 pub mod screens;
 pub mod templates;
 
@@ -21,7 +23,9 @@ pub fn admin_section() -> bui_server::admin::Section {
     bui_server::admin::Section::new(crate::auth::APP, "Messaging")
         .icon(bui::Icon::Inbox)
         .entry("Overview", "/admin", bui::Icon::Info)
+        .entry("Messages", "/admin/messages", bui::Icon::Inbox)
         .entry("Templates", "/admin/templates", bui::Icon::Mail)
+        .entry("Outbox", "/admin/outbox", bui::Icon::Archive)
         .entry("Bus", bus::admin::ROUTE, bui::Icon::Refresh)
 }
 
