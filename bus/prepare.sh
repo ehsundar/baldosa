@@ -1,21 +1,15 @@
 #!/usr/bin/env bash
 # Refreshes the bus's offline query cache (.sqlx) from the database in BUS_DATABASE_URL; `--check` fails
 # instead when the committed cache differs. That database is throwaway: schema `bus` is dropped and
-# rebuilt from migrations/ each time (with psql, or the dev compose stack's psql). The macros write the
+# rebuilt from migrations/ each time (with psql). The macros write the
 # cache themselves (SQLX_OFFLINE_DIR), so no sqlx-cli is needed (sqlx.toml would need one built with
 # `sqlx-toml`).
 set -euo pipefail
 cd "$(dirname "$0")"
-: "${BUS_DATABASE_URL:?set BUS_DATABASE_URL (local: postgres://bus:bus@localhost:5432/bus)}"
+: "${BUS_DATABASE_URL:?set BUS_DATABASE_URL (dev: postgres://bus_dev:bus_dev@10.77.77.1:5432/bus_dev)}"
 
-if command -v psql >/dev/null; then
-    run_psql() { psql "$BUS_DATABASE_URL" -q -v ON_ERROR_STOP=1 "$@"; }
-else
-    run_psql() {
-        docker compose -f ../baldosa/infra/docker-compose.dev.yml exec -T postgres \
-            psql -U bus -d bus -q -v ON_ERROR_STOP=1 "$@"
-    }
-fi
+command -v psql >/dev/null || { echo "psql is required (brew install libpq / apt install postgresql-client)" >&2; exit 1; }
+run_psql() { psql "$BUS_DATABASE_URL" -q -v ON_ERROR_STOP=1 "$@"; }
 {
     echo "SET client_min_messages = warning;"
     echo "DROP SCHEMA IF EXISTS bus CASCADE;"

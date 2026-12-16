@@ -53,13 +53,41 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
   `bui/contracts/bui-fixtures/`. Contracts are generated from the Rust code and committed (`just gen`).
 - Tests: domain → unit tests; repositories, screens, actions → integration tests against real Postgres
   (`sqlx::test`). Web → Vitest (+ Playwright where useful). iOS → XCTest / Swift Testing.
-- Local infra: `baldosa/infra/docker-compose.dev.yml` (Postgres + MinIO as the R2 stand-in). Never use real
-  Cloudflare, Hetzner or Google credentials in code, tests or commits.
+- Local infra: `baldosa/infra/docker-compose.dev.yml` (MinIO as the R2 stand-in, and the gateway); Postgres
+  is the shared dev databases below. Never use real Cloudflare, Hetzner or Google credentials in code, tests
+  or commits.
 - Keep docs in step with code: if behaviour differs from a doc, fix the doc in the same commit. Significant,
   hard-to-reverse decisions get a new ADR in `docs/adr/` (next free number) and a row in `docs/README.md`.
 
+## Development environment (every machine)
+
+One developer, several machines: the laptop (macOS) and the VM `hetzner` (Ubuntu, as root, where Claude
+Code runs with Remote Control). The same rules hold on each; `hostname` tells you where you are.
+
+- **Databases: dev databases only** (ADR-0032). Every app uses `<app>_dev` on the VM's PostgreSQL at
+  `10.77.77.1:5432`, over the WireGuard VPN, from every machine, the VM included:
+  `postgres://<app>_dev:<app>_dev@10.77.77.1:5432/<app>_dev`. The justfile and `.cargo/config.toml` already
+  use them. `just db-check` says whether they answer; if not, the VPN is down: ask, don't work around it.
+- **Never** connect to a production (`<app>`) or staging (`<app>_staging`) database, never use the
+  `postgres` superuser or `sudo -u postgres` for development, and never point a dev command at
+  `localhost:5432` on the VM (that is production's port). Never open 5432 beyond the VPN.
+- No Postgres container. A new app gets its dev database by adding its name to
+  `platform/postgres/dev-dbs.sh` and running `just dev-dbs`.
+- `DEV_PG_HOST` points everything at another Postgres with the same `_dev` roles (for example a local one);
+  the names keep the `_dev` suffix wherever they live.
+- **On the VM, production runs next to you.** Don't touch the live services or their files: the systemd
+  units (identity, baldosa-api, finexito, cms, store, the backup), `/opt/platform`, `/etc/store`, the Caddy and
+  cloudflared config, `/root/platform-db-credentials`, `/root/*.env`, the firewall, WireGuard. Changes to them
+  go through `platform/` in Git and `just deploy` / `just deploy-config`, when the owner says so. The VM has
+  2 vCPUs and 4 GB shared with production: one cargo build at a time, no `just dev` (it starts every app),
+  and stop anything you started when you are done.
+- Work lives in `/root/code/baldosa` on the VM and `~/Work/ehsundar/baldosa` on the laptop.
+
 ## Git
 
+- **One branch: `main`.** No feature branches, worktrees or PRs: commit straight to `main`. Start with
+  `git pull --ff-only` (the other machine may have pushed), commit in small steps once the checks for what
+  changed pass, and push only when the owner asks: a push to `main` can deploy (`.github/workflows/deploy.yml`).
 - Conventional Commits (`feat(grid): …`, `fix(ledger): …`, `docs: …`).
 - **Never** mention Claude, Anthropic or Claude Code in commit messages, and no `Co-Authored-By` trailers.
 - Never commit secrets (`.env`, keys, tokens). Never push unless the user explicitly asks. Never rewrite

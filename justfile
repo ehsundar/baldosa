@@ -3,8 +3,11 @@
 set dotenv-load := true
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Local default, overridden by the environment or .env (cp .env.example .env).
-export DATABASE_URL := env("DATABASE_URL", "postgres://baldosa:baldosa@localhost:5432/baldosa")
+# Development databases (ADR-0032): `<app>_dev` on the VM's PostgreSQL, reached over the WireGuard VPN at
+# 10.77.77.1 from every machine, the VM included. DEV_PG_HOST points them at another Postgres that has the
+# same roles (e.g. a local one: platform/postgres/dev-dbs.sh). Never a production or staging database.
+pg := env("DEV_PG_HOST", "10.77.77.1") + ":5432"
+export DATABASE_URL := env("DATABASE_URL", "postgres://baldosa_dev:baldosa_dev@" + pg + "/baldosa_dev")
 
 compose := "docker compose -f baldosa/infra/docker-compose.dev.yml"
 web_pkg := "baldosa/clients/web/package.json"
@@ -13,18 +16,19 @@ web_pkg := "baldosa/clients/web/package.json"
 default:
     @just --list
 
-# Identity service, Finexito, CMS and store databases (local; their migrations run when they start).
-identity_db := "postgres://identity:identity@localhost:5432/identity"
-finexito_db := "postgres://finexito:finexito@localhost:5432/finexito"
-cms_db := "postgres://cms:cms@localhost:5432/cms"
-store_db := "postgres://store:store@localhost:5432/store"
+# Identity service, Finexito, CMS, store and messaging dev databases (their migrations run when they start).
+identity_db := "postgres://identity_dev:identity_dev@" + pg + "/identity_dev"
+finexito_db := "postgres://finexito_dev:finexito_dev@" + pg + "/finexito_dev"
+cms_db := "postgres://cms_dev:cms_dev@" + pg + "/cms_dev"
+store_db := "postgres://store_dev:store_dev@" + pg + "/store_dev"
+messaging_db := "postgres://messaging_dev:messaging_dev@" + pg + "/messaging_dev"
 # The bus crate's own database: its offline query cache is prepared against it, its tests start from it.
-bus_db := "postgres://bus:bus@localhost:5432/bus"
+bus_db := "postgres://bus_dev:bus_dev@" + pg + "/bus_dev"
 
 # Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /c/, /store/ and /admin/: infra, migrations, the
 # identity service (:8081/:8082, dev sign-in on), the API on :8080 and the web client on :5173.
 # BALDOSA_DEV_AUTH=1 (dev tools in the API) unless the environment already sets it.
-dev: infra-up migrate
+dev: db-check infra-up migrate
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
@@ -100,10 +104,14 @@ grant email role:
 identity:
     cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" cargo run -- serve
 
-# Create the identity, Finexito, CMS, store and bus roles and databases in an existing dev volume (fresh volumes get them
-# automatically; safe to repeat).
-dev-dbs:
-    {{ compose }} exec -T postgres psql -U baldosa -d baldosa -v ON_ERROR_STOP=1 < baldosa/infra/postgres/dev-init.sql
+# Create or re-assert every `<app>_dev` role and database on the VM's PostgreSQL (ADR-0032; safe to repeat).
+# Needs root SSH to the VM. Add a new app's name to platform/postgres/dev-dbs.sh first.
+dev-dbs host="hetzner":
+    ssh {{ host }} 'sudo bash -s' < platform/postgres/dev-dbs.sh
+
+# Check that the dev databases answer (the VPN must be up, except on the VM itself).
+db-check:
+    @pg_isready -q -h "{{ replace(pg, ':5432', '') }}" -p 5432 -t 5 || { echo "dev Postgres at {{ pg }} does not answer: connect the WireGuard VPN (docs/10-development.md §5)"; exit 1; }
 
 # Run only the web client (http://localhost:5173/baldosa/; through the gateway: http://localhost:8000/baldosa/).
 web:
@@ -113,26 +121,30 @@ web:
 gallery:
     pnpm -C bui/web dev
 
-# Start Postgres, MinIO and the gateway (shared by every worktree: compose project `baldosa`) and create
-# the buckets.
+# Start MinIO and the gateway (compose project `baldosa`) and create the buckets. Postgres is not local:
+# the dev databases live on the VM (ADR-0032, `just db-check`).
 infra-up:
-    {{ compose }} up -d --wait postgres minio gateway
+    {{ compose }} up -d --wait minio gateway
     {{ compose }} run --rm minio-init
 
 # Stop the local infrastructure (data volumes are kept).
 infra-down:
     {{ compose }} down
 
-# Apply pending database migrations.
+# Apply pending migrations to every app's dev database (the `sqlx` macros check queries against them).
 migrate:
-    # Offline build: the query cache must not depend on the migrations this recipe is about to apply.
+    # Offline builds: the query cache must not depend on the migrations this recipe is about to apply.
     cd baldosa/server && SQLX_OFFLINE=true cargo run -q --bin baldosa -- migrate
+    cd identity && SQLX_OFFLINE=true DATABASE_URL="{{ identity_db }}" cargo run -q -- migrate
+    cd finexito/server && SQLX_OFFLINE=true DATABASE_URL="{{ finexito_db }}" cargo run -q -- migrate
+    cd cms/server && SQLX_OFFLINE=true DATABASE_URL="{{ cms_db }}" cargo run -q -- migrate
+    cd store/server && SQLX_OFFLINE=true DATABASE_URL="{{ store_db }}" cargo run -q -- migrate
 
 # New sequential SQL migration: just migration-add create_rentals
 migration-add name:
     cd baldosa/server && sqlx migrate add --sequential {{ name }}
 
-# Drop, recreate and migrate the local database, then seed it.
+# Drop, recreate and migrate Baldosa's dev database (baldosa_dev), then seed it.
 db-reset:
     cd baldosa/server && sqlx database reset -y
     just seed
@@ -160,7 +172,7 @@ sqlx-prepare:
     cd baldosa/server && cargo sqlx prepare --workspace -- --all-targets
 
 # Refresh the bus crate's offline query cache in bus/.sqlx (commit the result); rebuilds schema `bus` in
-# its dev database first. Needs `just infra-up` (and `just dev-dbs` on an older volume).
+# its dev database (bus_dev) first.
 bus-prepare:
     BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh
 
@@ -196,7 +208,8 @@ check:
     just gen-check
     @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web typecheck && pnpm -C baldosa/clients/web lint; else echo "baldosa/clients/web not found: skipping web checks"; fi
 
-# All tests: Rust (unit + integration against local Postgres) and, if present, web.
+# All tests: Rust (unit + integration against the dev databases; `sqlx::test` makes a throwaway database per
+# test) and, if present, web.
 test:
     cd baldosa/server && cargo test
     cd bui/rust && cargo test

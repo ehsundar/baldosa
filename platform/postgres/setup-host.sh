@@ -15,6 +15,7 @@
 #     closed to the internet;
 #   - creates, per name, a login role and a database it owns, plus `<name>_staging`; CONNECT is revoked
 #     from PUBLIC, so one app cannot even open another app's database;
+#   - creates `<name>_dev` databases for development (platform/postgres/dev-dbs.sh, ADR-0032);
 #   - creates the `backup` role (pg_read_all_data, socket only, no password);
 #   - writes new passwords and connection URLs to /root/platform-db-credentials (mode 600), for the
 #     containers and the VPN; nothing secret is printed.
@@ -84,6 +85,8 @@ host    sameuser  all       $platform_subnet    scram-sha-256
 host    sameuser  all       $vpn_subnet         scram-sha-256
 host    sameuser  all       127.0.0.1/32        scram-sha-256
 host    sameuser  all       ::1/128             scram-sha-256
+# Development roles (group dev), VPN only: platform/postgres/dev-dbs.sh, ADR-0032.
+host    all       +dev      $vpn_subnet         scram-sha-256
 HBA
 chown postgres:postgres "$hba"
 chmod 640 "$hba"
@@ -144,5 +147,8 @@ for db in $databases; do
     ensure_role_and_db "$db"
     ensure_role_and_db "${db}_staging"
 done
+
+# Development databases next to production and staging (ADR-0032).
+"$(dirname "$0")/dev-dbs.sh"
 
 log "done. New credentials, if any, were appended to $creds"

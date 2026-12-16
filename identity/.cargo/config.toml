@@ -2,4 +2,4 @@
 # baldosa/infra/docker-compose.dev.yml (database `identity`). An exported DATABASE_URL (CI, .env) wins.
 # Development credentials only; not a secret.
 [env]
-DATABASE_URL = { value = "postgres://identity:identity@localhost:5432/identity", force = false }
+DATABASE_URL = { value = "postgres://identity_dev:identity_dev@10.77.77.1:5432/identity_dev", force = false }

@@ -1,4 +1,4 @@
-# Local development infrastructure: PostgreSQL 17 (databases baldosa and identity), MinIO (the local
+# Local development infrastructure: MinIO (the local
 # stand-in for Cloudflare R2) and the platform gateway (Caddy, platform/caddy/Caddyfile.dev: the production
 # path rules) on
 # http://localhost:8000, in front of the processes you run on the host:
@@ -10,29 +10,13 @@
 # Open http://localhost:8000/baldosa/.
 #
 # The fixed project name means every git worktree shares the same containers and volumes.
+# PostgreSQL is not here: the dev databases (`<app>_dev`) live on the VM, over the VPN (ADR-0032).
 # Credentials here are for local development only; they are not secrets and are never used elsewhere.
 #
 #   docker compose -f baldosa/infra/docker-compose.dev.yml up -d     (or: just infra-up)
 name: baldosa
 
 services:
-  postgres:
-    image: postgres:17
-    environment:
-      POSTGRES_USER: baldosa
-      POSTGRES_PASSWORD: baldosa
-      POSTGRES_DB: baldosa
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-      - ./postgres/dev-init.sql:/docker-entrypoint-initdb.d/10-identity.sql:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U baldosa -d baldosa"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-
   # MinIO no longer publishes images to Docker Hub (minio/minio) or anonymously to quay.io;
   # pgsty/minio is a maintained community build of the same server and also ships `mc`.
   minio:
@@ -90,5 +74,4 @@ services:
       - ../../platform/caddy/snippets.caddy:/etc/caddy/snippets.caddy:ro
 
 volumes:
-  pgdata:
   miniodata:

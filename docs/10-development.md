@@ -4,7 +4,8 @@
 in `baldosa/clients/`), the platform identity service, the VM's configuration (`platform/`) and the
 landing page. The server owns every contract: the data API (OpenAPI) and the Baldosa UI protocol (JSON
 Schema). Clients generate their types from those contracts and prove conformance against shared
-fixtures. Local development uses Docker only for PostgreSQL (and MinIO as an R2 stand-in). A `justfile`
+fixtures. Development databases are `<app>_dev` on the VM's PostgreSQL, reached over the VPN from every machine
+(ADR-0032); Docker runs only MinIO (the R2 stand-in) and the gateway. A `justfile`
 at the root wraps common commands.
 
 ---
@@ -46,9 +47,8 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   │   │   └── src/                 # shell/ grid/ bui/ islands/ gen/ (generated, do not edit)
 │   │   └── ios/                     # Swift + SwiftUI + Metal
 │   └── infra/
-│       ├── docker-compose.dev.yml   # local: postgres + minio + gateway (Caddy on :8000), project `baldosa`
+│       ├── docker-compose.dev.yml   # local: minio + gateway (Caddy on :8000), project `baldosa`
 │       ├── minio/init.sh            # creates baldosa-public (anonymous read) and baldosa-private
-│       ├── postgres/dev-init.sql    # the local identity, Finexito, CMS, store and bus databases
 │       └── r2/                      # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
 ├── finexito/                        # the task manager (docs/17-finexito.md)
 │   ├── server/                      # crate `finexito`: axum, hand-written SQL, BUI screens and actions
@@ -159,7 +159,7 @@ See the [local development runbook](runbooks/local-development.md).
 | Web client (Vite, direct) | `http://localhost:5173/baldosa/` |
 | Store | `http://localhost:8000/store/` (gateway); server `:8085` (public), `:8086` (internal); Vite `:5177`; Baldosa's internal listener `:8090` |
 | iOS client | Simulator → `http://localhost:8080` |
-| Postgres | `localhost:5432` |
+| Postgres (dev databases on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md)) | `10.77.77.1:5432`, `<app>_dev` |
 | MinIO (R2 stand-in) | `http://localhost:9000` (console `:9001`) |
 
 ## 6. Seed data

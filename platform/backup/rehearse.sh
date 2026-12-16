@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Local backup + restore rehearsal (docs/runbooks/backup-restore.md). Runs on a developer machine only.
 #
-#   platform/backup/rehearse.sh              dump the dev database (`just infra-up`, compose project
-#                                            `baldosa`) with the backup image, upload it to local MinIO
+#   platform/backup/rehearse.sh              dump the dev database (baldosa_dev on the VM over the VPN,
+#                                            ADR-0032; MinIO from `just infra-up`) with the backup image, upload it to local MinIO
 #                                            (bucket baldosa-backups), restore it into a throwaway
 #                                            postgres:17 container and compare exact row counts.
 #   platform/backup/rehearse.sh --from-key KEYskip the dump: fetch KEY from the bucket configured by the
@@ -46,13 +46,13 @@ store_env=(
     -e "R2_BACKUP_SECRET_ACCESS_KEY=${R2_BACKUP_SECRET_ACCESS_KEY:-baldosa-dev-secret}"
     -e "R2_BACKUP_BUCKET=${R2_BACKUP_BUCKET:-baldosa-backups}"
 )
-# Source database: the dev Postgres by default. REHEARSAL_SOURCE_* point it at another server on the same
-# network (e.g. a throwaway copy filled with synthetic rows).
+# Source database: Baldosa's dev database on the VM over the VPN by default (ADR-0032). REHEARSAL_SOURCE_*
+# point it at another server (e.g. a throwaway copy filled with synthetic rows).
 dev_db_env=(
-    -e "PGHOST=${REHEARSAL_SOURCE_HOST:-postgres}"
-    -e PGUSER=baldosa
-    -e "PGPASSWORD=${REHEARSAL_SOURCE_PASSWORD:-baldosa}"
-    -e PGDATABASE=baldosa
+    -e "PGHOST=${REHEARSAL_SOURCE_HOST:-10.77.77.1}"
+    -e "PGUSER=${REHEARSAL_SOURCE_USER:-baldosa_dev}"
+    -e "PGPASSWORD=${REHEARSAL_SOURCE_PASSWORD:-baldosa_dev}"
+    -e "PGDATABASE=${REHEARSAL_SOURCE_DATABASE:-baldosa_dev}"
 )
 run() {
     docker run --rm --network "$network" "${store_env[@]}" -e "BACKUP_PREFIX=${BACKUP_PREFIX:-pg}" "$@"
