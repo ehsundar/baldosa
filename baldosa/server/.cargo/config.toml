@@ -2,4 +2,4 @@
 # infra/docker-compose.dev.yml without extra setup. An exported DATABASE_URL (CI, .env via just) wins.
 # Development credentials only; not a secret.
 [env]
-DATABASE_URL = { value = "postgres://baldosa_dev:baldosa_dev@10.77.77.1:5432/baldosa_dev", force = false }
+DATABASE_URL = { value = "postgres://baldosa_dev:baldosa_dev@db.vpn.internal:5432/baldosa_dev", force = false }

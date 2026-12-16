@@ -24,9 +24,10 @@ VPN (10.77.77.0/24) and the container bridge.
    name, next to `<app>` (production) and `<app>_staging`: `identity_dev`, `baldosa_dev`, `finexito_dev`,
    `cms_dev`, `store_dev`, `bus_dev`, `messaging_dev`. `platform/postgres/dev-dbs.sh` creates them
    (idempotent; `setup-host.sh` runs it, `just dev-dbs` runs it over SSH). A new app adds its name there.
-2. **Reached only over the VPN, at `10.77.77.1:5432`, from every machine, the VM included.** The VM talks to
-   its own VPN address, so URLs are the same everywhere:
-   `postgres://<app>_dev:<app>_dev@10.77.77.1:5432/<app>_dev`. Postgres is never exposed beyond the VPN.
+2. **Reached only over the VPN, at `db.vpn.internal:5432` (10.77.77.1, the VM's VPN address; IPv4 only), from
+   every machine, the VM included.** The VPN's resolver serves the name (`platform/vpn/add-peer.sh`), and the VM
+   talks to its own VPN address, so URLs are the same everywhere:
+   `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/<app>_dev`. Postgres is never exposed beyond the VPN.
 3. **Dev credentials are not secrets** and are committed (password = role name). What keeps production
    safe is the database, not the password:
    - every dev role belongs to the NOLOGIN group `dev`; the only extra `pg_hba.conf` rule is

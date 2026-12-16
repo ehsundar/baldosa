@@ -6,7 +6,8 @@
 #   sudo ./add-peer.sh --remove <name>                    revoke a device immediately
 #   sudo ./add-peer.sh --sync-dns                         regenerate <name>.vpn.internal records
 #
-# Every device is reachable as <name>.vpn.internal (and the VM as server.vpn.internal) while on the VPN.
+# Every device is reachable as <name>.vpn.internal (and the VM as server.vpn.internal, its PostgreSQL as
+# db.vpn.internal) while on the VPN.
 # By default the client routes everything through the VPN (full tunnel, DNS via the VPN resolver).
 # --split routes only the VPN subnet (reach other devices, nothing else).
 # --pubkey: the device generated its own key pair (best: the private key never leaves it); the
@@ -38,6 +39,9 @@ sync_dns() {
     printf 'local-data: "server.%s. 300 IN A 10.77.77.1"\n' "$d"
     printf 'local-data: "server.%s. 300 IN AAAA fd77:77:77::1"\n' "$d"
     printf 'local-data-ptr: "10.77.77.1 server.%s."\n' "$d"
+    # PostgreSQL on the VM (dev databases, ADR-0032). IPv4 only: pg_hba.conf and ufw admit the VPN's
+    # 10.77.77.0/24, not its IPv6 range, so an AAAA record would send clients to a refused address.
+    printf 'local-data: "db.%s. 300 IN A 10.77.77.1"\n' "$d"
     awk '/^# peer: /{n=$3} /^AllowedIPs = /{sub(/\/32,/,"",$3); sub(/\/128$/,"",$4); print n, $3, $4}' "$WG_CONF" |
       while read -r n v4 v6; do
         printf 'local-data: "%s.%s. 300 IN A %s"\n' "$n" "$d" "$v4"

@@ -19,7 +19,7 @@ What it gives you:
 | VPN subnet | `10.77.77.0/24`, `fd77:77:77::/64` (chosen to avoid common home, office and Docker ranges) |
 | Server | `10.77.77.1` / `fd77:77:77::1` — also the DNS resolver |
 | Devices | `.2` onwards, allocated by `add-peer.sh` in order (`.2` laptop, `.3` phone) |
-| Names | `<device>.vpn.internal` (e.g. `laptop.vpn.internal`), `server.vpn.internal` for the VM; reverse lookups too |
+| Names | `<device>.vpn.internal` (e.g. `laptop.vpn.internal`), `server.vpn.internal` for the VM, `db.vpn.internal` for its PostgreSQL (IPv4 only); reverse lookups too |
 | Crypto | WireGuard (Curve25519, ChaCha20-Poly1305) + a per-device pre-shared key (extra, post-quantum layer) |
 | Client MTU | 1380 (safe on mobile, PPPoE and tunnelled office networks); the server clamps TCP MSS |
 

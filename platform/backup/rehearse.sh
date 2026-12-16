@@ -49,7 +49,7 @@ store_env=(
 # Source database: Baldosa's dev database on the VM over the VPN by default (ADR-0032). REHEARSAL_SOURCE_*
 # point it at another server (e.g. a throwaway copy filled with synthetic rows).
 dev_db_env=(
-    -e "PGHOST=${REHEARSAL_SOURCE_HOST:-10.77.77.1}"
+    -e "PGHOST=${REHEARSAL_SOURCE_HOST:-db.vpn.internal}"
     -e "PGUSER=${REHEARSAL_SOURCE_USER:-baldosa_dev}"
     -e "PGPASSWORD=${REHEARSAL_SOURCE_PASSWORD:-baldosa_dev}"
     -e "PGDATABASE=${REHEARSAL_SOURCE_DATABASE:-baldosa_dev}"

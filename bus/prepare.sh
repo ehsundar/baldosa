@@ -6,7 +6,7 @@
 # `sqlx-toml`).
 set -euo pipefail
 cd "$(dirname "$0")"
-: "${BUS_DATABASE_URL:?set BUS_DATABASE_URL (dev: postgres://bus_dev:bus_dev@10.77.77.1:5432/bus_dev)}"
+: "${BUS_DATABASE_URL:?set BUS_DATABASE_URL (dev: postgres://bus_dev:bus_dev@db.vpn.internal:5432/bus_dev)}"
 
 command -v psql >/dev/null || { echo "psql is required (brew install libpq / apt install postgresql-client)" >&2; exit 1; }
 run_psql() { psql "$BUS_DATABASE_URL" -q -v ON_ERROR_STOP=1 "$@"; }

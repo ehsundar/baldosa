@@ -4,9 +4,9 @@ set dotenv-load := true
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # Development databases (ADR-0032): `<app>_dev` on the VM's PostgreSQL, reached over the WireGuard VPN at
-# 10.77.77.1 from every machine, the VM included. DEV_PG_HOST points them at another Postgres that has the
+# db.vpn.internal (10.77.77.1) from every machine, the VM included. DEV_PG_HOST points them at another Postgres that has the
 # same roles (e.g. a local one: platform/postgres/dev-dbs.sh). Never a production or staging database.
-pg := env("DEV_PG_HOST", "10.77.77.1") + ":5432"
+pg := env("DEV_PG_HOST", "db.vpn.internal") + ":5432"
 export DATABASE_URL := env("DATABASE_URL", "postgres://baldosa_dev:baldosa_dev@" + pg + "/baldosa_dev")
 
 compose := "docker compose -f baldosa/infra/docker-compose.dev.yml"

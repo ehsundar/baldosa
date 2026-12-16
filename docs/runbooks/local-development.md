@@ -77,7 +77,7 @@ The compose project is named `baldosa`. PostgreSQL is not in it: see the dev dat
 | Identity service | http://localhost:8081 (public), :8082 (internal) | — |
 | Web client (Vite) | http://localhost:5173/baldosa/ | — |
 | Store | http://localhost:8000/store/; server :8085 (public), :8086 (internal); Vite :5177 | — |
-| Postgres 17 (on the VM, over the VPN) | `postgres://<app>_dev:<app>_dev@10.77.77.1:5432/<app>_dev` for identity, baldosa, finexito, cms, store, bus, messaging | role = password = database (not secrets, ADR-0032) |
+| Postgres 17 (on the VM, over the VPN) | `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/<app>_dev` for identity, baldosa, finexito, cms, store, bus, messaging | role = password = database (not secrets, ADR-0032) |
 | MinIO S3 API | http://localhost:9000 | `baldosa-dev` / `baldosa-dev-secret` |
 | MinIO console | http://localhost:9001 | same |
 | Local CDN (public bucket) | http://localhost:9000/baldosa-public | anonymous read |

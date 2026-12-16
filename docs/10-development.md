@@ -159,7 +159,7 @@ See the [local development runbook](runbooks/local-development.md).
 | Web client (Vite, direct) | `http://localhost:5173/baldosa/` |
 | Store | `http://localhost:8000/store/` (gateway); server `:8085` (public), `:8086` (internal); Vite `:5177`; Baldosa's internal listener `:8090` |
 | iOS client | Simulator → `http://localhost:8080` |
-| Postgres (dev databases on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md)) | `10.77.77.1:5432`, `<app>_dev` |
+| Postgres (dev databases on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md)) | `db.vpn.internal:5432`, `<app>_dev` |
 | MinIO (R2 stand-in) | `http://localhost:9000` (console `:9001`) |
 
 ## 6. Seed data

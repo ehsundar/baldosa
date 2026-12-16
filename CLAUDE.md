@@ -65,8 +65,8 @@ One developer, several machines: the laptop (macOS) and the VM `hetzner` (Ubuntu
 Code runs with Remote Control). The same rules hold on each; `hostname` tells you where you are.
 
 - **Databases: dev databases only** (ADR-0032). Every app uses `<app>_dev` on the VM's PostgreSQL at
-  `10.77.77.1:5432`, over the WireGuard VPN, from every machine, the VM included:
-  `postgres://<app>_dev:<app>_dev@10.77.77.1:5432/<app>_dev`. The justfile and `.cargo/config.toml` already
+  `db.vpn.internal:5432`, over the WireGuard VPN, from every machine, the VM included:
+  `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/<app>_dev`. The justfile and `.cargo/config.toml` already
   use them. `just db-check` says whether they answer; if not, the VPN is down: ask, don't work around it.
 - **Never** connect to a production (`<app>`) or staging (`<app>_staging`) database, never use the
   `postgres` superuser or `sudo -u postgres` for development, and never point a dev command at
