@@ -123,16 +123,22 @@ The CMS gains one template file, `cms/server/templates/messaging.copy.toml` ([Te
 | `sms_text` *(later)* | `long_text` | 640 | sms, whatsapp |
 | `push_title`, `push_body` *(later)* | `text` | 60, 180 | push |
 
-Policy: space `messaging`, `create = "editor"`, `read = "owner"` (editors only in practice),
-`publish = "draft"` (an explicit Publish, so a half-edited email never goes out). One document per message
-template, `external_ref = message:<id>`; the CMS seed creates them from `messaging/server/copy/<id>.md`
-seed files (front matter per field), like fragments.
+Policy: space `messaging` (not mounted), `create = "editor"`, `read = "owner"` (editors only in practice),
+`publish = "on_save"`: the CMS's `version` is the revision, and a half-edited wording is held back by
+messaging's check below rather than by a Publish step (the CMS has no draft for documents). One document
+per message template, owned by nobody (`owner_id` null), `external_ref = message:<id>`; editors write them
+in the CMS admin's **Documents** (**+** new, **Edit**), and `cms seed` creates them from
+`messaging/server/copy/<id>.md` (TOML front matter, one string per field, nothing after it). The
+template projects every field, so `document.saved` carries the whole wording.
 
-**Messaging keeps the copy it may use.** The CMS has a subscriber `messaging` (`[subscribers.messaging]
-templates = ["messaging.copy"]`, the same signed delivery as Baldosa's ads). On `cms.document.saved`
-messaging's `copy-check` subscription:
+**Messaging keeps the copy it may use.** The CMS delivers to messaging like to Baldosa (`[apps.messaging]
+templates = ["messaging.copy"]`, events to `http://127.0.0.1:8089/internal/cms/events`, header
+`Cms-Signature`, secret `cms.secret` on messaging's side). The receiver puts each event on messaging's bus
+as `cms.document.saved` / `cms.document.deleted` (dedup `cms:<message id>`) and does nothing else. Its
+`copy-check` subscription:
 
-1. finds the message template from `external_ref` (unknown: skipped, shown in the admin);
+1. finds the message template from `external_ref` (unknown: stored as refused, "Copy for no template" in
+   the admin's Templates; another CMS template or no `message:` name: skipped);
 2. checks every `{{name}}` in every field against the template's parameters, and that every channel the
    template uses has its fields (email needs subject and body);
 3. stores the revision in `copies` as `valid` or `refused` with the reasons. A refused revision never
@@ -140,9 +146,10 @@ messaging's `copy-check` subscription:
 
 A message uses the newest valid revision at plan time and records `copy_rev`, so the admin can always show
 exactly what someone received. A template with no valid copy yet makes `message-plan` retry, and
-dead-letter after its attempts (visible, replayable once the copy is published). `messaging admin
-copy-resync` asks the CMS (`GET /internal/documents?template=messaging.copy`) for every live revision, for a
-fresh database or a missed event.
+dead-letter after its attempts (visible, replayable once the copy is published). A revision delivered
+again is checked again (a deploy may have changed the template). A hidden document's revisions are
+withdrawn until it is shown again; a deleted one's for good. For a fresh database or a missed event,
+`cms resend --app messaging` publishes every `messaging.copy` document again (no listing endpoint).
 
 ### 3.1 Rendering
 

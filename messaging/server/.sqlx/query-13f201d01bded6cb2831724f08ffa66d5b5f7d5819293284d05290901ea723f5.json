@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT document_id, rev, template, fields, status, problems, received_at, withdrawn_at\n           FROM copies\n          WHERE template = $1 AND status = 'valid' AND withdrawn_at IS NULL\n          ORDER BY received_at DESC, rev DESC\n          LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "document_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "copies",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "rev",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "copies",
+            "name": "rev"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "template",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copies",
+            "name": "template"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "fields",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "copies",
+            "name": "fields"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "copies",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "problems",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "copies",
+            "name": "problems"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "received_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "copies",
+            "name": "received_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "withdrawn_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "copies",
+            "name": "withdrawn_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "13f201d01bded6cb2831724f08ffa66d5b5f7d5819293284d05290901ea723f5"
+}

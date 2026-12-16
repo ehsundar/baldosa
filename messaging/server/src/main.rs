@@ -63,8 +63,8 @@ async fn serve(config: Config, db: sqlx::PgPool) -> anyhow::Result<()> {
     if config.database.migrate_on_start {
         migrate(&db).await.context("migrations")?;
     }
-    let state = AppState::new(config, db.clone());
-    let bus = jobs::build(db, Arc::clone(&state.config))
+    let state = AppState::new(config, db.clone()).context("message templates")?;
+    let bus = jobs::build(db, Arc::clone(&state.config), Arc::clone(&state.templates))
         .await
         .context("declaring the bus's subscriptions and schedules")?;
     let (stop, stopped) = watch::channel(false);

@@ -5,6 +5,7 @@
 pub mod admin;
 pub mod app;
 pub mod auth;
+pub mod cms;
 pub mod config;
 pub mod copy;
 pub mod error;

@@ -2,8 +2,6 @@
 //! One database per test (`sqlx::test`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use std::sync::Arc;
-
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -21,11 +19,11 @@ use uuid::Uuid;
 
 async fn state(pool: &PgPool) -> AppState {
     migrate(pool).await.unwrap();
-    let config = Config::defaults().unwrap();
-    jobs::build(pool.clone(), Arc::new(config.clone()))
+    let s = AppState::new(Config::defaults().unwrap(), pool.clone()).unwrap();
+    jobs::build(pool.clone(), s.config.clone(), s.templates.clone())
         .await
         .unwrap();
-    AppState::new(config, pool.clone())
+    s
 }
 
 async fn get(app: axum::Router, path: &str, permissions: Option<&str>) -> (StatusCode, Value) {

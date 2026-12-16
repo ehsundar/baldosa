@@ -14,23 +14,33 @@ use axum::{
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
-use crate::{auth, config::Config, error::ApiError, internal, ui};
+use crate::{
+    auth,
+    config::Config,
+    error::ApiError,
+    internal,
+    templates::{TemplateError, Templates},
+    ui,
+};
 
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
     pub db: PgPool,
+    /// The message templates (compiled in, checked at start-up).
+    pub templates: Arc<Templates>,
     /// Publishes on messaging's bus within a caller's transaction.
     pub publisher: bus::Publisher,
 }
 
 impl AppState {
-    pub fn new(config: Config, db: PgPool) -> Self {
-        Self {
+    pub fn new(config: Config, db: PgPool) -> Result<Self, TemplateError> {
+        Ok(Self {
+            templates: Arc::new(Templates::load(&config.limits.messaging)?),
             publisher: bus::Publisher::new(config.limits.bus.clone()),
             config: Arc::new(config),
             db,
-        }
+        })
     }
 }
 

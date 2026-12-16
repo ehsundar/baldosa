@@ -3,6 +3,7 @@
 //!
 //! | Subscription | Pattern | Handler |
 //! |---|---|---|
+//! | `copy-check` | `cms.document.*` | [`crate::cms::copy_check`]: stores each copy revision, valid or refused |
 //! | `idempotency-sweep` | `idempotency.sweep` (schedule, every `limits.api.idempotency_sweep_secs`) | [`sweep_idempotency`] |
 
 use std::{sync::Arc, time::Duration};
@@ -11,13 +12,14 @@ use bus::{Bus, Ctx, Delivered, Every, HandlerError, HandlerResult, Outcome};
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::config::Config;
+use crate::{cms, config::Config, templates::Templates};
 
 pub const IDEMPOTENCY_SWEEP: &str = "idempotency.sweep";
 
 /// What handlers share.
 pub struct Services {
     pub config: Arc<Config>,
+    pub templates: Arc<Templates>,
     pub publisher: bus::Publisher,
 }
 
@@ -28,13 +30,19 @@ pub fn services(ctx: &Ctx) -> Result<Arc<Services>, HandlerError> {
 }
 
 /// Declares messaging's subscriptions and schedules on `pool` (migrated) and returns the bus to run.
-pub async fn build(pool: PgPool, config: Arc<Config>) -> Result<Bus, bus::Error> {
+pub async fn build(
+    pool: PgPool,
+    config: Arc<Config>,
+    templates: Arc<Templates>,
+) -> Result<Bus, bus::Error> {
     let services = Arc::new(Services {
         publisher: bus::Publisher::new(config.limits.bus.clone()),
         config: config.clone(),
+        templates,
     });
     Bus::builder(pool, config.bus.clone(), config.limits.bus.clone())
         .state(services)
+        .subscribe("copy-check", "cms.document.*", cms::copy_check)
         .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
         .schedule(
             "idempotency-sweep",

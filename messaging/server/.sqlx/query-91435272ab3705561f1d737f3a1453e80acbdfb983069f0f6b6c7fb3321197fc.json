@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO copies (document_id, rev, template, fields, status, problems)\n         VALUES ($1, $2, $3, $4, $5, $6)\n         ON CONFLICT (document_id, rev) DO UPDATE\n            SET template = EXCLUDED.template, fields = EXCLUDED.fields,\n                status = EXCLUDED.status, problems = EXCLUDED.problems",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "91435272ab3705561f1d737f3a1453e80acbdfb983069f0f6b6c7fb3321197fc"
+}
