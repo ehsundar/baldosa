@@ -108,6 +108,12 @@ identity:
 # Needs root SSH to the VM. Add a new app's name to platform/postgres/dev-dbs.sh first.
 dev-dbs host="hetzner":
     ssh {{ host }} 'sudo bash -s' < platform/postgres/dev-dbs.sh
+    ssh {{ host }} 'sudo bash -s' < platform/postgres/owner-role.sh
+
+# Create (or with --rotate, re-key) the `owner` login: every database, full rights, VPN only (ADR-0032 §6).
+# The password goes to /root/platform-db-credentials on the VM: `ssh hetzner grep owner: /root/platform-db-credentials`.
+owner-role *args:
+    ssh hetzner 'sudo bash -s -- {{ args }}' < platform/postgres/owner-role.sh
 
 # Check that the dev databases answer (the VPN must be up, except on the VM itself).
 db-check:

@@ -69,6 +69,7 @@ Code runs with Remote Control). The same rules hold on each; `hostname` tells yo
   `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/<app>_dev`. The justfile and `.cargo/config.toml` already
   use them. `just db-check` says whether they answer; if not, the VPN is down: ask, don't work around it.
 - **Never** connect to a production (`<app>`) or staging (`<app>_staging`) database, never use the
+  owner's `owner` login (it is for the owner's pgAdmin only), never use the
   `postgres` superuser or `sudo -u postgres` for development, and never point a dev command at
   `localhost:5432` on the VM (that is production's port). Never open 5432 beyond the VPN.
 - No Postgres container. A new app gets its dev database by adding its name to

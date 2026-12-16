@@ -16,6 +16,7 @@
 #   - creates, per name, a login role and a database it owns, plus `<name>_staging`; CONNECT is revoked
 #     from PUBLIC, so one app cannot even open another app's database;
 #   - creates `<name>_dev` databases for development (platform/postgres/dev-dbs.sh, ADR-0032);
+#   - creates the `owner` role, a member of every app role, VPN only (platform/postgres/owner-role.sh);
 #   - creates the `backup` role (pg_read_all_data, socket only, no password);
 #   - writes new passwords and connection URLs to /root/platform-db-credentials (mode 600), for the
 #     containers and the VPN; nothing secret is printed.
@@ -150,5 +151,7 @@ done
 
 # Development databases next to production and staging (ADR-0032).
 "$(dirname "$0")/dev-dbs.sh"
+# The owner's own login across every database, VPN only (ADR-0032 §6).
+"$(dirname "$0")/owner-role.sh"
 
 log "done. New credentials, if any, were appended to $creds"

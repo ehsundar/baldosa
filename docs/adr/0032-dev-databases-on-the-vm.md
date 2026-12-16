@@ -41,6 +41,13 @@ VPN (10.77.77.0/24) and the container bridge.
    `DEV_PG_HOST` points the justfile at another Postgres with the same roles (for example a local one
    made with `dev-dbs.sh`); names keep the `_dev` suffix wherever they live.
 5. **CI is unchanged**: GitHub Actions keeps its throwaway Postgres service per workflow.
+6. **The owner has one login for every database**, for pgAdmin and psql: role `owner`
+   (`platform/postgres/owner-role.sh`, `just owner-role`). It is a member of every app role (production,
+   staging and dev), so it has their full rights, production included. It is **not** a superuser (no file
+   access, no `COPY … PROGRAM`, no role administration), logs in only over the VPN, and its random password
+   lives in `/root/platform-db-credentials` on the VM (`just owner-role --rotate` replaces it), never in Git.
+   `setup-host.sh` and `just dev-dbs` re-run it, so it joins new app roles as they appear. Tools and agents
+   never use it: development stays on the `_dev` roles.
 
 ## Alternatives considered
 
@@ -60,4 +67,6 @@ VPN (10.77.77.0/24) and the container bridge.
   role can still fill the disk (CREATEDB). Revisit when there are customers: a separate cluster or local
   databases again (point `DEV_PG_HOST` at them).
 - Anyone on the VPN can use the dev roles. The VPN's peer list is the access list.
+- `owner` can change production data from a desktop tool: a wrong click in pgAdmin is a production
+  incident. The VPN plus its password are all that guard it; rotate it if a device on the VPN is lost.
 - A mistake that sets a dev URL to a production database name fails: the dev role has no CONNECT there.

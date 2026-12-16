@@ -107,6 +107,7 @@ Without them the sign-in page offers only the dev form (`IDENTITY_DEV_AUTH=true`
 | `just dev` | Infra up, migrate, identity on :8081/:8082, API on :8080, web on :5173, all behind the gateway on :8000 |
 | `just identity` / `just api` / `just web` | Run one part only |
 | `just db-check` | Do the dev databases answer? (No: connect the VPN.) |
+| `just owner-role [--rotate]` | The owner's `owner` login for pgAdmin: every database incl. production, full rights, VPN only, host `db.vpn.internal`; password: `ssh hetzner grep owner: /root/platform-db-credentials` (ADR-0032 §6) |
 | `just dev-dbs` | Create or re-assert every `<app>_dev` role and database on the VM (root SSH; safe to repeat). A new app: add its name to `platform/postgres/dev-dbs.sh` first |
 | `just cms` / `just cms-seed` | Run only the CMS (:8084, web :5175) / load and publish its showcase content |
 | `just store` / `just store-seed` | Run only the store (:8085/:8086, web :5177) / load its demo catalogue (docs/20-store.md §13) |
