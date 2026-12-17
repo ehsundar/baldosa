@@ -21,7 +21,10 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 fn config() -> Config {
-    Config::defaults().unwrap()
+    let mut c = Config::defaults().unwrap();
+    // Messaging is on, at a closed port: reminders are asked for, and their posting retries later.
+    c.messaging.internal_url = "http://127.0.0.1:9".into();
+    c
 }
 
 async fn schedules(pool: &PgPool) -> Vec<(String, String, Option<i64>)> {
@@ -45,6 +48,11 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
                 "idempotency-sweep".to_owned(),
                 jobs::IDEMPOTENCY_SWEEP.to_owned(),
                 Some(c.limits.api.idempotency_sweep_secs as i64)
+            ),
+            (
+                "rentals-remind".to_owned(),
+                jobs::RENTALS_REMIND.to_owned(),
+                Some(c.sweeper.interval_secs as i64)
             ),
             (
                 "rentals-sweep".to_owned(),
@@ -103,6 +111,58 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
         names,
         ["idempotency-sweep", "tile-images-sweep", "wallet-reconcile"]
     );
+
+    // Without the messaging link there is nothing to remind with.
+    let mut no_messaging = config();
+    no_messaging.messaging.secret = String::new();
+    jobs::build(pool.clone(), &no_messaging).await.unwrap();
+    let names: Vec<_> = schedules(&pool).await.into_iter().map(|s| s.0).collect();
+    assert!(!names.contains(&"rentals-remind".to_owned()), "{names:?}");
+}
+
+/// `rentals-remind` on the bus: a rental ending within a day is marked and its request published in
+/// the same delivery; `deliver.messaging` then tries to post it.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_reminder_schedule_asks_messaging(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let bus = jobs::build(pool.clone(), &config()).await.unwrap();
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    let image = ready_image(&pool, ana, "#3B82F6").await;
+    placed_listing(&pool, ana, "Bakery", &[image], (3, 1)).await;
+    age_rentals(&pool, 29).await; // 30 days, under a day left
+    sqlx::query("UPDATE bus.schedules SET next_run_at = now() - interval '1 second' WHERE name = 'rentals-remind'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(bus.beat_once(false).await.unwrap());
+    bus.drain().await.unwrap();
+    let sent = sqlx::query!("SELECT payload, key FROM bus.messages WHERE topic = 'messaging.send'")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].payload["template"], "baldosa.rental-expiring");
+    assert_eq!(sent[0].key.as_deref(), Some(ana.to_string().as_str()));
+    let reminded =
+        sqlx::query_scalar!(r#"SELECT reminded_until = upper(period) AS "r!" FROM rentals"#)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(reminded);
+    // Messaging is away (a closed port): the delivery waits to be retried, nothing is lost.
+    let posting = bus::inspect::deliveries(
+        &pool,
+        &bus::inspect::DeliveryFilter {
+            subscription: Some(messaging_client::SUBSCRIPTION.into()),
+            ..Default::default()
+        },
+        10,
+    )
+    .await
+    .unwrap();
+    assert_eq!(posting.len(), 1);
+    assert_ne!(posting[0].status, "dead");
 }
 
 async fn get(app: &axum::Router, route: &str, perms: &str) -> (StatusCode, Value) {

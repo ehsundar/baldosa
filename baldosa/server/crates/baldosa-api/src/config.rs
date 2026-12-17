@@ -60,7 +60,56 @@ pub struct Config {
     /// The CMS (ADR-0029): ads are CMS documents; Baldosa keeps their projection and renders tile
     /// pictures from the CMS's masters.
     pub cms: CmsConfig,
+    /// Messaging (ADR-0030): messages to people through `deliver.messaging`.
+    pub messaging: MessagingConfig,
     pub limits: Limits,
+}
+
+/// `[messaging]`: the link to messaging (docs/23-messaging.md §7.1).
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MessagingConfig {
+    /// HMAC key shared with messaging (`BALDOSA_MESSAGING__SECRET`, messaging's
+    /// `MESSAGING_APPS__BALDOSA__SECRET`). Empty switches the link off; a development value in
+    /// production does too.
+    pub secret: String,
+    /// Messaging's internal listener.
+    pub internal_url: String,
+    pub timeout_secs: u64,
+    /// Where links in messages point (`https://ehsandar.dev/baldosa`); `/@x,y` is appended.
+    pub links_base_url: String,
+}
+
+impl MessagingConfig {
+    pub fn enabled(&self, production: bool) -> bool {
+        !self.secret.is_empty() && !(production && self.secret.starts_with("dev-"))
+    }
+
+    /// The tile at `(x, y)` on the public wall.
+    pub fn tile_url(&self, x: i32, y: i32) -> String {
+        format!("{}/@{x},{y}", self.links_base_url.trim_end_matches('/'))
+    }
+
+    /// The client `deliver.messaging` posts with.
+    pub fn client(&self) -> Result<messaging_client::Client, messaging_client::ClientError> {
+        messaging_client::Client::new(messaging_client::Settings {
+            app: "baldosa".into(),
+            secret: self.secret.clone(),
+            internal_url: self.internal_url.clone(),
+            timeout_secs: self.timeout_secs,
+        })
+    }
+}
+
+impl std::fmt::Debug for MessagingConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MessagingConfig")
+            .field("secret", &"<redacted>")
+            .field("internal_url", &self.internal_url)
+            .field("timeout_secs", &self.timeout_secs)
+            .field("links_base_url", &self.links_base_url)
+            .finish()
+    }
 }
 
 /// `[cms]`: the link to the CMS (docs/22-content-templates.md §9).
@@ -464,6 +513,10 @@ pub struct RentalLimits {
     pub active_per_user: u32,
     pub max_days: u32,
     pub max_paid_ahead_days: u32,
+    /// How long before a paid period ends its renter is reminded (`rentals-remind`).
+    pub expiry_reminder_secs: u64,
+    /// Rentals reminded per pass.
+    pub reminders_per_pass: u32,
 }
 
 /// Limits §4: coins. Amounts are integers.
@@ -738,6 +791,23 @@ impl Config {
                  /baldosa (no trailing slash, query or fragment), got {:?}",
                 self.public.web_base_url
             )));
+        }
+        if !self.messaging.links_base_url.starts_with("https://")
+            || !is_base_url(&self.messaging.links_base_url)
+        {
+            return Err(ConfigError::Invalid(format!(
+                "messaging.links_base_url must be an https origin with an optional path, got {:?}",
+                self.messaging.links_base_url
+            )));
+        }
+        if self.messaging.timeout_secs == 0
+            || self.limits.rentals.expiry_reminder_secs == 0
+            || self.limits.rentals.reminders_per_pass == 0
+        {
+            return invalid(
+                "messaging.timeout_secs, limits.rentals.expiry_reminder_secs and reminders_per_pass \
+                 must be positive",
+            );
         }
         for origin in &self.server.cors_origins {
             if !is_origin(origin) {

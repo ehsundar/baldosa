@@ -16,6 +16,7 @@ bui.workspace = true
 bui-server.workspace = true
 bus.workspace = true
 media.workspace = true
+messaging-client.workspace = true
 
 anyhow.workspace = true
 aws-sdk-s3.workspace = true

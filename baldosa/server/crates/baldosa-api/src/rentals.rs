@@ -930,6 +930,63 @@ fn paid_with_name(p: PayWith) -> &'static str {
     }
 }
 
+/// The longest `ad_title` the reminder's template takes (`baldosa.rental-expiring`).
+const REMINDER_AD_TITLE_CHARS: usize = 60;
+
+/// One pass of the `rentals-remind` schedule at `now`, in the caller's transaction: marks the rentals
+/// whose paid period ends within `limits.rentals.expiry_reminder_secs` as reminded of that end
+/// ([`repo::remind`]) and returns one `baldosa.rental-expiring` request per rental, for the caller to
+/// publish in the same transaction (`deliver.messaging` then posts them). A renewal moves the end, so
+/// the renter is reminded again before the new one.
+pub async fn remind(
+    conn: &mut PgConnection,
+    config: &Config,
+    now: OffsetDateTime,
+) -> Result<Vec<bus::Message>, sqlx::Error> {
+    let limits = &config.limits.rentals;
+    let due = repo::remind(
+        conn,
+        now,
+        i64::try_from(limits.expiry_reminder_secs).unwrap_or(i64::MAX),
+        i64::from(limits.reminders_per_pass),
+    )
+    .await?;
+    Ok(due.into_iter().map(|r| reminder(config, &r)).collect())
+}
+
+/// The `baldosa.rental-expiring` request for `r`, correlated with the rental.
+fn reminder(config: &Config, r: &repo::Reminder) -> bus::Message {
+    let ends_at = r
+        .ends_at
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default();
+    let mut params = serde_json::Map::new();
+    params.insert("x".into(), json!(r.x));
+    params.insert("y".into(), json!(r.y));
+    params.insert("ends_at".into(), json!(ends_at));
+    params.insert("grace_days".into(), json!(config.pricing.grace_days));
+    params.insert(
+        "tile_url".into(),
+        json!(config.messaging.tile_url(r.x, r.y)),
+    );
+    if let Some(title) = r
+        .ad_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
+        let title: String = title.chars().take(REMINDER_AD_TITLE_CHARS).collect();
+        params.insert("ad_title".into(), json!(title));
+    }
+    messaging_client::request(
+        &messaging_client::MessageRequest::new(TEMPLATE_RENTAL_EXPIRING, vec![r.renter_id], params)
+            .correlation(r.id),
+    )
+}
+
+/// The message template of the rental reminder.
+pub const TEMPLATE_RENTAL_EXPIRING: &str = "baldosa.rental-expiring";
+
 /// What one sweep did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Sweep {

@@ -303,3 +303,51 @@ pub async fn live_of(
     .fetch_all(db)
     .await
 }
+
+/// A rental whose renter is to be reminded that its paid period ends at `ends_at`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reminder {
+    pub id: Uuid,
+    pub renter_id: Uuid,
+    pub x: i32,
+    pub y: i32,
+    pub ends_at: OffsetDateTime,
+    /// The title of the ad shown on the tile, if any.
+    pub ad_title: Option<String>,
+}
+
+/// Marks up to `limit` `active` rentals whose paid period ends within `lead_secs` of `now` (and lasts
+/// longer than that) as reminded of that end, and returns them; one not yet reminded of its current end
+/// only. Rows another transaction holds are skipped (`SKIP LOCKED`) and taken on the next pass. Run it
+/// in the transaction that asks for the messages, so a rental is marked if and only if its message is.
+pub async fn remind(
+    conn: &mut PgConnection,
+    now: OffsetDateTime,
+    lead_secs: i64,
+    limit: i64,
+) -> Result<Vec<Reminder>, sqlx::Error> {
+    sqlx::query_as!(
+        Reminder,
+        r#"WITH due AS (
+               SELECT id FROM rentals
+                WHERE status = 'active'
+                  AND upper(period) > $1
+                  AND upper(period) <= $1 + make_interval(secs => $2)
+                  AND upper(period) - lower(period) > make_interval(secs => $2)
+                  AND reminded_until IS DISTINCT FROM upper(period)
+                ORDER BY upper(period), id
+                LIMIT $3
+                FOR UPDATE SKIP LOCKED
+           )
+           UPDATE rentals r SET reminded_until = upper(r.period)
+             FROM due
+            WHERE r.id = due.id
+        RETURNING r.id, r.renter_id, r.x, r.y, upper(r.period) AS "ends_at!",
+                  (SELECT l.title FROM listings l WHERE l.id = r.listing_id) AS ad_title"#,
+        now,
+        lead_secs as f64,
+        limit
+    )
+    .fetch_all(conn)
+    .await
+}

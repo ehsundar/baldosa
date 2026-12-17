@@ -931,3 +931,120 @@ async fn the_sweeper_and_attaching_an_ad_do_not_deadlock(pool: PgPool) {
 fn bus_limits() -> bus::Limits {
     baldosa_api::config::Config::defaults().unwrap().limits.bus
 }
+
+/// `rentals-remind` (docs/05-coins-and-rentals.md §6): one `baldosa.rental-expiring` per paid period
+/// end, a day before it, with the tile's link and its ad's title; a renewal re-arms it.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    let ben = user(&pool, "Ben").await;
+    grant(&pool, ben, 1_000).await;
+    let image = ready_image(&pool, ana, "#3B82F6").await;
+    let listing = placed_listing(&pool, ana, "Ana's bakery", &[image], (3, 1)).await; // 30 days
+    let ben_rental = rent(&pool, ben, 5, 6, 7).await.unwrap().rental;
+    let c = config();
+    let remind = |at: OffsetDateTime| {
+        let (pool, c) = (pool.clone(), c.clone());
+        async move {
+            let mut tx = pool.begin().await.unwrap();
+            let out = rentals::remind(&mut tx, &c, at).await.unwrap();
+            tx.commit().await.unwrap();
+            out
+        }
+    };
+    let day = time::Duration::days(1);
+
+    // Nothing ends within a day.
+    assert!(remind(now()).await.is_empty());
+
+    // A day before Ben's week ends: Ben only, once.
+    let at = now() + day * 6 + time::Duration::hours(1);
+    let sent = remind(at).await;
+    let end = ben_rental.end;
+    let expected = messaging_client::request(
+        &messaging_client::MessageRequest::new(
+            "baldosa.rental-expiring",
+            vec![ben],
+            json!({
+                "x": 5, "y": 6,
+                "ends_at": end.format(&time::format_description::well_known::Rfc3339).unwrap(),
+                "grace_days": 3,
+                "tile_url": "https://ehsandar.dev/baldosa/@5,6",
+            })
+            .as_object()
+            .unwrap()
+            .clone(),
+        )
+        .correlation(ben_rental.id),
+    );
+    assert_eq!(sent, vec![expected]);
+    assert!(remind(at).await.is_empty(), "one reminder per period end");
+
+    // Renewed: reminded again before the new end, not before.
+    rentals::renew(&pool, &c, ben, ben_rental.id, 7, "renew-1", now())
+        .await
+        .unwrap();
+    assert!(remind(at).await.is_empty());
+    assert_eq!(remind(at + day * 7).await.len(), 1);
+
+    // Ana's month: her ad's title comes along.
+    let sent = remind(now() + day * 29 + time::Duration::hours(1)).await;
+    assert_eq!(sent.len(), 1);
+    let ana_rental = sqlx::query_scalar!("SELECT id FROM rentals WHERE listing_id = $1", listing)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let mut params = json!({ "x": 3, "y": 1, "grace_days": 3,
+                             "tile_url": "https://ehsandar.dev/baldosa/@3,1",
+                             "ad_title": "Ana's bakery" });
+    let ends = sqlx::query_scalar!(
+        r#"SELECT upper(period) AS "e!" FROM rentals WHERE id = $1"#,
+        ana_rental
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    params["ends_at"] = json!(
+        ends.format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    );
+    assert_eq!(
+        sent[0],
+        messaging_client::request(
+            &messaging_client::MessageRequest::new(
+                "baldosa.rental-expiring",
+                vec![ana],
+                params.as_object().unwrap().clone()
+            )
+            .correlation(ana_rental)
+        )
+    );
+
+    // A period no longer than the lead gets none, and ended or cancelled rentals none either.
+    sqlx::query!("UPDATE rentals SET reminded_until = NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut short = c.clone();
+    short.limits.rentals.expiry_reminder_secs = 40 * 86_400;
+    let mut tx = pool.begin().await.unwrap();
+    assert!(
+        rentals::remind(&mut tx, &short, now())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    tx.rollback().await.unwrap();
+    sqlx::query!("UPDATE rentals SET status = 'cancelled'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        remind(now() + day * 29 + time::Duration::hours(1))
+            .await
+            .is_empty()
+    );
+}

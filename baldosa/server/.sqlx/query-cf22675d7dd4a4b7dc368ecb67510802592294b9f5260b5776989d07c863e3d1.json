@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH due AS (\n               SELECT id FROM rentals\n                WHERE status = 'active'\n                  AND upper(period) > $1\n                  AND upper(period) <= $1 + make_interval(secs => $2)\n                  AND upper(period) - lower(period) > make_interval(secs => $2)\n                  AND reminded_until IS DISTINCT FROM upper(period)\n                ORDER BY upper(period), id\n                LIMIT $3\n                FOR UPDATE SKIP LOCKED\n           )\n           UPDATE rentals r SET reminded_until = upper(r.period)\n             FROM due\n            WHERE r.id = due.id\n        RETURNING r.id, r.renter_id, r.x, r.y, upper(r.period) AS \"ends_at!\",\n                  (SELECT l.title FROM listings l WHERE l.id = r.listing_id) AS ad_title",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "renter_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "renter_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "ends_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "ad_title",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Float8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "cf22675d7dd4a4b7dc368ecb67510802592294b9f5260b5776989d07c863e3d1"
+}

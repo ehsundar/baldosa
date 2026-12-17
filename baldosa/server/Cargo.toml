@@ -16,6 +16,8 @@ bui-server = { path = "../../bui/server" }
 # Pub/sub, retries and schedules in our own Postgres (ADR-0027), with its admin screens.
 bus = { path = "../../bus", features = ["admin"] }
 media = { path = "../../media" }
+# Asking messaging for a message (docs/23-messaging.md §7.1).
+messaging-client = { path = "../../messaging/client" }
 
 anyhow = "1"
 aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "rt-tokio", "default-https-client"] }

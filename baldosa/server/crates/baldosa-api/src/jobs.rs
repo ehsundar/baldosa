@@ -8,6 +8,7 @@
 //! | `idempotency-sweep` (every `limits.api.idempotency_sweep_secs`) | `idempotency.sweep` | [`sweep_idempotency`] |
 //! | `wallet-reconcile` (every `limits.store.reconcile_secs`) | `wallet.reconcile` | [`wallet::reconcile`] |
 //! | `tile-images-sweep` (every `cms.render_sweep_secs`, when the CMS link is on) | `tile-images.sweep` | [`ads::sweep`] |
+//! | `rentals-remind` (every `sweeper.interval_secs`, when the sweeper and the messaging link are on) | `rentals.remind` | [`remind_rentals`] |
 //!
 //! | Subscription | Topic | Handler |
 //! |---|---|---|
@@ -16,8 +17,11 @@
 //! | `wallet-grant` | `wallet.grant` | [`wallet::grant`] |
 //! | `ads-project` (CMS link on) | `cms.document.*` | [`ads::project`] |
 //! | `tile-images-render` (CMS link on) | `tile-images.render` | [`ads::render`] |
+//! | `rentals-remind` | `rentals.remind` | [`remind_rentals`] |
+//! | `deliver.messaging` (messaging link on) | `messaging.send` | [`messaging_client::deliver`] |
 //!
-//! With no CMS secret (`[cms]`) the CMS link is off: Baldosa runs, ads simply do not arrive.
+//! With no CMS secret (`[cms]`) the CMS link is off: Baldosa runs, ads simply do not arrive. With no
+//! messaging secret (`[messaging]`) nothing asks messaging for anything: renters are not reminded.
 
 use std::{sync::Arc, time::Duration};
 
@@ -38,6 +42,8 @@ use crate::{
 
 /// Moves ended rentals into their grace window and expires those past it.
 pub const RENTALS_SWEEP: &str = "rentals.sweep";
+/// Asks messaging to remind renters whose paid period ends soon (`baldosa.rental-expiring`).
+pub const RENTALS_REMIND: &str = "rentals.remind";
 /// Deletes action results older than `limits.api.idempotency_ttl_secs`.
 pub const IDEMPOTENCY_SWEEP: &str = "idempotency.sweep";
 
@@ -97,6 +103,26 @@ pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
             Every(Duration::from_secs(config.sweeper.interval_secs)),
         );
     }
+    let production = config.environment == Environment::Production;
+    if config.messaging.enabled(production) {
+        b = b
+            .state(config.messaging.client()?)
+            .subscribe(
+                messaging_client::SUBSCRIPTION,
+                messaging_client::TOPIC,
+                messaging_client::deliver,
+            )
+            .subscribe("rentals-remind", RENTALS_REMIND, remind_rentals);
+        if config.sweeper.enabled {
+            b = b.schedule(
+                "rentals-remind",
+                RENTALS_REMIND,
+                Every(Duration::from_secs(config.sweeper.interval_secs)),
+            );
+        }
+    } else {
+        tracing::warn!("messaging link off ([messaging] secret missing): renters are not reminded");
+    }
     Ok(b.build().await?)
 }
 
@@ -120,6 +146,24 @@ pub async fn sweep_rentals(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
         "expired": s.expired,
         "chunks": s.queued.chunks.len(),
     })))
+}
+
+/// `rentals.remind`: one [`rentals::remind`] pass in the delivery's transaction, which publishes its
+/// requests, so a rental is marked reminded if and only if its message is on the bus.
+pub async fn remind_rentals(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
+    let config = ctx
+        .state::<Arc<Config>>()
+        .cloned()
+        .ok_or_else(|| HandlerError::fatal("the bus was built without the configuration"))?;
+    let requests = rentals::remind(ctx.tx(), &config, OffsetDateTime::now_utc()).await?;
+    let reminded = requests.len();
+    for m in requests {
+        ctx.publish(m).await?;
+    }
+    if reminded > 0 {
+        tracing::info!(reminded, "asked messaging to remind renters");
+    }
+    Ok(Outcome::done_with(json!({ "reminded": reminded })))
 }
 
 /// `idempotency.sweep`: deletes expired action results, in the delivery's transaction.

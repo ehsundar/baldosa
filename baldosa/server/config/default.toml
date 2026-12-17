@@ -215,6 +215,19 @@ internal_url      = "http://127.0.0.1:8087"
 # Pictures still waiting for their sizes are queued again this often (bus schedule tile-images-sweep).
 render_sweep_secs = 5
 
+[messaging]
+# Messaging (docs/23-messaging.md, ADR-0030): messages to people, such as the rental reminder. Baldosa
+# publishes `messaging.send` in the transaction that warrants a message and its `deliver.messaging`
+# subscription posts it to messaging's internal listener, signed.
+# Shared HMAC key (BALDOSA_MESSAGING__SECRET; messaging's MESSAGING_APPS__BALDOSA__SECRET). Empty, or a
+# development value in production: the link is off and nothing is asked of messaging.
+secret        = "dev-baldosa-messaging-secret"
+internal_url  = "http://127.0.0.1:8089"
+timeout_secs  = 10
+# Links in messages point at the public site (messaging accepts https links on its own origin only),
+# whatever web_base_url is: /@x,y is appended.
+links_base_url = "https://ehsandar.dev/baldosa"
+
 # ---------------------------------------------------------------------------------------------------
 # Limits (docs/14-limits.md). Generous defaults; raise freely.
 # ---------------------------------------------------------------------------------------------------
@@ -252,6 +265,11 @@ active_per_user     = 50
 max_days            = 365
 # Nobody can buy or extend a tile so that it resets more than this many days from now.
 max_paid_ahead_days = 60
+# The renter is reminded (baldosa.rental-expiring, the `rentals-remind` schedule) this long before the
+# paid period ends, once per period end; a period no longer than this gets no reminder.
+expiry_reminder_secs = 86_400
+# Rentals reminded per pass of the schedule (the next pass takes the rest).
+reminders_per_pass   = 200
 
 [limits.coins]
 # The largest admin grant (and welcome bonus). Balances, vouchers and their caps are the store's.

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE rentals SET status = 'cancelled'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "10d9da55235b3f1292b008f1c0e8b591cce2d435ae94fe9afb9fb9ab2611a495"
+}
