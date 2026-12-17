@@ -13,10 +13,20 @@ use crate::config::MessagingLimits;
 pub use params::{Param, ParamType, Value as ParamValue, Values};
 
 /// Every template file, compiled in. A new file needs its line here (a test checks the directory).
-pub const FILES: &[(&str, &str)] = &[(
-    "platform.invitation.toml",
-    include_str!("../../templates/platform.invitation.toml"),
-)];
+pub const FILES: &[(&str, &str)] = &[
+    (
+        "baldosa.rental-expiring.toml",
+        include_str!("../../templates/baldosa.rental-expiring.toml"),
+    ),
+    (
+        "platform.invitation.toml",
+        include_str!("../../templates/platform.invitation.toml"),
+    ),
+    (
+        "store.receipt.toml",
+        include_str!("../../templates/store.receipt.toml"),
+    ),
+];
 
 /// Why the templates could not be loaded (a start-up error).
 #[derive(Debug, thiserror::Error)]

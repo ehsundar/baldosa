@@ -1,0 +1,42 @@
+# Sent by the store's `receipt` subscription when an order is paid, with money or with coins
+# (docs/20-store.md §6, docs/23-messaging.md §15d). The order page is the receipt; a money order also
+# has an invoice, linked from it.
+id = "store.receipt"
+name = "Receipt"
+category = "transactional"
+channels = ["inbox", "email"]
+link = "{{order_url}}"
+
+# The product's name as bought (its revision's name).
+[[params]]
+name = "product"
+type = "text"
+max_len = 120
+
+# What was paid, formatted in the currency charged: "£4.50", "120 coins".
+[[params]]
+name = "amount"
+type = "text"
+max_len = 40
+
+[[params]]
+name = "paid_at"
+type = "datetime"
+
+# The order's short number, as on the order page.
+[[params]]
+name = "order_number"
+type = "text"
+max_len = 40
+
+# The order page (`/store/orders/{id}`): the receipt, its grants and its invoice.
+[[params]]
+name = "order_url"
+type = "url"
+
+[sample]
+product = "3 tile passes, 30 days each"
+amount = "£4.50"
+paid_at = "2026-12-17T10:30:00Z"
+order_number = "0193a2b4"
+order_url = "https://ehsandar.dev/store/orders/01930000-0000-7000-8000-000000000042"

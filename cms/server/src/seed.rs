@@ -35,10 +35,20 @@ pub const COPY_TEMPLATE: &str = "messaging.copy";
 pub const COPY_REF_PREFIX: &str = "message:";
 
 /// `(message template id, file)` of every message's first wording, from Messaging's directory.
-pub const COPY: [(&str, &str); 1] = [(
-    "platform.invitation",
-    include_str!("../../../messaging/server/copy/platform.invitation.md"),
-)];
+pub const COPY: [(&str, &str); 3] = [
+    (
+        "baldosa.rental-expiring",
+        include_str!("../../../messaging/server/copy/baldosa.rental-expiring.md"),
+    ),
+    (
+        "platform.invitation",
+        include_str!("../../../messaging/server/copy/platform.invitation.md"),
+    ),
+    (
+        "store.receipt",
+        include_str!("../../../messaging/server/copy/store.receipt.md"),
+    ),
+];
 
 /// A wording file's fields as form values (see the module docs).
 pub fn copy_params(file: &str) -> anyhow::Result<Params> {

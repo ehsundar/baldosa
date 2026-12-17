@@ -705,6 +705,7 @@ mod tests {
         assert!(c.identity_events_secret().is_none());
         assert!(c.cms_secret().is_none());
         assert!(c.app("baldosa").is_none());
+        assert!(c.app("store").is_none());
         assert!(c.unsubscribe_secret().is_none());
         assert_eq!(c.log.format, LogFormat::Json);
         let ok = Config::with_overrides(
@@ -719,6 +720,8 @@ mod tests {
             secret = "test-cms-app-secret"
             [apps.baldosa]
             secret = "test-baldosa-app-secret"
+            [apps.store]
+            secret = "test-store-app-secret"
             [unsubscribe]
             secret = "test-unsubscribe-secret"
             [channels.email]

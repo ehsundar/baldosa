@@ -57,9 +57,15 @@ secret = "dev-messaging-unsubscribe-secret"
 # Apps that may request messages (POST /internal/messages, signed with Messaging-App and
 # Messaging-Signature). `templates` are patterns of the message templates it may ask for (a template's
 # own `senders` must name the app too). Empty secret: not connected.
+# MESSAGING_APPS__<APP>__SECRET is the app's BALDOSA_MESSAGING__SECRET / STORE_MESSAGING__SECRET
+# (`deploy.sh messaging-link` fills both sides in production).
 [apps.baldosa]
 secret = "dev-baldosa-messaging-secret"
 templates = ["baldosa.*"]
+
+[apps.store]
+secret = "dev-store-messaging-secret"
+templates = ["store.*"]
 
 # External channels (docs/23-messaging.md §5). `connector` names a [connectors.*] entry; empty: the
 # channel is off and its dispatches are skipped ("channel off"). Production refuses a `dev` connector

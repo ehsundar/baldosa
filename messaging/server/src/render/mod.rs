@@ -214,7 +214,7 @@ mod tests {
     fn the_invitation_reads_well() {
         let ts = templates();
         let t = ts.get("platform.invitation").unwrap();
-        let copy = parse_seed(SEEDS[0].1).unwrap();
+        let copy = parse_seed(crate::copy::seed("platform.invitation")).unwrap();
         let values = t.check_params(&t.sample, SITE.host).unwrap();
         let id: Uuid = t.sample["inviter"].as_str().unwrap().parse().unwrap();
         let names = BTreeMap::from([(id, "Ana".to_owned())]);
@@ -235,6 +235,41 @@ mod tests {
         );
         assert!(e.text.contains("Ana invited you"), "{}", e.text);
         assert_eq!(r.inbox.link.as_deref(), Some("https://ehsandar.dev/"));
+    }
+
+    #[test]
+    fn the_rental_reminder_and_the_receipt_read_well() {
+        let ts = templates();
+        let rendered = |id: &str| {
+            let t = ts.get(id).unwrap();
+            let copy = parse_seed(crate::copy::seed(id)).unwrap();
+            let values = t.check_params(&t.sample, SITE.host).unwrap();
+            render(t, &copy, &values, &BTreeMap::new(), SITE)
+        };
+        let r = rendered("baldosa.rental-expiring");
+        let e = r.email.unwrap();
+        assert_eq!(
+            e.subject,
+            "Your tile at 12, 40 is paid until Tue 22 Dec, 18:00 UTC"
+        );
+        assert!(e.text.contains("3 more days"), "{}", e.text);
+        assert!(
+            e.text
+                .contains("Open the tile: https://ehsandar.dev/baldosa/@12,40"),
+            "{}",
+            e.text
+        );
+        assert_eq!(
+            r.inbox.link.as_deref(),
+            Some("https://ehsandar.dev/baldosa/@12,40")
+        );
+
+        let r = rendered("store.receipt");
+        let e = r.email.unwrap();
+        assert_eq!(e.subject, "Your receipt: 3 tile passes, 30 days each");
+        assert!(e.text.contains("£4.50, paid"), "{}", e.text);
+        assert!(e.text.contains("Order 0193a2b4"), "{}", e.text);
+        assert_eq!(r.inbox.title, "Receipt: 3 tile passes, 30 days each");
     }
 
     fn hostile_template() -> Template {

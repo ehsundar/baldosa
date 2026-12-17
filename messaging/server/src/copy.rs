@@ -182,10 +182,25 @@ pub fn parse_seed(text: &str) -> Result<CopyFields, String> {
 }
 
 /// Every copy seed, compiled in: `(template id, file)`. The CMS's `cms seed` reads the same files.
-pub const SEEDS: &[(&str, &str)] = &[(
-    "platform.invitation",
-    include_str!("../copy/platform.invitation.md"),
-)];
+pub const SEEDS: &[(&str, &str)] = &[
+    (
+        "baldosa.rental-expiring",
+        include_str!("../copy/baldosa.rental-expiring.md"),
+    ),
+    (
+        "platform.invitation",
+        include_str!("../copy/platform.invitation.md"),
+    ),
+    ("store.receipt", include_str!("../copy/store.receipt.md")),
+];
+
+/// The seeded copy of `template` (tests and the admin's preview); empty when it has none.
+pub fn seed(template: &str) -> &'static str {
+    SEEDS
+        .iter()
+        .find(|(id, _)| *id == template)
+        .map_or("", |(_, file)| file)
+}
 
 #[cfg(test)]
 mod tests {
@@ -242,7 +257,7 @@ mod tests {
     fn bad_copy_is_refused() {
         let ts = templates();
         let t = ts.get("platform.invitation").unwrap();
-        let good = parse_seed(SEEDS[0].1).unwrap();
+        let good = parse_seed(seed("platform.invitation")).unwrap();
         let mut c = good.clone();
         c.email_body = "Hello {{nobody}}, [go]({{inviter}}) {{join_url}}".into();
         c.email_subject = "Go to {{join_url}}".into();
