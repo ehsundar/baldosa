@@ -1,6 +1,8 @@
 # Build status
 
-**As of 2026-12-01.** Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
+**Updated 2026-12-17** (the dated sections below, newest last: up to the messaging core of 2026-12-16).
+The quality table that follows is from the M0–M4 build of **2026-12-01**; later sections give their own
+verification. Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
 deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `baldosa/infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
 Cloudflare/R2, Google) is listed below. iOS (M5) was out of scope for this build.
 
@@ -282,6 +284,7 @@ databases. Next: step 3, the inbox in apps.
 
 ## Suggested next steps
 
+0. Messaging, following its build order ([§15](23-messaging.md#15-build-order)): step 3, the inbox in apps.
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
 3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `baldosa/contracts/openapi.json`),
