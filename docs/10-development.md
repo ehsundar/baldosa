@@ -162,7 +162,7 @@ See the [local development runbook](runbooks/local-development.md).
 | Identity service | `http://localhost:8081` (public), `:8082` (internal) |
 | Web client (Vite, direct) | `http://localhost:5173/baldosa/` |
 | Store | `http://localhost:8000/store/` (gateway); server `:8085` (public), `:8086` (internal); Vite `:5177`; Baldosa's internal listener `:8090` |
-| Messaging | server `:8088` (public: its admin section through `/messaging/api`), `:8089` (internal: apps, the CMS, identity); no web app |
+| Messaging | server `:8088` (public: its admin section through `/messaging/api`), `:8089` (internal: apps, the CMS, identity); no web app; each app's inbox through the gateway at `/<app>/inbox` (`messaging_inbox`). Message wording comes from the CMS: on a fresh database, `just cms-seed` then `cms resend --app messaging` |
 | iOS client | Simulator → `http://localhost:8080` |
 | Postgres (dev databases on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md)) | `db.vpn.internal:5432`, `<app>_dev` |
 | MinIO (R2 stand-in) | `http://localhost:9000` (console `:9001`) |

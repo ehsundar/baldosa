@@ -70,6 +70,23 @@
 	}
 }
 
+# An app's inbox, served by messaging (ADR-0030, docs/23-messaging.md §8): the app's screen routes under
+# /inbox, its `inbox.*` actions and the bell's unread count (/v1/inbox/…) are answered by messaging under
+# /v1/mounts/<app>/…, with the same identity as the app's API, so permissions are the app's
+# (`<app>.inbox.*`). Import it before the app's authed_api.
+#   import messaging_inbox <app path> <app id> <identity internal> <messaging upstream>
+(messaging_inbox) {
+	@messaging_inbox_{args[1]} path {args[0]}/api/v1/ui/screens/inbox {args[0]}/api/v1/ui/screens/inbox/* {args[0]}/api/v1/ui/actions/inbox.* {args[0]}/api/v1/inbox/*
+	handle @messaging_inbox_{args[1]} {
+		forward_auth {args[2]} {
+			uri /verify?app={args[1]}
+			copy_headers X-Auth-User-Id X-Auth-Session-Id X-Auth-Email X-Auth-Name X-Auth-Picture X-Auth-Via X-Auth-Permissions
+		}
+		uri replace {args[0]}/api/v1/ /v1/mounts/{args[1]}/ 1
+		reverse_proxy {args[3]}
+	}
+}
+
 # A single-page app built for its path and served from a directory (a release, see platform/deploy.sh).
 # Use inside `handle_path <prefix>/*`. Hashed assets are cached for a year (only when the file exists:
 # a 404 must never be cached as immutable); any other path is the app shell, revalidated every load.

@@ -231,6 +231,10 @@ permissions = [
     "store.shop.checkout",
     "store.shop.buy_with_coins",
     "store.wallet.voucher.redeem",
+    # Messaging's inbox where it is mounted (docs/23-messaging.md §8): read, archive, preferences.
+    "baldosa.inbox.*",
+    "finexito.inbox.*",
+    "store.inbox.*",
 ]
 
 [roles.admin]

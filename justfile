@@ -29,7 +29,8 @@ messaging_identity_secret := env("IDENTITY_APPS__MESSAGING__SERVICE_SECRET", "de
 bus_db := "postgres://bus_dev:bus_dev@" + pg + "/bus_dev"
 
 # Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /c/, /store/ and /admin/: infra, migrations, the
-# identity service (:8081/:8082, dev sign-in on), the API on :8080 and the web client on :5173.
+# identity service (:8081/:8082, dev sign-in on), the API on :8080, messaging (:8088/:8089, the apps' inboxes) and
+# the web client on :5173.
 # BALDOSA_DEV_AUTH=1 (dev tools in the API) unless the environment already sets it.
 dev: db-check infra-up migrate
     #!/usr/bin/env bash
@@ -40,6 +41,7 @@ dev: db-check infra-up migrate
     (cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo run -- serve) &
     (cd cms/server && DATABASE_URL="{{ cms_db }}" cargo run -- serve) &
     (cd store/server && DATABASE_URL="{{ store_db }}" cargo run -- serve) &
+    (cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo run -- serve) &
     pnpm -C finexito/web dev &
     pnpm -C cms/web dev &
     pnpm -C store/web dev &

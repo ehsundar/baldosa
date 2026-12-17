@@ -23,6 +23,7 @@ http://localhost:8000 {
 
 	import cms_pages /baldosa baldosa host.docker.internal:8082 host.docker.internal:8084
 	import cms_content /baldosa baldosa host.docker.internal:8082 host.docker.internal:8084
+	import messaging_inbox /baldosa baldosa host.docker.internal:8082 host.docker.internal:8088
 	import authed_api /baldosa/api baldosa host.docker.internal:8082 host.docker.internal:8080
 	redir /baldosa /baldosa/ 308
 	handle /baldosa/* {
@@ -31,6 +32,7 @@ http://localhost:8000 {
 
 	import cms_pages /finexito finexito host.docker.internal:8082 host.docker.internal:8084
 	import cms_content /finexito finexito host.docker.internal:8082 host.docker.internal:8084
+	import messaging_inbox /finexito finexito host.docker.internal:8082 host.docker.internal:8088
 	import authed_api /finexito/api finexito host.docker.internal:8082 host.docker.internal:8083
 	redir /finexito /finexito/ 308
 	handle /finexito/* {
@@ -55,14 +57,16 @@ http://localhost:8000 {
 		reverse_proxy host.docker.internal:8085
 	}
 	import cms_pages /store store host.docker.internal:8082 host.docker.internal:8084
+	import messaging_inbox /store store host.docker.internal:8082 host.docker.internal:8088
 	import authed_api /store/api store host.docker.internal:8082 host.docker.internal:8085
 	redir /store /store/ 308
 	handle /store/* {
 		reverse_proxy host.docker.internal:5177
 	}
 
-	# Messaging (docs/23-messaging.md): its API for the admin site's section. Development only for now:
-	# production's Caddyfile gets it with the service's deploy (step 4).
+	# Messaging (docs/23-messaging.md): its API for the admin site's section; the inbox mounts are in each
+	# app's block above (messaging_inbox). Development only for now: production's Caddyfile gets both with
+	# the service's deploy (step 4); until then the apps' bells find no mount (404) and stay hidden.
 	import authed_api /messaging/api messaging host.docker.internal:8082 host.docker.internal:8088
 
 	redir /admin /admin/ 308
