@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast as sonner } from 'sonner';
-import { ArrowLeft, LogIn, LogOut, Menu, X } from 'lucide-react';
+import { ArrowLeft, Bell, LogIn, LogOut, Menu, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog';
 import {
@@ -42,6 +42,7 @@ import { useThemeStyle } from './theme';
 import { showToast } from './toast';
 import { normaliseBase, stripBase, withBase } from './base-path';
 import { inApp, inward, mountOf, outward, type Mount } from './mounts';
+import { unreadLabel, useUnread, type InboxOptions, type Unread } from './inbox';
 import {
   canGoBack,
   dependents,
@@ -91,6 +92,10 @@ export interface AppConfig {
   readonly appAction?: (action: Action) => boolean;
   /** Fetch `GET /v1/ui/theme` (brand accent, radius, coin words). Default `true`. */
   readonly theme?: boolean;
+  /** A bell with the unread count of messaging's inbox, mounted in the app by the gateway
+   * (`messaging_inbox`, docs/23-messaging.md §8). Hidden when signed out or when the app has no
+   * inbox mount (the count answers `404`). */
+  readonly inbox?: boolean | InboxOptions;
   /** Origin path of the platform identity service. Default `/auth`. */
   readonly authPath?: string;
   readonly fetchFn?: typeof fetch;
@@ -160,6 +165,15 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const [user, setUser] = useState<User | null | undefined>(undefined);
   const [navigating, setNavigating] = useState(false);
   const { confirm: askConfirm, dialog: confirmDialog } = useConfirm();
+  const inboxRoute =
+    config.inbox === true ? '/inbox' : config.inbox ? (config.inbox.route ?? '/inbox') : null;
+  const { unread, refresh: refreshUnread } = useUnread({
+    apiBaseUrl: config.apiBaseUrl,
+    clientId: `web/${config.version}`,
+    fetchFn,
+    enabled: inboxRoute !== null && !!user,
+  });
+  const bell = inboxRoute !== null && user ? { route: inboxRoute, unread } : null;
 
   /** Fetches `route` into the entry with `key` (revalidating with its ETag when it has one). */
   const load = useCallback(
@@ -314,6 +328,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
           const url = withBase(route, base);
           if (placement === 'replace') history.replaceState({ bui: s.length }, '', url);
           else history.pushState({ bui: s.length }, '', url);
+          refreshUnread();
         } catch (err) {
           if (err instanceof HttpError && err.status === 401) {
             signIn({ type: 'navigate', route });
@@ -353,6 +368,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
         }
       },
       invalidate(keys) {
+        refreshUnread();
         // Keys belong to the app that sent them: only its screens refresh.
         refetch(
           dependents(stackRef.current, new Set(keys)).filter((e) => !mountOf(mounts, e.route)),
@@ -388,7 +404,20 @@ export function BuiApp({ config }: { config: AppConfig }) {
         return config.appAction?.(action) ?? false;
       },
     }),
-    [api, fetchRoute, mounts, askConfirm, base, authPath, commit, config, fetchFn, refetch, signIn],
+    [
+      api,
+      fetchRoute,
+      mounts,
+      askConfirm,
+      base,
+      authPath,
+      commit,
+      config,
+      fetchFn,
+      refetch,
+      signIn,
+      refreshUnread,
+    ],
   );
 
   /** The host a mounted app's screens get: its routes translated, its API, its invalidation keys. */
@@ -474,9 +503,9 @@ export function BuiApp({ config }: { config: AppConfig }) {
             aria-label="Loading"
           />
         )}
-        <Sidebar config={config} route={pageRoute} user={user} host={host} />
+        <Sidebar config={config} route={pageRoute} user={user} host={host} bell={bell} />
         <div className="flex min-w-0 flex-1 flex-col">
-          <MobileTopBar config={config} route={pageRoute} user={user} host={host} />
+          <MobileTopBar config={config} route={pageRoute} user={user} host={host} bell={bell} />
           <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pt-4 pb-24 md:px-8 md:pt-8 md:pb-8">
             {page && (
               <BuiEnvProvider env={envOf(page)}>
@@ -703,21 +732,81 @@ function isActive(item: NavItem, route: string, nav: readonly NavItem[]): boolea
   return activeNavRoute(nav, route) === item.route;
 }
 
+interface BellState {
+  readonly route: string;
+  readonly unread: Unread;
+}
+
+/** The inbox's bell: opens the inbox; the badge shows unread items. Hidden while there is no count
+ * (not known yet, or no inbox in this app). */
+function InboxBell({
+  bell,
+  route,
+  host,
+  base,
+}: {
+  bell: BellState | null;
+  route: string;
+  host: BuiHost;
+  base: string;
+}) {
+  if (bell?.unread == null) return null;
+  const n = bell.unread;
+  const path = route.split('?')[0] ?? route;
+  const here = path === bell.route || path.startsWith(`${bell.route}/`);
+  return (
+    <Button
+      asChild
+      variant="ghost"
+      size="icon"
+      className="relative"
+      aria-label={n > 0 ? `Inbox, ${n} unread` : 'Inbox'}
+    >
+      <a
+        href={withBase(bell.route, base)}
+        aria-current={here ? 'page' : undefined}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+          e.preventDefault();
+          void host.navigate(bell.route, 'root');
+        }}
+      >
+        <Bell />
+        {n > 0 && (
+          <span
+            aria-hidden="true"
+            className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.625rem] leading-none font-semibold text-white"
+          >
+            {unreadLabel(n)}
+          </span>
+        )}
+      </a>
+    </Button>
+  );
+}
+
 function Sidebar({
   config,
   route,
   user,
   host,
+  bell,
 }: {
   config: AppConfig;
   route: string;
   user: User | null | undefined;
   host: BuiHost;
+  bell: BellState | null;
 }) {
   const nav = config.nav ?? [];
   return (
     <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex">
-      <div className="px-4 py-5 text-base font-semibold tracking-tight">{config.name}</div>
+      <div className="flex items-center gap-2 py-3.5 pr-2 pl-4">
+        <span className="flex-1 truncate text-base font-semibold tracking-tight">
+          {config.name}
+        </span>
+        <InboxBell bell={bell} route={route} host={host} base={normaliseBase(config.basePath)} />
+      </div>
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2" aria-label="Main">
         {nav.map((item, i) => (
           <div key={item.route} className="contents">
@@ -797,17 +886,20 @@ function MobileTopBar({
   route,
   user,
   host,
+  bell,
 }: {
   config: AppConfig;
   route: string;
   user: User | null | undefined;
   host: BuiHost;
+  bell: BellState | null;
 }) {
   const nav = config.nav ?? [];
   return (
     <div className="flex items-center justify-between gap-2 border-b px-4 py-2 md:hidden">
       {grouped(nav) && <NavMenu nav={nav} route={route} host={host} />}
       <span className="flex-1 font-semibold tracking-tight">{config.name}</span>
+      <InboxBell bell={bell} route={route} host={host} base={normaliseBase(config.basePath)} />
       <AccountMenu user={user} host={host} />
     </div>
   );

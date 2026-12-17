@@ -14,6 +14,8 @@ createApp({
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/store/api',
   version: __STORE_VERSION__,
+  // Messaging's inbox (docs/23-messaging.md §8): the bell, hidden where the gateway has no mount.
+  inbox: true,
   nav: [
     { label: 'Shop', route: '/', icon: 'tag' },
     { label: 'Orders', route: '/orders', icon: 'history' },

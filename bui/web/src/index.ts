@@ -32,6 +32,14 @@ export * from './protocol/types';
 
 // Pieces for apps that build their own shell (Baldosa: the wall with a panel over it).
 export { useConfirm } from './shell/confirm';
+export {
+  UnreadPoller,
+  unreadLabel,
+  useUnread,
+  type InboxOptions,
+  type Unread,
+  type UnreadPollerOptions,
+} from './shell/inbox';
 export { showToast } from './shell/toast';
 export { themeCss, useThemeStyle } from './shell/theme';
 export { normaliseBase, stripBase, withBase } from './shell/base-path';

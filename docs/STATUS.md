@@ -252,6 +252,17 @@ only (no unit, no production route). Verified: messaging 27 unit and 18 integrat
 the CMS's tests (editor documents, seeded wording), clippy and `sqlx prepare --check` against the dev
 databases. Next: step 3, the inbox in apps.
 
+## Inbox in apps — 2026-12-17 (development gateway only)
+
+Step 3 of [Messaging](23-messaging.md) (§15b): the `messaging_inbox` gateway snippet (imported by
+`Caddyfile.dev` for Baldosa, Finexito and the store; production with messaging's deploy), `<app>.inbox.*` in
+`member`, and the bell: `createApp({ inbox: true })` in Finexito and the store, an Inbox tab in Baldosa's
+dock, both on `UnreadPoller` in `@ehsandar/bui` (interval `limits.messaging.inbox_poll_secs`, sent with the
+count; hidden where the count answers `404`). `just dev` runs messaging. Verified: BUI web 124 tests (new
+poller and shell tests), Baldosa web 169, messaging's tests, identity's 37, clippy, typecheck and lint of
+every web app, `just caddy-check`, and end to end on the local gateway (Invite → first sign-in → the
+invitation in the inbox through each app's path, count, item and `inbox.*` actions). Next: step 4, email.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).
@@ -284,7 +295,7 @@ databases. Next: step 3, the inbox in apps.
 
 ## Suggested next steps
 
-0. Messaging, following its build order ([§15](23-messaging.md#15-build-order)): step 3, the inbox in apps.
+0. Messaging, following its build order ([§15](23-messaging.md#15-build-order)): step 4, email (choose the provider).
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
 3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `baldosa/contracts/openapi.json`),

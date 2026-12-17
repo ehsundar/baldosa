@@ -4,11 +4,12 @@
  * confirmations. All behaviour is in `ShellController`; this only draws its snapshot.
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { Grid3x3, Image, LogIn, Wallet } from 'lucide-react';
+import { Bell, Grid3x3, Image, LogIn, Wallet } from 'lucide-react';
 import {
   BuiEnvProvider,
   Toaster,
   initials,
+  unreadLabel,
   showToast,
   useConfirm,
   useThemeStyle,
@@ -18,6 +19,7 @@ import { Button } from '@ehsandar/bui/components/ui/button';
 import { Card, CardContent } from '@ehsandar/bui/components/ui/card';
 import { cn } from '@ehsandar/bui/lib/utils';
 import {
+  INBOX_ROUTE,
   MY_TILES_ROUTE,
   PROFILE_ROUTE,
   ShellController,
@@ -142,6 +144,24 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
           <>
             {tab('tiles', 'My tiles', <Image className="size-5" />, MY_TILES_ROUTE)}
             {tab('wallet', 'Wallet', <Wallet className="size-5" />, WALLET_ROUTE)}
+            {snap.unread !== null &&
+              tab(
+                'inbox',
+                'Inbox',
+                <span className="relative">
+                  <Bell className="size-5" />
+                  {snap.unread > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.625rem] leading-none font-semibold text-white"
+                    >
+                      {unreadLabel(snap.unread)}
+                    </span>
+                  )}
+                </span>,
+                INBOX_ROUTE,
+                snap.unread > 0 ? `Inbox, ${snap.unread} unread` : undefined,
+              )}
             {tab(
               'profile',
               'Profile',

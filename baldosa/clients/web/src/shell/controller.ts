@@ -10,8 +10,15 @@
  * - `/dev/gallery` (development builds only) renders every BUI conformance fixture.
  */
 import type { ComponentType } from 'react';
-import type { Confirm, IslandProps, Theme, Toast } from '@ehsandar/bui';
-import { ApiClient, type SessionUser } from '../api';
+import {
+  UnreadPoller,
+  type Confirm,
+  type IslandProps,
+  type Theme,
+  type Toast,
+  type Unread,
+} from '@ehsandar/bui';
+import { ApiClient, CLIENT_ID, type SessionUser } from '../api';
 import { withBase, scopedHistory, scopedLocation } from '../base-path';
 import { authUrls, env, loadClientConfig, type ClientConfig } from '../config';
 import { formatDeepLink, parseDeepLinkPath } from '../grid/deeplink';
@@ -61,16 +68,19 @@ export const IMPLEMENTED_ISLANDS = [
   'colour_picker',
 ] as const;
 
-export type TabId = 'wall' | 'tiles' | 'wallet' | 'profile' | 'sign_in';
+export type TabId = 'wall' | 'tiles' | 'wallet' | 'inbox' | 'profile' | 'sign_in';
 
 export const MY_TILES_ROUTE = '/me/tiles';
 export const WALLET_ROUTE = '/wallet';
+/** Messaging's inbox, mounted in Baldosa by the gateway (`messaging_inbox`, docs/23-messaging.md §8). */
+export const INBOX_ROUTE = '/inbox';
 export const PROFILE_ROUTE = '/me';
 
 /** The tab a top-level screen belongs to. */
 const TAB_OF_ROUTE: Readonly<Record<string, TabId>> = {
   [MY_TILES_ROUTE]: 'tiles',
   [WALLET_ROUTE]: 'wallet',
+  [INBOX_ROUTE]: 'inbox',
   [PROFILE_ROUTE]: 'profile',
   '/sign-in': 'sign_in',
 };
@@ -84,6 +94,8 @@ export interface ShellSnapshot {
   readonly busy: boolean;
   readonly user: SessionUser | null;
   readonly authKnown: boolean;
+  /** The inbox's unread count for the dock; `null` while unknown or when Baldosa has no inbox mount. */
+  readonly unread: Unread;
   readonly activeTab: TabId;
   /** A bottom sheet covers the bottom of the screen: the dock steps aside. */
   readonly sheetOpen: boolean;
@@ -114,6 +126,7 @@ export class ShellController {
     busy: false,
     user: null,
     authKnown: false,
+    unread: null,
     activeTab: 'wall',
     sheetOpen: false,
     sidePanelOpen: false,
@@ -128,6 +141,7 @@ export class ShellController {
   private wall: Wall | null = null;
   private router: Router | null = null;
   navigator: Navigator | null = null;
+  private unreadPoller: UnreadPoller | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private dprQuery: MediaQueryList | null = null;
   private wideQuery: MediaQueryList | null = null;
@@ -239,6 +253,8 @@ export class ShellController {
   teardown(): void {
     this.abort?.abort();
     this.abort = null;
+    this.unreadPoller?.stop();
+    this.unreadPoller = null;
     window.removeEventListener('keydown', this.handleKeydown);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -306,11 +322,28 @@ export class ShellController {
       },
       onChange: () => {
         this.syncStack();
+        // Screens changed (opened an item, archived some): ask again; a 304 when nothing did.
+        if (!navigator.busy) void this.unreadPoller?.refresh();
       },
     });
     this.navigator = navigator;
     auth.subscribe((state) => {
       this.set({ user: state ?? null, authKnown: state !== undefined });
+      this.unreadPoller?.stop();
+      this.unreadPoller = null;
+      if (state) {
+        this.unreadPoller = new UnreadPoller({
+          apiBaseUrl: apiBase,
+          clientId: CLIENT_ID,
+          fetchFn,
+          onChange: (unread) => {
+            this.set({ unread });
+          },
+        });
+        this.unreadPoller.start();
+      } else if (this.snapshot.unread !== null) {
+        this.set({ unread: null });
+      }
     });
     void auth.refresh();
 

@@ -41,6 +41,8 @@ createApp({
   apiBaseUrl: '/finexito/api',
   version: '0.1.0',
   nav: [{ label: 'Inbox', route: '/todos', icon: 'check' }],
+  // Optional: the bell for messaging's inbox (docs/23-messaging.md §8), hidden where it is not mounted.
+  inbox: true,
 });
 ```
 

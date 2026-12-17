@@ -1,6 +1,6 @@
 # ADR-0030 · A platform messaging service: templated messages to user ids, through swappable connectors
 
-- **Status:** Accepted (step 2, the messaging core, built 2026-12-16)
+- **Status:** Accepted (step 2, the messaging core, built 2026-12-16; step 3, the inbox in apps, 2026-12-17)
 - **Date:** 2026-12-14
 
 ## Context
@@ -102,6 +102,10 @@ Built locally on 2026-12-16 (not deployed), with these decisions ([Messaging §1
 6. Hosting is development only (justfile, `Caddyfile.dev`, CI `messaging.yml`).
 7. Admin: overview, messages, templates, outbox, bus; the inbox's screens, actions and unread count are
    served at `/v1/mounts/{app}/…` and tested directly (the snippet and the bell are step 3).
+
+Step 3 (2026-12-17, [Messaging §15b](../23-messaging.md#15b-step-3-as-built-2026-12-17)): the
+`messaging_inbox` snippet (development gateway; production with step 4), `<app>.inbox.*` in `member`, and
+the bell (`createApp({ inbox: true })`, Baldosa's dock), hidden where the count answers `404`.
 
 ## Alternatives considered
 

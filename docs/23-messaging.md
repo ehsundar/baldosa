@@ -413,7 +413,7 @@ like the CMS's `/content/`:
 | `/inbox` | push | The person's items, newest first, unread in bold, paged by `limits.messaging.inbox_page_size`; refresh key `inbox` |
 | `/inbox/{id}` | push | One item: title, body, the link as a button; opening it marks it read |
 | `/inbox/preferences` | sheet | Per category (not transactional) and channel: toggles; the email address shown read-only from identity with "managed by your account" |
-| `GET /v1/inbox/unread` | JSON | `{"unread": 3}` for the shell's bell (cheap; `ETag`) |
+| `GET /v1/inbox/unread` | JSON | `{"unread": 3, "poll_secs": 60}` for the shell's bell (cheap; `ETag`; `poll_secs` is `limits.messaging.inbox_poll_secs`) |
 
 | Action | Permission (host app's, as for content) | Does |
 |---|---|---|
@@ -434,6 +434,11 @@ like the CMS's `/content/`:
   (a person has one platform account); the item's link opens in the app it belongs to.
 - **The shell.** `createApp` in `@ehsandar/bui` gains an `inbox` option: a bell with the unread count in
   the app bar, polling `GET /v1/inbox/unread` every `inbox_poll_secs` while visible, opening `/inbox`.
+  As built (step 3): the interval comes with the count (`poll_secs`), so no client carries the number; the
+  count is also asked for when the page becomes visible and whenever the shell's screens change (a `304`
+  when nothing did). A `404` means the app has no inbox mount: the bell stays hidden and stops asking, so
+  an app can opt in before messaging is deployed where it runs. The poller is `UnreadPoller` (also
+  `useUnread`); Baldosa, whose shell is its own, shows it as an Inbox tab in the dock with the same badge.
 - **First sign-in.** Because messages were addressed to the person's id all along, the inbox simply has
   them. Invitations and other items sent before `first_sign_in_at` are shown under "Before you joined".
 
@@ -571,6 +576,7 @@ non_transactional_per_person_per_day = 3
 invitations_per_person = 2
 invitation_window_days = 90
 inbox_page_size = 30
+inbox_poll_secs = 60
 campaign_batch_size = 500
 campaign_ids_max = 50000
 unsubscribe_token_days = 365
@@ -613,7 +619,8 @@ Every cap is also listed in [Limits](14-limits.md#8-configuration).
    in the CMS with seeds and the `copy-check` subscription, the request API and `messaging-client`,
    `message-plan`, the inbox, the `dev` connector. First template: `platform.invitation`. **Done
    2026-12-16** (§15a).
-3. **Inbox in apps**: the `messaging_inbox` snippet, the shell's bell, permissions in `member`.
+3. **Inbox in apps**: the `messaging_inbox` snippet, the shell's bell, permissions in `member`. **Done
+   2026-12-17** (§15b).
 4. **Email**: the chosen provider's connector, webhooks, suppressions, unsubscribe, preferences screen,
    DNS records; staging sends to the owner only (`[channels.email] allow_only = ["<owner id>"]`).
 5. **First real messages**: `baldosa.rental-expiring` (a bus schedule in Baldosa, a day before grace),
@@ -665,3 +672,22 @@ invitation from identity's CLI (no inviter) is not sent.
 - **Quiet hours** for non-transactional messages (needs the person's time zone).
 - **Who may invite**: admins only at first; a member-facing "invite a friend" in Baldosa needs its own caps
   and abuse handling.
+
+## 15b. Step 3 as built (2026-12-17)
+
+1. **Gateway**: the `messaging_inbox` snippet is in `platform/caddy/snippets.caddy` as §8 shows (one
+   rewrite, `<app>/api/v1/ → /v1/mounts/<app>/`, under a named matcher per app as `cms_content` does).
+   `Caddyfile.dev` imports it for Baldosa, Finexito and the store; production's `Caddyfile` imports it with
+   messaging's deploy (step 4), together with `/messaging/api`.
+2. **Permissions**: `member` has `baldosa.inbox.*`, `finexito.inbox.*` and `store.inbox.*`.
+3. **The bell**: `inbox: true` in Finexito's and the store's `createApp`; Baldosa's dock has an Inbox tab.
+   The interval is `limits.messaging.inbox_poll_secs`, sent with the count; a `404` (no mount, as in
+   production until step 4) hides the bell (§8).
+4. **Development**: `just dev` also runs messaging. Wording reaches messaging only from the CMS: after
+   `just cms-seed` on a fresh database, run `cms resend --app messaging` (or the CMS must be running while
+   it seeds), else `message-plan` retries with "no valid copy".
+5. Verified end to end on the local gateway: dev sign-in → the count, the list, an item and `inbox.*`
+   actions through `/baldosa/api`, `/finexito/api` and `/store/api`; an admin's Invite → the invitee's first
+   sign-in → `platform.invitation` in their inbox, the bell's count 1.
+
+Not done here: the "Before you joined" grouping (§8) is not drawn yet, and the preferences screen is step 4.
