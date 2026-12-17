@@ -284,7 +284,8 @@ pub async fn get_screen(
     screen(state, viewer, &app, &route, &query, &headers).await
 }
 
-/// `GET /v1/mounts/{app}/inbox/unread`: `{"unread": n}`, cheap, with a weak `ETag` of the count.
+/// `GET /v1/mounts/{app}/inbox/unread`: `{"unread": n, "poll_secs": s}`, cheap, with a weak `ETag` of the
+/// count; `poll_secs` (`limits.messaging.inbox_poll_secs`) tells the shell's bell how often to ask.
 pub async fn get_unread(
     State(state): State<AppState>,
     MaybeViewer(viewer): MaybeViewer,
@@ -319,7 +320,12 @@ pub async fn get_unread(
     if matches {
         return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
     }
-    Ok((cache, axum::Json(json!({ "unread": n }))).into_response())
+    let poll_secs = ctx.config().limits.messaging.inbox_poll_secs;
+    Ok((
+        cache,
+        axum::Json(json!({ "unread": n, "poll_secs": poll_secs })),
+    )
+        .into_response())
 }
 
 fn id_param(p: &Params) -> Result<Uuid, ActionError> {

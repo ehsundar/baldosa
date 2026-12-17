@@ -114,6 +114,10 @@ async fn unread(s: &AppState, user: Uuid) -> (i64, String) {
     .unwrap();
     let (status, v, etag) = call(s, req).await;
     assert_eq!(status, StatusCode::OK, "{v}");
+    assert_eq!(
+        v["poll_secs"].as_u64(),
+        Some(s.config.limits.messaging.inbox_poll_secs)
+    );
     (v["unread"].as_i64().unwrap(), etag.unwrap())
 }
 

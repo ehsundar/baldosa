@@ -110,6 +110,8 @@ invitations_per_person = 2
 invitation_window_days = 90
 # Items per page of the inbox.
 inbox_page_size = 30
+# How often an app's bell asks for the unread count while the app is visible (sent with the count).
+inbox_poll_secs = 60
 # (Campaigns, unsubscribe tokens and provider webhooks bring their caps with them: steps 4 and 6.)
 # How far ahead send_at may be.
 max_delay_days = 60

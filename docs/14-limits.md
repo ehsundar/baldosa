@@ -215,7 +215,7 @@ Content links (ADR-0029, [Templates and documents](22-content-templates.md) §11
 Messaging's caps live in `messaging/server/config/default.toml` ([Messaging](23-messaging.md) §12):
 `[limits.messaging]` (recipients per request, parameter bytes, `text` parameter length and parameters per
 template, non-transactional emails per person per day, invitations per person and window, inbox page size,
-`send_at` horizon, idempotency key length, signature tolerance, identity and connector timeouts),
+the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count), `send_at` horizon, idempotency key length, signature tolerance, identity and connector timeouts),
 `[limits.api]` (request bodies: 64 KB public, 128 KB internal; BUI screen size; action idempotency),
 `[limits.admin]` and `[limits.bus]`; override with `MESSAGING_LIMITS__<GROUP>__<KEY>`.
 

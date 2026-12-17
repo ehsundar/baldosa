@@ -252,6 +252,7 @@ pub struct MessagingLimits {
     pub invitations_per_person: i64,
     pub invitation_window_days: i64,
     pub inbox_page_size: i64,
+    pub inbox_poll_secs: u64,
     pub max_delay_days: i64,
     pub idempotency_key_chars: usize,
     pub signature_tolerance_secs: u64,
@@ -446,8 +447,12 @@ impl Config {
             }
         }
         let m = &self.limits.messaging;
-        if m.recipients_per_request == 0 || m.inbox_page_size <= 0 || m.params_bytes == 0 {
-            return bad("limits.messaging: recipients_per_request, inbox_page_size and params_bytes must be positive".into());
+        if m.recipients_per_request == 0
+            || m.inbox_page_size <= 0
+            || m.inbox_poll_secs == 0
+            || m.params_bytes == 0
+        {
+            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs and params_bytes must be positive".into());
         }
         self.bus
             .validate()
