@@ -13,12 +13,15 @@
 #   deploy.sh release <app> <id> <tarball>  unpack a release, point `current` at it, restart, check;
 #                                           a failed check points `current` back and restarts again
 #   deploy.sh rollback <app>                point `current` at the previous release and restart
+#   deploy.sh messaging-link                fill in the secrets messaging shares with identity and the
+#                                           CMS (and its unsubscribe secret) where missing; never
+#                                           changes a value that is set
 #   deploy.sh run <app> <args…>             run the app's binary once, as its service user with its
 #                                           unit's environment (e.g. run baldosa-api admin publish --all)
 #   deploy.sh smoke                         check every app through the gateway
 #   deploy.sh status                        current release of each app, service states
 #
-# Apps: identity, baldosa-api, finexito-api, cms-api, store-api (native binaries), baldosa-web, finexito-web, cms-web, store-web, admin-web, landing (static
+# Apps: identity, baldosa-api, finexito-api, cms-api, store-api, messaging-api (native binaries), baldosa-web, finexito-web, cms-web, store-web, admin-web, landing (static
 # directories served by Caddy). A binary tarball holds the one executable; a web tarball holds the build's files at its root.
 # Releases live in <root>/releases/<id> (id = commit sha); the newest five are kept.
 set -euo pipefail
@@ -43,16 +46,17 @@ app_root() {
         cms-web) echo /srv/www/cms ;;
         store-api) echo /opt/store ;;
         store-web) echo /srv/www/store ;;
+        messaging-api) echo /opt/messaging ;;
         admin-web) echo /srv/www/admin ;;
         landing) echo /srv/www/landing ;;
-        *) die "unknown app '$1' (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | cms-api | cms-web | store-api | store-web | admin-web | landing)" ;;
+        *) die "unknown app '$1' (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | cms-api | cms-web | store-api | store-web | messaging-api | admin-web | landing)" ;;
     esac
 }
 app_bin() {
-    case "$1" in identity) echo identity ;; baldosa-api) echo baldosa ;; finexito-api) echo finexito ;; cms-api) echo cms ;; store-api) echo store ;; *) echo "" ;; esac
+    case "$1" in identity) echo identity ;; baldosa-api) echo baldosa ;; finexito-api) echo finexito ;; cms-api) echo cms ;; store-api) echo store ;; messaging-api) echo messaging ;; *) echo "" ;; esac
 }
 app_unit() {
-    case "$1" in identity) echo identity ;; baldosa-api) echo baldosa-api ;; finexito-api) echo finexito ;; cms-api) echo cms ;; store-api) echo store ;; *) echo "" ;; esac
+    case "$1" in identity) echo identity ;; baldosa-api) echo baldosa-api ;; finexito-api) echo finexito ;; cms-api) echo cms ;; store-api) echo store ;; messaging-api) echo messaging ;; *) echo "" ;; esac
 }
 app_health() {
     case "$1" in
@@ -61,6 +65,7 @@ app_health() {
         finexito-api) echo http://127.0.0.1:8083/healthz ;;
         cms-api) echo http://127.0.0.1:8084/healthz ;;
         store-api) echo http://127.0.0.1:8085/healthz ;;
+        messaging-api) echo http://127.0.0.1:8088/healthz ;;
         *) echo "" ;;
     esac
 }
@@ -107,7 +112,7 @@ config() {
     # Service users (peer authentication: each OS user is its database role). setup.sh makes them too;
     # here so a new app needs no manual step.
     local user
-    for user in identity baldosa finexito cms store; do
+    for user in identity baldosa finexito cms store messaging; do
         if ! id "$user" >/dev/null 2>&1; then
             useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
             log "created system user $user"
@@ -145,7 +150,7 @@ config() {
         return 0
     fi
     local app unit
-    for app in identity baldosa-api finexito-api cms-api store-api; do
+    for app in identity baldosa-api finexito-api cms-api store-api messaging-api; do
         unit="$(app_unit "$app")"
         if [[ -e "$(app_root "$app")/current" ]]; then
             systemctl enable -q "$unit"
@@ -204,6 +209,39 @@ cms_link_setup() {
             || log "warning: $key and $app_key differ: $app's content link will refuse requests until they match"
     done
     chmod 600 "$cms" "$finexito" "$baldosa"
+}
+
+# --- the messaging link (ADR-0030) ----------------------------------------------------------------
+# Messaging reads people from identity (identity's [apps.messaging] service_secret), receives identity's
+# user events ([subscribers.messaging]) and the CMS's message copy (the CMS's [apps.messaging]), each
+# signed with a secret both sides hold, and signs its unsubscribe links. This fills in whatever of that
+# is missing in /etc/{messaging,identity,cms}/env and never changes a value that is set. The deploy
+# workflow runs it before releasing identity and the CMS once vars.MESSAGING_ENABLED is true, so they
+# restart with the secrets (before that, identity keeps its events and nothing calls messaging).
+messaging_link() {
+    local messaging=/etc/messaging/env f pair ours theirs file secret
+    for f in "$messaging" /etc/identity/env /etc/cms/env; do
+        install -d -m 755 "$(dirname "$f")"
+        [[ -e "$f" ]] || install -m 600 /dev/null "$f"
+    done
+    # messaging's key : the other side's env file : the other side's key
+    for pair in \
+        "MESSAGING_IDENTITY__SERVICE_SECRET:/etc/identity/env:IDENTITY_APPS__MESSAGING__SERVICE_SECRET" \
+        "MESSAGING_IDENTITY__EVENTS_SECRET:/etc/identity/env:IDENTITY_SUBSCRIBERS__MESSAGING__SECRET" \
+        "MESSAGING_CMS__SECRET:/etc/cms/env:CMS_APPS__MESSAGING__SECRET"; do
+        IFS=: read -r ours file theirs <<<"$pair"
+        secret="$(env_value "$messaging" "$ours")"
+        [[ -n "$secret" ]] || secret="$(env_value "$file" "$theirs")"
+        [[ -n "$secret" ]] || secret="$(new_secret)"
+        env_fill "$messaging" "$ours" "$secret" && log "messaging link: $ours set"
+        env_fill "$file" "$theirs" "$secret" && log "messaging link: $theirs set"
+        [[ "$(env_value "$messaging" "$ours")" == "$(env_value "$file" "$theirs")" ]] \
+            || log "warning: $ours and $theirs differ: that link will refuse requests until they match"
+    done
+    env_fill "$messaging" MESSAGING_UNSUBSCRIBE__SECRET "$(new_secret)" && log "messaging link: MESSAGING_UNSUBSCRIBE__SECRET set"
+    [[ -n "$(env_value "$messaging" MESSAGING_CONNECTORS__RESEND__API_KEY)" ]] \
+        || log "note: no MESSAGING_CONNECTORS__RESEND__API_KEY in $messaging: email is off, inbox only"
+    chmod 600 "$messaging" /etc/identity/env /etc/cms/env
 }
 
 # --- releases -------------------------------------------------------------------------------------
@@ -290,7 +328,7 @@ rollback() {
 }
 
 run() {
-    local app="${1:?usage: deploy.sh run <identity|baldosa-api|finexito-api|cms-api|store-api> <args…>}" unit bin user envfile e
+    local app="${1:?usage: deploy.sh run <identity|baldosa-api|finexito-api|cms-api|store-api|messaging-api> <args…>}" unit bin user envfile e
     shift
     unit="$(app_unit "$app")"; bin="$(app_bin "$app")"
     [[ -n "$unit" ]] || die "$app has no binary"
@@ -311,6 +349,10 @@ smoke() {
     if [[ -e "$(app_root store-api)/current" ]]; then
         paths+=(/store/api/healthz /store/)
     fi
+    # Messaging likewise (vars.MESSAGING_ENABLED).
+    if [[ -e "$(app_root messaging-api)/current" ]]; then
+        paths+=(/messaging/api/healthz)
+    fi
     for path in "${paths[@]}"; do
         if wait_http "$gateway$path" "$public_host" 30; then
             log "ok   $path"
@@ -324,12 +366,12 @@ smoke() {
 
 status() {
     local app root
-    for app in identity baldosa-api baldosa-web finexito-api finexito-web cms-api cms-web store-api store-web admin-web landing; do
+    for app in identity baldosa-api baldosa-web finexito-api finexito-web cms-api cms-web store-api store-web messaging-api admin-web landing; do
         root="$(app_root "$app")"
         printf '%-12s %s\n' "$app" "$(readlink "$root/current" 2>/dev/null || echo '(none)')"
     done
     systemctl --no-pager --plain list-units caddy.service cloudflared.service identity.service \
-        baldosa-api.service finexito.service cms.service store.service postgresql@17-main.service platform-backup.timer
+        baldosa-api.service finexito.service cms.service store.service messaging.service postgresql@17-main.service platform-backup.timer
 }
 
 cmd="${1:-}"
@@ -338,8 +380,9 @@ case "$cmd" in
     config) config "$@" ;;
     release) release "$@" ;;
     rollback) rollback "$@" ;;
+    messaging-link) messaging_link ;;
     run) run "$@" ;;
     smoke) smoke ;;
     status) status ;;
-    *) die "usage: deploy.sh config|release|rollback|run|smoke|status (see the header)" ;;
+    *) die "usage: deploy.sh config|release|rollback|messaging-link|run|smoke|status (see the header)" ;;
 esac

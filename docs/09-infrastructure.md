@@ -4,7 +4,7 @@
 ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)). Cloudflare is the only way in: the
 Cloudflare Tunnel carries every hostname to **one native Caddy** on `127.0.0.1:8000`, which routes each path
 to **a process on loopback or a static directory** ([ADR-0017](adr/0017-single-origin-path-routing.md)). The
-Rust services (identity, baldosa-api, finexito, cms, store) are **systemd units**, not containers; web builds are
+Rust services (identity, baldosa-api, finexito, cms, store, messaging) are **systemd units**, not containers; web builds are
 directories Caddy serves itself; **only Python would run in containers**, and today nothing does. PostgreSQL 17 runs on
 the host, one database per app ([ADR-0018](adr/0018-shared-host-postgresql.md)). Images and backups live in
 R2. The deploy workflow builds binaries and web builds, copies them to the VM as releases and switches a
@@ -22,6 +22,9 @@ R2. The deploy workflow builds binaries and web builds, copies them to the VM as
 | `ehsandar.dev/store/api/webhooks/stripe` | `store` on `127.0.0.1:8085` as `/webhooks/stripe`, **no `forward_auth`** (the store checks Stripe's signature) | Stripe's webhook ([Store](20-store.md)) |
 | `ehsandar.dev/store/api/*` | `forward_auth` → `identity` `:8082/verify`, then `store` on `127.0.0.1:8085`, prefix stripped | Store and wallet API |
 | `ehsandar.dev/store/*` | static `/srv/www/store/current` (SPA, like Baldosa's; `/store/checkout/dev/{order}` is a screen route like any other) | Store web app |
+| `ehsandar.dev/<app>/api/v1/ui/screens/inbox[/*]`, `…/ui/actions/inbox.*`, `…/v1/inbox/*` (Baldosa, Finexito, the store) | `forward_auth` with the app's id, then `messaging` on `127.0.0.1:8088` as `/v1/mounts/<app>/…` (`messaging_inbox`) | Each app's inbox and its bell ([Messaging §8](23-messaging.md#8-the-inbox)) |
+| `ehsandar.dev/messaging/api/*` | `forward_auth` → `identity` `:8082/verify`, then `messaging` on `127.0.0.1:8088`, prefix stripped | Messaging's admin section |
+| `ehsandar.dev/messaging/hooks/*`, `ehsandar.dev/messaging/u/*` | `messaging` on `127.0.0.1:8088` as `/hooks/…`, `/u/…`, **no `forward_auth`** (`messaging_public`: the provider's signature, or the link's token, is the check) | Resend's webhooks; unsubscribe links |
 | `ehsandar.dev/*` (anything else) | static `/srv/www/landing/current` | The personal landing page ([`landing/`](../landing/)) |
 | `www.ehsandar.dev` | `308` to `ehsandar.dev` | |
 | `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads: `world.json`, chunks, tile documents, images |
@@ -105,14 +108,15 @@ flowchart TB
 | `finexito.service` | `/opt/finexito/current/finexito serve` ([unit](../platform/systemd/finexito.service)) | User `finexito`; `127.0.0.1:8083`, `:8091` internal (the CMS's signed events, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (task descriptions to and from the CMS); `FINEXITO_CMS__SECRET` pairs it with the CMS ([Finexito](17-finexito.md)) |
 | `cms.service` | `/opt/cms/current/cms serve` ([unit](../platform/systemd/cms.service)) | User `cms`; `127.0.0.1:8084`, `:8087` internal (the apps' signed document calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (picture processing, events to apps); answers every app's `/pages/` and `/content/` mounts and picture uploads; secrets: storage (Baldosa's buckets, prefix `cms/`) and one shared secret per app, filled in by `deploy.sh` ([CMS](18-cms.md), [Templates and documents](22-content-templates.md)) |
 | `store.service` | `/opt/store/current/store serve` ([unit](../platform/systemd/store.service)) | User `store`; `127.0.0.1:8085` public, `:8086` internal (the apps' wallet calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus (deliveries to apps, schedules) in-process; calls Stripe ([Store](20-store.md)) |
+| `messaging.service` | `/opt/messaging/current/messaging serve` ([unit](../platform/systemd/messaging.service)) | User `messaging`; `127.0.0.1:8088` public, `:8089` internal (identity's and the CMS's signed events, apps' message requests; never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (planning, sending through Resend, provider events); released once `vars.MESSAGING_ENABLED` is true ([Messaging](23-messaging.md)) |
 | `platform-backup.timer` → `.service` | [`platform/backup/`](../platform/backup/) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
-| `postgresql@17-main` | The database server; databases `identity`, `baldosa`, `finexito`, `cms`, `store` | see §3 |
+| `postgresql@17-main` | The database server; databases `identity`, `baldosa`, `finexito`, `cms`, `store`, `messaging` | see §3 |
 
 Native units run hardened: their own user, `ProtectSystem=strict`, `PrivateTmp`, `NoNewPrivileges`, no
 capabilities, `@system-service` syscall filter, `MemoryDenyWriteExecute`, a `MemoryMax`. Logs go to the
 journal (`journalctl -u baldosa-api`). Docker is installed but disabled: no containers run.
 
-**Releases.** `identity`, `baldosa-api`, `finexito-api`, `cms-api` and `store-api` live in `/opt/<app>/releases/<sha>/`, web builds in
+**Releases.** `identity`, `baldosa-api`, `finexito-api`, `cms-api`, `store-api` and `messaging-api` live in `/opt/<app>/releases/<sha>/`, web builds in
 `/srv/www/<app>/releases/<sha>/`; `current` is a symlink. `platform/deploy.sh release` unpacks, switches the
 symlink, restarts and checks health, and switches back if the check fails; the newest five releases are kept.
 On the VM the script is also the command `platform` (`platform status`, `platform rollback baldosa-api`,
@@ -133,6 +137,8 @@ Fixed production settings are `Environment=` lines in the units; secrets are in 
 | `/etc/baldosa/env` | `BALDOSA_AUTH__SERVICE_SECRET` (same value as identity's), `BALDOSA_STORE__SECRET` (same value as the store's `STORE_SUBSCRIBERS__BALDOSA__SECRET`), admin emails, R2 endpoint, keys and bucket names | [`baldosa.env.example`](../platform/env/baldosa.env.example) |
 | unit `store.service` | environment `production`, JSON logs, binds (public and internal), Baldosa's internal URL, `DATABASE_URL` (socket, peer) | — |
 | `/etc/store/env` | `STORE_PAYMENTS__PROVIDER`, `STORE_STRIPE__SECRET_KEY`, `STORE_STRIPE__WEBHOOK_SECRET`, `STORE_SUBSCRIBERS__BALDOSA__SECRET` | [`store.env.example`](../platform/env/store.env.example) |
+| unit `messaging.service` | environment `production`, JSON logs, binds (public and internal), identity's internal URL, email connector `resend`, `DATABASE_URL` (socket, peer) | — |
+| `/etc/messaging/env` | `MESSAGING_CONNECTORS__RESEND__API_KEY`, `…__WEBHOOK_SECRET`; filled in by `platform messaging-link`: the secrets shared with identity (`MESSAGING_IDENTITY__SERVICE_SECRET`, `…__EVENTS_SECRET`) and the CMS (`MESSAGING_CMS__SECRET`), and `MESSAGING_UNSUBSCRIBE__SECRET` | [`messaging.env.example`](../platform/env/messaging.env.example) |
 | `/etc/cloudflared/env` | `TUNNEL_TOKEN` | [`cloudflared.env.example`](../platform/env/cloudflared.env.example) |
 | `/etc/platform/backup.env` | `BACKUP_DATABASES`, R2 backup endpoint, keys, bucket, retention | [`backup.env.example`](../platform/env/backup.env.example) |
 | GitHub `production` environment | `SSH_HOST`, `SSH_USER`, `SSH_DEPLOY_KEY`, `SSH_KNOWN_HOSTS`; optional variable `PLATFORM_URL` | — |

@@ -1,8 +1,8 @@
 name: messaging
 
 # Messaging (docs/23-messaging.md): the server (messaging/server) and messaging-client (messaging/client),
-# on the shared bui/ and bus/ crates, so their changes run these checks too. Not part of deploy.yml yet: the service is development-only until
-# step 4 (its systemd unit, gateway routes and backups come with the email provider).
+# on the shared bui/ and bus/ crates, so their changes run these checks too. deploy.yml calls it before
+# building the release (messaging-api, released once vars.MESSAGING_ENABLED is true).
 on:
   push:
     branches: [main]

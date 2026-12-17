@@ -109,7 +109,40 @@ The store ([Store](../20-store.md)) is a new native service. Pushing `main` befo
    they are fixed ([Store §12.1](../20-store.md#121-when-something-is-misconfigured) lists what each does).
    Only an exposed listener or an invalid bus configuration stops the store from starting.
 
-## 7. One-off: Ledger migration (Baldosa's coins into the platform wallet)
+## 7. One-off: messaging's first deploy (email through Resend)
+
+Messaging ([Messaging](../23-messaging.md)) is a new native service. Pushing `main` before any of this is
+safe: `deploy` builds and checks it but releases it only when the repository variable `MESSAGING_ENABLED` is
+`true`. Until then the apps' inbox mounts answer 502, which the bells treat as "not yet" and stay hidden, and
+identity keeps its user events for it (its `[subscribers.messaging]` secret is empty in production). To
+switch it on:
+
+1. **Resend.** Create the account (EU region), add the domain `ehsandar.dev` and put the records it gives
+   in Cloudflare (DNS only, not proxied): the DKIM `TXT` (`resend._domainkey`), and the `MX` and SPF `TXT`
+   of its return-path subdomain (`send.ehsandar.dev`). Add DMARC if there is none:
+   `_dmarc.ehsandar.dev TXT "v=DMARC1; p=none; rua=mailto:<owner's address>"`; move to `p=quarantine` after a
+   few weeks of clean reports. Wait until Resend shows the domain verified.
+2. In Resend, create an API key (sending access, this domain only) and a webhook to
+   `https://ehsandar.dev/messaging/hooks/resend` for `email.delivered`, `email.bounced`, `email.complained`,
+   `email.failed` and `email.suppressed`; copy its signing secret (`whsec_…`).
+3. On the VM, give messaging its database (idempotent): `sudo /opt/platform/src/platform/postgres/setup-host.sh
+   --databases messaging`, and add `messaging` to `BACKUP_DATABASES` in `/etc/platform/backup.env`.
+4. Create `/etc/messaging/env` (mode 600) from
+   [`platform/env/messaging.env.example`](../../platform/env/messaging.env.example) with the key and the
+   webhook secret. The senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `finexito@`,
+   `store@` on `ehsandar.dev`); Resend sends from any address of a verified domain, so nothing else is needed.
+5. Set the repository variable `MESSAGING_ENABLED=true` and run `deploy`. `platform config` creates the
+   `messaging` user and installs `messaging.service`; `platform messaging-link` fills in the secrets shared
+   with identity and the CMS (and the unsubscribe secret) before identity and the CMS restart with their
+   releases; then `messaging-api` is released and `platform smoke` checks `/messaging/api/healthz`.
+6. Copy reaches messaging only from the CMS: run `platform run cms-api resend --app messaging` once, then check
+   the admin site (Messaging → Overview: no configuration problems, every template has copy; Templates →
+   **Send me a test**). Pending invitations planned while messaging was off go out as identity delivers its
+   kept events.
+7. Staging, if there ever is one, sets `MESSAGING_CHANNELS__EMAIL__ALLOW_ONLY=["<owner's user id>"]` so only
+   the owner is emailed.
+
+## 8. One-off: Ledger migration (Baldosa's coins into the platform wallet)
 
 ADR-0026, ADR-0028, [Coins](../05-coins-and-rentals.md) §6.1, [contract](../20-store-contract.md) "Ledger
 migration". Baldosa no longer has its own ledger: migration **0025** drops it, and refuses to run (the

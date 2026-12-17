@@ -1,0 +1,59 @@
+# Messaging (docs/23-messaging.md, ADR-0030), a native process (ADR-0019): the inbox mounted in every app,
+# its admin section and email through Resend. Public listener 127.0.0.1:8088 behind the gateway
+# (/messaging/api, /messaging/hooks, /messaging/u and each app's inbox mount); internal listener
+# 127.0.0.1:8089 for identity, the CMS and apps (signed, loopback only, never routed). Binary:
+# /opt/messaging/current/messaging (a release, platform/deploy.sh). /etc/messaging/env (mode 600) holds the
+# Resend key and webhook secret, the unsubscribe secret and the secrets shared with identity and the CMS
+# (platform/env/messaging.env.example); `deploy.sh messaging-link` fills in the shared ones.
+[Unit]
+Description=Messaging (inbox and email)
+After=network-online.target postgresql.service identity.service cms.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=messaging
+Group=messaging
+ExecStart=/opt/messaging/current/messaging serve
+EnvironmentFile=-/etc/messaging/env
+Environment=MESSAGING_ENVIRONMENT=production
+Environment=MESSAGING_LOG__FORMAT=json
+Environment=MESSAGING_LOG__FILTER=info,messaging=info,bus=info,tower_http=warn,sqlx=warn
+Environment=MESSAGING_SERVER__BIND=127.0.0.1:8088
+Environment=MESSAGING_SERVER__INTERNAL_BIND=127.0.0.1:8089
+Environment=MESSAGING_IDENTITY__INTERNAL_URL=http://127.0.0.1:8082
+# Email goes through Resend (its key and webhook secret in /etc/messaging/env); without a key the channel
+# is off and only the inbox is used.
+Environment=MESSAGING_CHANNELS__EMAIL__CONNECTOR=resend
+# The host PostgreSQL over its Unix socket; peer authentication (the OS user is the role).
+Environment=DATABASE_URL=postgres://messaging@localhost/messaging?host=/var/run/postgresql
+Restart=always
+RestartSec=2
+TimeoutStopSec=30
+MemoryMax=256M
+# Hardening: no privileges, read-only system, private /tmp, no new executables in memory.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -87,6 +87,21 @@
 	}
 }
 
+# Messaging's public, signed-out routes (docs/23-messaging.md §6, §7.2): provider webhooks
+# (/messaging/hooks/<connector>, the provider's signature is the check) and unsubscribe links
+# (/messaging/u/<token>, the token is the check). Messaging sees /hooks/… and /u/….
+#   import messaging_public <messaging upstream>
+(messaging_public) {
+	handle /messaging/hooks/* {
+		uri strip_prefix /messaging
+		reverse_proxy {args[0]}
+	}
+	handle /messaging/u/* {
+		uri strip_prefix /messaging
+		reverse_proxy {args[0]}
+	}
+}
+
 # A single-page app built for its path and served from a directory (a release, see platform/deploy.sh).
 # Use inside `handle_path <prefix>/*`. Hashed assets are cached for a year (only when the file exists:
 # a 404 must never be cached as immutable); any other path is the app shell, revalidated every load.

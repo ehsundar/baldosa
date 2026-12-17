@@ -1,6 +1,6 @@
 # Build status
 
-**Updated 2026-12-17** (the dated sections below, newest last: up to the messaging core of 2026-12-16).
+**Updated 2026-12-17** (the dated sections below, newest last: up to messaging's email, step 4, of 2026-12-17).
 The quality table that follows is from the M0–M4 build of **2026-12-01**; later sections give their own
 verification. Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
 deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `baldosa/infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
@@ -263,6 +263,23 @@ poller and shell tests), Baldosa web 169, messaging's tests, identity's 37, clip
 every web app, `just caddy-check`, and end to end on the local gateway (Invite → first sign-in → the
 invitation in the inbox through each app's path, count, item and `inbox.*` actions). Next: step 4, email.
 
+## Email through Resend — 2026-12-17 (built, not switched on in production)
+
+Step 4 of [Messaging](23-messaging.md) (§15c): provider **Resend**, a sender **per app**. The Resend
+connector (idempotency key = dispatch id; retries on 429/5xx/401/403), its Svix-signed webhooks at
+`/messaging/hooks/resend` → `provider.event` → `dispatch-status` (delivered, bounced, complained, failed,
+suppressed; events kept 90 days), suppressions (migration 0003; checked at plan and send time, for every
+category; admin Suppressions with search by address and lift with a note), unsubscribe links in every
+non-transactional email (footer, text, `List-Unsubscribe` + one-click; signed tokens, a page at
+`/messaging/u/…`), the inbox's Email preferences sheet (`inbox.preferences.save`), staging `allow_only`.
+Production pieces are in Git but off: `messaging.service`, the gateway's inbox mounts, `/messaging/api`,
+`/messaging/hooks/*`, `/messaging/u/*`, `deploy.sh messaging-api` / `messaging-link`, `deploy.yml` (checks and
+builds always, releases once `vars.MESSAGING_ENABLED` is true), backups and `setup-host.sh`. Verified:
+messaging 36 unit and 22 integration tests (Svix's published signature example, Resend's request and refusal
+shapes, webhooks end to end against the dev database), clippy, `sqlx prepare --check`, both Caddyfiles
+validated with Caddy 2.10. Not verified: a real send (no Resend account yet) and the deploy itself. To switch
+it on: [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).
@@ -295,7 +312,9 @@ invitation in the inbox through each app's path, count, item and `inbox.*` actio
 
 ## Suggested next steps
 
-0. Messaging, following its build order ([§15](23-messaging.md#15-build-order)): step 4, email (choose the provider).
+0. Messaging: switch email on in production ([Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend):
+   Resend account and DNS, `/etc/messaging/env`, `MESSAGING_ENABLED`), then step 5, the first real messages
+   ([§15](23-messaging.md#15-build-order)).
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
 3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `baldosa/contracts/openapi.json`),

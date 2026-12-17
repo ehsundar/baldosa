@@ -18,6 +18,10 @@
 #                    until the VM has the store's database and /etc/store/env
 #                    (docs/runbooks/platform.md §6): until then the store is built and checked but not
 #                    released, and the smoke tests skip it.
+#                    MESSAGING_ENABLED = "true" to release messaging (messaging-api). Leave it unset until
+#                    the VM has messaging's database and the Resend key in /etc/messaging/env
+#                    (docs/runbooks/platform.md §7): until then it is built and checked but not released,
+#                    the apps' inbox bells stay hidden, and identity keeps its events for it.
 name: deploy
 
 on:
@@ -39,6 +43,7 @@ on:
       - "finexito/**"
       - "cms/**"
       - "store/**"
+      - "messaging/**"
       - "admin/**"
       - "platform/**"
       - "landing/**"
@@ -49,6 +54,7 @@ on:
       - ".github/workflows/finexito.yml"
       - ".github/workflows/cms.yml"
       - ".github/workflows/store.yml"
+      - ".github/workflows/messaging.yml"
       - ".github/workflows/identity.yml"
       - ".github/workflows/web.yml"
     tags: ["v*"]
@@ -102,6 +108,11 @@ jobs:
     needs: ref-guard
     uses: ./.github/workflows/store.yml
 
+  messaging-checks:
+    name: messaging checks
+    needs: ref-guard
+    uses: ./.github/workflows/messaging.yml
+
   identity-checks:
     name: identity checks
     needs: ref-guard
@@ -139,6 +150,9 @@ jobs:
           - bin: store
             app: store-api
             dir: store/server
+          - bin: messaging
+            app: messaging-api
+            dir: messaging/server
     steps:
       - uses: actions/checkout@v5
       - name: Install toolchain (from rust-toolchain.toml)
@@ -319,7 +333,7 @@ jobs:
 
   deploy:
     name: deploy to the VM + smoke test
-    needs: [server-checks, bui-checks, bus-checks, finexito-checks, cms-checks, store-checks, identity-checks, web-checks, binaries, web, finexito-web, cms-web, store-web, admin-web]
+    needs: [server-checks, bui-checks, bus-checks, finexito-checks, cms-checks, store-checks, messaging-checks, identity-checks, web-checks, binaries, web, finexito-web, cms-web, store-web, admin-web]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -327,6 +341,7 @@ jobs:
       PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
       CDN_URL: https://baldosa-cdn.ehsandar.dev
       STORE_ENABLED: ${{ vars.STORE_ENABLED || 'false' }}
+      MESSAGING_ENABLED: ${{ vars.MESSAGING_ENABLED || 'false' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -367,6 +382,8 @@ jobs:
             rm -rf /opt/platform/src && mv /opt/platform/src.next /opt/platform/src
             d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
             \$d config /opt/platform/src --releases-follow
+            # Messaging's shared secrets first, so identity and the CMS restart with them.
+            if [ '$MESSAGING_ENABLED' = true ]; then \$d messaging-link; fi
             \$d release identity $GITHUB_SHA \$r/identity.tar.gz
             \$d release baldosa-api $GITHUB_SHA \$r/baldosa-api.tar.gz
             \$d release baldosa-web $GITHUB_SHA \$r/baldosa-web.tar.gz
@@ -385,6 +402,11 @@ jobs:
             else
               echo 'store not released (vars.STORE_ENABLED is not true)'
             fi
+            if [ '$MESSAGING_ENABLED' = true ]; then
+              \$d release messaging-api $GITHUB_SHA \$r/messaging-api.tar.gz
+            else
+              echo 'messaging not released (vars.MESSAGING_ENABLED is not true)'
+            fi
             \$d release admin-web $GITHUB_SHA \$r/admin-web.tar.gz
             rm -rf \$r
             \$d smoke"
@@ -393,6 +415,7 @@ jobs:
         run: |
           paths="/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /"
           if [ "$STORE_ENABLED" = true ]; then paths="$paths /store/api/healthz /store/"; fi
+          if [ "$MESSAGING_ENABLED" = true ]; then paths="$paths /messaging/api/healthz"; fi
           for p in $paths; do
             curl -fsS -o /dev/null "$PLATFORM_URL$p" || { echo "::error::$PLATFORM_URL$p failed"; exit 1; }
           done

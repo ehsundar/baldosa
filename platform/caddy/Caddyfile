@@ -34,6 +34,7 @@ http://ehsandar.dev {
 	# --- Baldosa -------------------------------------------------------------------------------------
 	import cms_pages /baldosa baldosa 127.0.0.1:8082 127.0.0.1:8084
 	import cms_content /baldosa baldosa 127.0.0.1:8082 127.0.0.1:8084
+	import messaging_inbox /baldosa baldosa 127.0.0.1:8082 127.0.0.1:8088
 	import authed_api /baldosa/api baldosa 127.0.0.1:8082 127.0.0.1:8080
 	redir /baldosa /baldosa/ 308
 	handle_path /baldosa/* {
@@ -43,6 +44,7 @@ http://ehsandar.dev {
 	# --- Finexito (docs/17-finexito.md) --------------------------------------------------------------
 	import cms_pages /finexito finexito 127.0.0.1:8082 127.0.0.1:8084
 	import cms_content /finexito finexito 127.0.0.1:8082 127.0.0.1:8084
+	import messaging_inbox /finexito finexito 127.0.0.1:8082 127.0.0.1:8088
 	import authed_api /finexito/api finexito 127.0.0.1:8082 127.0.0.1:8083
 	redir /finexito /finexito/ 308
 	handle_path /finexito/* {
@@ -69,11 +71,19 @@ http://ehsandar.dev {
 		reverse_proxy 127.0.0.1:8085
 	}
 	import cms_pages /store store 127.0.0.1:8082 127.0.0.1:8084
+	import messaging_inbox /store store 127.0.0.1:8082 127.0.0.1:8088
 	import authed_api /store/api store 127.0.0.1:8082 127.0.0.1:8085
 	redir /store /store/ 308
 	handle_path /store/* {
 		import spa /srv/www/store/current
 	}
+
+	# --- Messaging (docs/23-messaging.md): its admin section's API; each app's inbox mount is in the app's
+	# block above (messaging_inbox). Until messaging has a release these answer 502 and the bells stay
+	# hidden. Resend's webhooks and the unsubscribe links have no platform sign-in: messaging checks the
+	# provider's signature, or the link's token, itself.
+	import messaging_public 127.0.0.1:8088
+	import authed_api /messaging/api messaging 127.0.0.1:8082 127.0.0.1:8088
 
 	# --- Admin site (docs/19-admin.md): a static shell; each app serves its own section through its API
 	# above, and the platform's comes from identity under /auth/admin. -----------------------------------
