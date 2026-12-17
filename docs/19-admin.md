@@ -49,10 +49,11 @@ opens the first section the person may see (the platform's overview for admins).
 | CMS | CMS | Content | `cms.admin.view` |
 | Finexito | Finexito | Overview, People (counts only) | `finexito.admin.view` |
 | Store (proposed, [Store §10](20-store.md#10-admin)) | Store | Overview, Plans, Products (JSON editor, revisions), Orders (refund, replay a grant), Invoices, Bus | `store.admin.view` |
+| Messaging | Messaging | Overview, Messages, Templates, Suppressions (search by address, lift with a note), Outbox, Bus | `messaging.admin.view` |
 | Store (proposed) | Wallet | Overview (issued, held, spent; ledger check), Accounts (grant coins), Vouchers, Holds | `store.admin.view` |
 
 Roles (identity's configuration): `admin` (everything), `platform.admin`, `baldosa.admin`, `cms.editor`,
-`finexito.admin`, `store.admin`. Someone with only `cms.editor` sees only the CMS; someone with no admin role sees
+`finexito.admin`, `store.admin`, `messaging.admin`. Someone with only `cms.editor` sees only the CMS; someone with no admin role sees
 "Nothing to administer". The kit serves one section per app (`GET /v1/admin`), so until it can serve two the
 store's Wallet entries sit in its Store section.
 

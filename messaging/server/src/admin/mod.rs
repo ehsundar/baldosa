@@ -7,11 +7,13 @@
 //! | `/admin` | Overview: configuration problems, templates without copy |
 //! | `/admin/messages…`, `/admin/outbox…` | Messages and the dev connector's outbox ([`messages`]) |
 //! | `/admin/templates…` | Templates and their copy ([`templates`]) |
+//! | `/admin/suppressions…` | Addresses no longer sent to ([`suppressions`]) |
 //! | `/admin/bus/…` | The bus's screens (`bus::admin`) |
 
 pub mod actions;
 pub mod messages;
 pub mod screens;
+pub mod suppressions;
 pub mod templates;
 
 use bui::{FormValue, Key, Params};
@@ -25,6 +27,7 @@ pub fn admin_section() -> bui_server::admin::Section {
         .entry("Overview", "/admin", bui::Icon::Info)
         .entry("Messages", "/admin/messages", bui::Icon::Inbox)
         .entry("Templates", "/admin/templates", bui::Icon::Mail)
+        .entry("Suppressions", "/admin/suppressions", bui::Icon::Warning)
         .entry("Outbox", "/admin/outbox", bui::Icon::Archive)
         .entry("Bus", bus::admin::ROUTE, bui::Icon::Refresh)
 }

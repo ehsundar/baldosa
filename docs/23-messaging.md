@@ -242,9 +242,8 @@ pub trait WebhookVerifier: Send + Sync {
   `allow_dev_in_production` names it, and refuses empty keys for an enabled connector.
 - **First connectors.** `dev` (every channel; writes the rendered message to `dev_outbox`, shown in the
   admin and by `messaging admin outbox`, with a link to open the email's HTML) and **one email provider**
-  over HTTPS with `reqwest` (already a dependency of the platform). Which provider is open (§16); the
-  candidate is Resend (accepts an `Idempotency-Key`, signed webhooks, an EU region), with Postmark a close
-  second (separate transactional and broadcast streams).
+  over HTTPS with `reqwest` (already a dependency of the platform): **Resend** (chosen 2026-12-17: accepts an
+  `Idempotency-Key`, Svix-signed webhooks, an EU region; built in step 4, §15c).
 - **Adding a channel** is a `Channel` variant, its `Rendered` shape, the copy fields for it (an additive
   change to `messaging.copy`), a connector, and config. **Switching a provider** is a config change.
 - Connectors run in `dispatch-send.<channel>` (§7), so a connector never touches the database: it gets an
@@ -356,7 +355,7 @@ As built (step 2):
   `non_transactional_per_person_per_day`. Only queued or sent dispatches count.
 - A connector's `Retry` after the bus's `max_attempts` marks the dispatch `failed` ("gave up after …").
 - Connectors: `dev` (keeps what it "sent" in `dev_outbox`; production switches a channel served by it off
-  unless `allow_dev_in_production`) and `scripted` (tests). Webhooks and the email provider are step 4.
+  unless `allow_dev_in_production`) and `scripted` (tests). Resend and its webhooks came with step 4 (§15c).
 
 The provider webhook (`POST /messaging/hooks/{connector}` on the public listener) verifies the provider's
 signature, publishes `provider.event` (dedup by the provider's event id) and answers `200`; it does nothing
@@ -422,7 +421,7 @@ like the CMS's `/content/`:
 | `inbox.preferences.save` | `<app>.inbox.preferences` | Change preferences |
 
 - As built (step 2, tested directly; the snippet, the bell and the `member` permissions are step 3, the
-  preferences screen step 4): messaging answers `GET /v1/mounts/{app}/ui/screens/inbox[/{id}]`,
+  preferences screen step 4, §15c): messaging answers `GET /v1/mounts/{app}/ui/screens/inbox[/{id}]`,
   `POST /v1/mounts/{app}/ui/actions/inbox.*` and `GET /v1/mounts/{app}/inbox/unread` (weak `ETag` of the
   count), so the snippet's rewrite is `{args[0]}/api/v1/ → /v1/mounts/{args[1]}/` for screens and actions
   and `{args[0]}/api/v1/inbox/ → /v1/mounts/{args[1]}/inbox/`. Unread items carry a "New" badge (BUI rows
@@ -543,8 +542,9 @@ sequenceDiagram
 
 As built (step 2): the listeners are `[server] bind` / `internal_bind`; `[identity]` also has `events_secret`
 (identity's events) and `[cms] secret` (the CMS's); `[channels.email] connector = "dev"` and
-`[connectors.dev]`; the caps are in [Limits §8](14-limits.md#8-configuration). `[unsubscribe]` and the
-campaign, unsubscribe and webhook caps come with steps 4 and 6. As designed:
+`[connectors.dev]`; the caps are in [Limits §8](14-limits.md#8-configuration). Step 4 added `[unsubscribe]
+secret`, `[connectors.resend]`, `[channels.email] senders` (the From per app), `allow_only` and `track`, and
+the unsubscribe and webhook caps (§15c); the campaign caps come with step 6. As designed:
 
 ```toml
 [listen]
@@ -622,7 +622,9 @@ Every cap is also listed in [Limits](14-limits.md#8-configuration).
 3. **Inbox in apps**: the `messaging_inbox` snippet, the shell's bell, permissions in `member`. **Done
    2026-12-17** (§15b).
 4. **Email**: the chosen provider's connector, webhooks, suppressions, unsubscribe, preferences screen,
-   DNS records; staging sends to the owner only (`[channels.email] allow_only = ["<owner id>"]`).
+   DNS records; staging sends to the owner only (`[channels.email] allow_only = ["<owner id>"]`). **Built
+   2026-12-17** (§15c); the production switch-on (Resend account, DNS, `MESSAGING_ENABLED`) is the owner's,
+   [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
 5. **First real messages**: `baldosa.rental-expiring` (a bus schedule in Baldosa, a day before grace),
    `store.receipt`, `platform.invitation` live.
 6. **Campaigns**.
@@ -663,12 +665,12 @@ invitation from identity's CLI (no inviter) is not sent.
 
 ## 16. Open questions
 
-- **Email provider**: Resend, Postmark, Amazon SES or SMTP? (Account, price, EU region, idempotency.)
-  The design does not depend on it.
+- ~~**Email provider**~~: Resend (decided 2026-12-17, §15c).
 - **Languages**: copy is en-GB only now; a `locale` on the person and one copy document per locale later?
 - **Erasure of people who signed in**: what messaging forgets is clear; the wallet and other permanent
   records are not (ADR-0031 §5).
-- **From address per app** ("Baldosa <baldosa@…>") or one platform sender?
+- ~~**From address per app**~~: per app (decided 2026-12-17): `[channels.email.senders]`, `from` for the
+  rest (§15c).
 - **Quiet hours** for non-transactional messages (needs the person's time zone).
 - **Who may invite**: admins only at first; a member-facing "invite a friend" in Baldosa needs its own caps
   and abuse handling.
@@ -691,3 +693,58 @@ invitation from identity's CLI (no inviter) is not sent.
    sign-in → `platform.invitation` in their inbox, the bell's count 1.
 
 Not done here: the "Before you joined" grouping (§8) is not drawn yet, and the preferences screen is step 4.
+
+## 15c. Step 4 as built (2026-12-17)
+
+Decisions: the provider is **Resend**; the sender is **per app**.
+
+1. **Resend connector** (`connectors/resend.rs`): `POST {base_url}/emails` with `Authorization: Bearer`,
+   `Idempotency-Key: <dispatch id>` (Resend keeps it 24 h, so a retried send never goes out twice), `from`,
+   `to`, `subject`, `html`, `text`, `reply_to`, `headers` and `tags` (template and message; characters
+   Resend refuses become `_`). `200 {"id"}` is the provider id. 429, 5xx, 401/403 (a key or domain problem
+   the owner fixes) and 409 `concurrent_idempotent_requests` are retried; other refusals fail the dispatch.
+   Config `[connectors.resend] api_key, webhook_secret, base_url`; an empty key switches the channel off
+   (a configuration problem on the admin overview); production sets `connector = "resend"` in the unit.
+2. **Senders per app**: `[channels.email.senders]` maps the template's app (its prefix: `platform`,
+   `baldosa`, `finexito`, `store`) to a From; `from` is the fallback. Checked at start-up (app ids, no empty
+   values).
+3. **Webhooks**: `POST /messaging/hooks/{connector}` (gateway `messaging_public`, no sign-in) checks the
+   Svix signature (`svix-id`, `svix-timestamp`, `svix-signature`; key = base64 after `whsec_`; timestamp
+   within `limits.messaging.webhook_tolerance_secs`), drops `opened`/`clicked` unless `[channels.email]
+   track`, and publishes `provider.event` (dedup `provider:<connector>:<svix id>`). `dispatch-status` keeps
+   each event once (`provider_events`, pruned after `provider_events_days` by the `provider-events-prune`
+   schedule) and moves the dispatch forward only: `sent` → `delivered`; `sent`/`delivered` → `bounced` (a
+   `Permanent` bounce suppresses; `Temporary` and the like are only recorded) or `complained` (suppresses
+   and turns marketing email off for the person); the provider's `email.failed` → `failed`;
+   `email.suppressed` → `failed` and suppressed here too.
+4. **Suppressions** (migration 0003, `suppressions`): per channel and address hash, with the masked
+   address, reason, detail and the provider event; at most one in force per address; lifting keeps the row
+   (who, when, a note) and an `admin_log` entry. Checked at plan time for **every** category (also
+   transactional) and again at send time (the address may have changed). A connector's
+   `Permanent { suppress: true }` suppresses too (Resend's refusals do not ask for it).
+5. **Unsubscribe**: non-transactional emails carry `https://ehsandar.dev/messaging/u/<token>` in the footer,
+   the text part and `List-Unsubscribe` with `List-Unsubscribe-Post: List-Unsubscribe=One-Click`; the token
+   is `<user>.<category>.<channel>.<day>.<first 32 hex of HMAC-SHA256>` with `[unsubscribe] secret`, valid
+   `unsubscribe_token_days`. `GET` shows a page with one button (nothing changes), `POST` (the page's form or
+   the mail client's one-click) turns the preference off with `source = 'unsubscribe'`. Without a usable
+   secret no link can be made, so non-transactional email is skipped ("no unsubscribe link").
+6. **Preferences**: `/inbox/preferences` (a sheet, from the inbox's toolbar) shows a toggle per category
+   people choose (`service`, `marketing`; transactional always goes, invitations only reach people who
+   never signed in) and channel that is on; `inbox.preferences.save` needs `<app>.inbox.preferences`
+   (members have `<app>.inbox.*`) and records `source = 'settings'`. The address is not shown (it is
+   identity's).
+7. **Staging**: `[channels.email] allow_only` lists the only user ids emailed; anyone else's dispatch is
+   skipped ("not on this channel's allow_only").
+8. **Admin**: Suppressions (in force, or with lifted ones; search by address, hashed in the action and
+   never put in a URL; lift with a note, `messaging.admin.suppression.lift`).
+9. **Hosting**: `messaging.service` (127.0.0.1:8088 / :8089, user and database `messaging`), the gateway's
+   inbox mounts in Baldosa, Finexito and the store, `/messaging/api`, `/messaging/hooks/*` and
+   `/messaging/u/*`; `deploy.sh` knows `messaging-api` and `messaging-link` (fills the secrets shared with
+   identity and the CMS, and the unsubscribe secret, without changing set values); `deploy.yml` builds and
+   checks it always and releases it once `vars.MESSAGING_ENABLED` is true; backups and `setup-host.sh` list
+   `messaging`. DNS (Resend's DKIM, return path, DMARC) and switching it on are in the
+   [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
+
+Not done here: no real email has been sent (there is no Resend account yet), so the connector is tested
+against Resend's documented request and webhook shapes (and Svix's published signature example) only.
+Step 5 (the first real messages) follows.

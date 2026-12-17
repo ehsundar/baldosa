@@ -238,3 +238,73 @@ async fn archiving_hides_items(pool: PgPool) {
     .unwrap();
     assert_ne!(call(&s, req).await.0, StatusCode::OK);
 }
+
+#[sqlx::test(migrations = false)]
+async fn preferences_are_shown_and_saved(pool: PgPool) {
+    let s = state(&pool).await;
+    let ana = Uuid::now_v7();
+    let (status, v) = screen(&s, ana, MEMBER, "/inbox/preferences").await;
+    assert_eq!(status, StatusCode::OK, "{v}");
+    let text = v.to_string();
+    assert!(
+        text.contains("\"service.email\"") && text.contains("\"marketing.email\""),
+        "{text}"
+    );
+    assert!(
+        !text.contains("transactional."),
+        "transactional messages are not a choice"
+    );
+    // Defaults: service on, marketing off.
+    assert!(
+        text.contains(r#""name":"service.email","type":"toggle","value":true"#),
+        "{text}"
+    );
+    assert!(
+        text.contains(r#""name":"marketing.email","type":"toggle","value":false"#),
+        "{text}"
+    );
+    let (status, _) = screen(&s, ana, "baldosa.inbox.read", "/inbox/preferences").await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "needs <app>.inbox.preferences"
+    );
+
+    let r = act(
+        &s,
+        ana,
+        MEMBER,
+        "inbox.preferences.save",
+        json!({ "service.email": false, "marketing.email": true }),
+    )
+    .await;
+    assert_eq!(r["status"], "ok", "{r}");
+    let rows: Vec<(String, bool, String)> = sqlx::query_as(
+        "SELECT category, enabled, source FROM preferences WHERE user_id = $1 ORDER BY category",
+    )
+    .bind(ana)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            ("marketing".to_owned(), true, "settings".to_owned()),
+            ("service".to_owned(), false, "settings".to_owned()),
+        ]
+    );
+    let (_, v) = screen(&s, ana, MEMBER, "/inbox/preferences").await;
+    assert!(
+        v.to_string()
+            .contains(r#""name":"marketing.email","type":"toggle","value":true"#)
+    );
+    let forbidden = act(
+        &s,
+        ana,
+        "baldosa.inbox.read",
+        "inbox.preferences.save",
+        json!({ "service.email": true }),
+    )
+    .await;
+    assert_eq!(forbidden["status"], "error", "{forbidden}");
+}

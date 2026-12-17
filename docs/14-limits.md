@@ -215,9 +215,9 @@ Content links (ADR-0029, [Templates and documents](22-content-templates.md) §11
 Messaging's caps live in `messaging/server/config/default.toml` ([Messaging](23-messaging.md) §12):
 `[limits.messaging]` (recipients per request, parameter bytes, `text` parameter length and parameters per
 template, non-transactional emails per person per day, invitations per person and window, inbox page size,
-the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count), `send_at` horizon, idempotency key length, signature tolerance, identity and connector timeouts),
+the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count), `send_at` horizon, idempotency key length, signature tolerance, identity and connector timeouts, how long an unsubscribe link works (`unsubscribe_token_days`, 365), provider webhooks (`webhook_body_bytes` 256 KB, `webhook_tolerance_secs` 300) and how long their events are kept and how often pruned (`provider_events_days` 90, `provider_events_prune_secs`)),
 `[limits.api]` (request bodies: 64 KB public, 128 KB internal; BUI screen size; action idempotency),
-`[limits.admin]` and `[limits.bus]`; override with `MESSAGING_LIMITS__<GROUP>__<KEY>`.
+`[limits.admin]` (page size, search length, note length) and `[limits.bus]`; override with `MESSAGING_LIMITS__<GROUP>__<KEY>`.
 
 The store's caps live in `store/server/config/default.toml` ([Store](20-store.md) §12): `[limits.shop]`
 (product JSON, grants and prices per product, price ceilings, pending checkouts per person, list sizes),

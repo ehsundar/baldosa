@@ -4,11 +4,11 @@
 //! code never names a provider outside this module.
 //!
 //! - [`dev`]: keeps what would be sent (`dev_outbox`, the admin's Outbox).
+//! - [`resend`]: email through Resend's API; its webhooks are read by [`resend::verify`].
 //! - [`scripted`]: a test double that answers scripted outcomes and remembers what it was given.
-//!
-//! The email provider (and its webhooks) comes with step 4.
 
 pub mod dev;
+pub mod resend;
 pub mod scripted;
 
 use std::{collections::BTreeMap, future::Future, pin::Pin, sync::Arc, time::Duration};
@@ -126,6 +126,47 @@ pub trait Connector: Send + Sync + 'static {
     fn send<'a>(&'a self, out: Outgoing<'a>) -> BoxFuture<'a, Result<Sent, SendError>>;
 }
 
+/// What a provider's webhook says happened to a send.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventKind {
+    Delivered,
+    /// `hard`: the address does not work (suppressed); otherwise only recorded.
+    Bounced {
+        hard: bool,
+    },
+    Complained,
+    /// The provider gave up after accepting it (quota, for example).
+    Failed,
+    /// The provider's own suppression list held it back.
+    Suppressed,
+    Opened,
+    Clicked,
+    /// Anything else (other kinds of event): recorded only.
+    Other,
+}
+
+impl EventKind {
+    /// Opened and clicked events are kept only when the channel has `track = true`.
+    pub fn tracking(self) -> bool {
+        matches!(self, Self::Opened | Self::Clicked)
+    }
+}
+
+/// One verified provider event.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProviderEvent {
+    /// The provider's event id (deduplication).
+    pub id: String,
+    /// The provider's name for it (`email.delivered`).
+    pub provider_kind: String,
+    /// The send's id at the provider ([`Sent::provider_id`]).
+    pub provider_id: Option<String>,
+    pub kind: EventKind,
+    /// A bounce's type and message, a failure's reason.
+    pub detail: Option<String>,
+    pub payload: serde_json::Value,
+}
+
 /// The connector serving each channel that is on.
 #[derive(Clone, Default)]
 pub struct Connectors {
@@ -152,7 +193,18 @@ impl Connectors {
             };
             let c: Arc<dyn Connector> = match config.connectors.get(connector) {
                 Some(ConnectorConfig::Dev) => Arc::new(dev::Dev::new(connector, channel)),
-                None => continue,
+                Some(ConnectorConfig::Resend(r)) if channel == Channel::Email => {
+                    let timeout =
+                        Duration::from_secs(config.limits.messaging.connector_timeout_secs);
+                    match resend::Resend::new(connector, r, timeout) {
+                        Ok(c) => Arc::new(c),
+                        Err(e) => {
+                            tracing::error!(connector, error = %e, "could not build the connector; the channel is off");
+                            continue;
+                        }
+                    }
+                }
+                Some(ConnectorConfig::Resend(_)) | None => continue,
             };
             out.by_channel.insert(channel, c);
         }
@@ -178,16 +230,20 @@ impl Connectors {
     }
 }
 
-/// The sender for `channel` from the configuration.
-pub fn sender(config: &Config, channel: Channel) -> Sender {
-    config
+/// The sender of `app`'s messages on `channel` (`[channels.*] senders`, else `from`).
+pub fn sender(config: &Config, channel: Channel, app: &str) -> Sender {
+    let reply_to = config
         .channels
         .get(channel.as_str())
-        .map(|c| Sender {
-            from: c.from.clone(),
-            reply_to: Some(c.reply_to.clone()).filter(|r| !r.is_empty()),
-        })
-        .unwrap_or_default()
+        .map(|c| c.reply_to.clone())
+        .filter(|r| !r.is_empty());
+    Sender {
+        from: config
+            .sender_for(channel.as_str(), app)
+            .unwrap_or_default()
+            .to_owned(),
+        reply_to,
+    }
 }
 
 #[cfg(test)]
@@ -219,5 +275,37 @@ mod tests {
             Connectors::from_config(&prod).get(Channel::Email).is_none(),
             "dev is refused in production"
         );
+        let resend = Config::with_overrides(
+            "[channels.email]\nconnector = \"resend\"\n[connectors.resend]\napi_key = \"re_test\"\nwebhook_secret = \"whsec_dGVzdA==\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            Connectors::from_config(&resend)
+                .get(Channel::Email)
+                .unwrap()
+                .id(),
+            "resend"
+        );
+        let no_key = Config::with_overrides("[channels.email]\nconnector = \"resend\"\n").unwrap();
+        assert!(
+            Connectors::from_config(&no_key)
+                .get(Channel::Email)
+                .is_none(),
+            "no key: off"
+        );
+    }
+
+    #[test]
+    fn each_app_has_its_sender() {
+        let c = Config::defaults().unwrap();
+        assert_eq!(
+            sender(&c, Channel::Email, "baldosa").from,
+            "Baldosa <baldosa@ehsandar.dev>"
+        );
+        assert_eq!(
+            sender(&c, Channel::Email, "nobody").from,
+            "ehsandar.dev <hello@ehsandar.dev>"
+        );
+        assert_eq!(sender(&c, Channel::Email, "baldosa").reply_to, None);
     }
 }

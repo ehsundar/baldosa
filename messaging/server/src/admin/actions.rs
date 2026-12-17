@@ -3,6 +3,7 @@
 //! | Action | Does |
 //! |---|---|
 //! | `admin.messages.search` | `template`, `user`, `status`, `app` → the Messages screen with those filters |
+//! | `admin.suppressions.search` · `admin.suppression.lift` | [`super::suppressions`] |
 //! | `admin.bus.*` | the bus's actions (`bus::admin`): replay, skip, pause, run a schedule |
 
 use bui::{Action, ActionResult, Params};
@@ -14,7 +15,10 @@ use crate::{
 
 /// Every admin action messaging answers.
 pub fn exists(action_id: &str) -> bool {
-    action_id == "admin.messages.search" || bus::admin::ACTIONS.contains(&action_id)
+    matches!(
+        action_id,
+        "admin.messages.search" | "admin.suppressions.search" | "admin.suppression.lift"
+    ) || bus::admin::ACTIONS.contains(&action_id)
 }
 
 pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, ActionError> {
@@ -25,6 +29,11 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
             .map_err(|e| ApiError::Internal(e.into()))?
             .map(|r| r.invalidate([super::key()]))
             .ok_or_else(|| ApiError::NotFound.into());
+    }
+    match action_id {
+        "admin.suppressions.search" => return super::suppressions::search(ctx, &p).await,
+        "admin.suppression.lift" => return super::suppressions::lift(ctx, &p).await,
+        _ => {}
     }
     if action_id == "admin.messages.search" {
         let mut q = Vec::new();

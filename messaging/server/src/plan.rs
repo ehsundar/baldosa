@@ -9,8 +9,11 @@
 //! consent and caps ([`decide`]) → a dispatch `queued` (and `dispatch.send.<channel>`) or `skipped` with
 //! the reason. The message becomes `planned` with its copy revision.
 //!
-//! **Send** (`dispatch.send.<channel>`, key = `user:channel`): the address as identity has it now, the
-//! connector's outcome: `sent` (provider id), `failed` (permanent, or the bus's attempts ran out) or
+//! Before queueing, a channel's `allow_only` (staging) and suppressions are checked for every category,
+//! and non-transactional emails get the person's unsubscribe link (none without the secret: skipped).
+//!
+//! **Send** (`dispatch.send.<channel>`, key = `user:channel`): the address as identity has it now (and
+//! not suppressed), the sender of the template's app, the connector's outcome: `sent` (provider id), `failed` (permanent, or the bus's attempts ran out) or
 //! retried. The rendered content is cleared once the dispatch is final; the `dev` connector's is kept in
 //! `dev_outbox`.
 
@@ -30,7 +33,9 @@ use crate::{
     identity::{IdentityError, Person},
     jobs::{Services, services},
     render::{self, Site},
+    suppressions::{self, Suppress},
     templates::{Category, Channel, params},
+    unsubscribe::{self, Unsubscribe},
 };
 
 /// Topic of a queued dispatch on `channel`: `dispatch.send.email`.
@@ -160,15 +165,38 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     };
     let mut dispatches = Vec::new();
     for &channel in &t.external {
+        let address = Address::Email(person.email.clone());
+        // Non-transactional emails carry the person's unsubscribe link; without a secret, none can.
+        let link = (t.category != Category::Transactional)
+            .then(|| s.config.unsubscribe_secret())
+            .map(|secret| {
+                secret.and_then(|secret| {
+                    let u = Unsubscribe {
+                        user: m.user_id,
+                        category: t.category,
+                        channel,
+                    };
+                    unsubscribe::token(secret, u, unsubscribe::today())
+                        .map(|tok| unsubscribe::url(&s.config.public_origin, &tok))
+                })
+            });
         let content = match (channel, &rendered.email) {
-            (Channel::Email, Some(e)) => Some(Content::Email(e.clone())),
+            (Channel::Email, Some(e)) => {
+                let mut e = e.clone();
+                if let Some(Some(url)) = &link {
+                    render::email::with_unsubscribe(&mut e, url);
+                }
+                Some(Content::Email(e))
+            }
             _ => None,
         };
-        let address = Address::Email(person.email.clone());
         let decision = match (&content, s.connectors.get(channel)) {
             (None, _) => Err("nothing rendered for this channel".to_owned()),
             (_, None) => Err("channel off".to_owned()),
-            (Some(_), Some(_)) => decide(ctx.tx(), &s, channel, &facts).await?,
+            (Some(_), Some(_)) if matches!(link, Some(None)) => {
+                Err("no unsubscribe link (the [unsubscribe] secret is off)".to_owned())
+            }
+            (Some(_), Some(_)) => decide(ctx.tx(), &s, channel, &facts, &address).await?,
         };
         let id = Uuid::now_v7();
         let (status, reason) = match &decision {
@@ -237,9 +265,19 @@ async fn decide(
     s: &Services,
     channel: Channel,
     f: &Facts<'_>,
+    address: &Address,
 ) -> Result<Result<(), String>, sqlx::Error> {
     let limits = &s.config.limits.messaging;
     let (category, ch) = (f.category.as_str(), channel.as_str());
+    if let Some(only) = s.config.channels.get(ch).map(|c| &c.allow_only)
+        && !only.is_empty()
+        && !only.contains(&f.user)
+    {
+        return Ok(Err("not on this channel's allow_only (staging)".into()));
+    }
+    if suppressions::is_suppressed(&mut *conn, ch, &address.hash()).await? {
+        return Ok(Err("the address is suppressed".into()));
+    }
     if f.category == Category::Transactional {
         return Ok(Ok(()));
     }
@@ -398,9 +436,16 @@ pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         return Ok(Outcome::done_with(json!({ "failed": why })));
     };
     let address = Address::Email(person.email.clone());
+    // The address may have changed since planning.
+    if suppressions::is_suppressed(&mut *ctx.tx(), channel.as_str(), &address.hash()).await? {
+        let why = "the address is suppressed";
+        finish(ctx.tx(), dispatch_id, "skipped", Some(why), attempts).await?;
+        return Ok(Outcome::done_with(json!({ "skipped": why })));
+    }
     let category = Category::parse(&d.category)
         .ok_or_else(|| HandlerError::fatal(format!("unknown category {}", d.category)))?;
-    let sender = connectors::sender(&s.config, channel);
+    let app = d.template.split('.').next().unwrap_or_default();
+    let sender = connectors::sender(&s.config, channel, app);
     let tags = [
         ("template", d.template.clone()),
         ("message", d.message_id.to_string()),
@@ -446,8 +491,22 @@ pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             }
             Ok(Outcome::done_with(json!({ "sent": sent.provider_id })))
         }
-        Err(SendError::Permanent { reason, .. }) => {
+        Err(SendError::Permanent { reason, suppress }) => {
             finish(ctx.tx(), dispatch_id, "failed", Some(&reason), attempts).await?;
+            if suppress {
+                suppressions::suppress(
+                    ctx.tx(),
+                    Suppress {
+                        channel: channel.as_str(),
+                        hash: &address.hash(),
+                        masked: &address.masked(),
+                        reason: "rejected",
+                        detail: Some(&reason),
+                        provider_event: None,
+                    },
+                )
+                .await?;
+            }
             Ok(Outcome::done_with(json!({ "failed": reason })))
         }
         Err(SendError::Retry { reason, .. }) => {

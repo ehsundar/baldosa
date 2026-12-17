@@ -53,6 +53,7 @@ pub struct Config {
     pub database: DatabaseConfig,
     pub identity: IdentityConfig,
     pub cms: CmsConfig,
+    pub unsubscribe: UnsubscribeConfig,
     #[serde(default)]
     pub apps: BTreeMap<String, AppConfig>,
     /// External channels by name (`email`): which connector sends them.
@@ -83,6 +84,10 @@ pub enum Part {
     App(String),
     /// One external channel: switched off, its dispatches skipped.
     Channel(String),
+    /// Unsubscribe links: without them, non-transactional emails are not sent.
+    Unsubscribe,
+    /// One connector's webhooks: refused (the provider retries them).
+    Webhooks(String),
     /// Something degraded but working; the message says what.
     Degraded(&'static str),
 }
@@ -102,6 +107,8 @@ impl std::fmt::Display for Problem {
             Part::CmsEvents => write!(f, "CMS events: {}", self.message),
             Part::App(id) => write!(f, "app {id}: {}", self.message),
             Part::Channel(c) => write!(f, "channel {c}: {}", self.message),
+            Part::Unsubscribe => write!(f, "unsubscribe links: {}", self.message),
+            Part::Webhooks(c) => write!(f, "webhooks of {c}: {}", self.message),
             Part::Degraded(what) => write!(f, "{what}: {}", self.message),
         }
     }
@@ -171,21 +178,47 @@ impl std::fmt::Debug for CmsConfig {
     }
 }
 
+/// Unsubscribe links (docs/23-messaging.md §6).
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UnsubscribeConfig {
+    /// HMAC key of the tokens (`MESSAGING_UNSUBSCRIBE__SECRET`). Empty: no links, so no
+    /// non-transactional email.
+    pub secret: String,
+}
+
+impl std::fmt::Debug for UnsubscribeConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("UnsubscribeConfig")
+            .field("secret", &"<redacted>")
+            .finish()
+    }
+}
+
 /// One external channel.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChannelConfig {
     /// A `[connectors.*]` name; empty: off.
     pub connector: String,
-    /// Email: the From header.
+    /// Email: the From header, unless `senders` names the message's app.
     #[serde(default)]
     pub from: String,
+    /// Email: the From header per app (the template's prefix: `baldosa`, `platform`).
+    #[serde(default)]
+    pub senders: BTreeMap<String, String>,
     /// Email: Reply-To; empty: none.
     #[serde(default)]
     pub reply_to: String,
     /// Staging: may a `dev` connector serve this channel in production?
     #[serde(default)]
     pub allow_dev_in_production: bool,
+    /// Staging: when not empty, only these user ids are sent to; everyone else's dispatch is skipped.
+    #[serde(default)]
+    pub allow_only: Vec<uuid::Uuid>,
+    /// Keep the provider's `opened` and `clicked` events (off: they are answered and dropped).
+    #[serde(default)]
+    pub track: bool,
 }
 
 /// A connector, by kind.
@@ -194,6 +227,31 @@ pub struct ChannelConfig {
 pub enum ConnectorConfig {
     /// Keeps what would be sent (`dev_outbox`).
     Dev,
+    /// Resend's HTTPS API (email).
+    Resend(ResendConfig),
+}
+
+/// `kind = "resend"`.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResendConfig {
+    /// `MESSAGING_CONNECTORS__<NAME>__API_KEY`. Empty: the channel it serves is off.
+    pub api_key: String,
+    /// The webhook's signing secret (`whsec_…`, `MESSAGING_CONNECTORS__<NAME>__WEBHOOK_SECRET`). Empty:
+    /// its webhooks are refused.
+    #[serde(default)]
+    pub webhook_secret: String,
+    pub base_url: String,
+}
+
+impl std::fmt::Debug for ResendConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ResendConfig")
+            .field("api_key", &"<redacted>")
+            .field("webhook_secret", &"<redacted>")
+            .field("base_url", &self.base_url)
+            .finish()
+    }
 }
 
 /// An app that may request messages.
@@ -258,6 +316,11 @@ pub struct MessagingLimits {
     pub signature_tolerance_secs: u64,
     pub identity_timeout_secs: u64,
     pub connector_timeout_secs: u64,
+    pub unsubscribe_token_days: i64,
+    pub webhook_body_bytes: usize,
+    pub webhook_tolerance_secs: u64,
+    pub provider_events_days: i64,
+    pub provider_events_prune_secs: u64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -277,6 +340,7 @@ pub struct ApiLimits {
 pub struct AdminLimits {
     pub page_size: i64,
     pub search_chars: usize,
+    pub note_chars: usize,
 }
 
 /// `[a-z][a-z0-9_]*`: an app id.
@@ -374,6 +438,27 @@ impl Config {
         Some((c, c.connector.as_str()))
     }
 
+    /// The secret signing unsubscribe links, when they are on.
+    pub fn unsubscribe_secret(&self) -> Option<&str> {
+        (!self.has_problem(&Part::Unsubscribe)).then_some(self.unsubscribe.secret.as_str())
+    }
+
+    /// The connector `name`'s webhook secret, when its webhooks are on.
+    pub fn webhook_secret(&self, name: &str) -> Option<&str> {
+        match self.connectors.get(name)? {
+            ConnectorConfig::Resend(r) if !self.has_problem(&Part::Webhooks(name.to_owned())) => {
+                Some(r.webhook_secret.as_str())
+            }
+            _ => None,
+        }
+    }
+
+    /// The From header of `channel` for a message of `app`.
+    pub fn sender_for(&self, channel: &str, app: &str) -> Option<&str> {
+        let c = self.channels.get(channel)?;
+        Some(c.senders.get(app).unwrap_or(&c.from).as_str()).filter(|f| !f.is_empty())
+    }
+
     /// Whether `category` may use `channel` for someone without a `preferences` row. Transactional
     /// messages always may; anything unlisted may not.
     pub fn consent_default(&self, category: &str, channel: &str) -> bool {
@@ -431,6 +516,15 @@ impl Config {
             {
                 return bad(format!("[channels.{name}]: not an external channel"));
             }
+            if let Some((app, _)) = c
+                .senders
+                .iter()
+                .find(|(app, from)| !is_word(app) || from.trim().is_empty())
+            {
+                return bad(format!(
+                    "[channels.{name}.senders] {app:?}: an app id and a From address"
+                ));
+            }
             if !c.connector.is_empty() && !self.connectors.contains_key(&c.connector) {
                 return bad(format!(
                     "[channels.{name}] connector {:?} is not in [connectors]",
@@ -451,8 +545,12 @@ impl Config {
             || m.inbox_page_size <= 0
             || m.inbox_poll_secs == 0
             || m.params_bytes == 0
+            || m.unsubscribe_token_days <= 0
+            || m.webhook_body_bytes == 0
+            || m.provider_events_days <= 0
+            || m.provider_events_prune_secs == 0
         {
-            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs and params_bytes must be positive".into());
+            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, webhook_body_bytes, provider_events_days and provider_events_prune_secs must be positive".into());
         }
         self.bus
             .validate()
@@ -508,14 +606,52 @@ impl Config {
         if let Some(why) = self.secret_problem(&self.cms.secret) {
             add(Part::CmsEvents, format!("[cms] secret: {why}"));
         }
+        if let Some(why) = self.secret_problem(&self.unsubscribe.secret) {
+            add(Part::Unsubscribe, format!("[unsubscribe] secret: {why}"));
+        }
         for (name, c) in &self.channels {
-            let dev = self.connectors.get(&c.connector) == Some(&ConnectorConfig::Dev);
+            let connector = self.connectors.get(&c.connector);
+            let dev = connector == Some(&ConnectorConfig::Dev);
             if self.production() && dev && !c.allow_dev_in_production {
                 add(
                     Part::Channel(name.clone()),
                     "the dev connector is refused in production (allow_dev_in_production for staging)"
                         .into(),
                 );
+            }
+            if let Some(ConnectorConfig::Resend(r)) = connector {
+                let https = r.base_url.starts_with("https://");
+                if r.api_key.is_empty() {
+                    add(
+                        Part::Channel(name.clone()),
+                        format!("[connectors.{}] api_key is empty", c.connector),
+                    );
+                } else if !https && (self.production() || !r.base_url.starts_with("http://")) {
+                    add(
+                        Part::Channel(name.clone()),
+                        format!("[connectors.{}] base_url must be https", c.connector),
+                    );
+                }
+            }
+            if self.production() && c.from.trim().is_empty() && !c.connector.is_empty() {
+                add(Part::Channel(name.clone()), "from is empty".into());
+            }
+        }
+        for (name, k) in &self.connectors {
+            let used = self.channels.values().any(|c| &c.connector == name);
+            if let ConnectorConfig::Resend(r) = k
+                && used
+            {
+                let why = if r.webhook_secret.is_empty() {
+                    Some("the webhook secret is empty".to_owned())
+                } else if !r.webhook_secret.starts_with("whsec_") {
+                    Some("the webhook secret must be the provider's whsec_… value".to_owned())
+                } else {
+                    None
+                };
+                if let Some(why) = why {
+                    add(Part::Webhooks(name.clone()), why);
+                }
             }
         }
         for (id, a) in &self.apps {
@@ -569,6 +705,7 @@ mod tests {
         assert!(c.identity_events_secret().is_none());
         assert!(c.cms_secret().is_none());
         assert!(c.app("baldosa").is_none());
+        assert!(c.unsubscribe_secret().is_none());
         assert_eq!(c.log.format, LogFormat::Json);
         let ok = Config::with_overrides(
             r#"
@@ -582,6 +719,8 @@ mod tests {
             secret = "test-cms-app-secret"
             [apps.baldosa]
             secret = "test-baldosa-app-secret"
+            [unsubscribe]
+            secret = "test-unsubscribe-secret"
             [channels.email]
             connector = "dev"
             allow_dev_in_production = true
@@ -591,6 +730,30 @@ mod tests {
         assert!(ok.problems().is_empty(), "{:?}", ok.problems());
         assert!(c.channel("email").is_none(), "dev is refused in production");
         assert!(ok.channel("email").is_some(), "unless allowed (staging)");
+    }
+
+    #[test]
+    fn resend_needs_its_key_and_webhook_secret() {
+        let on = "[channels.email]\nconnector = \"resend\"\n";
+        let c = Config::with_overrides(on).unwrap();
+        assert!(c.channel("email").is_none(), "no api key: off");
+        assert!(
+            c.webhook_secret("resend").is_none(),
+            "no webhook secret: refused"
+        );
+        let c = Config::with_overrides(&format!(
+            "{on}[connectors.resend]\napi_key = \"re_x\"\nwebhook_secret = \"whsec_dGVzdA==\"\n"
+        ))
+        .unwrap();
+        assert!(c.problems().is_empty(), "{:?}", c.problems());
+        assert_eq!(c.webhook_secret("resend"), Some("whsec_dGVzdA=="));
+        assert!(c.webhook_secret("dev").is_none());
+        let bad = Config::with_overrides(&format!(
+            "{on}[connectors.resend]\napi_key = \"re_x\"\nwebhook_secret = \"plain\"\nbase_url = \"ftp://x\"\n"
+        ))
+        .unwrap();
+        assert!(bad.channel("email").is_none());
+        assert!(bad.webhook_secret("resend").is_none());
     }
 
     #[test]
@@ -612,6 +775,8 @@ mod tests {
             "[server]\ninternal_bind = \"0.0.0.0:8089\"",
             "public_origin = \"http://localhost:8000\"",
             "environment = \"production\"\n[server]\nbind = \"0.0.0.0:8088\"",
+            "[channels.email.senders]\nBaldosa = \"x <x@y.z>\"",
+            "[channels.email.senders]\nbaldosa = \"\"",
         ] {
             assert!(Config::with_overrides(bad).is_err(), "{bad}");
         }

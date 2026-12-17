@@ -27,6 +27,28 @@ pub fn escape_html(s: &str) -> String {
     out
 }
 
+/// Where the footer's unsubscribe link goes ([`with_unsubscribe`]); an HTML comment, so an email without
+/// one shows nothing.
+const UNSUBSCRIBE_MARK: &str = "<!--unsubscribe-->";
+
+/// Adds the recipient's unsubscribe link (`url`, from [`crate::unsubscribe`]) to a rendered email: the
+/// footer's link, a line of the text part, and the RFC 8058 one-click headers.
+pub fn with_unsubscribe(email: &mut super::Email, url: &str) {
+    let link = format!(
+        " · <a href=\"{}\" style=\"color:#57606a;\">Unsubscribe</a>",
+        escape_html(url)
+    );
+    email.html = email.html.replacen(UNSUBSCRIBE_MARK, &link, 1);
+    email.text = format!("{}Unsubscribe: {url}\n", email.text);
+    email
+        .headers
+        .insert("List-Unsubscribe".into(), format!("<{url}>"));
+    email.headers.insert(
+        "List-Unsubscribe-Post".into(),
+        "List-Unsubscribe=One-Click".into(),
+    );
+}
+
 /// Whether an email may link to `url`.
 fn link_allowed(url: &str) -> bool {
     let https = url
@@ -145,7 +167,7 @@ pub fn html(
         )
     });
     let footer = format!(
-        "{} <a href=\"{}\" style=\"color:#57606a;\">{}</a>",
+        "{} <a href=\"{}\" style=\"color:#57606a;\">{}</a>{UNSUBSCRIBE_MARK}",
         escape_html(footer),
         escape_html(site.origin),
         escape_html(site.host)

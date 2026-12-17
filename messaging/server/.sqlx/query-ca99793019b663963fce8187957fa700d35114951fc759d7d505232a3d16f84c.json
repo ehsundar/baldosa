@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO preferences (user_id, category, channel, enabled, source)\n         VALUES ($1, 'marketing', $2, false, 'unsubscribe')\n         ON CONFLICT (user_id, category, channel)\n         DO UPDATE SET enabled = false, source = 'unsubscribe', updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca99793019b663963fce8187957fa700d35114951fc759d7d505232a3d16f84c"
+}

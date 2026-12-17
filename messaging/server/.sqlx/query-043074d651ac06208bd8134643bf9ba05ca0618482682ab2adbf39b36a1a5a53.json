@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO admin_log (actor, action, target, details) VALUES ($1, 'suppression.lift', $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "043074d651ac06208bd8134643bf9ba05ca0618482682ab2adbf39b36a1a5a53"
+}

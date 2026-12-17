@@ -7,6 +7,8 @@
 //! | `dispatch-send.<channel>` | `dispatch.send.<channel>` | [`crate::plan::dispatch_send`]: the channel's connector |
 //! | `people-sync` | `identity.user.*` | [`crate::people::people_sync`]: invitations, erasure |
 //! | `copy-check` | `cms.document.*` | [`crate::cms::copy_check`]: stores each copy revision, valid or refused |
+//! | `dispatch-status` | `provider.event` | [`crate::hooks::dispatch_status`]: delivered, bounced, complained; suppressions |
+//! | `provider-events-prune` | `provider_events.prune` (schedule, every `limits.messaging.provider_events_prune_secs`) | [`prune_provider_events`] |
 //! | `idempotency-sweep` | `idempotency.sweep` (schedule, every `limits.api.idempotency_sweep_secs`) | [`sweep_idempotency`] |
 
 use std::{sync::Arc, time::Duration};
@@ -25,6 +27,7 @@ use crate::{
 };
 
 pub const IDEMPOTENCY_SWEEP: &str = "idempotency.sweep";
+pub const PROVIDER_EVENTS_PRUNE: &str = "provider_events.prune";
 
 /// What handlers share.
 pub struct Services {
@@ -72,6 +75,23 @@ pub async fn build(pool: PgPool, services: Services) -> Result<Bus, bus::Error> 
         );
     }
     b.subscribe("copy-check", "cms.document.*", cms::copy_check)
+        .subscribe(
+            "dispatch-status",
+            crate::hooks::PROVIDER_EVENT,
+            crate::hooks::dispatch_status,
+        )
+        .subscribe(
+            "provider-events-prune",
+            PROVIDER_EVENTS_PRUNE,
+            prune_provider_events,
+        )
+        .schedule(
+            "provider-events-prune",
+            PROVIDER_EVENTS_PRUNE,
+            Every(Duration::from_secs(
+                config.limits.messaging.provider_events_prune_secs,
+            )),
+        )
         .subscribe("people-sync", "identity.user.*", people::people_sync)
         .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
         .schedule(
@@ -89,5 +109,18 @@ pub async fn build(pool: PgPool, services: Services) -> Result<Bus, bus::Error> 
 pub async fn sweep_idempotency(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let ttl = services(ctx)?.config.limits.api.idempotency_ttl_secs;
     let n = crate::ui::sweep_idempotency(ctx.tx(), ttl).await?;
+    Ok(Outcome::done_with(json!({ "deleted": n })))
+}
+
+/// `provider_events.prune`: deletes provider events older than `limits.messaging.provider_events_days`.
+pub async fn prune_provider_events(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
+    let days = services(ctx)?.config.limits.messaging.provider_events_days;
+    let n = sqlx::query!(
+        "DELETE FROM provider_events WHERE received_at < now() - make_interval(days => $1)",
+        i32::try_from(days).unwrap_or(i32::MAX)
+    )
+    .execute(ctx.tx())
+    .await?
+    .rows_affected();
     Ok(Outcome::done_with(json!({ "deleted": n })))
 }

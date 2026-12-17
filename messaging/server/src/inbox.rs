@@ -7,6 +7,7 @@
 //! | `GET /v1/mounts/{app}/ui/screens/inbox[?page=N]` | `/inbox` | The person's items, newest first; unread ones badged; "Before you joined" for items planned before the first sign-in |
 //! | `GET /v1/mounts/{app}/ui/screens/inbox/{id}` | `/inbox/{id}` | One item: title, body, its link as a button; opening it marks it read |
 //! | `POST /v1/mounts/{app}/ui/actions/inbox.*` | | The actions below |
+//! | `GET /v1/mounts/{app}/ui/screens/inbox/preferences` | `/inbox/preferences` (sheet) | Per category (service, marketing) and channel that is on: toggles |
 //! | `GET /v1/mounts/{app}/inbox/unread` | | `{"unread": n}` for the shell's bell, with an `ETag` |
 //!
 //! | Action | Params | Permission | Does |
@@ -14,8 +15,7 @@
 //! | `inbox.read` · `inbox.unread` | `id` | `<app>.inbox.read` | Marks the item |
 //! | `inbox.archive` | `id` | `<app>.inbox.archive` | Hides it from the list |
 //! | `inbox.archive_all` | | `<app>.inbox.archive` | Hides every item |
-//!
-//! The gateway snippet and the shell's bell come with step 3; the preferences screen with step 4.
+//! | `inbox.preferences.save` | `<category>.<channel>` toggles | `<app>.inbox.preferences` | Records the person's choices (`source = 'settings'`) |
 
 use std::collections::BTreeMap;
 
@@ -25,8 +25,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use bui::{
-    Action, ActionResult, Component, DisplayValue, FormValue, Icon, Key, Params, Screen, Tone,
-    build::*, ui,
+    Action, ActionResult, Component, DisplayValue, FormValue, Icon, Key, Params, Presentation,
+    Screen, Tone, build::*, ui,
 };
 use serde_json::json;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -37,15 +37,26 @@ use crate::{
     auth::MaybeViewer,
     config::is_word,
     error::{ActionError, ApiError},
+    templates::{Category, Channel},
     ui::{Ctx, Scope, action_json, params, policy, run_idempotent},
 };
 
-pub const ACTIONS: [&str; 4] = [
+pub const ACTIONS: [&str; 5] = [
     "inbox.read",
     "inbox.unread",
     "inbox.archive",
     "inbox.archive_all",
+    "inbox.preferences.save",
 ];
+
+/// The categories a person chooses for (transactional messages always go; invitations only reach
+/// people who never signed in, so there is nothing to choose once they have).
+pub const CHOSEN: [Category; 2] = [Category::Service, Category::Marketing];
+
+/// Refetched when the person's preferences change.
+pub fn preferences_key() -> Key {
+    Key("inbox:preferences".to_owned())
+}
 
 /// Refetched when the person's inbox changes.
 pub fn key() -> Key {
@@ -61,6 +72,8 @@ pub fn item_key(id: Uuid) -> Key {
 pub fn permission(app: &str, action_id: &str) -> String {
     let verb = if action_id.starts_with("inbox.archive") {
         "archive"
+    } else if action_id.starts_with("inbox.preferences") {
+        "preferences"
     } else {
         "read"
     };
@@ -151,22 +164,30 @@ async fn inbox_list(
             body.push(section("Before you joined", ui![list(before)]).into());
         }
     }
-    let mut screen = Screen::push("inbox", "/inbox")
+    let mut toolbar: Vec<Component> = ui![icon_button(
+        Icon::Settings,
+        "Email preferences",
+        Action::navigate_as("/inbox/preferences", Presentation::Sheet)
+    )];
+    if !empty {
+        toolbar.push(
+            icon_button(
+                Icon::Archive,
+                "Archive all",
+                Action::call("inbox.archive_all"),
+            )
+            .confirm(
+                confirm("Archive every message?", "Archive all", "Keep")
+                    .message("They leave your inbox; nothing is deleted."),
+            )
+            .into(),
+        );
+    }
+    Ok(Screen::push("inbox", "/inbox")
         .title("Inbox")
         .refresh_on([key()])
-        .body(body);
-    if !empty {
-        screen = screen.toolbar(ui![icon_button(
-            Icon::Archive,
-            "Archive all",
-            Action::call("inbox.archive_all")
-        )
-        .confirm(
-            confirm("Archive every message?", "Archive all", "Keep")
-                .message("They leave your inbox; nothing is deleted.")
-        )]);
-    }
-    Ok(screen)
+        .body(body)
+        .toolbar(toolbar))
 }
 
 async fn item(ctx: &Ctx, user: Uuid, id: Uuid) -> Result<Screen, ApiError> {
@@ -224,6 +245,129 @@ async fn item(ctx: &Ctx, user: Uuid, id: Uuid) -> Result<Screen, ApiError> {
         .body(body))
 }
 
+/// What people call a category on the preferences screen.
+fn category_label(c: Category) -> (&'static str, &'static str) {
+    match c {
+        Category::Service => (
+            "News about the service",
+            "New features, changes to the terms, planned downtime.",
+        ),
+        Category::Marketing => ("Offers and newsletters", "Only if you want them."),
+        Category::Invitation => ("Invitations", ""),
+        Category::Transactional => ("About what you do", ""),
+    }
+}
+
+/// The channels that are on, as people know them.
+fn channels_on(config: &crate::config::Config) -> Vec<Channel> {
+    Channel::EXTERNAL
+        .into_iter()
+        .filter(|c| config.channel(c.as_str()).is_some())
+        .collect()
+}
+
+fn channel_label(c: Channel) -> &'static str {
+    match c {
+        Channel::Email => "Email",
+        Channel::Inbox => "Inbox",
+    }
+}
+
+async fn preferences(ctx: &Ctx, user: Uuid) -> Result<Screen, ApiError> {
+    let chosen: BTreeMap<(String, String), bool> = sqlx::query!(
+        "SELECT category, channel, enabled FROM preferences WHERE user_id = $1",
+        user
+    )
+    .fetch_all(ctx.db())
+    .await?
+    .into_iter()
+    .map(|r| ((r.category, r.channel), r.enabled))
+    .collect();
+    let channels = channels_on(ctx.config());
+    let mut fields: Vec<Component> = vec![
+        text(
+            "Messages about what you do, such as receipts, always reach you. Everything still \
+              appears in your inbox; these choose what is also sent elsewhere.",
+        )
+        .into(),
+    ];
+    if channels.is_empty() {
+        fields.push(
+            empty_state("Nothing is sent outside your inbox yet")
+                .icon(Icon::Inbox)
+                .into(),
+        );
+    } else {
+        for c in CHOSEN {
+            let (title, hint) = category_label(c);
+            let toggles: Vec<Component> = channels
+                .iter()
+                .map(|ch| {
+                    let on = chosen
+                        .get(&(c.as_str().to_owned(), ch.as_str().to_owned()))
+                        .copied()
+                        .unwrap_or_else(|| ctx.config().consent_default(c.as_str(), ch.as_str()));
+                    toggle(
+                        format!("{}.{}", c.as_str(), ch.as_str()),
+                        channel_label(*ch),
+                        on,
+                    )
+                    .into()
+                })
+                .collect();
+            let mut children: Vec<Component> = Vec::new();
+            if !hint.is_empty() {
+                children.push(caption(hint).into());
+            }
+            children.extend(toggles);
+            fields.push(section(title, children).into());
+        }
+        fields.push(caption("Emails go to your account's address.").into());
+        fields.push(
+            button("Save", Action::submit("inbox.preferences.save"))
+                .primary()
+                .into(),
+        );
+    }
+    Ok(Screen::sheet("inbox_preferences", "/inbox/preferences")
+        .title("Email preferences")
+        .refresh_on([preferences_key()])
+        .body(ui![
+            form("preferences", fields).on_submit(Action::submit("inbox.preferences.save"))
+        ]))
+}
+
+/// Records the person's choices from the preferences form.
+async fn save_preferences(ctx: &Ctx, user: Uuid, p: &Params) -> Result<ActionResult, ActionError> {
+    let mut tx = ctx.db().begin().await?;
+    for c in CHOSEN {
+        for ch in channels_on(ctx.config()) {
+            let Some(FormValue::Bool(on)) = p.get(&format!("{}.{}", c.as_str(), ch.as_str()))
+            else {
+                continue;
+            };
+            sqlx::query!(
+                "INSERT INTO preferences (user_id, category, channel, enabled, source)
+                 VALUES ($1, $2, $3, $4, 'settings')
+                 ON CONFLICT (user_id, category, channel)
+                 DO UPDATE SET enabled = $4, source = 'settings', updated_at = now()
+                 WHERE preferences.enabled <> $4",
+                user,
+                c.as_str(),
+                ch.as_str(),
+                on
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(ActionResult::ok()
+        .toast("Preferences saved.", Tone::Positive)
+        .invalidate([preferences_key()])
+        .then(Action::dismiss()))
+}
+
 /// The screen at an inbox `route` for the signed-in person.
 async fn build(
     ctx: &Ctx,
@@ -236,6 +380,10 @@ async fn build(
     let segments: Vec<&str> = route.trim_matches('/').split('/').collect();
     match segments.as_slice() {
         ["inbox"] => inbox_list(ctx, user, query).await,
+        ["inbox", "preferences"] => {
+            ctx.require(&permission(app, "inbox.preferences.save"))?;
+            preferences(ctx, user).await
+        }
         ["inbox", id] => item(ctx, user, id.parse().map_err(|_| ApiError::NotFound)?).await,
         _ => Err(ApiError::NotFound),
     }
@@ -338,6 +486,9 @@ fn id_param(p: &Params) -> Result<Uuid, ActionError> {
 /// Runs an inbox action for the signed-in person (its permission was checked).
 pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, ActionError> {
     let user = ctx.signed_in()?.user_id;
+    if action_id == "inbox.preferences.save" {
+        return save_preferences(ctx, user, &p).await;
+    }
     if action_id == "inbox.archive_all" {
         let n = sqlx::query!(
             "UPDATE inbox_items SET archived_at = now(), read_at = coalesce(read_at, now())

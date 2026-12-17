@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE suppressions SET lifted_at = now(), lifted_by = $2, lifted_note = $3\n          WHERE id = $1 AND lifted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0df882b18a5388e04a45162b9541772ec960f3cc401c4a88301102e38ccca7a3"
+}

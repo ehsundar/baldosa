@@ -10,6 +10,7 @@ pub mod config;
 pub mod connectors;
 pub mod copy;
 pub mod error;
+pub mod hooks;
 pub mod identity;
 pub mod inbox;
 pub mod internal;
@@ -18,8 +19,10 @@ pub mod people;
 pub mod plan;
 pub mod render;
 pub mod requests;
+pub mod suppressions;
 pub mod templates;
 pub mod ui;
+pub mod unsubscribe;
 
 /// Embedded migrations (`migrations/`), run by `messaging migrate` and at start-up.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");

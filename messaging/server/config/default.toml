@@ -48,6 +48,12 @@ events_secret = "dev-messaging-identity-secret"
 # CMS's CMS_APPS__MESSAGING__SECRET). Empty: refused.
 secret = "dev-messaging-cms-secret"
 
+[unsubscribe]
+# Signs the unsubscribe links of non-transactional emails (docs/23-messaging.md §6;
+# MESSAGING_UNSUBSCRIBE__SECRET). Empty (or a dev- value in production): no links, so only
+# transactional emails are sent.
+secret = "dev-messaging-unsubscribe-secret"
+
 # Apps that may request messages (POST /internal/messages, signed with Messaging-App and
 # Messaging-Signature). `templates` are patterns of the message templates it may ask for (a template's
 # own `senders` must name the app too). Empty secret: not connected.
@@ -58,16 +64,33 @@ templates = ["baldosa.*"]
 # External channels (docs/23-messaging.md §5). `connector` names a [connectors.*] entry; empty: the
 # channel is off and its dispatches are skipped ("channel off"). Production refuses a `dev` connector
 # unless `allow_dev_in_production` (staging), and switches the channel off instead.
+# `from` is the sender unless `senders` names the message's app (the template's prefix). `allow_only`
+# (staging) lists the only user ids that are sent to. `track` keeps the provider's opened/clicked events.
 [channels.email]
 connector = "dev"
 from = "ehsandar.dev <hello@ehsandar.dev>"
 reply_to = ""
 allow_dev_in_production = false
+allow_only = []
+track = false
 
-# Connectors by name. Kinds: "dev" (keeps what would be sent in dev_outbox, shown in the admin's Outbox).
-# The email provider comes with step 4.
+[channels.email.senders]
+platform = "ehsandar.dev <hello@ehsandar.dev>"
+baldosa = "Baldosa <baldosa@ehsandar.dev>"
+finexito = "Finexito <finexito@ehsandar.dev>"
+store = "ehsandar.dev store <store@ehsandar.dev>"
+
+# Connectors by name. Kinds: "dev" (keeps what would be sent in dev_outbox, shown in the admin's Outbox)
+# and "resend" (Resend's API; webhooks at /messaging/hooks/<name>). Production sets
+# MESSAGING_CHANNELS__EMAIL__CONNECTOR=resend and the key and webhook secret in /etc/messaging/env.
 [connectors.dev]
 kind = "dev"
+
+[connectors.resend]
+kind = "resend"
+api_key = ""                       # MESSAGING_CONNECTORS__RESEND__API_KEY
+webhook_secret = ""                # MESSAGING_CONNECTORS__RESEND__WEBHOOK_SECRET (whsec_…)
+base_url = "https://api.resend.com"
 
 # Consent defaults per category and channel when the person has no `preferences` row (§6). Transactional
 # messages always go; invitations also follow the invitation caps in [limits.messaging].
@@ -112,7 +135,15 @@ invitation_window_days = 90
 inbox_page_size = 30
 # How often an app's bell asks for the unread count while the app is visible (sent with the count).
 inbox_poll_secs = 60
-# (Campaigns, unsubscribe tokens and provider webhooks bring their caps with them: steps 4 and 6.)
+# How long an unsubscribe link keeps working.
+unsubscribe_token_days = 365
+# Largest provider webhook body; how far its timestamp may be from now.
+webhook_body_bytes = 262144
+webhook_tolerance_secs = 300
+# Provider events are kept this long, and pruned this often.
+provider_events_days = 90
+provider_events_prune_secs = 3600
+# (Campaigns bring their caps with them: step 6.)
 # How far ahead send_at may be.
 max_delay_days = 60
 # Longest Idempotency-Key, Messaging-App and correlation id of a request.
@@ -140,9 +171,11 @@ idempotency_claim_secs = 60
 idempotency_sweep_secs = 3600
 
 [limits.admin]
-# Rows per admin list; characters of a search.
+# Rows per admin list; characters of a search (an address searched for, too); of a note (lifting a
+# suppression).
 page_size = 100
 search_chars = 200
+note_chars = 1000
 
 [limits.bus]
 payload_bytes = 65_536

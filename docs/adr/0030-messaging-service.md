@@ -1,6 +1,7 @@
 # ADR-0030 · A platform messaging service: templated messages to user ids, through swappable connectors
 
-- **Status:** Accepted (step 2, the messaging core, built 2026-12-16; step 3, the inbox in apps, 2026-12-17)
+- **Status:** Accepted (step 2, the messaging core, built 2026-12-16; step 3, the inbox in apps, 2026-12-17;
+  step 4, email through Resend, built 2026-12-17, not yet switched on in production)
 - **Date:** 2026-12-14
 
 ## Context
@@ -106,6 +107,13 @@ Built locally on 2026-12-16 (not deployed), with these decisions ([Messaging §1
 Step 3 (2026-12-17, [Messaging §15b](../23-messaging.md#15b-step-3-as-built-2026-12-17)): the
 `messaging_inbox` snippet (development gateway; production with step 4), `<app>.inbox.*` in `member`, and
 the bell (`createApp({ inbox: true })`, Baldosa's dock), hidden where the count answers `404`.
+
+Step 4 (2026-12-17, [Messaging §15c](../23-messaging.md#15c-step-4-as-built-2026-12-17)): the email
+provider is **Resend** (idempotency keys, Svix-signed webhooks, an EU region) and the sender is **per app**
+(`[channels.email.senders]`). Built: the Resend connector, its webhooks (`provider.event` →
+`dispatch-status`), suppressions, unsubscribe links (signed tokens, RFC 8058 one-click), the inbox's
+preferences screen, the staging `allow_only`, the admin's Suppressions, and production hosting
+(`messaging.service`, gateway routes, `deploy.sh messaging-link`, released behind `vars.MESSAGING_ENABLED`).
 
 ## Alternatives considered
 

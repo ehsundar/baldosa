@@ -46,6 +46,10 @@ pub struct Email {
     pub preheader: String,
     pub html: String,
     pub text: String,
+    /// Extra headers (`List-Unsubscribe`, `List-Unsubscribe-Post`), added for the recipient at plan
+    /// time ([`email::with_unsubscribe`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
 }
 
 /// Everything a message becomes.
@@ -151,6 +155,7 @@ pub fn render(
             text: email::text(&body, button, footer, site),
             subject,
             preheader,
+            headers: BTreeMap::new(),
         }
     });
     Rendered { inbox, email }
