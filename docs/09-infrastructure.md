@@ -173,7 +173,8 @@ flowchart LR
 
 - **No CI on pushes or PRs** (to save Actions minutes). The checks are reusable workflows that only the
   deploy runs, in parallel with the builds, and nothing reaches the VM until all are green; each can also be
-  run by hand from the Actions tab. Run them locally (`just test` …) before pushing.
+  run by hand from the Actions tab. `just ci` runs the same checks, tests and web builds locally; run it
+  before pushing (`just release` runs it before tagging).
 - **A `v*` tag deploys to production** ([`deploy.yml`](../.github/workflows/deploy.yml), GitHub `production`
   environment): `just release v1.2.3` tags `main` and pushes the tag. `just deploy v1.2.3` re-runs an
   existing tag. Runs queue; any ref that is not a `v*` tag is refused.

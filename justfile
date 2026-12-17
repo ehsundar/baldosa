@@ -193,7 +193,7 @@ sqlx-prepare:
 bus-prepare:
     BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh
 
-# Everything CI checks: formatting, lints, sqlx cache, contracts, and web typecheck + lint.
+# Formatting, lints, sqlx caches, contracts, and web typecheck + lint (part of `just ci`).
 check:
     cd baldosa/server && cargo fmt --all --check
     cd baldosa/server && cargo clippy --all-targets -- -D warnings
@@ -203,6 +203,8 @@ check:
     cd bui/server && cargo fmt --check
     cd bui/server && cargo clippy --all-targets --all-features -- -D warnings
     cd bus && cargo fmt --check
+    cd media && cargo fmt --check
+    cd media && cargo clippy --all-targets -- -D warnings
     cd bus && SQLX_OFFLINE=true cargo clippy --all-targets --all-features -- -D warnings
     BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh --check
     pnpm -C bui/web typecheck && pnpm -C bui/web lint
@@ -236,6 +238,7 @@ test:
     cd baldosa/server && cargo test
     cd bui/rust && cargo test
     cd bui/server && cargo test --all-features
+    cd media && cargo test
     cd bus && DATABASE_URL="{{ bus_db }}" cargo test --all-features
     pnpm -C bui/web test
     cd identity && DATABASE_URL="{{ identity_db }}" cargo test
@@ -252,11 +255,29 @@ fmt:
     cd bui/rust && cargo fmt
     cd bui/server && cargo fmt
     cd bus && cargo fmt
+    cd media && cargo fmt
     cd finexito/server && cargo fmt
     cd cms/server && cargo fmt
     cd store/server && cargo fmt
     cd messaging/server && cargo fmt
     cd messaging/client && cargo fmt
+
+# Production builds of every web app (what deploy.yml ships); catches build-only errors.
+build-web:
+    pnpm -C bui/web build
+    pnpm -C baldosa/clients/web build
+    pnpm -C finexito/web build
+    pnpm -C cms/web build
+    pnpm -C store/web build
+    pnpm -C admin/web build
+
+# Needs the dev databases (`just db-check`) and MinIO (`just infra-up`); MinIO tests fail instead of
+# skipping, as in CI. Pushes run no CI, so run this before pushing and before `just release`.
+# Everything the GitHub check workflows run, locally.
+ci: db-check infra-up
+    just check
+    REQUIRE_MINIO_TESTS=1 just test
+    just build-web
 
 # --- Production (docs/09-infrastructure.md, docs/runbooks/deploy.md) ---------------------------------
 
@@ -273,14 +294,16 @@ caddy-check:
         docker run --rm -v "$PWD/platform/caddy:/etc/caddy:ro" caddy:2.10 caddy validate --adapter caddyfile --config /etc/caddy/$f 2>&1 | tail -n 1
     done
 
-# Tag HEAD of main and push the tag: GitHub Actions checks, builds and deploys it to production
-# (the only CI run there is; branch pushes run nothing). `just release v1.2.3`
+# GitHub Actions then checks, builds and deploys the tag to production (the only CI run there is;
+# branch pushes run nothing). SKIP_LOCAL_CI=1 skips the local run (e.g. right after a green `just ci`).
+# Run `just ci`, then tag main and push it to production: `just release v1.2.3`.
 release tag:
     #!/usr/bin/env bash
     set -euo pipefail
     [[ "{{ tag }}" == v* ]] || { echo "the tag must start with v (e.g. v1.2.3)"; exit 1; }
     test "$(git rev-parse --abbrev-ref HEAD)" = main || { echo "release from main"; exit 1; }
     test -z "$(git status --porcelain)" || { echo "commit or stash your changes first"; exit 1; }
+    if [ "${SKIP_LOCAL_CI:-}" != 1 ]; then just ci; fi
     git push origin main
     git tag -a "{{ tag }}" -m "{{ tag }}"
     git push origin "{{ tag }}"

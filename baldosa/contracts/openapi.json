@@ -320,6 +320,12 @@
             "minimum": 0,
             "type": "integer"
           },
+          "expiry_reminder_secs": {
+            "description": "How long before a paid period ends its renter is reminded (`rentals-remind`).",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
           "max_days": {
             "format": "int32",
             "minimum": 0,
@@ -329,12 +335,20 @@
             "format": "int32",
             "minimum": 0,
             "type": "integer"
+          },
+          "reminders_per_pass": {
+            "description": "Rentals reminded per pass.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "active_per_user",
           "max_days",
-          "max_paid_ahead_days"
+          "max_paid_ahead_days",
+          "expiry_reminder_secs",
+          "reminders_per_pass"
         ],
         "type": "object"
       },

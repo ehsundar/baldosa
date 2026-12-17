@@ -8,8 +8,8 @@ Files: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml),
 ## Normal deploy (push a `v*` tag)
 
 Only a `v*` tag deploys to production; pushes to `main` run no CI at all
-([Infrastructure §6](../09-infrastructure.md#6-cicd)). From a clean `main`: `just release v1.2.3` (pushes
-`main`, then tags it and pushes the tag). To re-run the deploy of an existing tag: `just deploy v1.2.3`, or
+([Infrastructure §6](../09-infrastructure.md#6-cicd)). From a clean `main`: `just release v1.2.3` (runs
+`just ci` locally, pushes `main`, then tags it and pushes the tag; `SKIP_LOCAL_CI=1` skips the local run). To re-run the deploy of an existing tag: `just deploy v1.2.3`, or
 *Run workflow* in the Actions tab with the tag as ref (any other ref is refused). Then:
 
 1. **Checks and builds, in parallel.** The server, identity and web checks run; `baldosa` and `identity`

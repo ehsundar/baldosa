@@ -242,10 +242,20 @@ export interface components {
         RentalLimits: {
             /** Format: int32 */
             active_per_user: number;
+            /**
+             * Format: int64
+             * @description How long before a paid period ends its renter is reminded (`rentals-remind`).
+             */
+            expiry_reminder_secs: number;
             /** Format: int32 */
             max_days: number;
             /** Format: int32 */
             max_paid_ahead_days: number;
+            /**
+             * Format: int32
+             * @description Rentals reminded per pass.
+             */
+            reminders_per_pass: number;
         };
         /** @description The current user. */
         SessionResponse: {
