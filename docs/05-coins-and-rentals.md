@@ -139,6 +139,15 @@ Implementation notes:
   banner); a taken tile is `error` `tile_taken`. Retries with the same `Idempotency-Key` replay (action
   record, and the payment key `rent:{user}:{key}` / `renew:{user}:{key}` in `wallet_holds` or `pass_uses`).
 - Admin cancellation with refund (`admin.rental.cancel`, a refund in the wallet) is not built yet.
+- **Reminder** (messaging step 5, [Messaging §15d](23-messaging.md#15d-step-5-as-built-2026-12-17)): the bus
+  schedule `rentals-remind` (every `sweeper.interval_secs`, while the sweeper and the `[messaging]` link are
+  on) marks the `active` rentals whose paid period ends within `limits.rentals.expiry_reminder_secs` (a day)
+  as reminded of that end (`rentals.reminded_until`, migration 0027) and, in the same transaction, asks
+  messaging for `baldosa.rental-expiring` to the renter (`messaging.send`, posted by `deliver.messaging`):
+  the tile, the end, `pricing.grace_days`, a link to the tile on the wall (`[messaging] links_base_url` +
+  `/@x,y`) and the ad's title. A renewal moves the end, so the renter is reminded again before the new
+  one; a period no longer than the lead (a short pass) gets none; at most
+  `limits.rentals.reminders_per_pass` per pass, the rest next pass. It locks only rentals, `SKIP LOCKED`.
 
 ### 6.1 Paying from the platform wallet
 

@@ -196,7 +196,9 @@ no defaults of its own.
 - **Baldosa's sweepers** (`baldosa_api::jobs`): schedule `rentals-sweep` (every `sweeper.interval_secs`,
   topic `rentals.sweep`) runs `rentals::sweep`; `idempotency-sweep` (every
   `limits.api.idempotency_sweep_secs`, topic `idempotency.sweep`) deletes expired action results. The
-  loops they replaced are gone; `baldosa admin sweep` still runs one rental pass by hand.
+  loops they replaced are gone; `baldosa admin sweep` still runs one rental pass by hand. With the
+  messaging link on, `rentals-remind` (every `sweeper.interval_secs`, topic `rentals.remind`) asks for
+  rental reminders and `deliver.messaging` posts them ([Coins §6](05-coins-and-rentals.md#6-rental-lifecycle)).
 - **The store** ([Store §5](20-store.md#5-events-the-pubsub-interface)), when it is built: every payment
   result and every fulfilment, coins included, goes through the bus.
 - Later, if it earns its place: Baldosa's publisher outbox, the image worker's queue, Finexito reminders.
@@ -217,8 +219,8 @@ no defaults of its own.
   `user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`; one `deliver.<subscriber>` per
   connected `[subscribers.*]`; the schedule `people-erase` (people who never signed in, after
   `people.never_signed_in_erase_days`). Its screens are on the admin site under Platform → Bus.
-- **Messaging** (proposed, [Messaging §7](23-messaging.md#7-the-flow-on-the-bus)): apps request messages through a
-  remote subscription `deliver.messaging`; inside messaging, `message-plan`, `dispatch-send.<channel>`,
+- **Messaging** ([Messaging §7](23-messaging.md#7-the-flow-on-the-bus)): apps request messages through a
+  remote subscription `deliver.messaging` (Baldosa and the store, step 5); inside messaging, `message-plan`, `dispatch-send.<channel>`,
   `dispatch-status`, `copy-check` and campaign fan-out are bus subscriptions.
 - **Domain events with no subscriber yet** (history in `/admin/bus`, kept `retention_days`; a later consumer
   subscribes to the pattern it needs), each published in the transaction of the change:

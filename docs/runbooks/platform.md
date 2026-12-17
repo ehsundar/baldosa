@@ -133,12 +133,15 @@ switch it on:
    `store@` on `ehsandar.dev`); Resend sends from any address of a verified domain, so nothing else is needed.
 5. Set the repository variable `MESSAGING_ENABLED=true` and run `deploy`. `platform config` creates the
    `messaging` user and installs `messaging.service`; `platform messaging-link` fills in the secrets shared
-   with identity and the CMS (and the unsubscribe secret) before identity and the CMS restart with their
-   releases; then `messaging-api` is released and `platform smoke` checks `/messaging/api/healthz`.
+   with identity, the CMS, Baldosa (rental reminders) and the store (receipts), and the unsubscribe secret,
+   before those apps restart with their releases; then `messaging-api` is released and `platform smoke`
+   checks `/messaging/api/healthz`.
 6. Copy reaches messaging only from the CMS: run `platform run cms-api resend --app messaging` once, then check
    the admin site (Messaging → Overview: no configuration problems, every template has copy; Templates →
-   **Send me a test**). Pending invitations planned while messaging was off go out as identity delivers its
-   kept events.
+   **Send me a test** for `platform.invitation`, `baldosa.rental-expiring` and `store.receipt`). Pending
+   invitations planned while messaging was off go out as identity delivers its kept events. Baldosa's
+   reminders start with its next `rentals-remind` pass (rentals already within a day of their end are
+   reminded at once); receipts start with the next paid order. Neither is sent for what happened before.
 7. Staging, if there ever is one, sets `MESSAGING_CHANNELS__EMAIL__ALLOW_ONLY=["<owner's user id>"]` so only
    the owner is emailed.
 

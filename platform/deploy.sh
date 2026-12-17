@@ -13,9 +13,9 @@
 #   deploy.sh release <app> <id> <tarball>  unpack a release, point `current` at it, restart, check;
 #                                           a failed check points `current` back and restarts again
 #   deploy.sh rollback <app>                point `current` at the previous release and restart
-#   deploy.sh messaging-link                fill in the secrets messaging shares with identity and the
-#                                           CMS (and its unsubscribe secret) where missing; never
-#                                           changes a value that is set
+#   deploy.sh messaging-link                fill in the secrets messaging shares with identity, the
+#                                           CMS, Baldosa and the store (and its unsubscribe secret) where
+#                                           missing; never changes a value that is set
 #   deploy.sh run <app> <args…>             run the app's binary once, as its service user with its
 #                                           unit's environment (e.g. run baldosa-api admin publish --all)
 #   deploy.sh smoke                         check every app through the gateway
@@ -213,14 +213,16 @@ cms_link_setup() {
 
 # --- the messaging link (ADR-0030) ----------------------------------------------------------------
 # Messaging reads people from identity (identity's [apps.messaging] service_secret), receives identity's
-# user events ([subscribers.messaging]) and the CMS's message copy (the CMS's [apps.messaging]), each
+# user events ([subscribers.messaging]) and the CMS's message copy (the CMS's [apps.messaging]), takes
+# message requests from Baldosa and the store (its [apps.baldosa], [apps.store]; their [messaging]), each
 # signed with a secret both sides hold, and signs its unsubscribe links. This fills in whatever of that
-# is missing in /etc/{messaging,identity,cms}/env and never changes a value that is set. The deploy
-# workflow runs it before releasing identity and the CMS once vars.MESSAGING_ENABLED is true, so they
-# restart with the secrets (before that, identity keeps its events and nothing calls messaging).
+# is missing in /etc/{messaging,identity,cms,baldosa,store}/env and never changes a value that is set. The
+# deploy workflow runs it before releasing the apps once vars.MESSAGING_ENABLED is true, so they restart
+# with the secrets (before that, identity keeps its events and Baldosa and the store ask for nothing: their
+# development secret switches the link off in production).
 messaging_link() {
     local messaging=/etc/messaging/env f pair ours theirs file secret
-    for f in "$messaging" /etc/identity/env /etc/cms/env; do
+    for f in "$messaging" /etc/identity/env /etc/cms/env /etc/baldosa/env /etc/store/env; do
         install -d -m 755 "$(dirname "$f")"
         [[ -e "$f" ]] || install -m 600 /dev/null "$f"
     done
@@ -228,7 +230,9 @@ messaging_link() {
     for pair in \
         "MESSAGING_IDENTITY__SERVICE_SECRET:/etc/identity/env:IDENTITY_APPS__MESSAGING__SERVICE_SECRET" \
         "MESSAGING_IDENTITY__EVENTS_SECRET:/etc/identity/env:IDENTITY_SUBSCRIBERS__MESSAGING__SECRET" \
-        "MESSAGING_CMS__SECRET:/etc/cms/env:CMS_APPS__MESSAGING__SECRET"; do
+        "MESSAGING_CMS__SECRET:/etc/cms/env:CMS_APPS__MESSAGING__SECRET" \
+        "MESSAGING_APPS__BALDOSA__SECRET:/etc/baldosa/env:BALDOSA_MESSAGING__SECRET" \
+        "MESSAGING_APPS__STORE__SECRET:/etc/store/env:STORE_MESSAGING__SECRET"; do
         IFS=: read -r ours file theirs <<<"$pair"
         secret="$(env_value "$messaging" "$ours")"
         [[ -n "$secret" ]] || secret="$(env_value "$file" "$theirs")"
@@ -241,7 +245,7 @@ messaging_link() {
     env_fill "$messaging" MESSAGING_UNSUBSCRIBE__SECRET "$(new_secret)" && log "messaging link: MESSAGING_UNSUBSCRIBE__SECRET set"
     [[ -n "$(env_value "$messaging" MESSAGING_CONNECTORS__RESEND__API_KEY)" ]] \
         || log "note: no MESSAGING_CONNECTORS__RESEND__API_KEY in $messaging: email is off, inbox only"
-    chmod 600 "$messaging" /etc/identity/env /etc/cms/env
+    chmod 600 "$messaging" /etc/identity/env /etc/cms/env /etc/baldosa/env /etc/store/env
 }
 
 # --- releases -------------------------------------------------------------------------------------

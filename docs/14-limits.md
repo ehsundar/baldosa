@@ -64,6 +64,8 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Active rentals per user | **50** tiles |
 | Max single rental / renewal | **365** days |
 | Max total paid-up period ahead of now (`max_paid_ahead_days`): no purchase or extension may make a tile reset later than this | **60** days |
+| Rental reminder lead (`expiry_reminder_secs`): `baldosa.rental-expiring` goes this long before a paid period ends, once per end; a shorter period gets none | **86 400** s (a day) |
+| Rentals reminded per pass of `rentals-remind` (`reminders_per_pass`) | **200** |
 | Admin grant per action (`limits.coins.admin_grant_max`; also caps `coins.welcome_bonus`) | **1 000 000** coins |
 | Grant memo (`limits.coins.memo_max`) | ≤ **200** chars |
 | Store pass length (`limits.store.pass_days_max`, the grant types' `params_schema` maximum) | **60** days; at most `max_days` and `max_paid_ahead_days` (checked at start-up) |

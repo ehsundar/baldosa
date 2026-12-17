@@ -356,6 +356,12 @@ flowchart LR
   exponent; the settled amount is not on the invoice) (none until Stripe Tax is switched on). It is
   immutable and rendered as a printable BUI screen (`/store/invoices/{id}`). Stripe's hosted invoice (from
   `invoice_creation`) is linked as well.
+- **Receipt** (messaging step 5, [Messaging §15d](23-messaging.md#15d-step-5-as-built-2026-12-17)): when an
+  order is paid, with money or coins, the `receipt` subscription on `order.paid` asks messaging for
+  `store.receipt` to the buyer (product, amount in the currency charged, time, short order number and a link
+  to the order page, which is the receipt and links the invoice), published in its delivery's transaction
+  and posted by `deliver.messaging`. Both exist only while the `[messaging]` link is on; in production a
+  missing or development secret is a configuration problem ("receipts").
 - A refund issues a **credit note** with its own number referencing the invoice.
 - **Refunds** (admin, full or by amount) are always in the currency charged, never more than was charged
   less earlier refunds: Stripe refund → credit note → `grant.revoke_requested` per grant

@@ -1,10 +1,12 @@
 # 23 · Messaging (templated messages to people, any channel)
 
-> **Status: accepted; steps 1 and 2 of §15 built (2026-12-16, locally, not deployed).** Decisions:
+> **Status: accepted; steps 1–5 of §15 built (2026-12-17; switched on in production by the owner,
+> [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend)).** Decisions:
 > [ADR-0030](adr/0030-messaging-service.md) (the service, templates, connectors, the bus),
 > [ADR-0031](adr/0031-people-before-sign-in.md) (people in identity before they sign in). Step 1, identity's
 > part: [Identity §14](16-identity.md#14-people-before-they-sign-in-and-events). Step 2, the messaging core:
-> as built in §15a. Steps 3–7 (the inbox in apps, email providers, campaigns…) are not built.
+> as built in §15a; the inbox in apps §15b, email §15c, the first real messages §15d. Steps 6–7 (campaigns,
+other channels) are not built.
 
 **Summary.** `messaging/` is a platform service that sends **templated messages to identity user ids**
 over any **channel**: the in-app **inbox** always, **email** first, and later SMS, WhatsApp, Telegram and
@@ -558,6 +560,9 @@ service_secret = ""                  # MESSAGING_IDENTITY__SERVICE_SECRET
 [apps.baldosa]                       # who may request messages; secret shared with the app
 secret = ""                          # MESSAGING_APPS__BALDOSA__SECRET
 templates = ["baldosa.*"]
+[apps.store]
+secret = ""                          # MESSAGING_APPS__STORE__SECRET (receipts)
+templates = ["store.*"]
 
 [categories.service]
 inbox = true
@@ -626,7 +631,7 @@ Every cap is also listed in [Limits](14-limits.md#8-configuration).
    2026-12-17** (§15c); the production switch-on (Resend account, DNS, `MESSAGING_ENABLED`) is the owner's,
    [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
 5. **First real messages**: `baldosa.rental-expiring` (a bus schedule in Baldosa, a day before grace),
-   `store.receipt`, `platform.invitation` live.
+   `store.receipt`, `platform.invitation` live. **Built 2026-12-17** (§15d).
 6. **Campaigns**.
 7. Later, each on its own: SMS / WhatsApp (phone numbers in identity first), Telegram (link a chat from the
    preferences screen), web push (VAPID; a new dependency to decide then), status events to apps,
@@ -748,3 +753,34 @@ Decisions: the provider is **Resend**; the sender is **per app**.
 Not done here: no real email has been sent (there is no Resend account yet), so the connector is tested
 against Resend's documented request and webhook shapes (and Svix's published signature example) only.
 Step 5 (the first real messages) follows.
+
+## 15d. Step 5 as built (2026-12-17)
+
+The first apps ask messaging for messages, through `messaging-client` on their own bus (§7.1).
+
+1. **`baldosa.rental-expiring`** (transactional; inbox and email): parameters `x`, `y`, `ends_at` (the end
+   of the paid period), `grace_days`, `tile_url` (the tile on the wall, where its sheet offers Renew) and
+   the optional `ad_title`. Baldosa's schedule `rentals-remind` (every `sweeper.interval_secs`) marks the
+   active rentals whose paid period ends within `limits.rentals.expiry_reminder_secs` (a day; a period no
+   longer than that gets none) as reminded of that end (`rentals.reminded_until`) and publishes the
+   request in the same transaction, correlated with the rental. A renewal moves the end and re-arms it
+   ([Coins §6](05-coins-and-rentals.md#6-rental-lifecycle)). Links always point at the public site
+   (`[messaging] links_base_url`, `https://ehsandar.dev/baldosa`), since messaging takes `https` links on
+   its own origin only, whatever Baldosa's `web_base_url` is in development.
+2. **`store.receipt`** (transactional; inbox and email): `product`, `amount` (formatted in the currency
+   charged: "£4.50", "120 coins"), `paid_at`, `order_number` (the short number the order page shows) and
+   `order_url` (`{public_url}/orders/{id}`: the order page is the receipt and links the invoice). The
+   store's `receipt` subscription on `order.paid` publishes it in its delivery's transaction, so money and
+   coin orders alike ask once ([Store §6](20-store.md#6-invoices-receipts-refunds)).
+3. **Apps' links**: `[messaging] secret, internal_url, timeout_secs` in Baldosa and the store
+   (`BALDOSA_MESSAGING__SECRET`, `STORE_MESSAGING__SECRET`), messaging's `[apps.baldosa]` and new
+   `[apps.store]` (`templates = ["store.*"]`). An empty secret, or a `dev-` one in production, switches the
+   link off: no `deliver.messaging`, no reminders or receipts (the store lists it as a configuration
+   problem). `deploy.sh messaging-link` fills both sides in, before the apps are released.
+4. **`platform.invitation` live**: unchanged; it goes out once messaging is deployed (Platform runbook §7).
+5. **Released**: the three templates are copied to `templates/.released/`, so from now on they change only
+   additively (§2).
+6. **Tests**: rendering of both new templates with their seeded copy; Baldosa (a reminder per end, a
+   renewal re-arms it, short periods and cancelled rentals get none, the schedule on the bus); the store
+   (a coin order's receipt request). Tests point the apps' `internal_url` at a closed port, never at the
+   messaging that runs on the VM.

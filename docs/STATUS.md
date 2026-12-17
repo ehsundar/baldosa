@@ -1,6 +1,6 @@
 # Build status
 
-**Updated 2026-12-17** (the dated sections below, newest last: up to messaging's email, step 4, of 2026-12-17).
+**Updated 2026-12-17** (the dated sections below, newest last: up to messaging's first real messages, step 5, of 2026-12-17).
 The quality table that follows is from the M0–M4 build of **2026-12-01**; later sections give their own
 verification. Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
 deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `baldosa/infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
@@ -280,6 +280,23 @@ shapes, webhooks end to end against the dev database), clippy, `sqlx prepare --c
 validated with Caddy 2.10. Not verified: a real send (no Resend account yet) and the deploy itself. To switch
 it on: [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
 
+## First real messages — 2026-12-17 (built, not switched on in production)
+
+Step 5 of [Messaging](23-messaging.md) (§15d). **`baldosa.rental-expiring`**: Baldosa's bus schedule
+`rentals-remind` reminds each renter once per paid-period end, a day before it
+(`limits.rentals.expiry_reminder_secs`; `rentals.reminded_until`, migration 0027; a renewal re-arms it).
+**`store.receipt`**: the store's `receipt` subscription on `order.paid`, for money and coin orders. Both apps
+publish `messaging.send` in the transaction that warrants it and post it with `messaging-client`'s
+`deliver.messaging`; their `[messaging]` link (`BALDOSA_MESSAGING__SECRET`, `STORE_MESSAGING__SECRET`;
+messaging's new `[apps.store]`) is filled in by `deploy.sh messaging-link`. **`platform.invitation`** is
+unchanged. The three templates are frozen in `templates/.released/`. Verified: messaging 37 unit and its
+integration tests, Baldosa's whole suite (new: the reminder rules, the schedule on the bus), the store's
+whole suite (a coin order's receipt request), the CMS seed tests, clippy and refreshed sqlx caches for
+Baldosa and the store. Not verified: a real send, and the deploy. During the build the VM's disk filled
+(cargo `target/` directories, ~12 GB) and the production store database refused two writes at
+14:07:41 UTC; the build directories were deleted at once. Build one app at a time on the VM and delete its
+`target/` afterwards.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).
@@ -312,9 +329,9 @@ it on: [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-de
 
 ## Suggested next steps
 
-0. Messaging: switch email on in production ([Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend):
-   Resend account and DNS, `/etc/messaging/env`, `MESSAGING_ENABLED`), then step 5, the first real messages
-   ([§15](23-messaging.md#15-build-order)).
+0. Messaging: switch it on in production ([Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend):
+   Resend account and DNS, `/etc/messaging/env`, `MESSAGING_ENABLED`); invitations, rental reminders and
+   receipts then go out (step 5 is built). Step 6 is campaigns ([§15](23-messaging.md#15-build-order)).
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
 3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `baldosa/contracts/openapi.json`),
@@ -322,4 +339,4 @@ it on: [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-de
    islands, Sign in with Apple, TestFlight. The server already serves bearer sessions, `client: "ios"` sign-in
    and platform-neutral contracts.
 4. M6 candidates: server-side chunk atlases for zoomed-out views, admin rental cancellation/refunds, CDN purge on
-   moderation, expiry reminder emails, SSE live updates.
+   moderation, SSE live updates (expiry reminders came with messaging step 5).
