@@ -9,6 +9,7 @@
 pub mod flow;
 pub mod invoices;
 pub mod provider;
+pub mod receipts;
 pub mod refunds;
 pub mod stripe;
 

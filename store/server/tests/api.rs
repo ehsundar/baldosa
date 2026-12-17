@@ -105,6 +105,8 @@ fn config() -> Config {
     // Tests make their own products through the admin editor.
     c.catalogue.from_repo = false;
     c.limits.events.pull_lag_secs = 0;
+    // Messaging is on, at a closed port: receipts are asked for, and their posting retries later.
+    c.messaging.internal_url = "http://127.0.0.1:9".into();
     c.subscribers.clear();
     c.subscribers.insert(
         "demo".into(),
@@ -481,6 +483,25 @@ async fn coins_buy_products_with_a_coin_price(pool: PgPool) {
         has(&o, "Delivered") && has(&o, "badge added") && has(&o, "your receipt"),
         "{o}"
     );
+    // The receipt is asked of messaging once, for the buyer, linking the order.
+    let receipts = sqlx::query_scalar!(
+        "SELECT payload FROM bus.messages WHERE topic = 'messaging.send' AND correlation_id = $1",
+        order
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(receipts.len(), 1, "{receipts:?}");
+    let r = &receipts[0];
+    assert_eq!(r["template"], "store.receipt");
+    assert_eq!(r["to"], json!([m.id.unwrap()]));
+    assert_eq!(r["params"]["product"], "Bonus");
+    assert_eq!(r["params"]["amount"], "10 coins");
+    assert_eq!(
+        r["params"]["order_url"],
+        format!("https://ehsandar.dev/store/orders/{order}")
+    );
+    assert_eq!(r["params"]["order_number"].as_str().unwrap().len(), 8);
 
     act(
         &pool,

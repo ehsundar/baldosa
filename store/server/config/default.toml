@@ -82,6 +82,15 @@ internal_url = "http://127.0.0.1:8090/internal/store"
 # HMAC key for deliveries and for the app's calls back (STORE_SUBSCRIBERS__BALDOSA__SECRET).
 secret = "dev-baldosa-store-secret"
 
+# Messaging (docs/23-messaging.md, ADR-0030): the receipt of a paid order (store.receipt) is published as
+# `messaging.send` with the order turning paid, and the `deliver.messaging` subscription posts it to
+# messaging's internal listener, signed. Shared HMAC key (STORE_MESSAGING__SECRET; messaging's
+# MESSAGING_APPS__STORE__SECRET). Empty, or a development value in production: no receipts are sent.
+[messaging]
+secret       = "dev-store-messaging-secret"
+internal_url = "http://127.0.0.1:8089"
+timeout_secs = 10
+
 [bus]
 # The bus (docs/21-bus.md, ADR-0027): payments and fulfilment run on it, in this database (schema `bus`).
 # Runs inside `serve`; the admin screens are at /admin/bus.

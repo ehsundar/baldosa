@@ -5,6 +5,8 @@
 //! |---|---|---|
 //! | `orders` | `payment.result` | [`flow::on_payment_result`] |
 //! | `fulfil` | `order.paid` | [`flow::on_order_paid`] |
+//! | `receipt` (messaging link on) | `order.paid` | [`receipts::on_order_paid`]: `store.receipt` to the buyer |
+//! | `deliver.messaging` (messaging link on) | `messaging.send` | [`messaging_client::deliver`] |
 //! | `wallet` | `grant.*` | [`flow::on_wallet_grant`] |
 //! | `deliver.<app>` (one per `[subscribers.<app>]`, retries from `[limits.events]`) | `grant.*` | [`flow::deliver`] |
 //! | `lines` | `grant.result` | [`flow::on_grant_result`] |
@@ -33,7 +35,7 @@ use uuid::Uuid;
 use crate::{
     config::Config,
     shop::{
-        flow,
+        flow, receipts,
         stripe::{self, Stripe},
         topics,
     },
@@ -124,6 +126,23 @@ pub async fn build(
                 config.limits.api.idempotency_sweep_secs,
             )),
         );
+    if config.messaging.enabled(config.production()) {
+        match config.messaging.client() {
+            Ok(client) => {
+                b = b
+                    .state(client)
+                    .subscribe("receipt", topics::ORDER_PAID, receipts::on_order_paid)
+                    .subscribe(
+                        messaging_client::SUBSCRIPTION,
+                        messaging_client::TOPIC,
+                        messaging_client::deliver,
+                    );
+            }
+            Err(e) => tracing::error!(error = %e, "messaging link off: no client"),
+        }
+    } else {
+        tracing::warn!("messaging link off ([messaging] secret missing): no receipts are sent");
+    }
     for app in config.subscribers.keys() {
         b = b.subscribe_with(
             &format!("deliver.{app}"),

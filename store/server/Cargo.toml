@@ -14,6 +14,8 @@ path = "src/main.rs"
 bui = { path = "../../bui/rust" }
 bui-server = { path = "../../bui/server" }
 bus = { path = "../../bus", features = ["admin"] }
+# Asking messaging for a message: receipts (docs/23-messaging.md §7.1).
+messaging-client = { path = "../../messaging/client" }
 
 anyhow = "1"
 axum = "0.8"

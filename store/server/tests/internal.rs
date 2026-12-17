@@ -60,6 +60,8 @@ fn app_url() -> &'static str {
 
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    // Never the real messaging: receipts are asked for, and their posting retries later.
+    c.messaging.internal_url = "http://127.0.0.1:9".into();
     // Tests make their own products through the admin editor.
     c.catalogue.from_repo = false;
     c.limits.events.pull_lag_secs = 0;

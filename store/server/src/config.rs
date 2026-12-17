@@ -73,6 +73,8 @@ pub struct Config {
     pub invoices: InvoicesConfig,
     #[serde(default)]
     pub subscribers: BTreeMap<String, SubscriberConfig>,
+    /// Messaging (ADR-0030): receipts through `deliver.messaging`.
+    pub messaging: MessagingConfig,
     pub bus: bus::Config,
     pub limits: Limits,
     /// What is wrong with a part of the configuration ([`Config::problems`]); filled in when loading.
@@ -212,6 +214,45 @@ pub struct InvoicesConfig {
 pub struct SubscriberConfig {
     pub internal_url: String,
     pub secret: String,
+}
+
+/// `[messaging]`: the link to messaging (docs/23-messaging.md §7.1), for receipts.
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MessagingConfig {
+    /// HMAC key shared with messaging (`STORE_MESSAGING__SECRET`, messaging's
+    /// `MESSAGING_APPS__STORE__SECRET`). Empty switches the link off; a development value in
+    /// production does too.
+    pub secret: String,
+    /// Messaging's internal listener.
+    pub internal_url: String,
+    pub timeout_secs: u64,
+}
+
+impl MessagingConfig {
+    pub fn enabled(&self, production: bool) -> bool {
+        !self.secret.is_empty() && !(production && self.secret.starts_with("dev-"))
+    }
+
+    /// The client `deliver.messaging` posts with.
+    pub fn client(&self) -> Result<messaging_client::Client, messaging_client::ClientError> {
+        messaging_client::Client::new(messaging_client::Settings {
+            app: "store".into(),
+            secret: self.secret.clone(),
+            internal_url: self.internal_url.clone(),
+            timeout_secs: self.timeout_secs.max(1),
+        })
+    }
+}
+
+impl std::fmt::Debug for MessagingConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MessagingConfig")
+            .field("secret", &"<redacted>")
+            .field("internal_url", &self.internal_url)
+            .field("timeout_secs", &self.timeout_secs)
+            .finish()
+    }
 }
 
 impl std::fmt::Debug for SubscriberConfig {
@@ -606,6 +647,12 @@ impl Config {
             if let Some(why) = why {
                 add(Part::Subscriber(id.clone()), why);
             }
+        }
+        if self.production() && !self.messaging.enabled(true) {
+            add(
+                Part::Degraded("receipts"),
+                "[messaging] secret is empty or a development one; no receipts are sent".into(),
+            );
         }
         // Seller details are printed on invoices; invoices still render without them.
         if self.production() && self.seller.name.trim().is_empty() {
