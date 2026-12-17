@@ -123,7 +123,7 @@ Without them the sign-in page offers only the dev form (`IDENTITY_DEV_AUTH=true`
 | `just gen-check` | Fail if committed `baldosa/contracts/` differ from the generated ones |
 | `just sqlx-prepare` | Refresh the `baldosa/server/.sqlx/` offline cache after changing a query (commit the result) |
 | `just caddy-check` | Validate the production and local Caddyfiles |
-| `just deploy` / `just deploy-config` | Run the deploy workflow on `main` / push only `platform/` and `landing/` to the VM ([deploy](deploy.md)) |
+| `just release <tag>` / `just deploy <tag>` / `just deploy-config` | Tag `main` and deploy it to production / re-run the deploy of a `v*` tag / push only `platform/` and `landing/` to the VM ([deploy](deploy.md)) |
 | `just vm-status` / `just rollback <app>` | What runs on the VM / point an app back at its previous release |
 | `just backup-rehearse [key]` | Backup → MinIO → restore into a throwaway Postgres, compare row counts ([backup & restore](backup-restore.md#restore-rehearsal-local)) |
 

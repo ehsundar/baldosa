@@ -3,19 +3,10 @@ name: bus
 # The bus crate (bus/, docs/21-bus.md, ADR-0027): pub/sub, retries and schedules on each app's Postgres.
 # Apps that depend on it (Baldosa) run their own checks too.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "bus/**"
-      - "bui/rust/**"
-      - ".github/workflows/bus.yml"
-  pull_request:
-    paths:
-      - "bus/**"
-      - "bui/rust/**"
-      - ".github/workflows/bus.yml"
-  # deploy.yml runs these checks before anything reaches the VM.
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: bus-${{ github.workflow }}-${{ github.ref }}

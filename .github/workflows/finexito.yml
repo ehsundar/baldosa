@@ -3,27 +3,10 @@ name: finexito
 # Finexito (docs/17-finexito.md): the server (finexito/server) and the web app (finexito/web), which
 # builds on the shared @ehsandar/bui, so BUI changes run these checks too.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "finexito/**"
-      - "bui/**"
-      - "bus/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/finexito.yml"
-  pull_request:
-    paths:
-      - "finexito/**"
-      - "bui/**"
-      - "bus/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/finexito.yml"
-  # deploy.yml runs these checks before anything reaches the VM.
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: finexito-${{ github.workflow }}-${{ github.ref }}

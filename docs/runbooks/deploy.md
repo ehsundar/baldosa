@@ -5,12 +5,12 @@ Files: [`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml),
 [`platform/caddy/Caddyfile`](../../platform/caddy/Caddyfile), [`platform/systemd/`](../../platform/systemd/). Layout and reasons: [Infrastructure](../09-infrastructure.md),
 [ADR-0019](../adr/0019-native-processes-one-caddy-monorepo.md). One-time prerequisites: [server setup](server-setup.md).
 
-## Normal deploy (push to `main`)
+## Normal deploy (push a `v*` tag)
 
-Pushing to `main` runs **deploy** whenever the push touches Baldosa's server, web app or contracts,
-`identity/`, `platform/`, `landing/` or the workflows ([Infrastructure §6](../09-infrastructure.md#6-cicd));
-docs-only pushes deploy nothing. To deploy regardless: `just deploy` (runs the workflow on `main`), a `v*` tag,
-or *Run workflow* in the Actions tab (any branch other than `main` is refused). Then:
+Only a `v*` tag deploys to production; pushes to `main` run no CI at all
+([Infrastructure §6](../09-infrastructure.md#6-cicd)). From a clean `main`: `just release v1.2.3` (pushes
+`main`, then tags it and pushes the tag). To re-run the deploy of an existing tag: `just deploy v1.2.3`, or
+*Run workflow* in the Actions tab with the tag as ref (any other ref is refused). Then:
 
 1. **Checks and builds, in parallel.** The server, identity and web checks run; `baldosa` and `identity`
    compile natively (release, warm `rust-cache`) into `baldosa-api.tar.gz` and `identity.tar.gz`; the web

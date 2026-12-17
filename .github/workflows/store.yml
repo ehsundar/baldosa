@@ -3,27 +3,10 @@ name: store
 # The store and wallet (docs/20-store.md): the server (store/server, on the shared bus/) and the web app
 # (store/web, on the shared @ehsandar/bui), so BUI and bus changes run these checks too.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "store/**"
-      - "bus/**"
-      - "bui/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/store.yml"
-  pull_request:
-    paths:
-      - "store/**"
-      - "bus/**"
-      - "bui/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/store.yml"
-  # deploy.yml runs these checks before anything reaches the VM.
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: store-${{ github.workflow }}-${{ github.ref }}

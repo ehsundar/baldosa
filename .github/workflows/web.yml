@@ -1,27 +1,10 @@
 name: web
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'baldosa/clients/web/**'
-      - 'baldosa/contracts/**'
-      - 'bui/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.github/workflows/web.yml'
-  pull_request:
-    paths:
-      - 'baldosa/clients/web/**'
-      - 'baldosa/contracts/**'
-      - 'bui/**'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - '.github/workflows/web.yml'
-  # deploy.yml runs these checks before anything reaches the VM.
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read

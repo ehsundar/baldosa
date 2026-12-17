@@ -3,23 +3,10 @@ name: bui
 # BUI, shared by every app (ADR-0020): the crates (bui/rust, bui/server) and the web package (bui/web). Every app that
 # depends on them runs its own checks too.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "bui/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/bui.yml"
-  pull_request:
-    paths:
-      - "bui/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/bui.yml"
-  # deploy.yml runs these checks before anything reaches the VM.
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: bui-${{ github.workflow }}-${{ github.ref }}

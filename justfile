@@ -273,9 +273,22 @@ caddy-check:
         docker run --rm -v "$PWD/platform/caddy:/etc/caddy:ro" caddy:2.10 caddy validate --adapter caddyfile --config /etc/caddy/$f 2>&1 | tail -n 1
     done
 
-# Deploy main from GitHub Actions (the only way binaries reach the VM; they are built on Linux there).
-deploy ref="main":
-    gh workflow run deploy.yml --ref {{ ref }}
+# Tag HEAD of main and push the tag: GitHub Actions checks, builds and deploys it to production
+# (the only CI run there is; branch pushes run nothing). `just release v1.2.3`
+release tag:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [[ "{{ tag }}" == v* ]] || { echo "the tag must start with v (e.g. v1.2.3)"; exit 1; }
+    test "$(git rev-parse --abbrev-ref HEAD)" = main || { echo "release from main"; exit 1; }
+    test -z "$(git status --porcelain)" || { echo "commit or stash your changes first"; exit 1; }
+    git push origin main
+    git tag -a "{{ tag }}" -m "{{ tag }}"
+    git push origin "{{ tag }}"
+    echo "watch: gh run watch \$(gh run list --workflow deploy.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+
+# Re-run the production deploy of an existing v* tag (e.g. after a failed run). `just deploy v1.2.3`
+deploy tag:
+    gh workflow run deploy.yml --ref {{ tag }}
     @echo "watch: gh run watch \$(gh run list --workflow deploy.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 
 # Push only the platform configuration (gateway, tunnel, units, backup scripts) and the landing page's

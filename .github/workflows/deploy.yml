@@ -1,9 +1,9 @@
 # Production deploy (ADR-0019, docs/09-infrastructure.md §6, docs/runbooks/deploy.md).
 #
-# On every push to `main` that touches what runs on the VM (paths below), on a `v*` tag, or manually
-# (Actions → deploy → Run workflow, or `just deploy`); only from `main` or a `v*` tag. In parallel it
-# runs the server, identity and web checks, compiles the two Rust binaries natively (warm rust-cache) and
-# builds the Baldosa web app. Once everything is green it copies one bundle to the VM — platform/,
+# Only on a pushed `v*` tag (`just release v1.2.3`), or manually on a `v*` tag (Actions → deploy → Run
+# workflow with the tag as ref, or `just deploy v1.2.3`). Pushes to branches run no CI at all; dev is
+# deployed from a local build. In parallel it runs the server, identity and web checks, compiles the
+# two Rust binaries natively (warm rust-cache) and builds the Baldosa web app. Once everything is green it copies one bundle to the VM — platform/,
 # landing/ and the release tarballs — and runs platform/deploy.sh there: `config` (gateway, tunnel,
 # units; only what changed reloads), then a release of identity,
 # baldosa-api, baldosa-web and landing (each points `current` at the new release, restarts, checks
@@ -27,36 +27,6 @@ name: deploy
 on:
   workflow_dispatch:
   push:
-    branches: [main]
-    # Only changes to what runs on the VM; docs-only commits do not restart production.
-    paths:
-      - "baldosa/server/**"
-      - "baldosa/clients/web/**"
-      - "baldosa/contracts/**"
-      - "bui/**"
-      - "bus/**"
-      - "media/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "identity/**"
-      - "finexito/**"
-      - "cms/**"
-      - "store/**"
-      - "messaging/**"
-      - "admin/**"
-      - "platform/**"
-      - "landing/**"
-      - ".github/workflows/deploy.yml"
-      - ".github/workflows/server.yml"
-      - ".github/workflows/bui.yml"
-      - ".github/workflows/bus.yml"
-      - ".github/workflows/finexito.yml"
-      - ".github/workflows/cms.yml"
-      - ".github/workflows/store.yml"
-      - ".github/workflows/messaging.yml"
-      - ".github/workflows/identity.yml"
-      - ".github/workflows/web.yml"
     tags: ["v*"]
 
 permissions:
@@ -68,14 +38,14 @@ concurrency:
 
 jobs:
   ref-guard:
-    name: main or v* tag only
+    name: v* tag only
     runs-on: ubuntu-latest
     steps:
       - name: Refuse other refs
         run: |
           case "$GITHUB_REF" in
-            refs/heads/main|refs/tags/v*) echo "deploying $GITHUB_REF" ;;
-            *) echo "::error::deploy runs only from main or a v* tag, not $GITHUB_REF"; exit 1 ;;
+            refs/tags/v*) echo "deploying $GITHUB_REF" ;;
+            *) echo "::error::deploy runs only from a v* tag, not $GITHUB_REF"; exit 1 ;;
           esac
 
   server-checks:

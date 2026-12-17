@@ -1,27 +1,10 @@
 name: server
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "baldosa/server/**"
-      - "baldosa/contracts/**"
-      - "bui/rust/**"
-      - "bui/server/**"
-      - "bus/**"
-      - "media/**"
-      - ".github/workflows/server.yml"
-  pull_request:
-    paths:
-      - "baldosa/server/**"
-      - "baldosa/contracts/**"
-      - "bui/rust/**"
-      - "bui/server/**"
-      - "bus/**"
-      - "media/**"
-      - ".github/workflows/server.yml"
-  # deploy.yml runs these checks before anything reaches the VM.
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   # `github.workflow` is the caller's name when called, so a deploy's checks never cancel (or get

@@ -4,20 +4,10 @@ name: messaging
 # on the shared bui/ and bus/ crates, so their changes run these checks too. deploy.yml calls it before
 # building the release (messaging-api, released once vars.MESSAGING_ENABLED is true).
 on:
-  push:
-    branches: [main]
-    paths:
-      - "messaging/**"
-      - "bui/**"
-      - "bus/**"
-      - ".github/workflows/messaging.yml"
-  pull_request:
-    paths:
-      - "messaging/**"
-      - "bui/**"
-      - "bus/**"
-      - ".github/workflows/messaging.yml"
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: messaging-${{ github.workflow }}-${{ github.ref }}

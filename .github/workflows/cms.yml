@@ -3,31 +3,10 @@ name: cms
 # The CMS (docs/18-cms.md): the server (cms/server) and the web app (cms/web), which
 # builds on the shared @ehsandar/bui, so BUI changes run these checks too.
 on:
-  push:
-    branches: [main]
-    paths:
-      - "cms/**"
-      - "bui/**"
-      - "bus/**"
-      - "media/**"
-      - "messaging/server/copy/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/cms.yml"
-  pull_request:
-    paths:
-      - "cms/**"
-      - "bui/**"
-      - "bus/**"
-      - "media/**"
-      - "messaging/server/copy/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - ".github/workflows/cms.yml"
-  # deploy.yml runs these checks before anything reaches the VM.
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: cms-${{ github.workflow }}-${{ github.ref }}

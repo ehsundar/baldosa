@@ -1,21 +1,10 @@
 name: identity
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "identity/**"
-      - "bui/**"
-      - "bus/**"
-      - ".github/workflows/identity.yml"
-  pull_request:
-    paths:
-      - "identity/**"
-      - "bui/**"
-      - "bus/**"
-      - ".github/workflows/identity.yml"
-  # deploy.yml runs these checks before anything reaches the VM.
+  # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
+  # or by hand (Actions → Run workflow).
   workflow_call:
+  workflow_dispatch:
 
 concurrency:
   group: identity-${{ github.workflow }}-${{ github.ref }}

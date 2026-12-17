@@ -88,7 +88,8 @@ Code runs with Remote Control). The same rules hold on each; `hostname` tells yo
 
 - **One branch: `main`.** No feature branches, worktrees or PRs: commit straight to `main`. Start with
   `git pull --ff-only` (the other machine may have pushed), commit in small steps once the checks for what
-  changed pass, and push only when the owner asks: a push to `main` can deploy (`.github/workflows/deploy.yml`).
+  changed pass, and push only when the owner asks. Pushes run no CI; only a pushed `v*` tag deploys to production
+  (`just release`, `.github/workflows/deploy.yml`), so never tag unless the owner asks.
 - Conventional Commits (`feat(grid): …`, `fix(ledger): …`, `docs: …`).
 - **Never** mention Claude, Anthropic or Claude Code in commit messages, and no `Co-Authored-By` trailers.
 - Never commit secrets (`.env`, keys, tokens). Never push unless the user explicitly asks. Never rewrite

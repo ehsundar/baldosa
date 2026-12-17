@@ -171,12 +171,13 @@ flowchart LR
     rel --> smoke[smoke through the gateway<br/>+ public check]
 ```
 
-- **Checks** run on every push and PR; the deploy runs them (reusable workflows) in parallel with the
-  builds, and nothing reaches the VM until all are green.
-- **Every push to `main` deploys** ([`deploy.yml`](../.github/workflows/deploy.yml), GitHub `production`
-  environment), filtered by path: `baldosa/server/`, `baldosa/clients/web/`, `baldosa/contracts/`,
-  `identity/`, `platform/`, `landing/` and the workflows. Runs queue; other refs are refused.
-  `just deploy` starts it by hand.
+- **No CI on pushes or PRs** (to save Actions minutes). The checks are reusable workflows that only the
+  deploy runs, in parallel with the builds, and nothing reaches the VM until all are green; each can also be
+  run by hand from the Actions tab. Run them locally (`just test` …) before pushing.
+- **A `v*` tag deploys to production** ([`deploy.yml`](../.github/workflows/deploy.yml), GitHub `production`
+  environment): `just release v1.2.3` tags `main` and pushes the tag. `just deploy v1.2.3` re-runs an
+  existing tag. Runs queue; any ref that is not a `v*` tag is refused.
+- **Dev is deployed without CI**, from a local build.
 - **Binaries** are compiled on the Ubuntu runner; it must be no newer than the VM's OS (glibc). TLS is rustls,
   so libc is the only dependency.
 - **Config** (`deploy.sh config`): the Caddyfile is validated before it replaces the old one and Caddy only
