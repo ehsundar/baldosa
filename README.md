@@ -49,7 +49,7 @@ advertising platform (yet).
 | Web client | TypeScript, Vite, hand-written WebGL2 grid renderer; screens drawn by `@ehsandar/bui` (React, shadcn/ui) |
 | iOS client | Swift 6, SwiftUI (iOS 17+), Metal grid renderer |
 | UI delivery | Baldosa UI (BUI): server-driven JSON screens rendered natively; grid and platform features as native islands |
-| Hosting | Hetzner Cloud VM (native Caddy, systemd services, host PostgreSQL), Cloudflare Tunnel, Cloudflare CDN cache, R2 |
+| Hosting | Hetzner Cloud VM (native Caddy, one binary run as a systemd unit per app, host PostgreSQL), Cloudflare Tunnel, Cloudflare CDN cache, R2 |
 | Auth | Google ID tokens verified by the server → server-side sessions |
 
 ## Repository layout
@@ -60,8 +60,10 @@ One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019
 ./
 ├── README.md              ← you are here
 ├── docs/                  ← product, architecture, ADRs, runbooks (shared)
-├── baldosa/
-│   ├── server/            ← Rust workspace (API, domain logic, migrations)
+├── cli/  kit/            ← the one binary `baldosa` that runs every app, and the app template (docs/24-apps.md)
+├── config/                ← development configuration (dev.toml) and your local secrets
+├── tiles/                 ← Baldosa's code
+│   ├── core/  server/     ← Rust: domain logic; the app (API, screens, migrations)
 │   ├── clients/web/       ← TypeScript + WebGL2 wall, React + @ehsandar/bui around it
 │   ├── clients/ios/       ← Swift + SwiftUI + Metal
 │   ├── contracts/         ← generated API / BUI contracts and test vectors

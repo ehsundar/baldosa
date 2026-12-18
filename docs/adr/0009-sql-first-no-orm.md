@@ -16,12 +16,12 @@ database accessed with plain queries only.
 2. Database access uses **`sqlx` as a driver only**: hand-written SQL via `sqlx::query!` / `query_as!` /
    `query_file_as!` macros, checked at compile time against the schema (offline cache `.sqlx/` committed).
 3. Longer queries live in **`.sql` files** next to the repository module that uses them
-   (`baldosa/server/crates/baldosa-api/src/db/queries/*.sql`) and are loaded with `query_file_as!`.
+   (`tiles/server/src/db/queries/*.sql`) and are loaded with `query_file_as!`.
 4. **Repository functions** are the only code that touches SQL: one module per aggregate
    (`db::rentals`, `db::ledger`, `db::listings`, …), each exposing plain async functions that take an
    executor (`&mut PgConnection` or a transaction) and return domain structs.
 5. **Transactions are explicit** in service code (`let mut tx = pool.begin().await?; … tx.commit().await?`).
-6. **Schema is defined only by SQL migrations** (`baldosa/server/migrations/*.sql`); no schema generated from Rust types.
+6. **Schema is defined only by SQL migrations** (`tiles/server/migrations/*.sql`); no schema generated from Rust types.
 7. Dynamic filtering (e.g. admin search) is handled with fixed SQL using nullable parameters
    (`WHERE ($1::text IS NULL OR email ILIKE $1)`), not by concatenating SQL strings.
 8. String concatenation of SQL is forbidden; all values are bound parameters.

@@ -15,7 +15,7 @@ time-range exclusivity (rentals) and CPU-bound image processing. It runs on a si
 - **API description:** `utoipa` generates OpenAPI from handler types; the TS client is generated from it.
 - **Images:** `image` crate for decoding/resizing (with `fast_image_resize` if needed), `webp` crate (libwebp) for lossy WebP.
 - **Object storage:** `aws-sdk-s3` (or `object_store`) against R2's S3-compatible endpoint.
-- **Shape:** a modular monolith — one binary, a pure `baldosa-core` crate for domain logic.
+- **Shape:** a modular monolith — one binary, a pure `tiles-core` crate for domain logic.
 
 ## Alternatives considered
 

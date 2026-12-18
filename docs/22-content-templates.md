@@ -39,9 +39,9 @@ less to change at once):
 ### 0.1 First deploy
 
 `platform/deploy.sh config` runs `cms_link_setup` on every deploy: it copies `BALDOSA_STORAGE__*` to
-`/etc/cms/env` as `CMS_STORAGE__*` and generates the shared secrets (`CMS_APPS__BALDOSA__SECRET` =
-`BALDOSA_CMS__SECRET`, `CMS_APPS__FINEXITO__SECRET` = `FINEXITO_CMS__SECRET`), only where a value is
-missing. Baldosa's start-up runs the one-off warm-up `2026-12-ads-from-the-cms` (`baldosa_api::warmup`,
+`/etc/baldosa/secrets/cms.toml` as `CMS_STORAGE__*` and generates the shared secrets (`cms.apps.baldosa.secret` =
+`tiles.cms.secret`, `cms.apps.finexito.secret` = `finexito.cms.secret`), only where a value is
+missing. Baldosa's start-up runs the one-off warm-up `2026-12-ads-from-the-cms` (`tiles::warmup`,
 recorded in table `warmups`): it rebuilds every chunk and `world.json` and deletes the dropped listings'
 documents (`l/`), tile pictures (`i/`) and uploads. Migrations drop the old listings, pictures, uploads and
 Finexito descriptions (fresh start). Delete `cms_link_setup` and the warm-up's entry once every environment
@@ -464,9 +464,9 @@ waiting for, which is idempotent and simply retried by the person.
 | A bucket is unreachable | `media.process`, `tile-images.render` or a `publish.*` delivery retries | Automatic |
 | A bad image | `media.process` fails it at once (`Fatal`): image `failed`, the form says why | The owner uploads another |
 | A handler bug | Deliveries go dead after their attempts; others keep flowing (ordering is per document) | Fix, deploy, replay the dead deliveries |
-| Lost state in an app (restore from backup) | — | `cms resend --app <app> [--template t]` (as built) publishes `document.saved` again for every live document (new messages, so apps re-apply them); Baldosa then re-renders missing tile pictures and `baldosa admin publish --all` |
+| Lost state in an app (restore from backup) | — | `cms resend --app <app> [--template t]` (as built) publishes `document.saved` again for every live document (new messages, so apps re-apply them); Baldosa then re-renders missing tile pictures and `baldosa tiles admin publish --all` |
 
-Config: CMS `[apps.<id>] secret = "…"` (env `CMS_APPS__FINEXITO__SECRET`) and `[subscribers.<id>]
+Config: CMS `[apps.<id>] secret = "…"` (env `cms.apps.finexito.secret`) and `[subscribers.<id>]
 internal_url, templates`; apps `[cms] internal_url = "http://127.0.0.1:8087"`, `secret`. Local dev secrets
 `dev-<app>-cms-secret`.
 
@@ -476,7 +476,7 @@ internal_url, templates`; apps `[cms] internal_url = "http://127.0.0.1:8087"`, `
 
 A **listing is Baldosa's projection of an ad**: `listings.id` is the CMS document id, `images.id` the CMS
 image id of its tile picture (position 0 of `listing_images`). Rows are written only by bus handlers
-(`baldosa_api::ads`); nothing in Baldosa edits a listing's content. Migration `0026_ads_from_the_cms.sql`:
+(`tiles::ads`); nothing in Baldosa edits a listing's content. Migration `0026_ads_from_the_cms.sql`:
 
 - drops every listing, picture and upload (fresh start); rentals stay, empty until their renter attaches an ad;
 - drops `uploads`, `images.upload_id` and the image worker's trigger;

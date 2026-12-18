@@ -19,7 +19,7 @@ none of them is easy to reach for maintenance.
   VPN and localhost. A `backup` role has `pg_read_all_data`.
 - Containers reach it at `172.30.0.1:5432` (the `platform` network's gateway). ufw keeps 5432 closed to the internet.
 - One backup container dumps every database nightly to R2 (`pg/<db>/YYYY/MM/DD.dump`).
-- Local development keeps a PostgreSQL container (`baldosa/infra/docker-compose.dev.yml`) with the same database
+- Local development keeps a PostgreSQL container (`tiles/infra/docker-compose.dev.yml`) with the same database
   names; development never connects to production databases.
 
 ## Alternatives considered

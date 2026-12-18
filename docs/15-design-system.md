@@ -73,7 +73,7 @@ Rules:
 ## 4. The wall
 
 The wall uses the same neutral (zinc) palette so the wall and the panels read as one surface
-(`baldosa/clients/web/src/grid/renderer.ts`): the wall and grid lines are zinc-950 `#09090B` (`--wall`), empty
+(`tiles/clients/web/src/grid/renderer.ts`): the wall and grid lines are zinc-950 `#09090B` (`--wall`), empty
 tiles zinc-900 `#18181B`, an empty tile lifts as zinc-800 `#27272A`, and the selected tile has a near-white
 (zinc-200) outline. Tile shape, lift and LOD are specified in [Grid & rendering](03-grid-and-rendering.md).
 
@@ -86,7 +86,7 @@ Check light and dark after changing the system.
 ## 6. Baldosa's chrome
 
 Baldosa keeps the wall under everything, so it has its own shell built from the package's pieces
-(`baldosa/clients/web/src/shell/`): a **dock** centred at the bottom — Wall, My tiles, Wallet and Profile (the
+(`tiles/clients/web/src/shell/`): a **dock** centred at the bottom — Wall, My tiles, Wallet and Profile (the
 member's initials) when signed in; Wall and Sign in otherwise — and a **panel** over the wall: a side panel at
 ≥ 900 px, a bottom sheet with medium / large detents below (drag the handle, or scroll up to open it fully),
 a full layer for `root` and `full_screen` screens. The panel is not modal: the wall stays usable beside it.

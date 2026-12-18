@@ -115,7 +115,7 @@ All requests are JSON, signed in (cookie + `X-Baldosa-Client`, or bearer). Error
    `409 original_unavailable` when the original is gone.
 6. **Attach** by saving the listing: `listing.save` with `image_ids` (ordered; `[0]` = tile). The server accepts
    1 to `per_listing` distinct images of the user that have not failed (processing ones are fine: they appear
-   when ready), through `baldosa_api::media::set_listing_images` (checks, rewrites `listing_images`, then
+   when ready), through `tiles::media::set_listing_images` (checks, rewrites `listing_images`, then
    `outbox::listing_edited`) or `repo::listing_images::replace` when the caller republishes itself.
 
 ### 2.4 Worker behaviour
@@ -141,7 +141,7 @@ All requests are JSON, signed in (cookie + `X-Baldosa-Client`, or bearer). Error
   `ready` with its derived values and `outbox::image_ready` (or `failed` with `outbox::image_failed`) commit
   together. The original is copied to `originals/` before; `incoming/` is deleted
   after.
-- `baldosa admin media process` drains the queue by hand.
+- `baldosa tiles admin media process` drains the queue by hand.
 
 ## 3. Listing images
 
@@ -176,7 +176,7 @@ The listing's tile colour = the renter's override if set, else the accent colour
 
 ## 6. Cleanup
 
-A daily job inside `baldosa serve` (`[media] cleanup_*`; by hand: `baldosa admin media cleanup`):
+A daily job inside `baldosa serve` (`[media] cleanup_*`; by hand: `baldosa tiles admin media cleanup`):
 
 - deletes `failed` images that no listing uses, and their objects, after 7 days (`failed_retention_days`);
 - deletes images that no listing has referenced for 30 days (`unreferenced_retention_days`, tracked in

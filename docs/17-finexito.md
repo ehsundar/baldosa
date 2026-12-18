@@ -26,7 +26,7 @@ flowchart LR
 
 | Piece | Where | What |
 |---|---|---|
-| Server | `finexito/server` → `/opt/finexito`, `finexito.service`, `127.0.0.1:8083` | BUI screens and actions, migrations at start-up, health `/healthz` |
+| Server | `finexito/server` (crate `finexito`) → the `baldosa` binary, `baldosa@finexito.service`, `127.0.0.1:8083` | BUI screens and actions, migrations at start-up, health `/healthz` |
 | Web app | `finexito/web` → `/srv/www/finexito` | `createApp({ appId: 'finexito', nav: Inbox, Browse })`; a Vite static build |
 | Sign-in | the platform identity service ([Identity](16-identity.md)) | App id `finexito`, path `/finexito`; no service secret (Finexito never calls the internal API) |
 | Data | host PostgreSQL, database `finexito` | `migrations/`; users are platform users, created on first sight |

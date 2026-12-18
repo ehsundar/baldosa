@@ -10,7 +10,7 @@ Completes [ADR-0026](0026-platform-wallet.md) and supersedes the Baldosa-ledger 
 [ADR-0004](0004-closed-loop-coins.md).
 
 ADR-0026 moved coins to one platform wallet next to the store, behind a switch (`store.wallet = local | store`)
-and a one-off `baldosa admin migrate-ledger`, with Baldosa's ledger tables to be retired "after a few weeks".
+and a one-off `baldosa tiles admin migrate-ledger`, with Baldosa's ledger tables to be retired "after a few weeks".
 Meanwhile Baldosa still showed its own vouchers, voucher admin and coin history, so the same feature existed
 twice. The owner's call: vouchers are a store feature, and everything coin-related in Baldosa uses the store —
 no leftovers, no local mode.
@@ -31,7 +31,7 @@ no leftovers, no local mode.
    `rentals.transfer_id`. It **refuses to run** while the ledger holds a transfer newer than the last
    successful `wallet.migrate` audit entry, so a database is only retired after `migrate-ledger` (run from the
    release before this one) moved it.
-6. Removed: `baldosa admin voucher …`, `check-ledger`, `migrate-ledger`; `voucher.redeem` and
+6. Removed: `baldosa tiles admin voucher …`, `check-ledger`, `migrate-ledger`; `voucher.redeem` and
    `admin.voucher.*` (and their permissions); `limits.coins` voucher caps and `member_balance_max`;
    `limits.rate.voucher_redeem_*`; `limits.store.import_batch_max`.
 

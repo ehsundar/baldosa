@@ -321,9 +321,9 @@ requested at the next lower level instead ([decision log](decision-log.md)).
 
 ## 9. Shared maths and conformance vectors
 
-Everything a client must compute identically lives in `baldosa-core::grid` (Rust) and is mirrored in
-TypeScript and Swift. `baldosa/contracts/grid_vectors.json` is generated from the Rust code by
-`baldosa gen-contracts` (`just gen`; CI runs `just gen-check`), and a Rust test re-checks the committed
+Everything a client must compute identically lives in `tiles-core::grid` (Rust) and is mirrored in
+TypeScript and Swift. `tiles/contracts/grid_vectors.json` is generated from the Rust code by
+`baldosa tiles gen-contracts` (`just gen`; CI runs `just gen-check`), and a Rust test re-checks the committed
 file against the implementation. Each client runs every case in its own test suite.
 
 **Floats.** Camera, zoom and LOD maths use IEEE-754 binary64 (`number` / `Double`). Implement each

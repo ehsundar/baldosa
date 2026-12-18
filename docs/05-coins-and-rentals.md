@@ -10,7 +10,7 @@ starts on payment (coins or a pass) and ends automatically.
 **Baldosa keeps no coins (ADR-0028).** Baldosa has no ledger, balances or vouchers of its own: it asks the
 wallet's internal API for balances, pays rentals with a **hold → capture** (§6.1), and credits members with
 app grants (§3). Vouchers and coin history are the store's (`/store/wallet`, the store admin's Wallet
-section). Migration 0025 retired Baldosa's old ledger tables after `baldosa admin migrate-ledger` (a
+section). Migration 0025 retired Baldosa's old ledger tables after `baldosa tiles admin migrate-ledger` (a
 release before it) had moved them into the wallet.
 
 ---
@@ -43,7 +43,7 @@ Baldosa's credits are **app grants** (`POST /internal/wallet/grants`, `kind` `we
 | Kind | When | Key |
 |---|---|---|
 | `welcome` | first sign-in (`coins.welcome_bonus`, default 0 = off — see product Q5): a `wallet.grant` bus message written with the new user, applied after commit | `welcome:{user}` |
-| `grant` | an admin grant (UI or `baldosa admin grant`), synchronous, audited in Baldosa's `audit_log` once per wallet transfer | `grant:{admin or cli}:{client key}` |
+| `grant` | an admin grant (UI or `baldosa tiles admin grant`), synchronous, audited in Baldosa's `audit_log` once per wallet transfer | `grant:{admin or cli}:{client key}` |
 
 The store dedups by key, so a retried grant returns the first transfer and credits nothing more.
 
@@ -105,15 +105,15 @@ Implementation notes:
   wallet, then the rental and its hold are written in a single transaction. Errors map to API answers:
   not enough coins (an `invalid` result on `days`) and `tile_taken`.
 
-**As built (M4).** `baldosa_api::rentals` (`create`, `renew`, `sweep`) over the pure rules in
-`baldosa_core::rentals`:
+**As built (M4).** `tiles::rentals` (`create`, `renew`, `sweep`) over the pure rules in
+`tiles_core::rentals`:
 
 - Rows carry `status` `active → grace → expired` (plus `cancelled`); the sweeper moves `active` to `grace`
   when the paid period ends (republishing the listing so its chunk drops the tile and its objects are
   unpublished: the listing is **archived**, not moderated) and `grace` to `expired` when the blocking
   period ends. It is the handler of topic `rentals.sweep`, which the bus schedule `rentals-sweep` publishes
-  every `sweeper.interval_secs` (60) while `serve` runs (`baldosa_api::jobs`; runs, retries and failures in
-  the admin's Bus screens), and runs by hand with `baldosa admin sweep`.
+  every `sweeper.interval_secs` (60) while `serve` runs (`tiles::jobs`; runs, retries and failures in
+  the admin's Bus screens), and runs by hand with `baldosa tiles admin sweep`.
 - Rent and renew lock the member's `users` row first, so a member's rentals serialise and the
   active-rentals cap holds; then they check the tile and the caps and write the rental with its hold (or pass
   use). A concurrent rent of the same tile fails on the `EXCLUDE` and rolls back; its hold is released:

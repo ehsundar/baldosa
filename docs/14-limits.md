@@ -117,7 +117,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Request body | 256 KB (`[limits.api]`, with the BUI, idempotency caps of the other apps) |
 
 **Store and wallet** (`store/server/config/default.toml`, [Store](20-store.md) §12; override with
-`STORE_LIMITS__<GROUP>__<KEY>`):
+`store.limits.<GROUP>.<KEY>`):
 
 | Cap | Default |
 |---|---|
@@ -164,7 +164,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Store: `wallet.voucher.redeem` per member (`limits.rate.voucher_redeem_per_user`) | 20 / hour |
 | Store: `wallet.voucher.redeem` per client address, IPv6 by `/64` (`limits.rate.voucher_redeem_per_ip`) | 60 / hour |
 
-Rate limits are in-process (`baldosa_api::ratelimit`, a small sliding window) keyed by user id, or by client
+Rate limits are in-process (`tiles::ratelimit`, a small sliding window) keyed by user id, or by client
 address. The client address is the `CF-Connecting-IP` header only when `server.trust_cf_connecting_ip = true`
 (production: the API is reachable only through the Cloudflare Tunnel, so the header cannot be forged);
 otherwise it is the peer address. Upload slots are enforced; the others are not enforced yet (decision log).
@@ -195,12 +195,12 @@ description_max = 2_000
 # …
 ```
 
-The full section lives in `baldosa/server/config/default.toml`: `[limits.images]`, `[limits.text]`, `[limits.rentals]`,
+The full section lives in `tiles/server/config/default.toml`: `[limits.images]`, `[limits.text]`, `[limits.rentals]`,
 `[limits.coins]`, `[limits.world]`, `[limits.api]`, `[limits.store]` (store passes and signatures,
 [Coins](05-coins-and-rentals.md) §8), `[limits.rate]` (each rate limit is
 `{ requests, per_secs }`) and `[limits.bus]` (largest message payload and headers, longest topic or name,
 key and stored error: [Bus](21-bus.md) §5; how the bus runs is `[bus]`, not a cap). Durations are in seconds (`*_secs`) or days (`*_days`); sizes in bytes (`*_bytes`).
-Override any value with `BALDOSA_LIMITS__<GROUP>__<KEY>`, e.g. `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`.
+Override any value with `tiles.limits.<GROUP>.<KEY>`, e.g. `tiles.limits.images.per_listing=12`.
 
 Content links (ADR-0029, [Templates and documents](22-content-templates.md) §11):
 
@@ -209,17 +209,17 @@ Content links (ADR-0029, [Templates and documents](22-content-templates.md) §11
   events), `render_batch` (tile pictures per sweep).
 - Finexito `[limits.cms]`: `request_timeout_secs`, `signature_tolerance_secs`, `sweep_batch` (descriptions
   re-sent per sweep) and `resync_after_secs` (how old a pending description must be before the sweep re-sends
-  it); plus `[limits.bus]`. Override with `FINEXITO_LIMITS__CMS__<KEY>`.
+  it); plus `[limits.bus]`. Override with `finexito.limits.cms.<KEY>`.
 - The CMS: `[limits.documents]` (fields per template, text and Markdown sizes, items per list field,
   documents per owner, document size, projection text, page size, revisions kept, signature tolerance, event
-  timeout), `[limits.images]` (as §2) and `[limits.bus]`; override with `CMS_LIMITS__<GROUP>__<KEY>`.
+  timeout), `[limits.images]` (as §2) and `[limits.bus]`; override with `cms.limits.<GROUP>.<KEY>`.
 
 Messaging's caps live in `messaging/server/config/default.toml` ([Messaging](23-messaging.md) §12):
 `[limits.messaging]` (recipients per request, parameter bytes, `text` parameter length and parameters per
 template, non-transactional emails per person per day, invitations per person and window, inbox page size,
 the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count), `send_at` horizon, idempotency key length, signature tolerance, identity and connector timeouts, how long an unsubscribe link works (`unsubscribe_token_days`, 365), provider webhooks (`webhook_body_bytes` 256 KB, `webhook_tolerance_secs` 300) and how long their events are kept and how often pruned (`provider_events_days` 90, `provider_events_prune_secs`)),
 `[limits.api]` (request bodies: 64 KB public, 128 KB internal; BUI screen size; action idempotency),
-`[limits.admin]` (page size, search length, note length) and `[limits.bus]`; override with `MESSAGING_LIMITS__<GROUP>__<KEY>`.
+`[limits.admin]` (page size, search length, note length) and `[limits.bus]`; override with `messaging.limits.<GROUP>.<KEY>`.
 
 The store's caps live in `store/server/config/default.toml` ([Store](20-store.md) §12): `[limits.shop]`
 (product JSON, grants and prices per product, price ceilings, pending checkouts per person, list sizes),
@@ -229,7 +229,7 @@ The store's caps live in `store/server/config/default.toml` ([Store](20-store.md
 tolerance, Checkout Session lifetime, call timeout, the reconciler's interval, age and batch, the `payments`
 handler's retries), `[limits.admin]`, `[limits.api]` (request bodies: 64 KB public, 1 MB on the internal
 listener so an import batch fits) and `[limits.bus]`; override with
-`STORE_LIMITS__<GROUP>__<KEY>`.
+`store.limits.<GROUP>.<KEY>`.
 
 `GET /v1/config` includes a `limits` object with the client-relevant subset: `images` (accepted types, file
 size, dimensions, min crop, variant sizes, images per listing), `text` (all text caps) and `rentals` (active rentals,

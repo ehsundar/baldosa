@@ -7,7 +7,7 @@
 
 Development runs on more than one machine: the laptop, and the VM itself (Claude Code with Remote
 Control, for when the laptop is not at hand). Until now each machine needed its own Postgres in Docker
-(`baldosa/infra/docker-compose.dev.yml`, `dev-init.sql`), which meant one more container to run, and
+(`tiles/infra/docker-compose.dev.yml`, `dev-init.sql`), which meant one more container to run, and
 state that differed from machine to machine. On the VM, a second Postgres next to production is wasted
 memory, and the justfile's `localhost:5432` default pointed straight at production's port.
 

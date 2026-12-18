@@ -61,7 +61,7 @@ flowchart LR
 
 | Piece | Where | What |
 |---|---|---|
-| Server | `store/server` → `/opt/store`, `store.service`, `127.0.0.1:8085` (public API) and `127.0.0.1:8086` (internal, never routed) | Modules `shop`, `wallet`, `subscribers`; BUI screens and actions; the Stripe webhook; the [bus](21-bus.md) runtime (handlers, deliveries to apps, schedules) |
+| Server | `store/server` (crate `store`) → the `baldosa` binary, `baldosa@store.service`, `127.0.0.1:8085` (public API) and `127.0.0.1:8086` (internal, never routed) | Modules `shop`, `wallet`, `subscribers`; BUI screens and actions; the Stripe webhook; the [bus](21-bus.md) runtime (handlers, deliveries to apps, schedules) |
 | Web app | `store/web` → `/srv/www/store` | `createApp({ appId: 'store', nav: Shop, Orders, Wallet })` |
 | Sign-in | identity, app id `store`, path `/store` | Browsing is public; buying, history and the wallet need sign-in |
 | Data | host PostgreSQL, database `store` | `store/server/migrations/` |
@@ -148,7 +148,7 @@ as in §3.1> ] }`. The file is compiled into the store binary, so it ships with 
   history). A second run changes nothing. `--dry-run` reports what would change without writing or calling
   apps. Anything that cannot be applied (invalid JSON, an app not answering) is reported and the command
   exits 1; the rest is still applied.
-- **The deploy runs it** after every store release (`platform run store-api catalogue apply`), and a failure
+- **The deploy runs it** after every store release (`platform run store catalogue apply`), and a failure
   fails the deploy. Changing what is on sale is a pull request to `store/catalogue.json`.
 - With `[catalogue] from_repo = true` (the default) the admin site shows plans and products **read-only**: no
   new plan or product, no JSON editor, no archive; `admin.plan.save`, `admin.product.save` and
@@ -263,7 +263,7 @@ Each app is registered in the store's config, not in code:
 ```toml
 [subscribers.baldosa]
 internal_url = "http://127.0.0.1:8090/internal/store"   # the app's internal listener
-secret = ""          # HMAC key for deliveries and for the app's calls back (STORE_SUBSCRIBERS__BALDOSA__SECRET)
+secret = ""          # HMAC key for deliveries and for the app's calls back (store.subscribers.baldosa.secret)
 ```
 
 On start-up and every few minutes the store calls `GET {internal_url}/grant-types` and caches the answer:
@@ -496,7 +496,7 @@ currencies = ["usd", "eur", "gbp"]   # which of a product's prices may be offere
 default_currency = "usd"
 country_currency = { GB = "gbp", DE = "eur", FR = "eur", JP = "jpy" }   # CF-IPCountry → preselected currency
 
-[stripe]                    # STORE_STRIPE__SECRET_KEY, STORE_STRIPE__WEBHOOK_SECRET; test keys locally
+[stripe]                    # store.stripe.secret_key, store.stripe.webhook_secret; test keys locally
 secret_key = ""
 webhook_secret = ""
 invoice_creation = true
@@ -568,9 +568,9 @@ undelivered events wait (or are dead-lettered) and its history stays.
 with coins (`pay_with: "pass"` on `rental.create` / `rental.renew`, no new permission); the wallet shows
 "Your passes" and, on the web, "Buy passes" (`/store/plans/baldosa-tiles?return=/baldosa/wallet`); revoke
 takes back unused passes and reports `used`. Internal listener `127.0.0.1:8090` (`[store]`,
-`BALDOSA_STORE__INTERNAL_LISTEN`, `BALDOSA_STORE__SECRET`). A grant for a user Baldosa has never seen
+`tiles.store.internal_listen`, `tiles.store.secret`). A grant for a user Baldosa has never seen
 creates the user from identity's profile first (identity unreachable → `409`). An empty
-`BALDOSA_STORE__SECRET` switches the link off (no listener, no "Buy passes"); a misconfigured link or wallet
+`tiles.store.secret` switches the link off (no listener, no "Buy passes"); a misconfigured link or wallet
 (weak secret in production, a non-loopback listener, bad URLs or caps, a capture budget longer than the hold
 TTL) never stops Baldosa: it is logged at start-up and listed on `/admin/wallet`, the listener stays off,
 and only coin payments, balances and grants fail (`wallet_unavailable`). Details:

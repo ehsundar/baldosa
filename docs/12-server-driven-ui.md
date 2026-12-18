@@ -472,8 +472,7 @@ bui/server/                  # crate `bui-server`: serving BUI from axum, shared
 ├── src/routes.rs            # route patterns with {captures}
 ├── src/documents.rs         # serve or refuse a document that failed validation
 └── src/idempotency.rs       # run an action at most once per (user, action, key) over the app's Store
-baldosa/server/crates/
-└── baldosa-api/
+tiles/server/
     └── src/ui/
         ├── screens/         # one module per screen: tile.rs, rent.rs, wallet.rs, admin/…
         └── actions/         # one module per action: rental_create.rs, listing_save.rs, …

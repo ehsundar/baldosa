@@ -30,7 +30,7 @@ flowchart LR
 
 | Piece | Where | What |
 |---|---|---|
-| Server | `cms/server` → `/opt/cms`, `cms.service`, `127.0.0.1:8084` | BUI screens and actions, migrations at start-up, `cms seed`, health `/healthz` |
+| Server | `cms/server` (crate `cms`) → the `baldosa` binary, `baldosa@cms.service`, `127.0.0.1:8084` | BUI screens and actions, migrations at start-up, `baldosa cms seed`, health `/healthz` |
 | Web app | `cms/web` → `/srv/www/cms` | `createApp({ appId: 'cms', nav: Home, Blog })`; a Vite static build |
 | Sign-in | identity, app id `cms`, path `/c` | Only editors need it; content is public |
 | Mounts | `import cms_pages /<app> <app> …` in the Caddyfiles | `/<app>/api/v1/ui/screens/pages/*` → `/v1/ui/screens/mounts/<app>/pages/*` |
@@ -60,7 +60,7 @@ flowchart LR
   nothing for readers. Baldosa: `sign-in-intro` (sign-in screen), `about-coins` (wallet, under the balance),
   `report-policy` (report form). Finexito: `quick-add-tip` (an empty project or Inbox). Labels, buttons,
   confirmations and text built from configuration stay in code. A new fragment needs its seed file
-  (§5) and `platform run cms-api seed` in production, or an editor to create it, before readers see the CMS
+  (§5) and `platform run cms seed` in production, or an editor to create it, before readers see the CMS
   version.
 - The CMS's own home embeds `/blog`, so an `embed` also works within one app.
 - Only published revisions are shown; anything else (or a malformed path) is a 404. Screens list the key
@@ -134,7 +134,7 @@ left alone unless `--overwrite`. A seed file is TOML front matter between `+++` 
 ```` ```fragment ```` fences (a path) become blocks of their own; `{{origin}}` is the public origin. It
 holds the site's home, about page and four posts, Baldosa's *What a listing gets you* and its two
 fragments plus the `sign-in-intro`, `about-coins` and `report-policy` copy, and Finexito's quick add help
-and tip. In production: `platform run cms-api seed`.
+and tip. In production: `platform run cms seed`.
 
 The same command creates the first wording of every message ([23](23-messaging.md) §5): one
 `messaging.copy` document per file in `messaging/server/copy/<template id>.md` (a row in `COPY` in
@@ -148,7 +148,7 @@ save is a new version that Messaging receives on its internal listener (`[apps.m
 documents (`--app`: the templates in `apps.<a>.templates`), for an app that lost events or was rebuilt:
 `cms resend --app messaging` after Messaging's database was recreated.
 
-To make someone an editor: `identity grant <email> cms.editor` (locally `just grant <email> cms.editor`).
+To make someone an editor: `baldosa identity admin grant <email> cms.editor` (locally `just grant <email> cms.editor`).
 
 Every cap is under `[limits.content]` and `[limits.api]` in `cms/server/config/default.toml`
 ([Limits](14-limits.md)).

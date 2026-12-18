@@ -16,7 +16,7 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
 ## 1. Cloudflare [human]
 
 1. **R2 buckets** — from the CLI, not the dashboard. Every bucket and its settings are described in
-   [`baldosa/infra/r2/buckets.json`](../../baldosa/infra/r2/buckets.json): `baldosa-public` (custom domain
+   [`tiles/infra/r2/buckets.json`](../../tiles/infra/r2/buckets.json): `baldosa-public` (custom domain
    `baldosa-cdn.ehsandar.dev`, `r2.dev` disabled, CORS `GET`/`HEAD` from the web origins), `baldosa-private`
    (CORS `PUT` with `Content-Type`; `incoming/` expires after 1 day) and `baldosa-backups` (expire after
    400 days; bucket lock on `pg/` for 28 days, shorter than `BACKUP_KEEP_DAILY`, or pruning fails).
@@ -27,12 +27,12 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
    ```
    To change a rule, edit `buckets.json` and run `just r2-apply` again.
 2. **R2 API tokens** (R2 → Manage API tokens):
-   - `baldosa-api`: Object Read & Write, scoped to `baldosa-public` and `baldosa-private` only
-     → `BALDOSA_STORAGE__ACCESS_KEY_ID` / `BALDOSA_STORAGE__SECRET_ACCESS_KEY`.
+   - `tiles`: Object Read & Write, scoped to `baldosa-public` and `baldosa-private` only
+     → `tiles.storage.access_key_id` / `tiles.storage.secret_access_key`.
    - `baldosa-backup`: Object Read & Write, scoped to `baldosa-backups` only (it lists, reads, writes and
      deletes dumps there: backup, restore, prune) → `R2_BACKUP_ACCESS_KEY_ID` / `R2_BACKUP_SECRET_ACCESS_KEY`.
    The S3 endpoint for both is `https://<account_id>.r2.cloudflarestorage.com`. Wrangler cannot create these
-   S3 keys, so this step stays in the dashboard. Type the keys straight into `/etc/baldosa/env` and
+   S3 keys, so this step stays in the dashboard. Type the keys straight into `/etc/baldosa/secrets/tiles.toml` and
    `/etc/platform/backup.env` on the VM and save them in the password manager.
 3. **Tunnel** — locally managed, from the CLI (`cloudflared tunnel login` on the zone `ehsandar.dev` first):
    ```bash
@@ -48,7 +48,7 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
 4. **Web app** — no Cloudflare product to create: the gateway serves it at `https://ehsandar.dev/baldosa/`.
    Cloudflare caches the hashed `/baldosa/assets/` files by their `Cache-Control`; no cache rule is needed.
 5. **Cache rule** for `baldosa-cdn.ehsandar.dev`: eligible for cache, respect origin `Cache-Control`, do not cache 404.
-   From M4: create an API token with *Zone → Cache Purge* only, for the publisher (`BALDOSA_CLOUDFLARE__PURGE_TOKEN`).
+   From M4: create an API token with *Zone → Cache Purge* only, for the publisher (`tiles.cloudflare.purge_token`).
 
 ## 2. Google Cloud [human] (needed from M2)
 
@@ -57,7 +57,7 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
    when ready (basic scopes `openid email profile` need no verification).
 3. Credentials → OAuth client id → **Web** (used by the identity service for every app): authorised redirect
    URI `https://ehsandar.dev/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
-   development) → `IDENTITY_GOOGLE__CLIENT_ID` and `IDENTITY_GOOGLE__CLIENT_SECRET` in `/etc/identity/env`.
+   development) → `identity.google.client_id` and `identity.google.client_secret` in `/etc/baldosa/secrets/identity.toml`.
    No JavaScript origins are needed.
 
 ## 3. Hetzner VM [human]
@@ -81,16 +81,17 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
    It installs Caddy, cloudflared, rclone and PostgreSQL 17 (roles and databases; container/VPN passwords in
    `/root/platform-db-credentials`), creates the service users and directories, closes HTTP(S) in ufw,
    installs the gateway, tunnel and units, and writes **templates** of the secret files it does not find.
-6. Fill in the secret files (mode 600; templates in [`platform/env/`](../../platform/env/)):
-   `/etc/identity/env` (Google client, `identity keygen` signing key — run the binary from the first release,
-   or `cargo run -- keygen` in `identity/` — and a service secret from `openssl rand -hex 32`),
-   `/etc/baldosa/env` (the same service secret, R2 keys, admin emails), `/etc/cloudflared/env` (§1.3),
-   `/etc/platform/backup.env`. Never set `BALDOSA_DEV_AUTH` or `IDENTITY_DEV_AUTH`. Copy them into the
+6. Fill in the secret files: each app's `/etc/baldosa/secrets/<app>.toml` (created empty, mode 640;
+   [`secrets.example.toml`](../../platform/config/secrets.example.toml) shows every key) — identity's
+   Google client, signing key (`baldosa identity keygen`: `cargo run -p baldosa -- identity keygen` in a
+   checkout) and a service secret from `openssl rand -hex 32`; tiles' copy of that service secret, R2 keys and
+   admin emails; and so on — then `/etc/cloudflared/env` (§1.3) and `/etc/platform/backup.env` (templates in
+   [`platform/env/`](../../platform/env/)). Never turn on `dev_auth`. Copy them into the
    password manager. Then `platform config /opt/platform/src` (starts cloudflared).
 7. Record the host key for CI: `ssh-keyscan -t ed25519 <server-ip>` (compare its fingerprint with the
    Hetzner console) → `SSH_KNOWN_HOSTS`.
-8. Run the **deploy** workflow (§4, then `just deploy`): it releases identity, baldosa-api, the web app and
-   the landing page and runs the smoke test.
+8. Run the **deploy** workflow (§4, then `just deploy`): it releases the binary (starting every
+   `baldosa@<app>`), the web apps and the landing page and runs the smoke test.
 9. Run one backup by hand so the bucket and token are proven before the first night:
    `systemctl start platform-backup && journalctl -u platform-backup -n 20`.
 
@@ -108,7 +109,7 @@ is a follow-up), `SSH_DEPLOY_KEY` (a dedicated key, its public half in that user
       `https://ehsandar.dev/baldosa/` loads the app.
 - [ ] Sign-in works (Google, through `/auth/login?app=baldosa`); your account is admin.
 - [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served with `access-control-allow-origin: https://ehsandar.dev` (else `just r2-apply`); an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.
-- [ ] `systemctl stop baldosa-api`: the wall still loads and browses (read-only); start it again.
+- [ ] `systemctl stop baldosa@tiles`: the wall still loads and browses (read-only); start it again.
 - [ ] `nmap` from outside shows only TCP 22 open (UDP 51820 shows `open|filtered` if the VPN is set up).
 - [ ] The next day `journalctl -u platform-backup` shows a successful run and the dumps are in
       `baldosa-backups`; then run the restore rehearsal ([backup & restore](backup-restore.md)).

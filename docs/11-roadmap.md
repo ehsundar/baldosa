@@ -31,10 +31,10 @@ gantt
 - [x] Decide client strategy (native per platform) and SDUI approach (own protocol, BUI)
 - [x] GitHub Actions: `fmt` / `clippy` / `sqlx check` / `tsc` / lint (`.github/workflows/server.yml`, `web.yml`)
 - [ ] Git remote and `main` branch protection — *needs a human (GitHub account); see [STATUS](STATUS.md)*
-- [x] `baldosa/server/` workspace skeleton: `baldosa-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
-- [x] `baldosa/contracts/` generation and CI diff check
-- [x] `baldosa/clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
-- [x] `baldosa/infra/docker-compose.dev.yml`, `justfile`
+- [x] `tiles/server/` workspace skeleton: `tiles-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
+- [x] `tiles/contracts/` generation and CI diff check
+- [x] `tiles/clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
+- [x] `tiles/infra/docker-compose.dev.yml`, `justfile`
 - [x] `[limits]` config section and `/v1/config` limits ([Limits](14-limits.md))
 - [x] Answer the open questions in [Product §8](01-product.md#8-open-questions)
 
@@ -42,9 +42,9 @@ gantt
 
 ## M1 · Read-only wall (web) + first deploy
 
-- [x] `baldosa-core::grid` + `grid_vectors.json`; TS implementation passing the same vectors
+- [x] `tiles-core::grid` + `grid_vectors.json`; TS implementation passing the same vectors
 - [x] `world`, `chunks`, `listings`, `images` tables; seed script
-- [x] Publisher + `publish_jobs` outbox; `world.json` and chunk documents in `baldosa-public`; `baldosa admin publish --all`
+- [x] Publisher + `publish_jobs` outbox; `world.json` and chunk documents in `baldosa-public`; `baldosa tiles admin publish --all`
 - [x] WebGL2 renderer: camera, pan/pinch/wheel, inertia, zoom limits, wrapping, LOD L0–L3, texture atlases
 - [x] Deep links `/@x,y`
 - [x] Production compose, Cloudflare Tunnel config, web image, deploy workflow

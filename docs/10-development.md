@@ -1,7 +1,7 @@
 # 10 · Development
 
-**Summary.** A monorepo: Baldosa (a Rust workspace in `baldosa/server/` and one native client per platform
-in `baldosa/clients/`), the platform identity service, the VM's configuration (`platform/`) and the
+**Summary.** A monorepo: Baldosa (a Rust workspace in `tiles/server/` and one native client per platform
+in `tiles/clients/`), the platform identity service, the VM's configuration (`platform/`) and the
 landing page. The server owns every contract: the data API (OpenAPI) and the Baldosa UI protocol (JSON
 Schema). Clients generate their types from those contracts and prove conformance against shared
 fixtures. Development databases are `<app>_dev` on the VM's PostgreSQL, reached over the VPN from every machine
@@ -17,6 +17,11 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ```
 ./
 ├── README.md  CLAUDE.md
+├── Cargo.toml  Cargo.lock           # one Cargo workspace for every Rust crate (ADR-0033)
+├── rust-toolchain.toml  clippy.toml  .cargo/config.toml   # toolchain, lints, each app's dev database for sqlx
+├── cli/                             # crate `baldosa`: the one binary; routes commands, config tree, logging, serve
+├── kit/                             # crate `kit`: the App trait every app implements, shutdown, bind (docs/24-apps.md)
+├── config/                          # dev.toml (committed), secrets.toml (yours, ignored), secrets.example.toml
 ├── justfile                         # task runner: just dev, just test, just gen, just deploy …
 ├── package.json  pnpm-workspace.yaml  pnpm-lock.yaml   # web workspace: bui/web and the apps on it
 ├── .env.example                     # local env (cp to .env, git-ignored)
@@ -27,20 +32,16 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── web/                         # @ehsandar/bui: shadcn/ui components, BUI renderer, app shell (React, Vite)
 │   └── contracts/                   # generated, committed: bui.schema.json, bui-fixtures/ (one JSON per component/action/state)
 ├── bus/                             # crate `bus`: pub/sub, retries, schedules on each app's Postgres, admin screens (ADR-0027)
-├── baldosa/                         # the Baldosa app
+├── tiles/                           # Baldosa's code (the brand stays Baldosa; ADR-0033)
 │   ├── contracts/                   # generated, committed, diffed in PRs
 │   │   ├── openapi.json             # data API
 │   │   └── grid_vectors.json        # wrap / chunk / LOD / zoom-limit test vectors
-│   ├── server/
-│   │   ├── Cargo.toml               # workspace
-│   │   ├── rust-toolchain.toml      # stable channel + rustfmt, clippy
-│   │   ├── .cargo/config.toml       # local DATABASE_URL default for cargo / sqlx macros
-│   │   ├── config/default.toml      # server config defaults incl. [limits] (compiled in)
-│   │   ├── crates/
-│   │   │   ├── baldosa-core/        # pure domain: grid maths, pricing, rental rules (no I/O)
-│   │   │   └── baldosa-api/         # axum app, screens, actions, repositories, R2, jobs, CLI (binary `baldosa`)
-│   │   │       └── src/db/queries/  # hand-written .sql files
+│   ├── core/                        # crate `tiles-core`: grid maths, pricing, rental rules (no I/O)
+│   ├── server/                      # crate `tiles`: axum app, screens, actions, repositories, R2, jobs, `tiles::cli`
+│   │   ├── config/default.toml      # config defaults incl. [limits] (compiled in)
+│   │   ├── src/db/queries/          # hand-written .sql files
 │   │   ├── migrations/              # sqlx SQL migrations
+│   │   ├── sqlx.toml                # the macros read TILES_DATABASE_URL
 │   │   └── .sqlx/                   # sqlx offline query cache (checked in)
 │   ├── clients/
 │   │   ├── web/                     # TypeScript + Vite + WebGL2 wall, React + @ehsandar/bui (served under /baldosa/)
@@ -63,14 +64,15 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── messaging/                       # messages to people: inbox, email, connectors (docs/23-messaging.md)
 │   ├── server/                      # crate `messaging`: axum, hand-written SQL, the bus, BUI admin and inbox (`just messaging`)
 │   └── client/                      # crate `messaging-client`: what apps use to ask for a message (request types, signing, deliver.messaging)
-├── identity/                        # platform identity service (own Cargo workspace, docs/16-identity.md)
+├── identity/                        # crate `identity`: the platform identity service (docs/16-identity.md)
 │   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
 │   └── migrations/  src/  .sqlx/
 ├── platform/                        # what runs the VM (docs/09-infrastructure.md)
 │   ├── caddy/                       # Caddyfile (production gateway), Caddyfile.dev, snippets.caddy
 │   ├── cloudflared/config.yml       # tunnel ingress
-│   ├── systemd/                     # identity, baldosa-api, finexito, cms, store, cloudflared, platform-backup (+ timer)
-│   ├── env/                         # templates of the secret files in /etc/<service>/env
+│   ├── systemd/                     # baldosa@.service (+ baldosa@<app>.service.d/), cloudflared, platform-backup (+ timer)
+│   ├── config/                      # production.toml (/etc/baldosa/), secrets.example.toml
+│   ├── env/                         # templates of cloudflared's and the backup's secret files
 │   ├── postgres/setup-host.sh       # PostgreSQL 17 on the VM: roles, databases, pg_hba, ufw
 │   ├── backup/                      # nightly pg_dump → R2, retention, restore, local rehearsal
 │   ├── vpn/                         # personal WireGuard VPN (ADR-0014)
@@ -88,15 +90,15 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 
 ```mermaid
 flowchart LR
-    rust[Rust types<br/>bui · baldosa-api] -- schemars --> bui[bui/contracts/bui.schema.json]
-    rust -- utoipa --> oas[baldosa/contracts/openapi.json]
+    rust[Rust types<br/>bui · tiles] -- schemars --> bui[bui/contracts/bui.schema.json]
+    rust -- utoipa --> oas[tiles/contracts/openapi.json]
     rust -- bui-contracts --> fx[bui/contracts/bui-fixtures/]
-    core[baldosa-core::grid] -- gen-contracts --> gv[baldosa/contracts/grid_vectors.json]
+    core[tiles-core::grid] -- gen-contracts --> gv[tiles/contracts/grid_vectors.json]
 
     bui -- quicktype --> ts[web: src/gen/*.ts]
     bui -- quicktype --> sw[ios: BaldosaBUI/Generated/*.swift]
     oas -- openapi-typescript --> ts
-    pub[baldosa/contracts/public/*.schema.json] -- json-schema-to-typescript --> ts
+    pub[tiles/contracts/public/*.schema.json] -- json-schema-to-typescript --> ts
     oas -- swift-openapi-generator --> sw
 
     fx --> wt[web conformance tests]
@@ -105,21 +107,21 @@ flowchart LR
     gv --> it
 ```
 
-CI regenerates `bui/contracts/` and `baldosa/contracts/` and **fails if the committed files differ**, so a
+CI regenerates `bui/contracts/` and `tiles/contracts/` and **fails if the committed files differ**, so a
 contract change is always visible in review, and clients are rebuilt against it. `just gen` / `just gen-check`
 run both generators.
 
-The shared BUI contracts come from the `bui` crate: `cargo run --bin bui-contracts [--check] [--out-dir DIR]`
+The shared BUI contracts come from the `bui` crate: `cargo run -p bui --bin bui-contracts -- [--check] [--out-dir DIR]`
 writes `bui.schema.json` (schemars, JSON Schema 2020-12) and the conformance fixtures
 `bui-fixtures/*.json` + `index.json` ([SDUI §14](12-server-driven-ui.md#14-tooling-and-testing)); fixture
 files the code no longer produces are deleted by `gen` and reported by `gen-check`. Baldosa's are a
-subcommand of its server binary: `baldosa gen-contracts [--check] [--out-dir DIR]` writes `openapi.json`
+subcommand of its server binary: `baldosa tiles gen-contracts [--check] [--out-dir DIR]` writes `openapi.json`
 (utoipa), `public/*.schema.json` and `grid_vectors.json`
-(cases computed by `baldosa-core::grid` from fixed inputs;
+(cases computed by `tiles-core::grid` from fixed inputs;
 format in [Grid §9](03-grid-and-rendering.md#9-shared-maths-and-conformance-vectors)) with object keys
 sorted recursively, two-space indentation and a trailing newline, so output is byte-for-byte
 deterministic (`bui::contracts::render`).
-`baldosa-core/tests/grid_vectors.rs` also checks the committed vectors against the code, and
+`tiles-core/tests/grid_vectors.rs` also checks the committed vectors against the code, and
 `bui/rust/tests/fixtures.rs` checks the fixtures against the schema.
 
 ## 3. Tooling
@@ -173,7 +175,7 @@ See the [local development runbook](runbooks/local-development.md).
 generated pictures (solid colours + initials), so the renderers can be developed and profiled without
 real content.
 
-It runs `baldosa seed` (migrating first), which:
+It runs `baldosa tiles seed` (migrating first), which:
 
 1. creates `admin@baldosa.test` (role admin) and members `ana@baldosa.test`, `ben@baldosa.test`, … — seed
    users are recognised by the reserved `baldosa.test` domain;
@@ -189,32 +191,35 @@ Re-running is safe: an existing seed is kept and only republished. `just seed --
 users (and everything they own, including their bucket objects) and seeds again; the world row is kept
 (the world only grows), and chunk versions keep increasing — on a fresh database they start above the
 highest `c/…/v{n}.json` already in the bucket — so no immutable key is ever rewritten. Other flags: `--width`, `--height`, `--members`,
-`--listings`, `--rng-seed` (`cargo run --bin baldosa -- seed --help`). A fresh seed takes about a minute in a
+`--listings`, `--rng-seed` (`cargo run -p baldosa -- tiles seed --help`). A fresh seed takes about a minute in a
 debug build (WebP encoding of the 1024 px variants); re-runs take seconds. `seed` refuses to run when
 `environment = "production"`.
 
 ## 7. Server configuration
 
-Layers, later wins:
+Every app reads its section of one configuration tree ([Apps §4](24-apps.md)); for tiles, later wins:
 
-1. `baldosa/server/config/default.toml`, compiled into the binary (so it is always complete). It holds every cap
+1. `tiles/server/config/default.toml`, compiled into the binary (so it is always complete). It holds every cap
    from [Limits](14-limits.md) under `[limits.*]`, plus the top-level `environment` and `dev_auth` keys
-   and `[server]`, `[auth]`, `[log]`, `[database]`, `[storage]`, `[public]`, `[grid]`, `[world]` (size of the
+   and `[server]`, `[auth]`, `[database]`, `[storage]`, `[public]`, `[grid]`, `[world]` (size of the
    world created on first start-up) and `[publisher]` (poll interval, minimum idle wait, batch size,
    concurrency, retry back-off).
-2. An optional TOML file: `baldosa --config FILE` or `BALDOSA_CONFIG=FILE`.
-3. Environment variables `BALDOSA_<SECTION>__<KEY>` (double underscore between levels), e.g.
-   `BALDOSA_LOG__FORMAT=json`, `BALDOSA_LIMITS__IMAGES__PER_LISTING=12`, `BALDOSA_DEV_AUTH=1`.
-   `DATABASE_URL` is also read as-is (sqlx convention).
+2. The top-level `environment` of the tree.
+3. The `[tiles]` section of each `--config FILE` (repeatable, or `BALDOSA_CONFIG=a.toml:b.toml`), in order:
+   locally `config/dev.toml` and your `config/secrets.toml`.
+4. Environment variables `BALDOSA_TILES__<SECTION>__<KEY>` (double underscore between levels), e.g.
+   `BALDOSA_TILES__LIMITS__IMAGES__PER_LISTING=12`, `BALDOSA_TILES__DEV_AUTH=1`.
+
+Logging is the process's, not an app's: top-level `[log]` (`format`, `filter`; `RUST_LOG` wins).
 
 Unknown keys are rejected at start-up (typos fail fast), and cross-field rules (e.g. LOD thresholds
 strictly increasing, CORS origins being bare `http(s)://host[:port]` origins) are validated. Secrets are
 redacted from `Debug` output.
 
-`environment` is `"development"` (default) or `"production"` (`BALDOSA_ENVIRONMENT=production`, set on
-the VM). Production adds a guard that refuses `dev_auth = true`, the local storage keys, `http://` or
-`localhost` / `127.0.0.1` in `public.cdn_base_url` and `server.cors_origins`, and `log.format = "pretty"`
+`environment` is `"development"` (default) or `"production"` (`platform/config/production.toml` on the VM).
+Production adds a guard that refuses `dev_auth = true`, the local storage keys, and `http://` or
+`localhost` / `127.0.0.1` in `public.cdn_base_url` and `server.cors_origins`
 ([Infrastructure §5](09-infrastructure.md#5-configuration-and-secrets)).
 
-`dev_auth` is off by default; `just dev` and `just api` set `BALDOSA_DEV_AUTH=1` for the API process
-(override with `BALDOSA_DEV_AUTH=0 just dev`).
+`dev_auth` is off by default; `config/dev.toml` turns it on (`[tiles] dev_auth = true`; override with
+`BALDOSA_TILES__DEV_AUTH=0 just dev`).

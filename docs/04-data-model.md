@@ -291,7 +291,7 @@ taken over can neither overwrite nor delete the newer claim.
   for the sweeper), visible listing, active owner, inside the world, ready tile image; `rented_until` is
   the period's end. Writers find the tiles of a listing whatever its visibility through the
   `listing_tiles (x, y, listing_id)` view: rentals in `active` or `grace` that show a listing. The M1
-  stand-in `seed_placements` is dropped; `baldosa seed` writes real rentals paid with seeded tile passes.
+  stand-in `seed_placements` is dropped; `baldosa tiles seed` writes real rentals paid with seeded tile passes.
 - **Rentals.** `period = [start, end)` is what was paid; `blocking_period = [start, end + grace)` is
   written by the application with `pricing.grace_days` at rent/renew time (a generated column cannot use
   `timestamptz + interval`, which is not immutable) and must cover `period` (`CHECK`). The `EXCLUDE`
@@ -313,7 +313,7 @@ taken over can neither overwrite nor delete the newer claim.
   is maintained by a trigger on `listing_images` (cleanup after 30 days); `images.variants` records whether the
   public variants were withdrawn or purged by moderation ([Media §6.1](08-media-pipeline.md#61-moderation)).
 - **The world** is one row (`id = 1`) whose bounds contain the origin and never shrink (trigger). It is
-  created on first start-up from `[world]` config and grown with `baldosa admin world grow`;
+  created on first start-up from `[world]` config and grown with `baldosa tiles admin world grow`;
   `world_changes.admin_id` is null for CLI growth.
 - **Published projection.** Public read data lives in the R2 bucket as immutable documents generated from these
   tables. Any transaction that changes public content also inserts `publish_jobs` rows (transactional outbox);
@@ -329,10 +329,10 @@ taken over can neither overwrite nor delete the newer claim.
 
 ## 4. Migrations
 
-- `sqlx migrate` with plain, forward-only SQL files in `baldosa/server/migrations/`, named `NNNN_description.sql`.
+- `sqlx migrate` with plain, forward-only SQL files in `tiles/server/migrations/`, named `NNNN_description.sql`.
 - Migrations run automatically at server start-up, inside a transaction, before the HTTP listener binds.
 - Never edit a migration that has reached production; add a new one.
 - **0025 retires Baldosa's ledger** (ADR-0028) and refuses to run on a database whose ledger was not moved to
-  the wallet: deploy the release before it, run `baldosa admin migrate-ledger`, then deploy it. Since
+  the wallet: deploy the release before it, run `baldosa tiles admin migrate-ledger`, then deploy it. Since
   migrations run at start-up, a refused 0025 fails the release's health check and the deploy rolls back. See
   the [Platform runbook](runbooks/platform.md) §7.

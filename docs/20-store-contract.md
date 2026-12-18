@@ -12,8 +12,8 @@ The exact wire contract between the store (`store/`, [20-store.md](20-store.md))
 | baldosa | `127.0.0.1:8090` | Baldosa's internal listener; the store calls `http://127.0.0.1:8090/internal/store/...` |
 
 Store config: `[subscribers.<id>] internal_url = "http://127.0.0.1:8090/internal/store"`, `secret = "…"`
-(env `STORE_SUBSCRIBERS__BALDOSA__SECRET`). App config (Baldosa): `[store] internal_url =
-"http://127.0.0.1:8086"`, `secret = "…"` (env `BALDOSA_STORE__SECRET`), `public_path = "/store"`,
+(env `store.subscribers.baldosa.secret`). App config (Baldosa): `[store] internal_url =
+"http://127.0.0.1:8086"`, `secret = "…"` (env `tiles.store.secret`), `public_path = "/store"`,
 `subscriber_id = "baldosa"`. Local dev secret on both sides: `dev-baldosa-store-secret`.
 
 ## Signing (both directions)

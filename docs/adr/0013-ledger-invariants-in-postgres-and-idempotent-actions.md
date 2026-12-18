@@ -20,9 +20,9 @@ other `call` / `submit` that [SDUI §4.3](../12-server-driven-ui.md#43-actions) 
    the audit log are append-only (no `UPDATE`, `DELETE` or `TRUNCATE`). Postings can only be inserted in the
    transaction that created their transfer (its `created_at` must equal `now()`; migration 0012), so a
    committed transfer cannot gain a balanced pair of postings later.
-2. **One transfer path.** Application code moves coins only through `baldosa_api::ledger::transfer`, which
+2. **One transfer path.** Application code moves coins only through `tiles::ledger::transfer`, which
    locks both accounts `FOR UPDATE` in id order, checks the flow and the new balances with the pure rules in
-   `baldosa_core::ledger` (no overdraft, `limits.coins.member_balance_max`, checked arithmetic), and inserts the
+   `tiles_core::ledger` (no overdraft, `limits.coins.member_balance_max`, checked arithmetic), and inserts the
    transfer with `ON CONFLICT (idempotency_key) DO NOTHING`.
 3. **Ledger idempotency.** `transfers.idempotency_key` is unique and namespaced by the caller
    (`grant:{actor}:{client key}`, `voucher:{voucher}:{user}`, `welcome:{user}`); `transfers.request_hash` is the

@@ -28,10 +28,10 @@ flowchart LR
     subgraph hz[Hetzner VM]
         tunnel[cloudflared]
         gw[Caddy gateway<br/>127.0.0.1:8000]
-        idp[identity<br/>systemd]
-        web[/srv/www/baldosa<br/>static · /baldosa/]
-        api[baldosa-api<br/>systemd · Rust / axum · /baldosa/api]
-        db[(host PostgreSQL<br/>identity · baldosa · …)]
+        idp[identity<br/>baldosa@identity]
+        web[/srv/www/tiles<br/>static · /baldosa/]
+        api[tiles<br/>baldosa@tiles · Rust / axum · /baldosa/api]
+        db[(host PostgreSQL<br/>identity · tiles · …)]
         backup[backup timer]
     end
 
@@ -61,16 +61,16 @@ flowchart LR
 
 | Component | Responsibility | Tech |
 |---|---|---|
-| **Web client** (`baldosa/clients/web/`) | Native shell, grid (WebGL2), web islands; BUI renderer from `@ehsandar/bui` | TypeScript, Vite, React, shadcn/ui |
-| **iOS client** (`baldosa/clients/ios/`) | Native shell, grid (Metal), BUI renderer, iOS islands | Swift 6, SwiftUI, Metal |
-| **API server** (`baldosa/server/`) | Data API, BUI screens and actions, auth, ledger, rentals, the ad projection and tile pictures (ads are CMS documents, ADR-0029), sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
+| **Web client** (`tiles/clients/web/`) | Native shell, grid (WebGL2), web islands; BUI renderer from `@ehsandar/bui` | TypeScript, Vite, React, shadcn/ui |
+| **iOS client** (`tiles/clients/ios/`) | Native shell, grid (Metal), BUI renderer, iOS islands | Swift 6, SwiftUI, Metal |
+| **API server** (`tiles/server/`) | Data API, BUI screens and actions, auth, ledger, rentals, the ad projection and tile pictures (ads are CMS documents, ADR-0029), sweeper, publisher | Rust, `axum`, `tokio`, `sqlx` (plain SQL), `utoipa`, `schemars`, `image` + `webp`, `aws-sdk-s3` |
 | **Database** | All state except image bytes; database `baldosa` on the VM's PostgreSQL ([ADR-0018](adr/0018-shared-host-postgresql.md)) | PostgreSQL 17 |
 | **Identity service** (`identity/`) | Platform sign-in, sessions, tokens; tells the gateway who is calling | Rust, `axum`, `sqlx` ([Identity](16-identity.md)) |
 | **Gateway** | One origin, path routing, `forward_auth`, identity headers, serves the web build | Caddy, native on the VM (`platform/caddy/Caddyfile`, [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)) |
 | **Public bucket** | Published projection: `world.json`, chunk and tile documents, image variants. Serves all anonymous reads | Cloudflare R2 + custom domain `baldosa-cdn` |
 | **Backup bucket** | Nightly database dumps, private | Cloudflare R2 (separate bucket) |
 | **cloudflared** | Outbound-only tunnel from the VM to Cloudflare | Cloudflare Tunnel |
-| **Web build** | The web client's static files under `/baldosa/` | A release directory (`/srv/www/baldosa/current`) served by the gateway itself; Cloudflare's CDN caches the hashed assets |
+| **Web build** | The web client's static files under `/baldosa/` | A release directory (`/srv/www/tiles/current`) served by the gateway itself; Cloudflare's CDN caches the hashed assets |
 
 ## 3. Server internals
 

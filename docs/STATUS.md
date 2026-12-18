@@ -1,9 +1,9 @@
 # Build status
 
-**Updated 2026-12-17** (the dated sections below, newest last: up to messaging's first real messages, step 5, of 2026-12-17).
+**Updated 2026-12-18** (the dated sections below, newest last: up to one binary for every app, 2026-12-18).
 The quality table that follows is from the M0–M4 build of **2026-12-01**; later sections give their own
 verification. Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
-deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `baldosa/infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
+deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `tiles/infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
 Cloudflare/R2, Google) is listed below. iOS (M5) was out of scope for this build.
 
 Quality bar at the last commit:
@@ -13,33 +13,33 @@ Quality bar at the last commit:
 | `just check` (fmt, clippy `-D warnings`, `sqlx prepare --check`, contracts diff, web typecheck + ESLint + Prettier) | green |
 | `just test` — Rust (unit + `sqlx::test` integration against Postgres, MinIO integration) | 429 passed, 0 failed, 0 ignored |
 | `just test` — web (Vitest) | 357 passed |
-| Grid vectors (`baldosa/contracts/grid_vectors.json`, 1 189 cases) | pass bit-exactly in Rust and TypeScript |
-| BUI fixtures (`baldosa/contracts/bui-fixtures/`, 70 documents) | pass in the server (schema + round trip) and the web renderer |
+| Grid vectors (`tiles/contracts/grid_vectors.json`, 1 189 cases) | pass bit-exactly in Rust and TypeScript |
+| BUI fixtures (`tiles/contracts/bui-fixtures/`, 70 documents) | pass in the server (schema + round trip) and the web renderer |
 | Frame time, seeded 64 × 64 world, live API + MinIO, headless Chrome (Apple A18 Pro, ANGLE Metal), 2880 × 1800 at DPR 2, 600-frame pan/zoom across LOD 1–3 | **3.1 ms mean, 3.7 ms p95**, rAF steady at 16.67 ms (60 fps). Earlier runs: 3.5–3.8 ms mean, 6.4–7.6 ms p95. Synthetic 256 × 256 world: 2.8–4.4 ms mean, 4.6–5.1 ms p95. |
 | End-to-end in headless Chrome against the real local stack | dev sign-in → `/rent/x/y` → pay (ledger debited) → listing editor → upload + square crop → presigned `PUT` to MinIO → image worker (variants + accent) → save → tile appears on the wall with its published tile sheet |
 
 ## What is done, per milestone
 
 ### M0 · Foundations — done
-- Rust workspace `baldosa/server/` (`baldosa-core` pure domain, `baldosa-ui` BUI protocol, `baldosa-api` binary `baldosa`),
-  layered config (`baldosa/server/config/default.toml` + `BALDOSA_*` env), every cap in `[limits]`, `/healthz`, `/readyz`,
+- Rust workspace `tiles/server/` (`tiles-core` pure domain, `baldosa-ui` BUI protocol, `baldosa-api` binary `baldosa`),
+  layered config (`tiles/server/config/default.toml` + `BALDOSA_*` env), every cap in `[limits]`, `/healthz`, `/readyz`,
   `/v1/config`, tracing, embedded migrations, production config guard (`environment = "production"` refuses dev
   auth, dev keys, `http://`/localhost URLs).
-- `baldosa/contracts/` generated from the server (`just gen`, CI diff check): `openapi.json`, `bui.schema.json`,
+- `tiles/contracts/` generated from the server (`just gen`, CI diff check): `openapi.json`, `bui.schema.json`,
   `bui-fixtures/`, `grid_vectors.json`, `public/*.schema.json`.
 - Web skeleton: TypeScript strict + Vite + Lit + hand-written WebGL2.
-- `baldosa/infra/docker-compose.dev.yml` (Postgres 17 + MinIO with `baldosa-public`/`baldosa-private`), `justfile`.
+- `tiles/infra/docker-compose.dev.yml` (Postgres 17 + MinIO with `baldosa-public`/`baldosa-private`), `justfile`.
 - CI workflows: `.github/workflows/server.yml`, `web.yml` (never run on GitHub — no remote).
 
 ### M1 · Read-only wall — done locally; deploy prepared, not executed
-- Grid maths in `baldosa-core::grid` + TS twin, shared vectors (wrap, chunks, visible chunks, hit test, zoom,
+- Grid maths in `tiles-core::grid` + TS twin, shared vectors (wrap, chunks, visible chunks, hit test, zoom,
   LOD with hysteresis, re-centring, deep links).
 - `world`, `chunks`, `listings`, `images` tables; publisher with `publish_jobs` outbox (`SKIP LOCKED`, back-off,
   objects before references, `world.json` last, immutable keys never rewritten, advisory lock on `world.json`);
-  `baldosa admin publish --all | --restore-missing | --status`; `just seed` (64 × 64 world, 9 users, 300 listings).
+  `baldosa tiles admin publish --all | --restore-missing | --status`; `just seed` (64 × 64 world, 9 users, 300 listings).
 - WebGL2 renderer: instanced quads, per-LOD texture-array atlases, LRU caches, pan/pinch/wheel/inertia,
   rubber-band zoom limits, seamless wrapping, deep links `/@x,y`, render-on-dirty.
-- Production `infra/docker-compose.yml`, `baldosa/server/Dockerfile` (non-root, read-only FS), Cloudflare Tunnel config,
+- Production `infra/docker-compose.yml`, `tiles/server/Dockerfile` (non-root, read-only FS), Cloudflare Tunnel config,
   backup container (nightly `pg_dump`, retention), deploy workflow; **restore rehearsed locally**
   (`just backup-rehearse`).
 
@@ -48,7 +48,7 @@ Quality bar at the last commit:
   (URL allow-lists enforced in all builds), fallback rules, 70 conformance fixtures.
 - `/v1/ui/screens/*`, `/v1/ui/actions/*`, `/v1/ui/theme` (ETag, `Vary`); generic idempotent actions.
 - Auth: real Google ID-token verification (RS256, JWKS cache, `aud`/`iss`/`exp`, `email_verified`,
-  **server-issued single-use nonce**), dev sign-in `POST /v1/auth/dev` only when `BALDOSA_DEV_AUTH=1`, opaque
+  **server-issued single-use nonce**), dev sign-in `POST /v1/auth/dev` only when `[tiles] dev_auth` is on, opaque
   hashed sessions (`__Host-` cookie in production, bearer for native), CSRF via `X-Baldosa-Client`, admin role
   from `auth.admin_emails` re-checked on every request.
 - Web: Lit BUI renderer, side panel ≥ 900 px / bottom sheet, History API routing, `/dev/gallery`, tile sheet
@@ -68,7 +68,7 @@ Quality bar at the last commit:
 ### M4 · Rentals & listings — done (v1 web)
 - Rentals with an `EXCLUDE` overlap constraint covering the 3-day grace window, rent/renew paid through the
   ledger in one transaction (race loser is never charged), active-rental and paid-ahead caps, sweeper
-  (`active → grace → expired`, one global lock order), `baldosa admin sweep`.
+  (`active → grace → expired`, one global lock order), `baldosa tiles admin sweep`.
 - Listings editor (`/listing/edit`), `/me/tiles`, `/rent/{x}/{y}`, reports (`/report/{id}`, `/admin/reports`),
   moderation (hide/unhide/resolve), `/admin/world` growth; seed pays for real rentals.
 - Media: presigned `PUT` straight to the private bucket, `complete` re-checks size (HEAD) and magic bytes,
@@ -88,7 +88,7 @@ cp .env.example .env                     # local defaults; no secrets needed
 just infra-up                            # Postgres 17 + MinIO, creates baldosa-public / baldosa-private
 just migrate                             # apply migrations
 just seed                                # 64 × 64 world, admin@baldosa.test + 8 members, 300 paid rentals
-(cd baldosa/clients/web && pnpm install)
+(cd tiles/clients/web && pnpm install)
 just dev                                 # API on :8080 (dev sign-in on) + web on http://localhost:5173
 ```
 
@@ -96,7 +96,7 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   to spend, at one coin a day) or `admin@baldosa.test` (admin).
 - Local CDN: `http://localhost:9000/baldosa-public/world.json`; MinIO console `http://localhost:9001`
   (`baldosa-dev` / `baldosa-dev-secret`, dev only).
-- Checks: `just check`, `just test`. Contracts: `just gen`. Frame times: `cd baldosa/clients/web && pnpm bench --live`
+- Checks: `just check`, `just test`. Contracts: `just gen`. Frame times: `cd tiles/clients/web && pnpm bench --live`
   (needs `just api` + `just seed`) or `pnpm bench` (synthetic fixture world).
 - Admin CLI: `cd server && cargo run --bin baldosa -- admin --help` (publish, world, grant, user, listing,
   sweep, media).
@@ -105,8 +105,8 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
 ## Production — native layout since 2026-12-05
 
 Live at `https://ehsandar.dev` ([Infrastructure](09-infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
-Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and baldosa-api as systemd
-units, Baldosa's web build and the landing page (`/`) as static directories. No containers. Finexito's
+Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and Baldosa's API as systemd
+units (since 2026-12-18 one binary, `baldosa@<app>`), Baldosa's web build and the landing page (`/`) as static directories. No containers. Finexito's
 rewrite (Rust server + `@ehsandar/bui` web app at `/finexito`, [Finexito](17-finexito.md)) is in the
 repository and deploys with the rest; live since 2026-12-06. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
 nightly backup is a systemd timer. Verified on 2026-12-05: every public route, the redirects of the old
@@ -120,7 +120,7 @@ Still open for a human:
 2. **Backups:** confirm tonight's dumps in `baldosa-backups` (`journalctl -u platform-backup`), then rehearse
    a restore against R2 ([backup & restore](runbooks/backup-restore.md)).
 3. **Scoped R2 tokens:** production uses a shared all-buckets key; create the `baldosa-api` and
-   `baldosa-backup` tokens ([server setup §1](runbooks/server-setup.md)) and swap them into `/etc/baldosa/env`
+   `baldosa-backup` tokens ([server setup §1](runbooks/server-setup.md)) and swap them into `/etc/baldosa/secrets/tiles.toml`
    and `/etc/platform/backup.env`.
 4. **Old secrets:** the previous `.env` files are in `/root/pre-native/` on the VM; delete them once nothing
    is missing.
@@ -149,13 +149,13 @@ unchanged, the shell, panel, dock and islands are React. Live since 2026-12-06: 
 posts and fragments, Markdown and BUI blocks, drafts and revisions, and BUI admin screens and actions for
 editors. Apps show its pages at `/<app>/pages/…` through a gateway mount (`cms_pages`, Baldosa and Finexito)
 and pieces inside their screens with BUI 1.2's `embed` (web renderer done; Baldosa's buy screen and listing
-editor embed CMS fragments). The identity service keeps platform roles (`identity grant`), sent to apps as
+editor embed CMS fragments). The identity service keeps platform roles (`baldosa identity admin grant`), sent to apps as
 permissions (since 2026-12-07, [ADR-0023](adr/0023-permissions-per-action.md): every action of every app
 needs `<app>.<action id>`, roles are sets of permissions, everyone gets `member`).
 Showcase content: `just cms-seed`. Verified locally end to end through the gateway (mounts, embeds, 1.1
 fallbacks, roles 401/403/200). Live since 2026-12-06 (at `/cms/` from 2026-12-09, when the CRM was renamed the CMS; at `/c/` since 2026-12-14)
 (database `cms` created and added to the nightly backup, showcase content seeded); the admin site's own look
-is still to come, and editors need a role granted (`platform run identity grant <email> cms.editor`).
+is still to come, and editors need a role granted (`platform run identity admin grant <email> cms.editor`).
 
 ## Admin site — 2026-12-09
 
@@ -166,7 +166,7 @@ Sections: Platform (identity at `/auth/admin`: people, suspend/restore/sign out,
 admin's own access, roles, sign-ins, `admin_audit`), Baldosa, the CMS and Finexito (new: usage counts). The
 shared shell can mount other apps' routes; a stopped app shows as offline, a removed one disappears. New roles
 `platform.admin` and `finexito.admin`. Fixed on the way: the gateway's verify cache was re-stamped on every hit,
-so role changes from `identity grant` never reached someone using the site continuously.
+so role changes from `baldosa identity admin grant` never reached someone using the site continuously.
 Verified locally end to end through the gateway (sections per role, mounted routes, search, suspend → sessions
 end → restore, audit, an app stopped → offline, the narrow-screen menu). **Live since 2026-12-09**: the deploy of
 `9738b67` released `admin-web` to `/srv/www/admin` (`https://ehsandar.dev/admin/` answers) and identity runs its
@@ -189,7 +189,7 @@ Baldosa is the first subscriber (internal listener `:8090`): `baldosa.tile_pass`
 pass" when renting and renewing, passes on the wallet and admin user screens. Its coins run only on the store
 wallet (hold → write → capture through the bus, with reconcile and an attention list): Baldosa's own ledger and
 vouchers are retired by migration 0025 ([ADR-0028](adr/0028-baldosa-local-ledger-retired.md)), which refuses to
-run until a database's ledger was moved with `baldosa admin migrate-ledger` from the release before it
+run until a database's ledger was moved with `baldosa tiles admin migrate-ledger` from the release before it
 ([Platform runbook](runbooks/platform.md) §7).
 
 Verified locally end to end through the gateway: seed; buy the starter pack with the dev provider (invoice,
@@ -197,7 +197,7 @@ both grants applied in Baldosa); buy coins; migrate Baldosa's ledger (317 transf
 re-run imported nothing); rent one tile with a pass and one with coins (hold captured on both sides); full refund
 with one pass already used (2 of 3 taken back, credit note); coin-order reversal; store ledger check OK. Both
 services were reviewed and the findings fixed. Not yet done: real Stripe test-mode run (`stripe listen`), production
-deploy (`/etc/store/env`, database, backups — [Platform runbook](runbooks/platform.md) §6), legal/tax open questions
+deploy (`/etc/baldosa/secrets/store.toml`, database, backups — [Platform runbook](runbooks/platform.md) §6), legal/tax open questions
 in [Store §16](20-store.md#16-open-questions), the production ledger move (runbook §7, before deploying
 migration 0025). The store was deployed to production on 2026-12-12 with payments off (no Stripe keys yet);
 voucher redemption there is rate-limited per member and per address.
@@ -226,7 +226,7 @@ moved yet: Baldosa's publisher outbox onto the bus.
 
 [ADR-0031](adr/0031-people-before-sign-in.md), [Identity §14](16-identity.md#14-people-before-they-sign-in-and-events):
 step 1 of the proposed messaging service ([ADR-0030](adr/0030-messaging-service.md), [Messaging](23-messaging.md)).
-Identity can create a person from an email before they sign in (admin **Add someone**, `identity invite`,
+Identity can create a person from an email before they sign in (admin **Add someone**, `baldosa identity admin invite`,
 `POST /internal/users` for apps with `create_people`, capped per app per day); their first Google sign-in with
 that verified email claims the row and keeps the id. People who never signed in can be erased (admin, CLI, and
 automatically after `people.never_signed_in_erase_days`). Identity now runs the bus: `user.created`,
@@ -234,7 +234,7 @@ automatically after `people.never_signed_in_erase_days`). Identity now runs the 
 `[subscribers.*]` (none configured yet) and its screens under Platform → Bus. Migration `0006` back-fills
 `first_sign_in_at`; the first start creates schema `bus` in the identity database (no hand steps).
 Verified: 37 identity tests (internal API, claim on sign-in, caps, erasure and its schedule, the admin's Add
-and Erase, signed deliveries with retry and per-person order); `identity invite` / `erase` against the local
+and Erase, signed deliveries with retry and per-person order); `baldosa identity admin invite` / `erase` against the local
 database. Next: the messaging service (step 2).
 
 ## Messaging core — 2026-12-16 (built locally, not deployed)
@@ -272,7 +272,7 @@ suppressed; events kept 90 days), suppressions (migration 0003; checked at plan 
 category; admin Suppressions with search by address and lift with a note), unsubscribe links in every
 non-transactional email (footer, text, `List-Unsubscribe` + one-click; signed tokens, a page at
 `/messaging/u/…`), the inbox's Email preferences sheet (`inbox.preferences.save`), staging `allow_only`.
-Production pieces are in Git but off: `messaging.service`, the gateway's inbox mounts, `/messaging/api`,
+Production pieces are in Git but off: `baldosa@messaging.service`, the gateway's inbox mounts, `/messaging/api`,
 `/messaging/hooks/*`, `/messaging/u/*`, `deploy.sh messaging-api` / `messaging-link`, `deploy.yml` (checks and
 builds always, releases once `vars.MESSAGING_ENABLED` is true), backups and `setup-host.sh`. Verified:
 messaging 36 unit and 22 integration tests (Svix's published signature example, Resend's request and refusal
@@ -287,7 +287,7 @@ Step 5 of [Messaging](23-messaging.md) (§15d). **`baldosa.rental-expiring`**: B
 (`limits.rentals.expiry_reminder_secs`; `rentals.reminded_until`, migration 0027; a renewal re-arms it).
 **`store.receipt`**: the store's `receipt` subscription on `order.paid`, for money and coin orders. Both apps
 publish `messaging.send` in the transaction that warrants it and post it with `messaging-client`'s
-`deliver.messaging`; their `[messaging]` link (`BALDOSA_MESSAGING__SECRET`, `STORE_MESSAGING__SECRET`;
+`deliver.messaging`; their `[messaging]` link (`tiles.messaging.secret`, `store.messaging.secret`;
 messaging's new `[apps.store]`) is filled in by `deploy.sh messaging-link`. **`platform.invitation`** is
 unchanged. The three templates are frozen in `templates/.released/`. Verified: messaging 37 unit and its
 integration tests, Baldosa's whole suite (new: the reminder rules, the schedule on the bus), the store's
@@ -296,6 +296,18 @@ Baldosa and the store. Not verified: a real send, and the deploy. During the bui
 (cargo `target/` directories, ~12 GB) and the production store database refused two writes at
 14:07:41 UTC; the build directories were deleted at once. Build one app at a time on the VM and delete its
 `target/` afterwards.
+
+## One binary — 2026-12-18
+
+[ADR-0033](adr/0033-one-binary.md), [Apps](24-apps.md). Every server app is a library crate implementing
+`kit::App` (config, start, serve, consume, its own commands), compiled into one binary `baldosa`
+(`cli/`): `baldosa serve [app…] [--http] [--bus]`, `baldosa check [app…]`, `baldosa <app> <command>`.
+One Cargo workspace at the root (one `Cargo.lock`, toolchain, `target/`). One configuration tree: each app's
+compiled-in defaults, then `--config` files (later wins; `config/dev.toml` locally,
+`/etc/baldosa/production.toml` plus `/etc/baldosa/secrets/<app>.toml` in production), then
+`BALDOSA_<APP>__…`; logging is the process's. Baldosa's code is now `tiles` (`tiles/core`, `tiles/server`;
+the brand, URLs, ids and permissions stay `baldosa`), and so are its database, role and OS user. Production
+runs one `baldosa@<app>` unit per app; CI is one `rust.yml` for the workspace.
 
 ## Decisions taken
 
@@ -330,11 +342,11 @@ Baldosa and the store. Not verified: a real send, and the deploy. During the bui
 ## Suggested next steps
 
 0. Messaging: switch it on in production ([Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend):
-   Resend account and DNS, `/etc/messaging/env`, `MESSAGING_ENABLED`); invitations, rental reminders and
+   Resend account and DNS, `/etc/baldosa/secrets/messaging.toml`, `MESSAGING_ENABLED`); invitations, rental reminders and
    receipts then go out (step 5 is built). Step 6 is campaigns ([§15](23-messaging.md#15-build-order)).
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
-3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `baldosa/contracts/openapi.json`),
+3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `tiles/contracts/openapi.json`),
    `BaldosaGrid` (Metal, must pass `grid_vectors.json`), `BaldosaBUI` (SwiftUI, must pass `bui-fixtures/`), iOS
    islands, Sign in with Apple, TestFlight. The server already serves bearer sessions, `client: "ios"` sign-in
    and platform-neutral contracts.

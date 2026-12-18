@@ -1,7 +1,7 @@
 # Runbook · Admin operations
 
 All of these are available on the **admin site** at `https://ehsandar.dev/admin/` (Baldosa's section;
-[Admin site](../19-admin.md)), in Baldosa's own Admin screens (server-driven, so identical on web and iOS) and via the admin CLI (`baldosa admin …`, see [API §4](../06-api.md#4-admin-cli)). Every action is
+[Admin site](../19-admin.md)), in Baldosa's own Admin screens (server-driven, so identical on web and iOS) and via the admin CLI (`baldosa tiles admin …`, see [API §4](../06-api.md#4-admin-cli)). Every action is
 recorded in the audit log.
 
 > **Coins live in the platform wallet** (ADR-0028). Baldosa grants coins into it; **vouchers**, balances and
@@ -17,7 +17,7 @@ recorded in the audit log.
 From the CLI (a retried command with the same `--idempotency-key` is a no-op):
 
 ```bash
-platform run baldosa-api admin grant --email ana@example.com --amount 200 --memo "Welcome, Ana!"
+platform run tiles admin grant --email ana@example.com --amount 200 --memo "Welcome, Ana!"
 ```
 
 Both grant through the wallet (`POST /internal/wallet/grants`); if the store is unreachable the grant fails
@@ -45,8 +45,8 @@ Notes: growth cannot be undone (the world never shrinks). Grow in modest steps �
 From the CLI (the in-app screen previews the new bounds before you confirm):
 
 ```bash
-platform run baldosa-api admin world            # show bounds and version
-platform run baldosa-api admin world grow --east 8 --south 4
+platform run tiles admin world            # show bounds and version
+platform run tiles admin world grow --east 8 --south 4
 ```
 
 Each edge grows by at most `limits.world.grow_per_edge_max` tiles, up to `limits.world.max_width/height`.
@@ -57,15 +57,15 @@ The change is recorded in `world_changes` and the running publisher republishes 
 1. Open the tile → **Admin: hide**, or Admin → Reports → open report → **Hide listing**.
 2. The listing's bucket objects are deleted and purged from Cloudflare's cache, and the chunk is republished. The tile shows as empty to everyone except the owner, who sees "Hidden by moderator".
 3. Hiding resolves the listing's open reports; **Unhide listing** on the report (or
-   `baldosa admin listing unhide <id>`) brings it back under a new revision. Reports that need no action:
+   `baldosa tiles admin listing unhide <id>`) brings it back under a new revision. Reports that need no action:
    **Resolve without action**.
 4. Cancelling a rental with refund is not built yet.
 
 From the CLI:
 
 ```bash
-platform run baldosa-api admin listing hide <listing_id>
-platform run baldosa-api admin listing unhide <listing_id>
+platform run tiles admin listing hide <listing_id>
+platform run tiles admin listing unhide <listing_id>
 ```
 
 ## Rentals that ended
@@ -76,7 +76,7 @@ their grace window (the tile leaves the wall at once in any case) and expires th
 failed run can be retried and the schedule paused or run now. To run one pass by hand:
 
 ```bash
-platform run baldosa-api admin sweep
+platform run tiles admin sweep
 ```
 
 ## Rentals whose coins could not be collected (wallet attention)
@@ -103,9 +103,9 @@ cannot sign in. **Reactivate** restores sign-in and puts their tiles back (moder
 hidden). You cannot suspend yourself. CLI:
 
 ```bash
-platform run baldosa-api admin user suspend ana@example.com
-platform run baldosa-api admin user reactivate ana@example.com   # alias: reinstate
-platform run baldosa-api admin user show ana@example.com
+platform run tiles admin user suspend ana@example.com
+platform run tiles admin user reactivate ana@example.com   # alias: reinstate
+platform run tiles admin user show ana@example.com
 ```
 
 A running server may serve a suspended user's cached session for up to `auth.session_cache_secs` after a CLI
@@ -120,13 +120,13 @@ shows as "CLI"); Admin → Wallet lists rentals whose hold could not be captured
 
 ## Emergency: take the site read-only
 
-Set `READ_ONLY=true` in `/etc/baldosa/env` and run:
+There is no read-only switch yet. Stop tiles:
 
 ```bash
-systemctl restart baldosa-api
+systemctl stop baldosa@tiles
 ```
 
-All mutations return `503 read_only`; browsing keeps working.
+The wall keeps loading and browsing from the bucket; everything that writes fails until it starts again.
 
 ## The bucket looks wrong or stale
 
@@ -134,18 +134,18 @@ Check the publisher queue, then restore or rebuild if needed (both are safe to r
 write objects derived from the database and never rewrite an existing immutable key):
 
 ```bash
-platform run baldosa-api admin publish --status
+platform run tiles admin publish --status
 ```
 
 Objects missing from the bucket (deleted by accident): write back only what is missing.
 
 ```bash
-platform run baldosa-api admin publish --restore-missing
+platform run tiles admin publish --restore-missing
 ```
 
 Everything must be regenerated (document schema change, new BUI major version, database restore):
 every chunk and tile detail is republished under a new version.
 
 ```bash
-platform run baldosa-api admin publish --all
+platform run tiles admin publish --all
 ```

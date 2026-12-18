@@ -54,6 +54,8 @@ impl kit::App for App {
 ## 3. Commands
 
 ```text
+baldosa serve [app…] [--http] [--bus] run apps (all compiled in by default; both roles by default)
+baldosa check [app…]                  load and validate each app's configuration, start nothing
 baldosa <app> migrate                 every app: apply migrations and exit
 baldosa <app> <management command>   tooling about the app itself: seed, keygen, gen-contracts, resend…
 baldosa <app> admin <operation>       an operator's change to the app's data: grant, suspend, hide…
@@ -61,7 +63,8 @@ baldosa <app> admin <operation>       an operator's change to the app's data: gr
 
 Commands are clap `Subcommand`s in the app's `cli.rs`, documented with `///` (that is the help). Commands
 that change data take explicit flags and print what they did; checks exit 1 on a problem. In production:
-`platform run <app> <command>…` (as the app's user, with its configuration).
+`platform run <app> <command>…` (as the app's user, with its configuration). Deploys run `baldosa check`
+with the new binary before they restart anything.
 
 ## 4. Configuration
 

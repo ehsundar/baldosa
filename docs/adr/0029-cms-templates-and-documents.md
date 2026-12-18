@@ -115,7 +115,7 @@ Detail: [Templates and documents](../22-content-templates.md).
 - Baldosa loses its listing editor, upload routes, `listings`, `listing_images`, `images`, `uploads`,
   `publish_jobs` and the `l/` documents;
   it keeps rendering tile pictures (with the `media` crate's variant code) from CMS masters. Chunk documents
-  change shape (`schema: 2`) and need `baldosa admin publish --all`.
+  change shape (`schema: 2`) and need `baldosa tiles admin publish --all`.
 - Everything that crosses a service, and every background step, is visible in one place per app
   (`/admin/bus`), with retries, dead letters and replay. The cost is latency of a hop or two (about a second)
   between saving an ad and the wall showing it.

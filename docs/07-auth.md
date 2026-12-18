@@ -18,7 +18,7 @@ coins) and decides what the user may do here.
 ## 2. The gateway contract
 
 Requests reach the API only through the gateway (no published port; [Infrastructure](09-infrastructure.md)):
-`https://ehsandar.dev/baldosa/api/<path>` → `http://baldosa-api:8080/<path>`.
+`https://ehsandar.dev/baldosa/api/<path>` → `http://127.0.0.1:8080/<path>` (tiles).
 
 | Header | Meaning |
 |---|---|
@@ -76,12 +76,12 @@ token lives in the Keychain. Sign-in stays a **native island** (`sign_in`) in se
   gateway's `X-Auth-Permissions`. Members get theirs from identity's `member` role. Without it an action answers
   an `error` banner (`forbidden`).
 - **Admins** are people with `baldosa.admin.view` (roles `admin` or `baldosa.admin`;
-  `identity grant <email> baldosa.admin`) or an email in
-  `auth.admin_emails` (`BALDOSA_AUTH__ADMIN_EMAILS`, compared case-insensitively; kept as a bootstrap). Both are
+  `baldosa identity admin grant <email> baldosa.admin`) or an email in
+  `auth.admin_emails` (`tiles.auth.admin_emails`, compared case-insensitively; kept as a bootstrap). Both are
   re-read whenever a user is resolved, and the user cache compares roles, so a revoked role demotes on the next
   request. `baldosa serve` syncs stored roles with the email list at start-up; a role-based admin is promoted
   again on their next request. No UI can grant admin yet. Locally, list your dev email or grant the role.
-- **Suspension** (admin screen or `baldosa admin suspend`) is Baldosa's own: a suspended user browses as a
+- **Suspension** (admin screen or `baldosa tiles admin suspend`) is Baldosa's own: a suspended user browses as a
   visitor (member screens `401`, no writes). Suspending in the identity service ends every platform session.
 - **Sessions** belong to the identity service. `/me` → "Sign out everywhere" (`session.revoke_all`) calls its
   internal API (`POST /internal/users/{id}/sign-out`, bearer `auth.service_secret`) and then signs this
@@ -89,17 +89,17 @@ token lives in the Keychain. Sign-in stays a **native island** (`sign_in`) in se
 
 ## 6. Configuration
 
-Server config keys (TOML in `baldosa/server/config/default.toml`; environment overrides `BALDOSA_<SECTION>__<KEY>`):
+Server config keys (TOML in `tiles/server/config/default.toml`; environment overrides `tiles.<SECTION>.<KEY>`):
 
 | Key (env var) | Purpose |
 |---|---|
-| `auth.admin_emails` (`BALDOSA_AUTH__ADMIN_EMAILS`) | Admin emails; a JSON array or comma-separated |
-| `auth.identity_internal_url` (`BALDOSA_AUTH__IDENTITY_INTERNAL_URL`) | The identity service's internal listener (`http://identity:8082` in production) |
-| `auth.service_secret` (`BALDOSA_AUTH__SERVICE_SECRET`) | Bearer secret for the internal API; production refuses the development one or anything under 32 characters |
+| `auth.admin_emails` (`tiles.auth.admin_emails`) | Admin emails; a JSON array or comma-separated |
+| `auth.identity_internal_url` (`tiles.auth.identity_internal_url`) | The identity service's internal listener (`http://identity:8082` in production) |
+| `auth.service_secret` (`tiles.auth.service_secret`) | Bearer secret for the internal API; production refuses the development one or anything under 32 characters |
 | `auth.identity_timeout_secs` | Timeout of internal API calls |
 | `auth.sign_in_url`, `auth.sign_out_url` | Published in `/v1/config` |
 | `auth.user_cache_secs`, `auth.user_cache_max_entries` | The in-process user cache |
-| `public.web_base_url` (`BALDOSA_PUBLIC__WEB_BASE_URL`) | The web app's base URL, path included (`https://ehsandar.dev/baldosa`); `https` in production |
-| `server.cors_origins` (`BALDOSA_SERVER__CORS_ORIGINS`) | Unused in production (same origin); local tools only |
-| `dev_auth` (`BALDOSA_DEV_AUTH`) | Local development tools (gallery, fixtures). Refused in production. Dev **sign-in** is the identity service's `dev_auth` |
-| `environment` (`BALDOSA_ENVIRONMENT`) | `development` (default) or `production` ([Infrastructure §5](09-infrastructure.md#5-configuration-and-secrets)) |
+| `public.web_base_url` (`tiles.public.web_base_url`) | The web app's base URL, path included (`https://ehsandar.dev/baldosa`); `https` in production |
+| `server.cors_origins` (`tiles.server.cors_origins`) | Unused in production (same origin); local tools only |
+| `dev_auth` (`[tiles] dev_auth`) | Local development tools (gallery, fixtures). Refused in production. Dev **sign-in** is the identity service's `dev_auth` |
+| `environment` (top level) | `development` (default) or `production` ([Infrastructure §5](09-infrastructure.md#5-configuration-and-secrets)) |

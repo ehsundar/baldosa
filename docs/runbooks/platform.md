@@ -9,10 +9,10 @@ service, PostgreSQL on the host and the backups ([ADR-0016](../adr/0016-platform
 | Where (on the VM) | What |
 |---|---|
 | `/opt/platform/src` | The deployed `platform/` and `landing/`; `platform` = `platform/deploy.sh` |
-| `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/*.service` | Installed by `platform config` |
-| `/etc/identity/env`, `/etc/baldosa/env`, `/etc/store/env`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets, mode 600 |
-| `/opt/{identity,baldosa,finexito,cms,store}`, `/srv/www/{baldosa,finexito,cms,store,admin,landing}` | Releases and `current` |
-| host PostgreSQL 17 | `identity`, `baldosa`, `finexito`, `cms`, `store` and their `_staging` copies (Finexito's is the rewrite's, docs/17-finexito.md); container/VPN passwords in `/root/platform-db-credentials` |
+| `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/baldosa@.service` (+ `baldosa@<app>.service.d/`), `/etc/baldosa/production.toml` | Installed by `platform config` |
+| `/etc/baldosa/secrets/<app>.toml` (640, `root:<app>`), `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets ([`secrets.example.toml`](../../platform/config/secrets.example.toml)) |
+| `/opt/baldosa` (the binary of every app), `/srv/www/{tiles,finexito,cms,store,admin,landing}` | Releases and `current` |
+| host PostgreSQL 17 | `identity`, `tiles`, `finexito`, `cms`, `store`, `messaging` and their `_staging` copies; container/VPN passwords in `/root/platform-db-credentials` |
 
 ## 1. A new VM
 
@@ -25,21 +25,23 @@ files, point DNS at the tunnel, run the deploy workflow.
 |---|---|
 | What runs | `platform status` (or `just vm-status` from a laptop) |
 | Check every route | `platform smoke` |
-| Logs | `journalctl -u baldosa-api -u identity -f`; `journalctl -u caddy -u cloudflared` |
-| Restart a service | `systemctl restart baldosa-api` (or `identity`, `caddy`, `cloudflared`) |
-| Suspend / restore a person everywhere | Admin site → Platform → People ([Admin site](../19-admin.md)), or `platform run identity suspend someone@example.com` (`restore`) |
-| Give someone a role | Admin site → Platform → People → **Grant a role** (within your own access), or `platform run identity grant someone@example.com cms.editor` |
-| Baldosa admin | `platform run baldosa-api admin …` ([admin operations](admin-operations.md)) |
+| Logs | `journalctl -u baldosa@tiles -u baldosa@identity -f` (every app: `-u 'baldosa@*'`); `journalctl -u caddy -u cloudflared` |
+| Restart an app | `systemctl restart baldosa@tiles` (or `baldosa@identity`, …, `caddy`, `cloudflared`) |
+| Check the configuration | `BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets/tiles.toml /opt/baldosa/current/baldosa check tiles` |
+| Suspend / restore a person everywhere | Admin site → Platform → People ([Admin site](../19-admin.md)), or `platform run identity admin suspend someone@example.com` (`restore`) |
+| Give someone a role | Admin site → Platform → People → **Grant a role** (within your own access), or `platform run identity admin grant someone@example.com cms.editor` |
+| Baldosa admin | `platform run tiles admin …` ([admin operations](admin-operations.md)) |
 | Who signed in | `sudo -u postgres psql identity -c "SELECT at, app_id, provider, outcome, ip FROM sign_in_events ORDER BY at DESC LIMIT 50"` |
-| A database shell | `sudo -u postgres psql baldosa` (or, from the VPN, `psql -h 10.77.77.1 -U baldosa baldosa`) |
+| A database shell | `sudo -u postgres psql tiles` (or, from the VPN, `psql -h 10.77.77.1 -U tiles tiles`) |
 | Backups | `systemctl list-timers platform-backup.timer`; `journalctl -u platform-backup` ([backup & restore](backup-restore.md)) |
 
 ## 3. Adding an app
 
 See [Identity §11](../16-identity.md#11-adding-an-app): register it in the identity config, give it a database
-(`sudo platform/postgres/setup-host.sh --databases "<id>"`), run it on loopback (a systemd unit in
-`platform/systemd/` with an OS user named like its role, or containers publishing on `127.0.0.1`), add its
-path rules to `platform/caddy/Caddyfile`, its release to `platform/deploy.sh` and `deploy.yml`, and deploy.
+(`sudo platform/postgres/setup-host.sh --databases "<id>"`), build it into the binary as an app crate
+([Apps §7](../24-apps.md)), give it a section in `platform/config/production.toml`, add it to `apps` in
+`platform/deploy.sh` (with its health URL) and to the app list in `deploy.yml`, add its path rules to
+`platform/caddy/Caddyfile`, and deploy: `baldosa@<id>` and its OS user come with it.
 Its admin section appears on the admin site by itself once it serves `GET /v1/admin`
 ([Admin site §4](../19-admin.md#4-adding-admin-to-an-app-the-kit)); removing the app's `[apps.<id>]` block
 removes it there.
@@ -49,29 +51,33 @@ removes it there.
 | Secret | How |
 |---|---|
 | Signing key | [Identity §7](../16-identity.md#7-signing-keys) |
-| Service secret of an app | New `openssl rand -hex 32` in `/etc/identity/env` (`IDENTITY_APPS__BALDOSA__SERVICE_SECRET`) and `/etc/baldosa/env` (`BALDOSA_AUTH__SERVICE_SECRET`); `systemctl restart identity baldosa-api` |
-| Google client secret | Google Cloud console → new secret → `/etc/identity/env` → `systemctl restart identity` |
+| Service secret of an app | New `openssl rand -hex 32` in `/etc/baldosa/secrets/identity.toml` (`identity.apps.baldosa.service_secret`) and `/etc/baldosa/secrets/tiles.toml` (`tiles.auth.service_secret`); `systemctl restart baldosa@identity baldosa@tiles` |
+| Google client secret | Google Cloud console → new secret → `/etc/baldosa/secrets/identity.toml` → `systemctl restart baldosa@identity` |
 | Tunnel token | Zero Trust → Networks → Tunnels → `hetzner` → refresh → `/etc/cloudflared/env` → `systemctl restart cloudflared` |
-| Store ↔ Baldosa secret | New `openssl rand -hex 32` in `/etc/store/env` (`STORE_SUBSCRIBERS__BALDOSA__SECRET`) and `/etc/baldosa/env` (`BALDOSA_STORE__SECRET`); `systemctl restart store baldosa-api` |
-| Stripe keys | Stripe dashboard → new restricted key / roll the webhook signing secret → `/etc/store/env` (`STORE_STRIPE__SECRET_KEY`, `STORE_STRIPE__WEBHOOK_SECRET`) → `systemctl restart store` |
-| R2 keys | `/etc/baldosa/env` or `/etc/platform/backup.env`; `systemctl restart baldosa-api` (the backup reads its file at each run) |
+| Store ↔ Baldosa secret | New `openssl rand -hex 32` in `/etc/baldosa/secrets/store.toml` (`store.subscribers.baldosa.secret`) and `/etc/baldosa/secrets/tiles.toml` (`tiles.store.secret`); `systemctl restart baldosa@store baldosa@tiles` |
+| Stripe keys | Stripe dashboard → new restricted key / roll the webhook signing secret → `/etc/baldosa/secrets/store.toml` (`store.stripe.secret_key`, `store.stripe.webhook_secret`) → `systemctl restart baldosa@store` |
+| R2 keys | `/etc/baldosa/secrets/tiles.toml` or `/etc/platform/backup.env`; `systemctl restart baldosa@tiles` (the backup reads its file at each run) |
 | Database password (containers, VPN) | `sudo platform/postgres/setup-host.sh --rotate <role>`, then the app's `.env`. Native services have none (peer) |
+
+Each secrets file holds flat dotted keys (`store.stripe.secret_key = "…"`); keep its mode `640` and group the
+app (`platform config` resets both).
 
 ## 5. One-off: CRM → CMS switch-over
 
 The content service was renamed from `crm` to `cms` ([decision log](../decision-log.md), 2026-12-09). Done on
-2026-12-09; kept for the record. There are no real users and the content is only the
+2026-12-09; kept for the record (names as they were then: since ADR-0033 the units are `baldosa@<app>`
+and the secrets TOML). There are no real users and the content is only the
 showcase seed, so nothing is migrated: the new service starts empty and is seeded again.
 
 1. **Before pushing**, on the VM, give the CMS its database (idempotent; the old checkout's script takes any
    name): `sudo /opt/platform/src/platform/postgres/setup-host.sh --databases cms`, then stop the old
-   service, which holds port 8084 that `cms.service` needs: `systemctl disable --now crm.service`.
+   service, which holds port 8084 that `baldosa@cms.service` needs: `systemctl disable --now crm.service`.
 2. Edit `/etc/platform/backup.env`: `BACKUP_DATABASES="identity baldosa finexito cms"`.
 3. Push `main` and let `deploy` run. Its `platform config` step creates the `cms` user,
-   `/opt/cms/releases`, installs `cms.service` and the new Caddyfile (`/cms/`, `cms_pages`); the releases put
+   `/opt/cms/releases`, installs `baldosa@cms.service` and the new Caddyfile (`/cms/`, `cms_pages`); the releases put
    `cms-api` and `cms-web` in place, and identity's migration `0004_cms_roles.sql` renames granted `crm.*`
    roles to `cms.*`. `platform smoke` must pass `/cms/api/healthz` and `/cms/`.
-4. Seed the content: `platform run cms-api seed` (the VM's `just cms-seed`), then check a page, e.g.
+4. Seed the content: `platform run cms seed` (the VM's `just cms-seed`), then check a page, e.g.
    `/baldosa/pages/…`.
 5. Retire the old service and its leftovers (`platform config` never removes units):
    ```sh
@@ -84,25 +90,25 @@ showcase seed, so nothing is migrated: the new service starts empty and is seede
 
 ## 6. One-off: the store's first deploy
 
-The store ([Store](../20-store.md)) is a new native service. Pushing `main` before any of this is safe:
+Done on 2026-12-12; kept for the record, with today's names. The store ([Store](../20-store.md)) is a new app. Pushing `main` before any of this is safe:
 `deploy` builds and checks the store but releases it only when the repository variable
 `STORE_ENABLED` is `true` (Settings → Secrets and variables → Actions → Variables), and the smoke tests skip
-`/store` until it has a release. Baldosa runs with the store link off while `BALDOSA_STORE__SECRET` is empty
+`/store` until it has a release. Baldosa runs with the store link off while `tiles.store.secret` is empty
 (and logs, never crashes, on a weak one). To switch the store on:
 
 1. On the VM, give it its database (idempotent): `sudo /opt/platform/src/platform/postgres/setup-host.sh
    --databases store`.
-2. Edit `/etc/platform/backup.env`: `BACKUP_DATABASES="identity baldosa finexito cms store"`.
-3. Create `/etc/store/env` (mode 600) from [`platform/env/store.env.example`](../../platform/env/store.env.example):
+2. Add `store` to `BACKUP_DATABASES` in `/etc/platform/backup.env`.
+3. Fill in `/etc/baldosa/secrets/store.toml` from [`secrets.example.toml`](../../platform/config/secrets.example.toml):
    Stripe keys (without them the store runs with payments off: production refuses the dev provider, and the
    admin Store overview says so) and the
-   Baldosa secret, which also goes in `/etc/baldosa/env` as `BALDOSA_STORE__SECRET`. In Stripe, add the
+   Baldosa secret, which also goes in `/etc/baldosa/secrets/tiles.toml` as `tiles.store.secret`. In Stripe, add the
    webhook endpoint `https://ehsandar.dev/store/api/webhooks/stripe`.
-4. `systemctl restart baldosa-api` and check its log: no "store link misconfigured" line, and "store
+4. `systemctl restart baldosa@tiles` and check its log: no "store link misconfigured" line, and "store
    listener" on `127.0.0.1:8090`.
 5. Set the repository variable `STORE_ENABLED=true` and run `deploy` (push or Actions → Run workflow):
-   `platform config` creates the `store` user and `/opt/store/releases`, installs `store.service` and the
-   Caddyfile's `/store/` rules; the releases put `store-api` and `store-web` in place. `platform smoke` then
+   `platform config` creates the `store` user and its secrets file, and installs the Caddyfile's `/store/`
+   rules; the release starts `baldosa@store` and puts `store-web` in place. `platform smoke` then
    checks `/store/api/healthz` and `/store/` too.
 6. Problems with the store's or Baldosa's store settings are logged at start-up and listed on the admin site
    (Baldosa → Wallet, and the Store overview "Configuration problems"); only the affected actions fail until
@@ -111,7 +117,7 @@ The store ([Store](../20-store.md)) is a new native service. Pushing `main` befo
 
 ## 7. One-off: messaging's first deploy (email through Resend)
 
-Messaging ([Messaging](../23-messaging.md)) is a new native service. Pushing `main` before any of this is
+Messaging ([Messaging](../23-messaging.md)) is a new app. Pushing `main` before any of this is
 safe: `deploy` builds and checks it but releases it only when the repository variable `MESSAGING_ENABLED` is
 `true`. Until then the apps' inbox mounts answer 502, which the bells treat as "not yet" and stay hidden, and
 identity keeps its user events for it (its `[subscribers.messaging]` secret is empty in production). To
@@ -127,22 +133,20 @@ switch it on:
    `email.failed` and `email.suppressed`; copy its signing secret (`whsec_…`).
 3. On the VM, give messaging its database (idempotent): `sudo /opt/platform/src/platform/postgres/setup-host.sh
    --databases messaging`, and add `messaging` to `BACKUP_DATABASES` in `/etc/platform/backup.env`.
-4. Create `/etc/messaging/env` (mode 600) from
-   [`platform/env/messaging.env.example`](../../platform/env/messaging.env.example) with the key and the
-   webhook secret. The senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `finexito@`,
+4. Put the key and the webhook secret in `/etc/baldosa/secrets/messaging.toml`
+   ([`secrets.example.toml`](../../platform/config/secrets.example.toml); `platform config` creates the file). The senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `finexito@`,
    `store@` on `ehsandar.dev`); Resend sends from any address of a verified domain, so nothing else is needed.
-5. Set the repository variable `MESSAGING_ENABLED=true` and run `deploy`. `platform config` creates the
-   `messaging` user and installs `messaging.service`; `platform messaging-link` fills in the secrets shared
-   with identity, the CMS, Baldosa (rental reminders) and the store (receipts), and the unsubscribe secret,
-   before those apps restart with their releases; then `messaging-api` is released and `platform smoke`
-   checks `/messaging/api/healthz`.
-6. Copy reaches messaging only from the CMS: run `platform run cms-api resend --app messaging` once, then check
+5. Set the repository variable `MESSAGING_ENABLED=true` and run `deploy`. `platform messaging-link` fills in
+   the secrets shared with identity, the CMS, tiles (rental reminders) and the store (receipts), and the
+   unsubscribe secret, before the release restarts the apps and starts `baldosa@messaging`; then
+   `platform smoke` checks `/messaging/api/healthz`.
+6. Copy reaches messaging only from the CMS: run `platform run cms resend --app messaging` once, then check
    the admin site (Messaging → Overview: no configuration problems, every template has copy; Templates →
    **Send me a test** for `platform.invitation`, `baldosa.rental-expiring` and `store.receipt`). Pending
    invitations planned while messaging was off go out as identity delivers its kept events. Baldosa's
    reminders start with its next `rentals-remind` pass (rentals already within a day of their end are
    reminded at once); receipts start with the next paid order. Neither is sent for what happened before.
-7. Staging, if there ever is one, sets `MESSAGING_CHANNELS__EMAIL__ALLOW_ONLY=["<owner's user id>"]` so only
+7. Staging, if there ever is one, sets `messaging.channels.email.allow_only=["<owner's user id>"]` so only
    the owner is emailed.
 
 ## 8. One-off: Ledger migration (Baldosa's coins into the platform wallet)
@@ -154,24 +158,24 @@ successful `migrate-ledger`. A database that ever held coins therefore moves the
 release that still has the old ledger**: commit `408f9f6` (tag it, e.g. `v2026.12.12-ledger`, and deploy the
 tag). Do it after the store is deployed (§6) and **before any coin product is sold**.
 
-1. **Rehearse on a copy.** Restore last night's `baldosa` and `store` dumps into a scratch Postgres, point a
+1. **Rehearse on a copy.** Restore last night's `tiles` (then `baldosa`) and `store` dumps into a scratch Postgres, point a
    local Baldosa (at `408f9f6`) and store at them, and run steps 3–6 there, then start the current Baldosa
    on the copy and check that 0025 applies. Fix anything before touching production.
 2. **Deploy the old release** (the tag) if production is not already on it, then freeze coin writes:
-   announce a short window and `sudo systemctl stop baldosa-api` (the wall stays up: it is served from the
+   announce a short window and `sudo systemctl stop baldosa@tiles` (the wall stays up: it is served from the
    bucket).
 3. **Dump the ledger** (kept with the backups; 0025 deletes it):
-   `pg_dump -t accounts -t transfers -t postings -t vouchers -t voucher_redemptions -t rentals baldosa`.
-4. **Check Baldosa's books:** `platform run baldosa-api admin check-ledger` must say `ledger OK`.
-5. **Dry run:** `platform run baldosa-api admin migrate-ledger --dry-run` prints the member transfers,
+   `pg_dump -t accounts -t transfers -t postings -t vouchers -t voucher_redemptions -t rentals tiles`.
+4. **Check Baldosa's books:** `platform run tiles admin check-ledger` must say `ledger OK`.
+5. **Dry run:** `platform run tiles admin migrate-ledger --dry-run` prints the member transfers,
    vouchers and members it would send, and the totals. Note them.
-6. **Migrate:** `platform run baldosa-api admin migrate-ledger`. It imports every member transfer and every
+6. **Migrate:** `platform run tiles admin migrate-ledger`. It imports every member transfer and every
    voucher with its redemptions, compares **every** member's wallet balance with Baldosa's and runs the
    wallet's own check. Any difference → it exits 1 and lists the members: stop and investigate (the store
    admin shows the imported `migration` transfers). Safe to re-run: imported items are skipped. Success
    writes the `wallet.migrate` audit entry that 0025 looks for.
-7. **Deploy `main`** (it has no `store.wallet` setting: remove `BALDOSA_STORE__WALLET` from
-   `/etc/baldosa/env` if present). 0025 runs at start-up. Check: rent a tile with a test account and see its
+7. **Deploy `main`** (it has no `store.wallet` setting: remove `tiles.store.wallet` from
+   `/etc/baldosa/secrets/tiles.toml` if present). 0025 runs at start-up. Check: rent a tile with a test account and see its
    hold captured (Admin → Bus, `wallet-capture` *done*); the member's wallet screen shows the same balance as
    before and links to `/store/wallet`; vouchers redeem there.
 

@@ -193,10 +193,10 @@ no defaults of its own.
 
 ## 7. Users
 
-- **Baldosa's sweepers** (`baldosa_api::jobs`): schedule `rentals-sweep` (every `sweeper.interval_secs`,
+- **Baldosa's sweepers** (`tiles::jobs`): schedule `rentals-sweep` (every `sweeper.interval_secs`,
   topic `rentals.sweep`) runs `rentals::sweep`; `idempotency-sweep` (every
   `limits.api.idempotency_sweep_secs`, topic `idempotency.sweep`) deletes expired action results. The
-  loops they replaced are gone; `baldosa admin sweep` still runs one rental pass by hand. With the
+  loops they replaced are gone; `baldosa tiles admin sweep` still runs one rental pass by hand. With the
   messaging link on, `rentals-remind` (every `sweeper.interval_secs`, topic `rentals.remind`) asks for
   rental reminders and `deliver.messaging` posts them ([Coins §6](05-coins-and-rentals.md#6-rental-lifecycle)).
 - **The store** ([Store §5](20-store.md#5-events-the-pubsub-interface)), when it is built: every payment
@@ -227,7 +227,7 @@ no defaults of its own.
   - the CMS: `page.created`, `page.updated` (details, blocks, a restored revision), `page.published`,
     `page.unpublished`, `page.deleted` (`cms::content::events`; key = page id; payload `page_id`, `space`,
     `path`, `kind`, `title`, `by`, `revision` when published);
-  - Baldosa (`baldosa_api::events`; key = the renter or the listing): `rental.started`, `rental.renewed`
+  - Baldosa (`tiles::events`; key = the renter or the listing): `rental.started`, `rental.renewed`
     (`rental_id`, `renter_id`, `x`, `y`, `until`, `paid_with`), `rental.listing_changed` (an ad attached),
     `rental.ended` (`status` `grace` or `expired`), `listing.hidden` / `listing.unhidden` (an admin),
     `listing.reported`, `report.resolved`.

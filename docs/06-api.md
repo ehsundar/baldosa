@@ -58,7 +58,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 | GET | `/readyz` | DB reachable, migrations applied | none |
 | GET | `/v1/openapi.json` | Data API contract | 5 min |
 
-`GET /v1/config` (schema `ClientConfig` in `baldosa/contracts/openapi.json`; values are the defaults):
+`GET /v1/config` (schema `ClientConfig` in `tiles/contracts/openapi.json`; values are the defaults):
 
 ```json
 {
@@ -216,16 +216,16 @@ All caps (text lengths, images per listing, upload sizes, rentals, rate limits) 
 ## 4. Admin CLI
 
 For scripting and emergencies the server binary has subcommands that call the same services
-(on the VM: `platform run baldosa-api …`, [Admin operations](runbooks/admin-operations.md)):
+(on the VM: `platform run tiles …`, [Admin operations](runbooks/admin-operations.md)):
 
 ```
-baldosa admin grant --email ana@example.com --amount 200 --memo "Welcome" [--idempotency-key K]
-baldosa admin user show|suspend|reactivate ana@example.com   # reinstate = reactivate
-baldosa admin world grow --east 8 --south 4
-baldosa admin listing hide|unhide <listing_id>
-baldosa admin sweep                 # one rental sweeper pass (serve's bus runs it every sweeper.interval_secs)
-baldosa admin publish --all          # rebuild every bucket object from the database, under new keys
-baldosa admin publish --restore-missing  # bucket accident: write only the missing current objects
+baldosa tiles admin grant --email ana@example.com --amount 200 --memo "Welcome" [--idempotency-key K]
+baldosa tiles admin user show|suspend|reactivate ana@example.com   # reinstate = reactivate
+baldosa tiles admin world grow --east 8 --south 4
+baldosa tiles admin listing hide|unhide <listing_id>
+baldosa tiles admin sweep                 # one rental sweeper pass (serve's bus runs it every sweeper.interval_secs)
+baldosa tiles admin publish --all          # rebuild every bucket object from the database, under new keys
+baldosa tiles admin publish --restore-missing  # bucket accident: write only the missing current objects
 ```
 
 There is no `user role` command: roles come only from `auth.admin_emails` (decision log).

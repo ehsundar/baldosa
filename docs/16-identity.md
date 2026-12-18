@@ -49,7 +49,7 @@ Schema `bus` holds identity's bus ([Bus](21-bus.md)): `user.*` events and their 
 ## 3. Apps
 
 Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (overridable with
-`IDENTITY_APPS__<ID>__<KEY>`):
+`identity.apps.<ID>.<KEY>`):
 
 | Key | Meaning |
 |---|---|
@@ -144,19 +144,19 @@ The gateway still checks that the session behind a token is alive, so revocation
 
 ## 7. Signing keys
 
-`signing.private_key` is the base64 PKCS#8 of an Ed25519 key: `identity keygen`, or
+`signing.private_key` is the base64 PKCS#8 of an Ed25519 key: `baldosa identity keygen`, or
 `openssl genpkey -algorithm ed25519 -outform DER | base64 -w0`. In development an empty key means a throwaway
-key per process. To rotate: generate a new key (`identity keygen` also prints its public key), put the
+key per process. To rotate: generate a new key (`baldosa identity keygen` also prints its public key), put the
 *old* key's public key (printed when it was generated) into
 `signing.previous_public_keys`, deploy, and remove it after `access_token_ttl_secs`.
 
 ## 8. Configuration
 
-`identity/config/default.toml` documents every key. Production (`IDENTITY_ENVIRONMENT=production`, set in
-`platform/systemd/identity.service`) refuses `dev_auth`, an http `public_origin`, a missing signing key, pretty
-logs and weak service secrets. Secrets come from `/etc/identity/env`: `IDENTITY_GOOGLE__CLIENT_SECRET`,
-`IDENTITY_SIGNING__PRIVATE_KEY`, and the service secrets. The database is reached over the Unix socket with `peer` authentication
-(`DATABASE_URL` in the unit), so there is no database password ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
+`identity/config/default.toml` documents every key; it is the `[identity]` section of the tree
+([Apps §4](24-apps.md)). Production (`environment = "production"`, in `platform/config/production.toml`) refuses
+`dev_auth`, an http `public_origin`, a missing signing key and weak service secrets. Secrets come from `/etc/baldosa/secrets/identity.toml`: `identity.google.client_secret`,
+`identity.signing.private_key`, and the service secrets. The database is reached over the Unix socket with `peer` authentication
+(`[identity.database] url` in `production.toml`), so there is no database password ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
 
 Google Cloud console: one **Web** OAuth client with the authorised redirect URI
 `https://ehsandar.dev/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
@@ -175,24 +175,26 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 
 ## 10. Operations
 
+Identity is an app of the `baldosa` binary ([Apps](24-apps.md)):
+
 | Command | |
 |---|---|
-| `identity serve` | Both listeners (migrations run first unless `database.migrate_on_start = false`) |
-| `identity migrate` | Apply migrations and exit |
-| `identity keygen` | Print a new signing key |
-| `identity suspend <email>` / `identity restore <email>` | Suspend (ends every session) or restore a user |
-| `identity grant <email> <role>` / `identity revoke <email> <role>` / `identity roles [<email>]` | Roles and permissions (§12); apps see a change within `limits.verify_cache_secs` |
-| `identity invite <email> [--name <name>] [--imported]` | Create a person before they sign in (§14); prints their id. Sends nothing by itself |
-| `identity erase <email>` | Erase a person who never signed in; refuses anyone who did |
+| `baldosa serve identity` | Both listeners (migrations run first unless `database.migrate_on_start = false`) |
+| `baldosa identity migrate` | Apply migrations and exit |
+| `baldosa identity keygen` | Print a new signing key |
+| `baldosa identity admin suspend <email>` / `baldosa identity admin restore <email>` | Suspend (ends every session) or restore a user |
+| `baldosa identity admin grant <email> <role>` / `baldosa identity admin revoke <email> <role>` / `baldosa identity admin roles [<email>]` | Roles and permissions (§12); apps see a change within `limits.verify_cache_secs` |
+| `baldosa identity admin invite <email> [--name <name>] [--imported]` | Create a person before they sign in (§14); prints their id. Sends nothing by itself |
+| `baldosa identity admin erase <email>` | Erase a person who never signed in; refuses anyone who did |
 
-In production: `platform run identity suspend someone@example.com`.
+In production: `platform run identity admin suspend someone@example.com`.
 
 ## 11. Adding an app
 
 Finexito ([Finexito](17-finexito.md)) is the worked example.
 
 1. Register it in `identity/config/default.toml` (`[apps.<id>]`). Only if it calls the internal API, give it
-   a service secret (`IDENTITY_APPS__<ID>__SERVICE_SECRET` in `/etc/identity/env`); otherwise leave it empty.
+   a service secret (`identity.apps.<ID>.service_secret` in `/etc/baldosa/secrets/identity.toml`); otherwise leave it empty.
 2. Give it a database: `sudo platform/postgres/setup-host.sh --databases "<id>"` (adds `<id>` and `<id>_staging`).
 3. Run it on loopback: a native systemd unit in `platform/systemd/` (Rust; an OS user named like its
    database role, so `peer` authentication works; `deploy.sh config` creates the users it knows), or
@@ -239,13 +241,13 @@ if needed). Switch a feature on for a few people: put its permission in a new ro
 Change what a role holds: edit `[roles.*]` and deploy identity.
 
 ```
-identity roles                              # every role and its permissions
-identity roles someone@example.com          # their roles, and what they grant in each app
-identity grant someone@example.com cms.editor
-identity revoke someone@example.com member
+baldosa identity admin roles                              # every role and its permissions
+baldosa identity admin roles someone@example.com          # their roles, and what they grant in each app
+baldosa identity admin grant someone@example.com cms.editor
+baldosa identity admin revoke someone@example.com member
 ```
 
-In production prefix them with `platform run` (`platform run identity roles`). Granting refuses roles that
+In production prefix them with `platform run` (`platform run identity admin roles`). Granting refuses roles that
 are not defined. A change reaches running apps within `limits.verify_cache_secs` (30 s), since the CLI cannot
 evict the service's cache (a cached session is re-read from the database once it is that old, however busy
 it is). The same changes made on the admin site (§13) apply at once.
@@ -292,7 +294,7 @@ way round all of this. Limits: `admin_page_size`, `admin_recent`, `admin_search_
 [ADR-0031](adr/0031-people-before-sign-in.md). Messages ([Messaging](23-messaging.md)) and app records go to
 user ids only, so someone who has never signed in must exist first.
 
-- **Creating.** An admin's **Add someone**, `identity invite`, or an app with `create_people` calling
+- **Creating.** An admin's **Add someone**, `baldosa identity admin invite`, or an app with `create_people` calling
   `POST /internal/users` creates a person from an email: `email_verified = false`, `origin` `invited` or
   `imported`, who asked (`created_by_app`, `created_by_user`), no identities, no sessions, the
   `default_roles`. Asking again for the same email (any case) returns the same person, and someone who
@@ -302,7 +304,7 @@ user ids only, so someone who has never signed in must exist first.
 - **Claiming.** A sign-in whose verified email matches attaches the identity to that row (§4's "else by
   verified email"), sets `email_verified` and `first_sign_in_at`, and keeps `origin`. The id never changes,
   so everything sent or recorded before is theirs.
-- **Erasing.** People who never signed in can be erased (admin **Erase**, `identity erase`) and are erased
+- **Erasing.** People who never signed in can be erased (admin **Erase**, `baldosa identity admin erase`) and are erased
   automatically `people.never_signed_in_erase_days` after they were created (a bus schedule every
   `people.erase_interval_secs`; 0 turns it off). People who signed in are never erased this way.
 - **Events.** Identity publishes on its own bus (schema `bus`), in the transaction of each change, keyed by

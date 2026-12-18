@@ -231,8 +231,8 @@ pub trait WebhookVerifier: Send + Sync {
 
   [connectors.resend]
   kind = "resend"
-  api_key = ""                             # MESSAGING_CONNECTORS__RESEND__API_KEY in /etc/messaging/env
-  webhook_secret = ""                      # MESSAGING_CONNECTORS__RESEND__WEBHOOK_SECRET
+  api_key = ""                             # messaging.connectors.resend.api_key in /etc/baldosa/secrets/messaging.toml
+  webhook_secret = ""                      # messaging.connectors.resend.webhook_secret
   base_url = "https://api.resend.com"
 
   [connectors.dev]
@@ -516,7 +516,7 @@ Permissions: `messaging.admin.view`; actions `messaging.admin.message.resend`,
 | Sign-in | Joining a never-signed-in row sets `email_verified`, `first_sign_in_at`; publishes `user.first_sign_in` |
 | Bus | Identity adopts the bus: `user.created`, `user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`, delivered to `[subscribers.messaging]` |
 | Admin | People: **Invite** (email, optional name, then the `platform.invitation` message), a "Not signed in yet" badge, **Erase** for never-signed-in people |
-| CLI | `identity invite <email> [--name]`, `identity erase <email>` (refuses people who signed in) |
+| CLI | `baldosa identity admin invite <email> [--name]`, `baldosa identity admin erase <email>` (refuses people who signed in) |
 
 The invitation chain, end to end and on two buses:
 
@@ -539,7 +539,7 @@ sequenceDiagram
 ## 12. Configuration and limits
 
 `messaging/server/config/default.toml`, overridable with `MESSAGING_*`; production
-(`MESSAGING_ENVIRONMENT=production`) refuses `dev` connectors on enabled channels, empty provider keys,
+(`environment = "production"`) refuses `dev` connectors on enabled channels, empty provider keys,
 `dev-` secrets and an http `public_origin`.
 
 As built (step 2): the listeners are `[server] bind` / `internal_bind`; `[identity]` also has `events_secret`
@@ -555,13 +555,13 @@ internal = "127.0.0.1:8089"
 
 [identity]
 internal_url = "http://127.0.0.1:8082"
-service_secret = ""                  # MESSAGING_IDENTITY__SERVICE_SECRET
+service_secret = ""                  # messaging.identity.service_secret
 
 [apps.baldosa]                       # who may request messages; secret shared with the app
-secret = ""                          # MESSAGING_APPS__BALDOSA__SECRET
+secret = ""                          # messaging.apps.baldosa.secret
 templates = ["baldosa.*"]
 [apps.store]
-secret = ""                          # MESSAGING_APPS__STORE__SECRET (receipts)
+secret = ""                          # messaging.apps.store.secret (receipts)
 templates = ["store.*"]
 
 [categories.service]
@@ -600,7 +600,7 @@ Every cap is also listed in [Limits](14-limits.md#8-configuration).
 | Internal listener `:8089` | Apps, the CMS and identity, on loopback only; never routed |
 | Mounts | `import messaging_inbox /<app> <app> 127.0.0.1:8082 127.0.0.1:8088` in each app's block, before its `authed_api` |
 | Web | None of its own at first: the inbox lives in apps, the admin in the admin site; the unsubscribe page is a server-rendered static HTML response (no Node) |
-| Secrets | `/etc/messaging/env`: provider keys, webhook secrets, app secrets, identity service secret, unsubscribe secret; `deploy.sh` generates the shared app secrets where missing, like `cms_link_setup` |
+| Secrets | `/etc/baldosa/secrets/messaging.toml`: provider keys, webhook secrets, app secrets, identity service secret, unsubscribe secret; `deploy.sh` generates the shared app secrets where missing, like `cms_link_setup` |
 | DNS (Cloudflare) | SPF and DKIM records the provider gives, DMARC `p=none` then `quarantine`, a return-path subdomain; a runbook section |
 | Backups | Database `messaging` joins the nightly dump |
 
@@ -742,7 +742,7 @@ Decisions: the provider is **Resend**; the sender is **per app**.
    skipped ("not on this channel's allow_only").
 8. **Admin**: Suppressions (in force, or with lifted ones; search by address, hashed in the action and
    never put in a URL; lift with a note, `messaging.admin.suppression.lift`).
-9. **Hosting**: `messaging.service` (127.0.0.1:8088 / :8089, user and database `messaging`), the gateway's
+9. **Hosting**: `baldosa@messaging.service` (127.0.0.1:8088 / :8089, user and database `messaging`), the gateway's
    inbox mounts in Baldosa, Finexito and the store, `/messaging/api`, `/messaging/hooks/*` and
    `/messaging/u/*`; `deploy.sh` knows `messaging-api` and `messaging-link` (fills the secrets shared with
    identity and the CMS, and the unsubscribe secret, without changing set values); `deploy.yml` builds and
@@ -773,7 +773,7 @@ The first apps ask messaging for messages, through `messaging-client` on their o
    store's `receipt` subscription on `order.paid` publishes it in its delivery's transaction, so money and
    coin orders alike ask once ([Store §6](20-store.md#6-invoices-receipts-refunds)).
 3. **Apps' links**: `[messaging] secret, internal_url, timeout_secs` in Baldosa and the store
-   (`BALDOSA_MESSAGING__SECRET`, `STORE_MESSAGING__SECRET`), messaging's `[apps.baldosa]` and new
+   (`tiles.messaging.secret`, `store.messaging.secret`), messaging's `[apps.baldosa]` and new
    `[apps.store]` (`templates = ["store.*"]`). An empty secret, or a `dev-` one in production, switches the
    link off: no `deliver.messaging`, no reminders or receipts (the store lists it as a configuration
    problem). `deploy.sh messaging-link` fills both sides in, before the apps are released.
