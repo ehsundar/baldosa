@@ -3,9 +3,10 @@
 //!
 //! - fetches each app's grant types (`GET {internal_url}/grant-types`) at start-up and on a bus schedule,
 //!   and keeps the answer and the app's health in `subscribers` ([`refresh`]);
-//! - asks the app to describe grants when a product revision is saved ([`describe`]);
-//! - delivers grant events to it (`POST {internal_url}/events`, [`post_event`]; the bus handler is
-//!   `shop::flow::deliver`).
+//! - asks the app to describe grants when a product revision is saved ([`describe`]).
+//!
+//! Grant events do not go through here: they are on the one bus (`store.grant.*`), and the app answers
+//! on `<app>.grant.result` (ADR-0034, `shop::flow`).
 //!
 //! Every call is signed (`crate::signing`). A type must start with `<id>.`; others are ignored and logged.
 //! `wallet.*` belongs to the store ([`store_grant_types`]).
@@ -326,59 +327,6 @@ pub async fn describe(
     }
 }
 
-/// An app's answer to an event.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "status", rename_all = "snake_case")]
-pub enum EventAnswer {
-    Applied {
-        #[serde(default)]
-        summary: Option<String>,
-    },
-    Rejected {
-        #[serde(default)]
-        reason: Option<String>,
-    },
-    Revoked {
-        #[serde(default)]
-        summary: Option<String>,
-    },
-    NotRevocable {
-        #[serde(default)]
-        used: Option<i64>,
-        #[serde(default)]
-        summary: Option<String>,
-    },
-    Skipped,
-}
-
-/// `POST /events`: 200 with an answer; 409, 5xx, anything unreadable or a network error is
-/// [`CallError::Unavailable`] (retry).
-pub async fn post_event(
-    http: &reqwest::Client,
-    limits: &EventLimits,
-    sub: &SubscriberConfig,
-    message_id: uuid::Uuid,
-    topic: &str,
-    payload: &Value,
-) -> Result<EventAnswer, CallError> {
-    let body = json!({ "message_id": message_id, "topic": topic, "payload": payload });
-    let (status, answer) = send(
-        http,
-        limits,
-        sub,
-        reqwest::Method::POST,
-        "/events",
-        Some(&body),
-        Some(&message_id.to_string()),
-    )
-    .await?;
-    if status != 200 {
-        return Err(CallError::Unavailable(format!("events answered {status}")));
-    }
-    serde_json::from_value(answer.clone())
-        .map_err(|e| CallError::Unavailable(format!("events answered {answer}: {e}")))
-}
-
 /// What the store knows about every subscriber now (from `subscribers`, plus its own types).
 #[derive(Debug, Clone, Default)]
 pub struct Registry {
@@ -491,30 +439,5 @@ mod tests {
         assert_eq!(owner("baldosa"), None);
         assert_eq!(owner("Baldosa.x"), None);
         assert_eq!(owner("baldosa..x"), None);
-    }
-
-    #[test]
-    fn answers_parse_per_contract() {
-        let a: EventAnswer =
-            serde_json::from_value(json!({"status":"applied","summary":"3 tile passes added"}))
-                .unwrap();
-        assert_eq!(
-            a,
-            EventAnswer::Applied {
-                summary: Some("3 tile passes added".into())
-            }
-        );
-        let a: EventAnswer =
-            serde_json::from_value(json!({"status":"not_revocable","used":2})).unwrap();
-        assert_eq!(
-            a,
-            EventAnswer::NotRevocable {
-                used: Some(2),
-                summary: None
-            }
-        );
-        let a: EventAnswer = serde_json::from_value(json!({"status":"skipped"})).unwrap();
-        assert_eq!(a, EventAnswer::Skipped);
-        assert!(serde_json::from_value::<EventAnswer>(json!({"status":"maybe"})).is_err());
     }
 }

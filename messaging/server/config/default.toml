@@ -33,14 +33,6 @@ internal_url = "http://127.0.0.1:8082"
 # Bearer secret for that API (messaging.identity.service_secret; identity's
 # identity.apps.messaging.service_secret). Empty: planning waits (retries) until it is set.
 service_secret = "dev-messaging-service-secret"
-# Checks identity's user.* events on /internal/identity/events (Identity-Signature;
-# messaging.identity.events_secret, identity's identity.subscribers.messaging.secret). Empty: refused.
-events_secret = "dev-messaging-identity-secret"
-
-[cms]
-# Checks the CMS's document.* events on /internal/cms/events (Cms-Signature; messaging.cms.secret, the
-# CMS's cms.apps.messaging.secret). Empty: refused.
-secret = "dev-messaging-cms-secret"
 
 [unsubscribe]
 # Signs the unsubscribe links of non-transactional emails (messaging/docs/messaging.md §6;
@@ -48,17 +40,13 @@ secret = "dev-messaging-cms-secret"
 # transactional emails are sent.
 secret = "dev-messaging-unsubscribe-secret"
 
-# Apps that may request messages (POST /internal/messages, signed with Messaging-App and
-# Messaging-Signature). `templates` are patterns of the message templates it may ask for (a template's
-# own `senders` must name the app too). Empty secret: not connected.
-# messaging.apps.<APP>.secret is the app's tiles.messaging.secret / store.messaging.secret
-# (`deploy.sh messaging-link` fills both sides in production).
-[apps.baldosa]
-secret = "dev-baldosa-messaging-secret"
+# Apps that may request messages: the bus app publishing `<app>.messaging.request` (ADR-0034).
+# `templates` are patterns of the message templates it may ask for (a template's own `senders` must
+# name the app too). An app not listed here has its requests refused (dead deliveries).
+[apps.tiles]
 templates = ["baldosa.*"]
 
 [apps.store]
-secret = "dev-store-messaging-secret"
 templates = ["store.*"]
 
 # External channels (messaging/docs/messaging.md §5). `connector` names a [connectors.*] entry; empty: the
@@ -121,7 +109,7 @@ retry_max_ms         = 600_000
 max_attempts         = 25
 
 [limits.messaging]
-# User ids in one POST /internal/messages.
+# User ids in one message request (messaging.request on the bus).
 recipients_per_request = 100
 # Serialised parameters of one message.
 params_bytes = 8192
@@ -154,10 +142,6 @@ campaign_ids_max = 1000
 # (Campaigns bring their caps with them: step 6.)
 # How far ahead send_at may be.
 max_delay_days = 60
-# Longest Idempotency-Key, Messaging-App and correlation id of a request.
-idempotency_key_chars = 200
-# Signed internal requests and events: how far `t` may be from now.
-signature_tolerance_secs = 300
 # One call to identity's internal API.
 identity_timeout_secs = 10
 # One send through a connector.

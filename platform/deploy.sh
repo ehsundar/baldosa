@@ -6,7 +6,8 @@
 #
 #   deploy.sh config <repo dir> [--releases-follow]
 #                                   gateway (Caddy), tunnel ingress, systemd units, the production
-#                                   configuration (/etc/baldosa/production.toml), backup scripts; reloads
+#                                   configuration (/etc/baldosa/production.toml), backup scripts; removes
+#                                   secrets of links that no longer exist (obsolete_secrets); reloads
 #                                   only what changed. With --releases-follow (the deploy workflow, which
 #                                   releases the binary next) apps are not restarted here: they restart
 #                                   with the new binary, never the old binary under a new configuration
@@ -19,9 +20,8 @@
 #                                   the same for a static site (tiles-web, finexito-web, cms-web,
 #                                   store-web, admin-web, landing)
 #   deploy.sh rollback <baldosa|web> point `current` at the previous release and restart
-#   deploy.sh messaging-link        fill in the secrets messaging shares with identity, the CMS, tiles and
-#                                   the store (and its unsubscribe secret) where missing; never changes a
-#                                   value that is set
+#   deploy.sh messaging-link        fill in the secret messaging shares with identity (and its
+#                                   unsubscribe secret) where missing; never changes a value that is set
 #   deploy.sh run <app> <args…>     one of the app's commands, as its service user with its unit's
 #                                   configuration (e.g. run tiles admin publish --all)
 #   deploy.sh smoke                 check every app through the gateway
@@ -117,6 +117,33 @@ toml_fill() { # file key value: sets key when it is missing or empty; never over
     sed -i -E "/^$k[[:space:]]*=/d" "$1"
     printf '%s = "%s"\n' "$2" "$(toml_escape "$3")" >>"$1"
 }
+toml_drop() { # file key: removes the key's lines; fails when there were none
+    local k="${2//./\\.}"
+    grep -qE "^$k[[:space:]]*=" "$1" || return 1
+    sed -i -E "/^$k[[:space:]]*=/d" "$1"
+}
+
+# Secrets of links that no longer exist. Each app refuses keys it does not know, so a release that drops
+# a setting must not start with it still in a secrets file. "app:key" pairs.
+obsolete_secrets=(
+    # ADR-0034: events and message requests go on the one bus, not signed HTTP.
+    "identity:identity.subscribers.messaging.secret"
+    "tiles:tiles.messaging.secret"
+    "store:store.messaging.secret"
+    "messaging:messaging.identity.events_secret"
+    "messaging:messaging.cms.secret"
+    "messaging:messaging.apps.baldosa.secret"
+    "messaging:messaging.apps.store.secret"
+    "cms:cms.apps.messaging.secret"
+)
+drop_obsolete_secrets() {
+    local pair app key
+    for pair in "${obsolete_secrets[@]}"; do
+        IFS=: read -r app key <<<"$pair"
+        toml_drop "$(secrets_file "$app")" "$key" && log "removed obsolete secret $key ($app)"
+    done
+    return 0
+}
 
 # --- config ---------------------------------------------------------------------------------------
 config() {
@@ -135,6 +162,7 @@ config() {
         fi
         secrets_file "$user" >/dev/null
     done
+    drop_obsolete_secrets
 
     # Gateway: validate the new files together (imports are relative) before they replace the old.
     local staged
@@ -204,23 +232,18 @@ config() {
     done
 }
 
-# --- the messaging link (ADR-0030) ----------------------------------------------------------------
-# Messaging reads people from identity (identity's apps.messaging.service_secret), receives identity's
-# user events (subscribers.messaging) and the CMS's message copy (the CMS's apps.messaging), takes message
-# requests from tiles and the store (its apps.baldosa, apps.store; their messaging.secret), each signed
-# with a secret both sides hold, and signs its unsubscribe links. This fills in whatever of that is
-# missing in /etc/baldosa/secrets/*.toml and never changes a value that is set. The deploy workflow runs
-# it before the release once vars.MESSAGING_ENABLED is true, so the apps restart with the secrets.
+# --- the messaging link (ADR-0030, ADR-0034) -------------------------------------------------------
+# Messaging reads people from identity (identity's apps.messaging.service_secret, a secret both sides
+# hold) and signs its unsubscribe links. Identity's and the CMS's events and the apps' message requests
+# come over the one bus and need no secret. This fills in whatever is missing in
+# /etc/baldosa/secrets/*.toml and never changes a value that is set. The deploy workflow runs it before
+# the release once vars.MESSAGING_ENABLED is true, so the apps restart with the secrets.
 messaging_link() {
     local messaging pair ours other theirs file secret
     messaging="$(secrets_file messaging)"
     # messaging's key : the other app : the other app's key
     for pair in \
-        "messaging.identity.service_secret:identity:identity.apps.messaging.service_secret" \
-        "messaging.identity.events_secret:identity:identity.subscribers.messaging.secret" \
-        "messaging.cms.secret:cms:cms.apps.messaging.secret" \
-        "messaging.apps.baldosa.secret:tiles:tiles.messaging.secret" \
-        "messaging.apps.store.secret:store:store.messaging.secret"; do
+        "messaging.identity.service_secret:identity:identity.apps.messaging.service_secret"; do
         IFS=: read -r ours other theirs <<<"$pair"
         file="$(secrets_file "$other")"
         secret="$(toml_value "$messaging" "$ours")"

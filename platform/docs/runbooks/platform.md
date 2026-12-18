@@ -120,7 +120,7 @@ Done on 2026-12-12; kept for the record, with today's names. The store ([Store](
 Messaging ([Messaging](../../../messaging/docs/messaging.md)) is a new app. Pushing `main` before any of this is
 safe: `deploy` builds and checks it but releases it only when the repository variable `MESSAGING_ENABLED` is
 `true`. Until then the apps' inbox mounts answer 502, which the bells treat as "not yet" and stay hidden, and
-identity keeps its user events for it (its `[subscribers.messaging]` secret is empty in production). To
+its subscriptions to identity's and the CMS's events wait on the bus until it first starts. To
 switch it on:
 
 1. **Resend.** Create the account (EU region), add the domain `ehsandar.dev` and put the records it gives
@@ -143,7 +143,7 @@ switch it on:
 6. Copy reaches messaging only from the CMS: run `platform run cms resend --app messaging` once, then check
    the admin site (Messaging → Overview: no configuration problems, every template has copy; Templates →
    **Send me a test** for `platform.invitation`, `baldosa.rental-expiring` and `store.receipt`). Pending
-   invitations planned while messaging was off go out as identity delivers its kept events. Baldosa's
+   invitations go out as messaging works through identity's events waiting on the bus. Baldosa's
    reminders start with its next `rentals-remind` pass (rentals already within a day of their end are
    reminded at once); receipts start with the next paid order. Neither is sent for what happened before.
 7. Staging, if there ever is one, sets `messaging.channels.email.allow_only=["<owner's user id>"]` so only

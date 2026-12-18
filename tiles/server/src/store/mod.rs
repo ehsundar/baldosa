@@ -1,16 +1,18 @@
 //! Baldosa as a subscriber of the platform store (`store/docs/store.md` §5, §14,
-//! `store/docs/store-contract.md`): the internal listener the store calls, on `store.internal_listen`
-//! (loopback, never routed by the gateway).
+//! `store/docs/store-contract.md`).
+//!
+//! The store's calls arrive on the internal listener, `store.internal_listen` (loopback, never routed
+//! by the gateway); every request must carry a valid `Store-Signature` ([`signature`]), else `401`:
 //!
 //! | Route | |
 //! |---|---|
 //! | `GET /internal/store/grant-types` | `baldosa.tile_pass {days}`, `baldosa.renewal_pass {days}` |
 //! | `POST /internal/store/grants/describe` | How grants read in the store (`422` for one Baldosa refuses) |
-//! | `POST /internal/store/events` | `grant.issued`, `grant.revoke_requested` → [`crate::passes`] |
 //!
-//! Every request must carry a valid `Store-Signature` ([`signature`]); anything else is `401`.
-//! Event answers: `200` with a status body, `409` to be retried (a grant's user or issue not known
-//! yet), `5xx` on failures (also retried).
+//! Grant events come from the one bus (ADR-0034): the subscription `tiles.grants` takes
+//! `store.grant.issued` and `store.grant.revoke_requested` ([`on_grant`] → [`crate::passes`]) and
+//! answers on `tiles.grant.result`. A grant whose user or issue is not known yet is retried; other
+//! apps' grant types are skipped.
 
 pub mod client;
 pub mod signature;
@@ -23,6 +25,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
+use bus::{Ctx, Delivered, HandlerError, HandlerResult, Outcome};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tiles_core::passes::{self as rules, PassKind};
@@ -44,7 +47,6 @@ pub fn router(state: AppState) -> Router {
     Router::new()
         .route(&format!("{PREFIX}/grant-types"), get(grant_types))
         .route(&format!("{PREFIX}/grants/describe"), post(describe))
-        .route(&format!("{PREFIX}/events"), post(events))
         .fallback(|| async { error(StatusCode::NOT_FOUND, "not_found", "No such route.") })
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(TraceLayer::new_for_http())
@@ -202,14 +204,6 @@ async fn describe(
 }
 
 #[derive(Debug, Deserialize)]
-struct Envelope {
-    message_id: Uuid,
-    topic: String,
-    #[serde(default)]
-    payload: Value,
-}
-
-#[derive(Debug, Deserialize)]
 struct IssuedPayload {
     grant_id: Uuid,
     order_id: Uuid,
@@ -266,32 +260,47 @@ async fn malformed_issued(
     .await
 }
 
-/// `POST /internal/store/events`.
-async fn events(
-    State(state): State<AppState>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    if let Some(r) = rejected(&state, &method, &uri, &headers, &body) {
-        return r;
+/// The store's grant events (both topics).
+pub const GRANT_EVENTS: &str = "store.grant.*";
+pub const GRANT_ISSUED: &str = "store.grant.issued";
+pub const GRANT_REVOKE_REQUESTED: &str = "store.grant.revoke_requested";
+/// Baldosa's answers, which the store's `store.lines` takes.
+pub const GRANT_RESULT: &str = "tiles.grant.result";
+
+/// `store.grant.*` → `tiles.grants`: applies or revokes one of Baldosa's grants ([`crate::passes`],
+/// idempotent by `grant_id`) and publishes the answer, `tiles.grant.result`, in the delivery's
+/// transaction. Grant types that are not Baldosa's are skipped; a grant not ready yet is retried.
+pub async fn on_grant(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let state = ctx
+        .state::<AppState>()
+        .cloned()
+        .ok_or_else(|| HandlerError::fatal("the bus was built without the app state"))?;
+    let raw = msg.payload.clone();
+    let grant_type = raw
+        .get("grant_type")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let prefix = format!("{}.", state.config.store.subscriber_id);
+    if !grant_type.starts_with(&prefix) {
+        return Ok(Outcome::Skip(format!("{grant_type} is not Baldosa's")));
     }
-    let Ok(env) = serde_json::from_slice::<Envelope>(&body) else {
-        return error(
-            StatusCode::BAD_REQUEST,
-            "invalid_request",
-            "Expected {\"message_id\", \"topic\", \"payload\"}.",
-        );
+    let Some(grant_id) = raw
+        .get("grant_id")
+        .and_then(Value::as_str)
+        .and_then(|s| s.parse::<Uuid>().ok())
+    else {
+        return Err(HandlerError::fatal(format!(
+            "{} without a grant_id",
+            msg.topic
+        )));
     };
-    let raw = env.payload.clone();
-    let answer = match env.topic.as_str() {
-        "grant.issued" => match serde_json::from_value::<IssuedPayload>(raw.clone()) {
+    let answer = match msg.topic.as_str() {
+        GRANT_ISSUED => match serde_json::from_value::<IssuedPayload>(raw.clone()) {
             Ok(p) => {
                 passes::apply_issued(
                     &state,
                     &Issued {
-                        message_id: env.message_id,
+                        message_id: msg.message_id,
                         grant_id: p.grant_id,
                         order_id: p.order_id,
                         user_id: p.user_id,
@@ -302,9 +311,9 @@ async fn events(
                 )
                 .await
             }
-            Err(e) => malformed_issued(&state, env.message_id, &raw, &e).await,
+            Err(e) => malformed_issued(&state, msg.message_id, &raw, &e).await,
         },
-        "grant.revoke_requested" => match serde_json::from_value::<RevokePayload>(raw.clone()) {
+        GRANT_REVOKE_REQUESTED => match serde_json::from_value::<RevokePayload>(raw.clone()) {
             Ok(p) => {
                 passes::revoke(
                     &state.db,
@@ -320,18 +329,17 @@ async fn events(
                 reason: format!("malformed grant.revoke_requested payload: {e}"),
             }),
         },
-        _ => Ok(Answer::Skipped),
+        other => return Ok(Outcome::Skip(format!("{other} is not a grant event"))),
     };
-    match answer {
-        Ok(a) => Json(a).into_response(),
-        Err(EventError::Retry(why)) => error(StatusCode::CONFLICT, "retry", &why),
-        Err(e) => {
-            tracing::error!(error = %e, message = %env.message_id, "store event failed");
-            error(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "internal",
-                "Try again shortly.",
-            )
-        }
-    }
+    let answer = match answer {
+        Ok(Answer::Skipped) => return Ok(Outcome::Skip("not Baldosa's".into())),
+        Ok(a) => a,
+        Err(EventError::Retry(why)) => return Err(HandlerError::retry(why)),
+        Err(e) => return Err(HandlerError::retry(e)),
+    };
+    let mut result = json!(answer);
+    result["grant_id"] = json!(grant_id);
+    ctx.publish(bus::Message::new(GRANT_RESULT, result.clone()))
+        .await?;
+    Ok(Outcome::done_with(result))
 }

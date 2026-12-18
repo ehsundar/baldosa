@@ -1,34 +1,24 @@
-//! `POST /internal/messages`: signed, checked, idempotent per (app, key, user). One database per test.
+//! Requests for messages: `requests::accept` (checked, idempotent per (app, key, user)) and the
+//! `messaging.requests` subscription taking `<app>.messaging.request` from the one bus. One database
+//! per test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use axum::{
-    body::Body,
-    http::{Request, StatusCode},
-};
-use http_body_util::BodyExt;
+use axum::http::StatusCode;
 use messaging::{
-    app::{AppState, internal_router},
+    app::AppState,
     config::Config,
-    migrate,
+    jobs, migrate,
+    requests::{self, Refused},
 };
-use messaging_client::{IDEMPOTENCY_HEADER, MessageRequest, PATH, signed_headers};
+use messaging_client::{Accepted, MessageRequest};
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
-use tower::ServiceExt;
 use uuid::Uuid;
-
-/// `platform.invitation` may only be sent by `messaging`; for the HTTP path the test connects an app
-/// of that name.
-const SECRET: &str = "a-test-secret-for-messaging-requests";
 
 async fn state(pool: &PgPool) -> AppState {
     migrate(pool).await.unwrap();
-    let config = Config::with_overrides(&format!(
-        "[apps.messaging]\nsecret = \"{SECRET}\"\ntemplates = [\"platform.*\"]\n"
-    ))
-    .unwrap();
-    AppState::new(config, pool.clone()).unwrap()
+    AppState::new(Config::defaults().unwrap(), pool.clone()).unwrap()
 }
 
 fn params() -> Map<String, Value> {
@@ -38,37 +28,36 @@ fn params() -> Map<String, Value> {
         .clone()
 }
 
-async fn post(
-    s: &AppState,
-    app: &str,
-    secret: &str,
-    key: Option<&str>,
-    body: &Value,
-) -> (StatusCode, Value) {
-    let bytes = serde_json::to_vec(body).unwrap();
-    let mut req = Request::post(PATH).header("content-type", "application/json");
-    let now = OffsetDateTime::now_utc().unix_timestamp();
-    if let Ok(headers) = signed_headers(app, secret, &bytes, now) {
-        for (k, v) in headers {
-            req = req.header(k, v);
+/// `accept` as `app` with `key`, in its own transaction: `(status, body)` as the old HTTP answer was.
+async fn post(s: &AppState, app: &str, key: &str, body: &Value) -> (StatusCode, Value) {
+    let req: MessageRequest = match serde_json::from_value(body.clone()) {
+        Ok(r) => r,
+        Err(_) => return (StatusCode::BAD_REQUEST, json!({"error": "invalid"})),
+    };
+    let mut tx = s.db.begin().await.unwrap();
+    match requests::accept(
+        &mut tx,
+        &s.publisher,
+        &s.config,
+        &s.templates,
+        app,
+        key,
+        &req,
+    )
+    .await
+    {
+        Ok(messages) => {
+            tx.commit().await.unwrap();
+            (StatusCode::ACCEPTED, json!(Accepted { messages }))
         }
+        Err(Refused { status, refusal }) => (status, json!(refusal)),
     }
-    if let Some(k) = key {
-        req = req.header(IDEMPOTENCY_HEADER, k);
-    }
-    let res = internal_router(s.clone())
-        .oneshot(req.body(Body::from(bytes)).unwrap())
-        .await
-        .unwrap();
-    let status = res.status();
-    let b = res.into_body().collect().await.unwrap().to_bytes();
-    (status, serde_json::from_slice(&b).unwrap_or(Value::Null))
 }
 
 async fn requested(pool: &PgPool) -> Vec<(String, Value, bool)> {
     sqlx::query_as(
         "SELECT key, payload, available_at > published_at + interval '1 hour'
-           FROM bus.messages WHERE topic = 'message.requested' ORDER BY published_at, id",
+           FROM bus.messages WHERE topic = 'messaging.message.requested' ORDER BY published_at, id",
     )
     .fetch_all(pool)
     .await
@@ -83,7 +72,7 @@ async fn a_request_makes_one_message_per_person_once(pool: PgPool) {
     let req = json!(
         MessageRequest::new("platform.invitation", vec![ana, ben, ana], params()).correlation(corr)
     );
-    let (status, v) = post(&s, "messaging", SECRET, Some("k1"), &req).await;
+    let (status, v) = post(&s, "messaging", "k1", &req).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{v}");
     let ids: Vec<(String, String)> = v["messages"]
         .as_array()
@@ -119,7 +108,7 @@ async fn a_request_makes_one_message_per_person_once(pool: PgPool) {
     }
 
     // The same key again: the same ids, nothing new.
-    let (status, again) = post(&s, "messaging", SECRET, Some("k1"), &req).await;
+    let (status, again) = post(&s, "messaging", "k1", &req).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     assert_eq!(again, v);
     assert_eq!(requested(&pool).await.len(), 2);
@@ -130,7 +119,7 @@ async fn a_request_makes_one_message_per_person_once(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    let (status, v) = post(&s, "messaging", SECRET, Some("k1"), &req).await;
+    let (status, v) = post(&s, "messaging", "k1", &req).await;
     assert_eq!(
         (status, v["error"].as_str()),
         (StatusCode::CONFLICT, Some("idempotency_key_reused"))
@@ -139,13 +128,13 @@ async fn a_request_makes_one_message_per_person_once(pool: PgPool) {
     // Later: not before send_at.
     let later = MessageRequest::new("platform.invitation", vec![ana], params())
         .send_at(OffsetDateTime::now_utc() + Duration::days(2));
-    let (status, _) = post(&s, "messaging", SECRET, Some("k2"), &json!(later)).await;
+    let (status, _) = post(&s, "messaging", "k2", &json!(later)).await;
     assert_eq!(status, StatusCode::ACCEPTED);
     assert!(requested(&pool).await.last().unwrap().2);
 }
 
 #[sqlx::test(migrations = false)]
-async fn requests_are_signed_and_checked(pool: PgPool) {
+async fn requests_are_checked(pool: PgPool) {
     let s = state(&pool).await;
     let ana = Uuid::now_v7();
     let ok = json!(MessageRequest::new(
@@ -157,28 +146,8 @@ async fn requests_are_signed_and_checked(pool: PgPool) {
         assert_eq!((status, v["error"].as_str()), (status, Some(error)), "{v}");
     };
 
-    let (status, v) = post(&s, "messaging", "the-wrong-secret-entirely", Some("k"), &ok).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    refused(status, &v, "invalid_signature");
-    let (status, _) = post(&s, "nobody", SECRET, Some("k"), &ok).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let (status, v) = post(&s, "messaging", SECRET, None, &ok).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    refused(status, &v, "missing_idempotency_key");
-    let (status, v) = post(
-        &s,
-        "messaging",
-        SECRET,
-        Some("k"),
-        &json!({"template": "x"}),
-    )
-    .await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    refused(status, &v, "invalid");
-
-    // Baldosa is connected (dev secret) but may not send platform templates.
-    let baldosa = s.config.app("baldosa").unwrap().secret.clone();
-    let (status, v) = post(&s, "baldosa", &baldosa, Some("k"), &ok).await;
+    // Baldosa (`tiles`) is listed but may not send platform templates.
+    let (status, v) = post(&s, "tiles", "k", &ok).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     refused(status, &v, "template_not_allowed");
 
@@ -213,7 +182,7 @@ async fn requests_are_signed_and_checked(pool: PgPool) {
         ),
     ];
     for (body, error) in cases {
-        let (status, v) = post(&s, "messaging", SECRET, Some("k"), &body).await;
+        let (status, v) = post(&s, "messaging", "k", &body).await;
         assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}: {v}");
         refused(status, &v, error);
     }
@@ -223,8 +192,7 @@ async fn requests_are_signed_and_checked(pool: PgPool) {
     let (status, v) = post(
         &s,
         "messaging",
-        SECRET,
-        Some("k"),
+        "k",
         &json!(MessageRequest::new("platform.invitation", vec![ana], bad)),
     )
     .await;
@@ -236,4 +204,67 @@ async fn requests_are_signed_and_checked(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(n, 0, "nothing refused is stored");
+}
+
+/// Publishes `req` as `app` would, on the one bus.
+async fn publish(pool: &PgPool, s: &AppState, app: &str, req: &MessageRequest) -> Uuid {
+    let publisher = bus::Publisher::new(app, s.config.limits.bus.clone());
+    let mut tx = pool.begin().await.unwrap();
+    let p = publisher
+        .publish(&mut tx, messaging_client::request(app, req))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    p.id
+}
+
+async fn delivery(pool: &PgPool, message: Uuid) -> (String, Option<String>) {
+    sqlx::query_as(
+        "SELECT status, last_error FROM bus.deliveries
+          WHERE message_id = $1 AND subscription = 'messaging.requests'",
+    )
+    .bind(message)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[sqlx::test(migrations = false)]
+async fn apps_ask_on_the_one_bus(pool: PgPool) {
+    let s = state(&pool).await;
+    let bus = jobs::build(
+        pool.clone(),
+        jobs::Services::new(s.config.clone(), s.templates.clone()).unwrap(),
+    )
+    .await
+    .unwrap();
+    let ana = Uuid::now_v7();
+    let invite = MessageRequest::new("platform.invitation", vec![ana], params());
+
+    // Messaging's own request: accepted once, keyed by the bus message id.
+    let ok = publish(&pool, &s, "messaging", &invite).await;
+    // An app not allowed the template, and an app not listed at all: dead, with the reason.
+    let not_allowed = publish(&pool, &s, "tiles", &invite).await;
+    let unknown = publish(&pool, &s, "finexito", &invite).await;
+    bus.drain().await.unwrap();
+
+    let (status, _) = delivery(&pool, ok).await;
+    assert_eq!(status, "done");
+    let key: String = sqlx::query_scalar("SELECT idempotency_key FROM messages WHERE user_id = $1")
+        .bind(ana)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(key, ok.to_string());
+    let (status, error) = delivery(&pool, not_allowed).await;
+    assert_eq!(status, "dead");
+    assert!(error.unwrap().contains("template_not_allowed"));
+    let (status, error) = delivery(&pool, unknown).await;
+    assert_eq!(status, "dead");
+    assert!(error.unwrap().contains("finexito may not request messages"));
+    let n: i64 = sqlx::query_scalar("SELECT count(*) FROM messages")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1);
 }

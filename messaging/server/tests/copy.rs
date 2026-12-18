@@ -1,4 +1,4 @@
-//! Copy from the CMS: signed events on the internal listener, `copy-check` on the bus, and the admin's
+//! Copy from the CMS: its `cms.document.*` events on the one bus, `messaging.copy-check`, and the admin's
 //! Templates screens. One database per test (`sqlx::test`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -8,7 +8,7 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use messaging::{
-    app::{AppState, internal_router, router},
+    app::{AppState, router},
     cms,
     config::Config,
     copy::{self, SEEDS},
@@ -16,11 +16,8 @@ use messaging::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use time::OffsetDateTime;
 use tower::ServiceExt;
 use uuid::Uuid;
-
-const PATH: &str = "/internal/cms/events";
 
 async fn setup(pool: &PgPool) -> (AppState, bus::Bus) {
     migrate(pool).await.unwrap();
@@ -44,30 +41,22 @@ async fn call(app: axum::Router, req: Request<Body>) -> (StatusCode, Value) {
     )
 }
 
-/// The CMS's delivery of one event, signed with `secret`.
-async fn deliver(
-    s: &AppState,
-    secret: &str,
-    id: Uuid,
-    topic: &str,
-    payload: Value,
-) -> (StatusCode, Value) {
-    let body =
-        serde_json::to_vec(&json!({ "id": id, "topic": topic, "payload": payload })).unwrap();
-    let sig = bui_server::signing::sign(
-        secret,
-        OffsetDateTime::now_utc().unix_timestamp(),
-        "POST",
-        PATH,
-        &body,
-    )
-    .unwrap();
-    let req = Request::post(PATH)
-        .header(cms::SIGNATURE_HEADER, sig)
-        .header("content-type", "application/json")
-        .body(Body::from(body))
+/// The CMS publishing one event on the one bus (`cms.<topic>`, key = the document id).
+async fn deliver(pool: &PgPool, topic: &str, payload: Value) {
+    let key = payload["document_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let publisher = bus::Publisher::new("cms", Config::defaults().unwrap().limits.bus.clone());
+    let mut tx = pool.begin().await.unwrap();
+    publisher
+        .publish(
+            &mut tx,
+            bus::Message::new(format!("cms.{topic}"), payload).key(key),
+        )
+        .await
         .unwrap();
-    call(internal_router(s.clone()), req).await
+    tx.commit().await.unwrap();
 }
 
 fn seeded_fields() -> Value {
@@ -107,59 +96,11 @@ async fn statuses(pool: &PgPool) -> Vec<(i32, String, bool)> {
 }
 
 #[sqlx::test(migrations = false)]
-async fn cms_events_are_signed_and_accepted_once(pool: PgPool) {
-    let (s, _bus) = setup(&pool).await;
-    let secret = s.config.cms.secret.clone();
-    let doc = Uuid::now_v7();
-    let id = Uuid::now_v7();
-    let p = saved(
-        doc,
-        1,
-        "message:platform.invitation",
-        seeded_fields(),
-        false,
-    );
-    let (status, v) = deliver(&s, &secret, id, "document.saved", p.clone()).await;
-    assert_eq!(
-        (status, v["status"].as_str()),
-        (StatusCode::OK, Some("accepted"))
-    );
-    let (_, v) = deliver(&s, &secret, id, "document.saved", p.clone()).await;
-    assert_eq!(v["status"], "duplicate");
-    let (_, v) = deliver(&s, &secret, Uuid::now_v7(), "page.published", json!({})).await;
-    assert_eq!(v["status"], "ignored");
-    let (status, _) = deliver(
-        &s,
-        "not-the-secret",
-        Uuid::now_v7(),
-        "document.saved",
-        p.clone(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED);
-    let n: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM bus.messages WHERE topic = 'cms.document.saved'")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(n, 1);
-
-    // Switched off by the configuration: 503, so the CMS retries later.
-    let mut config = Config::defaults().unwrap();
-    config.add_problem(messaging::config::Part::CmsEvents, "test");
-    let off = AppState::new(config, pool.clone()).unwrap();
-    let (status, _) = deliver(&off, &secret, Uuid::now_v7(), "document.saved", p).await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
-}
-
-#[sqlx::test(migrations = false)]
 async fn copy_check_keeps_every_revision_and_uses_the_newest_valid(pool: PgPool) {
     let (s, bus) = setup(&pool).await;
-    let secret = s.config.cms.secret.clone();
     let doc = Uuid::now_v7();
     let send = |version: i32, projection: Value, hidden: bool| {
-        let s = s.clone();
-        let secret = secret.clone();
+        let pool = pool.clone();
         async move {
             let p = saved(
                 doc,
@@ -168,8 +109,7 @@ async fn copy_check_keeps_every_revision_and_uses_the_newest_valid(pool: PgPool)
                 projection,
                 hidden,
             );
-            let (status, _) = deliver(&s, &secret, Uuid::now_v7(), "document.saved", p).await;
-            assert_eq!(status, StatusCode::OK);
+            deliver(&pool, "document.saved", p).await;
         }
     };
     // Nothing yet: the overview says so.
@@ -263,16 +203,13 @@ async fn copy_check_keeps_every_revision_and_uses_the_newest_valid(pool: PgPool)
             .rev,
         3
     );
-    let (status, _) = deliver(
-        &s,
-        &secret,
-        Uuid::now_v7(),
+    deliver(
+        &pool,
         "document.deleted",
         json!({"document_id": doc, "template": "messaging.copy", "space": "messaging",
                "owner_id": null, "external_ref": "message:platform.invitation"}),
     )
     .await;
-    assert_eq!(status, StatusCode::OK);
     bus.drain().await.unwrap();
     assert!(
         cms::in_use(&pool, "platform.invitation")
@@ -291,7 +228,6 @@ async fn copy_check_keeps_every_revision_and_uses_the_newest_valid(pool: PgPool)
 #[sqlx::test(migrations = false)]
 async fn copy_for_no_template_is_shown_and_other_documents_are_skipped(pool: PgPool) {
     let (s, bus) = setup(&pool).await;
-    let secret = s.config.cms.secret.clone();
     let p = saved(
         Uuid::now_v7(),
         1,
@@ -299,7 +235,7 @@ async fn copy_for_no_template_is_shown_and_other_documents_are_skipped(pool: PgP
         seeded_fields(),
         false,
     );
-    deliver(&s, &secret, Uuid::now_v7(), "document.saved", p).await;
+    deliver(&pool, "document.saved", p).await;
     let mut other = saved(
         Uuid::now_v7(),
         1,
@@ -308,7 +244,7 @@ async fn copy_for_no_template_is_shown_and_other_documents_are_skipped(pool: PgP
         false,
     );
     other["template"] = json!("baldosa.ad");
-    deliver(&s, &secret, Uuid::now_v7(), "document.saved", other).await;
+    deliver(&pool, "document.saved", other).await;
     bus.drain().await.unwrap();
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT template, status FROM copies")
         .fetch_all(&pool)

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT payload FROM bus.messages WHERE topic = 'messaging.send' AND correlation_id = $1",
+  "query": "SELECT payload FROM bus.messages WHERE topic = 'store.messaging.request' AND correlation_id = $1",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "5827287714818076429d57200c5a6cceb0adc6d7d21dfa09072272ecf30d7ac6"
+  "hash": "74df41efd35c6d2be7ec73488c0e43cc436e552b42d8a7881dfc83bfae5dcbbe"
 }

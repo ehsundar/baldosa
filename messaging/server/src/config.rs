@@ -37,7 +37,6 @@ pub struct Config {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     pub identity: IdentityConfig,
-    pub cms: CmsConfig,
     pub unsubscribe: UnsubscribeConfig,
     #[serde(default)]
     pub apps: BTreeMap<String, AppConfig>,
@@ -61,11 +60,7 @@ pub struct Config {
 pub enum Part {
     /// Calls to identity (person facts): planning retries until it is fixed.
     Identity,
-    /// Identity's `user.*` events: refused (identity retries them).
-    IdentityEvents,
-    /// The CMS's `document.*` events: refused (the CMS retries them).
-    CmsEvents,
-    /// One app: its requests are refused.
+    /// One app: its requests are refused (dead deliveries of `messaging.requests`).
     App(String),
     /// One external channel: switched off, its dispatches skipped.
     Channel(String),
@@ -88,8 +83,6 @@ impl std::fmt::Display for Problem {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match &self.part {
             Part::Identity => write!(f, "identity: {}", self.message),
-            Part::IdentityEvents => write!(f, "identity events: {}", self.message),
-            Part::CmsEvents => write!(f, "CMS events: {}", self.message),
             Part::App(id) => write!(f, "app {id}: {}", self.message),
             Part::Channel(c) => write!(f, "channel {c}: {}", self.message),
             Part::Unsubscribe => write!(f, "unsubscribe links: {}", self.message),
@@ -129,7 +122,6 @@ impl std::fmt::Debug for DatabaseConfig {
 pub struct IdentityConfig {
     pub internal_url: String,
     pub service_secret: String,
-    pub events_secret: String,
 }
 
 impl std::fmt::Debug for IdentityConfig {
@@ -137,21 +129,6 @@ impl std::fmt::Debug for IdentityConfig {
         f.debug_struct("IdentityConfig")
             .field("internal_url", &self.internal_url)
             .field("service_secret", &"<redacted>")
-            .field("events_secret", &"<redacted>")
-            .finish()
-    }
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct CmsConfig {
-    pub secret: String,
-}
-
-impl std::fmt::Debug for CmsConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CmsConfig")
-            .field("secret", &"<redacted>")
             .finish()
     }
 }
@@ -241,22 +218,11 @@ impl std::fmt::Debug for ResendConfig {
 }
 
 /// An app that may request messages.
-#[derive(Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppConfig {
-    /// Shared HMAC key (`messaging.apps.<ID>.secret`). Empty: not connected.
-    pub secret: String,
     /// Patterns of the message templates it may request (`baldosa.*`).
     pub templates: Vec<String>,
-}
-
-impl std::fmt::Debug for AppConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AppConfig")
-            .field("secret", &"<redacted>")
-            .field("templates", &self.templates)
-            .finish()
-    }
 }
 
 impl AppConfig {
@@ -298,8 +264,6 @@ pub struct MessagingLimits {
     pub inbox_page_size: i64,
     pub inbox_poll_secs: u64,
     pub max_delay_days: i64,
-    pub idempotency_key_chars: usize,
-    pub signature_tolerance_secs: u64,
     pub identity_timeout_secs: u64,
     pub connector_timeout_secs: u64,
     pub unsubscribe_token_days: i64,
@@ -391,16 +355,6 @@ impl Config {
         self.apps
             .get(id)
             .filter(|_| !self.has_problem(&Part::App(id.to_owned())))
-    }
-
-    /// The secret checking identity's events, when that link is on.
-    pub fn identity_events_secret(&self) -> Option<&str> {
-        (!self.has_problem(&Part::IdentityEvents)).then_some(self.identity.events_secret.as_str())
-    }
-
-    /// The secret checking the CMS's events, when that link is on.
-    pub fn cms_secret(&self) -> Option<&str> {
-        (!self.has_problem(&Part::CmsEvents)).then_some(self.cms.secret.as_str())
     }
 
     /// A channel that is on: its configuration and connector's name (`None`: off, unknown or switched
@@ -572,15 +526,6 @@ impl Config {
                 "[identity] internal_url must be http(s)".into(),
             );
         }
-        if let Some(why) = self.secret_problem(&self.identity.events_secret) {
-            add(
-                Part::IdentityEvents,
-                format!("[identity] events_secret: {why}"),
-            );
-        }
-        if let Some(why) = self.secret_problem(&self.cms.secret) {
-            add(Part::CmsEvents, format!("[cms] secret: {why}"));
-        }
         if let Some(why) = self.secret_problem(&self.unsubscribe.secret) {
             add(Part::Unsubscribe, format!("[unsubscribe] secret: {why}"));
         }
@@ -635,7 +580,7 @@ impl Config {
             } else if a.templates.is_empty() {
                 Some("templates lists no pattern".to_owned())
             } else {
-                self.secret_problem(&a.secret)
+                None
             };
             if let Some(why) = why {
                 add(Part::App(id.clone()), why);
@@ -657,11 +602,11 @@ mod tests {
         assert_eq!(c.public_host(), "ehsandar.dev");
         assert!(c.problems().is_empty(), "{:?}", c.problems());
         assert!(
-            c.app("baldosa")
+            c.app("tiles")
                 .unwrap()
                 .may_request("baldosa.rental-expiring")
         );
-        assert!(!c.app("baldosa").unwrap().may_request("platform.invitation"));
+        assert!(!c.app("tiles").unwrap().may_request("platform.invitation"));
     }
 
     #[test]
@@ -677,23 +622,16 @@ mod tests {
     fn development_secrets_switch_links_off_in_production() {
         let c = Config::with_overrides("environment = \"production\"").unwrap();
         assert!(!c.identity_available());
-        assert!(c.identity_events_secret().is_none());
-        assert!(c.cms_secret().is_none());
-        assert!(c.app("baldosa").is_none());
-        assert!(c.app("store").is_none());
+        assert!(
+            c.app("tiles").is_some(),
+            "apps need no secret: the bus is the link"
+        );
         assert!(c.unsubscribe_secret().is_none());
         let ok = Config::with_overrides(
             r#"
             environment = "production"
             [identity]
             service_secret = "test-identity-service-secret"
-            events_secret = "test-identity-events-secret"
-            [cms]
-            secret = "test-cms-app-secret"
-            [apps.baldosa]
-            secret = "test-baldosa-app-secret"
-            [apps.store]
-            secret = "test-store-app-secret"
             [unsubscribe]
             secret = "test-unsubscribe-secret"
             [channels.email]

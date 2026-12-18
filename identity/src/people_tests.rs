@@ -1,13 +1,9 @@
 //! People before sign-in (ADR-0031) against a real database: the internal API, the first sign-in
-//! claiming the row, erasure, the admin site's Add and Erase, and events delivered to a subscriber.
-
-use std::sync::{Arc, Mutex};
+//! claiming the row, erasure, the admin site's Add and Erase, and people's events on the bus.
 
 use axum::{
-    Router,
-    body::{Body, Bytes},
-    http::{HeaderMap, Request, StatusCode, header},
-    routing::post,
+    body::Body,
+    http::{Request, StatusCode, header},
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -208,7 +204,11 @@ async fn apps_create_people_who_later_claim_their_account(db: PgPool) {
     let names: Vec<&str> = events.iter().map(|(t, _)| t.as_str()).collect();
     assert_eq!(
         names,
-        ["user.created", "user.created", "user.first_sign_in"],
+        [
+            "identity.user.created",
+            "identity.user.created",
+            "identity.user.first_sign_in"
+        ],
         "ben signed in, ana was created, ana signed in"
     );
     assert_eq!(events[0].1["origin"], "sign_in");
@@ -267,7 +267,10 @@ async fn only_people_who_never_signed_in_are_erased(db: PgPool) {
     assert!(crate::repo::user_by_id(&db, ana).await.unwrap().is_none());
     assert!(!crate::people::erase(&db, publisher, ana).await.unwrap());
     let last = topics(&db).await.pop().unwrap();
-    assert_eq!(last, ("user.erased".to_owned(), json!({ "user_id": ana })));
+    assert_eq!(
+        last,
+        ("identity.user.erased".to_owned(), json!({ "user_id": ana }))
+    );
 
     // The schedule erases people created longer ago than the configured days.
     let (_, old) = create(
@@ -418,115 +421,28 @@ async fn admins_add_and_erase_people_who_never_signed_in(db: PgPool) {
     assert!(section.body.contains("/admin/bus"));
 }
 
-type Received = Arc<Mutex<Vec<(HeaderMap, Bytes)>>>;
-
-/// A subscriber on a random local port that records what it receives and answers `status`.
-async fn subscriber(status: StatusCode) -> (String, Received) {
-    let got: Received = Arc::default();
-    let seen = got.clone();
-    let app = Router::new().route(
-        "/internal/identity/events",
-        post(move |headers: HeaderMap, body: Bytes| {
-            let seen = seen.clone();
-            async move {
-                seen.lock().unwrap().push((headers, body));
-                status
-            }
-        }),
-    );
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, app).await });
-    (format!("http://{addr}/internal/identity/events"), got)
-}
-
 #[sqlx::test(migrator = "crate::MIGRATOR")]
-async fn subscribers_get_signed_events_and_failures_retry(db: PgPool) {
-    let (url, got) = subscriber(StatusCode::OK).await;
-    let (down_url, down_got) = subscriber(StatusCode::SERVICE_UNAVAILABLE).await;
-    let h = harness(db.clone(), |c| {
-        c.subscribers.insert(
-            "messaging".into(),
-            crate::config::SubscriberConfig {
-                events_url: url.clone(),
-                secret: "dev-messaging-identity-secret".into(),
-                topics: vec!["user.created".into()],
-            },
-        );
-        c.subscribers.insert(
-            "down".into(),
-            crate::config::SubscriberConfig {
-                events_url: down_url.clone(),
-                secret: "dev-down-secret".into(),
-                topics: vec!["user.*".into()],
-            },
-        );
-        c.subscribers.insert(
-            "off".into(),
-            crate::config::SubscriberConfig {
-                events_url: "http://127.0.0.1:9/x".into(),
-                secret: String::new(),
-                topics: vec!["user.*".into()],
-            },
-        );
-    })
-    .await;
-    let bus = crate::jobs::build(db.clone(), h.state.config.clone())
-        .await
-        .unwrap();
+async fn people_events_go_on_the_one_bus_in_order(db: PgPool) {
+    let h = harness(db.clone(), |_| {}).await;
     browser_sign_in(&h, "ana", "/baldosa").await;
     let ana = user_id(&db, "ana@example.com").await;
     crate::repo::set_status_by_email(&db, &h.state.publisher, "ana@example.com", "suspended")
         .await
         .unwrap();
-    bus.drain().await.unwrap();
 
-    // `messaging` wants user.created only: one signed POST, keyed by the message id.
-    let got = got.lock().unwrap().clone();
-    assert_eq!(got.len(), 1);
-    let (headers, body) = &got[0];
-    let sig = headers
-        .get("identity-signature")
-        .and_then(|v| v.to_str().ok());
-    bui_server::signing::verify(
-        "dev-messaging-identity-secret",
-        sig,
-        "POST",
-        "/internal/identity/events",
-        body,
-        time::OffsetDateTime::now_utc().unix_timestamp(),
-        300,
-    )
-    .unwrap();
-    let event: Value = serde_json::from_slice(body).unwrap();
-    assert_eq!(event["topic"], "user.created");
-    assert_eq!(event["payload"]["user_id"], ana.to_string());
-    assert_eq!(
-        headers.get("idempotency-key").unwrap().to_str().unwrap(),
-        event["id"].as_str().unwrap()
-    );
-
-    // `down` answered 503: user.created waits to be retried, and the same person's user.suspended
-    // waits behind it (events of one person stay in order), so nothing is lost or reordered.
-    assert_eq!(down_got.lock().unwrap().len(), 1);
-    let mut waiting: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT d.subscription, m.topic, d.status FROM bus.deliveries d
-           JOIN bus.messages m ON m.id = d.message_id
-          WHERE d.subscription LIKE 'deliver.%'",
+    // Identity's own topics, keyed by the person, so a subscriber in any app sees them in order.
+    let events: Vec<(String, Option<String>, Value)> = sqlx::query_as(
+        "SELECT topic, key, payload FROM bus.messages WHERE app = 'identity' ORDER BY published_at",
     )
     .fetch_all(&db)
     .await
     .unwrap();
-    waiting.sort();
-    let row = |s: &str, t: &str, st: &str| (s.to_owned(), t.to_owned(), st.to_owned());
-    assert_eq!(
-        waiting,
-        [
-            row("deliver.down", "user.created", "failed"),
-            row("deliver.down", "user.suspended", "pending"),
-            row("deliver.messaging", "user.created", "done"),
-            row("deliver.messaging", "user.suspended", "skipped"),
-        ],
-        "an unconnected subscriber has no subscription at all"
+    let topics: Vec<_> = events.iter().map(|e| e.0.as_str()).collect();
+    assert_eq!(topics, ["identity.user.created", "identity.user.suspended"]);
+    assert!(
+        events
+            .iter()
+            .all(|e| e.1.as_deref() == Some(ana.to_string().as_str()))
     );
+    assert_eq!(events[0].2["user_id"], ana.to_string());
 }

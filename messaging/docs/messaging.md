@@ -3,7 +3,9 @@
 > **Status: accepted; steps 1–6 of §15 built (2026-12-18; switched on in production by the owner,
 > [Platform runbook §7](../../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend)).** Decisions:
 > [ADR-0030](../../docs/adr/0030-messaging-service.md) (the service, templates, connectors, the bus),
-> [ADR-0031](../../docs/adr/0031-people-before-sign-in.md) (people in identity before they sign in). Step 1, identity's
+> [ADR-0031](../../docs/adr/0031-people-before-sign-in.md) (people in identity before they sign in),
+> [ADR-0034](../../docs/adr/0034-one-database-schema-per-app.md) (one database and one bus: requests and
+> events arrive as bus messages, not signed HTTP). Step 1, identity's
 > part: [Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events). Step 2, the messaging core:
 > as built in §15a; the inbox in apps §15b, email §15c, the first real messages §15d, campaigns §15e.
 > Step 7 (other channels) is not built.
@@ -15,7 +17,7 @@ the repository) with **parameters**, for a **user id**. The template's **wording
 that editors change without a release. Messaging checks the person, their **consent** for the template's
 **category**, renders the wording, keeps the message in the person's inbox, and sends one **dispatch** per
 external channel through the **connector** configured for that channel; providers are switched in config.
-Every step is a delivery on messaging's **bus**, with retries, dead letters and a timeline per message.
+Every step is a delivery on the platform's one **bus**, with retries, dead letters and a timeline per message.
 People who have never signed in are created in identity first, so when they sign in they find everything
 that was sent to them.
 
@@ -41,16 +43,18 @@ flowchart LR
         fin[Finexito]
         idn[identity]
     end
-    bal & fin & idn -- own bus: deliver.messaging --> mi[messaging internal :8089<br/>POST /internal/messages]
-    mi --> mbus[(messaging bus)]
+    bal & fin & idn -- "&lt;app&gt;.messaging.request" --> mbus[(the one bus)]
+    mbus -- messaging.requests --> mi[accept: template, params]
+    mi -- messaging.message.requested --> mbus
     mbus -- message-plan --> plan{person · consent · copy}
-    plan -- inbox item --> mdb[(PostgreSQL messaging)]
-    plan -- dispatch.send --> ds[dispatch-send.email]
+    plan -- inbox item --> mdb[(PostgreSQL baldosa<br/>schema messaging)]
+    plan -- messaging.dispatch.send.email --> ds[dispatch-send.email]
     ds -- connector --> prov[Email provider]
     prov -- webhook --> mp[messaging public :8088<br/>/messaging/hooks/…]
-    mp -- provider.event --> mbus
+    mp -- messaging.provider.event --> mbus
     plan -. GET /internal/users/{id} .-> ii[identity internal :8082]
-    cms[CMS bus] -- document.* messaging.copy --> mi
+    cms[CMS] -- cms.document.* --> mbus
+    idn -- identity.user.* --> mbus
     browser[Browser in any app] -- /<app>/api/v1/ui/screens/inbox/* --> gw[Caddy messaging_inbox] --> mp
 ```
 
@@ -132,13 +136,11 @@ messaging's check below rather than by a Publish step (the CMS has no draft for 
 per message template, owned by nobody (`owner_id` null), `external_ref = message:<id>`; editors write them
 in the CMS admin's **Documents** (**+** new, **Edit**), and `cms seed` creates them from
 `messaging/server/copy/<id>.md` (TOML front matter, one string per field, nothing after it). The
-template projects every field, so `document.saved` carries the whole wording.
+template projects every field, so `cms.document.saved` carries the whole wording.
 
-**Messaging keeps the copy it may use.** The CMS delivers to messaging like to Baldosa (`[apps.messaging]
-templates = ["messaging.copy"]`, events to `http://127.0.0.1:8089/internal/cms/events`, header
-`Cms-Signature`, secret `cms.secret` on messaging's side). The receiver puts each event on messaging's bus
-as `cms.document.saved` / `cms.document.deleted` (dedup `cms:<message id>`) and does nothing else. Its
-`copy-check` subscription:
+**Messaging keeps the copy it may use.** Messaging's `copy-check` subscription (`messaging.copy-check`)
+takes the CMS's `cms.document.*` from the one bus, like Baldosa and Finexito do; the CMS needs no link
+for it (`[apps.messaging] templates = ["messaging.copy"]` only says who owns the template):
 
 1. finds the message template from `external_ref` (unknown: stored as refused, "Copy for no template" in
    the admin's Templates; another CMS template or no `message:` name: skipped);
@@ -281,70 +283,62 @@ pub trait WebhookVerifier: Send + Sync {
 
 ### 7.1 Requesting a message (apps → messaging)
 
-```text
-POST 127.0.0.1:8089/internal/messages            Messaging-App: baldosa
-Messaging-Signature: t=…,v1=…                    (the store's signing, store-contract.md, with these header names)
-Idempotency-Key: <the app's bus message id, or a business key>
+An app asks for a message by publishing, in the transaction of the change that caused it, on **its own**
+topic `<app>.messaging.request` (`messaging_client::send` / `request` build it):
 
-{ "template": "baldosa.rental-expiring",
-  "to": ["0193…"],                               // 1 … limits.messaging.recipients_per_request user ids
-  "params": { "x": 12, "y": 40, "ends_at": "…", "tile_url": "…" },
-  "correlation_id": "0193…",                     // optional: the app's story (the rental)
-  "send_at": null }                              // optional: a time, at most limits.messaging.max_delay_days ahead
+```text
+topic   tiles.messaging.request          (the prefix is the asking app)
+key     tiles:0193…                      (the app and the first recipient)
+payload { "template": "baldosa.rental-expiring",
+          "to": ["0193…"],               // 1 … limits.messaging.recipients_per_request user ids
+          "params": { "x": 12, "y": 40, "ends_at": "…", "tile_url": "…" },
+          "correlation_id": "0193…",     // optional: the app's story (the rental)
+          "send_at": null }              // optional: a time, at most limits.messaging.max_delay_days ahead
 ```
 
-- `202 {"messages": [{"user_id", "message_id"}]}`; the same `(app, Idempotency-Key, user)` again answers
-  the same ids and does nothing. `422` for an unknown template, a template the app may not request, or
-  invalid parameters (named, as sentences); `401` for a bad signature. Nothing is checked against the
-  person here (that is plan time), so the call never needs identity.
-- It inserts one `messages` row per recipient and publishes `message.requested` for each (key = user id,
-  so one person's messages are planned in order; `available_at = send_at`).
-- As built: `400 invalid` or `missing_idempotency_key` (at most `limits.messaging.idempotency_key_chars`),
-  `409 idempotency_key_reused` (the key was used for another template), and the `422` codes
-  `unknown_template`, `template_not_allowed` (the template's `senders` and the app's `templates` patterns
-  must both allow it), `invalid_params` (with `problems`, one sentence each), `params_too_large`,
-  `bad_recipients`, `send_at_too_late`; every refusal is `{error, message, problems}`. Repeated recipients
-  count once. Messaging's own messages (invitations, app `messaging`) go through the same code without HTTP.
+- Messaging's `messaging.requests` subscription (`*.messaging.request`) reads the asking app from the topic.
+  It must be listed in `[apps.<app>]` (or be messaging itself); its `templates` patterns and the
+  template's `senders` must both allow the template. The bus message id is the idempotency key: the same
+  `(app, key, user)` again answers the same message ids and does nothing.
+- It inserts one `messages` row per recipient and publishes `messaging.message.requested` for each (key =
+  user id, so one person's messages are planned in order; `available_at = send_at`). Nothing is checked
+  against the person here (that is plan time), so a request never needs identity.
+- A refusal (`unknown_template`, `template_not_allowed`, `invalid_params` with one sentence per problem,
+  `params_too_large`, `bad_recipients`, `send_at_too_late`, an app not in `[apps]`) is a **dead delivery**
+  with the reason, in the bus admin; a database error is retried. Repeated recipients count once.
+  Messaging's own messages (invitations, app `messaging`) go through the same code (`requests::accept`).
+- The key is `<app>:<first recipient>`, so a dead request blocks only that app's later requests for that
+  person, until the admin replays or skips it.
 
 **`messaging-client`** (`messaging/client`, a path dependency like `bus`) holds the wire types
-(`MessageRequest`, `Accepted`, `Refusal`), the signing (`signed_headers`), `send(template, user, params)` and
-`request(&MessageRequest)`, which return the `bus::Message` (topic `messaging.send`, key the first
-recipient) an app publishes in its own transaction, and `deliver`, the handler of the app's
-`deliver.messaging` subscription: it posts the request with the bus message id as `Idempotency-Key`; a
-refusal is fatal (a dead delivery in the app's bus admin), anything else is retried. The app puts a
-`messaging_client::Client` (its id, secret, `http://127.0.0.1:8089`, a timeout) in its bus state.
-- **Apps call it from their own bus**: a remote subscription `deliver.messaging` on topic
-  `messaging.send` (`{template, to, params, correlation_id}`), with the bus message id as the
-  `Idempotency-Key`. A small shared crate, `messaging-client`, gives the request types, the signing and that
-  handler, so an app's code is `publisher.publish(tx, messaging_client::send("baldosa.rental-expiring", user, params))`
-  in the transaction of the change that caused it.
+(`MessageRequest`, `Accepted`, `Refusal`, `Queued`), `topic(app)` / `app_of(topic)`, and
+`send(app, template, user, params)` / `request(app, &MessageRequest)`, which return the `bus::Message` an
+app publishes: `publisher.publish(tx, messaging_client::send("tiles", "baldosa.rental-expiring", user, params))`.
 
 ### 7.2 Inside messaging
 
 | Topic | Subscription | Does |
 |---|---|---|
-| `message.requested` | `message-plan` (local; calls identity first) | Person facts from identity; status and `reach_never_signed_in`; newest valid copy; render; insert the **inbox item**; per external channel of the template: consent, cap, suppression, endpoint → a `dispatches` row `queued` (publish `dispatch.send`, key `user:channel`) or `skipped` with the reason. Message `planned` |
-| `dispatch.send` | `dispatch-send.email` (remote; one per channel) | Resolve the address (identity's email at send time), connector `send` with the dispatch id as idempotency key → `sent` + provider id; `Retry` → back-off; `Permanent` → `failed` (and a suppression when asked). Bus retry policy per channel in `[channels.*] retry` |
-| `provider.event` | `dispatch-status` (local) | Match by provider id (or the tags): `delivered`, `bounced` (suppress if hard), `complained` (suppress, and turn marketing off), `opened` and `clicked` only if `[channels.email] track = true` (off by default) |
+| `messaging.message.requested` | `message-plan` (local; calls identity first) | Person facts from identity; status and `reach_never_signed_in`; newest valid copy; render; insert the **inbox item**; per external channel of the template: consent, cap, suppression, endpoint → a `dispatches` row `queued` (publish `messaging.dispatch.send.<channel>`, key `user:channel`) or `skipped` with the reason. Message `planned` |
+| `messaging.dispatch.send.<channel>` | `dispatch-send.email` (remote; one per channel) | Resolve the address (identity's email at send time), connector `send` with the dispatch id as idempotency key → `sent` + provider id; `Retry` → back-off; `Permanent` → `failed` (and a suppression when asked). Bus retry policy per channel in `[channels.*] retry` |
+| `messaging.provider.event` | `dispatch-status` (local) | Match by provider id (or the tags): `delivered`, `bounced` (suppress if hard), `complained` (suppress, and turn marketing off), `opened` and `clicked` only if `[channels.email] track = true` (off by default) |
 | `cms.document.saved` · `deleted` | `copy-check` (local) | §3 |
-| `campaign.started` · `campaign.batch` | `campaign-fanout` (local) | §9 |
-| `identity.user.created` · `identity.user.erased` (identity's `user.*`, relayed) | `people-sync` (local) | `user.created` with `origin` `invited`: a `platform.invitation` request; `user.erased`: delete the person's messages, inbox, preferences, endpoints; keep suppressions (hashes) |
+| `messaging.campaign.started` · `messaging.campaign.page` | `campaign-start`, `campaign-page` (local) | §9 |
+| `identity.user.*` (identity's, on the one bus) | `people-sync` (local) | `user.created` with `origin` `invited`: a `platform.invitation` request; `user.erased`: delete the person's messages, inbox, preferences, endpoints; keep suppressions (hashes) |
 | schedule `inbox-prune` | `inbox-prune` | Archived items older than `retention.archived_inbox_days` |
 
 As built (step 2):
 
-- The send topic is per channel, `dispatch.send.<channel>` (`dispatch.send.email`), so each
+- Subscription names in this section are messaging's (`messaging.message-plan` on the bus).
+- The send topic is per channel, `messaging.dispatch.send.<channel>` (`.email`), so each
   `dispatch-send.<channel>` subscription sees only its own; key `user:channel`, dedup `send:<dispatch id>`.
 - An unknown person is `skipped` ("identity does not know this person"), like a suspended one, rather than a
   dead delivery: the Messages screen shows it. Identity being away, or no valid copy yet, is retried.
 - The rendered content is kept on the dispatch (`dispatches.content`, migration 0002) from plan to send,
   so sending never renders again, and cleared once the dispatch is final. The address is read from
   identity again at send time (masked and hashed on the dispatch; never stored).
-- Identity's events arrive at `POST /internal/identity/events` (`Identity-Signature`,
-  `identity.events_secret`; identity's `[subscribers.messaging]`), are relayed onto messaging's bus as
-  `identity.user.created` / `identity.user.erased` (dedup `identity:<identity's message id>`, key the user
-  id; other `user.*` topics are answered `ignored`) and handled by `people-sync`. The CMS's receiver is the
-  same code (`internal::relay`). `user.created` with `origin` `invited` becomes a `platform.invitation`
+- Identity's events are its own topics on the one bus; `people-sync` takes `identity.user.*` and acts on
+  `identity.user.created` and `identity.user.erased` (others are skipped). `identity.user.created` with `origin` `invited` becomes a `platform.invitation`
   request from app `messaging` (key `invitation:<user id>`): `inviter` = `created_by_user`, `join_url` =
   `<public_origin>/<created_by_app>/`, or `<public_origin>/` for identity's own admin (`platform`). Without a
   `created_by_user` (identity's CLI) nothing is sent: the template names the inviter. `user.erased` deletes
@@ -360,7 +354,7 @@ As built (step 2):
   unless `allow_dev_in_production`) and `scripted` (tests). Resend and its webhooks came with step 4 (§15c).
 
 The provider webhook (`POST /messaging/hooks/{connector}` on the public listener) verifies the provider's
-signature, publishes `provider.event` (dedup by the provider's event id) and answers `200`; it does nothing
+signature, publishes `messaging.provider.event` (dedup by the provider's event id) and answers `200`; it does nothing
 else, so it cannot fail half-way.
 
 ### 7.3 States
@@ -536,13 +530,13 @@ The invitation chain, end to end and on two buses:
 sequenceDiagram
     participant A as Admin (or an app's "invite" screen)
     participant I as identity
-    participant IB as identity bus
+    participant IB as the one bus
     participant M as messaging
     participant P as Email provider
     A->>I: Invite ana@example.com
-    I->>I: create user (origin invited) + publish user.created in one transaction
-    IB->>M: deliver.messaging: POST /internal/identity/events (Idempotency-Key = bus message id)
-    M->>M: user.created (invited) → message.requested(platform.invitation) → plan: never signed in, invitation cap ok, copy rev 3 → inbox item + dispatch
+    I->>I: create user (origin invited) + publish identity.user.created in one transaction
+    IB->>M: people-sync (a delivery of identity.user.created)
+    M->>M: user.created (invited) → messaging.message.requested(platform.invitation) → plan: never signed in, invitation cap ok, copy rev 3 → inbox item + dispatch
     M->>P: dispatch-send.email (idempotency key = dispatch id)
     P-->>M: webhook delivered
     Note over A,P: Later: Ana signs in with Google (verified ana@example.com) → same user id → her inbox shows the invitation
@@ -555,8 +549,8 @@ sequenceDiagram
 (`environment = "production"`) refuses `dev` connectors on enabled channels, empty provider keys,
 `dev-` secrets and an http `public_origin`.
 
-As built (step 2): the listeners are `[server] bind` / `internal_bind`; `[identity]` also has `events_secret`
-(identity's events) and `[cms] secret` (the CMS's); `[channels.email] connector = "dev"` and
+As built (step 2): the listeners are `[server] bind` / `internal_bind` (the internal one serves only
+`/healthz` since ADR-0034); `[channels.email] connector = "dev"` and
 `[connectors.dev]`; the caps are in [Limits §8](../../tiles/docs/limits.md#8-configuration). Step 4 added `[unsubscribe]
 secret`, `[connectors.resend]`, `[channels.email] senders` (the From per app), `allow_only` and `track`, and
 the unsubscribe and webhook caps (§15c); step 6 added `campaign_batch_size`, `campaign_ids_max` and
@@ -572,11 +566,9 @@ internal = "127.0.0.1:8089"
 internal_url = "http://127.0.0.1:8082"
 service_secret = ""                  # messaging.identity.service_secret
 
-[apps.baldosa]                       # who may request messages; secret shared with the app
-secret = ""                          # messaging.apps.baldosa.secret
-templates = ["baldosa.*"]
+[apps.tiles]                         # who may request messages (by their app on the bus) and which
+templates = ["baldosa.*"]            # templates; no secret: requests are bus messages (ADR-0034)
 [apps.store]
-secret = ""                          # messaging.apps.store.secret (receipts)
 templates = ["store.*"]
 
 [categories.service]
@@ -651,6 +643,12 @@ Every cap is also listed in [Limits](../../tiles/docs/limits.md#8-configuration)
 7. Later, each on its own: SMS / WhatsApp (phone numbers in identity first), Telegram (link a chat from the
    preferences screen), web push (VAPID; a new dependency to decide then), status events to apps,
    languages.
+
+**One bus (ADR-0034, 2026-12-18).** The internal HTTP API (`POST /internal/messages`), the relays of
+identity's and the CMS's events (`/internal/identity/events`, `/internal/cms/events`), their secrets and
+the apps' `deliver.messaging` subscriptions are gone: apps publish `<app>.messaging.request`, and messaging
+subscribes to `identity.user.*` and `cms.document.*` (§7). The "as built" notes below describe each step
+as it was built; where they mention those links, §3 and §7 are current.
 
 ## 15a. Step 2 as built (2026-12-16)
 

@@ -4,34 +4,25 @@
 //! Baldosa's bus, so either side can be down and catch up:
 //!
 //! ```text
-//! CMS ── POST /internal/cms/events (signed) ──▶ [`events`] ── publish cms.document.* (dedup cms:<id>)
-//!   cms.document.saved   ──▶ `ads-project`        ([`project`]): upsert the listing, queue its picture
-//!   cms.document.deleted ──▶ `ads-project`        ([`project`]): withdraw and delete the listing
-//!   tile-images.render   ──▶ `tile-images-render` ([`render`]): master → i/{id}/{size}.webp, ready
-//!   tile-images.sweep    ──▶ `tile-images-sweep`  ([`sweep`], every cms.render_sweep_secs): pictures
-//!                            still waiting (or back on the wall after moderation) are queued again
+//! cms.document.saved       ──▶ `tiles.ads-project`        ([`project`]): upsert the listing, queue its picture
+//! cms.document.deleted     ──▶ `tiles.ads-project`        ([`project`]): withdraw and delete the listing
+//! tiles.tile-images.render ──▶ `tiles.tile-images-render` ([`render`]): master → i/{id}/{size}.webp, ready
+//! tiles.tile-images.sweep  ──▶ `tiles.tile-images-sweep`  ([`sweep`], every cms.render_sweep_secs):
+//!                              pictures still waiting (or back on the wall after moderation) are queued again
 //! ```
 //!
-//! The CMS retries an event until Baldosa answers `2xx`; `cms resend` there publishes them again.
+//! The CMS's events come from the one bus (ADR-0034); documents of other templates are skipped, and
+//! `cms resend` there publishes them again.
 
 use std::{sync::Arc, time::Duration};
 
-use axum::{
-    Json, Router,
-    body::Bytes,
-    extract::State,
-    http::{HeaderMap, Method, StatusCode, Uri},
-    response::{IntoResponse, Response},
-    routing::post,
-};
 use bus::{Ctx, Delivered, HandlerError, HandlerResult, Outcome};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    app::AppState,
     config::Config,
     outbox, published,
     repo::images::{self, CropJson, Ready},
@@ -40,8 +31,8 @@ use crate::{
 
 pub const DOCUMENT_SAVED: &str = "cms.document.saved";
 pub const DOCUMENT_DELETED: &str = "cms.document.deleted";
-pub const RENDER: &str = "tile-images.render";
-pub const SWEEP: &str = "tile-images.sweep";
+pub const RENDER: &str = "tiles.tile-images.render";
+pub const SWEEP: &str = "tiles.tile-images.sweep";
 /// The CMS template of ads.
 pub const TEMPLATE: &str = "baldosa.ad";
 pub const SIGNATURE_HEADER: &str = "cms-signature";
@@ -70,98 +61,6 @@ fn services(ctx: &Ctx) -> Result<&Services, HandlerError> {
     ctx.state::<Arc<Services>>()
         .map(AsRef::as_ref)
         .ok_or_else(|| HandlerError::fatal("the bus was built without the CMS services"))
-}
-
-// --- Intake -----------------------------------------------------------------------------------------
-
-/// `POST /internal/cms/events` on the internal listener.
-pub fn router() -> Router<AppState> {
-    Router::new().route("/internal/cms/events", post(events))
-}
-
-fn answer(status: StatusCode, body: Value) -> Response {
-    (status, Json(body)).into_response()
-}
-
-#[derive(Deserialize)]
-struct Envelope {
-    id: Uuid,
-    topic: String,
-    payload: Value,
-}
-
-/// Checks the CMS's signature and puts the event on Baldosa's bus, once (dedup `cms:<message id>`).
-pub async fn events(
-    State(state): State<AppState>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let production = state.config.environment == crate::config::Environment::Production;
-    if !state.config.cms.enabled(production) {
-        return answer(
-            StatusCode::SERVICE_UNAVAILABLE,
-            json!({ "error": "cms_disabled" }),
-        );
-    }
-    let target = uri.path_and_query().map_or(uri.path(), |p| p.as_str());
-    if let Err(e) = bui_server::signing::verify(
-        &state.config.cms.secret,
-        headers.get(SIGNATURE_HEADER).and_then(|v| v.to_str().ok()),
-        method.as_str(),
-        target,
-        &body,
-        OffsetDateTime::now_utc().unix_timestamp(),
-        state.config.limits.cms.signature_tolerance_secs,
-    ) {
-        tracing::warn!(error = %e, "CMS event with a bad signature");
-        return answer(
-            StatusCode::UNAUTHORIZED,
-            json!({ "error": "invalid_signature" }),
-        );
-    }
-    let Ok(env) = serde_json::from_slice::<Envelope>(&body) else {
-        return answer(StatusCode::BAD_REQUEST, json!({ "error": "invalid" }));
-    };
-    let topic = match env.topic.as_str() {
-        "document.saved" => DOCUMENT_SAVED,
-        "document.deleted" => DOCUMENT_DELETED,
-        _ => return answer(StatusCode::OK, json!({ "status": "ignored" })),
-    };
-    let key = env
-        .payload
-        .get("document_id")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let publisher = bus::Publisher::new(state.config.limits.bus.clone());
-    let run = async {
-        let mut tx = state.db.begin().await?;
-        let p = publisher
-            .publish(
-                &mut tx,
-                bus::Message::new(topic, env.payload)
-                    .key(key)
-                    .dedup(format!("cms:{}", env.id)),
-            )
-            .await?;
-        tx.commit().await?;
-        Ok::<bool, anyhow::Error>(p.duplicate)
-    };
-    match run.await {
-        Ok(duplicate) => answer(
-            StatusCode::OK,
-            json!({ "status": if duplicate { "duplicate" } else { "accepted" } }),
-        ),
-        Err(e) => {
-            tracing::error!(error = %e, "could not accept a CMS event");
-            answer(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                json!({ "error": "internal" }),
-            )
-        }
-    }
 }
 
 // --- Projection -------------------------------------------------------------------------------------
@@ -461,7 +360,7 @@ pub async fn fetch_and_project(
     .await?;
     let d: SavedDoc =
         serde_json::from_slice(&body).map_err(|e| CmsError::Unavailable(e.to_string()))?;
-    let publisher = bus::Publisher::new(config.limits.bus.clone());
+    let publisher = bus::Publisher::new(crate::db::SCHEMA, config.limits.bus.clone());
     let run = async {
         let mut tx = db.begin().await?;
         let applied = apply_saved(&mut tx, &d).await?;

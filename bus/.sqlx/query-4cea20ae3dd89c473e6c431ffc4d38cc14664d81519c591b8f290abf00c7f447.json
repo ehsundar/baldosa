@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT pg_try_advisory_xact_lock(hashtext('bus.beat')) AS \"leader!\"",
+  "query": "SELECT pg_try_advisory_xact_lock(hashtext('bus.beat.' || $1)) AS \"leader!\"",
   "describe": {
     "columns": [
       {
@@ -11,11 +11,13 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Text"
+      ]
     },
     "nullable": [
       null
     ]
   },
-  "hash": "e33d0f7df40a3aeb299ea93dc7241033f6be7b1b840e66d705d72d37b89d2775"
+  "hash": "4cea20ae3dd89c473e6c431ffc4d38cc14664d81519c591b8f290abf00c7f447"
 }

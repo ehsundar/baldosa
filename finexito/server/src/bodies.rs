@@ -1,29 +1,22 @@
 //! Task descriptions are CMS documents (ADR-0029, `cms/docs/content-templates.md` §2.2): template
 //! `finexito.task-body`, one per task, owned by its owner. Finexito keeps the text as `description`
 //! (search, previews, and the task screen's fallback) and the CMS holds the document; the task
-//! screen embeds the CMS's view of it. Everything runs on Finexito's bus, so either side can be down
-//! and catch up:
+//! screen embeds the CMS's view of it. Everything runs on the one bus (ADR-0034), so either side can
+//! be down and catch up:
 //!
 //! ```text
-//! task.update (description) ── body_pending, publish task-body.sync ──▶ `task-body-sync` ([`sync`]):
-//!     create, update or delete the CMS document; clears body_pending
-//! CMS ── POST /internal/cms/events (signed) ──▶ [`events`] ── publish cms.document.* (dedup cms:<id>)
-//!     cms.document.saved / deleted ──▶ `task-body-project` ([`project`]): description from the CMS
-//!     (edited in the CMS's own form), unless an edit made here is still on its way
-//! task-bodies.sweep ──▶ `task-bodies-sweep` ([`sweep`], every cms.sweep_secs): descriptions still
-//!     waiting are queued again; documents of deleted tasks (cms_deletions) are deleted in the CMS
+//! task.update (description) ── body_pending, publish finexito.task-body.sync ──▶
+//!     `finexito.task-body-sync` ([`sync`]): create, update or delete the CMS document; clears body_pending
+//! cms.document.saved / deleted (the CMS's own topics) ──▶ `finexito.task-body-project` ([`project`]):
+//!     description from the CMS (edited in the CMS's own form), unless an edit made here is still on its
+//!     way; other templates' documents are skipped
+//! finexito.task-bodies.sweep ──▶ `finexito.task-bodies-sweep` ([`sweep`], every cms.sweep_secs):
+//!     descriptions still waiting are queued again; documents of deleted tasks (cms_deletions) are
+//!     deleted in the CMS
 //! ```
 
 use std::time::Duration;
 
-use axum::{
-    Json, Router,
-    body::Bytes,
-    extract::State,
-    http::{HeaderMap, Method, StatusCode, Uri},
-    response::{IntoResponse, Response},
-    routing::post,
-};
 use bus::{Ctx, Delivered, HandlerError, HandlerResult, Outcome};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -31,13 +24,10 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::{
-    app::AppState,
-    config::{Config, Environment},
-};
+use crate::config::{Config, Environment};
 
-pub const SYNC: &str = "task-body.sync";
-pub const SWEEP: &str = "task-bodies.sweep";
+pub const SYNC: &str = "finexito.task-body.sync";
+pub const SWEEP: &str = "finexito.task-bodies.sweep";
 pub const DOCUMENT_SAVED: &str = "cms.document.saved";
 pub const DOCUMENT_DELETED: &str = "cms.document.deleted";
 /// The CMS template of task descriptions.
@@ -81,106 +71,13 @@ pub async fn queue(c: &mut PgConnection, config: &Config, task: i64) -> Result<(
     sqlx::query!("UPDATE tasks SET body_pending = true WHERE id = $1", task)
         .execute(&mut *c)
         .await?;
-    bus::Publisher::new(config.limits.bus.clone())
+    bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone())
         .publish(
             c,
             bus::Message::new(SYNC, json!({ "task_id": task })).key(task.to_string()),
         )
         .await?;
     Ok(())
-}
-
-// --- Intake -----------------------------------------------------------------------------------------
-
-/// `POST /internal/cms/events` on the internal listener.
-pub fn router(state: AppState) -> Router {
-    Router::new()
-        .route("/internal/cms/events", post(events))
-        .with_state(state)
-}
-
-fn answer(status: StatusCode, body: Value) -> Response {
-    (status, Json(body)).into_response()
-}
-
-#[derive(Deserialize)]
-struct Envelope {
-    id: Uuid,
-    topic: String,
-    payload: Value,
-}
-
-/// Checks the CMS's signature and puts the event on Finexito's bus, once (dedup `cms:<message id>`).
-pub async fn events(
-    State(state): State<AppState>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    if !enabled(&state.config) {
-        return answer(
-            StatusCode::SERVICE_UNAVAILABLE,
-            json!({ "error": "cms_disabled" }),
-        );
-    }
-    let target = uri.path_and_query().map_or(uri.path(), |p| p.as_str());
-    if let Err(e) = bui_server::signing::verify(
-        &state.config.cms.secret,
-        headers.get(SIGNATURE_HEADER).and_then(|v| v.to_str().ok()),
-        method.as_str(),
-        target,
-        &body,
-        OffsetDateTime::now_utc().unix_timestamp(),
-        state.config.limits.cms.signature_tolerance_secs,
-    ) {
-        tracing::warn!(error = %e, "CMS event with a bad signature");
-        return answer(
-            StatusCode::UNAUTHORIZED,
-            json!({ "error": "invalid_signature" }),
-        );
-    }
-    let Ok(env) = serde_json::from_slice::<Envelope>(&body) else {
-        return answer(StatusCode::BAD_REQUEST, json!({ "error": "invalid" }));
-    };
-    let topic = match env.topic.as_str() {
-        "document.saved" => DOCUMENT_SAVED,
-        "document.deleted" => DOCUMENT_DELETED,
-        _ => return answer(StatusCode::OK, json!({ "status": "ignored" })),
-    };
-    let key = env
-        .payload
-        .get("document_id")
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned();
-    let publisher = bus::Publisher::new(state.config.limits.bus.clone());
-    let run = async {
-        let mut tx = state.db.begin().await?;
-        let p = publisher
-            .publish(
-                &mut tx,
-                bus::Message::new(topic, env.payload)
-                    .key(key)
-                    .dedup(format!("cms:{}", env.id)),
-            )
-            .await?;
-        tx.commit().await?;
-        Ok::<bool, anyhow::Error>(p.duplicate)
-    };
-    match run.await {
-        Ok(duplicate) => answer(
-            StatusCode::OK,
-            json!({ "status": if duplicate { "duplicate" } else { "accepted" } }),
-        ),
-        Err(e) => {
-            tracing::error!(error = %e, "could not accept a CMS event");
-            answer(
-                StatusCode::INTERNAL_SERVER_ERROR,
-                json!({ "error": "internal" }),
-            )
-        }
-    }
 }
 
 // --- The CMS's internal API ---------------------------------------------------------------------------
@@ -487,7 +384,12 @@ pub async fn sweep(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
 
 /// Finexito's bus: the CMS link's subscriptions and schedule (when it is on).
 pub async fn build_bus(pool: sqlx::PgPool, config: &Config) -> anyhow::Result<bus::Bus> {
-    let mut b = bus::Bus::builder(pool, config.bus.clone(), config.limits.bus.clone());
+    let mut b = bus::Bus::builder(
+        pool,
+        crate::SCHEMA,
+        config.bus.clone(),
+        config.limits.bus.clone(),
+    );
     if enabled(config) {
         let shared = std::sync::Arc::new(config.clone());
         b = b

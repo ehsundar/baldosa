@@ -246,7 +246,7 @@ answered `rejected` is never applied by a later delivery.
 
 **Wallet holds** (migration 0023, [Coins](coins-and-rentals.md) §6.1). A coin payment is a hold in the
 platform wallet: the rental (with `hold_id`; a deferrable foreign key, checked at commit), its `wallet_holds`
-row and a `wallet.capture` bus message are written in one transaction. `wallet_holds.status` goes `held → captured`, or
+row and a `tiles.wallet.capture` bus message are written in one transaction. `wallet_holds.status` goes `held → captured`, or
 `held → lost` when it could not be captured for good: released by the store first, unknown to it, or
 every attempt failed (`settled_at` set exactly when settled; a later successful capture, e.g. an admin
 replaying the dead delivery, moves `lost → captured`). A hold that could

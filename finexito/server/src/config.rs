@@ -34,15 +34,7 @@ pub struct Config {
     pub bus: bus::Config,
     /// The link to the CMS (ADR-0029): task descriptions are CMS documents.
     pub cms: CmsConfig,
-    /// The loopback listener the CMS calls (`/internal/cms/events`); the gateway never routes it.
-    pub internal: InternalConfig,
     pub limits: Limits,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct InternalConfig {
-    pub bind: String,
 }
 
 /// `[cms]`: the link to the CMS (cms/docs/content-templates.md §9).
@@ -117,8 +109,6 @@ pub struct Limits {
 pub struct CmsLimits {
     /// One call to the CMS's internal API.
     pub request_timeout_secs: u64,
-    /// A signed event further than this from now is refused.
-    pub signature_tolerance_secs: u64,
     /// Descriptions (and deleted documents) handled per sweep.
     pub sweep_batch: i64,
     /// A description still waiting this long is queued again by the sweep.
@@ -176,22 +166,7 @@ impl Config {
     /// Extracts and checks the configuration from the layered tree (`kit::App::config`).
     pub fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
         let config: Self = figment.extract().map_err(Box::new)?;
-        config.check()?;
         Ok(config)
-    }
-
-    fn check(&self) -> Result<(), ConfigError> {
-        let loopback = self
-            .internal
-            .bind
-            .parse::<std::net::SocketAddr>()
-            .is_ok_and(|a| a.ip().is_loopback());
-        if !loopback {
-            return Err(ConfigError::Invalid(
-                "internal.bind must be a loopback address".into(),
-            ));
-        }
-        Ok(())
     }
 }
 

@@ -29,17 +29,23 @@ use crate::{
     },
 };
 
-/// Topics (store/docs/store.md §5.3).
+/// Topics (store/docs/store.md §5.3), on the one bus (ADR-0034).
 pub mod topics {
-    pub const STRIPE_EVENT: &str = "stripe.event";
-    pub const PAYMENT_RESULT: &str = "payment.result";
+    pub const STRIPE_EVENT: &str = "store.stripe.event";
+    pub const PAYMENT_RESULT: &str = "store.payment.result";
     /// A paid Stripe charge's settled amount, fee and hosted invoice, fetched after the order is paid.
-    pub const PAYMENT_SETTLE: &str = "payment.settle";
-    pub const ORDER_PAID: &str = "order.paid";
-    pub const GRANT_ISSUED: &str = "grant.issued";
-    pub const GRANT_REVOKE_REQUESTED: &str = "grant.revoke_requested";
-    pub const GRANT_RESULT: &str = "grant.result";
-    pub const ORDER_REFUNDED: &str = "order.refunded";
+    pub const PAYMENT_SETTLE: &str = "store.payment.settle";
+    pub const ORDER_PAID: &str = "store.order.paid";
+    /// For the app owning the grant type (store/docs/store-contract.md): it subscribes to `store.grant.*`.
+    pub const GRANT_ISSUED: &str = "store.grant.issued";
+    pub const GRANT_REVOKE_REQUESTED: &str = "store.grant.revoke_requested";
+    /// Both grant events.
+    pub const GRANT_EVENTS: &str = "store.grant.*";
+    /// The store's own answer for its grant types (`wallet.coins`).
+    pub const GRANT_RESULT: &str = "store.grant.result";
+    /// Every app's answer: `<app>.grant.result`.
+    pub const GRANT_RESULTS: &str = "*.grant.result";
+    pub const ORDER_REFUNDED: &str = "store.order.refunded";
 }
 
 /// Why a purchase cannot start.
@@ -388,7 +394,7 @@ async fn insert_order(
 }
 
 /// `shop.buy_with_coins` (§4.2), in one transaction: the order (paid), the `spend` transfer (member →
-/// revenue, idempotent per order) and `order.paid`. A retried request (same `request_key`) returns the
+/// revenue, idempotent per order) and `store.order.paid`. A retried request (same `request_key`) returns the
 /// first order and spends nothing.
 pub async fn buy_with_coins(
     pool: &PgPool,
@@ -457,7 +463,7 @@ pub async fn buy_with_coins(
     Ok(id)
 }
 
-/// `order.paid` for order `id`.
+/// `store.order.paid` for order `id`.
 pub fn order_paid(id: Uuid, user: Uuid) -> bus::Message {
     bus::Message::new(
         topics::ORDER_PAID,

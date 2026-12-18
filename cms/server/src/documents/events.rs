@@ -1,10 +1,10 @@
-//! What the CMS publishes when a document changes (cms/docs/content-templates.md §8.1). Subscriptions
-//! `deliver.<app>` send these to the app owning the template ([`crate::jobs`]).
+//! What the CMS publishes on the one bus when a document changes (cms/docs/content-templates.md §8.1,
+//! ADR-0034). An app subscribes to `cms.document.*` and skips the templates that are not its own.
 //!
 //! | Topic | Payload |
 //! |---|---|
-//! | `document.saved` | `{document_id, template, space, owner_id, external_ref, version, hidden, projection}` (also after a moderation change, and when one of its pictures settles) |
-//! | `document.deleted` | `{document_id, template, space, owner_id, external_ref}` |
+//! | `cms.document.saved` | `{document_id, template, space, owner_id, external_ref, version, hidden, projection}` (also after a moderation change, and when one of its pictures settles) |
+//! | `cms.document.deleted` | `{document_id, template, space, owner_id, external_ref}` |
 //!
 //! `owner_id` is `null` for an editor document (`create = "editor"`); `external_ref` is the document's
 //! name in the app that uses it (`message:platform.invitation`), or `null`.
@@ -19,8 +19,8 @@ use crate::{
     templates::{Template, validate},
 };
 
-pub const SAVED: &str = "document.saved";
-pub const DELETED: &str = "document.deleted";
+pub const SAVED: &str = "cms.document.saved";
+pub const DELETED: &str = "cms.document.deleted";
 
 /// What [`saved`] needs to know about the document.
 pub struct Saved<'a> {

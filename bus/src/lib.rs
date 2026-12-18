@@ -51,6 +51,9 @@ pub enum Error {
     /// A configuration that cannot work.
     #[error("bus configuration: {0}")]
     Config(String),
+    /// A topic published (or scheduled) by an app that does not own it: topics are `<app>.<event>`.
+    #[error("{app} may not publish {topic:?}: an app publishes only its own topics, `{app}.…`")]
+    NotOwner { app: String, topic: String },
     /// A subscription or schedule declared twice.
     #[error("{0:?} is declared twice")]
     Duplicate(String),

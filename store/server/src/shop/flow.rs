@@ -3,13 +3,13 @@
 //!
 //! | Subscription | Topic | Does |
 //! |---|---|---|
-//! | `orders` (local) | `payment.result` | order paid (payment row, invoice, `order.paid`), failed or expired |
-//! | `fulfil` (local) | `order.paid` | one `grant.issued` per line (`key` = user id) |
-//! | `wallet` (local) | `grant.*` | `wallet.coins`: coins into the wallet (or back out on revoke) → `grant.result` |
-//! | `deliver.<app>` (remote) | `grant.*` | POST the app's grants to it, signed → `grant.result` |
-//! | `lines` (local) | `grant.result` | the line's state, then the order's |
+//! | `store.orders` | `store.payment.result` | order paid (payment row, invoice, `store.order.paid`), failed or expired |
+//! | `store.fulfil` | `store.order.paid` | one `store.grant.issued` per line (`key` = user id) |
+//! | `store.wallet` | `store.grant.*` | `wallet.coins`: coins into the wallet (or back out on revoke) → `store.grant.result` |
+//! | `<app>.grants` (the app's own) | `store.grant.*` | the app applies its grant types → `<app>.grant.result` |
+//! | `store.lines` | `*.grant.result` | the line's state, then the order's (only from the app owning the grant type) |
 //!
-//! Local handlers write in the delivery's transaction, so a coin credit or an order turning paid happens
+//! Handlers write in the delivery's transaction, so a coin credit or an order turning paid happens
 //! exactly once. A delivery that runs out of attempts is dead; [`mark_dead_lines`] (a schedule) copies
 //! that onto its line (`dead`, order `attention`), and [`replay_line`] runs it again.
 
@@ -23,14 +23,14 @@ use bus::{Ctx, Delivered, HandlerError, HandlerResult, Outcome};
 use super::{invoices, provider::PaymentResult, recompute, topics};
 use crate::{
     jobs::services,
-    subscribers::{self, CallError, EventAnswer, WALLET_COINS, owner},
+    subscribers::{WALLET_COINS, owner},
     wallet::{
         self,
         ledger::{self, LedgerError, MINT, TransferKind, TransferRequest},
     },
 };
 
-/// The payload of `grant.issued` and `grant.revoke_requested` (store/docs/store-contract.md).
+/// The payload of `store.grant.issued` and `store.grant.revoke_requested` (store/docs/store-contract.md).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GrantEvent {
     pub grant_id: Uuid,
@@ -44,7 +44,7 @@ pub struct GrantEvent {
     pub reason: Option<String>,
 }
 
-/// The payload of `grant.result`.
+/// The payload of `<app>.grant.result`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GrantResult {
     pub grant_id: Uuid,
@@ -251,7 +251,7 @@ async fn publish_grant(
     Ok(!published.duplicate)
 }
 
-/// `fulfil`: one `grant.issued` per line of a paid order.
+/// `fulfil`: one `store.grant.issued` per line of a paid order.
 pub async fn on_order_paid(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     #[derive(Deserialize)]
     struct Paid {
@@ -299,7 +299,7 @@ pub async fn on_order_paid(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     Ok(Outcome::done_with(json!({ "issued": issued })))
 }
 
-/// `grant.revoke_requested` for every line of `order` that was or may yet be applied (`applied`,
+/// `store.grant.revoke_requested` for every line of `order` that was or may yet be applied (`applied`,
 /// `pending`, `dead`), in the caller's transaction; the lines turn `revoking`. A revoke of a grant the
 /// app has not applied yet waits behind its issue (per-key order) or is answered `409` and retried.
 pub async fn request_revokes(
@@ -475,104 +475,41 @@ async fn revoke_coins(
     })
 }
 
-/// `deliver.<app>`: posts the app's grant events to it (the app is the subscription's suffix).
-pub async fn deliver(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
-    if msg.topic != topics::GRANT_ISSUED && msg.topic != topics::GRANT_REVOKE_REQUESTED {
-        return Ok(Outcome::Skip("not a grant event".into()));
-    }
-    let app = msg
-        .subscription
-        .strip_prefix("deliver.")
-        .ok_or_else(|| HandlerError::fatal("not a deliver.<app> subscription"))?
-        .to_owned();
-    let e: GrantEvent = msg.payload_as()?;
-    if owner(&e.grant_type) != Some(app.as_str()) {
-        return Ok(Outcome::Skip(format!("{} is not {app}'s", e.grant_type)));
-    }
-    let s = services(ctx)?;
-    let Some(sub) = s.config.subscribers.get(&app).cloned() else {
-        return Err(HandlerError::retry(format!("{app} is not configured")));
+/// Whether the app publishing `topic` (`<app>.grant.result`) may answer for `grant_type`: the store for
+/// its own types, else the bus app of the subscriber owning the type (`[subscribers.<id>] app`).
+fn answers_for(config: &crate::config::Config, topic: &str, grant_type: &str) -> bool {
+    let Some(app) = topic.strip_suffix(".grant.result") else {
+        return false;
     };
-    if let Some(why) = s.config.subscriber_problem(&app) {
-        return Err(HandlerError::Retry(format!(
-            "{app} is switched off by a configuration problem: {why}"
-        )));
+    match owner(grant_type) {
+        Some(o) if o == crate::config::STORE_GRANT_PREFIX => app == crate::SCHEMA,
+        Some(o) => config
+            .subscribers
+            .get(o)
+            .is_some_and(|s| s.bus_app(o) == app),
+        None => false,
     }
-    let (http, limits) = (s.http.clone(), s.config.limits.events.clone());
-    let answer = subscribers::post_event(
-        &http,
-        &limits,
-        &sub,
-        msg.message_id,
-        &msg.topic,
-        &msg.payload,
-    )
-    .await
-    .map_err(|e| match e {
-        CallError::Unavailable(m) => HandlerError::Retry(m),
-        CallError::Refused(_) => HandlerError::Retry("refused".into()),
-    })?;
-    // An answer must fit the topic: anything else is a bug on the app's side, retried (and dead in the
-    // end, so a person sees it), never taken as done.
-    let issue = msg.topic == topics::GRANT_ISSUED;
-    match (&answer, issue) {
-        (EventAnswer::Applied { .. } | EventAnswer::Rejected { .. }, true)
-        | (EventAnswer::Revoked { .. } | EventAnswer::NotRevocable { .. }, false) => {}
-        (EventAnswer::Skipped, _) => {
-            return Err(HandlerError::Retry(format!(
-                "{app} skipped its own grant type {}",
-                e.grant_type
-            )));
-        }
-        (other, _) => {
-            return Err(HandlerError::Retry(format!(
-                "{app} answered {other:?} to {}",
-                msg.topic
-            )));
-        }
-    }
-    let result = match &answer {
-        EventAnswer::Applied { summary } => GrantResult {
-            grant_id: e.grant_id,
-            status: "applied".into(),
-            summary: summary.clone(),
-            reason: None,
-            used: None,
-        },
-        EventAnswer::Rejected { reason } => GrantResult {
-            grant_id: e.grant_id,
-            status: "rejected".into(),
-            summary: None,
-            reason: Some(
-                reason
-                    .clone()
-                    .unwrap_or_else(|| "rejected by the app".into()),
-            ),
-            used: None,
-        },
-        EventAnswer::Revoked { summary } => GrantResult {
-            grant_id: e.grant_id,
-            status: "revoked".into(),
-            summary: summary.clone(),
-            reason: None,
-            used: None,
-        },
-        EventAnswer::NotRevocable { used, summary } => GrantResult {
-            grant_id: e.grant_id,
-            status: "not_revocable".into(),
-            summary: summary.clone(),
-            reason: None,
-            used: *used,
-        },
-        EventAnswer::Skipped => return Err(HandlerError::Retry(format!("{app} skipped it"))),
-    };
-    ctx.publish(result_message(&result)).await?;
-    Ok(Outcome::done_with(json!(answer)))
 }
 
-/// `lines`: a grant's result onto its line, then the order's state.
+/// `lines`: a grant's result onto its line, then the order's state. A result from an app that does
+/// not own the line's grant type is dead (a person sees it), never applied.
 pub async fn on_grant_result(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let r: GrantResult = msg.payload_as()?;
+    let grant_type = sqlx::query_scalar!(
+        "SELECT grant_type FROM order_lines WHERE id = $1",
+        r.grant_id
+    )
+    .fetch_optional(ctx.tx())
+    .await?;
+    let Some(grant_type) = grant_type else {
+        return Ok(Outcome::Skip(format!("no line {}", r.grant_id)));
+    };
+    if !answers_for(&services(ctx)?.config, &msg.topic, &grant_type) {
+        return Err(HandlerError::fatal(format!(
+            "{} may not answer for {grant_type}",
+            msg.topic
+        )));
+    }
     let allowed: &[&str] = match r.status.as_str() {
         // A dead line can still be applied (replayed), never a revoked one.
         "applied" | "rejected" => &["pending", "dead"],
@@ -668,15 +605,15 @@ async fn revoke_after_apply(
     }
 }
 
-/// Copies dead grant deliveries onto their lines (`dead`, order `attention`): a dead `grant.issued` of a
-/// `pending` line, or a dead `grant.revoke_requested` of a `revoking` one. Returns how many lines changed.
+/// Copies dead grant deliveries onto their lines (`dead`, order `attention`): a dead `store.grant.issued` of a
+/// `pending` line, or a dead `store.grant.revoke_requested` of a `revoking` one. Returns how many lines changed.
 /// Reads the bus only through `bus::inspect`.
 pub async fn mark_dead_lines(pool: &PgPool, batch: i64) -> Result<u64, bus::Error> {
     let dead = bus::inspect::deliveries(
         pool,
         &bus::inspect::DeliveryFilter {
             status: Some("dead".into()),
-            topic: Some("grant.*".into()),
+            topic: Some(topics::GRANT_EVENTS.into()),
             ..Default::default()
         },
         batch,
@@ -700,13 +637,13 @@ pub async fn mark_dead_lines(pool: &PgPool, batch: i64) -> Result<u64, bus::Erro
     let orders = sqlx::query_scalar!(
         "UPDATE order_lines l
             SET status = 'dead',
-                reason = CASE WHEN e.topic = 'grant.revoke_requested' THEN 'revoke: ' ELSE '' END || d.error,
+                reason = CASE WHEN e.topic = 'store.grant.revoke_requested' THEN 'revoke: ' ELSE '' END || d.error,
                 updated_at = now()
            FROM grant_events e
            JOIN UNNEST($1::uuid[], $2::text[]) AS d (message_id, error) ON d.message_id = e.message_id
           WHERE l.id = e.grant_id
-            AND ((e.topic = 'grant.issued' AND l.status = 'pending')
-                 OR (e.topic = 'grant.revoke_requested' AND l.status = 'revoking'))
+            AND ((e.topic = 'store.grant.issued' AND l.status = 'pending')
+                 OR (e.topic = 'store.grant.revoke_requested' AND l.status = 'revoking'))
           RETURNING l.order_id",
         &ids,
         &errors
@@ -724,7 +661,7 @@ pub async fn mark_dead_lines(pool: &PgPool, batch: i64) -> Result<u64, bus::Erro
     Ok(n)
 }
 
-/// After a refund: skips the dead `grant.issued` deliveries of `order`'s lines (they were never applied
+/// After a refund: skips the dead `store.grant.issued` deliveries of `order`'s lines (they were never applied
 /// and must not be later). A dead delivery blocks every later event for the same user and app (per-key
 /// order), so without this the revokes the refund requested would wait forever. Returns how many.
 pub async fn skip_dead_issues(
@@ -734,7 +671,7 @@ pub async fn skip_dead_issues(
 ) -> Result<usize, bus::Error> {
     let messages = sqlx::query_scalar!(
         "SELECT e.message_id FROM grant_events e JOIN order_lines l ON l.id = e.grant_id
-          WHERE l.order_id = $1 AND e.topic = 'grant.issued'",
+          WHERE l.order_id = $1 AND e.topic = 'store.grant.issued'",
         order
     )
     .fetch_all(pool)
@@ -821,4 +758,29 @@ pub async fn replay_line(
         tx.commit().await?;
     }
     Ok(Replayed::Ran(n))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_owning_app_answers_for_a_grant_type() {
+        let c = crate::config::Config::defaults().unwrap();
+        // Baldosa's grant types are answered by its bus app, `tiles`.
+        assert!(answers_for(&c, "tiles.grant.result", "baldosa.tile_pass"));
+        assert!(!answers_for(
+            &c,
+            "baldosa.grant.result",
+            "baldosa.tile_pass"
+        ));
+        assert!(!answers_for(&c, "cms.grant.result", "baldosa.tile_pass"));
+        // The store's own, only by the store.
+        assert!(answers_for(&c, "store.grant.result", WALLET_COINS));
+        assert!(!answers_for(&c, "tiles.grant.result", WALLET_COINS));
+        // Unknown subscribers and malformed names never.
+        assert!(!answers_for(&c, "demo.grant.result", "demo.badge"));
+        assert!(!answers_for(&c, "tiles.grant.results", "baldosa.tile_pass"));
+        assert!(!answers_for(&c, "tiles.grant.result", "nodot"));
+    }
 }

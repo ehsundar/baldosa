@@ -3,6 +3,9 @@
 //! app `demo` (applies everything) and a second app `other` that only calls in.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "support/demo.rs"]
+mod demo;
+
 use std::sync::{Arc, OnceLock};
 
 use axum::{
@@ -41,10 +44,6 @@ fn app_url() -> &'static str {
                     let n = b["grants"].as_array().unwrap().len();
                     Json(Value::Array(vec![json!({ "title": "Badges", "lines": [] }); n]))
                 }),
-            )
-            .route(
-                "/internal/store/events",
-                post(|| async { Json(json!({ "status": "applied", "summary": "ok" })) }),
             );
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -60,8 +59,6 @@ fn app_url() -> &'static str {
 
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
-    // Never the real messaging: receipts are asked for, and their posting retries later.
-    c.messaging.internal_url = "http://127.0.0.1:9".into();
     // Tests make their own products through the admin editor.
     c.catalogue.from_repo = false;
     c.limits.events.pull_lag_secs = 0;
@@ -80,6 +77,7 @@ fn config() -> Config {
             SubscriberConfig {
                 internal_url: url,
                 secret: secret.into(),
+                app: String::new(),
             },
         );
     }
@@ -96,11 +94,17 @@ async fn setup(pool: &PgPool) {
         .unwrap();
 }
 
+/// The fake app applies every grant.
+fn demo_answer(_: &str, _: &Value) -> Result<Value, bus::HandlerError> {
+    Ok(json!({ "status": "applied", "summary": "ok" }))
+}
+
 async fn drain(pool: &PgPool) {
     let bus = jobs::build(pool.clone(), Arc::new(config()), reqwest::Client::new())
         .await
         .unwrap();
-    while bus.drain().await.unwrap() > 0 {}
+    let demo = demo::build(pool, &config(), demo_answer, 25).await;
+    while bus.drain().await.unwrap() + demo.drain().await.unwrap() > 0 {}
 }
 
 /// A signed call as `sub`, signed at `t` over `signed_path` (normally the path called).
@@ -485,7 +489,7 @@ async fn the_event_feed_is_scoped_paged_and_lagged(pool: PgPool) {
     .await;
     assert_eq!(s, StatusCode::OK, "{page}");
     assert_eq!(page["events"].as_array().unwrap().len(), 1, "{page}");
-    assert_eq!(page["events"][0]["topic"], "grant.issued");
+    assert_eq!(page["events"][0]["topic"], "store.grant.issued");
     let next = page["next"].as_str().unwrap().to_owned();
     let (_, rest) = call(
         &pool,

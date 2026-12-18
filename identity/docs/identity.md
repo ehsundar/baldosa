@@ -300,28 +300,25 @@ user ids only, so someone who has never signed in must exist first.
   `default_roles`. Asking again for the same email (any case) returns the same person, and someone who
   already signed in is returned as they are. Each app (the admin site and the CLI count as `platform`) may
   create at most `limits.people_created_per_app_per_day` per rolling day. Nothing is sent from identity:
-  an invitation is messaging's reaction to `user.created`.
+  an invitation is messaging's reaction to `identity.user.created`.
 - **Claiming.** A sign-in whose verified email matches attaches the identity to that row (§4's "else by
   verified email"), sets `email_verified` and `first_sign_in_at`, and keeps `origin`. The id never changes,
   so everything sent or recorded before is theirs.
 - **Erasing.** People who never signed in can be erased (admin **Erase**, `baldosa identity admin erase`) and are erased
   automatically `people.never_signed_in_erase_days` after they were created (a bus schedule every
   `people.erase_interval_secs`; 0 turns it off). People who signed in are never erased this way.
-- **Events.** Identity publishes on its own bus (schema `bus`), in the transaction of each change, keyed by
-  the user id so one person's events stay in order:
+- **Events.** Identity publishes on the one bus (schema `bus`, ADR-0034), in the transaction of each
+  change, keyed by the user id so one person's events stay in order:
 
   | Topic | Payload |
   |---|---|
-  | `user.created` | `{user_id, origin, created_by_app, created_by_user, signed_in}` (also for people who simply signed in) |
-  | `user.first_sign_in` | `{user_id, origin}` (people created before they signed in) |
-  | `user.suspended` · `user.restored` | `{user_id}` (admin site or CLI) |
-  | `user.erased` | `{user_id}`: forget this id |
+  | `identity.user.created` | `{user_id, origin, created_by_app, created_by_user, signed_in}` (also for people who simply signed in) |
+  | `identity.user.first_sign_in` | `{user_id, origin}` (people created before they signed in) |
+  | `identity.user.suspended` · `identity.user.restored` | `{user_id}` (admin site or CLI) |
+  | `identity.user.erased` | `{user_id}`: forget this id |
 
-- **Subscribers.** Each `[subscribers.<id>]` (`events_url`, `secret`, `topics`) gets a bus subscription
-  `deliver.<id>` that POSTs `{id, topic, payload}` with `Identity-Signature` (the store's signing,
-  [store contract](../../store/docs/store-contract.md#signing-both-directions)) and `Idempotency-Key` = the message id, retried with
-  back-off until it answers `2xx` and dead after `bus.max_attempts`, replayable on the admin site
-  (Platform → Bus). A subscriber without a secret (or with a `dev-` one in production) is not connected and
-  its events wait. Messaging is the first: `[subscribers.messaging]` (`user.*` to
-  `http://127.0.0.1:8089/internal/identity/events`), with `[apps.messaging]` (its internal-API
-  `service_secret` is empty by default; `just` sets the development one) and the role `messaging.admin`.
+- **Subscribers.** Other apps subscribe to `identity.user.*` on the bus themselves; identity knows nothing
+  of them. Messaging is the first (`messaging.people-sync`), with `[apps.messaging]` here for its calls to
+  the internal API (its `service_secret` is empty by default; `just` sets the development one) and the role
+  `messaging.admin`. A delivery that keeps failing is dead in that app's subscription, replayable in the
+  bus admin.

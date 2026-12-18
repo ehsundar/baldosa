@@ -504,10 +504,10 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
     let tiles = chunks::tiles_in(&pool, (0, 0, 31, 31)).await.unwrap();
     assert_eq!((tiles[0].x, tiles[0].y), (5, 5));
     // Each step is an event on Baldosa's bus (ADR-0029).
-    let ended = topics(&pool, "rental.ended").await;
-    assert_eq!(ended, ["rental.ended", "rental.ended"]);
+    let ended = topics(&pool, "tiles.rental.ended").await;
+    assert_eq!(ended, ["tiles.rental.ended", "tiles.rental.ended"]);
     // The first rental was written with SQL (a fixture); `rentals::create` published the second.
-    assert_eq!(topics(&pool, "rental.started").await.len(), 1);
+    assert_eq!(topics(&pool, "tiles.rental.started").await.len(), 1);
 }
 
 async fn topics(pool: &PgPool, topic: &str) -> Vec<String> {
@@ -655,8 +655,8 @@ async fn reports_and_moderation(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(actions, ["listing.hide", "listing.unhide"]);
-    assert_eq!(topics(&pool, "listing.hidden").await.len(), 1);
-    assert_eq!(topics(&pool, "listing.unhidden").await.len(), 1);
+    assert_eq!(topics(&pool, "tiles.listing.hidden").await.len(), 1);
+    assert_eq!(topics(&pool, "tiles.listing.unhidden").await.len(), 1);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -965,6 +965,7 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
     let sent = remind(at).await;
     let end = ben_rental.end;
     let expected = messaging_client::request(
+        "tiles",
         &messaging_client::MessageRequest::new(
             "baldosa.rental-expiring",
             vec![ben],
@@ -1014,6 +1015,7 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
     assert_eq!(
         sent[0],
         messaging_client::request(
+            "tiles",
             &messaging_client::MessageRequest::new(
                 "baldosa.rental-expiring",
                 vec![ana],

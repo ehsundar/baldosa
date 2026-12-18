@@ -827,7 +827,6 @@ dependencies = [
  "kit",
  "media",
  "pulldown-cmark",
- "reqwest",
  "serde",
  "serde_json",
  "sha2",
@@ -2138,15 +2137,10 @@ dependencies = [
 name = "messaging-client"
 version = "0.1.0"
 dependencies = [
- "bui-server",
  "bus",
- "reqwest",
  "serde",
  "serde_json",
- "thiserror",
  "time",
- "tokio",
- "tracing",
  "uuid",
 ]
 

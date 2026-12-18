@@ -123,7 +123,7 @@ async fn internal(c: &Config, pool: &PgPool, sub: &str, secret: &str, path: &str
 #[sqlx::test(migrations = false)]
 async fn a_broken_part_fails_alone(pool: PgPool) {
     let c = broken();
-    assert!(c.problems().len() >= 5, "{:?}", c.problems());
+    assert!(c.problems().len() >= 4, "{:?}", c.problems());
     migrate(&pool).await.unwrap();
     // The store starts: seed (refreshing subscribers) and healthz work.
     let report = seed::run(&AppState::new(c.clone(), pool.clone()))

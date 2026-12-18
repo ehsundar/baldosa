@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM bus.schedules WHERE app = $2 AND source = 'code' AND NOT (name = ANY($1))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c909a8934e7abc16dc1981ee66cea3f160c5b4836ad88306ece8b448d6f2218a"
+}

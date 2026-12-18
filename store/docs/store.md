@@ -53,9 +53,10 @@ flowchart LR
     gw -- /store/api/* → forward_auth --> st[store :8085]
     stripe[[Stripe]] -- webhook /store/api/webhooks/stripe --> gw
     st -- Checkout Sessions, refunds --> stripe
-    st -- socket, peer --> pg[(PostgreSQL store)]
-    st -- signed event deliveries --> ba[baldosa internal]
-    st -- signed event deliveries --> fx[finexito internal]
+    st -- socket, peer --> pg[(PostgreSQL baldosa<br/>schema store, schema bus)]
+    st -- store.grant.* on the bus --> ba[baldosa]
+    ba -- tiles.grant.result on the bus --> st
+    st -- grant types, describe: signed HTTP --> ba
     ba -- holds / capture / release --> st
 ```
 
@@ -173,7 +174,7 @@ sequenceDiagram
     U->>P: pays
     P-->>U: back to /store/orders/{id} ("Confirming payment…", refreshes)
     P->>S: webhook checkout.session.completed (signed)
-    S->>S: publish stripe.event (dedup by event id) → payments → payment.result → orders: paid, invoice → order.paid → fulfil → grant.issued × lines
+    S->>S: publish store.stripe.event (dedup by event id) → payments → store.payment.result → orders: paid, invoice → store.order.paid → fulfil → store.grant.issued × lines
     S-->>U: order page: paid; each grant pending → applied
 ```
 
@@ -181,7 +182,7 @@ sequenceDiagram
   and `dev` (a local page with *Pay* and *Fail* buttons, refused in production, like dev sign-in), so the whole
   flow runs and is tested without Stripe.
 - The webhook is the source of truth; the return page only shows the state. The webhook only checks the
-  signature and publishes `stripe.event` (the bus's `dedup_key` is the Stripe event id, so a redelivery is a
+  signature and publishes `store.stripe.event` (the bus's `dedup_key` is the Stripe event id, so a redelivery is a
   no-op) and answers 200; handling happens on the bus (§5.3). A **reconciler** (a bus schedule) asks Stripe
   about orders still pending after a few minutes (missed webhooks) and expires abandoned ones when their
   Checkout Session expires.
@@ -229,7 +230,7 @@ sequenceDiagram
 ### 4.2 With coins
 
 `shop.buy_with_coins {sku}` is **one transaction** in the store's database: order, wallet transfer
-`spend` (member → revenue, idempotent per order), order paid, and `order.paid` published in the same
+`spend` (member → revenue, idempotent per order), order paid, and `store.order.paid` published in the same
 transaction; fulfilment then follows the same bus path as a money order. No invoice (no money
 changed hands); the order page is the receipt.
 
@@ -254,7 +255,8 @@ not_revocable`. The order's state is derived from its payment and its lines.
 
 ## 5. Events (the pub/sub interface)
 
-The store talks to apps only through events. Nothing about Baldosa or Finexito is compiled into the store.
+The store gives grants to apps only through events on the one bus (ADR-0034); it asks them only what
+their grant types are and how to describe one. Nothing about Baldosa or Finexito is compiled into the store.
 
 ### 5.1 Subscriptions
 
@@ -263,7 +265,8 @@ Each app is registered in the store's config, not in code:
 ```toml
 [subscribers.baldosa]
 internal_url = "http://127.0.0.1:8090/internal/store"   # the app's internal listener
-secret = ""          # HMAC key for deliveries and for the app's calls back (store.subscribers.baldosa.secret)
+secret = ""          # HMAC key for the store's calls and the app's calls back (store.subscribers.baldosa.secret)
+app = "tiles"        # the app on the bus that answers for its grant types (empty: the subscriber id)
 ```
 
 On start-up and every few minutes the store calls `GET {internal_url}/grant-types` and caches the answer:
@@ -291,62 +294,68 @@ reads correctly after the app is gone.
 
 ### 5.3 Everything goes through the bus
 
-The store's work runs on the [bus](../../bus/docs/bus.md) in its own database: every payment result and every
+The store's work runs on the one [bus](../../bus/docs/bus.md): every payment result and every
 fulfilment, coins included, is a message with deliveries and attempts, tied together by the order id as
 `correlation_id`. "What happened to order X" is one timeline in the admin site.
 
 ```mermaid
 flowchart LR
-    wh[Stripe webhook<br/>store raw event] -->|stripe.event| pay[payments<br/>local]
-    dev[dev provider] -->|payment.result| ord
-    pay -->|payment.result| ord[orders<br/>local: order paid, invoice]
-    coins[shop.buy_with_coins<br/>local: coin spend] -->|order.paid| fan
-    ord -->|order.paid| fan[fulfil<br/>local: one grant.issued per line]
-    fan -->|grant.issued| wal[wallet<br/>local: wallet.coins → transfer]
-    fan -->|grant.issued| dlv[deliver.&lt;app&gt;<br/>remote: POST to the app]
-    wal -->|grant.result| res[lines<br/>local: line state, order state]
-    dlv -->|grant.result| res
-    sch[schedule every 300 s] -->|stripe.reconcile| rec[reconcile<br/>remote: ask Stripe]
-    rec -->|payment.result| ord
+    wh[Stripe webhook<br/>store raw event] -->|store.stripe.event| pay[payments<br/>local]
+    dev[dev provider] -->|store.payment.result| ord
+    pay -->|store.payment.result| ord[orders<br/>local: order paid, invoice]
+    coins[shop.buy_with_coins<br/>local: coin spend] -->|store.order.paid| fan
+    ord -->|store.order.paid| fan[fulfil<br/>local: one grant.issued per line]
+    fan -->|store.grant.issued| wal[wallet<br/>local: wallet.coins → transfer]
+    fan -->|store.grant.issued| app[tiles.grants<br/>in Baldosa: passes]
+    wal -->|store.grant.result| res[lines<br/>local: line state, order state]
+    app -->|tiles.grant.result| res
+    sch[schedule every 300 s] -->|store.stripe.reconcile| rec[reconcile<br/>remote: ask Stripe]
+    rec -->|store.payment.result| ord
 ```
+
+Every topic is the store's own (`store.…`), except the answers apps publish on theirs
+(`<app>.grant.result`).
 
 | Topic | Published by | Payload (besides the bus's ids) |
 |---|---|---|
-| `stripe.event` | the webhook, after checking the signature, with `dedup_key` = Stripe event id | the raw event |
-| `payment.result` | `payments`, `reconcile`, the dev provider | `order_id`, `outcome` (`paid`, `failed`, `expired`), charged and settled amounts |
-| `order.paid` | `orders` (money) or `shop.buy_with_coins` (coins) | `order_id`, `user_id` |
-| `grant.issued` | `fulfil`, one per order line, `key` = user id | `grant_id`, `order_id`, `user_id`, `grant_type`, `quantity`, `params` |
-| `grant.revoke_requested` | a refund, one per line | `grant_id`, `reason` |
-| `grant.result` | `wallet` and each `deliver.<app>` | `grant_id`, `status`, `summary` / `reason` / `used` |
-| `order.refunded` | refunds | order summary |
-| `payment.settle` | `orders`, after a Stripe charge is recorded | `payment_id`, `payment_intent`, `invoice`: the settled amount, fee and hosted invoice are fetched by `settlement` |
-| `wallet.hold.expire` | one per hold, delayed by `limits.wallet.hold_ttl_secs` | `hold_id` |
-| `stripe.reconcile`, `lines.dead_scan`, `subscribers.refresh`, `idempotency.sweep` | schedules | — |
-| later `subscription.*` | subscriptions | `subscription_id`, period |
+| `store.stripe.event` | the webhook, after checking the signature, with `dedup_key` = Stripe event id | the raw event |
+| `store.payment.result` | `payments`, `reconcile`, the dev provider | `order_id`, `outcome` (`paid`, `failed`, `expired`), charged and settled amounts |
+| `store.order.paid` | `orders` (money) or `shop.buy_with_coins` (coins) | `order_id`, `user_id` |
+| `store.grant.issued` | `fulfil`, one per order line, `key` = user id | `grant_id`, `order_id`, `user_id`, `grant_type`, `quantity`, `params` |
+| `store.grant.revoke_requested` | a refund, one per line | `grant_id`, `reason` |
+| `store.grant.result` / `<app>.grant.result` | `wallet` (the store's coin grants) / the app owning the grant type | `grant_id`, `status`, `summary` / `reason` / `used` |
+| `store.order.refunded` | refunds | order summary |
+| `store.payment.settle` | `orders`, after a Stripe charge is recorded | `payment_id`, `payment_intent`, `invoice`: the settled amount, fee and hosted invoice are fetched by `settlement` |
+| `store.wallet.hold.expire` | one per hold, delayed by `limits.wallet.hold_ttl_secs` | `hold_id` |
+| `store.stripe.reconcile`, `store.lines.dead_scan`, `store.subscribers.refresh`, `store.idempotency.sweep` | schedules | — |
+| `store.messaging.request` | `receipt` | a message request ([Messaging §7](../../messaging/docs/messaging.md#7-the-flow-on-the-bus)) |
+| later `store.subscription.*` | subscriptions | `subscription_id`, period |
 
 - **Local handlers** (`payments`, `orders`, `fulfil`, `wallet`, `lines`) run in the transaction that marks
   their delivery done, so a coin credit, the order turning paid or an invoice number is written exactly once,
   and still appears as a message, a delivery and an attempt.
-- **`deliver.<app>`** is one subscription per subscriber, created from `[subscribers.*]` at start-up, on
-  `grant.*`. It skips grant types that are not its app's, and posts the rest to
-  `POST {internal_url}/events` with `Store-Signature: t=<unix>,v1=<HMAC-SHA256(secret, t.body)>` and the
-  bus message id as `Idempotency-Key`. Ordered by user (`key`), back-off up to
-  `limits.events.max_attempts` over about two days. The app answers:
+- **Apps answer on the bus.** The app owning a grant type subscribes to `store.grant.*` (Baldosa:
+  `tiles.grants`), skips other apps' types and answers on its own `<app>.grant.result` in the
+  transaction that applied the grant ([contract](store-contract.md#grants-on-the-bus)). The store's `lines`
+  subscription (`*.grant.result`) believes an answer only from the app named by the owning subscriber's
+  `app` (the store itself for `wallet`), ordered by user (`key`), back-off up to the subscription's
+  attempts:
 
-  | Answer | Meaning | Delivery / line |
+  | Answer | Meaning | Line |
   |---|---|---|
-  | `200 {"status":"applied","summary":"…"}` | Done (or already done: the app keys by `grant_id`) | done; line `applied` |
-  | `200 {"status":"rejected","reason":"…"}` | Will never work (user suspended in the app, params no longer valid) | done; line `rejected`, order `attention` |
-  | `200 {"status":"not_revocable","used":2}` | For `revoke_requested`: some or all was used | done; recorded on the refund |
-  | `409`, `5xx`, timeout, network error | Try again | failed, back-off |
+  | `"status":"applied","summary":"…"` | Done (or already done: the app keys by `grant_id`) | `applied` |
+  | `"status":"rejected","reason":"…"` | Will never work (user suspended in the app, params no longer valid) | `rejected`, order `attention` |
+  | `"status":"not_revocable","used":2` | For `revoke_requested`: some or all was used | recorded on the refund |
+  | no answer yet: the app's delivery is retrying | Try again | `pending` |
 
-- A delivery that runs out of attempts is **dead**: its line shows `dead`, the order `attention`. The admin
+- An app's delivery that runs out of attempts is **dead**: the `dead-scan` schedule marks its line `dead`,
+  the order `attention`. The admin
   sees it on the Store overview and in the bus's dead letters, can **replay** it (same `grant_id`, so applying
   twice is impossible) or **refund** the order.
-- Apps may also **pull** (`GET /internal/events?subscriber=baldosa&after=<cursor>`, the `grant.*` messages
-  for their types) to rebuild their state or catch up after a long outage; the cursor is the message id.
-- At-least-once delivery means apps **must** be idempotent per `grant_id`; the contract tests ship a fake
-  store that delivers every event twice.
+- Apps may also **pull** (`GET /internal/events?subscriber=baldosa&after=<cursor>`, the `store.grant.*`
+  messages for their types) to rebuild their state; the cursor is the message id.
+- Retries mean apps **must** be idempotent per `grant_id`; the contract tests' fake store publishes every
+  event twice.
 
 ## 6. Invoices, receipts, refunds
 
@@ -357,14 +366,13 @@ flowchart LR
   immutable and rendered as a printable BUI screen (`/store/invoices/{id}`). Stripe's hosted invoice (from
   `invoice_creation`) is linked as well.
 - **Receipt** (messaging step 5, [Messaging §15d](../../messaging/docs/messaging.md#15d-step-5-as-built-2026-12-17)): when an
-  order is paid, with money or coins, the `receipt` subscription on `order.paid` asks messaging for
+  order is paid, with money or coins, the `receipt` subscription on `store.order.paid` asks messaging for
   `store.receipt` to the buyer (product, amount in the currency charged, time, short order number and a link
   to the order page, which is the receipt and links the invoice), published in its delivery's transaction
-  and posted by `deliver.messaging`. Both exist only while the `[messaging]` link is on; in production a
-  missing or development secret is a configuration problem ("receipts").
+  on the bus as `store.messaging.request`. Messaging takes it while `[apps.store]` is in its config.
 - A refund issues a **credit note** with its own number referencing the invoice.
 - **Refunds** (admin, full or by amount) are always in the currency charged, never more than was charged
-  less earlier refunds: Stripe refund → credit note → `grant.revoke_requested` per grant
+  less earlier refunds: Stripe refund → credit note → `store.grant.revoke_requested` per grant
   → coins taken back from the wallet when the balance allows (a shortfall is recorded, never forced
   negative) → the order shows what was revoked and what could not be. Refunds that Stripe reports itself
   (`charge.refunded`, disputes) go through the same path.
@@ -383,7 +391,7 @@ flowchart LR
   credit note (it was never invoiced). The admin action needs an `Idempotency-Key` (the provider call's key
   derives from it).
 - **Revokes** cover every line that was or may yet be applied (`applied`, `pending`, `dead`). A dead issue
-  blocks later events for that user and app (the bus orders per key), so a refund skips its order's dead
+  blocks later events for that user in the app's subscription (the bus orders per key), so a refund skips its order's dead
   `grant.issued` deliveries; a stuck issue is never replayed on a refunded order. An issue applied after its
   revoke was answered gets a new revoke at once.
 - **Payment attention** (`orders.payment_attention`): a charge that does not match the order, money arriving
@@ -515,8 +523,8 @@ email = ""
 tax_id = ""
 
 [limits]                    # all caps, tiles/docs/limits.md
-# pending_orders_per_user, product_json_bytes, grants_per_product, quantity_max, events.max_attempts,
-# events.timeout_secs, wallet.hold_ttl_secs, wallet.balance_max, admin_page_size, …
+# pending_orders_per_user, product_json_bytes, grants_per_product, quantity_max,
+# events.timeout_secs (calls to apps), wallet.hold_ttl_secs, wallet.balance_max, admin_page_size, …
 # [limits.stripe]: webhook_tolerance_secs, session_expires_secs, timeout_secs, reconcile_secs,
 # reconcile_after_secs, reconcile_batch, event_retry_base_ms / _max_ms, event_max_attempts
 ```
@@ -532,13 +540,13 @@ fails when used. Each problem is logged once at start-up (`tracing::error!`) and
 | `server.internal_bind` not loopback; `server.bind` not loopback in production; invalid `[bus]` / `[limits.bus]` | **Refused at start-up** (security-critical, or nothing could run) |
 | Dev provider in production; `stripe` without `secret_key` or `webhook_secret`; `limits.stripe.session_expires_secs` outside 1 800–86 400; no known currency in `[payments] currencies` | Payments off: product pages offer no money price ("unavailable right now"), `shop.checkout` answers `payments_unavailable`, the dev page and the reconciler are off, provider refunds fail with the reason. Coin purchases, the wallet and fulfilment work |
 | Webhook secret empty | `POST /webhooks/stripe` answers `404` |
-| A subscriber with a bad id or URL, an empty secret, or (production) a secret under 16 characters | That app only: never called, marked unhealthy (its products off sale), deliveries to it retried until fixed, its calls to the internal API refused (`401`), its grant types refused when a product is saved. Other apps are unaffected |
+| A subscriber with a bad id or URL, an empty secret, or (production) a secret under 16 characters | That app only: never called, marked unhealthy (its products off sale), its grants wait on the bus, its calls to the internal API refused (`401`), its grant types refused when a product is saved. Other apps are unaffected |
 | An unknown currency in `[payments] currencies` / `country_currency`; `default_currency` not listed | The unknown ones are dropped; the default becomes the first listed |
 | A bad `[coins] per_major_unit` entry | Dropped: `"coin": "auto:<that currency>"` is refused when a product is saved |
 | `[seller] name` empty in production | Invoices render with the seller details that exist |
 | `[invoices]` prefix or digits invalid | `INV` / 6 used |
 | Pretty logs in production | JSON used |
-| `limits.events.pull_lag_secs` ≤ `bus.handler_timeout_secs`; invalid delivery or Stripe retry settings | Clamped to safe values (handler timeout + 30 s; 5 s doubling to 1 h × 50; 5 s doubling to 10 min × 30) |
+| `limits.events.pull_lag_secs` ≤ `bus.handler_timeout_secs`; invalid Stripe retry settings | Clamped to safe values (handler timeout + 30 s; 5 s doubling to 10 min × 30) |
 
 ## 13. Seeds (`store seed`, local)
 
@@ -554,13 +562,17 @@ Today's `store/catalogue.json`:
 
 ## 14. What each app adds to take part
 
-1. An internal listener route set under `/internal/store`: `grant-types`, `grants/describe`, `events`
-   (verify the signature, apply idempotently by `grant_id`, answer `applied` / `rejected` / `retry`).
-2. Its own state and screens for what it grants (Baldosa: passes balance; "use a pass" on rent and renew).
-3. A `[subscribers.<id>]` block in the store's config and the secret on both sides.
+1. An internal listener route set under `/internal/store`: `grant-types` and `grants/describe` (verify the
+   signature).
+2. A bus subscription on `store.grant.*` that applies its own grant types idempotently by `grant_id` and
+   answers on `<app>.grant.result` (`applied` / `rejected` / `revoked` / `not_revocable`), or retries
+   ([contract](store-contract.md#grants-on-the-bus)).
+3. Its own state and screens for what it grants (Baldosa: passes balance; "use a pass" on rent and renew).
+4. A `[subscribers.<id>]` block in the store's config (with `app`, its name on the bus) and the secret on
+   both sides.
 
 Nothing else changes in the store. Removing an app: delete its block; its products go off sale, its
-undelivered events wait (or are dead-lettered) and its history stays.
+unanswered grants wait (or are dead-lettered) and its history stays.
 
 **Baldosa** (first subscriber, phase 1 built 2026-12-12): `baldosa.tile_pass {days}` and
 `baldosa.renewal_pass {days}`, kept as per-user pass lots (`pass_grants`, a small ledger of its own, keyed by

@@ -62,8 +62,6 @@ pub struct Config {
     pub invoices: InvoicesConfig,
     #[serde(default)]
     pub subscribers: BTreeMap<String, SubscriberConfig>,
-    /// Messaging (ADR-0030): receipts through `deliver.messaging`.
-    pub messaging: MessagingConfig,
     pub bus: bus::Config,
     pub limits: Limits,
     /// What is wrong with a part of the configuration ([`Config::problems`]); filled in when loading.
@@ -196,44 +194,16 @@ pub struct InvoicesConfig {
 pub struct SubscriberConfig {
     pub internal_url: String,
     pub secret: String,
+    /// The app on the one bus (ADR-0034) that applies these grant types: it subscribes to
+    /// `store.grant.*` and answers on `<app>.grant.result`. Empty: the subscriber id.
+    #[serde(default)]
+    pub app: String,
 }
 
-/// `[messaging]`: the link to messaging (messaging/docs/messaging.md §7.1), for receipts.
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MessagingConfig {
-    /// HMAC key shared with messaging (`store.messaging.secret`, messaging's
-    /// `messaging.apps.store.secret`). Empty switches the link off; a development value in
-    /// production does too.
-    pub secret: String,
-    /// Messaging's internal listener.
-    pub internal_url: String,
-    pub timeout_secs: u64,
-}
-
-impl MessagingConfig {
-    pub fn enabled(&self, production: bool) -> bool {
-        !self.secret.is_empty() && !(production && self.secret.starts_with("dev-"))
-    }
-
-    /// The client `deliver.messaging` posts with.
-    pub fn client(&self) -> Result<messaging_client::Client, messaging_client::ClientError> {
-        messaging_client::Client::new(messaging_client::Settings {
-            app: "store".into(),
-            secret: self.secret.clone(),
-            internal_url: self.internal_url.clone(),
-            timeout_secs: self.timeout_secs.max(1),
-        })
-    }
-}
-
-impl std::fmt::Debug for MessagingConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MessagingConfig")
-            .field("secret", &"<redacted>")
-            .field("internal_url", &self.internal_url)
-            .field("timeout_secs", &self.timeout_secs)
-            .finish()
+impl SubscriberConfig {
+    /// The bus app answering for subscriber `id`.
+    pub fn bus_app<'a>(&'a self, id: &'a str) -> &'a str {
+        if self.app.is_empty() { id } else { &self.app }
     }
 }
 
@@ -242,6 +212,7 @@ impl std::fmt::Debug for SubscriberConfig {
         f.debug_struct("SubscriberConfig")
             .field("internal_url", &self.internal_url)
             .field("secret", &"<redacted>")
+            .field("app", &self.app)
             .finish()
     }
 }
@@ -318,9 +289,6 @@ pub struct ShopLimits {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EventLimits {
-    pub max_attempts: u32,
-    pub retry_base_ms: u64,
-    pub retry_max_ms: u64,
     pub timeout_secs: u64,
     pub response_bytes: usize,
     pub signature_tolerance_secs: i64,
@@ -329,17 +297,6 @@ pub struct EventLimits {
     pub pull_page_size: i64,
     pub pull_lag_secs: i64,
     pub dead_scan_batch: i64,
-}
-
-impl EventLimits {
-    /// The retry policy of every `deliver.<app>` subscription.
-    pub fn retry(&self) -> bus::Retry {
-        bus::Retry::exponential(
-            Duration::from_millis(self.retry_base_ms),
-            Duration::from_millis(self.retry_max_ms),
-        )
-        .max_attempts(self.max_attempts)
-    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -608,12 +565,6 @@ impl Config {
                 add(Part::Subscriber(id.clone()), why);
             }
         }
-        if self.production() && !self.messaging.enabled(true) {
-            add(
-                Part::Degraded("receipts"),
-                "[messaging] secret is empty or a development one; no receipts are sent".into(),
-            );
-        }
         // Seller details are printed on invoices; invoices still render without them.
         if self.production() && self.seller.name.trim().is_empty() {
             add(
@@ -657,15 +608,6 @@ impl Config {
             );
             self.limits.events.pull_lag_secs = safe;
         }
-        if let Err(e) = self.limits.events.retry().validate() {
-            add(
-                Part::Degraded("deliveries"),
-                format!("[limits.events] retries: {e}; using 5 s doubling to 1 h, 50 attempts"),
-            );
-            self.limits.events.retry_base_ms = 5_000;
-            self.limits.events.retry_max_ms = 3_600_000;
-            self.limits.events.max_attempts = 50;
-        }
         if let Err(e) = self.limits.stripe.retry().validate() {
             add(
                 Part::Degraded("stripe events"),
@@ -690,6 +632,8 @@ mod tests {
         assert_eq!(c.server.internal_bind, "127.0.0.1:8086");
         assert_eq!(c.payments.provider, ProviderKind::Dev);
         assert_eq!(c.subscribers["baldosa"].secret, "dev-baldosa-store-secret");
+        // Baldosa's grants are applied by its app on the bus, `tiles`.
+        assert_eq!(c.subscribers["baldosa"].bus_app("baldosa"), "tiles");
     }
 
     #[test]
@@ -712,7 +656,7 @@ mod tests {
         assert!(c.subscriber_problem("baldosa").is_some());
         assert!(!c.coins.per_major_unit.contains_key("usd"));
         assert!(c.limits.events.pull_lag_secs > 60);
-        assert!(c.problems().len() >= 5, "{:?}", c.problems());
+        assert!(c.problems().len() >= 4, "{:?}", c.problems());
     }
 
     #[test]

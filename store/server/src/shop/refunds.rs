@@ -2,8 +2,8 @@
 //!
 //! - **Money orders** ([`record`]): always in the currency charged, never more than was charged less
 //!   earlier refunds. In one transaction: a `refund` payment → a credit note (own gapless series,
-//!   referencing the invoice) → the order `refunded` or `partly_refunded` → `grant.revoke_requested` per
-//!   applied line (when the order is now fully refunded, or the admin asked) → `order.refunded`. The
+//!   referencing the invoice) → the order `refunded` or `partly_refunded` → `store.grant.revoke_requested` per
+//!   applied line (when the order is now fully refunded, or the admin asked) → `store.order.refunded`. The
 //!   provider's refund (Stripe, or the dev provider's pretend one) happens first, outside; a refund Stripe
 //!   reports by itself (`charge.refunded`) comes through here too, for what the store had not recorded.
 //! - **Coin orders** ([`reverse_coins`]): the coins go back (revenue → member, `refund`), every applied grant
@@ -149,7 +149,7 @@ pub async fn refundable(
     Ok(left)
 }
 
-/// `order.refunded`.
+/// `store.order.refunded`.
 fn order_refunded(order: Uuid, user: Uuid, currency: &str, amount: i64, key: &str) -> bus::Message {
     bus::Message::new(
         topics::ORDER_REFUNDED,

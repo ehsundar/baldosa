@@ -1,17 +1,19 @@
-//! Messaging's bus (ADR-0027, bus/docs/bus.md, messaging/docs/messaging.md §7). Every step of a message is a
-//! delivery here, with retries, dead letters and a timeline; the admin's `/admin/bus` shows them.
+//! Messaging's subscriptions on the one bus (ADR-0027, ADR-0034, bus/docs/bus.md, messaging/docs/messaging.md §7).
+//! Every step of a message is a delivery, with retries, dead letters and a timeline in the Bus admin.
+//! Subscription names are `messaging.<name>`.
 //!
 //! | Subscription | Pattern | Handler |
 //! |---|---|---|
-//! | `message-plan` | `message.requested` | [`crate::plan::message_plan`]: inbox item and dispatches |
-//! | `dispatch-send.<channel>` | `dispatch.send.<channel>` | [`crate::plan::dispatch_send`]: the channel's connector |
-//! | `dispatch-send.<channel>.bulk` | `dispatch.send.<channel>.bulk` | the same, for campaign messages |
-//! | `campaign-start` · `campaign-page` | `campaign.started` · `campaign.page` | [`crate::campaigns`]: the fan-out |
+//! | `requests` | `*.messaging.request` | [`crate::requests::on_request`]: an app's request becomes messages |
+//! | `message-plan` | `messaging.message.requested` | [`crate::plan::message_plan`]: inbox item and dispatches |
+//! | `dispatch-send.<channel>` | `messaging.dispatch.send.<channel>` | [`crate::plan::dispatch_send`]: the channel's connector |
+//! | `dispatch-send.<channel>.bulk` | `messaging.dispatch.send.<channel>.bulk` | the same, for campaign messages |
+//! | `campaign-start` · `campaign-page` | `messaging.campaign.started` · `messaging.campaign.page` | [`crate::campaigns`]: the fan-out |
 //! | `people-sync` | `identity.user.*` | [`crate::people::people_sync`]: invitations, erasure |
 //! | `copy-check` | `cms.document.*` | [`crate::cms::copy_check`]: stores each copy revision, valid or refused |
-//! | `dispatch-status` | `provider.event` | [`crate::hooks::dispatch_status`]: delivered, bounced, complained; suppressions |
-//! | `provider-events-prune` | `provider_events.prune` (schedule, every `limits.messaging.provider_events_prune_secs`) | [`prune_provider_events`] |
-//! | `idempotency-sweep` | `idempotency.sweep` (schedule, every `limits.api.idempotency_sweep_secs`) | [`sweep_idempotency`] |
+//! | `dispatch-status` | `messaging.provider.event` | [`crate::hooks::dispatch_status`]: delivered, bounced, complained; suppressions |
+//! | `provider-events-prune` | `messaging.provider_events.prune` (schedule, every `limits.messaging.provider_events_prune_secs`) | [`prune_provider_events`] |
+//! | `idempotency-sweep` | `messaging.idempotency.sweep` (schedule, every `limits.api.idempotency_sweep_secs`) | [`sweep_idempotency`] |
 
 use std::{sync::Arc, time::Duration};
 
@@ -28,8 +30,8 @@ use crate::{
     templates::{Channel, Templates},
 };
 
-pub const IDEMPOTENCY_SWEEP: &str = "idempotency.sweep";
-pub const PROVIDER_EVENTS_PRUNE: &str = "provider_events.prune";
+pub const IDEMPOTENCY_SWEEP: &str = "messaging.idempotency.sweep";
+pub const PROVIDER_EVENTS_PRUNE: &str = "messaging.provider_events.prune";
 
 /// What handlers share.
 pub struct Services {
@@ -44,7 +46,7 @@ impl Services {
     /// From the configuration: identity's client and the configured connectors.
     pub fn new(config: Arc<Config>, templates: Arc<Templates>) -> Result<Self, reqwest::Error> {
         Ok(Self {
-            publisher: bus::Publisher::new(config.limits.bus.clone()),
+            publisher: bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone()),
             identity: Identity::new(&config)?,
             connectors: Connectors::from_config(&config),
             config,
@@ -62,13 +64,23 @@ pub fn services(ctx: &Ctx) -> Result<Arc<Services>, HandlerError> {
 /// Declares messaging's subscriptions and schedules on `pool` (migrated) and returns the bus to run.
 pub async fn build(pool: PgPool, services: Services) -> Result<Bus, bus::Error> {
     let config = services.config.clone();
-    let mut b = Bus::builder(pool, config.bus.clone(), config.limits.bus.clone())
-        .state(Arc::new(services))
-        .subscribe(
-            "message-plan",
-            crate::requests::MESSAGE_REQUESTED,
-            plan::message_plan,
-        );
+    let mut b = Bus::builder(
+        pool,
+        crate::SCHEMA,
+        config.bus.clone(),
+        config.limits.bus.clone(),
+    )
+    .state(Arc::new(services))
+    .subscribe(
+        crate::requests::SUBSCRIPTION,
+        messaging_client::PATTERN,
+        crate::requests::on_request,
+    )
+    .subscribe(
+        "message-plan",
+        crate::requests::MESSAGE_REQUESTED,
+        plan::message_plan,
+    );
     for channel in Channel::EXTERNAL {
         b = b.subscribe(
             &format!("dispatch-send.{}", channel.as_str()),
@@ -122,14 +134,14 @@ pub async fn build(pool: PgPool, services: Services) -> Result<Bus, bus::Error> 
     .await
 }
 
-/// `idempotency.sweep`: deletes expired action results.
+/// `messaging.idempotency.sweep`: deletes expired action results.
 pub async fn sweep_idempotency(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let ttl = services(ctx)?.config.limits.api.idempotency_ttl_secs;
     let n = crate::ui::sweep_idempotency(ctx.tx(), ttl).await?;
     Ok(Outcome::done_with(json!({ "deleted": n })))
 }
 
-/// `provider_events.prune`: deletes provider events older than `limits.messaging.provider_events_days`.
+/// `messaging.provider_events.prune`: deletes provider events older than `limits.messaging.provider_events_days`.
 pub async fn prune_provider_events(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let days = services(ctx)?.config.limits.messaging.provider_events_days;
     let n = sqlx::query!(

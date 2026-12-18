@@ -82,7 +82,6 @@ To check afterwards, on the VM:
 ```bash
 journalctl -u baldosa@tiles -b | grep -E 'warm-up|internal listener'   # "warm-up done", "cms:true"
 journalctl -u baldosa@cms -b | grep -iE 'disconnected|listening'              # no "disconnected" app
-journalctl -u baldosa@finexito -b | grep -i 'internal listener'
 ```
 
 A missing secret never stops a service: that link is off and says so at start-up, and the work waits on the

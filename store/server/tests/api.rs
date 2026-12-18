@@ -3,6 +3,9 @@
 //! is not, so its seed products are skipped. The bus is drained by hand where a test needs fulfilment.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "support/demo.rs"]
+mod demo;
+
 use std::sync::{Arc, OnceLock};
 
 use axum::{
@@ -86,10 +89,7 @@ fn demo_url() -> &'static str {
                             Json(Value::Array(out))
                         }),
                     )
-                    .route(
-                        "/internal/store/events",
-                        post(|| async { Json(json!({ "status": "applied", "summary": "badge added" })) }),
-                    );
+                    ;
                 let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
                 tx.send(l.local_addr().unwrap()).unwrap();
                 axum::serve(l, app).await.unwrap();
@@ -105,14 +105,13 @@ fn config() -> Config {
     // Tests make their own products through the admin editor.
     c.catalogue.from_repo = false;
     c.limits.events.pull_lag_secs = 0;
-    // Messaging is on, at a closed port: receipts are asked for, and their posting retries later.
-    c.messaging.internal_url = "http://127.0.0.1:9".into();
     c.subscribers.clear();
     c.subscribers.insert(
         "demo".into(),
         SubscriberConfig {
             internal_url: demo_url().to_owned(),
             secret: "demo-secret".into(),
+            app: String::new(),
         },
     );
     c
@@ -125,6 +124,7 @@ fn internal_config() -> Config {
         SubscriberConfig {
             internal_url: "http://127.0.0.1:9/internal/store".into(),
             secret: SECRET.into(),
+            app: "tiles".into(),
         },
     );
     c
@@ -211,13 +211,19 @@ async fn act(pool: &PgPool, who: &Who, action: &str, body: Value) -> Value {
     result
 }
 
+/// The fake app applies every grant.
+fn demo_answer(_: &str, _: &Value) -> Result<Value, bus::HandlerError> {
+    Ok(json!({ "status": "applied", "summary": "badge added" }))
+}
+
 async fn drain(pool: &PgPool) {
     let bus = jobs::build(pool.clone(), Arc::new(config()), reqwest::Client::new())
         .await
         .unwrap();
+    let demo = demo::build(pool, &config(), demo_answer, 25).await;
     // Each step publishes the next; run until nothing is due.
     for _ in 0..10 {
-        if bus.drain().await.unwrap() == 0 {
+        if bus.drain().await.unwrap() + demo.drain().await.unwrap() == 0 {
             return;
         }
     }
@@ -485,7 +491,7 @@ async fn coins_buy_products_with_a_coin_price(pool: PgPool) {
     );
     // The receipt is asked of messaging once, for the buyer, linking the order.
     let receipts = sqlx::query_scalar!(
-        "SELECT payload FROM bus.messages WHERE topic = 'messaging.send' AND correlation_id = $1",
+        "SELECT payload FROM bus.messages WHERE topic = 'store.messaging.request' AND correlation_id = $1",
         order
     )
     .fetch_all(&pool)

@@ -15,7 +15,6 @@ pub mod error;
 pub mod hooks;
 pub mod identity;
 pub mod inbox;
-pub mod internal;
 pub mod jobs;
 pub mod people;
 pub mod plan;
@@ -81,8 +80,7 @@ impl kit::App for App {
         Ok(Self { state })
     }
 
-    /// The public API on `server.bind` and the internal one (apps' requests, identity's and the CMS's
-    /// events) on `server.internal_bind`.
+    /// The public API on `server.bind` and the internal health check on `server.internal_bind`.
     async fn serve(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
         let state = self.state.clone();
         let (bind, internal_bind) = (

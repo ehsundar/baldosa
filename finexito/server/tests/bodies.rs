@@ -114,24 +114,20 @@ async fn task_screen(app: &Router, user: Uuid, task: i64) -> Value {
     body
 }
 
-/// An event as the CMS delivers it, signed.
-async fn deliver(internal: &Router, topic: &str, payload: Value) -> StatusCode {
-    let body = json!({ "id": Uuid::now_v7(), "topic": topic, "payload": payload }).to_string();
-    let path = "/internal/cms/events";
-    let sig = bui_server::signing::sign(
-        SECRET,
-        OffsetDateTime::now_utc().unix_timestamp(),
-        "POST",
-        path,
-        body.as_bytes(),
-    )
-    .unwrap();
-    let req = Request::post(path)
-        .header("cms-signature", sig)
-        .header("content-type", "application/json")
-        .body(Body::from(body))
+/// An event as the CMS publishes it on the one bus (`cms.<topic>`, key = the document id).
+async fn deliver(pool: &PgPool, topic: &str, payload: Value) {
+    let key = payload["document_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let mut c = pool.acquire().await.unwrap();
+    bus::Publisher::new("cms", Config::defaults().unwrap().limits.bus)
+        .publish(
+            &mut c,
+            bus::Message::new(format!("cms.{topic}"), payload).key(key),
+        )
+        .await
         .unwrap();
-    send(internal.clone(), req).await.0
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -142,8 +138,7 @@ async fn descriptions_go_to_the_cms_and_come_back_on_the_bus(pool: PgPool) {
     config.cms.internal_url = url;
     let bus = bodies::build_bus(pool.clone(), &config).await.unwrap();
     let state = AppState::new(config, pool.clone());
-    let app = router(state.clone());
-    let internal = bodies::router(state);
+    let app = router(state);
     let ana = Uuid::now_v7();
 
     act(
@@ -203,14 +198,8 @@ async fn descriptions_go_to_the_cms_and_come_back_on_the_bus(pool: PgPool) {
                 "owner_id": ana, "version": version, "hidden": false,
                 "projection": { "body": body, "text": body } })
     };
-    assert_eq!(
-        deliver(&internal, "document.saved", saved(3, "New washer")).await,
-        StatusCode::OK
-    );
-    assert_eq!(
-        deliver(&internal, "document.saved", saved(1, "Old")).await,
-        StatusCode::OK
-    );
+    deliver(&pool, "document.saved", saved(3, "New washer")).await;
+    deliver(&pool, "document.saved", saved(1, "Old")).await;
     bus.drain().await.unwrap();
     let text: String = sqlx::query_scalar("SELECT description FROM tasks")
         .fetch_one(&pool)
@@ -247,7 +236,7 @@ async fn descriptions_go_to_the_cms_and_come_back_on_the_bus(pool: PgPool) {
         .unwrap();
     assert_eq!(queued, 1);
     let mut c = pool.acquire().await.unwrap();
-    bus::Publisher::new(Config::defaults().unwrap().limits.bus)
+    bus::Publisher::new("finexito", Config::defaults().unwrap().limits.bus)
         .publish(&mut c, bus::Message::new(bodies::SWEEP, json!({})))
         .await
         .unwrap();

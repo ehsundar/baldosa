@@ -6,16 +6,16 @@
 //!   hosted URL, refunds. Network errors, `429` and `5xx` are [`StripeError::Unavailable`] (retried by the
 //!   caller); other `4xx` are [`StripeError::Refused`]. The base URL is `[stripe] api_base` (a fake in tests).
 //! - **Webhook** (`POST /webhooks/stripe`, no sign-in): checks `Stripe-Signature` (`crate::signing`, tolerance
-//!   `limits.stripe.webhook_tolerance_secs`), publishes the events the store handles as `stripe.event` with
+//!   `limits.stripe.webhook_tolerance_secs`), publishes the events the store handles as `store.stripe.event` with
 //!   the event id as the dedup key (a redelivery is a no-op) and answers 200. Nothing else happens there.
-//! - **`payments`** (local, on `stripe.event`): a paid session → `payment.result` (charged from the
+//! - **`payments`** (local, on `store.stripe.event`): a paid session → `store.payment.result` (charged from the
 //!   session, settled from the balance transaction, Stripe's hosted invoice); a failed or expired one →
-//!   `payment.result` failed / expired; `charge.refunded` → the refund path for what Stripe refunded beyond
+//!   `store.payment.result` failed / expired; `charge.refunded` → the refund path for what Stripe refunded beyond
 //!   what the store recorded; `charge.dispute.created` → the order needs attention.
-//! - **Reconciler** ([`reconcile`], the `stripe.reconcile` schedule): asks Stripe about orders still pending
+//! - **Reconciler** ([`reconcile`], the `store.stripe.reconcile` schedule): asks Stripe about orders still pending
 //!   after `limits.stripe.reconcile_after_secs` (missed webhooks) and expires abandoned ones.
 //!
-//! Every `payment.result` for a Stripe order has the dedup key `payment.result:stripe:<order>`, so the
+//! Every `store.payment.result` for a Stripe order has the dedup key `payment.result:stripe:<order>`, so the
 //! webhook and the reconciler can never both settle an order.
 
 use std::time::Duration;
@@ -63,7 +63,7 @@ pub const HANDLED: [&str; 6] = [
     "charge.dispute.created",
 ];
 
-/// The `payment.result` dedup key of a Stripe order: one paid result and one "over" (failed or expired)
+/// The `store.payment.result` dedup key of a Stripe order: one paid result and one "over" (failed or expired)
 /// at most. A payment arriving after the order is over is still recorded (and needs a person).
 pub fn result_dedup(order: Uuid, outcome: &str) -> String {
     let class = if outcome == "paid" { "paid" } else { "over" };
@@ -358,9 +358,9 @@ impl Stripe {
     }
 }
 
-/// The `payment.result` for a Checkout Session object (from a webhook or read back by the reconciler);
+/// The `store.payment.result` for a Checkout Session object (from a webhook or read back by the reconciler);
 /// `None` when it is not settled yet (open, or complete but an async payment still pending). Paid
-/// results do not wait for Stripe's settlement data: `payment.settle` fills it in afterwards.
+/// results do not wait for Stripe's settlement data: `store.payment.settle` fills it in afterwards.
 pub fn result_for_session(s: &Value) -> Result<Option<PaymentResult>, HandlerError> {
     let order_id = s["client_reference_id"]
         .as_str()
@@ -639,7 +639,7 @@ async fn order_of_payment(ctx: &mut Ctx, pi: &str) -> Result<Option<Uuid>, Handl
     .await?)
 }
 
-/// `settlement` (on `payment.settle`): what reached the account for a paid Stripe charge (amount, fee,
+/// `settlement` (on `store.payment.settle`): what reached the account for a paid Stripe charge (amount, fee,
 /// currency, from the balance transaction) and Stripe's hosted invoice, filled in after the order is paid
 /// so fulfilment never waits for them. Retried until Stripe has them.
 pub async fn on_payment_settle(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
@@ -687,7 +687,7 @@ pub struct Reconciled {
     pub failed_calls: u32,
 }
 
-/// `stripe.reconcile`: Stripe orders still pending after `reconcile_after_secs`.
+/// `store.stripe.reconcile`: Stripe orders still pending after `reconcile_after_secs`.
 pub async fn reconcile(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let s = services(ctx)?;
     if s.config.payments.provider != ProviderKind::Stripe || !s.config.payments_available() {

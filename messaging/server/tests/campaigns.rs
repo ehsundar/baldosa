@@ -304,7 +304,7 @@ async fn a_campaign_to_pasted_ids_goes_out_a_page_at_a_time_paced_and_in_bulk(po
     assert_eq!(planned, 3);
     let bulk: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM bus.deliveries
-          WHERE subscription = 'dispatch-send.email.bulk' AND status = 'done'",
+          WHERE subscription = 'messaging.dispatch-send.email.bulk' AND status = 'done'",
     )
     .fetch_one(&pool)
     .await
@@ -517,7 +517,7 @@ async fn a_schedule_starts_the_campaign_when_due(pool: PgPool) {
     w.run_all().await;
     assert_eq!(w.campaign(id).await, ("done".into(), 1));
     let starts: i64 = sqlx::query_scalar(
-        "SELECT count(*) FROM bus.deliveries WHERE subscription = 'campaign-start' AND status = 'skipped'",
+        "SELECT count(*) FROM bus.deliveries WHERE subscription = 'messaging.campaign-start' AND status = 'skipped'",
     )
     .fetch_one(&pool)
     .await

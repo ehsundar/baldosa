@@ -17,14 +17,14 @@
 use serde_json::Value;
 use sqlx::PgConnection;
 
-pub const LISTING_HIDDEN: &str = "listing.hidden";
-pub const LISTING_UNHIDDEN: &str = "listing.unhidden";
-pub const LISTING_REPORTED: &str = "listing.reported";
-pub const REPORT_RESOLVED: &str = "report.resolved";
-pub const RENTAL_STARTED: &str = "rental.started";
-pub const RENTAL_RENEWED: &str = "rental.renewed";
-pub const RENTAL_LISTING_CHANGED: &str = "rental.listing_changed";
-pub const RENTAL_ENDED: &str = "rental.ended";
+pub const LISTING_HIDDEN: &str = "tiles.listing.hidden";
+pub const LISTING_UNHIDDEN: &str = "tiles.listing.unhidden";
+pub const LISTING_REPORTED: &str = "tiles.listing.reported";
+pub const REPORT_RESOLVED: &str = "tiles.report.resolved";
+pub const RENTAL_STARTED: &str = "tiles.rental.started";
+pub const RENTAL_RENEWED: &str = "tiles.rental.renewed";
+pub const RENTAL_LISTING_CHANGED: &str = "tiles.rental.listing_changed";
+pub const RENTAL_ENDED: &str = "tiles.rental.ended";
 
 /// Publishes `topic` with `payload` in the caller's transaction; messages with the same `key` are
 /// delivered in order to each future subscriber.
@@ -35,7 +35,7 @@ pub async fn publish(
     key: impl Into<String>,
     payload: Value,
 ) -> Result<(), sqlx::Error> {
-    bus::Publisher::new(limits.clone())
+    bus::Publisher::new(crate::db::SCHEMA, limits.clone())
         .publish(conn, bus::Message::new(topic, payload).key(key.into()))
         .await
         .map(|_| ())

@@ -1,7 +1,7 @@
 //! Application state and the two routers. The gateway sends `/messaging/api/*` here with that prefix
 //! stripped (admin screens and actions, the admin section), so routes start at `/v1`; each app's inbox
-//! mount arrives as `/v1/mounts/<app>/…`. The internal API ([`crate::internal`]) has its own listener on
-//! loopback, never routed by the gateway.
+//! mount arrives as `/v1/mounts/<app>/…`. The internal listener (health only) is on loopback, never
+//! routed by the gateway.
 
 use std::sync::Arc;
 
@@ -18,7 +18,7 @@ use crate::{
     auth,
     config::Config,
     error::ApiError,
-    inbox, internal,
+    inbox,
     templates::{TemplateError, Templates},
     ui,
 };
@@ -37,7 +37,7 @@ impl AppState {
     pub fn new(config: Config, db: PgPool) -> Result<Self, TemplateError> {
         Ok(Self {
             templates: Arc::new(Templates::load(&config.limits.messaging)?),
-            publisher: bus::Publisher::new(config.limits.bus.clone()),
+            publisher: bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone()),
             config: Arc::new(config),
             db,
         })
@@ -86,11 +86,11 @@ pub fn router(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// The internal API for apps, the CMS and identity (`server.internal_bind`); each route checks its
-/// caller's signature itself.
+/// The internal listener (`server.internal_bind`, loopback only): health only. Apps reach messaging
+/// over the one bus (`*.messaging.request`), never over HTTP (ADR-0034).
 pub fn internal_router(state: AppState) -> Router {
     let body_limit = state.config.limits.api.internal_body_bytes;
-    internal::routes()
+    Router::new()
         .route("/healthz", get(healthz))
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(TraceLayer::new_for_http())

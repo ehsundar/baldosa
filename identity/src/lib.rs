@@ -97,7 +97,7 @@ impl kit::App for App {
         Ok(())
     }
 
-    /// The bus: people's events to subscribers (`jobs`).
+    /// Identity's part of the bus (`jobs`).
     async fn consume(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
         let bus = jobs::build(self.state.db.clone(), self.state.config.clone())
             .await

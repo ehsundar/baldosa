@@ -332,8 +332,6 @@ pub fn config_with(url: &str) -> Config {
     c.coins.welcome_bonus = 0;
     c.store.internal_url = url.to_owned();
     c.limits.store.wallet_timeout_secs = 5;
-    // Never the real messaging (production runs next to development on the VM).
-    c.messaging.internal_url = "http://127.0.0.1:9".into();
     c
 }
 

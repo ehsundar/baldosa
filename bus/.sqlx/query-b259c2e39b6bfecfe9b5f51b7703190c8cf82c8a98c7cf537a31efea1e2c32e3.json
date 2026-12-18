@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT name, topic, payload, next_run_at AS \"next_run_at!\"\n        FROM bus.schedules\n        WHERE NOT paused AND next_run_at <= now()\n        ORDER BY next_run_at\n        LIMIT $1\n        FOR UPDATE SKIP LOCKED\n        ",
+  "query": "\n        SELECT name, topic, payload, next_run_at AS \"next_run_at!\"\n        FROM bus.schedules\n        WHERE app = $2 AND NOT paused AND next_run_at <= now()\n        ORDER BY next_run_at\n        LIMIT $1\n        FOR UPDATE SKIP LOCKED\n        ",
   "describe": {
     "columns": [
       {
@@ -50,7 +50,8 @@
     ],
     "parameters": {
       "Left": [
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -60,5 +61,5 @@
       true
     ]
   },
-  "hash": "b6c2e9ee8363f793ad05a38b89705450a3d0d7c4c75216356984baa274d70369"
+  "hash": "b259c2e39b6bfecfe9b5f51b7703190c8cf82c8a98c7cf537a31efea1e2c32e3"
 }

@@ -984,6 +984,7 @@ fn reminder(config: &Config, r: &repo::Reminder) -> bus::Message {
         params.insert("ad_title".into(), json!(title));
     }
     messaging_client::request(
+        crate::db::SCHEMA,
         &messaging_client::MessageRequest::new(TEMPLATE_RENTAL_EXPIRING, vec![r.renter_id], params)
             .correlation(r.id),
     )

@@ -1,17 +1,7 @@
-//! The CMS's side (messaging/docs/messaging.md §3): its events arrive at `POST /internal/cms/events` (signed
-//! with `cms.secret`, header `Cms-Signature`), are put on messaging's bus as `cms.document.saved` /
-//! `cms.document.deleted` (dedup `cms:<message id>`, key = the document id), and `copy-check` keeps every
+//! The CMS's side (messaging/docs/messaging.md §3, ADR-0034): `messaging.copy-check` subscribes to the CMS's
+//! `cms.document.saved` / `cms.document.deleted` on the one bus (key = the document id) and keeps every
 //! revision of every `messaging.copy` document in `copies`, valid or refused.
-//!
-//! The receiver does nothing else, so it cannot fail half-way: `200 {"status": "accepted" | "duplicate" |
-//! "ignored"}`, `401` for a bad signature, `503` while the CMS link is switched off by the configuration.
 
-use axum::{
-    body::Bytes,
-    extract::State,
-    http::{HeaderMap, Method, Uri},
-    response::Response,
-};
 use bus::{Ctx, Delivered, HandlerResult, Outcome};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -20,45 +10,12 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    app::AppState,
     copy::{self, CMS_TEMPLATE, CopyFields, REF_PREFIX},
-    internal::{Relay, relay},
     jobs::services,
 };
 
-/// The CMS's signature header.
-pub const SIGNATURE_HEADER: &str = "cms-signature";
 pub const DOCUMENT_SAVED: &str = "cms.document.saved";
 pub const DOCUMENT_DELETED: &str = "cms.document.deleted";
-
-/// `POST /internal/cms/events`: checks the CMS's signature and puts the event on messaging's bus, once.
-pub async fn events(
-    State(state): State<AppState>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let secret = state.config.cms_secret().map(str::to_owned);
-    relay(
-        &state,
-        &Relay {
-            source: "cms",
-            secret: secret.as_deref(),
-            signature_header: SIGNATURE_HEADER,
-            topics: &[
-                ("document.saved", DOCUMENT_SAVED),
-                ("document.deleted", DOCUMENT_DELETED),
-            ],
-            key_field: "document_id",
-        },
-        &method,
-        &uri,
-        &headers,
-        &body,
-    )
-    .await
-}
 
 #[derive(Deserialize)]
 struct Saved {

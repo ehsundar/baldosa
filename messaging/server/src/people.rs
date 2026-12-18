@@ -1,7 +1,5 @@
-//! Identity's side (messaging/docs/messaging.md §11a, ADR-0031): identity's `user.*` events arrive at
-//! `POST /internal/identity/events` (signed with `identity.events_secret`, header `Identity-Signature`), are
-//! put on messaging's bus as `identity.user.created` / `identity.user.erased` (dedup `identity:<message
-//! id>`, key = the user id), and `people-sync` acts on them:
+//! Identity's side (messaging/docs/messaging.md §11a, ADR-0031, ADR-0034): `messaging.people-sync`
+//! subscribes to identity's `identity.user.*` on the one bus (key = the user id) and acts on them:
 //!
 //! - `user.created` with `origin` `invited` → a `platform.invitation` request from messaging itself (key
 //!   `invitation:<user id>`, so a re-delivery asks once), with `inviter` = whoever invited and `join_url` =
@@ -10,61 +8,22 @@
 //! - `user.erased` → the person's messages (with their dispatches, inbox items and dev outbox entries),
 //!   preferences and their name as an inviter are forgotten.
 //!
-//! Other `user.*` topics are answered `ignored`: planning asks identity for the person's state each time.
+//! Other `identity.user.*` topics are skipped: planning asks identity for the person's state each time.
 
-use axum::{
-    body::Bytes,
-    extract::State,
-    http::{HeaderMap, Method, StatusCode, Uri},
-    response::Response,
-};
 use bus::{Ctx, Delivered, HandlerError, HandlerResult, Outcome};
 use messaging_client::MessageRequest;
 use serde::Deserialize;
 use serde_json::{Map, json};
 use uuid::Uuid;
 
-use crate::{
-    app::AppState,
-    internal::{Relay, relay},
-    jobs::services,
-};
+use crate::jobs::services;
 
-/// Identity's signature header.
-pub const SIGNATURE_HEADER: &str = "identity-signature";
 pub const USER_CREATED: &str = "identity.user.created";
 pub const USER_ERASED: &str = "identity.user.erased";
 /// The template sent to invited people.
 pub const INVITATION: &str = "platform.invitation";
 /// Identity's own admin site (`created_by_app`): its invitations open the platform's home.
 const PLATFORM: &str = "platform";
-
-/// `POST /internal/identity/events`: checks identity's signature and puts the event on messaging's bus,
-/// once.
-pub async fn events(
-    State(state): State<AppState>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Response {
-    let secret = state.config.identity_events_secret().map(str::to_owned);
-    relay(
-        &state,
-        &Relay {
-            source: "identity",
-            secret: secret.as_deref(),
-            signature_header: SIGNATURE_HEADER,
-            topics: &[("user.created", USER_CREATED), ("user.erased", USER_ERASED)],
-            key_field: "user_id",
-        },
-        &method,
-        &uri,
-        &headers,
-        &body,
-    )
-    .await
-}
 
 #[derive(Deserialize)]
 struct Created {
@@ -137,7 +96,7 @@ async fn created(ctx: &mut Ctx, d: &Delivered) -> HandlerResult {
         Ok(queued) => Ok(Outcome::done_with(json!({
             "message_id": queued.first().map(|q| q.message_id),
         }))),
-        Err(r) if r.status == StatusCode::SERVICE_UNAVAILABLE => {
+        Err(r) if r.status == axum::http::StatusCode::SERVICE_UNAVAILABLE => {
             Err(HandlerError::retry(r.refusal.message))
         }
         Err(r) => Err(HandlerError::fatal(format!(

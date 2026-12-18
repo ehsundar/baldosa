@@ -1,27 +1,28 @@
-//! Baldosa's background work on the bus (ADR-0027, `bus/docs/bus.md`): which subscriptions and
-//! schedules `serve` declares, and their handlers. What runs, retries or died is in the admin screens
-//! at `/admin/bus`.
+//! Baldosa's background work on the one bus (ADR-0027, ADR-0034, `bus/docs/bus.md`): which subscriptions
+//! and schedules `serve` declares, and their handlers. Names are `tiles.<name>`; what runs, retries or
+//! died is in the Bus admin.
 //!
 //! | Schedule | Topic | Handler |
 //! |---|---|---|
-//! | `rentals-sweep` (every `sweeper.interval_secs`, when `sweeper.enabled`) | `rentals.sweep` | [`sweep_rentals`] |
-//! | `idempotency-sweep` (every `limits.api.idempotency_sweep_secs`) | `idempotency.sweep` | [`sweep_idempotency`] |
-//! | `wallet-reconcile` (every `limits.store.reconcile_secs`) | `wallet.reconcile` | [`wallet::reconcile`] |
-//! | `tile-images-sweep` (every `cms.render_sweep_secs`, when the CMS link is on) | `tile-images.sweep` | [`ads::sweep`] |
-//! | `rentals-remind` (every `sweeper.interval_secs`, when the sweeper and the messaging link are on) | `rentals.remind` | [`remind_rentals`] |
+//! | `rentals-sweep` (every `sweeper.interval_secs`, when `sweeper.enabled`) | `tiles.rentals.sweep` | [`sweep_rentals`] |
+//! | `idempotency-sweep` (every `limits.api.idempotency_sweep_secs`) | `tiles.idempotency.sweep` | [`sweep_idempotency`] |
+//! | `wallet-reconcile` (every `limits.store.reconcile_secs`) | `tiles.wallet.reconcile` | [`wallet::reconcile`] |
+//! | `tile-images-sweep` (every `cms.render_sweep_secs`, when the CMS link is on) | `tiles.tile-images.sweep` | [`ads::sweep`] |
+//! | `rentals-remind` (every `sweeper.interval_secs`, when `sweeper.enabled`) | `tiles.rentals.remind` | [`remind_rentals`] |
 //!
 //! | Subscription | Topic | Handler |
 //! |---|---|---|
-//! | `wallet-capture` (retries `limits.store.capture_*`) | `wallet.capture` | [`wallet::capture`] |
-//! | `wallet-release` | `wallet.release` | [`wallet::release`] |
-//! | `wallet-grant` | `wallet.grant` | [`wallet::grant`] |
+//! | `wallet-capture` (retries `limits.store.capture_*`) | `tiles.wallet.capture` | [`wallet::capture`] |
+//! | `wallet-release` | `tiles.wallet.release` | [`wallet::release`] |
+//! | `wallet-grant` | `tiles.wallet.grant` | [`wallet::grant`] |
+//! | `grants` | `store.grant.*` | [`store::on_grant`]: Baldosa's passes → `tiles.grant.result` |
 //! | `ads-project` (CMS link on) | `cms.document.*` | [`ads::project`] |
-//! | `tile-images-render` (CMS link on) | `tile-images.render` | [`ads::render`] |
-//! | `rentals-remind` | `rentals.remind` | [`remind_rentals`] |
-//! | `deliver.messaging` (messaging link on) | `messaging.send` | [`messaging_client::deliver`] |
+//! | `tile-images-render` (CMS link on) | `tiles.tile-images.render` | [`ads::render`] |
+//! | `rentals-remind` | `tiles.rentals.remind` | [`remind_rentals`]: `tiles.messaging.request` |
 //!
-//! With no CMS secret (`[cms]`) the CMS link is off: Baldosa runs, ads simply do not arrive. With no
-//! messaging secret (`[messaging]`) nothing asks messaging for anything: renters are not reminded.
+//! With no CMS secret (`[cms]`) the CMS link is off: Baldosa runs, ads simply do not arrive (the CMS
+//! link is the CMS's internal API, which rendering needs). Messages need no link: requests wait on the
+//! bus until messaging takes them.
 
 use std::{sync::Arc, time::Duration};
 
@@ -32,49 +33,58 @@ use time::OffsetDateTime;
 
 use crate::{
     ads,
+    app::AppState,
     config::{Config, Environment},
     rentals,
     repo::idempotency,
     storage::Storage,
-    store::client::StoreClient,
+    store::{self, client::StoreClient},
     wallet,
 };
 
 /// Moves ended rentals into their grace window and expires those past it.
-pub const RENTALS_SWEEP: &str = "rentals.sweep";
+pub const RENTALS_SWEEP: &str = "tiles.rentals.sweep";
 /// Asks messaging to remind renters whose paid period ends soon (`baldosa.rental-expiring`).
-pub const RENTALS_REMIND: &str = "rentals.remind";
+pub const RENTALS_REMIND: &str = "tiles.rentals.remind";
 /// Deletes action results older than `limits.api.idempotency_ttl_secs`.
-pub const IDEMPOTENCY_SWEEP: &str = "idempotency.sweep";
+pub const IDEMPOTENCY_SWEEP: &str = "tiles.idempotency.sweep";
 
 /// Declares Baldosa's subscriptions and schedules on `pool` (migrated) and returns the bus to run.
 pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
-    let mut b = Bus::builder(pool, config.bus.clone(), config.limits.bus.clone())
-        .state(Arc::new(config.clone()))
-        .state(StoreClient::new(config))
-        .subscribe("rentals-sweep", RENTALS_SWEEP, sweep_rentals)
-        .subscribe_with(
-            "wallet-capture",
-            wallet::CAPTURE,
-            wallet::capture_retry(config),
-            wallet::capture,
-        )
-        .subscribe("wallet-release", wallet::RELEASE, wallet::release)
-        .subscribe("wallet-grant", wallet::GRANT, wallet::grant)
-        .subscribe("wallet-reconcile", wallet::RECONCILE, wallet::reconcile)
-        .schedule(
-            "wallet-reconcile",
-            wallet::RECONCILE,
-            Every(Duration::from_secs(config.limits.store.reconcile_secs)),
-        )
-        .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
-        .schedule(
-            "idempotency-sweep",
-            IDEMPOTENCY_SWEEP,
-            Every(Duration::from_secs(
-                config.limits.api.idempotency_sweep_secs,
-            )),
-        );
+    let mut b = Bus::builder(
+        pool.clone(),
+        crate::db::SCHEMA,
+        config.bus.clone(),
+        config.limits.bus.clone(),
+    )
+    .state(Arc::new(config.clone()))
+    .state(StoreClient::new(config))
+    .state(AppState::new(pool, config.clone())?)
+    .subscribe("grants", store::GRANT_EVENTS, store::on_grant)
+    .subscribe("rentals-remind", RENTALS_REMIND, remind_rentals)
+    .subscribe("rentals-sweep", RENTALS_SWEEP, sweep_rentals)
+    .subscribe_with(
+        "wallet-capture",
+        wallet::CAPTURE,
+        wallet::capture_retry(config),
+        wallet::capture,
+    )
+    .subscribe("wallet-release", wallet::RELEASE, wallet::release)
+    .subscribe("wallet-grant", wallet::GRANT, wallet::grant)
+    .subscribe("wallet-reconcile", wallet::RECONCILE, wallet::reconcile)
+    .schedule(
+        "wallet-reconcile",
+        wallet::RECONCILE,
+        Every(Duration::from_secs(config.limits.store.reconcile_secs)),
+    )
+    .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
+    .schedule(
+        "idempotency-sweep",
+        IDEMPOTENCY_SWEEP,
+        Every(Duration::from_secs(
+            config.limits.api.idempotency_sweep_secs,
+        )),
+    );
     if config
         .cms
         .enabled(config.environment == Environment::Production)
@@ -97,31 +107,17 @@ pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
         tracing::warn!("CMS link off ([cms] secret missing): ads from the CMS are not projected");
     }
     if config.sweeper.enabled {
-        b = b.schedule(
-            "rentals-sweep",
-            RENTALS_SWEEP,
-            Every(Duration::from_secs(config.sweeper.interval_secs)),
-        );
-    }
-    let production = config.environment == Environment::Production;
-    if config.messaging.enabled(production) {
         b = b
-            .state(config.messaging.client()?)
-            .subscribe(
-                messaging_client::SUBSCRIPTION,
-                messaging_client::TOPIC,
-                messaging_client::deliver,
+            .schedule(
+                "rentals-sweep",
+                RENTALS_SWEEP,
+                Every(Duration::from_secs(config.sweeper.interval_secs)),
             )
-            .subscribe("rentals-remind", RENTALS_REMIND, remind_rentals);
-        if config.sweeper.enabled {
-            b = b.schedule(
+            .schedule(
                 "rentals-remind",
                 RENTALS_REMIND,
                 Every(Duration::from_secs(config.sweeper.interval_secs)),
             );
-        }
-    } else {
-        tracing::warn!("messaging link off ([messaging] secret missing): renters are not reminded");
     }
     Ok(b.build().await?)
 }

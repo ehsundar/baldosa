@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT payload, key FROM bus.messages WHERE topic = 'messaging.send'",
+  "query": "SELECT payload, key FROM bus.messages WHERE topic = 'tiles.messaging.request'",
   "describe": {
     "columns": [
       {
@@ -34,5 +34,5 @@
       true
     ]
   },
-  "hash": "dce1a346c9c3511a318f053ecc0ad802c9950f3c53efae818d9bf04eb147c88e"
+  "hash": "d526255d592b922762f018c2ee5cba17887b935e48ea2daae847eaf0abc001f1"
 }

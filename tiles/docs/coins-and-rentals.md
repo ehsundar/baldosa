@@ -42,7 +42,7 @@ Baldosa's credits are **app grants** (`POST /internal/wallet/grants`, `kind` `we
 
 | Kind | When | Key |
 |---|---|---|
-| `welcome` | first sign-in (`coins.welcome_bonus`, default 0 = off — see product Q5): a `wallet.grant` bus message written with the new user, applied after commit | `welcome:{user}` |
+| `welcome` | first sign-in (`coins.welcome_bonus`, default 0 = off — see product Q5): a `tiles.wallet.grant` bus message written with the new user, applied after commit | `welcome:{user}` |
 | `grant` | an admin grant (UI or `baldosa tiles admin grant`), synchronous, audited in Baldosa's `audit_log` once per wallet transfer | `grant:{admin or cli}:{client key}` |
 
 The store dedups by key, so a retried grant returns the first transfer and credits nothing more.
@@ -111,7 +111,7 @@ Implementation notes:
 - Rows carry `status` `active → grace → expired` (plus `cancelled`); the sweeper moves `active` to `grace`
   when the paid period ends (republishing the listing so its chunk drops the tile and its objects are
   unpublished: the listing is **archived**, not moderated) and `grace` to `expired` when the blocking
-  period ends. It is the handler of topic `rentals.sweep`, which the bus schedule `rentals-sweep` publishes
+  period ends. It is the handler of topic `tiles.rentals.sweep`, which the bus schedule `rentals-sweep` publishes
   every `sweeper.interval_secs` (60) while `serve` runs (`tiles::jobs`; runs, retries and failures in
   the admin's Bus screens), and runs by hand with `baldosa tiles admin sweep`.
 - Rent and renew lock the member's `users` row first, so a member's rentals serialise and the
@@ -140,10 +140,9 @@ Implementation notes:
   record, and the payment key `rent:{user}:{key}` / `renew:{user}:{key}` in `wallet_holds` or `pass_uses`).
 - Admin cancellation with refund (`admin.rental.cancel`, a refund in the wallet) is not built yet.
 - **Reminder** (messaging step 5, [Messaging §15d](../../messaging/docs/messaging.md#15d-step-5-as-built-2026-12-17)): the bus
-  schedule `rentals-remind` (every `sweeper.interval_secs`, while the sweeper and the `[messaging]` link are
-  on) marks the `active` rentals whose paid period ends within `limits.rentals.expiry_reminder_secs` (a day)
+  schedule `tiles.rentals-remind` (every `sweeper.interval_secs`, while the sweeper is on) marks the `active` rentals whose paid period ends within `limits.rentals.expiry_reminder_secs` (a day)
   as reminded of that end (`rentals.reminded_until`, migration 0027) and, in the same transaction, asks
-  messaging for `baldosa.rental-expiring` to the renter (`messaging.send`, posted by `deliver.messaging`):
+  messaging for `baldosa.rental-expiring` to the renter (`tiles.messaging.request` on the bus):
   the tile, the end, `pricing.grace_days`, a link to the tile on the wall (`[messaging] links_base_url` +
   `/@x,y`) and the ad's title. A renewal moves the end, so the renter is reminded again before the new
   one; a period no longer than the lead (a short pass) gets none; at most
@@ -183,7 +182,7 @@ sequenceDiagram
 - **Locks:** the transaction locks the member's `users` row, so a member's rentals serialise (active cap).
 - **Coins after a pass:** a key that already paid with a pass is refused (`idempotency_key_reused`) before
   any hold is placed.
-- **Capture:** tried inline right after the commit; the `wallet.capture` message committed with the
+- **Capture:** tried inline right after the commit; the `tiles.wallet.capture` message committed with the
   rental is the fallback (capturing twice is harmless), retried from 2 s doubling to 30 s for 12 attempts.
   The store releases a hold after `limits.wallet.hold_ttl_secs` (600 s), which Baldosa mirrors in
   `limits.store.hold_ttl_secs` (**both must agree**); a retry policy whose worst case (back-offs with
@@ -247,18 +246,18 @@ contract in [../../store/docs/store-contract.md](../../store/docs/store-contract
   (count per kind and length) and, for web clients on an `https` origin only, "Buy passes", which opens
   `{store.public_path}/plans/{store.plan_slug}?return=/baldosa/wallet`. iOS gets no buy button (App Store
   rules on digital goods). Admins see a user's passes on `/admin/users/{id}`.
-- **Store events** (`POST /internal/store/events` on the internal listener `store.internal_listen`, signed
-  with `store.secret`):
-  - `grant.issued` → `applied` (again for any redelivery of the same `grant_id`), or `rejected` for an
+- **Store grants** (the bus subscription `tiles.grants` on `store.grant.*`; Baldosa answers on
+  `tiles.grant.result`, [store contract](../../store/docs/store-contract.md#grants-on-the-bus)):
+  - `store.grant.issued` → `applied` (again for any redelivery of the same `grant_id`), or `rejected` for an
     unknown type, invalid params or quantity, or a user suspended in Baldosa. A user Baldosa has never seen
     is created from the identity service's profile (`GET /internal/users/{id}`) exactly as their first
     sign-in would, welcome bonus included; unknown to identity or not active there → `rejected`; identity
-    unreachable → `409`, retried. Refusals are kept in `pass_grant_rejections`.
-  - `grant.revoke_requested` → takes back every unused pass of the lot: `revoked` when none was used,
+    unreachable → the delivery retries. Refusals are kept in `pass_grant_rejections`.
+  - `store.grant.revoke_requested` → takes back every unused pass of the lot: `revoked` when none was used,
     else `not_revocable` with `used`. Repeating it takes nothing more and answers the same. A revoke of a
-    grant Baldosa refused → `not_revocable`, `used: 0`; of a grant it has never heard of → `409` (its issue
+    grant Baldosa refused → `not_revocable`, `used: 0`; of a grant it has never heard of → a retry (its issue
     may still be on the way).
-  - Any other topic → `skipped`.
+  - Grant types that are not `baldosa.*`, and any other topic → skipped.
 
 ## 9. Later: real money (options only)
 

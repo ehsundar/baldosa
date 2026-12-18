@@ -44,11 +44,8 @@ pub struct Config {
     pub roles: BTreeMap<String, RoleConfig>,
     /// People created before they sign in (ADR-0031).
     pub people: PeopleConfig,
-    /// The bus (ADR-0027): `user.*` events and their deliveries to subscribers.
+    /// Identity's part of the bus (ADR-0034): its `identity.user.*` events, the erasure schedule.
     pub bus: bus::Config,
-    /// Services told about people (`user.*`), signed and retried on the bus.
-    #[serde(default)]
-    pub subscribers: BTreeMap<String, SubscriberConfig>,
 }
 
 /// People who never signed in (ADR-0031).
@@ -59,37 +56,6 @@ pub struct PeopleConfig {
     pub never_signed_in_erase_days: i64,
     /// How often the erasure runs, in seconds.
     pub erase_interval_secs: u64,
-}
-
-/// A service that receives identity's events (identity/docs/identity.md §14).
-#[derive(Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SubscriberConfig {
-    /// Where events are POSTed, signed (`Identity-Signature`), e.g. `http://127.0.0.1:8089/internal/identity/events`.
-    pub events_url: String,
-    /// The shared HMAC key (`identity.subscribers.<ID>.secret`). Empty: not connected.
-    #[serde(default)]
-    pub secret: String,
-    /// Topic patterns it wants (`user.*`).
-    #[serde(deserialize_with = "list")]
-    pub topics: Vec<String>,
-}
-
-impl SubscriberConfig {
-    /// Whether events are delivered: a secret is set, and not a development one in production.
-    pub fn connected(&self, environment: Environment) -> bool {
-        !self.secret.is_empty()
-            && !(environment == Environment::Production && self.secret.starts_with("dev-"))
-    }
-}
-
-impl std::fmt::Debug for SubscriberConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SubscriberConfig")
-            .field("events_url", &self.events_url)
-            .field("topics", &self.topics)
-            .finish_non_exhaustive()
-    }
 }
 
 /// A role: what it is for, and the permission patterns it grants (`baldosa.rental.create`,
@@ -215,8 +181,6 @@ pub struct Limits {
     pub people_created_per_app_per_day: i64,
     /// Largest page of `GET /internal/users`.
     pub internal_users_page: i64,
-    /// Signed requests to subscribers: timeout of one delivery.
-    pub event_timeout_secs: u64,
     /// The bus's caps (payload, header, name, key and error sizes).
     pub bus: bus::Limits,
 }
@@ -411,18 +375,6 @@ impl Config {
                 if uri.is_empty() || uri.contains(char::is_whitespace) || !uri.contains(':') {
                     return invalid(format!("apps.{id}: redirect URI {uri:?} is not absolute"));
                 }
-            }
-        }
-        for (id, sub) in &self.subscribers {
-            if !sub.events_url.starts_with("http://") && !sub.events_url.starts_with("https://") {
-                return invalid(format!(
-                    "subscribers.{id}.events_url must be an http(s) URL"
-                ));
-            }
-            if sub.topics.is_empty() || !sub.topics.iter().all(|t| bus::is_pattern(t)) {
-                return invalid(format!(
-                    "subscribers.{id}.topics must be topic patterns like \"user.*\""
-                ));
             }
         }
         if self.people.never_signed_in_erase_days < 0 || self.people.erase_interval_secs == 0 {

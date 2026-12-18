@@ -208,7 +208,10 @@ async fn a_rental_holds_then_captures_on_the_bus(pool: PgPool) {
     b.drain().await.unwrap();
     assert_eq!(fake.hold(hold).state, HoldState::Captured);
     assert_eq!(hold_row(&pool, r.rental.id).await.1, "captured");
-    assert_eq!(delivery_status(&pool, "wallet-capture").await, ["done"]);
+    assert_eq!(
+        delivery_status(&pool, "tiles.wallet-capture").await,
+        ["done"]
+    );
     assert_eq!(fake.balance(ana), 930);
 
     // Renewing holds and captures the same way.
@@ -229,7 +232,7 @@ async fn a_rental_holds_then_captures_on_the_bus(pool: PgPool) {
     assert_eq!(fake.holds(), 2);
     b.drain().await.unwrap();
     assert_eq!(
-        delivery_status(&pool, "wallet-capture").await,
+        delivery_status(&pool, "tiles.wallet-capture").await,
         ["done", "done"]
     );
     let price_paid = rentals_repo::get(&pool, r.rental.id)
@@ -287,7 +290,10 @@ async fn a_failed_rental_transaction_releases_its_hold(pool: PgPool) {
     b.drain().await.unwrap();
     assert_eq!(fake.hold(second).state, HoldState::Released);
     assert_eq!(fake.balance(ana), 1_000);
-    assert_eq!(delivery_status(&pool, "wallet-release").await, ["done"]);
+    assert_eq!(
+        delivery_status(&pool, "tiles.wallet-release").await,
+        ["done"]
+    );
 
     // A taken tile is refused before any hold.
     let bo = user(&pool, "Bo").await;
@@ -326,13 +332,19 @@ async fn a_crash_between_commit_and_capture_only_delays_it(pool: PgPool) {
     // unreachable at first.
     fake.set_down(true);
     b.drain().await.unwrap();
-    assert_eq!(delivery_status(&pool, "wallet-capture").await, ["failed"]);
+    assert_eq!(
+        delivery_status(&pool, "tiles.wallet-capture").await,
+        ["failed"]
+    );
     assert_eq!(hold_row(&pool, r.rental.id).await.1, "held");
     // Back up: the retry captures.
     fake.set_down(false);
     make_due(&pool).await;
     b.drain().await.unwrap();
-    assert_eq!(delivery_status(&pool, "wallet-capture").await, ["done"]);
+    assert_eq!(
+        delivery_status(&pool, "tiles.wallet-capture").await,
+        ["done"]
+    );
     assert_eq!(fake.hold(hold).state, HoldState::Captured);
     assert_eq!(hold_row(&pool, r.rental.id).await.1, "captured");
 }
@@ -358,7 +370,10 @@ async fn a_capture_after_expiry_needs_the_admin(pool: PgPool) {
     fake.expire(hold);
     b.drain().await.unwrap();
 
-    assert_eq!(delivery_status(&pool, "wallet-capture").await, ["dead"]);
+    assert_eq!(
+        delivery_status(&pool, "tiles.wallet-capture").await,
+        ["dead"]
+    );
     assert_eq!(hold_row(&pool, r.rental.id).await.1, "lost");
     let a = sqlx::query!(
         "SELECT id, reason, resolved_at FROM wallet_attention WHERE hold_id = $1",
@@ -529,10 +544,16 @@ async fn the_last_capture_attempt_marks_the_hold_lost(pool: PgPool) {
         .unwrap();
     let (hold, ..) = hold_row(&pool, r.rental.id).await;
     b.drain().await.unwrap();
-    assert_eq!(delivery_status(&pool, "wallet-capture").await, ["failed"]);
+    assert_eq!(
+        delivery_status(&pool, "tiles.wallet-capture").await,
+        ["failed"]
+    );
     make_due(&pool).await;
     b.drain().await.unwrap();
-    assert_eq!(delivery_status(&pool, "wallet-capture").await, ["dead"]);
+    assert_eq!(
+        delivery_status(&pool, "tiles.wallet-capture").await,
+        ["dead"]
+    );
     assert_eq!(hold_row(&pool, r.rental.id).await.1, "lost");
     assert_eq!(
         attention_reason(&pool, hold).await.as_deref(),
@@ -541,7 +562,7 @@ async fn the_last_capture_attempt_marks_the_hold_lost(pool: PgPool) {
 
     // Back up: replaying the dead delivery captures after all.
     fake.set_capture_down(false);
-    let delivery = bus_deliveries(&pool, "wallet-capture").await[0].id;
+    let delivery = bus_deliveries(&pool, "tiles.wallet-capture").await[0].id;
     bus::ops::replay(&pool, "test", delivery, None)
         .await
         .unwrap();
@@ -552,7 +573,7 @@ async fn the_last_capture_attempt_marks_the_hold_lost(pool: PgPool) {
 
 async fn reconcile_now(pool: &PgPool, c: &Config, b: &bus::Bus) {
     let mut tx = pool.begin().await.unwrap();
-    bus::Publisher::new(c.limits.bus.clone())
+    bus::Publisher::new("tiles", c.limits.bus.clone())
         .publish(
             &mut tx,
             bus::Message::new(tiles::wallet::RECONCILE, json!({})),
@@ -584,7 +605,7 @@ async fn reconcile_settles_holds_whose_capture_died_silently(pool: PgPool) {
     let (h1, ..) = hold_row(&pool, first.rental.id).await;
     let (h2, ..) = hold_row(&pool, second.rental.id).await;
     // Their capture deliveries vanished without settling them (a lost lease, a handler timeout).
-    sqlx::query("DELETE FROM bus.deliveries WHERE subscription = 'wallet-capture'")
+    sqlx::query("DELETE FROM bus.deliveries WHERE subscription = 'tiles.wallet-capture'")
         .execute(&pool)
         .await
         .unwrap();
@@ -605,7 +626,7 @@ async fn reconcile_settles_holds_whose_capture_died_silently(pool: PgPool) {
         attention_reason(&pool, h2).await.as_deref(),
         Some("hold_released")
     );
-    let done = bus_deliveries(&pool, "wallet-reconcile")
+    let done = bus_deliveries(&pool, "tiles.wallet-reconcile")
         .await
         .pop()
         .and_then(|d| d.result)

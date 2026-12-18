@@ -42,13 +42,13 @@ use crate::{
 };
 
 /// Capture a hold recorded with a committed rental or extension.
-pub const CAPTURE: &str = "wallet.capture";
+pub const CAPTURE: &str = "tiles.wallet.capture";
 /// Release a hold whose rental transaction failed.
-pub const RELEASE: &str = "wallet.release";
+pub const RELEASE: &str = "tiles.wallet.release";
 /// An app grant (welcome bonus) to apply in the wallet.
-pub const GRANT: &str = "wallet.grant";
+pub const GRANT: &str = "tiles.wallet.grant";
 /// Settle holds whose capture died without settling them.
-pub const RECONCILE: &str = "wallet.reconcile";
+pub const RECONCILE: &str = "tiles.wallet.reconcile";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct HoldPayload {
@@ -67,7 +67,7 @@ pub struct GrantPayload {
 }
 
 fn publisher(config: &Config) -> Publisher {
-    Publisher::new(config.limits.bus.clone())
+    Publisher::new(crate::db::SCHEMA, config.limits.bus.clone())
 }
 
 /// Queues the capture of `hold` in the caller's transaction (the rental's).

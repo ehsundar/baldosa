@@ -21,10 +21,6 @@ max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true
 
-[internal]
-# The CMS's calls (task descriptions, ADR-0029) arrive here; loopback only, never routed by the gateway.
-bind = "127.0.0.1:8091"
-
 [cms]
 # Task descriptions are CMS documents (template finexito.task-body, cms/docs/content-templates.md §2.2).
 # The secret is shared with the CMS (its cms.apps.finexito.secret); set finexito.cms.secret in
@@ -92,7 +88,6 @@ key_bytes     = 500
 error_bytes   = 4_000
 
 [limits.cms]
-request_timeout_secs     = 15
-signature_tolerance_secs = 300
-sweep_batch              = 50
+request_timeout_secs = 15
+sweep_batch          = 50
 resync_after_secs        = 60

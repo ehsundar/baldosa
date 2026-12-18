@@ -429,7 +429,7 @@ async fn page_changes_are_published_on_the_bus(pool: PgPool) {
     act(&pool, &ed, "admin.page.unpublish", json!({"id": page})).await;
     act(&pool, &ed, "admin.page.delete", json!({"id": page})).await;
     let topics: Vec<String> = sqlx::query_scalar(
-        "SELECT topic FROM bus.messages WHERE topic LIKE 'page.%' ORDER BY published_at, id",
+        "SELECT topic FROM bus.messages WHERE topic LIKE 'cms.page.%' ORDER BY published_at, id",
     )
     .fetch_all(&pool)
     .await
@@ -437,11 +437,11 @@ async fn page_changes_are_published_on_the_bus(pool: PgPool) {
     assert_eq!(
         topics,
         [
-            "page.created",
-            "page.updated",
-            "page.published",
-            "page.unpublished",
-            "page.deleted"
+            "cms.page.created",
+            "cms.page.updated",
+            "cms.page.published",
+            "cms.page.unpublished",
+            "cms.page.deleted"
         ]
     );
 }
@@ -468,7 +468,7 @@ async fn message_wording_is_seeded_and_edited_by_editors(pool: PgPool) {
         async move {
             sqlx::query_scalar::<_, Value>(
                 "SELECT payload FROM bus.messages
-                 WHERE topic = 'document.saved' AND payload->>'document_id' = $1
+                 WHERE topic = 'cms.document.saved' AND payload->>'document_id' = $1
                    AND (payload->>'version')::int = $2",
             )
             .bind(id.to_string())

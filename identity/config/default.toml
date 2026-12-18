@@ -89,8 +89,6 @@ admin_screen_bytes = 200000
 people_created_per_app_per_day = 500
 # Largest page of ids from GET /internal/users (messaging's audiences).
 internal_users_page = 1000
-# One signed delivery of an event to a subscriber.
-event_timeout_secs = 10
 
 [limits.bus]
 payload_bytes = 65_536
@@ -106,8 +104,8 @@ never_signed_in_erase_days = 365
 erase_interval_secs = 3600
 
 [bus]
-# The bus (bus/docs/bus.md): user.* events, their deliveries to [subscribers.*], and the erasure of
-# people who never signed in. Admin screens: the admin site's Platform → Bus.
+# Identity's part of the bus (bus/docs/bus.md, ADR-0034): its identity.user.* events and the erasure of
+# people who never signed in. Admin screens: the admin site's Bus section.
 workers              = 2
 beat_ms              = 1_000
 lease_secs           = 60
@@ -118,16 +116,6 @@ batch_size           = 500
 retry_base_ms        = 5_000
 retry_max_ms         = 3_600_000
 max_attempts         = 30
-
-# Services told about people (identity/docs/identity.md §14): each gets the user.* events matching `topics`,
-# POSTed to `events_url` and signed with `secret` (header Identity-Signature, the store's scheme), retried
-# on the bus until it answers 2xx. An empty secret leaves it unconnected (events wait). Messaging
-# (messaging/docs/messaging.md) is the first.
-[subscribers.messaging]
-events_url = "http://127.0.0.1:8089/internal/identity/events"
-# identity.subscribers.messaging.secret; messaging's messaging.identity.events_secret.
-secret = "dev-messaging-identity-secret"
-topics = ["user.*"]
 
 # Registered apps (identity/docs/identity.md §3). The key is the app id used in URLs (?app=baldosa).
 #   path_prefix       browser sign-in may only return to same-origin paths under it

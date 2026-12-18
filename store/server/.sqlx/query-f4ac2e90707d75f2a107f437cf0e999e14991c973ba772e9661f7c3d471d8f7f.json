@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE order_lines l\n            SET status = 'dead',\n                reason = CASE WHEN e.topic = 'store.grant.revoke_requested' THEN 'revoke: ' ELSE '' END || d.error,\n                updated_at = now()\n           FROM grant_events e\n           JOIN UNNEST($1::uuid[], $2::text[]) AS d (message_id, error) ON d.message_id = e.message_id\n          WHERE l.id = e.grant_id\n            AND ((e.topic = 'store.grant.issued' AND l.status = 'pending')\n                 OR (e.topic = 'store.grant.revoke_requested' AND l.status = 'revoking'))\n          RETURNING l.order_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "order_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "order_lines",
+            "name": "order_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f4ac2e90707d75f2a107f437cf0e999e14991c973ba772e9661f7c3d471d8f7f"
+}

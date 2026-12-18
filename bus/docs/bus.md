@@ -1,12 +1,15 @@
 # Bus (pub/sub, retries, schedules on PostgreSQL)
 
-> **Status: built (2026-12-12).** Decision: [ADR-0027](../../docs/adr/0027-postgres-bus.md). Crate `bus/`; first user:
-> Baldosa's sweepers (§7).
+> **Status: built (2026-12-12); one bus for every app since 2026-12-18.** Decisions:
+> [ADR-0027](../../docs/adr/0027-postgres-bus.md), [ADR-0034](../../docs/adr/0034-one-database-schema-per-app.md)
+> (one database, one bus). Crate `bus/`; its users and their topics are in §7.
 
 **Summary.** `bus` is a small shared Rust crate (`bus/`, like `bui-server`) that gives any app on the
-platform a message bus inside **its own PostgreSQL database**: publish a message to a topic, fan it out to
-every subscription, run each subscription's handler with retries and back-off, dead-letter what keeps
-failing, and fire scheduled or delayed messages on a **one-second beat**. Every message, delivery and attempt
+platform **one** message bus, schema `bus` of the shared database (`baldosa`; `baldosa_dev` in
+development): an app publishes a message to one of its own topics, the bus fans it out to every
+subscription of every app whose pattern matches, runs each subscription's handler with retries and
+back-off, dead-letters what keeps failing, and fires scheduled or delayed messages on a **one-second
+beat**. Talking to another app is subscribing to its topics; there are no HTTP callbacks between apps. Every message, delivery and attempt
 is kept for a while, so "what happened to order X" is a query or an admin screen, not a log search. It knows
 nothing about stores, coins or tiles: topics and payloads are strings and JSON. No new dependencies: `sqlx`,
 `tokio`, `serde`, `serde_json`, `uuid`, `time`, `thiserror`, `tracing` (and `bui` for the admin screens),
@@ -18,12 +21,13 @@ which every app already has; no broker process.
 
 | Term | Meaning |
 |---|---|
-| **Topic** | A dotted name: `order.paid`, `grant.issued`, `stripe.event`. Just a string |
+| **App** | Who owns a topic, subscription or schedule: `identity`, `tiles`, `finexito`, `cms`, `store`, `messaging` |
+| **Topic** | `<app>.<event>`, dotted: `store.order.paid`, `store.grant.issued`, `identity.user.created`. Only `<app>` publishes it |
 | **Message** | `topic`, JSON `payload`, optional `key` (ordering), `dedup_key`, `correlation_id`, `causation_id`, `available_at` |
-| **Subscription** | A named consumer of a topic pattern (`grant.*`), with its retry policy. Each gets its own copy (fan-out) |
+| **Subscription** | `<app>.<name>`: an app's consumer of a topic pattern (any app's: `store.grant.*`, `*.grant.result`), with its retry policy. Each gets its own copy (fan-out) |
 | **Delivery** | One message for one subscription: `pending → running → done / failed → … → dead`, or `skipped` |
 | **Attempt** | One run of a handler for a delivery: start, end, outcome, error or result. The history |
-| **Schedule** | A named message published every N seconds, or once at a time; driven by the beat |
+| **Schedule** | `<app>.<name>`: one of the app's topics published every N seconds, or once at a time; driven by the beat |
 
 ```mermaid
 flowchart LR
@@ -44,9 +48,10 @@ flowchart LR
 
 ```rust
 // Publishing: in the caller's own transaction, so the message exists iff the change committed. A
-// `Publisher` holds the `[limits.bus]` caps: `bus.publisher()`, or `Publisher::new(limits)` before the
-// bus is built. Keep one in the app's state.
-publisher.publish(&mut *tx, Message::new("order.paid", json!({ "order_id": id }))
+// `Publisher` belongs to one app and holds the `[limits.bus]` caps: `bus.publisher()`, or
+// `Publisher::new("store", limits)` before the bus is built. Keep one in the app's state. A topic of
+// another app is refused (`Error::NotOwner`); dedup keys are prefixed `"<app>:"`, so apps never collide.
+publisher.publish(&mut *tx, Message::new("store.order.paid", json!({ "order_id": id }))
     .key(user_id.to_string())          // deliveries with the same key run in order, per subscription
     .dedup(format!("order.paid:{id}")) // a second publish with the same dedup key is a no-op
     .correlation(id)                   // ties a whole chain together (the order)
@@ -54,14 +59,15 @@ publisher.publish(&mut *tx, Message::new("order.paid", json!({ "order_id": id })
     .delay(Duration::from_secs(30)))   // or .at(when): delayed / scheduled
     .await?;
 
-// Subscribing: at start-up, in code (after `bus::migrate(&pool)`).
-let bus = Bus::builder(pool, config.bus, config.limits.bus)
+// Subscribing: at start-up, in code (after `bus::migrate(&pool)`). Names get the app's prefix
+// (`store.fulfil`); patterns may name any app's topics.
+let bus = Bus::builder(pool, "store", config.bus, config.limits.bus)
     .state(Arc::new(config.clone()))                             // handlers: ctx.state::<Arc<Config>>()
-    .subscribe("fulfil", "order.paid", fulfil::handle)           // local, transactional
-    .subscribe("wallet", "grant.issued", wallet::apply_coins)    // filters on payload itself
-    .subscribe_with("deliver.baldosa", "grant.*", deliver::baldosa,
+    .subscribe("fulfil", "store.order.paid", fulfil::handle)     // local, transactional
+    .subscribe("wallet", "store.grant.*", wallet::apply_coins)   // filters on payload itself
+    .subscribe_with("lines", "*.grant.result", flow::on_grant_result,
         Retry::exponential(Duration::from_secs(5), Duration::from_secs(3600)).max_attempts(30))
-    .schedule("reconcile-stripe", "stripe.reconcile", Every::secs(300))
+    .schedule("reconcile-stripe", "store.stripe.reconcile", Every::secs(300))
     .build().await?;
 tokio::spawn(bus.run(shutdown));                                 // a watch::Receiver<bool>
 ```
@@ -70,8 +76,9 @@ A handler gets the delivery and an **open transaction**:
 
 ```rust
 async fn handle(ctx: &mut Ctx, msg: &Delivered) -> Result<Outcome, HandlerError>;
-// ctx.tx()       the transaction (committed with the delivery's `done`)
-// ctx.publish(m) publishes in it, caused by and correlated with `msg`
+// ctx.tx()       the transaction (committed with the delivery's `done`); the app's role and schema
+// ctx.publish(m) publishes in it (one of the app's own topics), caused by and correlated with `msg`
+// msg.topic      which topic it was: `*.grant.result` handlers read the answering app from it
 // ctx.pool()     for work that runs its own (idempotent) transactions
 // ctx.state::<T>()  what the app registered with `.state(…)`
 // msg.payload_as::<T>()  a payload that does not parse is Fatal
@@ -85,8 +92,9 @@ async fn handle(ctx: &mut Ctx, msg: &Delivered) -> Result<Outcome, HandlerError>
   transaction the handler wrote in (`ctx.tx()`), and messages the handler publishes go into that transaction
   too. A crash rolls everything back and the delivery runs again. Coins can therefore move inside a handler
   and stay a database transaction.
-- **Remote handlers** (HTTP to another app) are at least once: the call happens before the commit. They must
-  send an idempotency key (the delivery id or a business id) and the receiver must honour it.
+- **Remote handlers** (HTTP to an outside service: Stripe, Resend, the CMS's media) are at least once: the
+  call happens before the commit. They must send an idempotency key (the delivery id or a business id) and
+  the receiver must honour it. Between apps there are none: the other app subscribes instead.
 - Handlers are plain async functions; no trait objects to implement, no macros. Each runs in its own task:
   a panic or a run past `handler_timeout_secs` is a retry (attempt outcome `panic` / `timeout`).
 - `Bus::drain()` (handle what is due now, once each) and `Bus::beat_once()` run the same code by hand, for
@@ -94,8 +102,12 @@ async fn handle(ctx: &mut Ctx, msg: &Delivered) -> Result<Outcome, HandlerError>
 
 ## 3. Behaviour
 
-- **Fan-out at publish.** `publish` inserts the message and one delivery per subscription whose pattern
-  matches (`*` matches one segment, `#` the rest). Subscriptions are rows (`bus.subscriptions`) upserted
+- **Ownership.** A topic's first segment is its app (`bus.messages.app`, generated); only that app's
+  `Publisher` and schedules may use it. Subscriptions and schedules carry their `app` and are named
+  `<app>.<name>`; the database checks both. An app's start-up retires only its own subscriptions and code
+  schedules that are gone, and its workers claim only its own subscriptions' deliveries.
+- **Fan-out at publish.** `publish` inserts the message and one delivery per subscription, of any app,
+  whose pattern matches (`*` matches one segment, `#` the rest; `bus::topic_matches`). Subscriptions are rows (`bus.subscriptions`) upserted
   from code at start-up, so a message published while a consumer is being deployed still gets its delivery.
   A subscription removed from code is marked `retired`; its pending deliveries stay visible until purged.
 - **Claiming.** Workers (`bus.workers`, default 4) take due deliveries with
@@ -107,10 +119,11 @@ async fn handle(ctx: &mut Ctx, msg: &Delivered) -> Result<Outcome, HandlerError>
 - **Back-off**: `min(max, base × 2^(attempt−1))` ± 20 % jitter; per subscription; defaults in config.
 - **Wake-ups**: an `AFTER INSERT` trigger does `pg_notify('bus', topic)`; workers `LISTEN` through `sqlx`'s
   `PgListener`. The beat covers missed notifications, delays and retries.
-- **The beat** (one task per process; each beat is one transaction holding
-  `pg_try_advisory_xact_lock(hashtext('bus.beat'))`, so one process leads when several run): every second
-  it (1) publishes due schedules and moves `next_run_at`, (2) releases expired leases, (3) wakes this
-  process's workers if any of its deliveries is due. It prunes old rows every `prune_every_secs`.
+- **The beat** (one task per app's bus; each beat is one transaction holding
+  `pg_try_advisory_xact_lock(hashtext('bus.beat.<app>'))`, so one process leads per app when several run):
+  every second it (1) publishes the app's due schedules and moves `next_run_at`, (2) releases expired leases
+  (anyone's), (3) wakes this process's workers if any of its deliveries is due. Every `prune_every_secs`
+  whichever app holds `bus.prune` prunes old rows of the whole bus.
 - **Lost work stays exactly once.** A worker marks a delivery done only if it is still `running` with the
   attempt it claimed; if the beat took it back meanwhile (lease expired), the handler's transaction is
   rolled back instead.
@@ -124,14 +137,16 @@ async fn handle(ctx: &mut Ctx, msg: &Delivered) -> Result<Outcome, HandlerError>
 
 ## 4. Seeing what happens
 
-Everything is in schema `bus` of the app's own database, so `psql` works:
+Everything is in schema `bus` of the one database, so `psql` works (filter on `app` for one app's part):
 
 ```sql
 SELECT * FROM bus.timeline WHERE correlation_id = '0193…';   -- a view: messages, deliveries, attempts in order
 ```
 
 The crate also offers ready-made **admin screens** (BUI, feature `admin`) that an app mounts in its admin
-section, needing `<app>.admin.view` to look and `<app>.admin.bus.*` to act:
+section, needing `<app>.admin.view` to look and `<app>.admin.bus.*` to act. Since the bus is one, each
+app's screens already show all of it; they move to one Bus section of their own, filterable by app
+(ADR-0034, step 4):
 
 | Screen | Shows / does |
 |---|---|
@@ -166,68 +181,65 @@ for a CLI.
 
 | Table | Holds |
 |---|---|
-| `messages` | `id` (UUID v7), `topic`, `key`, `payload` jsonb, `headers` jsonb, `dedup_key` (unique when set), `correlation_id`, `causation_id`, `published_at`, `available_at` |
-| `subscriptions` | `name`, `pattern`, retry policy, `status` (`active`, `paused`, `retired`), `updated_at` |
+| `messages` | `id` (UUID v7), `topic`, `app` (generated: the topic's first segment), `key`, `payload` jsonb, `headers` jsonb, `dedup_key` (unique when set), `correlation_id`, `causation_id`, `published_at`, `available_at` |
+| `subscriptions` | `name` (`<app>.…`), `app`, `pattern`, retry policy, `status` (`active`, `paused`, `retired`), `updated_at` |
 | `deliveries` | `id` (bigint), `message_id`, `subscription`, `key`, `status`, `attempts`, `next_attempt_at`, `locked_until`, `locked_by`, `result` jsonb, `last_error`, `finished_at`; indexes for claiming and per-key ordering |
 | `attempts` | `delivery_id`, `n`, `started_at`, `finished_at`, `outcome`, `error`, `worker` |
-| `schedules` | `name`, `topic`, `payload`, `every_secs` or `run_at`, `next_run_at`, `last_run_at`, `paused`, `source` (`code` / `runtime`) |
+| `schedules` | `name` (`<app>.…`), `app`, `topic` (the app's own), `payload`, `every_secs` or `run_at`, `next_run_at`, `last_run_at`, `paused`, `source` (`code` / `runtime`) |
 | `admin_log` | Replays, skips, pauses: `actor`, `action`, `target`, `note` |
 | `schema_version` | The crate's own migrations |
 
 The crate owns its migrations and applies them at start-up (`bus::migrate(&pool)`), in its own schema with
 its own version table, so apps keep their `migrations/` as they are. Its queries are compile-time checked
 against its own offline cache (`bus/.sqlx`): `bus/sqlx.toml` points its macros at `BUS_DATABASE_URL`, so an
-app building it with its own `DATABASE_URL` still uses the cache. `just bus-prepare` rebuilds schema `bus`
-in the dev `bus` database and refreshes the cache (CI checks it with `bus/prepare.sh --check`). Workers,
+app building it with its own `DATABASE_URL` still uses the cache. `just bus-prepare` builds schema `bus` in a
+scratch database next to `baldosa_dev` (never the shared one) and refreshes the cache (CI checks it with `bus/prepare.sh --check`). Workers,
 beat, lease, handler timeout, retention, batch size and back-off defaults are in each app's `[bus]`;
 payload, headers, name, key and error sizes in `[limits.bus]` ([Limits](../../tiles/docs/limits.md) §8). The crate has
 no defaults of its own.
 
 ## 6. What it is not
 
-- Not a cross-database bus: each app has its own. Talking to another app is a handler that calls that app
-  (and, in the other app, perhaps a publish of its own).
+- Not a cross-database bus: it lives in the one database every app uses. An app answering another app
+  publishes on its own topics (`tiles.grant.result` answers `store.grant.issued`).
 - Not for high volume: thousands of messages a minute are fine; it is not Kafka.
 - Not a workflow engine: a chain is handlers publishing the next message; the correlation id lets you see it
   as one story.
 
-## 7. Users
+## 7. Users and topics
 
-- **Baldosa's sweepers** (`tiles::jobs`): schedule `rentals-sweep` (every `sweeper.interval_secs`,
-  topic `rentals.sweep`) runs `rentals::sweep`; `idempotency-sweep` (every
-  `limits.api.idempotency_sweep_secs`, topic `idempotency.sweep`) deletes expired action results. The
-  loops they replaced are gone; `baldosa tiles admin sweep` still runs one rental pass by hand. With the
-  messaging link on, `rentals-remind` (every `sweeper.interval_secs`, topic `rentals.remind`) asks for
-  rental reminders and `deliver.messaging` posts them ([Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)).
-- **The store** ([Store §5](../../store/docs/store.md#5-events-the-pubsub-interface)), when it is built: every payment
-  result and every fulfilment, coins included, goes through the bus.
-- Later, if it earns its place: Baldosa's publisher outbox, the image worker's queue, Finexito reminders.
-  None of them must move.
-- **Content** ([ADR-0029](../../docs/adr/0029-cms-templates-and-documents.md), [Templates and documents](../../cms/docs/content-templates.md) §0, §8):
-  - the CMS: picture processing (`media.image.submitted` → `media-process`, then `media.image.settled`),
-    the daily media cleanup, and one delivery subscription per connected app (`deliver.<app>` on
-    `document.*`) that signs and POSTs each event to the app;
-  - the apps re-publish what they receive on their own bus as `cms.document.saved` / `cms.document.deleted`;
-  - Baldosa: `ads-project` (the ad projection), `tile-images-render` (`tile-images.render`) and the scheduled
-    `tile-images-sweep`;
-  - Finexito: `task-body-sync` (`task-body.sync`, a description to the CMS), `task-body-project` and the
-    scheduled `task-bodies-sweep`.
+Every app runs its part of the bus (`Bus::builder(pool, "<app>", …)` in its `jobs`). Topics in this
+table are published only by the app in their first segment; a subscription `<app>.<name>` runs in that
+app. Payloads, keys and the reasons behind each are in the owning app's doc.
 
-  A service that is down or a link that is off only delays these: the messages wait and retry. Baldosa's
-  publisher outbox has **not** moved yet (it already recovers on its own; see §0 of Templates and documents).
-- **Identity** ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)): `user.created`,
-  `user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`; one `deliver.<subscriber>` per
-  connected `[subscribers.*]`; the schedule `people-erase` (people who never signed in, after
-  `people.never_signed_in_erase_days`). Its screens are on the admin site under Platform → Bus.
-- **Messaging** ([Messaging §7](../../messaging/docs/messaging.md#7-the-flow-on-the-bus)): apps request messages through a
-  remote subscription `deliver.messaging` (Baldosa and the store, step 5); inside messaging, `message-plan`, `dispatch-send.<channel>`,
-  `dispatch-status`, `copy-check` and campaign fan-out are bus subscriptions.
-- **Domain events with no subscriber yet** (history in `/admin/bus`, kept `retention_days`; a later consumer
-  subscribes to the pattern it needs), each published in the transaction of the change:
-  - the CMS: `page.created`, `page.updated` (details, blocks, a restored revision), `page.published`,
-    `page.unpublished`, `page.deleted` (`cms::content::events`; key = page id; payload `page_id`, `space`,
-    `path`, `kind`, `title`, `by`, `revision` when published);
-  - Baldosa (`tiles::events`; key = the renter or the listing): `rental.started`, `rental.renewed`
-    (`rental_id`, `renter_id`, `x`, `y`, `until`, `paid_with`), `rental.listing_changed` (an ad attached),
-    `rental.ended` (`status` `grace` or `expired`), `listing.hidden` / `listing.unhidden` (an admin),
-    `listing.reported`, `report.resolved`.
+| Topic | Published by (what) | Subscriptions |
+|---|---|---|
+| `identity.user.created`, `.first_sign_in`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync` (`identity.user.*`) |
+| `identity.people.erase` | identity's schedule `people-erase` (people who never signed in) | `identity.people-erase` |
+| `tiles.rental.started`, `.renewed`, `.listing_changed`, `.ended`; `tiles.listing.hidden`, `.unhidden`, `.reported`; `tiles.report.resolved` | Baldosa (`tiles::events`); key = the renter or the listing | none yet (history in the bus admin) |
+| `tiles.rentals.sweep`, `tiles.rentals.remind` | Baldosa's schedules (sweeper on) | `tiles.rentals-sweep`, `tiles.rentals-remind` (asks messaging for rental reminders, [Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)) |
+| `tiles.wallet.capture`, `.release`, `.grant`, `.reconcile` | Baldosa's coin calls to the store's wallet | `tiles.wallet-*` |
+| `tiles.tile-images.render`, `.sweep` | Baldosa (CMS link on) | `tiles.tile-images-render`, `tiles.tile-images-sweep` |
+| `tiles.idempotency.sweep` | Baldosa's schedule | `tiles.idempotency-sweep` |
+| `tiles.grant.result` | Baldosa's answer to a `baldosa.*` grant | `store.lines` (`*.grant.result`) |
+| `tiles.messaging.request` | Baldosa asks for a message (`messaging_client::request`) | `messaging.requests` (`*.messaging.request`) |
+| `finexito.task-body.sync`, `finexito.task-bodies.sweep` | Finexito: a description to the CMS | `finexito.task-body-sync`, `finexito.task-bodies-sweep` |
+| `cms.document.saved`, `cms.document.deleted` | the CMS, in the document's transaction ([Templates and documents](../../cms/docs/content-templates.md) §8) | `tiles.ads-project`, `finexito.task-body-project`, `messaging.copy-check` (each `cms.document.*`, filtering on template) |
+| `cms.page.created`, `.updated`, `.published`, `.unpublished`, `.deleted` | the CMS (`cms::content::events`); key = page id | none yet |
+| `cms.media.image.submitted`, `cms.media.image.settled`, `cms.media.cleanup` | the CMS's picture processing and daily cleanup | `cms.media-process`, `cms.documents-image-settled`, `cms.media-cleanup` |
+| `store.stripe.event`, `store.payment.result`, `store.payment.settle`, `store.order.paid`, `store.order.refunded` | the store's checkout ([Store §5](../../store/docs/store.md#5-events-the-pubsub-interface)) | `store.payments`, `store.settlement`, `store.orders`, `store.fulfil`, `store.receipt` |
+| `store.grant.issued`, `store.grant.revoke_requested` | the store, per order line ([Store contract](../../store/docs/store-contract.md)) | `store.wallet` (coin grants), `tiles.grants` (`baldosa.*` grant types) |
+| `store.grant.result` | the store's answer for its own (`wallet`) grants | `store.lines` |
+| `store.wallet.hold.expire`, `store.stripe.reconcile`, `store.subscribers.refresh`, `store.lines.dead_scan`, `store.idempotency.sweep` | the store's delayed messages and schedules | `store.holds`, `store.stripe-reconcile`, `store.subscribers-refresh`, `store.dead-scan`, `store.idempotency-sweep` |
+| `store.messaging.request` | the store asks for receipts | `messaging.requests` |
+| `messaging.message.requested`, `messaging.dispatch.send.<channel>[.bulk]`, `messaging.campaign.started`, `messaging.campaign.page`, `messaging.provider.event` | messaging's own flow ([Messaging §7](../../messaging/docs/messaging.md#7-the-flow-on-the-bus)) | `messaging.message-plan`, `messaging.dispatch-send.*`, `messaging.campaign-*`, `messaging.dispatch-status` |
+| `messaging.provider_events.prune`, `messaging.idempotency.sweep` | messaging's schedules | `messaging.provider-events-prune`, `messaging.idempotency-sweep` |
+
+- **Answering another app** is publishing on one's own topic: a grant for Baldosa is answered on
+  `tiles.grant.result`, and the store believes an answer only from the app that owns the grant type
+  (`[subscribers.<id>] app`).
+- **Asking messaging** is publishing `<app>.messaging.request`; messaging takes it only from apps listed
+  in its `[apps]` (and from itself), keyed `<app>:<first recipient>` so one dead request blocks only that
+  app's requests for that person.
+- A service that is down or a link that is off only delays these: the messages wait and retry. Baldosa's
+  publisher outbox has **not** moved to the bus (it recovers on its own; see §0 of Templates and documents).

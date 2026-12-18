@@ -1,6 +1,6 @@
 [package]
 name = "messaging-client"
-description = "Asking messaging for a message (messaging/docs/messaging.md §7.1): request types, signing, a bus message to publish and the deliver.messaging handler that posts it."
+description = "Asking messaging for a message (messaging/docs/messaging.md §7.1): request types and the <app>.messaging.request bus message to publish."
 version = "0.1.0"
 edition = "2024"
 license = "UNLICENSED"
@@ -10,18 +10,11 @@ publish = false
 # `messaging-client = { path = "../../messaging/client" }`. Messaging's server uses its request types.
 
 [dependencies]
-bui-server = { path = "../../bui/server" }
 bus = { path = "../../bus" }
-reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-thiserror = "2"
 time = { version = "0.3", features = ["serde", "formatting", "parsing"] }
-tracing = "0.1"
 uuid = { version = "1", features = ["v7", "serde"] }
-
-[dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt"] }
 
 [lints.rust]
 unsafe_code = "forbid"

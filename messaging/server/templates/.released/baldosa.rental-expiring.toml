@@ -5,6 +5,8 @@ id = "baldosa.rental-expiring"
 name = "Rental about to end"
 category = "transactional"
 channels = ["inbox", "email"]
+# Baldosa's app on the bus is `tiles`.
+senders = ["tiles"]
 link = "{{tile_url}}"
 
 [[params]]

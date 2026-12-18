@@ -13,11 +13,11 @@ use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
 
-pub const CREATED: &str = "page.created";
-pub const UPDATED: &str = "page.updated";
-pub const PUBLISHED: &str = "page.published";
-pub const UNPUBLISHED: &str = "page.unpublished";
-pub const DELETED: &str = "page.deleted";
+pub const CREATED: &str = "cms.page.created";
+pub const UPDATED: &str = "cms.page.updated";
+pub const PUBLISHED: &str = "cms.page.published";
+pub const UNPUBLISHED: &str = "cms.page.unpublished";
+pub const DELETED: &str = "cms.page.deleted";
 
 /// What a page event says about the page.
 pub struct PageFacts<'a> {

@@ -1,5 +1,5 @@
 //! Payment providers (store/docs/store.md §4.1). A provider turns a pending money order into what the buyer's
-//! client does next ([`PaymentProvider::start`]), later reports the outcome as a `payment.result` message,
+//! client does next ([`PaymentProvider::start`]), later reports the outcome as a `store.payment.result` message,
 //! and refunds ([`PaymentProvider::refund`]).
 //!
 //! - `dev`: a local page with Pay and Fail (`/checkout/dev/{order}`, refused in production by the
@@ -249,7 +249,7 @@ pub struct Settled {
     pub fee: i64,
 }
 
-/// The payload of `payment.result`.
+/// The payload of `store.payment.result`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PaymentResult {
     pub order_id: Uuid,
@@ -281,7 +281,7 @@ pub enum DevError {
     NotPending(String),
 }
 
-/// The dev page's Pay (`paid = true`) or Fail: publishes `payment.result` for `user`'s pending dev
+/// The dev page's Pay (`paid = true`) or Fail: publishes `store.payment.result` for `user`'s pending dev
 /// order. Only the first result counts (dedup per order).
 pub async fn dev_result(
     pool: &PgPool,

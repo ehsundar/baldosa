@@ -7,7 +7,18 @@ fn is_segment(s: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-')
 }
 
-/// `order.paid`, `grant.issued`, `rentals.sweep`.
+/// An app's name, the first segment of its topics and its subscriptions' and schedules' names.
+pub fn is_app(s: &str) -> bool {
+    is_segment(s)
+}
+
+/// `name` (a topic, a subscription or schedule name) belongs to `app`: it starts with `<app>.`.
+pub fn owns(app: &str, name: &str) -> bool {
+    name.strip_prefix(app)
+        .is_some_and(|rest| rest.starts_with('.') && rest.len() > 1)
+}
+
+/// `store.order.paid`, `cms.document.saved`, `tiles.rentals.sweep`.
 pub fn is_topic(s: &str) -> bool {
     !s.is_empty() && s.split('.').all(is_segment)
 }

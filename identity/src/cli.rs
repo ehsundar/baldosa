@@ -41,7 +41,7 @@ pub enum AdminCommand {
         #[arg(long)]
         imported: bool,
     },
-    /// Erase a person who never signed in (refuses anyone who did); subscribers are told `user.erased`.
+    /// Erase a person who never signed in (refuses anyone who did); its `identity.user.erased` is on the bus.
     Erase { email: String },
     /// Grant a role defined under [roles] (`member`, `admin`, `cms.editor`…) to a user by email
     /// (ADR-0023). Running services see it within limits.verify_cache_secs.
@@ -72,7 +72,7 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
         Command::Admin { command } => command,
     };
     let db = crate::connect(&config).await?;
-    let publisher = bus::Publisher::new(config.limits.bus.clone());
+    let publisher = bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone());
     match command {
         AdminCommand::Suspend { email } => report(
             repo::set_status_by_email(&db, &publisher, &email, "suspended").await?,

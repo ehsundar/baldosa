@@ -41,7 +41,7 @@ pub struct Config {
     pub bus: bus::Config,
     /// The loopback listener apps call (`/internal/…`, signed with their `apps.<id>.secret`).
     pub internal: InternalConfig,
-    /// Apps that mount content: their secret, where events go and which templates are theirs.
+    /// Apps that mount content: their internal-API secret and which templates are theirs.
     pub apps: BTreeMap<String, AppConfig>,
     pub limits: Limits,
 }
@@ -98,12 +98,11 @@ pub struct InternalConfig {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppConfig {
-    /// Shared HMAC key: requests from the app (`Cms-Signature`) and events to it. Empty: the app is
-    /// not connected (no internal API, no events); so is a development value in production.
+    /// Shared HMAC key: requests from the app to the internal API (`Cms-Signature`). Empty: the app
+    /// is not connected; so is a development value in production. Document events need none: they are
+    /// on the one bus (`cms.document.*`).
     pub secret: String,
-    /// Where events are sent (`POST`), e.g. `http://127.0.0.1:8090/internal/cms/events`.
-    pub events_url: String,
-    /// Template ids whose events go to this app.
+    /// Template ids this app owns (its internal API and `cms resend --app`).
     pub templates: Vec<String>,
 }
 
@@ -111,7 +110,6 @@ impl std::fmt::Debug for AppConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AppConfig")
             .field("secret", &"<redacted>")
-            .field("events_url", &self.events_url)
             .field("templates", &self.templates)
             .finish()
     }
@@ -172,10 +170,8 @@ pub struct DocumentLimits {
     pub list_page_size: i64,
     /// Revisions kept per document (older ones are deleted on save).
     pub revisions_kept: i64,
-    /// A signed internal request or event older or newer than this is refused.
+    /// A signed internal request older or newer than this is refused.
     pub signature_tolerance_secs: u64,
-    /// One event delivery to an app.
-    pub event_timeout_secs: u64,
 }
 
 /// `[limits.images]` (media/docs/media-pipeline.md, tiles/docs/limits.md).

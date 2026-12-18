@@ -65,7 +65,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   └── web/                         # createApp from @ehsandar/bui (served under /store/)
 ├── messaging/                       # messages to people: inbox, email, connectors (messaging/docs/messaging.md)
 │   ├── server/                      # crate `messaging`: axum, hand-written SQL, the bus, BUI admin and inbox (`just messaging`)
-│   └── client/                      # crate `messaging-client`: what apps use to ask for a message (request types, signing, deliver.messaging)
+│   └── client/                      # crate `messaging-client`: what apps use to ask for a message (request types, the `<app>.messaging.request` message)
 ├── identity/                        # crate `identity`: the platform identity service (identity/docs/identity.md)
 │   ├── config/default.toml          # defaults incl. [limits] and [apps.*] (compiled in)
 │   └── migrations/  src/  .sqlx/

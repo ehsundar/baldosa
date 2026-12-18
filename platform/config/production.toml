@@ -52,12 +52,9 @@ url = "postgres://tiles@localhost/baldosa?host=/var/run/postgresql"
 web_base_url = "https://ehsandar.dev/baldosa"
 cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
 
-# --- finexito: 8083 public (/finexito/api), 8091 internal ----------------------------------------------
+# --- finexito: 8083 public (/finexito/api) -------------------------------------------------------------
 [finexito.server]
 bind = "127.0.0.1:8083"
-
-[finexito.internal]
-bind = "127.0.0.1:8091"
 
 [finexito.database]
 url = "postgres://finexito@localhost/baldosa?host=/var/run/postgresql"

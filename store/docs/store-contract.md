@@ -1,7 +1,9 @@
-# Store ↔ app contract (internal HTTP)
+# Store ↔ app contract (internal HTTP and the bus)
 
 The exact wire contract between the store (`store/`, [store.md](store.md)) and a subscribing app
-(Baldosa first). Both sides implement and test against this page; change it only together.
+(Baldosa first). Both sides implement and test against this page; change it only together. Questions
+(grant types, descriptions, the wallet) are signed internal HTTP; grants themselves and their answers go
+on the one bus (ADR-0034, [Bus §7](../../bus/docs/bus.md#7-users-and-topics)).
 
 ## Ports and config
 
@@ -12,7 +14,8 @@ The exact wire contract between the store (`store/`, [store.md](store.md)) and a
 | baldosa | `127.0.0.1:8090` | Baldosa's internal listener; the store calls `http://127.0.0.1:8090/internal/store/...` |
 
 Store config: `[subscribers.<id>] internal_url = "http://127.0.0.1:8090/internal/store"`, `secret = "…"`
-(env `store.subscribers.baldosa.secret`). App config (Baldosa): `[store] internal_url =
+(env `store.subscribers.baldosa.secret`), `app = "tiles"` (the app on the bus that answers for the
+subscriber's grant types; empty: the subscriber id). App config (Baldosa): `[store] internal_url =
 "http://127.0.0.1:8086"`, `secret = "…"` (env `tiles.store.secret`), `public_path = "/store"`,
 `subscriber_id = "baldosa"`. Local dev secret on both sides: `dev-baldosa-store-secret`.
 
@@ -23,7 +26,7 @@ Every internal request carries:
 - `Store-Subscriber: <id>` (e.g. `baldosa`) — on app → store calls, so the store knows which secret to use.
 - `Store-Signature: t=<unix seconds>,v1=<lowercase hex HMAC-SHA256(secret, "<t>.<METHOD>.<path>.<raw body>")>`,
   where `METHOD` is upper case (`GET`, `POST`) and `path` is the request target as sent, path plus `?query` if
-  any, starting with `/` and including the listener's prefix (e.g. `/internal/store/events`,
+  any, starting with `/` and including the listener's prefix (e.g. `/internal/store/grant-types`,
   `/internal/wallet/holds/0193…/capture`); the body of a `GET` is the empty string. Binding method and path
   means a signed request cannot be replayed against another endpoint. Receivers reject a missing/invalid signature with `401` and a `t` more than
   `300` seconds from now (config `limits`) with `401`. Compare in constant time.
@@ -49,37 +52,44 @@ Request: `{ "grants": [ { "type": "baldosa.tile_pass", "quantity": 3, "params": 
 Response, same length and order: `[ { "title": "3 tile passes", "lines": ["Rent any free tile for 30 days"], "icon": "grid" } ]`
 A grant the app cannot accept → `422 { "errors": [ { "index": 0, "message": "…" } ] }`.
 
-### `POST /events` → 200 / 409 / 5xx
+## Grants (on the bus)
 
-Request (`Idempotency-Key` = the bus message id):
+The store publishes, per order line, in the transaction that decides it (key = the user, dedup per grant):
 
 ```json
-{ "message_id": "uuid", "topic": "grant.issued",
+{ "topic": "store.grant.issued",
   "payload": { "grant_id": "uuid", "order_id": "uuid", "user_id": "uuid", "grant_type": "baldosa.tile_pass",
                "quantity": 3, "params": { "days": 30 } } }
 ```
 
 ```json
-{ "message_id": "uuid", "topic": "grant.revoke_requested",
+{ "topic": "store.grant.revoke_requested",
   "payload": { "grant_id": "uuid", "order_id": "uuid", "user_id": "uuid", "grant_type": "baldosa.tile_pass",
                "quantity": 3, "reason": "refund" } }
 ```
 
 `user_id` is the platform user id (identity's `sub`, the id in `X-Auth-User-Id`).
 
-Answers (200):
+The app subscribes to `store.grant.*` (Baldosa: `tiles.grants`), skips grant types that are not its own,
+and answers by publishing **on its own topic** `<app>.grant.result` (Baldosa: `tiles.grant.result`) in
+the same transaction as the change, with `grant_id` added:
 
-| Body | Meaning |
+| Payload | Meaning |
 |---|---|
-| `{"status":"applied","summary":"3 tile passes added"}` | applied now or earlier (idempotent by `grant_id`) |
-| `{"status":"rejected","reason":"…"}` | permanent; never retried |
-| `{"status":"revoked","summary":"…"}` | revoke done in full |
-| `{"status":"not_revocable","used":2,"summary":"…"}` | revoke partly or not at all possible; `used` = units already used |
-| `{"status":"skipped"}` | topic the app does not handle |
+| `{"grant_id":"…","status":"applied","summary":"3 tile passes added"}` | applied now or earlier (idempotent by `grant_id`) |
+| `{"grant_id":"…","status":"rejected","reason":"…"}` | permanent; never retried |
+| `{"grant_id":"…","status":"revoked","summary":"…"}` | revoke done in full |
+| `{"grant_id":"…","status":"not_revocable","used":2,"summary":"…"}` | revoke partly or not at all possible; `used` = units already used |
 
-`409`, `5xx`, timeout or network error → the store retries with back-off. Apps must apply each `grant_id`
-at most once and treat a revoke of an unknown `grant_id` as `not_revocable` with `used: 0` only after
-checking it was never applied (if the issue has not arrived yet, answer `409` so it is retried).
+- A grant it cannot handle yet is a **retry** of the delivery (the bus's back-off); one that can never be
+  applied is answered `rejected`, or the delivery is fatal (an unreadable `grant_id`). When the delivery is
+  dead, the store's `dead-scan` marks the line failed.
+- Apps must apply each `grant_id` at most once and treat a revoke of an unknown `grant_id` as
+  `not_revocable` with `used: 0` only after checking it was never applied (if the issue has not arrived
+  yet, retry: per-user ordering on the bus makes that rare).
+- The store's `store.lines` subscription takes `*.grant.result` and believes an answer only from the app
+  that owns the line's grant type (`[subscribers.<id>] app`; the store itself for `wallet` grants); any
+  other is fatal. An answer for an unknown line is skipped.
 
 ## App → store (wallet)
 

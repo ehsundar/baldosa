@@ -36,6 +36,7 @@ struct ScheduleDef {
 /// Declares subscriptions, schedules and state; [`Builder::build`] records them in the database.
 pub struct Builder {
     pool: PgPool,
+    app: String,
     config: Config,
     limits: Limits,
     subs: Vec<(String, Sub)>,
@@ -45,6 +46,7 @@ pub struct Builder {
 
 struct Inner {
     pool: PgPool,
+    app: String,
     config: Config,
     limits: Limits,
     publisher: Publisher,
@@ -62,10 +64,13 @@ pub struct Bus {
 }
 
 impl Bus {
-    /// Starts declaring a bus on `pool` (migrated with [`crate::migrate`]).
-    pub fn builder(pool: PgPool, config: Config, limits: Limits) -> Builder {
+    /// Starts declaring app `app`'s part of the one bus on `pool` (migrated with [`crate::migrate`],
+    /// ADR-0034). Its subscriptions and schedules are named `<app>.<name>`; it publishes only topics
+    /// `<app>.…`; its workers claim only its own subscriptions' deliveries.
+    pub fn builder(pool: PgPool, app: &str, config: Config, limits: Limits) -> Builder {
         Builder {
             pool,
+            app: app.to_owned(),
             config,
             limits,
             subs: Vec::new(),
@@ -83,8 +88,9 @@ impl Builder {
         self
     }
 
-    /// Subscription `name` runs `handler` for every message whose topic matches `pattern`, retrying
-    /// with the configured default policy.
+    /// Subscription `<app>.<name>` runs `handler` for every message whose topic matches `pattern`
+    /// (any app's: `cms.document.*`; its own: `tiles.rentals.sweep`), retrying with the configured
+    /// default policy.
     #[must_use]
     pub fn subscribe<H: Handler>(self, name: &str, pattern: &str, handler: H) -> Self {
         let retry = self.config.default_retry();
@@ -101,7 +107,7 @@ impl Builder {
         handler: H,
     ) -> Self {
         self.subs.push((
-            name.to_owned(),
+            format!("{}.{name}", self.app),
             Sub {
                 pattern: pattern.to_owned(),
                 retry,
@@ -111,7 +117,7 @@ impl Builder {
         self
     }
 
-    /// Schedule `name` publishes `topic` (payload `{}`) `when`.
+    /// Schedule `<app>.<name>` publishes `topic` (one of the app's own, payload `{}`) `when`.
     #[must_use]
     pub fn schedule(self, name: &str, topic: &str, when: impl Into<When>) -> Self {
         self.schedule_with(name, topic, Value::Object(Default::default()), when)
@@ -127,7 +133,7 @@ impl Builder {
         when: impl Into<When>,
     ) -> Self {
         self.schedules.push(ScheduleDef {
-            name: name.to_owned(),
+            name: format!("{}.{name}", self.app),
             topic: topic.to_owned(),
             payload,
             when: when.into(),
@@ -141,6 +147,9 @@ impl Builder {
     pub async fn build(self) -> Result<Bus, Error> {
         self.config.validate()?;
         self.limits.validate()?;
+        if !names::is_app(&self.app) {
+            return Err(Error::InvalidName(self.app.clone()));
+        }
         let max = self.limits.name_bytes;
         let mut seen = BTreeSet::new();
         for (name, sub) in &self.subs {
@@ -160,6 +169,12 @@ impl Builder {
             if s.name.len() > max || s.topic.len() > max {
                 return Err(Error::InvalidName(s.name.clone()));
             }
+            if !names::owns(&self.app, &s.topic) {
+                return Err(Error::NotOwner {
+                    app: self.app.clone(),
+                    topic: s.topic.clone(),
+                });
+            }
             if !seen.insert(s.name.clone()) {
                 return Err(Error::Duplicate(s.name.clone()));
             }
@@ -172,8 +187,8 @@ impl Builder {
             let attempts = i32::try_from(sub.retry.max_attempts).unwrap_or(i32::MAX);
             sqlx::query!(
                 r#"
-                INSERT INTO bus.subscriptions (name, pattern, retry_base_ms, retry_max_ms, max_attempts)
-                VALUES ($1, $2, $3, $4, $5)
+                INSERT INTO bus.subscriptions (name, pattern, retry_base_ms, retry_max_ms, max_attempts, app)
+                VALUES ($1, $2, $3, $4, $5, $6)
                 ON CONFLICT (name) DO UPDATE SET
                     pattern = EXCLUDED.pattern,
                     retry_base_ms = EXCLUDED.retry_base_ms,
@@ -188,6 +203,7 @@ impl Builder {
                 base,
                 max,
                 attempts,
+                self.app,
             )
             .execute(&mut *tx)
             .await?;
@@ -196,9 +212,10 @@ impl Builder {
         let retired = sqlx::query!(
             r#"
             UPDATE bus.subscriptions SET status = 'retired', updated_at = now()
-            WHERE status <> 'retired' AND NOT (name = ANY($1))
+            WHERE app = $2 AND status <> 'retired' AND NOT (name = ANY($1))
             "#,
             &names,
+            self.app,
         )
         .execute(&mut *tx)
         .await?
@@ -207,12 +224,16 @@ impl Builder {
             tracing::info!(retired, "retired subscriptions no longer declared");
         }
         for s in &self.schedules {
-            schedules::upsert(&mut tx, &s.name, &s.topic, &s.payload, s.when, "code").await?;
+            schedules::upsert(
+                &mut tx, &self.app, &s.name, &s.topic, &s.payload, s.when, "code",
+            )
+            .await?;
         }
         let declared: Vec<String> = self.schedules.iter().map(|s| s.name.clone()).collect();
         sqlx::query!(
-            "DELETE FROM bus.schedules WHERE source = 'code' AND NOT (name = ANY($1))",
+            "DELETE FROM bus.schedules WHERE app = $2 AND source = 'code' AND NOT (name = ANY($1))",
             &declared,
+            self.app,
         )
         .execute(&mut *tx)
         .await?;
@@ -226,8 +247,9 @@ impl Builder {
         );
         Ok(Bus {
             inner: Arc::new(Inner {
-                publisher: Publisher::new(self.limits.clone()),
+                publisher: Publisher::new(&self.app, self.limits.clone()),
                 pool: self.pool,
+                app: self.app,
                 config: self.config,
                 limits: self.limits,
                 subs: self.subs.into_iter().collect(),
@@ -266,7 +288,7 @@ impl Failure {
 }
 
 impl Bus {
-    /// A publisher with this bus's limits.
+    /// A publisher for this app's topics, with this bus's limits.
     pub fn publisher(&self) -> Publisher {
         self.inner.publisher.clone()
     }
@@ -717,8 +739,11 @@ async fn due(inner: &Inner) -> Result<bool, Error> {
 /// The leader's part of a beat, in one transaction holding the beat's advisory lock.
 async fn lead(inner: &Inner, prune: bool) -> Result<bool, Error> {
     let mut tx = inner.pool.begin().await?;
+    // One leader per app: it fires the app's schedules. Expired leases and pruning are everyone's, so
+    // whichever app beats does them (pruning under its own lock).
     let leader = sqlx::query_scalar!(
-        r#"SELECT pg_try_advisory_xact_lock(hashtext('bus.beat')) AS "leader!""#
+        r#"SELECT pg_try_advisory_xact_lock(hashtext('bus.beat.' || $1)) AS "leader!""#,
+        inner.app,
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -727,7 +752,13 @@ async fn lead(inner: &Inner, prune: bool) -> Result<bool, Error> {
     }
     fire_schedules(inner, &mut tx).await?;
     release_leases(&mut tx).await?;
-    if prune {
+    if prune
+        && sqlx::query_scalar!(
+            r#"SELECT pg_try_advisory_xact_lock(hashtext('bus.prune')) AS "pruner!""#
+        )
+        .fetch_one(&mut *tx)
+        .await?
+    {
         prune_old(inner, &mut tx).await?;
     }
     tx.commit().await?;
@@ -740,12 +771,13 @@ async fn fire_schedules(inner: &Inner, tx: &mut sqlx::PgConnection) -> Result<()
         r#"
         SELECT name, topic, payload, next_run_at AS "next_run_at!"
         FROM bus.schedules
-        WHERE NOT paused AND next_run_at <= now()
+        WHERE app = $2 AND NOT paused AND next_run_at <= now()
         ORDER BY next_run_at
         LIMIT $1
         FOR UPDATE SKIP LOCKED
         "#,
         batch,
+        inner.app,
     )
     .fetch_all(&mut *tx)
     .await?;

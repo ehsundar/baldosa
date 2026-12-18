@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pg_try_advisory_xact_lock(hashtext('bus.prune')) AS \"pruner!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pruner!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3f4bb5ecf19f8b6d5326ed9be7dabb5d2b110a1aadd8d009e4e0b898bd18056e"
+}

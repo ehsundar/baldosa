@@ -111,7 +111,7 @@ async fn the_admin_section_and_the_bus_screens(pool: PgPool) {
     }
     let (status, screen) = get(
         router(s),
-        "/v1/ui/screens/admin/bus/schedules/idempotency-sweep",
+        "/v1/ui/screens/admin/bus/schedules/messaging.idempotency-sweep",
         Some("messaging.admin.view"),
     )
     .await;

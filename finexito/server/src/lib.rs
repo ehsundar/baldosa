@@ -10,7 +10,7 @@ pub mod error;
 pub mod todos;
 pub mod ui;
 
-use std::{future::IntoFuture, process::ExitCode, time::Duration};
+use std::{process::ExitCode, time::Duration};
 
 use anyhow::Context;
 use sqlx::postgres::PgPoolOptions;
@@ -65,22 +65,14 @@ impl kit::App for App {
         })
     }
 
-    /// The API on `server.bind`, and the CMS's events on `internal.bind` when the CMS link is on.
+    /// The API on `server.bind`. The CMS's document events come from the one bus (`consume`).
     async fn serve(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
         let state = self.state.clone();
         let public = kit::bind(&state.config.server.bind).await?;
         tracing::info!(bind = %state.config.server.bind, "finexito listening");
-        let public = axum::serve(public, app::router(state.clone()))
-            .with_graceful_shutdown(shutdown.clone().wait());
-        if bodies::enabled(&state.config) {
-            let internal = kit::bind(&state.config.internal.bind).await?;
-            tracing::info!(bind = %state.config.internal.bind, "finexito internal listener (CMS events)");
-            let internal = axum::serve(internal, bodies::router(state))
-                .with_graceful_shutdown(shutdown.wait());
-            tokio::try_join!(public.into_future(), internal.into_future())?;
-        } else {
-            public.await?;
-        }
+        axum::serve(public, app::router(state))
+            .with_graceful_shutdown(shutdown.wait())
+            .await?;
         Ok(())
     }
 

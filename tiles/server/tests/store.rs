@@ -1,6 +1,7 @@
 //! Baldosa as the store's first subscriber (`store/docs/store-contract.md`, `tiles/docs/coins-and-rentals.md`
 //! §8): the signed internal routes, applying and revoking pass grants through a fake store that
-//! delivers every event twice, and buying or extending tiles with passes through the real router.
+//! publishes every grant event twice on the one bus (Baldosa's `tiles.grants` answers each), and buying
+//! or extending tiles with passes through the real router.
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -47,10 +48,13 @@ fn now() -> OffsetDateTime {
     OffsetDateTime::now_utc()
 }
 
-/// The store's side of the contract: signed requests to Baldosa's internal listener.
+/// The store's side of the contract: signed requests to Baldosa's internal listener, and grant events
+/// on the bus.
 struct FakeStore {
     app: Router,
     secret: String,
+    pool: PgPool,
+    config: Config,
 }
 
 struct Reply {
@@ -61,8 +65,10 @@ struct Reply {
 impl FakeStore {
     fn new(pool: &PgPool, config: Config) -> Self {
         Self {
-            app: store::router(AppState::new(pool.clone(), config).unwrap()),
+            app: store::router(AppState::new(pool.clone(), config.clone()).unwrap()),
             secret: SECRET.into(),
+            pool: pool.clone(),
+            config,
         }
     }
 
@@ -108,11 +114,52 @@ impl FakeStore {
             .await
     }
 
-    /// Delivers an event twice, as at-least-once delivery may; both answers must be the same.
+    /// Publishes `store.<topic>` as the store and runs Baldosa's bus; the answer of `tiles.grants`:
+    /// `200` with its `tiles.grant.result` (without the grant id), `{"status": "skipped"}` when it was
+    /// not Baldosa's (or not for it at all), `409` when it is to be retried, `422` when it died.
+    async fn publish(&self, topic: &str, payload: &Value) -> Reply {
+        let bus = tiles::jobs::build(self.pool.clone(), &self.config)
+            .await
+            .unwrap();
+        let mut tx = self.pool.begin().await.unwrap();
+        // No key: each copy runs on its own, as separate deliveries of one event may.
+        let id = bus::Publisher::new("store", self.config.limits.bus.clone())
+            .publish(
+                &mut tx,
+                bus::Message::new(format!("store.{topic}"), payload.clone()),
+            )
+            .await
+            .unwrap()
+            .id;
+        tx.commit().await.unwrap();
+        bus.drain().await.unwrap();
+        let row: Option<(String, Option<Value>, Option<String>)> = sqlx::query_as(
+            "SELECT status, result, last_error FROM bus.deliveries
+              WHERE message_id = $1 AND subscription = 'tiles.grants'",
+        )
+        .bind(id)
+        .fetch_optional(&self.pool)
+        .await
+        .unwrap();
+        let (status, body) = match row {
+            None => (StatusCode::OK, json!({ "status": "skipped" })),
+            Some((s, _, _)) if s == "skipped" => (StatusCode::OK, json!({ "status": "skipped" })),
+            Some((s, Some(mut result), _)) if s == "done" => {
+                result.as_object_mut().unwrap().remove("grant_id");
+                (StatusCode::OK, result)
+            }
+            Some((s, _, e)) if s == "dead" => {
+                (StatusCode::UNPROCESSABLE_ENTITY, json!({ "error": e }))
+            }
+            Some(_) => (StatusCode::CONFLICT, json!({ "error": "retry" })),
+        };
+        Reply { status, body }
+    }
+
+    /// Publishes an event twice, as at-least-once delivery may; both answers must be the same.
     async fn deliver(&self, topic: &str, payload: Value) -> Reply {
-        let event = json!({ "message_id": Uuid::now_v7(), "topic": topic, "payload": payload });
-        let first = self.post("/events", &event).await;
-        let second = self.post("/events", &event).await;
+        let first = self.publish(topic, &payload).await;
+        let second = self.publish(topic, &payload).await;
         assert_eq!(
             first.status, second.status,
             "{} / {}",
@@ -201,13 +248,10 @@ async fn every_route_needs_a_fresh_valid_signature(pool: PgPool) {
     let wrong = FakeStore {
         app: store.app.clone(),
         secret: "not-the-secret".into(),
+        pool: pool.clone(),
+        config: config(),
     };
-    let r = wrong
-        .post(
-            "/events",
-            &json!({ "message_id": Uuid::now_v7(), "topic": "x" }),
-        )
-        .await;
+    let r = wrong.get("/grant-types").await;
     assert_eq!(r.status, StatusCode::UNAUTHORIZED);
     assert_eq!(r.body["error"], "invalid_signature");
 
@@ -310,11 +354,10 @@ async fn a_grant_delivered_twice_is_applied_once(pool: PgPool) {
     );
     // A redelivery under a new bus message id (an admin replay) still finds the grant.
     let replay = store
-        .post(
-            "/events",
-            &json!({ "message_id": Uuid::now_v7(), "topic": "grant.issued", "payload": {
-                "grant_id": grant, "order_id": Uuid::now_v7(), "user_id": ana,
-                "grant_type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } } }),
+        .publish(
+            "grant.issued",
+            &json!({ "grant_id": grant, "order_id": Uuid::now_v7(), "user_id": ana,
+                "grant_type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } }),
         )
         .await;
     assert_eq!(replay.body["status"], "applied");
@@ -362,11 +405,15 @@ async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
         )
         .await;
     assert_eq!(r.body["status"], "rejected");
-    // A malformed payload is refused for good, not retried.
+    // A malformed payload is refused for good, not retried: without a readable grant id there is
+    // nothing to answer for, so the delivery dies (the store marks the line dead).
     let r = store
-        .deliver("grant.issued", json!({ "grant_id": "nope" }))
+        .deliver(
+            "grant.issued",
+            json!({ "grant_id": "nope", "grant_type": "baldosa.tile_pass" }),
+        )
         .await;
-    assert_eq!(r.body["status"], "rejected");
+    assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
     assert!(held(&pool, ana).await.is_empty());
 
     // A suspended member gets nothing.
@@ -388,19 +435,22 @@ async fn other_topics_are_skipped_and_unknown_revokes_retried(pool: PgPool) {
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
+    // Not a grant event: not even delivered to `tiles.grants`. Another app's grant type: skipped.
     let r = store
         .deliver("order.refunded", json!({ "order_id": Uuid::now_v7() }))
+        .await;
+    assert_eq!(r.body, json!({ "status": "skipped" }));
+    let r = store
+        .deliver(
+            "grant.issued",
+            json!({ "grant_id": Uuid::now_v7(), "grant_type": "wallet.coins" }),
+        )
         .await;
     assert_eq!(r.body, json!({ "status": "skipped" }));
 
     // The issue may still be on its way: 409, so the store retries.
     let r = store.revoke(ana, Uuid::now_v7(), "baldosa.tile_pass").await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
-
-    let r = store
-        .post("/events", &json!({ "topic": "grant.issued" }))
-        .await;
-    assert_eq!(r.status, StatusCode::BAD_REQUEST);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

@@ -57,7 +57,7 @@ impl AppState {
         let provider = provider::from_config(&config);
         let rate = config.limits.rate.clone();
         Self {
-            publisher: bus::Publisher::new(config.limits.bus.clone()),
+            publisher: bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone()),
             config: Arc::new(config),
             db,
             http,

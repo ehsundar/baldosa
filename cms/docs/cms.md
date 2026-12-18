@@ -162,8 +162,8 @@ gateway: `http://localhost:8000/c/`, and every app's `/pages/…`. An existing d
 ## 7. Page events
 
 Every admin change of a page is published on the CMS's bus in the same transaction ([Bus](../../bus/docs/bus.md) §7):
-`page.created`, `page.updated` (details, block edits, a restored revision), `page.published`,
-`page.unpublished`, `page.deleted`, keyed by the page id. Documents publish their own
+`cms.page.created`, `cms.page.updated` (details, block edits, a restored revision), `cms.page.published`,
+`cms.page.unpublished`, `cms.page.deleted`, keyed by the page id. Documents publish their own
 ([Templates and documents](content-templates.md) §8).
 
 ## 8. Open questions

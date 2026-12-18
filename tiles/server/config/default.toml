@@ -200,9 +200,9 @@ plan_slug       = "baldosa-tiles"
 
 [cms]
 # The CMS (cms/docs/content-templates.md, ADR-0029): ads are CMS documents, shown and edited through the
-# gateway's cms_content mount. The CMS sends document events to Baldosa's internal listener
-# (POST /internal/cms/events, Cms-Signature); Baldosa keeps a projection (listings) and renders tile
-# pictures from the CMS's masters (GET {internal_url}/internal/media/images/{id}/master).
+# gateway's cms_content mount. Baldosa subscribes to the CMS's cms.document.* events on the one bus
+# (ADR-0034), keeps a projection (listings) and renders tile pictures from the CMS's masters
+# (GET {internal_url}/internal/media/images/{id}/master, Cms-Signature).
 # Shared HMAC key (tiles.cms.secret; the CMS's cms.apps.baldosa.secret). Empty: no link.
 secret            = "dev-baldosa-cms-secret"
 internal_url      = "http://127.0.0.1:8087"
@@ -211,13 +211,8 @@ render_sweep_secs = 5
 
 [messaging]
 # Messaging (messaging/docs/messaging.md, ADR-0030): messages to people, such as the rental reminder. Baldosa
-# publishes `messaging.send` in the transaction that warrants a message and its `deliver.messaging`
-# subscription posts it to messaging's internal listener, signed.
-# Shared HMAC key (tiles.messaging.secret; messaging's messaging.apps.baldosa.secret). Empty, or a
-# development value in production: the link is off and nothing is asked of messaging.
-secret        = "dev-baldosa-messaging-secret"
-internal_url  = "http://127.0.0.1:8089"
-timeout_secs  = 10
+# publishes `tiles.messaging.request` on the one bus in the transaction that warrants a message
+# (ADR-0034); messaging takes it from there. Nothing to connect.
 # Links in messages point at the public site (messaging accepts https links on its own origin only),
 # whatever web_base_url is: /@x,y is appended.
 links_base_url = "https://ehsandar.dev/baldosa"
@@ -307,7 +302,6 @@ error_bytes   = 4_000
 [limits.cms]
 request_timeout_secs     = 15
 master_bytes             = 67_108_864
-signature_tolerance_secs = 300
 render_batch             = 50
 
 [limits.store]

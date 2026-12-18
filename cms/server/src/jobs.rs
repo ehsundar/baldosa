@@ -1,16 +1,14 @@
-//! The CMS's bus (ADR-0027, bus/docs/bus.md, cms/docs/content-templates.md §7–8): pictures are processed,
-//! and every document change reaches the apps, through it. What runs, retries or died is in the admin
-//! screens at `/admin/bus`.
+//! The CMS's subscriptions on the one bus (ADR-0027, ADR-0034, bus/docs/bus.md, cms/docs/content-templates.md
+//! §7–8): pictures are processed through it, and every document change is published on it as
+//! `cms.document.*` for the apps to subscribe to. Subscription names are `cms.<name>`.
 //!
 //! | Subscription | Pattern | Handler |
 //! |---|---|---|
-//! | `media-process` | `media.image.submitted` | [`process_image`]: original → variants (public), master (private) |
-//! | `documents-image-settled` | `media.image.settled` | [`image_settled`]: documents using the picture publish `document.saved` again |
-//! | `deliver.<app>` (one per connected `[apps.<app>]`) | `document.*` | [`deliver`]: `POST` to the app's `events_url`, signed |
-//! | `media-cleanup` | `media.cleanup` (schedule, every `media.cleanup_interval_secs`) | [`cleanup`] |
+//! | `media-process` | `cms.media.image.submitted` | [`process_image`]: original → variants (public), master (private) |
+//! | `documents-image-settled` | `cms.media.image.settled` | [`image_settled`]: documents using the picture publish `cms.document.saved` again |
+//! | `media-cleanup` | `cms.media.cleanup` (schedule, every `media.cleanup_interval_secs`) | [`cleanup`] |
 //!
-//! An app answers `2xx` once it has the event (on its own bus); anything else is retried with back-off
-//! until it dies, and a person sees it here. `cms admin resend` publishes a document's state again.
+//! `cms resend` publishes a document's state again.
 
 use std::{sync::Arc, time::Duration};
 
@@ -24,7 +22,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
@@ -35,12 +32,9 @@ use crate::{
     templates::Templates,
 };
 
-pub const IMAGE_SUBMITTED: &str = "media.image.submitted";
-pub const IMAGE_SETTLED: &str = "media.image.settled";
-pub const CLEANUP: &str = "media.cleanup";
-
-/// Header carrying the CMS's signature on events (`t=…,v1=…`, `bui_server::signing`).
-pub const SIGNATURE_HEADER: &str = "cms-signature";
+pub const IMAGE_SUBMITTED: &str = "cms.media.image.submitted";
+pub const IMAGE_SETTLED: &str = "cms.media.image.settled";
+pub const CLEANUP: &str = "cms.media.cleanup";
 
 /// What handlers share.
 pub struct Services {
@@ -48,7 +42,6 @@ pub struct Services {
     pub templates: Arc<Templates>,
     pub buckets: Buckets,
     pub publisher: bus::Publisher,
-    pub http: reqwest::Client,
 }
 
 fn services(ctx: &Ctx) -> Result<&Services, HandlerError> {
@@ -64,34 +57,28 @@ pub async fn build(
     templates: Arc<Templates>,
     buckets: Buckets,
 ) -> Result<Bus, bus::Error> {
-    let http = reqwest::Client::builder()
-        .timeout(Duration::from_secs(
-            config.limits.documents.event_timeout_secs,
-        ))
-        .build()
-        .map_err(|e| bus::Error::Config(e.to_string()))?;
-    let mut b = Bus::builder(pool, config.bus.clone(), config.limits.bus.clone())
-        .state(Arc::new(Services {
-            config: config.clone(),
-            templates,
-            buckets,
-            publisher: bus::Publisher::new(config.limits.bus.clone()),
-            http,
-        }))
-        .subscribe("media-process", IMAGE_SUBMITTED, process_image)
-        .subscribe("documents-image-settled", IMAGE_SETTLED, image_settled)
-        .subscribe("media-cleanup", CLEANUP, cleanup)
-        .schedule(
-            "media-cleanup",
-            CLEANUP,
-            Every(Duration::from_secs(config.media.cleanup_interval_secs)),
-        );
-    for app in config.apps.keys() {
-        if config.app(app).is_some() {
-            b = b.subscribe(&format!("deliver.{app}"), "document.*", deliver);
-        }
-    }
-    b.build().await
+    Bus::builder(
+        pool,
+        crate::SCHEMA,
+        config.bus.clone(),
+        config.limits.bus.clone(),
+    )
+    .state(Arc::new(Services {
+        config: config.clone(),
+        templates,
+        buckets,
+        publisher: bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone()),
+    }))
+    .subscribe("media-process", IMAGE_SUBMITTED, process_image)
+    .subscribe("documents-image-settled", IMAGE_SETTLED, image_settled)
+    .subscribe("media-cleanup", CLEANUP, cleanup)
+    .schedule(
+        "media-cleanup",
+        CLEANUP,
+        Every(Duration::from_secs(config.media.cleanup_interval_secs)),
+    )
+    .build()
+    .await
 }
 
 #[derive(Deserialize)]
@@ -121,7 +108,7 @@ async fn fail(ctx: &mut Ctx, id: Uuid, reason: &str) -> HandlerResult {
     Ok(Outcome::done_with(json!({ "failed": reason })))
 }
 
-/// `media.image.submitted`: reads the original, checks and crops it, writes the variants and the master
+/// `cms.media.image.submitted`: reads the original, checks and crops it, writes the variants and the master
 /// and marks the picture ready (or failed, for a picture that can never work). Storage problems are
 /// retried by the bus; writing the same objects twice is harmless.
 pub async fn process_image(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
@@ -297,7 +284,7 @@ pub async fn republish(
     Ok(true)
 }
 
-/// `media.image.settled`: every document using the picture says so again (apps see it ready).
+/// `cms.media.image.settled`: every document using the picture says so again (apps see it ready).
 pub async fn image_settled(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let m: ImageMsg = msg.payload_as()?;
     let s = services(ctx)?;
@@ -310,62 +297,7 @@ pub async fn image_settled(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     Ok(Outcome::done_with(json!({ "documents": docs.len() })))
 }
 
-/// `deliver.<app>`: sends a document event to the app owning its template.
-pub async fn deliver(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
-    let app = msg
-        .subscription
-        .strip_prefix("deliver.")
-        .ok_or_else(|| HandlerError::fatal("not a deliver.<app> subscription"))?
-        .to_owned();
-    let s = services(ctx)?;
-    let Some(a) = s.config.app(&app).cloned() else {
-        return Err(HandlerError::retry(format!("{app} is not connected")));
-    };
-    let template = msg
-        .payload
-        .get("template")
-        .and_then(Value::as_str)
-        .unwrap_or("");
-    if !a.templates.iter().any(|t| t == template) {
-        return Ok(Outcome::Skip(format!("{template} is not {app}'s")));
-    }
-    let body = serde_json::to_vec(&json!({
-        "id": msg.message_id,
-        "topic": msg.topic,
-        "payload": msg.payload,
-    }))
-    .map_err(HandlerError::fatal)?;
-    let url = reqwest::Url::parse(&a.events_url).map_err(HandlerError::fatal)?;
-    let target = match url.query() {
-        Some(q) => format!("{}?{q}", url.path()),
-        None => url.path().to_owned(),
-    };
-    let sig = bui_server::signing::sign(
-        &a.secret,
-        OffsetDateTime::now_utc().unix_timestamp(),
-        "POST",
-        &target,
-        &body,
-    )
-    .map_err(HandlerError::fatal)?;
-    let res = s
-        .http
-        .post(url)
-        .header(SIGNATURE_HEADER, sig)
-        .header("content-type", "application/json")
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| HandlerError::retry(format!("{app}: {e}")))?;
-    let status = res.status();
-    if status.is_success() {
-        Ok(Outcome::done_with(json!({ "status": status.as_u16() })))
-    } else {
-        Err(HandlerError::retry(format!("{app} answered {status}")))
-    }
-}
-
-/// `media.cleanup`: deletes failed pictures, pictures no document has used for a while and abandoned
+/// `cms.media.cleanup`: deletes failed pictures, pictures no document has used for a while and abandoned
 /// upload slots, objects first (a failure is retried; deleting twice is harmless).
 pub async fn cleanup(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let s = services(ctx)?;

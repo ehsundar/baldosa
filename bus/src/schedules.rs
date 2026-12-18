@@ -70,6 +70,7 @@ impl When {
 
 pub(crate) async fn upsert(
     conn: &mut PgConnection,
+    app: &str,
     name: &str,
     topic: &str,
     payload: &Value,
@@ -82,13 +83,22 @@ pub(crate) async fn upsert(
     if !names::is_topic(topic) {
         return Err(Error::InvalidName(topic.to_owned()));
     }
+    if !names::owns(app, name) {
+        return Err(Error::InvalidName(name.to_owned()));
+    }
+    if !names::owns(app, topic) {
+        return Err(Error::NotOwner {
+            app: app.to_owned(),
+            topic: topic.to_owned(),
+        });
+    }
     let (every, run_at) = when.parts()?;
     // A changed period or time restarts the schedule; otherwise its next run is kept.
     sqlx::query!(
         r#"
-        INSERT INTO bus.schedules (name, topic, payload, every_secs, run_at, next_run_at, source)
+        INSERT INTO bus.schedules (name, topic, payload, every_secs, run_at, next_run_at, source, app)
         VALUES ($1, $2, $3, $4::bigint, $5::timestamptz,
-                coalesce($5::timestamptz, now() + make_interval(secs => $4::bigint::float8)), $6)
+                coalesce($5::timestamptz, now() + make_interval(secs => $4::bigint::float8)), $6, $7)
         ON CONFLICT (name) DO UPDATE SET
             topic = EXCLUDED.topic,
             payload = EXCLUDED.payload,
@@ -111,26 +121,31 @@ pub(crate) async fn upsert(
         every,
         run_at,
         source,
+        app,
     )
     .execute(&mut *conn)
     .await?;
     Ok(())
 }
 
-/// Creates or replaces the run-time schedule `name`: publish `topic` with `payload` `when`.
+/// Creates or replaces app `app`'s run-time schedule `<app>.<name>`: publish `topic` (one of the app's
+/// own) with `payload` `when`.
 pub async fn schedule(
     conn: &mut PgConnection,
+    app: &str,
     name: &str,
     topic: &str,
     payload: Value,
     when: impl Into<When>,
 ) -> Result<(), Error> {
-    upsert(conn, name, topic, &payload, when.into(), "runtime").await
+    let name = format!("{app}.{name}");
+    upsert(conn, app, &name, topic, &payload, when.into(), "runtime").await
 }
 
-/// Removes a run-time schedule; `false` when there was none. Code schedules go away when they are no
-/// longer declared.
-pub async fn unschedule(conn: &mut PgConnection, name: &str) -> Result<bool, Error> {
+/// Removes app `app`'s run-time schedule `<app>.<name>`; `false` when there was none. Code schedules go
+/// away when they are no longer declared.
+pub async fn unschedule(conn: &mut PgConnection, app: &str, name: &str) -> Result<bool, Error> {
+    let name = format!("{app}.{name}");
     let n = sqlx::query!(
         "DELETE FROM bus.schedules WHERE name = $1 AND source = 'runtime'",
         name

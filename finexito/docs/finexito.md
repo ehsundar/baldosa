@@ -9,8 +9,8 @@ Finexito's name and nav. It replaces the earlier Python/A2UI Finexito, whose tod
 that codebase (its own sign-in, live updates, content, jobs) is not carried over.
 
 > **Built (ADR-0029):** a task's description is a CMS document of the `finexito.task-body` template. Finexito
-> keeps the text as the fallback and for search, sends edits to the CMS on its bus (`task-body.sync`), takes the
-> CMS's signed events on `127.0.0.1:8091`, and shows the CMS's view with `embed` — [Templates and documents §10](../../cms/docs/content-templates.md#10-finexito-as-built),
+> keeps the text as the fallback and for search, sends edits to the CMS through the bus (`finexito.task-body.sync`), takes the
+> CMS's `cms.document.*` events from the one bus (ADR-0034), and shows the CMS's view with `embed` — [Templates and documents §10](../../cms/docs/content-templates.md#10-finexito-as-built),
 > [ADR-0029](../../docs/adr/0029-cms-templates-and-documents.md).
 
 ## 1. Pieces

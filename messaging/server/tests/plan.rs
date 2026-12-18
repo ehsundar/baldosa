@@ -356,11 +356,11 @@ async fn planning_waits_for_copy_and_skips_who_it_cannot_reach(pool: PgPool) {
     assert_eq!(message(&pool, waiting).await, ("requested".into(), None));
     let error: Option<String> = sqlx::query_scalar(
         "SELECT a.error FROM bus.attempts a JOIN bus.deliveries d ON d.id = a.delivery_id
-          WHERE d.subscription = 'message-plan' AND d.message_id =
+          WHERE d.subscription = 'messaging.message-plan' AND d.message_id =
                 (SELECT id FROM bus.messages WHERE dedup_key = $1)
           ORDER BY a.n DESC LIMIT 1",
     )
-    .bind(format!("requested:{waiting}"))
+    .bind(format!("messaging:requested:{waiting}"))
     .fetch_one(&pool)
     .await
     .unwrap();

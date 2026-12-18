@@ -63,7 +63,7 @@ impl AppState {
     pub fn new(config: Config, db: PgPool) -> Result<Self, TemplateError> {
         let templates = Templates::load(&config.limits.documents)?;
         Ok(Self {
-            publisher: bus::Publisher::new(config.limits.bus.clone()),
+            publisher: bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone()),
             buckets: Buckets::new(&config),
             config: Arc::new(config),
             db,

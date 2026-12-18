@@ -3,6 +3,9 @@
 //! credit notes and coin reversals. One database per test.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
+#[path = "support/demo.rs"]
+mod demo;
+
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, OnceLock},
@@ -191,8 +194,7 @@ fn unsettled() -> &'static Mutex<std::collections::HashSet<String>> {
     U.get_or_init(Mutex::default)
 }
 
-/// The fake app: declares `demo.badge`, applies everything, revokes 1–2 badges and refuses to take back
-/// one of 3 or more (`not_revocable`, `used: 1`).
+/// The fake app's internal API: declares and describes `demo.badge`.
 fn app_url() -> &'static str {
     static URL: OnceLock<String> = OnceLock::new();
     URL.get_or_init(|| {
@@ -215,35 +217,34 @@ fn app_url() -> &'static str {
                         .collect();
                     Json(Value::Array(out))
                 }),
-            )
-            .route(
-                "/internal/store/events",
-                post(|Json(e): Json<Value>| async move {
-                    let q = e["payload"]["quantity"].as_i64().unwrap();
-                    let grant = e["payload"]["grant_id"].as_str().unwrap().to_owned();
-                    let allowed = allowed().lock().unwrap().contains(&grant);
-                    if e["topic"] == "grant.issued" && !allowed {
-                        // 7: not ready yet (409, retried); 9: broken (500); 5: answers the wrong thing.
-                        match q {
-                            7 => return (StatusCode::CONFLICT, Json(json!({}))),
-                            9 => return (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({}))),
-                            5 => return (StatusCode::OK, Json(json!({ "status": "revoked" }))),
-                            _ => {}
-                        }
-                    }
-                    let answer = if e["topic"] == "grant.revoke_requested" {
-                        if e["payload"]["quantity"].as_i64().unwrap() >= 3 {
-                            Json(json!({ "status": "not_revocable", "used": 1, "summary": "one badge was used" }))
-                        } else {
-                            Json(json!({ "status": "revoked", "summary": "badges taken back" }))
-                        }
-                    } else {
-                        Json(json!({ "status": "applied", "summary": "badges added" }))
-                    };
-                    (StatusCode::OK, answer)
-                }),
             );
         format!("{}/internal/store", spawn(app))
+    })
+}
+
+/// The fake app on the bus: applies everything, revokes 1–2 badges and refuses to take back one of 3 or
+/// more (`not_revocable`, `used: 1`). Until its grant is allowed, an issue of 7 badges is not ready yet
+/// (retried), of 9 fails, and of 5 gets an answer that does not fit (retried, then dead).
+fn demo_answer(topic: &str, p: &Value) -> Result<Value, bus::HandlerError> {
+    let q = p["quantity"].as_i64().unwrap();
+    let grant = p["grant_id"].as_str().unwrap().to_owned();
+    let allowed = allowed().lock().unwrap().contains(&grant);
+    if topic == "store.grant.issued" && !allowed {
+        match q {
+            7 => return Err(bus::HandlerError::retry("not ready yet")),
+            9 => return Err(bus::HandlerError::retry("broken")),
+            5 => return Err(bus::HandlerError::retry("answered revoked to an issue")),
+            _ => {}
+        }
+    }
+    Ok(if topic == "store.grant.revoke_requested" {
+        if q >= 3 {
+            json!({ "status": "not_revocable", "used": 1, "summary": "one badge was used" })
+        } else {
+            json!({ "status": "revoked", "summary": "badges taken back" })
+        }
+    } else {
+        json!({ "status": "applied", "summary": "badges added" })
     })
 }
 
@@ -251,8 +252,6 @@ fn app_url() -> &'static str {
 
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
-    // Never the real messaging: receipts are asked for, and their posting retries later.
-    c.messaging.internal_url = "http://127.0.0.1:9".into();
     // Tests make their own products through the admin editor.
     c.catalogue.from_repo = false;
     c.payments.provider = ProviderKind::Stripe;
@@ -260,16 +259,13 @@ fn config() -> Config {
     c.stripe.webhook_secret = WEBHOOK_SECRET.into();
     c.stripe.api_base = stripe_url().to_owned();
     c.limits.stripe.reconcile_after_secs = 0;
-    // Deliveries to the fake app retry fast and die after two attempts.
-    c.limits.events.retry_base_ms = 10;
-    c.limits.events.retry_max_ms = 20;
-    c.limits.events.max_attempts = 2;
     c.subscribers.clear();
     c.subscribers.insert(
         "demo".into(),
         SubscriberConfig {
             internal_url: app_url().to_owned(),
             secret: "demo-secret".into(),
+            app: String::new(),
         },
     );
     c
@@ -395,8 +391,10 @@ async fn drain(pool: &PgPool) {
     let bus = jobs::build(pool.clone(), Arc::new(config()), reqwest::Client::new())
         .await
         .unwrap();
+    // The fake app's grants retry fast and die after two attempts.
+    let demo = demo::build(pool, &config(), demo_answer, 2).await;
     for _ in 0..12 {
-        if bus.drain().await.unwrap() == 0 {
+        if bus.drain().await.unwrap() + demo.drain().await.unwrap() == 0 {
             return;
         }
     }
@@ -622,7 +620,7 @@ async fn webhooks_are_verified_and_deduplicated_and_paid_orders_settle(pool: PgP
             .unwrap()
             .starts_with("https://invoice.stripe.test/in_")
     );
-    assert_eq!(bus_messages(&pool, "stripe.event").await, 1);
+    assert_eq!(bus_messages(&pool, "store.stripe.event").await, 1);
 }
 
 #[sqlx::test(migrations = false)]
@@ -703,7 +701,7 @@ async fn the_reconciler_settles_missed_webhooks_and_expires_abandoned_orders(poo
     let open = checkout(&pool, &m, "coins-100", "usd").await;
 
     let mut tx = pool.begin().await.unwrap();
-    bus::Publisher::new(config().limits.bus.clone())
+    bus::Publisher::new("store", config().limits.bus.clone())
         .publish(
             &mut tx,
             bus::Message::new(jobs::STRIPE_RECONCILE, json!({})),
@@ -965,7 +963,7 @@ async fn coin_reversal_and_coins_taken_back_with_a_shortfall(pool: PgPool) {
     assert_eq!(again["code"], "not_refundable", "{again}");
     let check = store::wallet::check::run(&pool).await.unwrap();
     assert!(check.ok(), "{check}");
-    assert_eq!(bus_messages(&pool, "order.refunded").await, 2);
+    assert_eq!(bus_messages(&pool, "store.order.refunded").await, 2);
 }
 
 // --- Review fixes --------------------------------------------------------------------------------------

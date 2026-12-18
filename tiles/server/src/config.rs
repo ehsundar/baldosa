@@ -52,55 +52,24 @@ pub struct Config {
     /// The CMS (ADR-0029): ads are CMS documents; Baldosa keeps their projection and renders tile
     /// pictures from the CMS's masters.
     pub cms: CmsConfig,
-    /// Messaging (ADR-0030): messages to people through `deliver.messaging`.
+    /// Messaging (ADR-0030): what messages to people link to. Requests go on the one bus
+    /// (`tiles.messaging.request`, ADR-0034).
     pub messaging: MessagingConfig,
     pub limits: Limits,
 }
 
 /// `[messaging]`: the link to messaging (messaging/docs/messaging.md §7.1).
-#[derive(Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagingConfig {
-    /// HMAC key shared with messaging (`[tiles.messaging] secret`, messaging's
-    /// `[messaging.apps.baldosa] secret`). Empty switches the link off; a development value in
-    /// production does too.
-    pub secret: String,
-    /// Messaging's internal listener.
-    pub internal_url: String,
-    pub timeout_secs: u64,
     /// Where links in messages point (`https://ehsandar.dev/baldosa`); `/@x,y` is appended.
     pub links_base_url: String,
 }
 
 impl MessagingConfig {
-    pub fn enabled(&self, production: bool) -> bool {
-        !self.secret.is_empty() && !(production && self.secret.starts_with("dev-"))
-    }
-
     /// The tile at `(x, y)` on the public wall.
     pub fn tile_url(&self, x: i32, y: i32) -> String {
         format!("{}/@{x},{y}", self.links_base_url.trim_end_matches('/'))
-    }
-
-    /// The client `deliver.messaging` posts with.
-    pub fn client(&self) -> Result<messaging_client::Client, messaging_client::ClientError> {
-        messaging_client::Client::new(messaging_client::Settings {
-            app: "baldosa".into(),
-            secret: self.secret.clone(),
-            internal_url: self.internal_url.clone(),
-            timeout_secs: self.timeout_secs,
-        })
-    }
-}
-
-impl std::fmt::Debug for MessagingConfig {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MessagingConfig")
-            .field("secret", &"<redacted>")
-            .field("internal_url", &self.internal_url)
-            .field("timeout_secs", &self.timeout_secs)
-            .field("links_base_url", &self.links_base_url)
-            .finish()
     }
 }
 
@@ -109,8 +78,8 @@ impl std::fmt::Debug for MessagingConfig {
 #[serde(deny_unknown_fields)]
 pub struct CmsConfig {
     /// HMAC key shared with the CMS (`[tiles.cms] secret`, the CMS's `[cms.apps.baldosa] secret`):
-    /// events from it (`/internal/cms/events`) and calls to it. Empty switches the link off; a
-    /// development value in production does too (and is logged).
+    /// signs calls to it (ad documents themselves arrive on the bus as `cms.document.*`). Empty
+    /// switches the link off; a development value in production does too (and is logged).
     pub secret: String,
     /// The CMS's internal API.
     pub internal_url: String,
@@ -443,8 +412,6 @@ pub struct CmsLimits {
     pub request_timeout_secs: u64,
     /// Largest master picture read from the CMS, in bytes.
     pub master_bytes: usize,
-    /// A signed event further than this from now is refused.
-    pub signature_tolerance_secs: u64,
     /// Pictures queued for rendering per sweep.
     pub render_batch: i64,
 }
@@ -756,13 +723,11 @@ impl Config {
                 self.messaging.links_base_url
             )));
         }
-        if self.messaging.timeout_secs == 0
-            || self.limits.rentals.expiry_reminder_secs == 0
+        if self.limits.rentals.expiry_reminder_secs == 0
             || self.limits.rentals.reminders_per_pass == 0
         {
             return invalid(
-                "messaging.timeout_secs, limits.rentals.expiry_reminder_secs and reminders_per_pass \
-                 must be positive",
+                "limits.rentals.expiry_reminder_secs and reminders_per_pass must be positive",
             );
         }
         for origin in &self.server.cors_origins {

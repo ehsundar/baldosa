@@ -2,21 +2,21 @@
 //! item and one dispatch per external channel; `dispatch-send.<channel>` sends a queued dispatch through
 //! the channel's connector.
 //!
-//! **Plan** (`message.requested`, key = the user id): the person's facts from identity (unknown or
+//! **Plan** (`messaging.message.requested`, key = the user id): the person's facts from identity (unknown or
 //! suspended: `skipped`; never signed in: `skipped` unless the template reaches such people), the
 //! parameters checked again, the newest valid copy (none yet: retried, then dead and replayable), the
 //! names of `user` parameters, rendering, the inbox item, and per external channel: on, an address,
-//! consent and caps ([`decide`]) → a dispatch `queued` (and `dispatch.send.<channel>`) or `skipped` with
+//! consent and caps ([`decide`]) → a dispatch `queued` (and `messaging.dispatch.send.<channel>`) or `skipped` with
 //! the reason. The message becomes `planned` with its copy revision.
 //!
 //! Before queueing, a channel's `allow_only` (staging) and suppressions are checked for every category,
 //! and non-transactional emails get the person's unsubscribe link (none without the secret: skipped).
 //!
 //! Campaign messages ([`crate::campaigns`]): a cancelled campaign's are skipped; their dispatches go to
-//! `dispatch.send.<channel>.bulk`; an admin's test is marked `[test]` and, like a transactional message,
+//! `messaging.dispatch.send.<channel>.bulk`; an admin's test is marked `[test]` and, like a transactional message,
 //! skips consent and caps (never `allow_only` or suppressions).
 //!
-//! **Send** (`dispatch.send.<channel>`, key = `user:channel`): the address as identity has it now (and
+//! **Send** (`messaging.dispatch.send.<channel>`, key = `user:channel`): the address as identity has it now (and
 //! not suppressed), the sender of the template's app, the connector's outcome: `sent` (provider id), `failed` (permanent, or the bus's attempts ran out) or
 //! retried. The rendered content is cleared once the dispatch is final; the `dev` connector's is kept in
 //! `dev_outbox`.
@@ -42,14 +42,14 @@ use crate::{
     unsubscribe::{self, Unsubscribe},
 };
 
-/// Topic of a queued dispatch on `channel`: `dispatch.send.email`.
+/// Topic of a queued dispatch on `channel`: `messaging.dispatch.send.email`.
 pub fn send_topic(channel: Channel) -> String {
-    format!("dispatch.send.{}", channel.as_str())
+    format!("messaging.dispatch.send.{}", channel.as_str())
 }
 
-/// Topic of a queued campaign dispatch on `channel`: `dispatch.send.email.bulk`, its own subscription.
+/// Topic of a queued campaign dispatch on `channel`: `messaging.dispatch.send.email.bulk`, its own subscription.
 pub fn bulk_send_topic(channel: Channel) -> String {
-    format!("dispatch.send.{}.bulk", channel.as_str())
+    format!("messaging.dispatch.send.{}.bulk", channel.as_str())
 }
 
 /// What marks an admin's test in the inbox title and the email's subject.
@@ -79,7 +79,7 @@ async fn skip_message(
     Ok(Ok(Outcome::done_with(json!({ "skipped": reason }))))
 }
 
-/// `message.requested` → `message-plan`.
+/// `messaging.message.requested` → `message-plan`.
 pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Requested { message_id } = msg.payload_as()?;
     let s = services(ctx)?;
@@ -415,7 +415,7 @@ async fn finish(
     Ok(())
 }
 
-/// `dispatch.send.<channel>` → `dispatch-send.<channel>`.
+/// `messaging.dispatch.send.<channel>` → `dispatch-send.<channel>`.
 pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let ToSend { dispatch_id } = msg.payload_as()?;
     let s = services(ctx)?;

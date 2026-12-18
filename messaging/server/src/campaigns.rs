@@ -1,15 +1,15 @@
 //! Campaigns (messaging/docs/messaging.md §9): an admin sends one template, with one set of parameters, to many
 //! people. The admin's screens and actions are [`crate::admin::campaigns`]; this module is the fan-out.
 //!
-//! **Lifecycle.** `draft` → `scheduled` (a `campaign.started` message due at `scheduled_at`) → `running`
+//! **Lifecycle.** `draft` → `scheduled` (a `messaging.campaign.started` message due at `scheduled_at`) → `running`
 //! → `done`; `running` ⇄ `paused`; anything not finished → `cancelled`. Each (re)start bumps the
 //! campaign's `generation`, so a page published before a pause or a reschedule finds itself stale and
 //! does nothing.
 //!
-//! **Fan-out.** `campaign.page` (key = the campaign) reads one page of the audience after the campaign's
+//! **Fan-out.** `messaging.campaign.page` (key = the campaign) reads one page of the audience after the campaign's
 //! `cursor` (`limits.messaging.campaign_batch_size` ids: pasted ids from `campaign_recipients`, the rest
 //! from identity's `GET /internal/users`), inserts one message per person (idempotency key
-//! `campaign:<id>`, so a retried page requests nobody twice) and publishes `message.requested` for each,
+//! `campaign:<id>`, so a retried page requests nobody twice) and publishes `messaging.message.requested` for each,
 //! paced at the template's channels' `bulk_per_second`; then it moves the cursor and publishes the next
 //! page for when this one's messages are due. Each page is one transaction, so a crash resumes at the
 //! last cursor. An empty or last page marks the campaign `done`.
@@ -21,8 +21,8 @@
 //!
 //! | Subscription | Pattern | Handler |
 //! |---|---|---|
-//! | `campaign-start` | `campaign.started` | [`campaign_start`]: a scheduled campaign starts |
-//! | `campaign-page` | `campaign.page` | [`campaign_page`]: one page of the audience |
+//! | `campaign-start` | `messaging.campaign.started` | [`campaign_start`]: a scheduled campaign starts |
+//! | `campaign-page` | `messaging.campaign.page` | [`campaign_page`]: one page of the audience |
 
 use bus::{Ctx, Delivered, HandlerError, HandlerResult, Outcome};
 use serde::{Deserialize, Serialize};
@@ -39,8 +39,8 @@ use crate::{
     templates::{Category, ParamType, Template},
 };
 
-pub const CAMPAIGN_STARTED: &str = "campaign.started";
-pub const CAMPAIGN_PAGE: &str = "campaign.page";
+pub const CAMPAIGN_STARTED: &str = "messaging.campaign.started";
+pub const CAMPAIGN_PAGE: &str = "messaging.campaign.page";
 
 /// Who a campaign goes to (`campaigns.audience`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,7 +148,7 @@ fn inviter(t: &Template, params: &Value) -> Option<String> {
 }
 
 /// Inserts one message per user (the `i`-th due at `due(base, i, per_second)`) and publishes
-/// `message.requested` for each new one; how many were new. A test gets a key of its own each time.
+/// `messaging.message.requested` for each new one; how many were new. A test gets a key of its own each time.
 pub async fn request(
     conn: &mut PgConnection,
     publisher: &bus::Publisher,
@@ -206,7 +206,7 @@ pub struct Step {
     pub generation: i32,
 }
 
-/// `campaign.page` for generation `generation`, due `at`; `tag` tells pages of one generation apart.
+/// `messaging.campaign.page` for generation `generation`, due `at`; `tag` tells pages of one generation apart.
 pub fn page_message(
     campaign: Uuid,
     generation: i32,
@@ -223,7 +223,7 @@ pub fn page_message(
     .at(at)
 }
 
-/// `campaign.started` for a schedule, due `at`.
+/// `messaging.campaign.started` for a schedule, due `at`.
 pub fn start_message(campaign: Uuid, generation: i32, at: OffsetDateTime) -> bus::Message {
     bus::Message::new(
         CAMPAIGN_STARTED,
@@ -235,7 +235,7 @@ pub fn start_message(campaign: Uuid, generation: i32, at: OffsetDateTime) -> bus
     .at(at)
 }
 
-/// `campaign.started` → `campaign-start`: a scheduled campaign becomes `running` and its first page
+/// `messaging.campaign.started` → `campaign-start`: a scheduled campaign becomes `running` and its first page
 /// is published.
 pub async fn campaign_start(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Step {
@@ -266,7 +266,7 @@ pub async fn campaign_start(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     Ok(Outcome::done_with(json!({ "started": campaign_id })))
 }
 
-/// `campaign.page` → `campaign-page` (see the module docs).
+/// `messaging.campaign.page` → `campaign-page` (see the module docs).
 pub async fn campaign_page(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Step {
         campaign_id,

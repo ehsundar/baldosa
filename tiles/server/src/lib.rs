@@ -36,11 +36,7 @@ use std::{future::IntoFuture, process::ExitCode};
 use anyhow::Context;
 
 use crate::{
-    config::{Config, Environment},
-    media::cleanup::Cleanup,
-    publisher::Publisher,
-    repo::world,
-    storage::Storage,
+    config::Config, media::cleanup::Cleanup, publisher::Publisher, repo::world, storage::Storage,
 };
 
 /// Baldosa, run by the `baldosa` binary as `tiles` (kit/docs/app-template.md).
@@ -102,31 +98,21 @@ impl kit::App for App {
     }
 
     /// The API on `server.bind`, and on `store.internal_listen` the store's calls
-    /// (store/docs/store-contract.md) and the CMS's events (ADR-0029) when either link is on.
+    /// (store/docs/store-contract.md: grant types, describe) when the store link is on. Events from
+    /// other apps come from the one bus (`consume`).
     async fn serve(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
         let state = self.state.clone();
         let config = &state.config;
-        let store_enabled = config.store_listener_enabled();
-        let cms_enabled = config
-            .cms
-            .enabled(config.environment == Environment::Production);
-        let internal = if store_enabled || cms_enabled {
-            let mut router = axum::Router::new();
-            if store_enabled {
-                router = router.merge(store::router(state.clone()));
-            }
-            if cms_enabled {
-                router = router.merge(ads::router().with_state(state.clone()));
-            }
+        let internal = if config.store_listener_enabled() {
             let listener = kit::bind(&config.store.internal_listen).await?;
-            tracing::info!(addr = %listener.local_addr()?, store = store_enabled, cms = cms_enabled, "internal listener");
+            tracing::info!(addr = %listener.local_addr()?, "internal listener (the store's calls)");
             Some(
-                axum::serve(listener, router)
+                axum::serve(listener, store::router(state.clone()))
                     .with_graceful_shutdown(shutdown.clone().wait())
                     .into_future(),
             )
         } else {
-            tracing::info!("store and CMS links off: no internal listener");
+            tracing::info!("store link off: no internal listener");
             None
         };
         let listener = kit::bind(&config.server.bind).await?;

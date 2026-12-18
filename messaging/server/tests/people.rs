@@ -1,5 +1,4 @@
-//! Identity's events: `POST /internal/identity/events` (signature, once per event) and `people-sync`
-//! (an invited person gets `platform.invitation` end to end, through planning to the dev outbox; an erased
+//! Identity's events on the one bus and `messaging.people-sync` (an invited person gets `platform.invitation` end to end, through planning to the dev outbox; an erased
 //! person is forgotten), against a fake identity on a local port. One database per test (`sqlx::test`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -10,29 +9,22 @@ use std::{
 
 use axum::{
     Json, Router,
-    body::Body,
     extract::{Path, State},
-    http::{Request, StatusCode},
+    http::StatusCode,
     routing::get,
 };
-use http_body_util::BodyExt;
 use messaging::{
-    app::{AppState, internal_router},
+    app::AppState,
     config::Config,
     copy::{self, SEEDS},
     jobs::{self, Services},
-    migrate, people,
+    migrate,
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use time::OffsetDateTime;
-use tower::ServiceExt;
 use uuid::Uuid;
 
 type People = Arc<Mutex<HashMap<Uuid, Value>>>;
-
-const PATH: &str = "/internal/identity/events";
-const EVENTS_SECRET: &str = "dev-messaging-identity-secret";
 
 async fn fake_user(
     State(people): State<People>,
@@ -71,57 +63,30 @@ impl World {
         id
     }
 
-    /// Identity's delivery of one event, signed with `secret`.
-    async fn deliver(
-        &self,
-        secret: &str,
-        id: Uuid,
-        topic: &str,
-        payload: Value,
-    ) -> (StatusCode, Value) {
-        let body =
-            serde_json::to_vec(&json!({ "id": id, "topic": topic, "payload": payload })).unwrap();
-        let sig = bui_server::signing::sign(
-            secret,
-            OffsetDateTime::now_utc().unix_timestamp(),
-            "POST",
-            PATH,
-            &body,
-        )
-        .unwrap();
-        let req = Request::post(PATH)
-            .header(people::SIGNATURE_HEADER, sig)
-            .header("content-type", "application/json")
-            .body(Body::from(body))
-            .unwrap();
-        let res = internal_router(self.state.clone())
-            .oneshot(req)
+    /// Identity publishing one event on the one bus (`identity.<topic>`, key = the user id).
+    async fn deliver(&self, topic: &str, payload: Value) {
+        let key = payload["user_id"].as_str().unwrap_or_default().to_owned();
+        let publisher = bus::Publisher::new("identity", self.state.config.limits.bus.clone());
+        let mut tx = self.state.db.begin().await.unwrap();
+        publisher
+            .publish(
+                &mut tx,
+                bus::Message::new(format!("identity.{topic}"), payload).key(key),
+            )
             .await
             .unwrap();
-        let status = res.status();
-        let bytes = res.into_body().collect().await.unwrap().to_bytes();
-        (
-            status,
-            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
-        )
+        tx.commit().await.unwrap();
     }
 
     async fn created(&self, user: Uuid, origin: &str, app: Option<&str>, by: Option<Uuid>) {
-        let (status, body) = self
-            .deliver(
-                EVENTS_SECRET,
-                Uuid::now_v7(),
-                "user.created",
-                json!({
-                    "user_id": user, "origin": origin, "created_by_app": app,
-                    "created_by_user": by, "signed_in": origin == "sign_in",
-                }),
-            )
-            .await;
-        assert_eq!(
-            (status, &body["status"]),
-            (StatusCode::OK, &json!("accepted"))
-        );
+        self.deliver(
+            "user.created",
+            json!({
+                "user_id": user, "origin": origin, "created_by_app": app,
+                "created_by_user": by, "signed_in": origin == "sign_in",
+            }),
+        )
+        .await;
     }
 
     /// Runs what is due until nothing is left: the event, the request, the plan, the send.
@@ -169,62 +134,6 @@ async fn count(pool: &PgPool, sql: &'static str, user: Uuid) -> i64 {
         .fetch_one(pool)
         .await
         .unwrap()
-}
-
-#[sqlx::test(migrations = false)]
-async fn identity_events_are_signed_and_accepted_once(pool: PgPool) {
-    let w = world(&pool).await;
-    let payload = json!({ "user_id": Uuid::now_v7() });
-    let id = Uuid::now_v7();
-
-    let (status, body) = w
-        .deliver("not-the-secret", id, "user.erased", payload.clone())
-        .await;
-    assert_eq!(
-        (status, &body["error"]),
-        (StatusCode::UNAUTHORIZED, &json!("invalid_signature"))
-    );
-
-    let (status, body) = w
-        .deliver(EVENTS_SECRET, id, "user.erased", payload.clone())
-        .await;
-    assert_eq!(
-        (status, &body["status"]),
-        (StatusCode::OK, &json!("accepted"))
-    );
-    let (status, body) = w
-        .deliver(EVENTS_SECRET, id, "user.erased", payload.clone())
-        .await;
-    assert_eq!(
-        (status, &body["status"]),
-        (StatusCode::OK, &json!("duplicate"))
-    );
-    let (_, body) = w
-        .deliver(EVENTS_SECRET, Uuid::now_v7(), "user.first_sign_in", payload)
-        .await;
-    assert_eq!(body["status"], "ignored");
-
-    let topics: Vec<(String, String)> =
-        sqlx::query_as("SELECT topic, dedup_key FROM bus.messages WHERE topic LIKE 'identity.%'")
-            .fetch_all(&pool)
-            .await
-            .unwrap();
-    assert_eq!(
-        topics,
-        vec![(people::USER_ERASED.to_owned(), format!("identity:{id}"))]
-    );
-
-    // With the link switched off (an empty secret), identity is asked to come back later.
-    let off = AppState::new(
-        Config::with_overrides("[identity]\nevents_secret = \"\"\n").unwrap(),
-        pool.clone(),
-    )
-    .unwrap();
-    let w = World { state: off, ..w };
-    let (status, _) = w
-        .deliver(EVENTS_SECRET, Uuid::now_v7(), "user.erased", json!({}))
-        .await;
-    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
 }
 
 #[sqlx::test(migrations = false)]
@@ -297,7 +206,7 @@ async fn an_invited_person_gets_the_invitation_end_to_end(pool: PgPool) {
 
     // Each people-sync outcome is on the bus, for the admin.
     let skips: Vec<String> = sqlx::query_scalar(
-        "SELECT d.last_error FROM bus.deliveries d WHERE d.subscription = 'people-sync'
+        "SELECT d.last_error FROM bus.deliveries d WHERE d.subscription = 'messaging.people-sync'
             AND d.last_error IS NOT NULL",
     )
     .fetch_all(&pool)
@@ -332,15 +241,7 @@ async fn an_erased_person_is_forgotten(pool: PgPool) {
     );
 
     // The inviter goes first: the invitation stays, without their name.
-    let (_, body) = w
-        .deliver(
-            EVENTS_SECRET,
-            Uuid::now_v7(),
-            "user.erased",
-            json!({ "user_id": ben }),
-        )
-        .await;
-    assert_eq!(body["status"], "accepted");
+    w.deliver("user.erased", json!({ "user_id": ben })).await;
     w.settle().await;
     let inviter: Option<String> =
         sqlx::query_scalar("SELECT inviter FROM messages WHERE user_id = $1")
@@ -350,13 +251,7 @@ async fn an_erased_person_is_forgotten(pool: PgPool) {
             .unwrap();
     assert_eq!(inviter, None);
 
-    w.deliver(
-        EVENTS_SECRET,
-        Uuid::now_v7(),
-        "user.erased",
-        json!({ "user_id": ana }),
-    )
-    .await;
+    w.deliver("user.erased", json!({ "user_id": ana })).await;
     w.settle().await;
     for sql in [
         "SELECT count(*) FROM messages WHERE user_id = $1",

@@ -1,8 +1,7 @@
 //! Receipts (store/docs/store.md §6, messaging/docs/messaging.md §15d): when an order is paid, with money or with
-//! coins, the `receipt` subscription on `order.paid` asks messaging for `store.receipt` to the buyer.
-//! It publishes the request in its delivery's transaction, so each paid order asks once; the store's
-//! `deliver.messaging` subscription then posts it (retrying while messaging is away). Both exist only
-//! while the messaging link is on (`[messaging]`).
+//! coins, the `receipt` subscription on `store.order.paid` asks messaging for `store.receipt` to the buyer.
+//! It publishes `store.messaging.request` in its delivery's transaction, so each paid order asks once;
+//! messaging takes it from the one bus (`messaging.requests`), whenever it runs.
 
 use serde::Deserialize;
 use serde_json::{Map, json};
@@ -24,7 +23,7 @@ struct OrderPaid {
     order_id: Uuid,
 }
 
-/// `receipt`: one `store.receipt` request for the order of an `order.paid`.
+/// `receipt`: one `store.receipt` request for the order of a `store.order.paid`.
 pub async fn on_order_paid(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let OrderPaid { order_id } = msg.payload_as()?;
     let public_url = services(ctx)?.config.public_url.clone();
@@ -67,6 +66,7 @@ pub async fn on_order_paid(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         )),
     );
     let request = messaging_client::request(
+        crate::SCHEMA,
         &messaging_client::MessageRequest::new(TEMPLATE, vec![o.user_id], params)
             .correlation(order_id),
     );

@@ -71,19 +71,13 @@ sequence_digits = 6
 
 # Apps that own grant types (store/docs/store-contract.md). The key is the app id; its grant types must
 # start with `<id>.`. Removing a block takes the app's products off sale.
+# Grant events go on the one bus (store.grant.*, ADR-0034); `app` is the bus app that applies them and
+# answers on `<app>.grant.result`. The internal API (grant types, describe) stays HTTP.
 [subscribers.baldosa]
 internal_url = "http://127.0.0.1:8090/internal/store"
-# HMAC key for deliveries and for the app's calls back (store.subscribers.baldosa.secret).
+# HMAC key for the store's calls to the app and the app's calls back (store.subscribers.baldosa.secret).
 secret = "dev-baldosa-store-secret"
-
-# Messaging (messaging/docs/messaging.md, ADR-0030): the receipt of a paid order (store.receipt) is published as
-# `messaging.send` with the order turning paid, and the `deliver.messaging` subscription posts it to
-# messaging's internal listener, signed. Shared HMAC key (store.messaging.secret; messaging's
-# messaging.apps.store.secret). Empty, or a development value in production: no receipts are sent.
-[messaging]
-secret       = "dev-store-messaging-secret"
-internal_url = "http://127.0.0.1:8089"
-timeout_secs = 10
+app = "tiles"
 
 [bus]
 # The bus (bus/docs/bus.md, ADR-0027): payments and fulfilment run on it, in this database (schema `bus`).
@@ -128,12 +122,7 @@ home_products_per_plan = 3
 orders_page_size = 50
 
 [limits.events]
-# Deliveries to apps: retries with back-off from retry_base_ms up to retry_max_ms, max_attempts runs
-# (about two days), then dead.
-max_attempts = 50
-retry_base_ms = 5_000
-retry_max_ms = 3_600_000
-# One HTTP call to an app (deliveries, grant types, describe).
+# One HTTP call to an app (grant types, describe).
 timeout_secs = 10
 # Largest answer accepted from an app, in bytes.
 response_bytes = 262_144

@@ -18,7 +18,7 @@ use super::{
 use crate::config::WalletLimits;
 
 /// The delayed message that releases an unsettled hold.
-pub const EXPIRE_TOPIC: &str = "wallet.hold.expire";
+pub const EXPIRE_TOPIC: &str = "store.wallet.hold.expire";
 
 #[derive(Debug, thiserror::Error)]
 pub enum HoldError {

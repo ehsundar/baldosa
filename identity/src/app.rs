@@ -43,7 +43,7 @@ impl AppState {
             Duration::from_secs(config.limits.verify_cache_secs),
             config.limits.verify_cache_max_entries,
         );
-        let publisher = bus::Publisher::new(config.limits.bus.clone());
+        let publisher = bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone());
         Self {
             publisher,
             config: Arc::new(config),

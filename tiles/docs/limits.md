@@ -130,7 +130,6 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Unfinished money checkouts per person (`shop.pending_orders_per_user`) | **10** |
 | `return` path (`shop.return_path_chars`) | **200** characters |
 | Products per plan on the home / orders per page (`shop.home_products_per_plan`, `orders_page_size`) | **3** / **50** |
-| Deliveries to apps (`events.max_attempts`, `retry_base_ms`, `retry_max_ms`) | **50** attempts, 5 s doubling to 1 h |
 | One call to an app (`events.timeout_secs`) / largest answer (`events.response_bytes`) | **10** s / **256 KB** |
 | `Store-Signature` clock tolerance (`events.signature_tolerance_secs`) | **300** s |
 | Grant types fetched again / dead deliveries scanned (`events.grant_types_refresh_secs`, `dead_scan_secs`) | every **300** s / **30** s |
@@ -205,26 +204,25 @@ Override any value with `tiles.limits.<GROUP>.<KEY>`, e.g. `tiles.limits.images.
 Content links (ADR-0029, [Templates and documents](../../cms/docs/content-templates.md) §11):
 
 - Baldosa `[limits.cms]`: `request_timeout_secs` (calls to the CMS's internal API), `master_bytes` (largest
-  master picture it will download to render a tile picture), `signature_tolerance_secs` (the CMS's signed
-  events), `render_batch` (tile pictures per sweep).
-- Finexito `[limits.cms]`: `request_timeout_secs`, `signature_tolerance_secs`, `sweep_batch` (descriptions
+  master picture it will download to render a tile picture), `render_batch` (tile pictures per sweep). The
+  CMS's document events arrive on the bus.
+- Finexito `[limits.cms]`: `request_timeout_secs`, `sweep_batch` (descriptions
   re-sent per sweep) and `resync_after_secs` (how old a pending description must be before the sweep re-sends
   it); plus `[limits.bus]`. Override with `finexito.limits.cms.<KEY>`.
 - The CMS: `[limits.documents]` (fields per template, text and Markdown sizes, items per list field,
-  documents per owner, document size, projection text, page size, revisions kept, signature tolerance, event
-  timeout), `[limits.images]` (as §2) and `[limits.bus]`; override with `cms.limits.<GROUP>.<KEY>`.
+  documents per owner, document size, projection text, page size, revisions kept, signature tolerance), `[limits.images]` (as §2) and `[limits.bus]`; override with `cms.limits.<GROUP>.<KEY>`.
 
 Messaging's caps live in `messaging/server/config/default.toml` ([Messaging](../../messaging/docs/messaging.md) §12):
 `[limits.messaging]` (recipients per request, parameter bytes, `text` parameter length and parameters per
 template, non-transactional emails per person per day, invitations per person and window, inbox page size,
-the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count), `send_at` horizon, idempotency key length, signature tolerance, identity and connector timeouts, how long an unsubscribe link works (`unsubscribe_token_days`, 365), provider webhooks (`webhook_body_bytes` 256 KB, `webhook_tolerance_secs` 300) and how long their events are kept and how often pruned (`provider_events_days` 90, `provider_events_prune_secs`), campaigns (`campaign_batch_size` 500 people per bus delivery, `campaign_ids_max` 1,000 pasted ids)),
+the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count), `send_at` horizon, idempotency key length, identity and connector timeouts, how long an unsubscribe link works (`unsubscribe_token_days`, 365), provider webhooks (`webhook_body_bytes` 256 KB, `webhook_tolerance_secs` 300) and how long their events are kept and how often pruned (`provider_events_days` 90, `provider_events_prune_secs`), campaigns (`campaign_batch_size` 500 people per bus delivery, `campaign_ids_max` 1,000 pasted ids)),
 `[channels.email] bulk_per_second` (campaign messages a second, 1),
 `[limits.api]` (request bodies: 64 KB public, 128 KB internal; BUI screen size; action idempotency),
 `[limits.admin]` (page size, search length, note length) and `[limits.bus]`; override with `messaging.limits.<GROUP>.<KEY>`.
 
 The store's caps live in `store/server/config/default.toml` ([Store](../../store/docs/store.md) §12): `[limits.shop]`
 (product JSON, grants and prices per product, price ceilings, pending checkouts per person, list sizes),
-`[limits.events]` (deliveries to apps: attempts, back-off, timeouts, signature tolerance),
+`[limits.events]` (calls to apps: timeouts, answer size, signature tolerance; the event feed),
 `[limits.wallet]` (holds and their lifetime, balance ceiling, grant and voucher caps, memo length,
 `import_batch_max` items per call of the one-off ledger import), `[limits.stripe]` (webhook signature
 tolerance, Checkout Session lifetime, call timeout, the reconciler's interval, age and batch, the `payments`

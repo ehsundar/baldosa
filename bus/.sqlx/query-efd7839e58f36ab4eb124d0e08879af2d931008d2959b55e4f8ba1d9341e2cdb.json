@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE bus.subscriptions SET status = 'retired', updated_at = now()\n            WHERE app = $2 AND status <> 'retired' AND NOT (name = ANY($1))\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "efd7839e58f36ab4eb124d0e08879af2d931008d2959b55e4f8ba1d9341e2cdb"
+}

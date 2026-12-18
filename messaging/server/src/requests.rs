@@ -1,45 +1,41 @@
-//! Requests for messages (messaging/docs/messaging.md §7.1): `POST /internal/messages` on the internal listener,
-//! signed by the asking app (`Messaging-App`, `Messaging-Signature`, its `apps.<id>.secret`), with an
-//! `Idempotency-Key`. The wire types are `messaging_client`'s.
+//! Requests for messages (messaging/docs/messaging.md §7.1, ADR-0034): an app publishes
+//! `<app>.messaging.request` on the one bus (`messaging_client`), and the subscription
+//! `messaging.requests` ([`on_request`]) takes it. The topic's prefix is the asking app, which must be
+//! listed in `[apps.<app>]` and named by the template's senders; the bus message id is the idempotency key.
 //!
 //! [`accept`] checks the template and the parameters, writes one `messages` row per recipient and
-//! publishes `message.requested` for each (key = the user id, so one person's messages are planned in
-//! order; not before `send_at`). Nothing is checked against the person here: that is plan time, so a
-//! request never needs identity. The same `(app, key, user)` again answers the same message id and does
-//! nothing; messaging's own messages (invitations) use [`accept`] directly with app `messaging`.
+//! publishes `messaging.message.requested` for each (key = the user id, so one person's messages are
+//! planned in order; not before `send_at`). Nothing is checked against the person here: that is plan
+//! time, so a request never needs identity. The same `(app, key, user)` again answers the same message
+//! id and does nothing; messaging's own messages (invitations) use [`accept`] directly with app
+//! `messaging`.
 //!
-//! | Answer | When |
-//! |---|---|
-//! | `202 {"messages": [{user_id, message_id}]}` | accepted, or already accepted for this key |
-//! | `400 invalid` · `missing_idempotency_key` | an unreadable body or key |
-//! | `401 invalid_signature` | unknown app, not connected, or a bad signature |
-//! | `409 idempotency_key_reused` | the key was used for another template |
-//! | `422 unknown_template` · `template_not_allowed` · `invalid_params` · `params_too_large` · `bad_recipients` · `send_at_too_late` | named, as sentences |
-//! | `503 unavailable` | the database |
+//! A refused request (`unknown_template`, `template_not_allowed`, `invalid_params`, `params_too_large`,
+//! `bad_recipients`, `send_at_too_late`, an unknown app) is a dead delivery, with the reason; a database
+//! error is retried.
 
 use axum::{
     Json,
-    body::Bytes,
-    extract::State,
-    http::{HeaderMap, Method, StatusCode, Uri},
+    http::StatusCode,
     response::{IntoResponse, Response},
 };
-use messaging_client::{
-    APP_HEADER, Accepted, IDEMPOTENCY_HEADER, MessageRequest, Queued, Refusal, SIGNATURE_HEADER,
-};
+use bus::{Ctx, Delivered, HandlerError, HandlerResult, Outcome};
+use messaging_client::{Accepted, MessageRequest, Queued, Refusal};
 use serde_json::{Value, json};
 use sqlx::PgConnection;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
-    app::AppState,
     config::Config,
+    jobs::services,
     templates::{ParamType, Templates},
 };
 
 /// Published for every new message; `message-plan` takes it from there.
-pub const MESSAGE_REQUESTED: &str = "message.requested";
+pub const MESSAGE_REQUESTED: &str = "messaging.message.requested";
+/// The subscription taking every app's requests (`messaging.requests`).
+pub const SUBSCRIPTION: &str = "requests";
 
 /// Why a request was refused.
 #[derive(Debug)]
@@ -227,72 +223,42 @@ pub async fn accept(
     Ok(out)
 }
 
-/// `POST /internal/messages`.
-pub async fn post(
-    State(state): State<AppState>,
-    method: Method,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> Result<(StatusCode, Json<Accepted>), Refused> {
-    let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
-    let app = header(APP_HEADER).unwrap_or_default().to_owned();
-    let unsigned = || {
-        refused(
-            StatusCode::UNAUTHORIZED,
-            "invalid_signature",
-            "Sign the request with the app's messaging secret.",
-        )
+/// `*.messaging.request` → `messaging.requests`: accepts the request in the delivery's transaction.
+pub async fn on_request(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let Some(app) = messaging_client::app_of(&msg.topic) else {
+        return Err(HandlerError::fatal(format!(
+            "{} is not an app's message request",
+            msg.topic
+        )));
     };
-    let secret = state.config.app(&app).ok_or_else(unsigned)?.secret.clone();
-    let target = uri.path_and_query().map_or(uri.path(), |p| p.as_str());
-    if let Err(e) = bui_server::signing::verify(
-        &secret,
-        header(SIGNATURE_HEADER),
-        method.as_str(),
-        target,
-        &body,
-        OffsetDateTime::now_utc().unix_timestamp(),
-        state.config.limits.messaging.signature_tolerance_secs,
-    ) {
-        tracing::warn!(%app, error = %e, "message request with a bad signature");
-        return Err(unsigned());
+    let req: MessageRequest = msg.payload_as()?;
+    let s = services(ctx)?;
+    if app != crate::auth::APP && s.config.app(app).is_none() {
+        return Err(HandlerError::fatal(format!(
+            "{app} may not request messages: it is not in messaging's [apps], or its entry has a problem"
+        )));
     }
-    let key = header(IDEMPOTENCY_HEADER)
-        .map(str::trim)
-        .filter(|k| {
-            !k.is_empty()
-                && k.chars().count() <= state.config.limits.messaging.idempotency_key_chars
-        })
-        .ok_or_else(|| {
-            refused(
-                StatusCode::BAD_REQUEST,
-                "missing_idempotency_key",
-                format!(
-                    "Send an Idempotency-Key of 1 to {} characters.",
-                    state.config.limits.messaging.idempotency_key_chars
-                ),
-            )
-        })?
-        .to_owned();
-    let req: MessageRequest = serde_json::from_slice(&body).map_err(|e| {
-        refused(
-            StatusCode::BAD_REQUEST,
-            "invalid",
-            format!("The body is not a message request: {e}"),
-        )
-    })?;
-    let mut tx = state.db.begin().await?;
-    let messages = accept(
-        &mut tx,
-        &state.publisher,
-        &state.config,
-        &state.templates,
-        &app,
+    let key = msg.message_id.to_string();
+    match accept(
+        ctx.tx(),
+        &s.publisher,
+        &s.config,
+        &s.templates,
+        app,
         &key,
         &req,
     )
-    .await?;
-    tx.commit().await?;
-    Ok((StatusCode::ACCEPTED, Json(Accepted { messages })))
+    .await
+    {
+        Ok(messages) => Ok(Outcome::done_with(json!(Accepted { messages }))),
+        Err(r) if r.status == StatusCode::SERVICE_UNAVAILABLE => {
+            Err(HandlerError::retry(r.refusal.message))
+        }
+        Err(r) => Err(HandlerError::fatal(format!(
+            "{}: {} {}",
+            r.refusal.error,
+            r.refusal.message,
+            r.refusal.problems.join(" ")
+        ))),
+    }
 }

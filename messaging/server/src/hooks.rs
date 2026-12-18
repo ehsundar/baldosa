@@ -1,6 +1,6 @@
 //! Provider webhooks (messaging/docs/messaging.md §7.2): `POST /hooks/{connector}` on the public listener (the
 //! gateway maps `/messaging/hooks/*` here, with no sign-in: the connector's signature is the check).
-//! The handler verifies the signature and puts the event on the bus as `provider.event` (dedup
+//! The handler verifies the signature and puts the event on the bus as `messaging.provider.event` (dedup
 //! `provider:<connector>:<event id>`), and does nothing else, so it cannot fail half-way:
 //! `200` accepted, duplicate or ignored; `401` a bad signature; `400` unreadable; `404` no such
 //! connector; `503` webhooks off or the database away (the provider retries).
@@ -30,7 +30,7 @@ use crate::{
     suppressions::{self, Suppress},
 };
 
-pub const PROVIDER_EVENT: &str = "provider.event";
+pub const PROVIDER_EVENT: &str = "messaging.provider.event";
 
 fn answer(status: StatusCode, body: Value) -> Response {
     (status, Json(body)).into_response()
@@ -154,7 +154,7 @@ pub async fn post(
     }
 }
 
-/// `provider.event` → `dispatch-status`.
+/// `messaging.provider.event` → `dispatch-status`.
 pub async fn dispatch_status(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let e: Event = msg.payload_as()?;
     let d = sqlx::query!(

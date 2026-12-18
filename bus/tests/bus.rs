@@ -12,6 +12,9 @@ use serde_json::json;
 use sqlx::PgPool;
 use tokio::sync::watch;
 
+/// The app these tests publish and subscribe as: topics `shop.…`, subscriptions `shop.<name>`.
+const APP: &str = "shop";
+
 fn config() -> Config {
     Config {
         workers: 2,
@@ -47,7 +50,7 @@ async fn setup(pool: &PgPool) {
 
 async fn publish(pool: &PgPool, msg: Message) -> bus::Published {
     let mut tx = pool.begin().await.unwrap();
-    let p = bus::Publisher::new(limits())
+    let p = bus::Publisher::new(APP, limits())
         .publish(&mut tx, msg)
         .await
         .unwrap();
@@ -118,7 +121,7 @@ async fn chain(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let order: u64 = msg.payload_as::<serde_json::Value>()?["order"]
         .as_u64()
         .unwrap_or_default();
-    ctx.publish(Message::new("grant.issued", json!({ "order": order })))
+    ctx.publish(Message::new("shop.grant.issued", json!({ "order": order })))
         .await?;
     Ok(Outcome::done())
 }
@@ -190,7 +193,7 @@ async fn migrations_are_repeatable_and_kept_apart(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(versions, 1);
+    assert_eq!(versions, 2);
     let app_table: Option<String> =
         sqlx::query_scalar("SELECT to_regclass('public._sqlx_migrations')::text")
             .fetch_one(&pool)
@@ -202,24 +205,24 @@ async fn migrations_are_repeatable_and_kept_apart(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn publish_fans_out_to_matching_subscriptions_and_dedups(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("fulfil", "order.paid", record)
-        .subscribe("audit", "order.#", record)
-        .subscribe("grants", "grant.*", record)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("fulfil", "shop.order.paid", record)
+        .subscribe("audit", "shop.order.#", record)
+        .subscribe("grants", "shop.grant.*", record)
         .build()
         .await
         .unwrap();
 
     let first = publish(
         &pool,
-        Message::new("order.paid", json!({ "order": 1 })).dedup("order.paid:1"),
+        Message::new("shop.order.paid", json!({ "order": 1 })).dedup("order.paid:1"),
     )
     .await;
     assert!(!first.duplicate);
     assert_eq!(first.deliveries, 2);
     let again = publish(
         &pool,
-        Message::new("order.paid", json!({ "order": 1 })).dedup("order.paid:1"),
+        Message::new("shop.order.paid", json!({ "order": 1 })).dedup("order.paid:1"),
     )
     .await;
     assert!(again.duplicate);
@@ -229,7 +232,7 @@ async fn publish_fans_out_to_matching_subscriptions_and_dedups(pool: PgPool) {
     // Nothing is published when the caller rolls back.
     let mut tx = pool.begin().await.unwrap();
     bus.publisher()
-        .publish(&mut tx, Message::new("order.paid", json!({})))
+        .publish(&mut tx, Message::new("shop.order.paid", json!({})))
         .await
         .unwrap();
     tx.rollback().await.unwrap();
@@ -237,14 +240,14 @@ async fn publish_fans_out_to_matching_subscriptions_and_dedups(pool: PgPool) {
     assert_eq!(bus.drain().await.unwrap(), 2);
     assert_eq!(
         effects(&pool).await,
-        ["audit:order.paid", "fulfil:order.paid"]
+        ["shop.audit:shop.order.paid", "shop.fulfil:shop.order.paid"]
     );
     let d = deliveries_of(&pool, first.id).await;
     assert!(d.iter().all(|(_, _, s)| s == "done"), "{d:?}");
     let detail = inspect::delivery(&pool, d[0].0).await.unwrap().unwrap();
     assert_eq!(
         detail.delivery.result,
-        Some(json!({ "seen": "order.paid" }))
+        Some(json!({ "seen": "shop.order.paid" }))
     );
     assert_eq!(detail.attempts.len(), 1);
     assert_eq!(detail.attempts[0].outcome.as_deref(), Some("done"));
@@ -253,36 +256,36 @@ async fn publish_fans_out_to_matching_subscriptions_and_dedups(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn limits_and_names_are_enforced(pool: PgPool) {
     setup(&pool).await;
-    let p = bus::Publisher::new(limits());
+    let p = bus::Publisher::new(APP, limits());
     let mut conn = pool.acquire().await.unwrap();
     let big = json!({ "x": "a".repeat(2000) });
     assert!(matches!(
-        p.publish(&mut conn, Message::new("t", big)).await,
+        p.publish(&mut conn, Message::new("shop.t", big)).await,
         Err(bus::Error::TooLarge {
             what: "payload",
             ..
         })
     ));
     assert!(matches!(
-        p.publish(&mut conn, Message::new("order.*", json!({})))
+        p.publish(&mut conn, Message::new("shop.order.*", json!({})))
             .await,
         Err(bus::Error::InvalidName(_))
     ));
-    let dup = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("a", "x", noop)
-        .subscribe("a", "y", noop)
+    let dup = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("a", "shop.x", noop)
+        .subscribe("a", "shop.y", noop)
         .build()
         .await;
     assert!(matches!(dup, Err(bus::Error::Duplicate(_))));
-    let bad = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("a", "x.#.y", noop)
+    let bad = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("a", "shop.x.#.y", noop)
         .build()
         .await;
     assert!(matches!(bad, Err(bus::Error::InvalidName(_))));
     let mut c = config();
     c.handler_timeout_secs = c.lease_secs;
     assert!(
-        Bus::builder(pool.clone(), c, limits())
+        Bus::builder(pool.clone(), APP, c, limits())
             .build()
             .await
             .is_err()
@@ -292,12 +295,12 @@ async fn limits_and_names_are_enforced(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_failing_handler_rolls_back_retries_and_dies(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("flaky", "job", write_then_fail)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("flaky", "shop.job", write_then_fail)
         .build()
         .await
         .unwrap();
-    let m = publish(&pool, Message::new("job", json!({}))).await;
+    let m = publish(&pool, Message::new("shop.job", json!({}))).await;
     let id = deliveries_of(&pool, m.id).await[0].0;
 
     for attempt in 1..=3 {
@@ -354,21 +357,21 @@ async fn a_failing_handler_rolls_back_retries_and_dies(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn fatal_errors_die_at_once_and_bulk_replay_revives_them(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("strict", "job.*", fatal)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("strict", "shop.job.*", fatal)
         .build()
         .await
         .unwrap();
-    for t in ["job.a", "job.b", "job.c"] {
+    for t in ["shop.job.a", "shop.job.b", "shop.job.c"] {
         publish(&pool, Message::new(t, json!({}))).await;
     }
     assert_eq!(bus.drain().await.unwrap(), 3);
     let stats = inspect::overview(&pool).await.unwrap();
-    assert_eq!((stats[0].name.as_str(), stats[0].dead), ("strict", 3));
+    assert_eq!((stats[0].name.as_str(), stats[0].dead), ("shop.strict", 3));
 
     let filter = inspect::DeliveryFilter {
         status: Some("dead".into()),
-        topic: Some("job.a".into()),
+        topic: Some("shop.job.a".into()),
         ..Default::default()
     };
     assert_eq!(
@@ -395,32 +398,32 @@ async fn fatal_errors_die_at_once_and_bulk_replay_revives_them(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn handlers_publish_in_their_transaction_with_causation(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("fulfil", "order.paid", chain)
-        .subscribe("wallet", "grant.issued", record)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("fulfil", "shop.order.paid", chain)
+        .subscribe("wallet", "shop.grant.issued", record)
         .build()
         .await
         .unwrap();
     let order = uuid::Uuid::now_v7();
     let m = publish(
         &pool,
-        Message::new("order.paid", json!({ "order": 7 })).correlation(order),
+        Message::new("shop.order.paid", json!({ "order": 7 })).correlation(order),
     )
     .await;
     assert_eq!(bus.drain().await.unwrap(), 1);
     // The message the handler published is handled by the next pass.
     assert_eq!(bus.drain().await.unwrap(), 1);
-    assert_eq!(effects(&pool).await, ["wallet:grant.issued"]);
+    assert_eq!(effects(&pool).await, ["shop.wallet:shop.grant.issued"]);
 
     let story = inspect::timeline(&pool, order, 100).await.unwrap();
     let topics: Vec<_> = story.iter().map(|r| r.topic.as_str()).collect();
-    assert_eq!(topics, ["order.paid", "grant.issued"]);
+    assert_eq!(topics, ["shop.order.paid", "shop.grant.issued"]);
     assert_eq!(story[1].causation_id, Some(m.id));
     let listed = inspect::messages(
         &pool,
         &inspect::MessageFilter {
             correlation_id: Some(order),
-            topic: Some("grant.*".into()),
+            topic: Some("shop.grant.*".into()),
             ..Default::default()
         },
         10,
@@ -434,14 +437,14 @@ async fn handlers_publish_in_their_transaction_with_causation(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn a_dead_delivery_blocks_its_key_until_skipped(pool: PgPool) {
     setup(&pool).await;
-    let _ = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("per-user", "user.#", fatal)
+    let _ = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("per-user", "shop.user.#", fatal)
         .build()
         .await
         .unwrap();
-    let first = publish(&pool, Message::new("user.a", json!({})).key("ana")).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("per-user", "user.#", fatal)
+    let first = publish(&pool, Message::new("shop.user.a", json!({})).key("ana")).await;
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("per-user", "shop.user.#", fatal)
         .build()
         .await
         .unwrap();
@@ -450,15 +453,15 @@ async fn a_dead_delivery_blocks_its_key_until_skipped(pool: PgPool) {
     assert_eq!(status(&pool, first_d).await.0, "dead");
 
     // Rebuild with a handler that works: Ana's next message waits behind the dead one, Bo's does not.
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("per-user", "user.#", record)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("per-user", "shop.user.#", record)
         .build()
         .await
         .unwrap();
-    let second = publish(&pool, Message::new("user.b", json!({})).key("ana")).await;
-    publish(&pool, Message::new("user.c", json!({})).key("bo")).await;
+    let second = publish(&pool, Message::new("shop.user.b", json!({})).key("ana")).await;
+    publish(&pool, Message::new("shop.user.c", json!({})).key("bo")).await;
     assert_eq!(bus.drain().await.unwrap(), 1);
-    assert_eq!(effects(&pool).await, ["per-user:user.c"]);
+    assert_eq!(effects(&pool).await, ["shop.per-user:shop.user.c"]);
 
     ops::skip(&pool, "admin-1", first_d, None).await.unwrap();
     assert_eq!(bus.drain().await.unwrap(), 1);
@@ -468,18 +471,18 @@ async fn a_dead_delivery_blocks_its_key_until_skipped(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn delayed_messages_wait(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("later", "remind", record)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("later", "shop.remind", record)
         .build()
         .await
         .unwrap();
     publish(
         &pool,
-        Message::new("remind", json!({})).delay(Duration::from_secs(3600)),
+        Message::new("shop.remind", json!({})).delay(Duration::from_secs(3600)),
     )
     .await;
     let soon = time::OffsetDateTime::now_utc() + time::Duration::hours(2);
-    publish(&pool, Message::new("remind", json!({})).at(soon)).await;
+    publish(&pool, Message::new("shop.remind", json!({})).at(soon)).await;
     assert_eq!(bus.drain().await.unwrap(), 0);
     make_due(&pool).await;
     assert_eq!(bus.drain().await.unwrap(), 2);
@@ -489,11 +492,16 @@ async fn delayed_messages_wait(pool: PgPool) {
 async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
     setup(&pool).await;
     let at = time::OffsetDateTime::now_utc() + time::Duration::hours(1);
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("sweeper", "rentals.sweep", record)
-        .subscribe("once", "hello", record)
-        .schedule("rentals-sweep", "rentals.sweep", Every::secs(60))
-        .schedule_with("say-hello", "hello", json!({ "to": "world" }), Once::at(at))
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("sweeper", "shop.rentals.sweep", record)
+        .subscribe("once", "shop.hello", record)
+        .schedule("rentals-sweep", "shop.rentals.sweep", Every::secs(60))
+        .schedule_with(
+            "say-hello",
+            "shop.hello",
+            json!({ "to": "world" }),
+            Once::at(at),
+        )
         .build()
         .await
         .unwrap();
@@ -502,14 +510,14 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
     assert_eq!(bus.drain().await.unwrap(), 0);
 
     // Three periods late: one run, the next one in the future (no catching up).
-    sqlx::query("UPDATE bus.schedules SET next_run_at = now() - interval '150 seconds' WHERE name = 'rentals-sweep'")
+    sqlx::query("UPDATE bus.schedules SET next_run_at = now() - interval '150 seconds' WHERE name = 'shop.rentals-sweep'")
         .execute(&pool)
         .await
         .unwrap();
     bus.beat_once(false).await.unwrap();
     bus.beat_once(false).await.unwrap();
     assert_eq!(bus.drain().await.unwrap(), 1);
-    let s = inspect::schedule(&pool, "rentals-sweep")
+    let s = inspect::schedule(&pool, "shop.rentals-sweep")
         .await
         .unwrap()
         .unwrap();
@@ -521,13 +529,13 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
 
     // Run now, pause, resume.
     assert!(
-        ops::run_schedule_now(&pool, "admin-1", "say-hello")
+        ops::run_schedule_now(&pool, "admin-1", "shop.say-hello")
             .await
             .unwrap()
     );
     bus.beat_once(false).await.unwrap();
     assert_eq!(bus.drain().await.unwrap(), 1);
-    let once = inspect::schedule(&pool, "say-hello")
+    let once = inspect::schedule(&pool, "shop.say-hello")
         .await
         .unwrap()
         .unwrap();
@@ -536,28 +544,35 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
         "a once schedule is finished after it runs"
     );
     assert!(
-        ops::set_schedule_paused(&pool, "admin-1", "rentals-sweep", true)
+        ops::set_schedule_paused(&pool, "admin-1", "shop.rentals-sweep", true)
             .await
             .unwrap()
     );
     assert!(
-        !ops::run_schedule_now(&pool, "admin-1", "rentals-sweep")
+        !ops::run_schedule_now(&pool, "admin-1", "shop.rentals-sweep")
             .await
             .unwrap()
     );
     assert!(
-        ops::set_schedule_paused(&pool, "admin-1", "rentals-sweep", false)
+        ops::set_schedule_paused(&pool, "admin-1", "shop.rentals-sweep", false)
             .await
             .unwrap()
     );
 
     // Code schedules no longer declared go away; run-time ones stay.
     let mut conn = pool.acquire().await.unwrap();
-    bus::schedules::schedule(&mut conn, "remind-ana", "hello", json!({}), Once::at(at))
-        .await
-        .unwrap();
+    bus::schedules::schedule(
+        &mut conn,
+        APP,
+        "remind-ana",
+        "shop.hello",
+        json!({}),
+        Once::at(at),
+    )
+    .await
+    .unwrap();
     drop(conn);
-    let _ = Bus::builder(pool.clone(), config(), limits())
+    let _ = Bus::builder(pool.clone(), APP, config(), limits())
         .build()
         .await
         .unwrap();
@@ -567,10 +582,10 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
         .into_iter()
         .map(|s| s.name)
         .collect();
-    assert_eq!(names, ["remind-ana"]);
+    assert_eq!(names, ["shop.remind-ana"]);
     let mut conn = pool.acquire().await.unwrap();
     assert!(
-        bus::schedules::unschedule(&mut conn, "remind-ana")
+        bus::schedules::unschedule(&mut conn, APP, "remind-ana")
             .await
             .unwrap()
     );
@@ -579,12 +594,12 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn expired_leases_are_released_by_the_beat(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("worker", "job", record)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("worker", "shop.job", record)
         .build()
         .await
         .unwrap();
-    let m = publish(&pool, Message::new("job", json!({}))).await;
+    let m = publish(&pool, Message::new("shop.job", json!({}))).await;
     let id = deliveries_of(&pool, m.id).await[0].0;
     // A worker claimed it and died.
     sqlx::query(
@@ -617,14 +632,14 @@ async fn timeouts_and_panics_are_retried(pool: PgPool) {
     setup(&pool).await;
     let mut c = config();
     c.handler_timeout_secs = 1;
-    let bus = Bus::builder(pool.clone(), c, limits())
-        .subscribe("slow", "slow", slow)
-        .subscribe("buggy", "buggy", panics)
+    let bus = Bus::builder(pool.clone(), APP, c, limits())
+        .subscribe("slow", "shop.slow", slow)
+        .subscribe("buggy", "shop.buggy", panics)
         .build()
         .await
         .unwrap();
-    let a = publish(&pool, Message::new("slow", json!({}))).await;
-    let b = publish(&pool, Message::new("buggy", json!({}))).await;
+    let a = publish(&pool, Message::new("shop.slow", json!({}))).await;
+    let b = publish(&pool, Message::new("shop.buggy", json!({}))).await;
     assert_eq!(bus.drain().await.unwrap(), 2);
     let a = inspect::delivery(&pool, deliveries_of(&pool, a.id).await[0].0)
         .await
@@ -647,13 +662,13 @@ async fn timeouts_and_panics_are_retried(pool: PgPool) {
 #[sqlx::test(migrations = false)]
 async fn skips_paused_and_retired_subscriptions(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
         .state(Greeting("hola"))
-        .subscribe("other-app", "grant.*", skip_other_apps)
-        .subscribe("stateful", "grant.*", uses_state)
+        .subscribe("other-app", "shop.grant.*", skip_other_apps)
+        .subscribe("stateful", "shop.grant.*", uses_state)
         .subscribe_with(
             "old",
-            "grant.*",
+            "shop.grant.*",
             Retry::exponential(Duration::from_secs(1), Duration::from_secs(2)).max_attempts(5),
             noop,
         )
@@ -661,11 +676,11 @@ async fn skips_paused_and_retired_subscriptions(pool: PgPool) {
         .await
         .unwrap();
     assert!(
-        ops::set_subscription_paused(&pool, "admin-1", "stateful", true)
+        ops::set_subscription_paused(&pool, "admin-1", "shop.stateful", true)
             .await
             .unwrap()
     );
-    let m = publish(&pool, Message::new("grant.issued", json!({}))).await;
+    let m = publish(&pool, Message::new("shop.grant.issued", json!({}))).await;
     assert_eq!(
         bus.drain().await.unwrap(),
         2,
@@ -679,37 +694,37 @@ async fn skips_paused_and_retired_subscriptions(pool: PgPool) {
             .collect::<Vec<_>>(),
         ["done", "skipped", "pending"]
     );
-    ops::set_subscription_paused(&pool, "admin-1", "stateful", false)
+    ops::set_subscription_paused(&pool, "admin-1", "shop.stateful", false)
         .await
         .unwrap();
     assert_eq!(bus.drain().await.unwrap(), 1);
     assert_eq!(effects(&pool).await, ["hola"]);
 
     // `old` is no longer declared: retired, and new messages skip it.
-    let _ = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("stateful", "grant.*", uses_state)
+    let _ = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("stateful", "shop.grant.*", uses_state)
         .build()
         .await
         .unwrap();
     let stats = inspect::overview(&pool).await.unwrap();
-    let old = stats.iter().find(|s| s.name == "old").unwrap();
+    let old = stats.iter().find(|s| s.name == "shop.old").unwrap();
     assert_eq!(old.status, "retired");
-    let m = publish(&pool, Message::new("grant.issued", json!({}))).await;
+    let m = publish(&pool, Message::new("shop.grant.issued", json!({}))).await;
     assert_eq!(deliveries_of(&pool, m.id).await.len(), 1);
 }
 
 #[sqlx::test(migrations = false)]
 async fn old_finished_messages_are_pruned_but_dead_ones_kept(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("ok", "ok", noop)
-        .subscribe("bad", "bad", fatal)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("ok", "shop.ok", noop)
+        .subscribe("bad", "shop.bad", fatal)
         .build()
         .await
         .unwrap();
-    publish(&pool, Message::new("ok", json!({}))).await;
-    publish(&pool, Message::new("bad", json!({}))).await;
-    publish(&pool, Message::new("nobody.listens", json!({}))).await;
+    publish(&pool, Message::new("shop.ok", json!({}))).await;
+    publish(&pool, Message::new("shop.bad", json!({}))).await;
+    publish(&pool, Message::new("shop.nobody.listens", json!({}))).await;
     bus.drain().await.unwrap();
     sqlx::query("UPDATE bus.messages SET published_at = now() - interval '40 days'")
         .execute(&pool)
@@ -724,14 +739,14 @@ async fn old_finished_messages_are_pruned_but_dead_ones_kept(pool: PgPool) {
         .fetch_all(&pool)
         .await
         .unwrap();
-    assert_eq!(left, ["bad"]);
+    assert_eq!(left, ["shop.bad"]);
 }
 
 #[sqlx::test(migrations = false)]
 async fn run_handles_messages_as_they_are_committed(pool: PgPool) {
     setup(&pool).await;
-    let bus = Bus::builder(pool.clone(), config(), limits())
-        .subscribe("live", "live", record)
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("live", "shop.live", record)
         .build()
         .await
         .unwrap();
@@ -739,7 +754,7 @@ async fn run_handles_messages_as_they_are_committed(pool: PgPool) {
     let running = tokio::spawn(bus.clone().run(shutdown));
     // Let the listener start, then publish: LISTEN (or the beat) wakes a worker.
     tokio::time::sleep(Duration::from_millis(200)).await;
-    publish(&pool, Message::new("live", json!({}))).await;
+    publish(&pool, Message::new("shop.live", json!({}))).await;
     let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
     while effects(&pool).await.is_empty() {
         assert!(
@@ -781,17 +796,17 @@ mod admin {
     #[sqlx::test(migrations = false)]
     async fn every_screen_renders_a_valid_document_and_actions_work(pool: PgPool) {
         setup(&pool).await;
-        let bus = Bus::builder(pool.clone(), config(), limits())
-            .subscribe("fulfil", "order.paid", chain)
-            .subscribe("wallet", "grant.issued", fatal)
-            .schedule("rentals-sweep", "rentals.sweep", Every::secs(60))
+        let bus = Bus::builder(pool.clone(), APP, config(), limits())
+            .subscribe("fulfil", "shop.order.paid", chain)
+            .subscribe("wallet", "shop.grant.issued", fatal)
+            .schedule("rentals-sweep", "shop.rentals.sweep", Every::secs(60))
             .build()
             .await
             .unwrap();
         let order = uuid::Uuid::now_v7();
         let m = publish(
             &pool,
-            Message::new("order.paid", json!({ "order": 1 }))
+            Message::new("shop.order.paid", json!({ "order": 1 }))
                 .key("ana")
                 .correlation(order),
         )
@@ -823,7 +838,7 @@ mod admin {
                 &pool,
                 &inspect::DeliveryFilter {
                     status: Some("dead".into()),
-                    subscription: Some("wallet".into()),
+                    subscription: Some("shop.wallet".into()),
                     ..Default::default()
                 },
                 20,
@@ -833,7 +848,7 @@ mod admin {
             bus::admin::delivery(&pool, dead).await.unwrap().unwrap(),
             bus::admin::timeline(&pool, order, 100).await.unwrap(),
             bus::admin::schedules(&pool).await.unwrap(),
-            bus::admin::schedule(&pool, "rentals-sweep")
+            bus::admin::schedule(&pool, "shop.rentals-sweep")
                 .await
                 .unwrap()
                 .unwrap(),
@@ -883,7 +898,7 @@ mod admin {
             &pool,
             "admin-1",
             bus::admin::actions::REPLAY_MATCHING,
-            &params(&[("status", "dead"), ("subscription", "wallet")]),
+            &params(&[("status", "dead"), ("subscription", "shop.wallet")]),
         )
         .await
         .unwrap()
@@ -917,23 +932,23 @@ mod admin {
         for (id, p) in [
             (
                 bus::admin::actions::SUBSCRIPTION_PAUSE,
-                ("subscription", "wallet"),
+                ("subscription", "shop.wallet"),
             ),
             (
                 bus::admin::actions::SUBSCRIPTION_RESUME,
-                ("subscription", "wallet"),
+                ("subscription", "shop.wallet"),
             ),
             (
                 bus::admin::actions::SCHEDULE_RUN,
-                ("schedule", "rentals-sweep"),
+                ("schedule", "shop.rentals-sweep"),
             ),
             (
                 bus::admin::actions::SCHEDULE_PAUSE,
-                ("schedule", "rentals-sweep"),
+                ("schedule", "shop.rentals-sweep"),
             ),
             (
                 bus::admin::actions::SCHEDULE_RESUME,
-                ("schedule", "rentals-sweep"),
+                ("schedule", "shop.rentals-sweep"),
             ),
         ] {
             let r = bus::admin::action(&pool, "admin-1", id, &params(&[p]))
@@ -951,4 +966,74 @@ mod admin {
         );
         assert_eq!(inspect::admin_log(&pool, None, 100).await.unwrap().len(), 7);
     }
+}
+
+/// One bus for every app (ADR-0034): another app's topic reaches a subscriber with no HTTP in between,
+/// each app keeps its own declarations, and nobody publishes another app's topics.
+#[sqlx::test(migrations = false)]
+async fn two_apps_share_one_bus(pool: PgPool) {
+    setup(&pool).await;
+    let shop = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("fulfil", "shop.order.paid", record)
+        .schedule("sweep", "shop.sweep", Every::secs(60))
+        .build()
+        .await
+        .unwrap();
+    let wall = Bus::builder(pool.clone(), "wall", config(), limits())
+        .subscribe("grants", "shop.order.*", record)
+        .schedule("sweep", "wall.sweep", Every::secs(60))
+        .build()
+        .await
+        .unwrap();
+
+    // Declaring one app's part leaves the other's alone.
+    let stats = inspect::overview(&pool).await.unwrap();
+    let mut subs: Vec<_> = stats
+        .iter()
+        .map(|s| (s.name.as_str(), s.status.as_str()))
+        .collect();
+    subs.sort_unstable();
+    assert_eq!(subs, [("shop.fulfil", "active"), ("wall.grants", "active")]);
+    let mut schedules: Vec<_> = inspect::schedules(&pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    schedules.sort_unstable();
+    assert_eq!(schedules, ["shop.sweep", "wall.sweep"]);
+
+    // A shop message fans out to both apps; each app's workers take only their own deliveries.
+    let m = publish(&pool, Message::new("shop.order.paid", json!({})).dedup("1")).await;
+    assert_eq!(m.deliveries, 2);
+    assert_eq!(wall.drain().await.unwrap(), 1);
+    assert_eq!(effects(&pool).await, ["wall.grants:shop.order.paid"]);
+    assert_eq!(shop.drain().await.unwrap(), 1);
+
+    // Dedup keys are each app's own.
+    let again = publish(&pool, Message::new("shop.order.paid", json!({})).dedup("1")).await;
+    assert!(again.duplicate);
+    let mut tx = pool.begin().await.unwrap();
+    let wall_publisher = wall.publisher();
+    let theirs = wall_publisher
+        .publish(&mut tx, Message::new("wall.thing", json!({})).dedup("1"))
+        .await
+        .unwrap();
+    assert!(!theirs.duplicate);
+
+    // Nobody publishes, or schedules, another app's topics.
+    assert!(matches!(
+        wall_publisher
+            .publish(&mut tx, Message::new("shop.order.paid", json!({})))
+            .await,
+        Err(bus::Error::NotOwner { .. })
+    ));
+    drop(tx);
+    assert!(matches!(
+        Bus::builder(pool.clone(), "wall", config(), limits())
+            .schedule("steal", "shop.sweep", Every::secs(60))
+            .build()
+            .await,
+        Err(bus::Error::NotOwner { .. })
+    ));
 }

@@ -94,22 +94,22 @@ abandoned_upload_retention_days = 1
 # Apps call the CMS here (signed, Cms-Signature): loopback only, never routed by Caddy.
 bind = "127.0.0.1:8087"
 
+# Apps of the internal API (signed, Cms-Signature) and the templates each owns. Document events need no
+# link: they are on the one bus as cms.document.* (ADR-0034).
 [apps.baldosa]
 # Shared HMAC key (cms.apps.baldosa.secret; Baldosa's tiles.cms.secret). Empty: not connected.
 secret = "dev-baldosa-cms-secret"
-events_url = "http://127.0.0.1:8090/internal/cms/events"
 templates = ["baldosa.ad"]
 
 [apps.finexito]
 secret = "dev-finexito-cms-secret"
-events_url = "http://127.0.0.1:8091/internal/cms/events"
 templates = ["finexito.task-body"]
 
 [apps.messaging]
-# Messaging (messaging/docs/messaging.md §5) receives the wording of messages (messaging.copy) on its internal
-# listener. Empty secret: not connected (cms.apps.messaging.secret; Messaging's messaging.cms.secret).
-secret = "dev-messaging-cms-secret"
-events_url = "http://127.0.0.1:8089/internal/cms/events"
+# Messaging (messaging/docs/messaging.md §5) owns the wording of messages (messaging.copy) and takes their
+# cms.document.* events from the one bus. It does not call the internal API, so it has no secret; the entry
+# names its templates (`cms resend --app messaging`).
+secret = ""
 templates = ["messaging.copy"]
 
 [bus]
@@ -136,7 +136,6 @@ projection_text_chars    = 20_000
 list_page_size           = 50
 revisions_kept           = 20
 signature_tolerance_secs = 300
-event_timeout_secs       = 10
 
 [limits.images]
 accepted_content_types    = ["image/jpeg", "image/png", "image/webp"]

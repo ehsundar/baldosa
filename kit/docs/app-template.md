@@ -100,7 +100,7 @@ Git, optional; `config/secrets.example.toml` shows its shape), `platform/config/
 |---|---|---|---|
 | identity | `identity` | 8081 | 8082 |
 | tiles (Baldosa) | `tiles` | 8080 | 8090 |
-| finexito | `finexito` | 8083 | 8091 |
+| finexito | `finexito` | 8083 | — |
 | cms | `cms` | 8084 | 8087 |
 | store | `store` | 8085 | 8086 |
 | messaging | `messaging` | 8088 | 8089 |
