@@ -195,6 +195,9 @@ sqlx-prepare *args:
     for app in "${apps[@]}"; do
         d="$(dir_of "$app")"
         out="$(mktemp -d)"
+        # Build the dependencies first without the cache directory: a dependency rebuilt for this app's
+        # features (the bus crate, in CI) would otherwise write its own queries into it.
+        SQLX_OFFLINE=false cargo check -q -p "$app" --all-targets
         # Force the macros to run again so every query is described and written.
         cargo clean -q -p "$app"
         SQLX_OFFLINE=false SQLX_OFFLINE_DIR="$out" cargo check -q -p "$app" --all-targets
