@@ -1,0 +1,114 @@
+# 24 · The app template
+
+Every server app (identity, tiles, finexito, cms, store, messaging) is a library crate that implements
+`kit::App`, and the one binary `baldosa` (`cli/`) runs it ([ADR-0033](adr/0033-one-binary.md)). This page is
+the template: follow it for a new app, and when an app differs, fix the app or this page.
+
+## 1. Layout
+
+```text
+<app>/server/                 (identity: identity/)
+  Cargo.toml                  library only: no [[bin]]; workspace dependencies (`dep.workspace = true`)
+  sqlx.toml                   [common] database-url-var = "<APP>_DATABASE_URL"
+  .sqlx/                      the offline query cache (`just sqlx-prepare`)
+  config/default.toml         every key with its development value; compiled in
+  migrations/                 SQL only (ADR-0009)
+  src/lib.rs                  `pub struct App` + `impl kit::App`, `pub mod cli`
+  src/config.rs               `Config` (serde, deny_unknown_fields), checks, problems
+  src/cli.rs                  `Command` (clap) and what each command does
+  src/jobs.rs                 the bus: subscriptions, schedules, handlers
+  tests/                      integration tests (sqlx::test against `<app>_dev`)
+```
+
+## 2. `kit::App`
+
+```rust
+impl kit::App for App {
+    const NAME: &'static str = "store";              // config section, CLI name, OS user, database
+    const DEFAULTS: &'static str = config::DEFAULT_TOML;
+    type Config = Config;
+    type Command = cli::Command;
+
+    fn config(figment: Figment) -> Result<Config, kit::ConfigError>;    // extract + validate
+    async fn start(config: Config) -> anyhow::Result<Self>;             // pool, migrate_on_start, start-up tasks
+    async fn serve(&self, shutdown: kit::Shutdown) -> anyhow::Result<()>;   // HTTP listeners only
+    async fn consume(&self, shutdown: kit::Shutdown) -> anyhow::Result<()>; // bus + workers; may return at once
+    async fn command(config: Config, command: cli::Command) -> anyhow::Result<ExitCode>;
+}
+```
+
+- **`start`** does what both roles need, once per process: connect the pool (`[database]`), apply migrations
+  when `database.migrate_on_start`, start-up tasks that must finish before anything answers. It must be
+  safe to run in several processes at once (migrations take an advisory lock; start-up tasks are
+  idempotent).
+- **`serve`** binds the app's listeners (`[server] bind`, and an internal one on loopback for other apps'
+  calls) and returns when `shutdown` fires, after a graceful stop. No bus, no background loops.
+- **`consume`** builds the app's bus (`jobs::build`) and runs it, together with any other background
+  worker (tiles' publisher and media cleanup), until `shutdown`. An app with nothing to consume returns
+  `Ok(())` at once. A worker that dies is an error: the process stops and systemd restarts it.
+- Both roles are written so they can run in different processes: they share only the database. Anything
+  they share in memory is built from the config in `start` (e.g. clients, templates).
+- **`command`** runs one command and returns an exit code. It connects on its own (only the commands that
+  need a database do) and never starts listeners.
+
+## 3. Commands
+
+```text
+baldosa <app> migrate                 every app: apply migrations and exit
+baldosa <app> <management command>   tooling about the app itself: seed, keygen, gen-contracts, resend…
+baldosa <app> admin <operation>       an operator's change to the app's data: grant, suspend, hide…
+```
+
+Commands are clap `Subcommand`s in the app's `cli.rs`, documented with `///` (that is the help). Commands
+that change data take explicit flags and print what they did; checks exit 1 on a problem. In production:
+`platform run <app> <command>…` (as the app's user, with its configuration).
+
+## 4. Configuration
+
+- `Config` is the app's section of one tree: `[<app>]` in a file, `BALDOSA_<APP>__KEY__SUB` in the
+  environment. Layers, lowest first: `default.toml` → top-level `environment` → each `--config` file in
+  order → `BALDOSA_…` variables. `Config` derives `Deserialize` with `deny_unknown_fields`.
+- Every key has a development value in `default.toml`, so `baldosa serve` works with no file at all.
+  Secrets in `default.toml` are empty or start with `dev-`; production refuses (or switches off the part
+  that needs) a `dev-` or empty secret. Values two apps share (a link's secret, a URL) are written in both
+  sections.
+- Every cap is under `[limits]` ([docs/14-limits.md](14-limits.md)); the bus's under `[bus]` and
+  `[limits.bus]`.
+- Problems that stop only one part are recorded as `Problem`s and logged at start (the app keeps
+  running); only a config that cannot work at all is an error.
+- Process-wide, top level: `environment` (`development` | `production`, also passed to every app),
+  `[log] format = "pretty" | "json"`, `filter` (`RUST_LOG` wins), and `[serve] apps`, `http`, `bus`.
+
+Files: `config/dev.toml` (development, committed), `config/secrets.toml` (development secrets, ignored by
+Git, optional; `config/secrets.example.toml` shows its shape), `platform/config/production.toml`
+(production without secrets, installed as `/etc/baldosa/production.toml`), and
+`/etc/baldosa/secrets/<app>.toml` on the VM (mode 640, root:`<app>`; `platform/config/secrets.example.toml`).
+
+## 5. Logging and errors
+
+- The binary installs the only subscriber. Apps log with `tracing` macros; the crate name is the target,
+  so filters such as `info,store=debug` work in a process that runs several apps.
+- `thiserror` for domain errors, `anyhow` at the edges (`start`, roles, commands); no `unwrap()` or
+  `expect()` outside tests.
+
+## 6. Ports and names
+
+| App | OS user, role, database | Public | Internal (loopback) |
+|---|---|---|---|
+| identity | `identity` | 8081 | 8082 |
+| tiles (Baldosa) | `tiles` | 8080 | 8090 |
+| finexito | `finexito` | 8083 | 8091 |
+| cms | `cms` | 8084 | 8087 |
+| store | `store` | 8085 | 8086 |
+| messaging | `messaging` | 8088 | 8089 |
+
+Development databases are `<app>_dev` ([ADR-0032](adr/0032-dev-databases-on-the-vm.md)); the bus crate's own
+tests use `bus_dev`. In production each app runs as `baldosa@<app>.service`.
+
+## 7. A new app
+
+1. A crate under `<app>/server/` laid out as in §1, a member of the root `Cargo.toml`.
+2. `impl kit::App`; a feature `<app>` and one line in `cli/src/apps.rs`.
+3. Its section in `platform/config/production.toml`, its secrets in `platform/config/secrets.example.toml`,
+   its name in `platform/postgres/` (databases) and `platform/deploy.sh` (users, health URLs).
+4. Its port in §6 and in `platform/caddy/Caddyfile`.

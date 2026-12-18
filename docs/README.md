@@ -30,6 +30,7 @@ Code comments explain *how*; these documents explain everything else.
 | 21 | [Bus](21-bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |
 | 22 | [Templates and documents](22-content-templates.md) | All content from the CMS (built; §0 lists what differs from the design): templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and Finexito task bodies |
 | 23 | [Messaging](23-messaging.md) | *Core built (step 2, not deployed).* Templated messages to identity user ids over any channel (inbox, email, later SMS, WhatsApp, Telegram, push): connectors, copy from the CMS, consent, the bus flow, campaigns; people created before they sign in |
+| 24 | [The app template](24-apps.md) | How every server app is shaped and run by the one binary `baldosa`: `kit::App` (start, serve, consume, commands), the configuration tree, logging, ports and names |
 
 ### Architecture Decision Records
 
@@ -70,6 +71,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0030](adr/0030-messaging-service.md) | A platform messaging service: templated messages to user ids, through swappable connectors | Accepted |
 | [0031](adr/0031-people-before-sign-in.md) | People can exist in identity before they first sign in | Accepted |
 | [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Accepted |
+| [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
