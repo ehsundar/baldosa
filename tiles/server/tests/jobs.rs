@@ -1,4 +1,4 @@
-//! Background work on the bus (`tiles::jobs`, `docs/21-bus.md`): the sweepers are schedules
+//! Background work on the bus (`tiles::jobs`, `bus/docs/bus.md`): the sweepers are schedules
 //! whose handlers run on the bus, and the bus's admin screens are mounted under `/admin/bus`.
 #![allow(clippy::unwrap_used)]
 

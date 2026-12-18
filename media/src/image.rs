@@ -1,4 +1,4 @@
-//! Media rules (`docs/08-media-pipeline.md`): accepted formats and magic bytes, upload slot checks,
+//! Media rules (`media/docs/media-pipeline.md`): accepted formats and magic bytes, upload slot checks,
 //! square crops, variant sizes and the accent colour. Pure: the image worker decodes and encodes, this
 //! module decides.
 
@@ -290,7 +290,7 @@ fn from_oklab(c: Lab) -> [u8; 3] {
     ]
 }
 
-/// The accent colour of a (downscaled, [`ACCENT_SAMPLE_SIDE`]²) RGBA picture (`docs/08-media-pipeline.md`
+/// The accent colour of a (downscaled, [`ACCENT_SAMPLE_SIDE`]²) RGBA picture (`media/docs/media-pipeline.md`
 /// §4): pixels in OKLab, near-transparent ones ignored, k-means with k = 4 from a deterministic start
 /// (quantiles of lightness); the largest cluster wins, unless it is near-grey and a colourful cluster
 /// covers at least a tenth of the picture, then the most saturated such cluster wins. A fully

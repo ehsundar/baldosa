@@ -1,4 +1,4 @@
-//! Auth endpoints (`docs/06-api.md` §2.2, `docs/07-auth.md`). Signing in and out happens at the
+//! Auth endpoints (`tiles/docs/api.md` §2.2, `tiles/docs/auth.md`). Signing in and out happens at the
 //! platform identity service (`/auth/login`, `/auth/logout`); Baldosa only says who the gateway
 //! signed in.
 //!

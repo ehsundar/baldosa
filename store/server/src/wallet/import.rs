@@ -1,4 +1,4 @@
-//! The one-off ledger migration from an app (docs/20-store-contract.md "Ledger migration", ADR-0026 §4):
+//! The one-off ledger migration from an app (store/docs/store-contract.md "Ledger migration", ADR-0026 §4):
 //! the app's transfers become `migration` transfers (mint → member for a credit, member → revenue for a
 //! debit) and its vouchers move with their redemptions. Both are idempotent per `(source, source_id)`, so
 //! an interrupted migration is simply run again.

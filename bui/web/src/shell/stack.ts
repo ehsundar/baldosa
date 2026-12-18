@@ -1,5 +1,5 @@
 /**
- * The screen stack (docs/12-server-driven-ui.md §4.1, §6), as pure functions so they can be tested.
+ * The screen stack (bui/docs/server-driven-ui.md §4.1, §6), as pure functions so they can be tested.
  *
  * Entries live in *layers*: layer 0 is the page; every `sheet` or `full_screen` opens a new layer on
  * top; `push` adds to the top layer (so a push from inside a sheet stays in the sheet, with Back);

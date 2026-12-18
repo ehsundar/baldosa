@@ -1,5 +1,5 @@
 /**
- * The navigator's stack over the wall (docs/12-server-driven-ui.md §4.1): a side panel at ≥ 900 px, a
+ * The navigator's stack over the wall (bui/docs/server-driven-ui.md §4.1): a side panel at ≥ 900 px, a
  * bottom sheet with `medium` / `large` detents below, and a full-viewport layer for `full_screen` and
  * `root` screens. Screens under the top one stay mounted (hidden) so their form state and scroll
  * position survive a push and Back. Not modal: the wall stays usable beside a panel.

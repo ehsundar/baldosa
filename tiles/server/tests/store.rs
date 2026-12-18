@@ -1,4 +1,4 @@
-//! Baldosa as the store's first subscriber (`docs/20-store-contract.md`, `docs/05-coins-and-rentals.md`
+//! Baldosa as the store's first subscriber (`store/docs/store-contract.md`, `tiles/docs/coins-and-rentals.md`
 //! §8): the signed internal routes, applying and revoking pass grants through a fake store that
 //! delivers every event twice, and buying or extending tiles with passes through the real router.
 #![allow(clippy::unwrap_used)]

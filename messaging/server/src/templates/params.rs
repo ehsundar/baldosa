@@ -1,4 +1,4 @@
-//! Typed parameters of a message template (docs/23-messaging.md §2). Parameters are data, never markup:
+//! Typed parameters of a message template (messaging/docs/messaging.md §2). Parameters are data, never markup:
 //! a value never becomes Markdown or HTML ([`crate::render`] escapes it for where it lands).
 
 use std::collections::BTreeMap;
@@ -297,7 +297,7 @@ pub fn grouped(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
-/// `Tue 22 Dec, 18:00 UTC`: en-GB, in UTC until people have a time zone (docs/23-messaging.md §16).
+/// `Tue 22 Dec, 18:00 UTC`: en-GB, in UTC until people have a time zone (messaging/docs/messaging.md §16).
 pub fn datetime(t: OffsetDateTime) -> String {
     let fmt = time::macros::format_description!(
         "[weekday repr:short] [day padding:none] [month repr:short], [hour]:[minute]"

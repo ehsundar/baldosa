@@ -1,4 +1,4 @@
-//! Task descriptions are CMS documents (ADR-0029, `docs/22-content-templates.md` §2.2): template
+//! Task descriptions are CMS documents (ADR-0029, `cms/docs/content-templates.md` §2.2): template
 //! `finexito.task-body`, one per task, owned by its owner. Finexito keeps the text as `description`
 //! (search, previews, and the task screen's fallback) and the CMS holds the document; the task
 //! screen embeds the CMS's view of it. Everything runs on Finexito's bus, so either side can be down

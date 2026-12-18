@@ -1,4 +1,4 @@
-//! The committed BUI contracts in `bui/contracts/` (`docs/12-server-driven-ui.md` §14): the JSON Schema
+//! The committed BUI contracts in `bui/contracts/` (`bui/docs/server-driven-ui.md` §14): the JSON Schema
 //! and the conformance fixtures every renderer is tested against.
 //!
 //! Output is deterministic: object keys sorted recursively, two-space indentation, trailing newline.

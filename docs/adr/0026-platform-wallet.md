@@ -44,4 +44,4 @@ with two modules over two services.
   (crash between commit and capture) need careful tests, and a capture after expiry must surface to the admin.
 - The migration touches live balances: it needs a rehearsal on a production copy and a ledger check before and
   after.
-- `docs/05-coins-and-rentals.md` and `docs/04-data-model.md` must be rewritten when this is built.
+- `tiles/docs/coins-and-rentals.md` and `tiles/docs/data-model.md` must be rewritten when this is built.

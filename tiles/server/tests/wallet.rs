@@ -1,5 +1,5 @@
-//! Rentals paid from the platform wallet (ADR-0026, `docs/05-coins-and-rentals.md` §3,
-//! `docs/20-store-contract.md` "App → store"), against the fake store wallet (`common::fake_wallet`):
+//! Rentals paid from the platform wallet (ADR-0026, `tiles/docs/coins-and-rentals.md` §3,
+//! `store/docs/store-contract.md` "App → store"), against the fake store wallet (`common::fake_wallet`):
 //! hold → capture through the bus, release on a failed transaction, a crash between commit and
 //! capture, a capture after expiry (attention), insufficient funds, the welcome bonus and admin grants,
 //! and the wallet screen.

@@ -1,5 +1,5 @@
 /**
- * Image atlases (docs/03-grid-and-rendering.md §6.2, §7.3): one `TEXTURE_2D_ARRAY` per LOD with
+ * Image atlases (tiles/docs/grid-and-rendering.md §6.2, §7.3): one `TEXTURE_2D_ARRAY` per LOD with
  * fixed-size slots (the level's variant size from `limits.images.variant_sizes_px`, by default
  * 64 / 256 / 1024 px), slots evicted least-recently-drawn first.
  *

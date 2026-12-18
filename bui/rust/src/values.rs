@@ -1,5 +1,5 @@
 //! Small value types shared by components, actions and results: colours, invalidation keys, icons,
-//! form values and typed display values (`docs/12-server-driven-ui.md` §7, §8, §11).
+//! form values and typed display values (`bui/docs/server-driven-ui.md` §7, §8, §11).
 
 use std::fmt;
 

@@ -1,5 +1,5 @@
 /**
- * The admin site (ADR-0024, docs/19-admin.md): one shell that draws every app's admin section.
+ * The admin site (ADR-0024, admin/docs/admin.md): one shell that draws every app's admin section.
  *
  * 1. `GET {registry}` (identity: `/auth/admin/apps`) lists the apps registered on the platform.
  * 2. `GET {app api}/v1/admin` asks each app for its section as this person may see it

@@ -1,4 +1,4 @@
-//! Suppressed addresses (docs/23-messaging.md §5, §10): a hard bounce, a complaint, the provider's own
+//! Suppressed addresses (messaging/docs/messaging.md §5, §10): a hard bounce, a complaint, the provider's own
 //! suppression list or an admin stops every further send to an address on a channel, whatever the
 //! category. Addresses are kept as hashes (`Address::hash`), so a suppression outlives the person's
 //! erasure without keeping the address. Lifting keeps the row with who lifted it and why.

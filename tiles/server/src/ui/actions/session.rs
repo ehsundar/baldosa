@@ -1,4 +1,4 @@
-//! `session.revoke_all {}` (`docs/07-auth.md` §4): "Sign out everywhere" ends every platform
+//! `session.revoke_all {}` (`tiles/docs/auth.md` §4): "Sign out everywhere" ends every platform
 //! session of the user, on every device and app, at the identity service.
 
 use bui::{Action, ActionResult, Params, Tone};

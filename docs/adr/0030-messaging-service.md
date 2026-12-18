@@ -82,11 +82,11 @@ native processes behind one Caddy ([ADR-0019](0019-native-processes-one-caddy-mo
     parameters, an audience (explicit user ids, or a role, or everyone, filtered by consent) and a time;
     fanned out in batches on the bus.
 
-Detail: [Messaging](../23-messaging.md).
+Detail: [Messaging](../../messaging/docs/messaging.md).
 
 ### As built (step 2)
 
-Built locally on 2026-12-16 (not deployed), with these decisions ([Messaging §15a](../23-messaging.md#15a-step-2-as-built-2026-12-16)):
+Built locally on 2026-12-16 (not deployed), with these decisions ([Messaging §15a](../../messaging/docs/messaging.md#15a-step-2-as-built-2026-12-16)):
 
 1. Copy: CMS template `messaging.copy` in the unmounted space `messaging`; editor documents (null
    `owner_id`, only for `create = "editor"` templates) with a unique `external_ref`, created and edited in
@@ -104,11 +104,11 @@ Built locally on 2026-12-16 (not deployed), with these decisions ([Messaging §1
 7. Admin: overview, messages, templates, outbox, bus; the inbox's screens, actions and unread count are
    served at `/v1/mounts/{app}/…` and tested directly (the snippet and the bell are step 3).
 
-Step 3 (2026-12-17, [Messaging §15b](../23-messaging.md#15b-step-3-as-built-2026-12-17)): the
+Step 3 (2026-12-17, [Messaging §15b](../../messaging/docs/messaging.md#15b-step-3-as-built-2026-12-17)): the
 `messaging_inbox` snippet (development gateway; production with step 4), `<app>.inbox.*` in `member`, and
 the bell (`createApp({ inbox: true })`, Baldosa's dock), hidden where the count answers `404`.
 
-Step 4 (2026-12-17, [Messaging §15c](../23-messaging.md#15c-step-4-as-built-2026-12-17)): the email
+Step 4 (2026-12-17, [Messaging §15c](../../messaging/docs/messaging.md#15c-step-4-as-built-2026-12-17)): the email
 provider is **Resend** (idempotency keys, Svix-signed webhooks, an EU region) and the sender is **per app**
 (`[channels.email.senders]`). Built: the Resend connector, its webhooks (`provider.event` →
 `dispatch-status`), suppressions, unsubscribe links (signed tokens, RFC 8058 one-click), the inbox's

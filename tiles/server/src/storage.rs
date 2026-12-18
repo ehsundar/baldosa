@@ -1,5 +1,5 @@
-//! S3-compatible object storage: MinIO locally, Cloudflare R2 in production (`docs/08-media-pipeline.md` §1,
-//! `docs/13-published-content.md` §2).
+//! S3-compatible object storage: MinIO locally, Cloudflare R2 in production (`media/docs/media-pipeline.md` §1,
+//! `tiles/docs/published-content.md` §2).
 //!
 //! [`ObjectStore`] is the small surface the publisher and seed need. [`S3Bucket`] implements it with
 //! `aws-sdk-s3` (custom endpoint, path-style addressing, presigned `PUT` for uploads); [`MemoryStore`]
@@ -31,7 +31,7 @@ use crate::config::StorageConfig;
 pub const JSON: &str = "application/json";
 /// `Content-Type` of image variants.
 pub const WEBP: &str = "image/webp";
-/// `Cache-Control` of `world.json`, the only mutable public object (`docs/13-published-content.md` §2).
+/// `Cache-Control` of `world.json`, the only mutable public object (`tiles/docs/published-content.md` §2).
 pub const CACHE_MUTABLE: &str = "public, max-age=10";
 /// `Cache-Control` of every versioned public object (chunks, tile documents, image variants).
 pub const CACHE_IMMUTABLE: &str = "public, max-age=31536000, immutable";
@@ -527,7 +527,7 @@ impl MemoryStore {
     }
 
     /// Keys stored with [`CACHE_IMMUTABLE`] that were later written with a different body. Must
-    /// always be empty: an immutable URL never changes content (`docs/13-published-content.md` §2).
+    /// always be empty: an immutable URL never changes content (`tiles/docs/published-content.md` §2).
     pub fn rewritten_immutable(&self) -> Vec<String> {
         self.with(|s| s.rewritten_immutable.clone())
     }

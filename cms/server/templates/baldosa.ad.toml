@@ -1,4 +1,4 @@
-# A Baldosa ad (docs/22-content-templates.md §2.1): what people see when they tap a tile it is shown on.
+# A Baldosa ad (cms/docs/content-templates.md §2.1): what people see when they tap a tile it is shown on.
 # People make ads in Baldosa's "Your ads" and attach them to tiles they rent. Change only additively
 # (§2.5); a breaking change is a new template id.
 id = "baldosa.ad"

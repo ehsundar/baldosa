@@ -1,5 +1,5 @@
 //! Camera maths: visible area, hit testing, zoom around a point, zoom limits and re-centring
-//! (`docs/03-grid-and-rendering.md` §3, §4, §7).
+//! (`tiles/docs/grid-and-rendering.md` §3, §4, §7).
 //!
 //! Everything here is IEEE-754 binary64 (`f64` / JS `number` / Swift `Double`). Each function spells
 //! out its operations in evaluation order; clients must use exactly those operations (no fused

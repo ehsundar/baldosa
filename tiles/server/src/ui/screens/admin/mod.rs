@@ -1,4 +1,4 @@
-//! The admin area (`docs/06-api.md` §3.1): admin only (403 for members), served to every platform.
+//! The admin area (`tiles/docs/api.md` §3.1): admin only (403 for members), served to every platform.
 
 pub mod audit;
 pub mod bus;

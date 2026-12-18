@@ -1,4 +1,4 @@
-//! A fake store wallet on an ephemeral port (`docs/20-store-contract.md` "App → store"): holds,
+//! A fake store wallet on an ephemeral port (`store/docs/store-contract.md` "App → store"): holds,
 //! captures, releases, balances and app grants, checking every signature like the real store.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 

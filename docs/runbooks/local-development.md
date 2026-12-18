@@ -87,7 +87,7 @@ access; browsers upload with presigned `PUT`, CORS allows `http://localhost:8000
 
 ## Configuration
 
-Every app runs from the one binary `baldosa` ([Apps](../24-apps.md)). Each reads its compiled-in defaults
+Every app runs from the one binary `baldosa` ([Apps](../../kit/docs/app-template.md)). Each reads its compiled-in defaults
 (`<app>/config/default.toml`, already development values), then `config/dev.toml` (committed) and your
 `config/secrets.toml` (ignored by Git; shape in `config/secrets.example.toml`), then environment variables
 `BALDOSA_<APP>__<SECTION>__<KEY>`, e.g. `BALDOSA_TILES__LIMITS__IMAGES__PER_LISTING=12`. `just` passes both
@@ -112,13 +112,13 @@ dev_auth = true` in `config/dev.toml`).
 | `just owner-role [--rotate]` | The owner's `owner` login for pgAdmin: every database incl. production, full rights, VPN only, host `db.vpn.internal`; password: `ssh hetzner grep owner: /root/platform-db-credentials` (ADR-0032 §6) |
 | `just dev-dbs` | Create or re-assert every `<app>_dev` role and database on the VM (root SSH; safe to repeat). A new app: add its name to `platform/postgres/dev-dbs.sh` first |
 | `just cms` / `just cms-seed` | Run only the CMS (:8084, web :5175) / load and publish its showcase content |
-| `just store` / `just store-seed` | Run only the store (:8085/:8086, web :5177) / load its demo catalogue (docs/20-store.md §13) |
+| `just store` / `just store-seed` | Run only the store (:8085/:8086, web :5177) / load its demo catalogue (store/docs/store.md §13) |
 | `just grant <email> <role>` | Grant a role (`admin`, `cms.editor`, `baldosa.admin`, `store.admin`, `member`) in the local identity service; `just run identity admin roles` lists them |
 | `just infra-up` / `just infra-down` | Start / stop MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations to every app's dev database |
 | `just migration-add <name>` | New sequential SQL migration in `tiles/server/migrations/` |
 | `just db-reset` | Drop, recreate, migrate and seed `tiles_dev` |
-| `just seed` | Seed a demo world and publish it to MinIO (`just seed --reset` recreates it), see [Development §6](../10-development.md#6-seed-data) |
+| `just seed` | Seed a demo world and publish it to MinIO (`just seed --reset` recreates it), see [Development §6](../development.md#6-seed-data) |
 | `just test` | Rust unit + integration tests against the dev databases (`sqlx::test` makes and drops a database per test), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `REQUIRE_MINIO_TESTS=1` makes that a failure |
 | `just check` | fmt + clippy (whole workspace) + every app's sqlx cache check + contracts diff + web typecheck/lint (same as CI) |
 | `just gen` | Regenerate `tiles/contracts/` from the server, then client types when `tiles/clients/web` exists |
@@ -126,9 +126,9 @@ dev_auth = true` in `config/dev.toml`).
 | `just sqlx-prepare [app…]` | Refresh each app's `.sqlx/` offline cache after changing a query (commit the result); `--check` only compares |
 | `just caddy-check` | Validate the production and local Caddyfiles |
 | `just ci` | Everything the GitHub check workflows run (check, test with MinIO required, web builds); run before pushing |
-| `just release <tag>` / `just deploy <tag>` / `just deploy-config` | Tag `main` and deploy it to production / re-run the deploy of a `v*` tag / push only `platform/` and `landing/` to the VM ([deploy](deploy.md)) |
+| `just release <tag>` / `just deploy <tag>` / `just deploy-config` | Tag `main` and deploy it to production / re-run the deploy of a `v*` tag / push only `platform/` and `landing/` to the VM ([deploy](../../platform/docs/runbooks/deploy.md)) |
 | `just vm-status` / `just rollback <release>` | What runs on the VM / point `baldosa` (every app) or a web build back at its previous release |
-| `just backup-rehearse [key]` | Backup → MinIO → restore into a throwaway Postgres, compare row counts ([backup & restore](backup-restore.md#restore-rehearsal-local)) |
+| `just backup-rehearse [key]` | Backup → MinIO → restore into a throwaway Postgres, compare row counts ([backup & restore](../../platform/docs/runbooks/backup-restore.md#restore-rehearsal-local)) |
 
 The `baldosa` binary itself: `baldosa [serve]`, `baldosa tiles migrate`, `baldosa tiles gen-contracts [--check]`,
 `baldosa tiles admin …` (stubs until M1/M3).

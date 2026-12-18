@@ -1,5 +1,5 @@
-//! Baldosa's side of the platform wallet (ADR-0026, `docs/05-coins-and-rentals.md` §3,
-//! `docs/20-store.md` §7): every coin a member holds lives in the store's wallet.
+//! Baldosa's side of the platform wallet (ADR-0026, `tiles/docs/coins-and-rentals.md` §3,
+//! `store/docs/store.md` §7): every coin a member holds lives in the store's wallet.
 //!
 //! - **Rentals and renewals** paid with coins place a hold in the store, then write the rental (or
 //!   extension), a `wallet_holds` row and a [`CAPTURE`] bus message in one transaction

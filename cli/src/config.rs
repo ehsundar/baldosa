@@ -1,4 +1,4 @@
-//! The configuration tree (docs/24-apps.md §4, ADR-0033).
+//! The configuration tree (kit/docs/app-template.md §4, ADR-0033).
 //!
 //! Lowest first: each app's compiled-in defaults, the top-level `environment`, each `--config` file in
 //! order, then `BALDOSA_<KEY>__<KEY>…` environment variables. The top level holds what belongs to the

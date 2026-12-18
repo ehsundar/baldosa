@@ -1,4 +1,4 @@
-//! The catalogue as code (docs/20-store.md §3.2): `store/catalogue.json` in the repository, compiled into
+//! The catalogue as code (store/docs/store.md §3.2): `store/catalogue.json` in the repository, compiled into
 //! the binary, is the source of truth for plans and products. [`apply`] makes the database match it:
 //!
 //! - plans in the file are created or updated (only when something differs); plans not in the file

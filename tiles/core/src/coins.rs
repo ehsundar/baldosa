@@ -1,4 +1,4 @@
-//! Coin amounts Baldosa asks the platform wallet to move (`docs/05-coins-and-rentals.md`). The wallet
+//! Coin amounts Baldosa asks the platform wallet to move (`tiles/docs/coins-and-rentals.md`). The wallet
 //! itself (ledger, balances, vouchers) lives next to the store (ADR-0026); Baldosa only checks what it
 //! sends.
 

@@ -1,5 +1,5 @@
 /**
- * Interactive components (docs/12-server-driven-ui.md §4.2): `button`, `icon_button`, `link`, `form`.
+ * Interactive components (bui/docs/server-driven-ui.md §4.2): `button`, `icon_button`, `link`, `form`.
  */
 import type { SyntheticEvent } from 'react';
 import { Check } from 'lucide-react';

@@ -1,5 +1,5 @@
 /**
- * Client-side form validation (docs/12-server-driven-ui.md §5): only the declarative rules, for
+ * Client-side form validation (bui/docs/server-driven-ui.md §5): only the declarative rules, for
  * instant feedback. The server (`bui::validate`, `Form::check`) is authoritative; messages and
  * order of checks mirror it so users see the same text either way.
  */

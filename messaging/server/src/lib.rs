@@ -1,4 +1,4 @@
-//! The messaging service (docs/23-messaging.md, ADR-0030): templated messages to identity user ids,
+//! The messaging service (messaging/docs/messaging.md, ADR-0030): templated messages to identity user ids,
 //! kept in the person's inbox and sent over external channels through connectors. Every step runs on
 //! messaging's bus (ADR-0027) in its own database; admin screens and the inbox are BUI.
 
@@ -53,7 +53,7 @@ pub async fn connect(config: &Config) -> anyhow::Result<sqlx::PgPool> {
         .context("connecting to the database")
 }
 
-/// Messaging, run by the `baldosa` binary (docs/24-apps.md).
+/// Messaging, run by the `baldosa` binary (kit/docs/app-template.md).
 pub struct App {
     state: AppState,
 }

@@ -1,5 +1,5 @@
-//! Baldosa as a subscriber of the platform store (`docs/20-store.md` §5, §14,
-//! `docs/20-store-contract.md`): the internal listener the store calls, on `store.internal_listen`
+//! Baldosa as a subscriber of the platform store (`store/docs/store.md` §5, §14,
+//! `store/docs/store-contract.md`): the internal listener the store calls, on `store.internal_listen`
 //! (loopback, never routed by the gateway).
 //!
 //! | Route | |

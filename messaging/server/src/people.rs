@@ -1,4 +1,4 @@
-//! Identity's side (docs/23-messaging.md §11a, ADR-0031): identity's `user.*` events arrive at
+//! Identity's side (messaging/docs/messaging.md §11a, ADR-0031): identity's `user.*` events arrive at
 //! `POST /internal/identity/events` (signed with `identity.events_secret`, header `Identity-Signature`), are
 //! put on messaging's bus as `identity.user.created` / `identity.user.erased` (dedup `identity:<message
 //! id>`, key = the user id), and `people-sync` acts on them:

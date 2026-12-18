@@ -1,4 +1,4 @@
-//! `/me`: profile, display name and sign-out (`docs/06-api.md` §3.1). Sessions and devices belong to
+//! `/me`: profile, display name and sign-out (`tiles/docs/api.md` §3.1). Sessions and devices belong to
 //! the platform account (identity service).
 
 use bui::{Screen, build::*};

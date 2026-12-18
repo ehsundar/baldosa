@@ -1,5 +1,5 @@
 /**
- * Shared grid maths (docs/03-grid-and-rendering.md §3–§7, §9), mirrored from `tiles-core::grid`
+ * Shared grid maths (tiles/docs/grid-and-rendering.md §3–§7, §9), mirrored from `tiles-core::grid`
  * and checked case by case against `contracts/grid_vectors.json`.
  *
  * Shapes deliberately match the vector file and `world.json` (snake_case bounds, `{x0, y0, x1, y1}`

@@ -1,4 +1,4 @@
-//! The data API's error type and its single mapping to HTTP (`docs/06-api.md` §1):
+//! The data API's error type and its single mapping to HTTP (`tiles/docs/api.md` §1):
 //!
 //! ```json
 //! { "error": { "code": "out_of_bounds", "message": "…", "details": {} } }
@@ -21,7 +21,7 @@ pub enum ApiError {
     Unauthenticated,
     #[error("not allowed")]
     Forbidden,
-    /// A state-changing request without a bearer token lacked the CSRF header (`docs/07-auth.md` §2).
+    /// A state-changing request without a bearer token lacked the CSRF header (`tiles/docs/auth.md` §2).
     #[error("State-changing requests must send the X-Baldosa-Client header.")]
     Csrf,
     #[error("This account is suspended.")]
@@ -34,7 +34,7 @@ pub enum ApiError {
     /// An upload is not an accepted image type, or its bytes are not what it claimed (`415`).
     #[error("{0}")]
     UnsupportedMediaType(String),
-    /// A per-user cap from `docs/14-limits.md` is reached (`409 limit_reached`); `details` names the
+    /// A per-user cap from `tiles/docs/limits.md` is reached (`409 limit_reached`); `details` names the
     /// cap (`limit`, the config key under `limits.images`) and its `value`.
     #[error("{message}")]
     LimitReached {
@@ -45,7 +45,7 @@ pub enum ApiError {
     /// The request conflicts with the state of the resource (`409`), e.g. `upload_not_received`.
     #[error("{message}")]
     Conflict { code: &'static str, message: String },
-    /// Too many attempts; retry after this many seconds (`docs/14-limits.md` §7).
+    /// Too many attempts; retry after this many seconds (`tiles/docs/limits.md` §7).
     #[error("Too many attempts. Try again later.")]
     RateLimited { retry_after_secs: u64 },
     /// The client is below `public.min_client_versions` for its platform.

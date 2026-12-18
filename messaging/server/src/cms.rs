@@ -1,4 +1,4 @@
-//! The CMS's side (docs/23-messaging.md §3): its events arrive at `POST /internal/cms/events` (signed
+//! The CMS's side (messaging/docs/messaging.md §3): its events arrive at `POST /internal/cms/events` (signed
 //! with `cms.secret`, header `Cms-Signature`), are put on messaging's bus as `cms.document.saved` /
 //! `cms.document.deleted` (dedup `cms:<message id>`, key = the document id), and `copy-check` keeps every
 //! revision of every `messaging.copy` document in `copies`, valid or refused.

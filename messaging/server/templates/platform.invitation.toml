@@ -1,5 +1,5 @@
 # Sent by messaging itself when identity creates a person with origin `invited` (an admin's Add someone,
-# or an app with create_people): identity's user.created → people-sync (docs/23-messaging.md §11a).
+# or an app with create_people): identity's user.created → people-sync (messaging/docs/messaging.md §11a).
 id = "platform.invitation"
 name = "Invitation"
 category = "invitation"

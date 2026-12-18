@@ -1,4 +1,4 @@
-//! Coin operations shared by the UI actions and the admin CLI (`docs/05-coins-and-rentals.md`): admin
+//! Coin operations shared by the UI actions and the admin CLI (`tiles/docs/coins-and-rentals.md`): admin
 //! grants and the welcome bonus. Both are app grants in the platform wallet (ADR-0026,
 //! `POST /internal/wallet/grants`); admin grants are written to the audit log here.
 

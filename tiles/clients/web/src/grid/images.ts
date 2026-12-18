@@ -1,5 +1,5 @@
 /**
- * Image request budget (docs/03-grid-and-rendering.md §6): at most N concurrent requests, nearest the
+ * Image request budget (tiles/docs/grid-and-rendering.md §6): at most N concurrent requests, nearest the
  * viewport centre first; requests for tiles that are no longer wanted are aborted. Images are decoded
  * off the main thread (`createImageBitmap`) and handed to the renderer, which uploads them to an
  * atlas slot.

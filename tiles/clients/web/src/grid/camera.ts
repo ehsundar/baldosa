@@ -1,5 +1,5 @@
 /**
- * Camera state and motion (docs/03-grid-and-rendering.md §3, §4, §7.1): pan, zoom at a focal point,
+ * Camera state and motion (tiles/docs/grid-and-rendering.md §3, §4, §7.1): pan, zoom at a focal point,
  * inertia, a soft rubber-band beyond the zoom limits, short animations, and re-centring so the camera
  * never drifts far from the origin. Time is passed in explicitly so everything is testable.
  */

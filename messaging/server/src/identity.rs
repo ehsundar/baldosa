@@ -1,4 +1,4 @@
-//! Identity's internal API, for person facts (docs/23-messaging.md §4): `GET /internal/users/{id}` with
+//! Identity's internal API, for person facts (messaging/docs/messaging.md §4): `GET /internal/users/{id}` with
 //! `Authorization: Bearer <identity.service_secret>`, at plan time (status, first sign-in, names of `user`
 //! parameters) and at send time (the address, as it is then); `GET /internal/users?…` pages through
 //! people's ids for campaigns' audiences (`list_people`).

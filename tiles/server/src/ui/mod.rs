@@ -1,4 +1,4 @@
-//! The UI API (`docs/06-api.md` §3, `docs/12-server-driven-ui.md`): screens, actions and the theme.
+//! The UI API (`tiles/docs/api.md` §3, `bui/docs/server-driven-ui.md`): screens, actions and the theme.
 //!
 //! - `GET /v1/ui/screens/{route…}` → a [`Screen`] for the route, adapted to the client's capabilities
 //!   (`Screen::for_client`), with a strong `ETag` (`If-None-Match` → 304) and `Cache-Control: private,
@@ -52,7 +52,7 @@ pub struct UiCtx {
 }
 
 impl UiCtx {
-    /// The `Idempotency-Key`, required by anything that moves coins (`docs/06-api.md` §1): 400 without.
+    /// The `Idempotency-Key`, required by anything that moves coins (`tiles/docs/api.md` §1): 400 without.
     pub fn require_idempotency_key(&self) -> Result<&str, ApiError> {
         self.idempotency_key.as_deref().ok_or_else(|| {
             ApiError::InvalidRequest(
@@ -156,7 +156,7 @@ pub struct ActionRoute {
 
 pub use bui_server::routes::match_route;
 
-/// Parses the capability headers (400 when malformed, `docs/12-server-driven-ui.md` §9).
+/// Parses the capability headers (400 when malformed, `bui/docs/server-driven-ui.md` §9).
 pub fn capabilities(headers: &HeaderMap) -> Result<Capabilities, ApiError> {
     Ok(bui_server::http::capabilities(headers)?)
 }
@@ -206,7 +206,7 @@ pub fn policy(config: &Config) -> Policy {
 }
 
 /// Validates a screen: debug builds refuse any issue, release builds only log-and-serve advisory ones
-/// (`bui_server::documents`, `docs/12-server-driven-ui.md` §15).
+/// (`bui_server::documents`, `bui/docs/server-driven-ui.md` §15).
 fn check_screen(config: &Config, screen: &Screen) -> Result<(), ApiError> {
     bui_server::documents::check(screen.validate(&policy(config)), "screen", &screen.id)
         .map_err(|e| ApiError::Internal(e.into()))

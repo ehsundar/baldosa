@@ -1,4 +1,4 @@
-//! The internal API apps call (docs/20-store-contract.md "App → store"), signed over method, path and
+//! The internal API apps call (store/docs/store-contract.md "App → store"), signed over method, path and
 //! body: holds, app grants, the event pull endpoint and signature checks. One database per test; a fake
 //! app `demo` (applies everything) and a second app `other` that only calls in.
 #![allow(clippy::unwrap_used, clippy::expect_used)]

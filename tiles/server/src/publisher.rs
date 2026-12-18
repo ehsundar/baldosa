@@ -1,5 +1,5 @@
 //! The publisher: drains the `publish_jobs` outbox into the public bucket
-//! (`docs/13-published-content.md` §5, ADR-0011).
+//! (`tiles/docs/published-content.md` §5, ADR-0011).
 //!
 //! One batch:
 //! 1. claim due jobs with `FOR UPDATE SKIP LOCKED` (rows stay locked until the batch commits) and
@@ -281,7 +281,7 @@ impl<S: ObjectStore> Publisher<S> {
         }
     }
 
-    /// Removes the objects of a hidden or deleted listing (`docs/13-published-content.md` §5.4).
+    /// Removes the objects of a hidden or deleted listing (`tiles/docs/published-content.md` §5.4).
     /// CDN purge is added with production moderation (M4); locally there is no cache to purge.
     ///
     /// The job may run after the listing came back (hide → failed unpublish → unhide → retry). Then the
@@ -315,7 +315,7 @@ impl<S: ObjectStore> Publisher<S> {
     }
 
     /// Deletes the public variants `i/{id}/` of a withdrawn or deleted image
-    /// (`docs/13-published-content.md` §5.4). The image row stays locked while the objects are deleted,
+    /// (`tiles/docs/published-content.md` §5.4). The image row stays locked while the objects are deleted,
     /// so a listing that comes back meanwhile waits and then queues the image for regeneration; an
     /// image that came back before this job ran (`live` again) is left alone.
     async fn purge_image(&self, id: Uuid) -> Result<usize, PublishError> {
@@ -383,7 +383,7 @@ impl<S: ObjectStore> Publisher<S> {
         Ok(objects)
     }
 
-    /// The pre-built public tile sheet (`docs/13-published-content.md` §4), validated and serialised.
+    /// The pre-built public tile sheet (`tiles/docs/published-content.md` §4), validated and serialised.
     fn tile_sheet(&self, tile: &PublicTile) -> Result<Vec<u8>, PublishError> {
         let sheet = crate::ui::screens::tile::public_sheet(tile, &self.sheet_urls);
         sheet

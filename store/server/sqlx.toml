@@ -1,4 +1,4 @@
-# sqlx settings for store (docs/24-apps.md §1). Read by the query macros and sqlx-cli.
+# sqlx settings for store (kit/docs/app-template.md §1). Read by the query macros and sqlx-cli.
 
 [common]
 # Every crate of the one workspace checks its queries against its own dev database (.cargo/config.toml at

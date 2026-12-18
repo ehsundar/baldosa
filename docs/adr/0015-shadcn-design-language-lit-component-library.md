@@ -12,7 +12,7 @@ to the wall's rendering too, and for the UI to be extracted into a component lib
 
 shadcn/ui itself is React + Radix + Tailwind. [ADR-0007](0007-native-clients.md) rules out React on the
 web (Lit only, minimal dependencies), and BUI elements render into the light DOM so inputs stay real
-form controls ([BUI](../12-server-driven-ui.md)).
+form controls ([BUI](../../bui/docs/server-driven-ui.md)).
 
 ## Decision
 

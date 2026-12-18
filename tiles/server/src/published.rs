@@ -1,4 +1,4 @@
-//! Documents published to the public bucket (`docs/13-published-content.md` §2–3) and their keys.
+//! Documents published to the public bucket (`tiles/docs/published-content.md` §2–3) and their keys.
 //!
 //! These types are the contract for clients: their JSON Schemas are generated into `contracts/public/`.
 //! Bump [`SCHEMA_VERSION`] (and republish everything) when a document's shape changes incompatibly.
@@ -27,7 +27,7 @@ pub fn listing_key(listing: Uuid, rev: i32) -> String {
     format!("{}r{rev}.json", listing_prefix(listing))
 }
 
-/// `l/{listing_id}/r{rev}.bui-{major}.json`: the pre-built public tile sheet (`docs/13-published-content.md`
+/// `l/{listing_id}/r{rev}.bui-{major}.json`: the pre-built public tile sheet (`tiles/docs/published-content.md`
 /// §4) for BUI major version `major` of [`bui::BUI_BASELINE`]. Clients derive `major` from
 /// `world.json`'s `bui_baseline` and `listing` + `rev` from the chunk tile.
 pub fn listing_sheet_key(listing: Uuid, rev: i32) -> String {
@@ -92,7 +92,7 @@ pub struct WorldDocument {
     /// Published version of every chunk with at least one occupied tile, keyed `"{cx},{cy}"`.
     /// Chunks not listed are empty. Fetch `c/{cx}_{cy}/v{version}.json`.
     pub chunks: BTreeMap<String, i64>,
-    /// BUI version of the pre-built public screens (`docs/13-published-content.md` §4).
+    /// BUI version of the pre-built public screens (`tiles/docs/published-content.md` §4).
     pub bui_baseline: String,
     /// When this manifest was written (RFC 3339, UTC, whole seconds).
     #[serde(with = "time::serde::rfc3339")]

@@ -1,5 +1,5 @@
 # Sent by the store's `receipt` subscription when an order is paid, with money or with coins
-# (docs/20-store.md §6, docs/23-messaging.md §15d). The order page is the receipt; a money order also
+# (store/docs/store.md §6, messaging/docs/messaging.md §15d). The order page is the receipt; a money order also
 # has an invoice, linked from it.
 id = "store.receipt"
 name = "Receipt"

@@ -80,7 +80,7 @@ impl fmt::Display for AccountKind {
     }
 }
 
-/// `wallet_transfers.kind` (docs/20-store.md §7).
+/// `wallet_transfers.kind` (store/docs/store.md §7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransferKind {
     /// mint → member: an app's welcome bonus.

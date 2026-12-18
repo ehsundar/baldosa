@@ -1,4 +1,4 @@
-//! Messaging's section of the admin site (docs/23-messaging.md §11, ADR-0024): screens under `/admin`
+//! Messaging's section of the admin site (messaging/docs/messaging.md §11, ADR-0024): screens under `/admin`
 //! and `admin.*` actions. The screens need `messaging.admin.view`, each action
 //! `messaging.<action id>` (ADR-0023; the role `messaging.admin` grants `messaging.admin.*`).
 //!

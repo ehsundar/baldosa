@@ -1,4 +1,4 @@
-//! `/admin/world`: the world's bounds and the grow form (`docs/runbooks/admin-operations.md`). "Preview"
+//! `/admin/world`: the world's bounds and the grow form (`tiles/docs/runbooks/admin-operations.md`). "Preview"
 //! (`admin.world.preview`) replaces the screen with the new bounds and a confirm button
 //! (`admin.world.grow`); growth cannot be undone.
 

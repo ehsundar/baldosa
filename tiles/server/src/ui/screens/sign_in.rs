@@ -1,5 +1,5 @@
-//! `/sign-in`: the sign-in prompt with the `sign_in` island (`docs/07-auth.md` §3,
-//! `docs/12-server-driven-ui.md` §4.2). `?then=<route>` navigates there after signing in; without it
+//! `/sign-in`: the sign-in prompt with the `sign_in` island (`tiles/docs/auth.md` §3,
+//! `bui/docs/server-driven-ui.md` §4.2). `?then=<route>` navigates there after signing in; without it
 //! the sheet is dismissed.
 
 use bui::{Screen, build::*, validate::check_route};

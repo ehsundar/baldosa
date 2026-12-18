@@ -1,4 +1,4 @@
-//! Provider webhooks (docs/23-messaging.md §7.2): `POST /hooks/{connector}` on the public listener (the
+//! Provider webhooks (messaging/docs/messaging.md §7.2): `POST /hooks/{connector}` on the public listener (the
 //! gateway maps `/messaging/hooks/*` here, with no sign-in: the connector's signature is the check).
 //! The handler verifies the signature and puts the event on the bus as `provider.event` (dedup
 //! `provider:<connector>:<event id>`), and does nothing else, so it cannot fail half-way:

@@ -1,4 +1,4 @@
-//! Conformance fixtures against the JSON Schema (`docs/12-server-driven-ui.md` §14).
+//! Conformance fixtures against the JSON Schema (`bui/docs/server-driven-ui.md` §14).
 //!
 //! - every conforming fixture validates against `bui.schema.json` and round-trips through the types;
 //! - every `compat.*` fixture is rejected by the schema (it simulates a newer server);

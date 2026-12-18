@@ -1,4 +1,4 @@
-//! `baldosa store …`: the store's commands (docs/24-apps.md §3).
+//! `baldosa store …`: the store's commands (kit/docs/app-template.md §3).
 
 use std::{path::PathBuf, process::ExitCode};
 
@@ -11,7 +11,7 @@ use crate::{app::AppState, config::Config, migrate, seed, wallet::check};
 pub enum Command {
     /// Apply pending migrations (the store's and the bus's) and exit.
     Migrate,
-    /// Apply the repository's catalogue for local development (docs/20-store.md §13), like
+    /// Apply the repository's catalogue for local development (store/docs/store.md §13), like
     /// `catalogue apply`. Baldosa's products need its internal listener (tiles).
     Seed,
     /// The catalogue as code (`store/catalogue.json`, compiled in).

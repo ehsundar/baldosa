@@ -1,4 +1,4 @@
-//! A listing's ordered images (`docs/08-media-pipeline.md` §3): position 0 is the tile image, the
+//! A listing's ordered images (`media/docs/media-pipeline.md` §3): position 0 is the tile image, the
 //! rest are detail images, at most `limits.images.per_listing` in total.
 //!
 //! `listing.save` calls [`replace`] with the form's `image_ids` inside its transaction, then

@@ -1,4 +1,4 @@
-# Production deploy (ADR-0019, docs/09-infrastructure.md §6, docs/runbooks/deploy.md).
+# Production deploy (ADR-0019, platform/docs/infrastructure.md §6, platform/docs/runbooks/deploy.md).
 #
 # Only on a pushed `v*` tag (`just release v1.2.3`), or manually on a `v*` tag (Actions → deploy → Run
 # workflow with the tag as ref, or `just deploy v1.2.3`). Pushes to branches run no CI at all; dev is
@@ -12,16 +12,16 @@
 #
 # No images and no containers: binaries and static files only.
 #
-# Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
+# Needs (set by a human, platform/docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
 #   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check;
 #                    STORE_ENABLED = "true" to run the store (baldosa@store, store-web). Leave it unset
 #                    until the VM has the store's database and /etc/baldosa/secrets/store.toml
-#                    (docs/runbooks/platform.md §6): until then the store is built and checked but not
+#                    (platform/docs/runbooks/platform.md §6): until then the store is built and checked but not
 #                    started, and the smoke tests skip it.
 #                    MESSAGING_ENABLED = "true" to run messaging (baldosa@messaging). Leave it unset until
 #                    the VM has messaging's database and the Resend key in /etc/baldosa/secrets/messaging.toml
-#                    (docs/runbooks/platform.md §7): until then it is built and checked but not started,
+#                    (platform/docs/runbooks/platform.md §7): until then it is built and checked but not started,
 #                    the apps' inbox bells stay hidden, and identity keeps its events for it.
 name: deploy
 
@@ -327,7 +327,7 @@ jobs:
             if [ '$STORE_ENABLED' = true ]; then
               \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
               # Plans and products from the repository (store/catalogue.json, compiled in); fails the
-              # deploy when one cannot be applied (docs/20-store.md §3.2).
+              # deploy when one cannot be applied (store/docs/store.md §3.2).
               \$d run store catalogue apply
             else
               echo 'store not started (vars.STORE_ENABLED is not true)'

@@ -1,5 +1,5 @@
 /**
- * BUI conformance (docs/12-server-driven-ui.md §14): every fixture in `bui/contracts/bui-fixtures/`
+ * BUI conformance (bui/docs/server-driven-ui.md §14): every fixture in `bui/contracts/bui-fixtures/`
  * renders, and the behaviours their descriptions promise hold.
  */
 import { act, render, screen, waitFor } from '@testing-library/react';

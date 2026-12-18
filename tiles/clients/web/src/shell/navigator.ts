@@ -1,5 +1,5 @@
 /**
- * The screen stack around the wall (docs/12-server-driven-ui.md §4.3, §6, §8) and the shell's
+ * The screen stack around the wall (bui/docs/server-driven-ui.md §4.3, §6, §8) and the shell's
  * implementation of `BuiHost`.
  *
  * URLs (History API):

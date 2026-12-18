@@ -1,6 +1,6 @@
-# Identity service configuration: defaults for local development (docs/16-identity.md §8).
+# Identity service configuration: defaults for local development (identity/docs/identity.md §8).
 #
-# Layers, later wins (docs/24-apps.md §4, ADR-0033):
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
 #   2. the top-level `environment` of the configuration
 #   3. the [identity] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
@@ -106,7 +106,7 @@ never_signed_in_erase_days = 365
 erase_interval_secs = 3600
 
 [bus]
-# The bus (docs/21-bus.md): user.* events, their deliveries to [subscribers.*], and the erasure of
+# The bus (bus/docs/bus.md): user.* events, their deliveries to [subscribers.*], and the erasure of
 # people who never signed in. Admin screens: the admin site's Platform → Bus.
 workers              = 2
 beat_ms              = 1_000
@@ -119,17 +119,17 @@ retry_base_ms        = 5_000
 retry_max_ms         = 3_600_000
 max_attempts         = 30
 
-# Services told about people (docs/16-identity.md §14): each gets the user.* events matching `topics`,
+# Services told about people (identity/docs/identity.md §14): each gets the user.* events matching `topics`,
 # POSTed to `events_url` and signed with `secret` (header Identity-Signature, the store's scheme), retried
 # on the bus until it answers 2xx. An empty secret leaves it unconnected (events wait). Messaging
-# (docs/23-messaging.md) is the first.
+# (messaging/docs/messaging.md) is the first.
 [subscribers.messaging]
 events_url = "http://127.0.0.1:8089/internal/identity/events"
 # identity.subscribers.messaging.secret; messaging's messaging.identity.events_secret.
 secret = "dev-messaging-identity-secret"
 topics = ["user.*"]
 
-# Registered apps (docs/16-identity.md §3). The key is the app id used in URLs (?app=baldosa).
+# Registered apps (identity/docs/identity.md §3). The key is the app id used in URLs (?app=baldosa).
 #   path_prefix       browser sign-in may only return to same-origin paths under it
 #   sign_in_methods   offered on the chooser, in order ("google", and "dev" when dev_auth is on)
 #   skip_chooser      go straight to the first available method
@@ -178,7 +178,7 @@ redirect_uris = []
 # Empty: the CMS does not call the internal API (permissions come in X-Auth-Permissions).
 service_secret = ""
 
-# The store and wallet (docs/20-store.md): browsing is public; buying, orders and the wallet need sign-in.
+# The store and wallet (store/docs/store.md): browsing is public; buying, orders and the wallet need sign-in.
 [apps.store]
 name = "Store"
 path_prefix = "/store"
@@ -188,7 +188,7 @@ redirect_uris = []
 # Empty: the store does not call the internal API (who the buyer is comes in the X-Auth-* headers).
 service_secret = ""
 
-# Messaging (docs/23-messaging.md, ADR-0030): no web app of its own; its admin is a section of the admin
+# Messaging (messaging/docs/messaging.md, ADR-0030): no web app of its own; its admin is a section of the admin
 # site (its API at /messaging/api). It reads people's facts (GET /internal/users/{id}) with its service
 # secret (messaging's messaging.identity.service_secret). Empty here because production refuses a
 # development secret and messaging is not deployed yet: `just identity` and `just dev` set
@@ -203,7 +203,7 @@ service_secret = ""
 # Campaigns page through their audience (a role, everyone, imported people): ids only.
 list_people = true
 
-# Roles (ADR-0023, docs/16-identity.md §12): named sets of permissions. Every action an app runs needs
+# Roles (ADR-0023, identity/docs/identity.md §12): named sets of permissions. Every action an app runs needs
 # the permission `<app>.<action id>`; a pattern ending in `.*` grants everything under it, `*` grants
 # everything. People get roles with `identity grant <email> <role>`; every new user gets
 # `default_roles`. To switch something off for one person, give them a role without it instead of
@@ -227,7 +227,7 @@ permissions = [
     "store.shop.checkout",
     "store.shop.buy_with_coins",
     "store.wallet.voucher.redeem",
-    # Messaging's inbox where it is mounted (docs/23-messaging.md §8): read, archive, preferences.
+    # Messaging's inbox where it is mounted (messaging/docs/messaging.md §8): read, archive, preferences.
     "baldosa.inbox.*",
     "finexito.inbox.*",
     "store.inbox.*",

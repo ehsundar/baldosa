@@ -1,4 +1,4 @@
-/** BUI's shared icon set (docs/12-server-driven-ui.md §4.2) drawn with lucide icons, as shadcn does. */
+/** BUI's shared icon set (bui/docs/server-driven-ui.md §4.2) drawn with lucide icons, as shadcn does. */
 import {
   Archive,
   ArrowLeft,

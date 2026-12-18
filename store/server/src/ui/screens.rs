@@ -1,4 +1,4 @@
-//! The store's screens (docs/20-store.md §8).
+//! The store's screens (store/docs/store.md §8).
 //!
 //! | Route | Who | Shows |
 //! |---|---|---|

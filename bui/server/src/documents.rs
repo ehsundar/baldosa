@@ -1,4 +1,4 @@
-//! Whether a BUI document that failed validation may be served (docs/12-server-driven-ui.md §10).
+//! Whether a BUI document that failed validation may be served (bui/docs/server-driven-ui.md §10).
 //!
 //! Debug builds refuse any issue, so bugs surface in development and tests. Release builds refuse URL,
 //! route and structural errors too, and only log-and-serve documents whose issues are all advisory

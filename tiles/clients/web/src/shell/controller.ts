@@ -72,7 +72,7 @@ export type TabId = 'wall' | 'tiles' | 'wallet' | 'inbox' | 'profile' | 'sign_in
 
 export const MY_TILES_ROUTE = '/me/tiles';
 export const WALLET_ROUTE = '/wallet';
-/** Messaging's inbox, mounted in Baldosa by the gateway (`messaging_inbox`, docs/23-messaging.md §8). */
+/** Messaging's inbox, mounted in Baldosa by the gateway (`messaging_inbox`, messaging/docs/messaging.md §8). */
 export const INBOX_ROUTE = '/inbox';
 export const PROFILE_ROUTE = '/me';
 

@@ -1,4 +1,4 @@
-//! Serving BUI from axum (docs/12-server-driven-ui.md), the same way in every app:
+//! Serving BUI from axum (bui/docs/server-driven-ui.md), the same way in every app:
 //!
 //! - [`http`]: the capability headers (§9), the `Idempotency-Key` header, strong ETags with
 //!   `If-None-Match`, and JSON responses.

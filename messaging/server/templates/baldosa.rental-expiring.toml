@@ -1,5 +1,5 @@
 # Sent by Baldosa's `rentals-remind` schedule once per paid period, `limits.rentals.expiry_reminder_secs`
-# before it ends (docs/05-coins-and-rentals.md §6, docs/23-messaging.md §15d). After the paid period comes
+# before it ends (tiles/docs/coins-and-rentals.md §6, messaging/docs/messaging.md §15d). After the paid period comes
 # the grace window: only the renter can renew, and the ad is still shown.
 id = "baldosa.rental-expiring"
 name = "Rental about to end"

@@ -1,4 +1,4 @@
-//! A document as BUI: its template's view nodes (docs/22-content-templates.md §2.4), and the form
+//! A document as BUI: its template's view nodes (cms/docs/content-templates.md §2.4), and the form
 //! generated from its fields (§5). Pure, so it is tested without a database.
 
 use std::collections::HashMap;

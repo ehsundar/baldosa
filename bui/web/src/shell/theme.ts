@@ -1,5 +1,5 @@
 /**
- * The server theme's brand tokens (`GET /v1/ui/theme`, docs/12-server-driven-ui.md §7) as CSS: the
+ * The server theme's brand tokens (`GET /v1/ui/theme`, bui/docs/server-driven-ui.md §7) as CSS: the
  * accent becomes `--brand` (light and dark), the corner radius `--radius`.
  */
 import { useEffect } from 'react';

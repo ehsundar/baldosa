@@ -1,7 +1,7 @@
 //! Grid maths shared by the server and every client: world bounds and growth, wrapping (torus),
 //! chunks, the chunks to draw for a viewport, camera maths, zoom limits, level of detail and deep links.
 //!
-//! The spec is `docs/03-grid-and-rendering.md`. Clients re-implement this module and must agree with
+//! The spec is `tiles/docs/grid-and-rendering.md`. Clients re-implement this module and must agree with
 //! it exactly; `contracts/grid_vectors.json` (generated from this code) is the conformance suite.
 //!
 //! Integers are used wherever possible. Where floats are unavoidable (camera, zoom, LOD) each function

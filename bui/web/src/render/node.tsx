@@ -1,5 +1,5 @@
 /**
- * Renders any BUI component by `type` (docs/12-server-driven-ui.md §4.2), with the §9 fallback rules:
+ * Renders any BUI component by `type` (bui/docs/server-driven-ui.md §4.2), with the §9 fallback rules:
  * an unknown type (or an island this app does not implement) renders its `fallback`, else a small
  * "update the app" placeholder — never a crash.
  */

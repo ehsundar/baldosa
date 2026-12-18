@@ -1,6 +1,6 @@
 /**
- * BUI's semantic tokens (docs/12-server-driven-ui.md §7) mapped onto shadcn/Tailwind classes, in one
- * place (docs/15-design-system.md). Class names are written out in full so Tailwind finds them.
+ * BUI's semantic tokens (bui/docs/server-driven-ui.md §7) mapped onto shadcn/Tailwind classes, in one
+ * place (bui/docs/design-system.md). Class names are written out in full so Tailwind finds them.
  */
 import type { TEXT_STYLES, TEXT_TONES, TONES, BUTTON_STYLES } from '../protocol/types';
 

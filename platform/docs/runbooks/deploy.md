@@ -1,0 +1,130 @@
+# Runbook · Deploy
+
+Files: [`.github/workflows/deploy.yml`](../../../.github/workflows/deploy.yml),
+[`platform/deploy.sh`](../../deploy.sh) (runs on the VM; there it is the command `platform`),
+[`platform/caddy/Caddyfile`](../../caddy/Caddyfile), [`platform/systemd/`](../../systemd),
+[`platform/config/production.toml`](../../config/production.toml). Layout and reasons:
+[Infrastructure](../infrastructure.md), [ADR-0019](../../../docs/adr/0019-native-processes-one-caddy-monorepo.md),
+[ADR-0033](../../../docs/adr/0033-one-binary.md). One-time prerequisites: [server setup](server-setup.md).
+
+## Normal deploy (push a `v*` tag)
+
+Only a `v*` tag deploys to production; pushes to `main` run no CI at all
+([Infrastructure §6](../infrastructure.md#6-cicd)). From a clean `main`: `just release v1.2.3` (runs
+`just ci` locally, pushes `main`, then tags it and pushes the tag; `SKIP_LOCAL_CI=1` skips the local run). To re-run the deploy of an existing tag: `just deploy v1.2.3`, or
+*Run workflow* in the Actions tab with the tag as ref (any other ref is refused). Then:
+
+1. **Checks and builds, in parallel.** The Rust workspace checks (`rust.yml`: fmt, clippy, the sqlx caches,
+   every crate's tests on its own database, the contracts) and the web checks run; the one binary `baldosa`
+   compiles natively (release, warm `rust-cache`) into `baldosa.tar.gz`; the web apps build into
+   `tiles-web.tar.gz`, `finexito-web.tar.gz`, … Nothing touches the VM until all of them are green.
+2. **One bundle to the VM.** `platform/`, `landing/` and the tarballs are copied to
+   `/opt/platform/src` (replaced whole), and the job runs there:
+   ```bash
+   platform config /opt/platform/src --releases-follow   # gateway, tunnel, units, production.toml, backup
+   platform release baldosa <sha> baldosa.tar.gz identity tiles finexito cms store   # + messaging when enabled
+   platform release tiles-web <sha> tiles-web.tar.gz
+   platform release landing   <sha> landing.tar.gz
+   # then finexito-web, cms-web, store-web, `platform run store catalogue apply`, admin-web
+   platform smoke                              # /auth/readyz, /baldosa/api/readyz, /baldosa/, / via the gateway
+   ```
+   `config` reloads Caddy only when the Caddyfile changed (after `caddy validate`) and restarts cloudflared
+   only when its unit or ingress changed. `release baldosa` unpacks into `/opt/baldosa/releases/<sha>`, runs
+   `baldosa check <app>` with each app's production configuration (a broken configuration fails here, before
+   anything restarts), points `current` at it, then enables and restarts `baldosa@<app>` for each app named
+   and each already enabled, in start order, waiting for each one's health check (up to 60 s). On a failure
+   it points `current` back, restarts them all on the old release and fails the job. A web `release` only
+   switches `current`.
+3. **Public check** of the same paths on `https://ehsandar.dev`.
+
+Migrations run when each app starts. To rebuild the whole bucket projection (e.g. after a fresh database),
+on the VM: `platform run tiles admin publish --all`.
+
+## One binary (ADR-0033)
+
+The first deploy with one binary moves the VM over by itself: `platform config` runs
+`one_binary_migration` ([`deploy.sh`](../../deploy.sh)), and every step checks whether it is still
+needed, so it is safe on every deploy:
+
+1. stops, disables and removes the old units (`identity`, `baldosa-api`, `finexito`, `cms`, `store`,
+   `messaging`): the apps are down until the release starts `baldosa@<app>`;
+2. renames the OS user `baldosa` to `tiles`, and the databases and roles `baldosa` and `baldosa_staging` to
+   `tiles` and `tiles_staging` (peer authentication follows the OS user), in `/root/platform-db-credentials`
+   and in the backup's `BACKUP_DATABASES` too;
+3. converts each `/etc/<app>/env` (Baldosa's was `/etc/baldosa/env`) into `/etc/baldosa/secrets/<app>.toml`
+   (`BALDOSA_STORAGE__ENDPOINT` → `tiles.storage.endpoint`, `STORE_STRIPE__SECRET_KEY` →
+   `store.stripe.secret_key`; empty values left out), after copying the env files to
+   `/root/env-backup-<time>/`, then removes them;
+4. removes the old binaries (`/opt/<app>`, and the old `/opt/baldosa`, which held Baldosa's own binary of the
+   same name) and moves `/srv/www/baldosa` to `/srv/www/tiles`.
+
+Afterwards: `platform status` lists only `baldosa@*` units, and `ls /etc/baldosa/secrets` one file per app.
+Once every VM has run it, delete `one_binary_migration` and its call in `config()`, and the backups in
+`/root/env-backup-*` when nothing is missing.
+
+## First deploy of ADR-0029 (content from the CMS)
+
+Nothing to do by hand: the normal deploy sets it up, and every step is safe to run again.
+
+1. The deploy of ADR-0029 filled in the CMS's storage keys (Baldosa's buckets, under `cms/`) and one shared
+   secret per app (`cms.apps.baldosa.secret` = `tiles.cms.secret`, `cms.apps.finexito.secret` =
+   `finexito.cms.secret`); they are now in `/etc/baldosa/secrets/`.
+2. The migrations drop the old listings, pictures, uploads and Finexito descriptions (a fresh start, agreed
+   for this release).
+3. Tiles runs its one-off start-up task `2026-12-ads-from-the-cms` before the bus starts
+   ([`warmup.rs`](../../../tiles/server/src/warmup.rs), recorded in table `warmups`): it queues
+   a rebuild of every chunk and `world.json`, then deletes the dropped listings' documents (`l/`), tile
+   pictures (`i/`) and old uploads (`incoming/`, `originals/`) from the buckets. If it fails it is logged and
+   tried again at the next start; the service runs either way.
+
+To check afterwards, on the VM:
+
+```bash
+journalctl -u baldosa@tiles -b | grep -E 'warm-up|internal listener'   # "warm-up done", "cms:true"
+journalctl -u baldosa@cms -b | grep -iE 'disconnected|listening'              # no "disconnected" app
+journalctl -u baldosa@finexito -b | grep -i 'internal listener'
+```
+
+A missing secret never stops a service: that link is off and says so at start-up, and the work waits on the
+bus until it is set (then restart the apps). **Removing it later:** once every environment has run it,
+delete the task's entry in `warmup.rs` (`TASKS`; the whole module once it is empty). The `warmups` table can
+stay.
+
+## Configuration only (without Actions)
+
+```bash
+just deploy-config        # ssh alias `hetzner`; needs platform/ and landing/ committed
+```
+
+It copies `platform/` and `landing/` to `/opt/platform/src` and runs `platform config` and
+`platform smoke`. Binaries and web builds are only built by the workflow (they must be built on Linux).
+
+## Rollback
+
+```bash
+just rollback baldosa              # every app's binary; or tiles-web | store-web | landing | …; on the VM: platform rollback <release>
+just vm-status                     # current release of each app
+```
+
+`rollback` points `current` at the previous release (kept in `<root>/.previous`) and restarts every enabled
+app; running it again goes forward again. Older releases are in `/opt/baldosa/releases/` and
+`/srv/www/<app>/releases/` (the newest five); to go further back, on the VM: `ln -sfn releases/<sha>
+/opt/baldosa/current && systemctl restart 'baldosa@*'`.
+
+**If the bad release ran a migration**, the old code must be compatible with the new schema. Our rule —
+*migrations are additive and backwards-compatible for one release* — makes this safe. If not, restore from
+backup ([backup & restore](backup-restore.md)).
+
+## Local checks before a release
+
+```bash
+just check             # what CI checks
+just caddy-check       # both Caddyfiles validate
+just backup-rehearse   # backup → MinIO → restore → identical row counts
+```
+
+## Migration rules (expand / contract)
+
+- Release N: add new columns/tables (nullable or with defaults); code writes both old and new.
+- Release N+1: code reads new only.
+- Release N+2: drop old columns.

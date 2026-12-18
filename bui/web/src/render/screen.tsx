@@ -1,5 +1,5 @@
 /**
- * One screen document (docs/12-server-driven-ui.md §4.1): title bar with the shell's controls and the
+ * One screen document (bui/docs/server-driven-ui.md §4.1): title bar with the shell's controls and the
  * screen's `toolbar`, the screen banner (action failures), `body`, and the sticky `footer`.
  */
 import { useMemo, useState, type ReactNode } from 'react';

@@ -1,4 +1,4 @@
-# Task runner for the whole repository (one Cargo workspace and one binary, `baldosa`: ADR-0033; the web apps, the platform, the landing page). `just` lists recipes; see docs/10-development.md and docs/runbooks/local-development.md.
+# Task runner for the whole repository (one Cargo workspace and one binary, `baldosa`: ADR-0033; the web apps, the platform, the landing page). `just` lists recipes; see docs/development.md and docs/runbooks/local-development.md.
 
 set dotenv-load := true
 set shell := ["bash", "-euo", "pipefail", "-c"]
@@ -14,7 +14,7 @@ compose := "docker compose -f tiles/infra/docker-compose.dev.yml"
 web_pkg := "tiles/clients/web/package.json"
 
 # The one binary (ADR-0033) with the development configuration: config/dev.toml, then config/secrets.toml
-# when it exists (docs/24-apps.md §4).
+# when it exists (kit/docs/app-template.md §4).
 cfg := "--config config/dev.toml" + if path_exists("config/secrets.toml") == "true" { " --config config/secrets.toml" } else { "" }
 baldosa := "cargo run -q -p baldosa -- " + cfg
 
@@ -80,7 +80,7 @@ cms:
 
 # Run only the store's server (:8085 public, :8086 internal) and web app (:5177); through the gateway:
 # http://localhost:8000/store/. Load the demo catalogue once with `just store-seed`. Payments use the dev
-# provider (docs/20-store.md §12); Baldosa (tiles, :8090 internal) must run for its grants to be delivered.
+# provider (store/docs/store.md §12); Baldosa (tiles, :8090 internal) must run for its grants to be delivered.
 store:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -90,7 +90,7 @@ store:
     wait
 
 # Messaging has no web app: its admin is a section of the admin site (http://localhost:8000/admin/).
-# Run only the messaging service (:8088 public, :8089 internal; docs/23-messaging.md).
+# Run only the messaging service (:8088 public, :8089 internal; messaging/docs/messaging.md).
 messaging:
     {{ baldosa }} serve messaging
 
@@ -103,7 +103,7 @@ admin:
 cms-seed *args:
     {{ baldosa }} cms seed {{ args }}
 
-# Load the store's demo catalogue (docs/20-store.md §13); arguments go to `baldosa store seed`.
+# Load the store's demo catalogue (store/docs/store.md §13); arguments go to `baldosa store seed`.
 store-seed *args:
     {{ baldosa }} store seed {{ args }}
 
@@ -129,7 +129,7 @@ owner-role *args:
 
 # Check that the dev databases answer (the VPN must be up, except on the VM itself).
 db-check:
-    @pg_isready -q -h "{{ replace(pg, ':5432', '') }}" -p 5432 -t 5 || { echo "dev Postgres at {{ pg }} does not answer: connect the WireGuard VPN (docs/10-development.md §5)"; exit 1; }
+    @pg_isready -q -h "{{ replace(pg, ':5432', '') }}" -p 5432 -t 5 || { echo "dev Postgres at {{ pg }} does not answer: connect the WireGuard VPN (docs/development.md §5)"; exit 1; }
 
 # Run only the web client (http://localhost:5173/baldosa/; through the gateway: http://localhost:8000/baldosa/).
 web:
@@ -164,7 +164,7 @@ db-reset:
     just seed
 
 # Seed a demo world (64 × 64, ~300 listings) and publish it to MinIO; `just seed --reset` recreates it.
-# Needs `just infra-up`. Flags: --width --height --members --listings --rng-seed (see docs/10-development.md §6).
+# Needs `just infra-up`. Flags: --width --height --members --listings --rng-seed (see docs/development.md §6).
 seed *args:
     {{ baldosa }} tiles seed {{ args }}
 
@@ -267,7 +267,7 @@ ci: db-check infra-up
     REQUIRE_MINIO_TESTS=1 just test
     just build-web
 
-# --- Production (docs/09-infrastructure.md, docs/runbooks/deploy.md) ---------------------------------
+# --- Production (platform/docs/infrastructure.md, platform/docs/runbooks/deploy.md) ---------------------------------
 
 # `just r2-apply --dry-run` prints the wrangler commands instead of running them.
 # Create / re-assert the Cloudflare R2 buckets described in tiles/infra/r2/buckets.json (needs `wrangler login`).

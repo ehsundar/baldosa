@@ -35,7 +35,7 @@ server. The author wants instead:
 5. **Originals are kept privately** while any image derived from them is referenced, so the owner can **re-crop**
    without re-uploading (`re-crop` creates a new `image_id` from the same original; published keys stay immutable).
    Unreferenced originals are deleted after 30 days; abandoned `incoming/` objects after 1 day (R2 lifecycle rule).
-6. **Every quantity has a configurable upper cap**, defined in one place ([14 · Limits](../14-limits.md)), enforced
+6. **Every quantity has a configurable upper cap**, defined in one place ([Limits](../../tiles/docs/limits.md)), enforced
    server-side and published to clients via `/v1/config`.
 
 ## Alternatives considered

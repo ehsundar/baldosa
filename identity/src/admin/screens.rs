@@ -1,4 +1,4 @@
-//! The Platform section's screens (docs/16-identity.md §13). [`super::screen`] has already checked
+//! The Platform section's screens (identity/docs/identity.md §13). [`super::screen`] has already checked
 //! `platform.admin.view`; buttons for actions the admin may not run are left out (the action checks
 //! again, so hiding is never the boundary).
 
@@ -451,7 +451,7 @@ fn invite_sheet(ctx: &Ctx<'_>) -> Result<Screen, AdminError> {
         .primary()]))
 }
 
-/// The bus's own screens (`bus::admin`, docs/21-bus.md §4) under `/admin/bus`.
+/// The bus's own screens (`bus::admin`, bus/docs/bus.md §4) under `/admin/bus`.
 async fn bus_screen(
     ctx: &Ctx<'_>,
     path: &str,

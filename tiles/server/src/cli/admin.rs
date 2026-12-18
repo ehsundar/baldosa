@@ -1,5 +1,5 @@
-//! `baldosa tiles admin grant | user` (`docs/06-api.md` §4,
-//! `docs/runbooks/admin-operations.md`): the same services as the admin screens, with the CLI as the
+//! `baldosa tiles admin grant | user` (`tiles/docs/api.md` §4,
+//! `tiles/docs/runbooks/admin-operations.md`): the same services as the admin screens, with the CLI as the
 //! (null) audit actor.
 
 use std::process::ExitCode;

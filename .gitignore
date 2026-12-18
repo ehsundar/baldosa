@@ -22,5 +22,5 @@ dist/
 # Wrangler local state/cache
 .wrangler/
 
-# Development secrets (docs/24-apps.md §4)
+# Development secrets (kit/docs/app-template.md §4)
 config/secrets.toml

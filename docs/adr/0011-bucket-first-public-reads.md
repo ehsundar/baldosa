@@ -24,7 +24,7 @@ accent colour) is expensive and its result never changes for a given upload. The
 6. **Personalised and authenticated reads stay on the API** (wallet, own rentals, admin, the signed-in user's
    buttons on a tile).
 
-Full design: [13 · Published content](../13-published-content.md).
+Full design: [Published content](../../tiles/docs/published-content.md).
 
 ## Alternatives considered
 

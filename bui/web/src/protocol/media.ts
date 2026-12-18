@@ -1,4 +1,4 @@
-/** Local hosts whose plain-`http` media is allowed (local MinIO, docs/12-server-driven-ui.md §10). */
+/** Local hosts whose plain-`http` media is allowed (local MinIO, bui/docs/server-driven-ui.md §10). */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
 /** A media URL safe to load: `https`, or `http` on a local host. Anything else is dropped. */

@@ -1,5 +1,5 @@
 /**
- * `image_upload` island (docs/12-server-driven-ui.md §4.2, docs/08-media-pipeline.md §2–3): the ordered
+ * `image_upload` island (bui/docs/server-driven-ui.md §4.2, media/docs/media-pipeline.md §2–3): the ordered
  * picture list of a listing. Position 0 is the tile.
  *
  * - Add: file picker, drag and drop onto the island, or paste. Each file is checked against the caps

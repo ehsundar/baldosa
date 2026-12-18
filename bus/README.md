@@ -1,7 +1,7 @@
 # bus
 
 Pub/sub, retries, dead letters and one-second schedules inside each app's own PostgreSQL (schema `bus`),
-with ready-made BUI admin screens. Design: [docs/21-bus.md](../docs/21-bus.md), decision:
+with ready-made BUI admin screens. Design: [bus/docs/bus.md](docs/bus.md), decision:
 [ADR-0027](../docs/adr/0027-postgres-bus.md).
 
 ```rust

@@ -1,4 +1,4 @@
-//! Checking a document against its template (docs/22-content-templates.md §4) and projecting it for apps
+//! Checking a document against its template (cms/docs/content-templates.md §4) and projecting it for apps
 //! (§8.1). Pure: whether pictures exist and belong to the author is checked by the caller.
 
 use bui::{FormValue, Params};
@@ -345,7 +345,7 @@ pub struct ImageFacts {
     pub master_sha256: Option<String>,
 }
 
-/// The template's projection of `data` (docs/22-content-templates.md §8.1): what apps keep.
+/// The template's projection of `data` (cms/docs/content-templates.md §8.1): what apps keep.
 pub fn project(
     template: &Template,
     data: &Map<String, Value>,

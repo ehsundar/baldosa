@@ -1,6 +1,6 @@
 [package]
 name = "bus"
-description = "Pub/sub, retries, dead letters and one-second schedules in each app's own PostgreSQL (ADR-0027, docs/21-bus.md)."
+description = "Pub/sub, retries, dead letters and one-second schedules in each app's own PostgreSQL (ADR-0027, bus/docs/bus.md)."
 version = "0.1.0"
 edition = "2024"
 license = "UNLICENSED"

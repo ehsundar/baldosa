@@ -1,4 +1,4 @@
-//! `/report/{listing_id}`: a member reports a listing (`listing.report`, `docs/06-api.md` §3.2).
+//! `/report/{listing_id}`: a member reports a listing (`listing.report`, `tiles/docs/api.md` §3.2).
 
 use bui::{Screen, build::*};
 use futures::future::BoxFuture;

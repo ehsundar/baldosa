@@ -1,5 +1,5 @@
 //! `rental.attach_ad {rental_id, document_id}` and `listing.report {listing_id, reason}`
-//! (`docs/06-api.md` §3.2). Ads are CMS documents (ADR-0029): they are written in the CMS's mounted
+//! (`tiles/docs/api.md` §3.2). Ads are CMS documents (ADR-0029): they are written in the CMS's mounted
 //! screens, and this only puts one on a tile. An ad whose `cms.document.saved` event has not arrived
 //! yet is fetched from the CMS and projected first.
 

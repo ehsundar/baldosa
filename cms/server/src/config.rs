@@ -1,4 +1,4 @@
-//! The `[cms]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! The `[cms]` section of the one configuration tree (kit/docs/app-template.md §4): the compiled-in
 //! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
 use std::collections::BTreeMap;
@@ -151,7 +151,7 @@ pub struct Limits {
     pub bus: bus::Limits,
 }
 
-/// Templates and documents (docs/22-content-templates.md §11).
+/// Templates and documents (cms/docs/content-templates.md §11).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DocumentLimits {
@@ -178,7 +178,7 @@ pub struct DocumentLimits {
     pub event_timeout_secs: u64,
 }
 
-/// `[limits.images]` (docs/08-media-pipeline.md, docs/14-limits.md).
+/// `[limits.images]` (media/docs/media-pipeline.md, tiles/docs/limits.md).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImageLimits {

@@ -1,4 +1,4 @@
-//! Who is signed in (docs/16-identity.md §5): the gateway asks the identity service about the platform
+//! Who is signed in (identity/docs/identity.md §5): the gateway asks the identity service about the platform
 //! session and adds `X-Auth-*` headers; messaging trusts only those (its public listener is reachable
 //! only through the gateway, which drops any `X-Auth-*` header a client sends).
 //!

@@ -1,4 +1,4 @@
-//! Turning an original into published variants (`docs/08-media-pipeline.md` §2.2): validate, decode
+//! Turning an original into published variants (`media/docs/media-pipeline.md` §2.2): validate, decode
 //! with limits, orient, crop, resize, encode WebP, accent colour, plus a lossless square **master**
 //! other apps render their own sizes from ([`render`], ADR-0029). CPU-bound and synchronous: callers
 //! run it in `spawn_blocking`.

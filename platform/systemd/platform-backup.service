@@ -1,4 +1,4 @@
-# Nightly dump of every database on the host PostgreSQL to R2 (docs/runbooks/backup-restore.md), run by
+# Nightly dump of every database on the host PostgreSQL to R2 (platform/docs/runbooks/backup-restore.md), run by
 # platform-backup.timer. Connects as the OS user `backup` over the Unix socket (peer → role backup,
 # pg_read_all_data). Scripts: /opt/platform/backup (platform/backup). R2 settings: /etc/platform/backup.env.
 [Unit]

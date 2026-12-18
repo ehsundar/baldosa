@@ -1,4 +1,4 @@
-//! Picture uploads (docs/08-media-pipeline.md, docs/22-content-templates.md §7): the endpoints the
+//! Picture uploads (media/docs/media-pipeline.md, cms/docs/content-templates.md §7): the endpoints the
 //! `image_upload` island calls, answered for an app at `/v1/mounts/{app}/media/…` (the gateway's
 //! `cms_content` mount of the app's `/v1/media/…`). Each needs `<app>.media.upload`. Processing runs on
 //! the bus ([`crate::jobs`]): `complete` publishes `media.image.submitted`.

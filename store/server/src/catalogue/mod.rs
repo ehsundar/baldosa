@@ -1,4 +1,4 @@
-//! The catalogue (docs/20-store.md §3): plans, products and their immutable revisions.
+//! The catalogue (store/docs/store.md §3): plans, products and their immutable revisions.
 //!
 //! [`validate`] checks the product JSON an admin pastes (§3.1) and resolves it: known currencies only,
 //! the coin price derived from `"coin": "auto[:<currency>]"`, every grant's type declared (by the store

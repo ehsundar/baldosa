@@ -93,7 +93,7 @@ export interface components {
     schemas: {
         /**
          * @description Where clients sign people in and out: paths on the platform origin, served by the identity service
-         *     (`docs/16-identity.md`).
+         *     (`identity/docs/identity.md`).
          */
         AuthSettings: {
             /**
@@ -181,7 +181,7 @@ export interface components {
             /** @description Local development tools are enabled (`dev_auth`; never in production). */
             dev_auth: boolean;
         };
-        /** @description Rendering constants shared by every client (`docs/03-grid-and-rendering.md`). */
+        /** @description Rendering constants shared by every client (`tiles/docs/grid-and-rendering.md`). */
         GridSettings: {
             /**
              * Format: int32
@@ -214,7 +214,7 @@ export interface components {
             ios: string;
             web: string;
         };
-        /** @description Rental pricing (`docs/05-coins-and-rentals.md` §5), published in `GET /v1/config`. */
+        /** @description Rental pricing (`tiles/docs/coins-and-rentals.md` §5), published in `GET /v1/config`. */
         PricingConfig: {
             /**
              * Format: int64

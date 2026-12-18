@@ -9,7 +9,7 @@ import {
   type ImageRules,
 } from './validate';
 
-/** The documented `[limits.images]` defaults (docs/14-limits.md §2). */
+/** The documented `[limits.images]` defaults (tiles/docs/limits.md §2). */
 const rules: ImageRules = {
   acceptedTypes: ['image/jpeg', 'image/png', 'image/webp'],
   maxBytes: 26_214_400,

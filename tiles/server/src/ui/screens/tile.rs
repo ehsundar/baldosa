@@ -1,4 +1,4 @@
-//! The tile sheet (`docs/12-server-driven-ui.md` §3, `docs/13-published-content.md` §4).
+//! The tile sheet (`bui/docs/server-driven-ui.md` §3, `tiles/docs/published-content.md` §4).
 //!
 //! - [`public_sheet`]: the viewer-independent sheet the publisher writes to
 //!   `l/{listing}/r{rev}.bui-{major}.json`. Baseline only: core components, no islands.
@@ -149,7 +149,7 @@ impl From<&Config> for SheetUrls {
     }
 }
 
-/// The pre-built public tile sheet for a published listing (`docs/13-published-content.md` §4):
+/// The pre-built public tile sheet for a published listing (`tiles/docs/published-content.md` §4):
 /// picture(s), title, description, link, contact, owner, rental end and share button. Only core
 /// components, so every client renders it as is.
 pub fn public_sheet(tile: &PublicTile, urls: &SheetUrls) -> Screen {

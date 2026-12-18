@@ -1,5 +1,5 @@
 /**
- * Wall shaders (docs/03-grid-and-rendering.md §6.2). Draw order: background (clear) → colour layer →
+ * Wall shaders (tiles/docs/grid-and-rendering.md §6.2). Draw order: background (clear) → colour layer →
  * image layer → grid lines → selection.
  *
  * Positions reach the GPU relative to the camera (computed in f64 on the CPU), so f32 suffices.

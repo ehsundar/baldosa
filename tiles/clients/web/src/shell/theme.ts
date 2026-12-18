@@ -1,5 +1,5 @@
 /**
- * Brand tokens from `GET /v1/ui/theme` (docs/12-server-driven-ui.md §7). The last theme is kept in
+ * Brand tokens from `GET /v1/ui/theme` (bui/docs/server-driven-ui.md §7). The last theme is kept in
  * `localStorage` so the next start renders with it at once; a fetched theme replaces it when its
  * `version` differs. `@ehsandar/bui`'s `useThemeStyle` applies it.
  */

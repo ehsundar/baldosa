@@ -1,5 +1,5 @@
-//! Signed internal requests between apps (`docs/20-store-contract.md` "Signing", reused by the CMS's
-//! events and internal API, `docs/22-content-templates.md` §8): a header `t=<unix seconds>,v1=<lowercase
+//! Signed internal requests between apps (`store/docs/store-contract.md` "Signing", reused by the CMS's
+//! events and internal API, `cms/docs/content-templates.md` §8): a header `t=<unix seconds>,v1=<lowercase
 //! hex HMAC-SHA256(secret, "<t>.<METHOD>.<path?query>.<raw body>")>`. The method (upper case) and the
 //! request target as sent are signed, so a signed request cannot be replayed against another endpoint.
 //! Receivers refuse a missing or wrong signature and a `t` too far from now. Several `v1` entries are

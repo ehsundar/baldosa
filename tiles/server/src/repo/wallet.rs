@@ -1,5 +1,5 @@
 //! Holds in the platform wallet and the admin's attention list (migration 0023,
-//! `docs/04-data-model.md`): `wallet_holds`, `wallet_attention`.
+//! `tiles/docs/data-model.md`): `wallet_holds`, `wallet_attention`.
 
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;

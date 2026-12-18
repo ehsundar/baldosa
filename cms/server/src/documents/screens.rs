@@ -1,4 +1,4 @@
-//! Document screens (docs/22-content-templates.md §5). Routes are the same standalone (`/content/…` on
+//! Document screens (cms/docs/content-templates.md §5). Routes are the same standalone (`/content/…` on
 //! the CMS's path, read-only) and mounted (the host app's `/content/…`, through the gateway).
 //!
 //! | Route | Shows | Needs (mounted in `<app>`) |

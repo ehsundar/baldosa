@@ -6,10 +6,10 @@
 ## Context
 
 ADR-0004 asks for a double-entry ledger with integer amounts and idempotent transfers, and
-[Data model §2](../04-data-model.md#2-key-constraints) wants the money invariants held by the database. Two
+[Data model §2](../../tiles/docs/data-model.md#2-key-constraints) wants the money invariants held by the database. Two
 questions were open: who keeps `accounts.balance` equal to the postings (the application, per the original
 note, or the database), and how "same key, same request" is detected — both for coin movements and for every
-other `call` / `submit` that [SDUI §4.3](../12-server-driven-ui.md#43-actions) says carries an idempotency key.
+other `call` / `submit` that [SDUI §4.3](../../bui/docs/server-driven-ui.md#43-actions) says carries an idempotency key.
 
 ## Decision
 

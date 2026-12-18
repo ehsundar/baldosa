@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Conformance gate: every case in `contracts/grid_vectors.json` (docs/03-grid-and-rendering.md §9).
+ * Conformance gate: every case in `contracts/grid_vectors.json` (tiles/docs/grid-and-rendering.md §9).
  * Floats are compared bit for bit (`Object.is`, so even the sign of zero must match).
  */
 import { readFileSync } from 'node:fs';

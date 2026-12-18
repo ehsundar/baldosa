@@ -1,4 +1,4 @@
-//! Asking messaging for a message (docs/23-messaging.md §7.1, ADR-0030).
+//! Asking messaging for a message (messaging/docs/messaging.md §7.1, ADR-0030).
 //!
 //! An app never calls messaging while a person waits. It publishes [`send`]'s (or [`request`]'s) bus
 //! message in the same transaction as the change that warrants it, and its bus's subscription
@@ -21,7 +21,7 @@
 //! publisher.publish(&mut tx, messaging_client::send("baldosa.rental-expiring", user, json!({…}))).await?;
 //! ```
 //!
-//! Requests are signed like the store's ([20a](../../docs/20-store-contract.md)): HMAC-SHA256 over
+//! Requests are signed like the store's ([store contract](../../../store/docs/store-contract.md)): HMAC-SHA256 over
 //! `t.METHOD.target.body` with the app's secret, headers `Messaging-App` and `Messaging-Signature`.
 
 use std::time::Duration;

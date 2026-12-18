@@ -1,4 +1,4 @@
-//! Unsubscribing without signing in (docs/23-messaging.md §6). Every non-transactional email carries a
+//! Unsubscribing without signing in (messaging/docs/messaging.md §6). Every non-transactional email carries a
 //! link `https://ehsandar.dev/messaging/u/{token}` (in its footer and as `List-Unsubscribe`, with
 //! `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, RFC 8058).
 //!

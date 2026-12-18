@@ -1,4 +1,4 @@
-//! Campaigns (docs/23-messaging.md §9): composing through the admin's actions, the fan-out on the bus a
+//! Campaigns (messaging/docs/messaging.md §9): composing through the admin's actions, the fan-out on the bus a
 //! page at a time (pasted ids, and audiences from a fake identity on a local port), pacing, pause, resume,
 //! cancel, schedules, tests marked `[test]`, and the screens. One database per test (`sqlx::test`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]

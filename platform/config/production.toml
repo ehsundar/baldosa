@@ -1,4 +1,4 @@
-# Production configuration (ADR-0033, docs/24-apps.md §4, docs/09-infrastructure.md), installed as
+# Production configuration (ADR-0033, kit/docs/app-template.md §4, platform/docs/infrastructure.md), installed as
 # /etc/baldosa/production.toml by `deploy.sh config`. Every process reads it, then its app's secrets:
 #
 #   BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets/<app>.toml   (baldosa@.service)

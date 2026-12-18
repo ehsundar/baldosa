@@ -14,7 +14,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   // SPA: the dev and preview servers answer deep links (`/baldosa/@12,-4`) with index.html.
   appType: 'spa',
-  // `Baldosa-Client: web/<version>` (docs/12-server-driven-ui.md §9).
+  // `Baldosa-Client: web/<version>` (bui/docs/server-driven-ui.md §9).
   define: {
     __BALDOSA_VERSION__: JSON.stringify(pkg.version),
   },

@@ -38,7 +38,7 @@ constants and limits from it. Public data — `world.json`, chunk documents, ima
 The wall reports selections to the controller, which opens the tile sheet (public screen from the CDN +
 `/tile/{x}/{y}/actions` from the API).
 
-**BUI.** Screens around the wall are server-driven ([SDUI](../../../docs/12-server-driven-ui.md)) and drawn by
+**BUI.** Screens around the wall are server-driven ([SDUI](../../../bui/docs/server-driven-ui.md)) and drawn by
 `@ehsandar/bui` (`BuiScreen`, its renderer and shadcn components; its conformance tests run every fixture).
 Requests send `Baldosa-UI: 1.1`, `Baldosa-Client: web/<version>` and
 `Baldosa-Islands: sign_in,tile_preview,image_upload,colour_picker`, with the session cookie. In development,

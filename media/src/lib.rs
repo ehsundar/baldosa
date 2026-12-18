@@ -1,4 +1,4 @@
-//! Pictures for every app (ADR-0029, `docs/08-media-pipeline.md`, `docs/22-content-templates.md` §7).
+//! Pictures for every app (ADR-0029, `media/docs/media-pipeline.md`, `cms/docs/content-templates.md` §7).
 //!
 //! - [`image`]: the rules (accepted formats and magic bytes, upload checks, square crops, variant
 //!   sizes, the accent colour). Pure.

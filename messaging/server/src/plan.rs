@@ -1,4 +1,4 @@
-//! Inside messaging (docs/23-messaging.md §7.2): `message-plan` turns a requested message into an inbox
+//! Inside messaging (messaging/docs/messaging.md §7.2): `message-plan` turns a requested message into an inbox
 //! item and one dispatch per external channel; `dispatch-send.<channel>` sends a queued dispatch through
 //! the channel's connector.
 //!

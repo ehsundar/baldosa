@@ -1,4 +1,4 @@
-//! The store's admin section (docs/20-store.md §10, ADR-0024): screens under `/admin` need
+//! The store's admin section (store/docs/store.md §10, ADR-0024): screens under `/admin` need
 //! `store.admin.view`; actions ([`actions`]) their own permission. One section, "Store", with the shop's
 //! entries and the wallet's.
 //!
@@ -538,7 +538,7 @@ fn product_editor(ctx: &Ctx, sku: Option<&str>, source: &str) -> Screen {
     screen
         .title(if sku.is_some() { "Edit product" } else { "New product" })
         .body(ui![
-            text("Paste or edit the product's JSON (docs/20-store.md §3.1). Saving checks it, asks each app to describe its grants and writes a new revision.")
+            text("Paste or edit the product's JSON (store/docs/store.md §3.1). Saving checks it, asks each app to describe its grants and writes a new revision.")
                 .style(TextStyle::Callout)
                 .tone(TextTone::Secondary),
             form(

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Host setup for the VM (ADR-0019, docs/runbooks/platform.md). Idempotent; run as root from a checkout
+# Host setup for the VM (ADR-0019, platform/docs/runbooks/platform.md). Idempotent; run as root from a checkout
 # (or the copy the deploy leaves in /opt/platform/src):
 #
 #   sudo platform/setup.sh

@@ -1,4 +1,4 @@
-//! The `[tiles]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! The `[tiles]` section of the one configuration tree (kit/docs/app-template.md §4): the compiled-in
 //! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
 use axum::http::Uri;
@@ -42,12 +42,12 @@ pub struct Config {
     pub world: WorldConfig,
     pub publisher: PublisherConfig,
     pub sweeper: SweeperConfig,
-    /// The bus (ADR-0027, `docs/21-bus.md`): workers, beat, lease, retention, retry defaults.
+    /// The bus (ADR-0027, `bus/docs/bus.md`): workers, beat, lease, retention, retry defaults.
     pub bus: bus::Config,
     pub media: MediaConfig,
     pub pricing: PricingConfig,
     pub coins: CoinsConfig,
-    /// The platform store (`docs/20-store.md`): Baldosa's internal listener and the shared secret.
+    /// The platform store (`store/docs/store.md`): Baldosa's internal listener and the shared secret.
     pub store: StoreConfig,
     /// The CMS (ADR-0029): ads are CMS documents; Baldosa keeps their projection and renders tile
     /// pictures from the CMS's masters.
@@ -57,7 +57,7 @@ pub struct Config {
     pub limits: Limits,
 }
 
-/// `[messaging]`: the link to messaging (docs/23-messaging.md §7.1).
+/// `[messaging]`: the link to messaging (messaging/docs/messaging.md §7.1).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagingConfig {
@@ -104,7 +104,7 @@ impl std::fmt::Debug for MessagingConfig {
     }
 }
 
-/// `[cms]`: the link to the CMS (docs/22-content-templates.md §9).
+/// `[cms]`: the link to the CMS (cms/docs/content-templates.md §9).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CmsConfig {
@@ -134,7 +134,7 @@ impl std::fmt::Debug for CmsConfig {
     }
 }
 
-/// Rental pricing (`docs/05-coins-and-rentals.md` §5), published in `GET /v1/config`.
+/// Rental pricing (`tiles/docs/coins-and-rentals.md` §5), published in `GET /v1/config`.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PricingConfig {
@@ -154,7 +154,7 @@ pub struct CoinsConfig {
     pub welcome_bonus: i64,
 }
 
-/// The platform store (`docs/20-store.md`, `docs/20-store-contract.md`). Baldosa subscribes to it: the
+/// The platform store (`store/docs/store.md`, `store/docs/store-contract.md`). Baldosa subscribes to it: the
 /// store calls Baldosa's internal listener (grant types, describe, events), signed with `secret`.
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -205,7 +205,7 @@ pub enum Environment {
     Production,
 }
 
-/// Who is signed in comes from the gateway; roles stay here (`docs/07-auth.md`).
+/// Who is signed in comes from the gateway; roles stay here (`tiles/docs/auth.md`).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthConfig {
@@ -346,7 +346,7 @@ pub struct GridConfig {
     pub zoom_in_max_viewport_percent: u32,
 }
 
-/// The world created on first start-up when the `world` table is empty (`docs/03-grid-and-rendering.md` §2).
+/// The world created on first start-up when the `world` table is empty (`tiles/docs/grid-and-rendering.md` §2).
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldConfig {
@@ -354,7 +354,7 @@ pub struct WorldConfig {
     pub initial_height: u32,
 }
 
-/// The publisher task that drains `publish_jobs` into the public bucket (`docs/13-published-content.md` §5).
+/// The publisher task that drains `publish_jobs` into the public bucket (`tiles/docs/published-content.md` §5).
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublisherConfig {
@@ -373,7 +373,7 @@ pub struct PublisherConfig {
     pub retry_max_secs: u64,
 }
 
-/// The rental sweeper (`docs/05-coins-and-rentals.md` §6): a bus schedule (`rentals-sweep`, topic
+/// The rental sweeper (`tiles/docs/coins-and-rentals.md` §6): a bus schedule (`rentals-sweep`, topic
 /// `rentals.sweep`) whose handler moves ended rentals to their grace window and then to expired,
 /// queueing the chunks they leave.
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -385,7 +385,7 @@ pub struct SweeperConfig {
     pub interval_secs: u64,
 }
 
-/// The image worker and the daily media cleanup (`docs/08-media-pipeline.md` §2.2, §6). Caps
+/// The image worker and the daily media cleanup (`media/docs/media-pipeline.md` §2.2, §6). Caps
 /// (sizes, concurrency, timeout) stay in `[limits.images]`.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -414,11 +414,11 @@ pub struct MediaConfig {
     /// Tile pictures no row accounts for are deleted once they are this many days old.
     pub orphan_grace_days: u32,
     /// Superseded chunk and listing documents stay this long after their successor was written
-    /// (`docs/13-published-content.md` §5.2 step 5).
+    /// (`tiles/docs/published-content.md` §5.2 step 5).
     pub superseded_grace_secs: u64,
 }
 
-/// Every cap in `docs/14-limits.md`.
+/// Every cap in `tiles/docs/limits.md`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
@@ -779,7 +779,7 @@ impl Config {
         Ok(())
     }
 
-    /// Refuses settings that are only safe on a developer machine (`docs/09-infrastructure.md` §5).
+    /// Refuses settings that are only safe on a developer machine (`platform/docs/infrastructure.md` §5).
     fn validate_production(&self) -> Result<(), ConfigError> {
         let invalid = |msg: String| Err(ConfigError::Invalid(format!("production: {msg}")));
 

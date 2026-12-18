@@ -1575,7 +1575,7 @@
       "type": "object"
     },
     "GridZoom": {
-      "description": "Target zoom for `grid_focus`, by level of detail (`docs/03-grid-and-rendering.md` §6).",
+      "description": "Target zoom for `grid_focus`, by level of detail (`tiles/docs/grid-and-rendering.md` §6).",
       "oneOf": [
         {
           "const": "overview",
@@ -3053,6 +3053,6 @@
       "$ref": "#/$defs/Theme"
     }
   ],
-  "description": "BUI 1.2 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.",
+  "description": "BUI 1.2 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.",
   "title": "BuiDocument"
 }

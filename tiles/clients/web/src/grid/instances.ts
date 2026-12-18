@@ -1,5 +1,5 @@
 /**
- * Per-instance data (docs/03-grid-and-rendering.md §6.2).
+ * Per-instance data (tiles/docs/grid-and-rendering.md §6.2).
  *
  * Colour layer, one buffer per chunk, rebuilt only when the chunk version changes (8 bytes,
  * little-endian):

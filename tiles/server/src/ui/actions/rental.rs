@@ -1,6 +1,6 @@
 //! `rental.create {x, y, days, listing_id?, pay_with?}` and `rental.renew {rental_id, days, pay_with?}`
-//! (`docs/06-api.md` §3.2). `pay_with` is `coins` (the default) or `pass`: one of the member's tile or
-//! renewal passes of exactly `days` (`docs/05-coins-and-rentals.md` §8), so paying with a pass needs no
+//! (`tiles/docs/api.md` §3.2). `pay_with` is `coins` (the default) or `pass`: one of the member's tile or
+//! renewal passes of exactly `days` (`tiles/docs/coins-and-rentals.md` §8), so paying with a pass needs no
 //! permission of its own. Both move coins or passes, so both need an `Idempotency-Key`. Results carry the
 //! queued chunk versions (`published`) and invalidation keys for the tile, its chunk, the listing, the
 //! wallet and "My tiles".

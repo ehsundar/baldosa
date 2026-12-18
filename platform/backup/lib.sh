@@ -1,7 +1,7 @@
 #!/bin/sh
 # Shared helpers for the Baldosa backup container (sourced by entrypoint.sh, backup.sh, restore.sh).
 #
-# Environment (see platform/env/backup.env.example and docs/runbooks/backup-restore.md):
+# Environment (see platform/env/backup.env.example and platform/docs/runbooks/backup-restore.md):
 #   PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE   libpq connection to the database to dump
 #   R2_BACKUP_ENDPOINT                               S3 endpoint (R2: https://<account_id>.r2.cloudflarestorage.com)
 #   R2_BACKUP_ACCESS_KEY_ID, R2_BACKUP_SECRET_ACCESS_KEY

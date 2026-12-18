@@ -1,6 +1,6 @@
 //! Rental pricing. Coins are integers; no floats anywhere near money.
 //!
-//! See `docs/05-coins-and-rentals.md`. The rate and the allowed durations come from config; this module
+//! See `tiles/docs/coins-and-rentals.md`. The rate and the allowed durations come from config; this module
 //! only does the arithmetic.
 
 use thiserror::Error;

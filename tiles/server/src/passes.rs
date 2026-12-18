@@ -1,4 +1,4 @@
-//! Passes from the store (`docs/05-coins-and-rentals.md` §8, `docs/20-store.md` §14): applying and
+//! Passes from the store (`tiles/docs/coins-and-rentals.md` §8, `store/docs/store.md` §14): applying and
 //! revoking grants delivered as store events, and the balances the screens show. The rules live in
 //! [`tiles_core::passes`]; using a pass happens in [`crate::rentals`], inside the rental's
 //! transaction.
@@ -81,7 +81,7 @@ pub struct RevokeRequested {
     pub reason: String,
 }
 
-/// Baldosa's answer to an event (`docs/20-store-contract.md`, `200` bodies).
+/// Baldosa's answer to an event (`store/docs/store-contract.md`, `200` bodies).
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum Answer {

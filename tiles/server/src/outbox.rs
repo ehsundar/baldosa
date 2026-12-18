@@ -1,4 +1,4 @@
-//! The writers' side of the publish outbox (`docs/13-published-content.md` §5.1): for every kind of
+//! The writers' side of the publish outbox (`tiles/docs/published-content.md` §5.1): for every kind of
 //! change to public content, what to bump and which `publish_jobs` to queue.
 //!
 //! Call these **after** writing the change, **in the same transaction**, so the bumps, the jobs and the
@@ -198,7 +198,7 @@ pub async fn withdraw_listings(
     publish_jobs::enqueue_many(&mut *conn, JobKind::UnpublishListing, &keys).await?;
     queued.unpublished = ids.iter().copied().collect();
     // Hidden content must go at once: pictures no listing on the wall still shows are purged from
-    // the bucket (`docs/13-published-content.md` §5.4).
+    // the bucket (`tiles/docs/published-content.md` §5.4).
     let withdrawn = images::withdraw_unshown(&mut *conn, ids).await?;
     let image_keys: Vec<String> = withdrawn.iter().map(Uuid::to_string).collect();
     publish_jobs::enqueue_many(&mut *conn, JobKind::PurgeImage, &image_keys).await?;

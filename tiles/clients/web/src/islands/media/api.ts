@@ -1,5 +1,5 @@
 /**
- * The media endpoints the `image_upload` island uses (docs/22-content-templates.md §0, §7), behind one
+ * The media endpoints the `image_upload` island uses (cms/docs/content-templates.md §0, §7), behind one
  * small adapter so names and shapes can be aligned with the server in one place. They are the CMS's:
  * the gateway's `cms_content` mount sends the app's `/v1/media/*` to it (ADR-0029).
  *

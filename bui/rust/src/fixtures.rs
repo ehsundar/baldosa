@@ -1,4 +1,4 @@
-//! Conformance fixtures (`docs/12-server-driven-ui.md` §14), written to `bui/contracts/bui-fixtures/` by
+//! Conformance fixtures (`bui/docs/server-driven-ui.md` §14), written to `bui/contracts/bui-fixtures/` by
 //! `bui-contracts` ([`crate::contracts`]).
 //!
 //! Each fixture is one JSON document — a [`Screen`], an [`ActionResult`] or a [`Theme`] — and

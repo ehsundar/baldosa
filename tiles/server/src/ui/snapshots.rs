@@ -1,5 +1,5 @@
 //! Snapshot tests (`insta`) of every screen builder for representative viewers
-//! (`docs/12-server-driven-ui.md` §12, §14). Each document is also validated against the server's
+//! (`bui/docs/server-driven-ui.md` §12, §14). Each document is also validated against the server's
 //! policy and adapted for both a full-capability and a baseline client.
 #![allow(clippy::unwrap_used)]
 

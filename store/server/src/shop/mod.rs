@@ -1,4 +1,4 @@
-//! Buying (docs/20-store.md §4): orders, their lines (one per grant, the line's id is the `grant_id`),
+//! Buying (store/docs/store.md §4): orders, their lines (one per grant, the line's id is the `grant_id`),
 //! money checkouts through a [`provider::PaymentProvider`] and coin purchases. Payment results and
 //! fulfilment run on the bus ([`flow`]); paid money orders get an invoice ([`invoices`]).
 //!
@@ -29,7 +29,7 @@ use crate::{
     },
 };
 
-/// Topics (docs/20-store.md §5.3).
+/// Topics (store/docs/store.md §5.3).
 pub mod topics {
     pub const STRIPE_EVENT: &str = "stripe.event";
     pub const PAYMENT_RESULT: &str = "payment.result";

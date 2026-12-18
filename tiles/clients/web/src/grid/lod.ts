@@ -1,5 +1,5 @@
 /**
- * Level of detail with hysteresis (docs/03-grid-and-rendering.md §6). `p` is the on-screen tile size
+ * Level of detail with hysteresis (tiles/docs/grid-and-rendering.md §6). `p` is the on-screen tile size
  * in physical pixels (`s × devicePixelRatio`). Levels run `0..=n` for `n` thresholds.
  */
 

@@ -1,4 +1,4 @@
-//! Document actions (docs/22-content-templates.md §5), answered at `/v1/mounts/{app}/ui/actions/{id}`
+//! Document actions (cms/docs/content-templates.md §5), answered at `/v1/mounts/{app}/ui/actions/{id}`
 //! (the gateway's `cms_content` mount of the app's `/v1/ui/actions/content.*`). Each needs
 //! `<app>.<action id>` (`baldosa.content.document.save`), as the gateway sends only the app's
 //! permissions.

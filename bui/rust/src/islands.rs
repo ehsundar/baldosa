@@ -1,4 +1,4 @@
-//! Native islands (`docs/12-server-driven-ui.md` §4.2): hand-written per platform, embedded in BUI
+//! Native islands (`bui/docs/server-driven-ui.md` §4.2): hand-written per platform, embedded in BUI
 //! documents with a typed prop schema and a mandatory core `fallback`.
 
 use std::{fmt, str::FromStr};

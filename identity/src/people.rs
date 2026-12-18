@@ -1,4 +1,4 @@
-//! People created before they sign in, and erased if they never do (ADR-0031, docs/16-identity.md §14).
+//! People created before they sign in, and erased if they never do (ADR-0031, identity/docs/identity.md §14).
 //! One implementation for the internal API (`POST /internal/users`), the admin site's Invite and Erase,
 //! the CLI and the scheduled erasure, each publishing its event in the same transaction.
 

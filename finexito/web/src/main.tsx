@@ -13,7 +13,7 @@ createApp({
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/finexito/api',
   version: __FINEXITO_VERSION__,
-  // Messaging's inbox (docs/23-messaging.md §8): the bell, hidden where the gateway has no mount.
+  // Messaging's inbox (messaging/docs/messaging.md §8): the bell, hidden where the gateway has no mount.
   inbox: true,
   nav: [
     { label: 'Inbox', route: '/todos', icon: 'inbox' },

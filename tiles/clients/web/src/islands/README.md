@@ -2,8 +2,8 @@
 
 Web-native components embedded in BUI screens, all declared in `Baldosa-Islands`
 (`sign_in,tile_preview,image_upload,colour_picker`). See
-[Server-driven UI](../../../../../docs/12-server-driven-ui.md) and
-[Media pipeline](../../../../../docs/08-media-pipeline.md).
+[Server-driven UI](../../../../../bui/docs/server-driven-ui.md) and
+[Media pipeline](../../../../../media/docs/media-pipeline.md).
 
 | Island          | File                            | Notes                                                                                                              |
 | --------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------ |

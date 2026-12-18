@@ -1,4 +1,4 @@
-//! Finexito's section of the admin site (ADR-0024, docs/17-finexito.md §6): how the app is used,
+//! Finexito's section of the admin site (ADR-0024, finexito/docs/finexito.md §6): how the app is used,
 //! never what anyone wrote. Screens under `/admin` need `finexito.admin.view` (401 signed out, 403
 //! without it); there are no admin actions yet. A new admin screen gets its route here and its entry
 //! in [`admin_section`].

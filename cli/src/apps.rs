@@ -1,5 +1,5 @@
 //! The apps compiled into this binary: their commands and how `serve` starts them. A new app adds a
-//! feature, a variant and two match arms here (docs/24-apps.md §7).
+//! feature, a variant and two match arms here (kit/docs/app-template.md §7).
 
 use std::process::ExitCode;
 

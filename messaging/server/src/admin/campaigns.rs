@@ -1,4 +1,4 @@
-//! The admin's Campaigns (docs/23-messaging.md §9, §11); the fan-out is [`crate::campaigns`].
+//! The admin's Campaigns (messaging/docs/messaging.md §9, §11); the fan-out is [`crate::campaigns`].
 //!
 //! | Route | Shows |
 //! |---|---|

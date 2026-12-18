@@ -1,5 +1,5 @@
 /**
- * One picture on its way to `ready` (docs/08-media-pipeline.md §2): the upload state machine.
+ * One picture on its way to `ready` (media/docs/media-pipeline.md §2): the upload state machine.
  *
  * ```
  * upload:  requesting → uploading (progress) → completing → processing → ready

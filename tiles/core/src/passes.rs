@@ -1,4 +1,4 @@
-//! Passes sold by the platform store (`docs/05-coins-and-rentals.md` §8, `docs/20-store.md` §14): what
+//! Passes sold by the platform store (`tiles/docs/coins-and-rentals.md` §8, `store/docs/store.md` §14): what
 //! the grant types `baldosa.tile_pass {days}` and `baldosa.renewal_pass {days}` mean, which grants
 //! Baldosa accepts, how they read in the store, and what a revoke can take back.
 //!

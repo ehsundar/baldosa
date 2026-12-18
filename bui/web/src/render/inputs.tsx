@@ -1,5 +1,5 @@
 /**
- * Inputs (docs/12-server-driven-ui.md §4.2, §5): `text_field`, `text_area`, `choice`, `toggle`,
+ * Inputs (bui/docs/server-driven-ui.md §4.2, §5): `text_field`, `text_area`, `choice`, `toggle`,
  * `stepper`, `hidden`. Each registers with its form under `name`; the declarative rules run on submit,
  * the server's answer is authoritative.
  */

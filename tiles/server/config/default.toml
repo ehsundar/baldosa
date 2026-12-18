@@ -1,12 +1,12 @@
 # Baldosa server configuration: defaults for local development.
 #
-# Layers, later wins (docs/24-apps.md §4, ADR-0033):
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
 #   2. the top-level `environment` of the configuration
 #   3. the [tiles] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
 #   4. environment variables BALDOSA_TILES__<SECTION>__<KEY> (double underscore between levels)
 #
-# Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
+# Every cap lives under [limits] (tiles/docs/limits.md). No magic numbers in code.
 
 # "development" or "production" (top-level `environment`). Production refuses dev_auth, the dev
 # storage keys, http:// or loopback cdn_base_url / cors_origins.
@@ -20,7 +20,7 @@ bind = "0.0.0.0:8080"
 # Browser origins allowed by CORS (with credentials). Production: ["https://ehsandar.dev"].
 cors_origins = ["http://localhost:8000", "http://localhost:5173"]
 cors_max_age_secs = 600
-# Cache-Control max-age for GET /v1/config and GET /v1/openapi.json (docs/06-api.md §2.1).
+# Cache-Control max-age for GET /v1/config and GET /v1/openapi.json (tiles/docs/api.md §2.1).
 config_cache_secs = 300
 # Take the client address for rate limits from Cloudflare's CF-Connecting-IP header instead of the
 # peer address. Only when every request comes through Cloudflare (production: the tunnel, no open
@@ -28,8 +28,8 @@ config_cache_secs = 300
 trust_cf_connecting_ip = false
 
 [auth]
-# Sign-in belongs to the platform identity service (docs/16-identity.md); the gateway (Caddy) checks
-# the person's session and sends who they are as X-Auth-* headers (docs/07-auth.md). Baldosa keeps
+# Sign-in belongs to the platform identity service (identity/docs/identity.md); the gateway (Caddy) checks
+# the person's session and sends who they are as X-Auth-* headers (tiles/docs/auth.md). Baldosa keeps
 # roles: in env vars, lists take a JSON array or a comma-separated string,
 # e.g. tiles.auth.admin_emails = ["a@example.com", "b@example.com"] in the secrets file.
 admin_emails = []
@@ -50,7 +50,7 @@ user_cache_max_entries = 10_000
 url = "postgres://tiles_dev:tiles_dev@db.vpn.internal:5432/tiles_dev"
 max_connections = 10
 acquire_timeout_secs = 5
-# Apply pending migrations on `serve` before the listener binds (docs/04-data-model.md §4).
+# Apply pending migrations on `serve` before the listener binds (tiles/docs/data-model.md §4).
 migrate_on_start = true
 # Retries of a short write transaction (listing.save, rental.renew) chosen as a deadlock victim
 # (SQLSTATE 40P01) or whose rows changed between look-up and lock.
@@ -78,13 +78,13 @@ web_base_url = "http://localhost:8000/baldosa"
 # App Store page for the update_required screen on iOS; unset until the app ships.
 # ios_app_url = "https://apps.apple.com/app/id0000000000"
 
-# Below these versions every screen request returns `update_required` (docs/12-server-driven-ui.md §9).
+# Below these versions every screen request returns `update_required` (bui/docs/server-driven-ui.md §9).
 [public.min_client_versions]
 web = "0.0.0"
 ios = "0.0.0"
 
 [grid]
-# Level-of-detail thresholds on on-screen tile size in physical pixels (docs/03-grid-and-rendering.md §6):
+# Level-of-detail thresholds on on-screen tile size in physical pixels (tiles/docs/grid-and-rendering.md §6):
 # L0 colour < 24 ≤ L1 thumb < 96 ≤ L2 medium < 384 ≤ L3 large.
 lod_thresholds_px = [24, 96, 384]
 lod_hysteresis_percent = 10
@@ -98,7 +98,7 @@ initial_width  = 16
 initial_height = 16
 
 [publisher]
-# Drains publish_jobs into the public bucket (docs/13-published-content.md §5).
+# Drains publish_jobs into the public bucket (tiles/docs/published-content.md §5).
 enabled            = true
 # Safety-net poll; LISTEN/NOTIFY wakes the publisher immediately after a write.
 poll_interval_secs = 30
@@ -113,7 +113,7 @@ retry_base_secs    = 2
 retry_max_secs     = 300
 
 [sweeper]
-# Rental sweeper (docs/05-coins-and-rentals.md §6): a bus schedule (`rentals-sweep`) that every interval
+# Rental sweeper (tiles/docs/coins-and-rentals.md §6): a bus schedule (`rentals-sweep`) that every interval
 # moves rentals whose period ended into their grace window (the tile leaves the wall: its chunk is
 # republished) and rentals whose grace window ended to expired. Visibility never depends on it; it
 # keeps the published chunks fresh. `enabled = false` removes the schedule.
@@ -121,7 +121,7 @@ enabled       = true
 interval_secs = 60
 
 [bus]
-# The bus (docs/21-bus.md, ADR-0027): pub/sub, retries and schedules in this database (schema `bus`).
+# The bus (bus/docs/bus.md, ADR-0027): pub/sub, retries and schedules in this database (schema `bus`).
 # Runs inside `serve`; the admin screens are at /admin/bus.
 # Deliveries handled at once.
 workers              = 4
@@ -142,7 +142,7 @@ retry_max_ms         = 3_600_000
 max_attempts         = 25
 
 [media]
-# Image worker (docs/08-media-pipeline.md §2.2): concurrency and timeout are in [limits.images].
+# Image worker (media/docs/media-pipeline.md §2.2): concurrency and timeout are in [limits.images].
 worker_enabled      = true
 # Safety-net poll; LISTEN image_jobs wakes the worker immediately after an upload completes.
 poll_interval_secs  = 10
@@ -156,7 +156,7 @@ retry_max_secs      = 300
 # WebP lossy quality of the variants; the smallest (64 px) variant uses webp_quality_small.
 webp_quality        = 80
 webp_quality_small  = 85
-# Daily cleanup (docs/08-media-pipeline.md §6, docs/13-published-content.md §5.2).
+# Daily cleanup (media/docs/media-pipeline.md §6, tiles/docs/published-content.md §5.2).
 cleanup_enabled     = true
 cleanup_interval_secs = 86_400
 failed_retention_days = 7
@@ -166,7 +166,7 @@ orphan_grace_days = 1
 superseded_grace_secs = 86_400
 
 [pricing]
-# Rental prices (docs/05-coins-and-rentals.md §5), published in GET /v1/config `pricing`.
+# Rental prices (tiles/docs/coins-and-rentals.md §5), published in GET /v1/config `pricing`.
 # Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1; one coin a day,
 # so a coin reads as a day on the wall).
 coins_per_day  = 1
@@ -182,7 +182,7 @@ grace_days     = 3
 welcome_bonus = 0
 
 [store]
-# The platform store (docs/20-store.md, docs/20-store-contract.md). Baldosa is a subscriber: the store
+# The platform store (store/docs/store.md, store/docs/store-contract.md). Baldosa is a subscriber: the store
 # calls Baldosa's internal listener (GET /internal/store/grant-types, POST /internal/store/grants/describe,
 # POST /internal/store/events), every request signed with `secret` (Store-Signature, HMAC-SHA256).
 # Baldosa's internal listener: loopback only, never routed by Caddy (tiles.store.internal_listen).
@@ -199,7 +199,7 @@ subscriber_id   = "baldosa"
 plan_slug       = "baldosa-tiles"
 
 [cms]
-# The CMS (docs/22-content-templates.md, ADR-0029): ads are CMS documents, shown and edited through the
+# The CMS (cms/docs/content-templates.md, ADR-0029): ads are CMS documents, shown and edited through the
 # gateway's cms_content mount. The CMS sends document events to Baldosa's internal listener
 # (POST /internal/cms/events, Cms-Signature); Baldosa keeps a projection (listings) and renders tile
 # pictures from the CMS's masters (GET {internal_url}/internal/media/images/{id}/master).
@@ -210,7 +210,7 @@ internal_url      = "http://127.0.0.1:8087"
 render_sweep_secs = 5
 
 [messaging]
-# Messaging (docs/23-messaging.md, ADR-0030): messages to people, such as the rental reminder. Baldosa
+# Messaging (messaging/docs/messaging.md, ADR-0030): messages to people, such as the rental reminder. Baldosa
 # publishes `messaging.send` in the transaction that warrants a message and its `deliver.messaging`
 # subscription posts it to messaging's internal listener, signed.
 # Shared HMAC key (tiles.messaging.secret; messaging's messaging.apps.baldosa.secret). Empty, or a
@@ -223,7 +223,7 @@ timeout_secs  = 10
 links_base_url = "https://ehsandar.dev/baldosa"
 
 # ---------------------------------------------------------------------------------------------------
-# Limits (docs/14-limits.md). Generous defaults; raise freely.
+# Limits (tiles/docs/limits.md). Generous defaults; raise freely.
 # ---------------------------------------------------------------------------------------------------
 
 [limits.images]
@@ -275,7 +275,7 @@ memo_max        = 200
 max_width          = 4_096
 max_height         = 4_096
 grow_per_edge_max  = 256
-# Never zoom out below this on-screen tile size, in dp (docs/03-grid-and-rendering.md §4, S_FLOOR).
+# Never zoom out below this on-screen tile size, in dp (tiles/docs/grid-and-rendering.md §4, S_FLOOR).
 zoom_out_floor_dp  = 4
 
 [limits.api]

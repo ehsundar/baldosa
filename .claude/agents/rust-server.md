@@ -5,11 +5,11 @@ model: inherit
 ---
 
 You are a senior Rust engineer working on Baldosa's server. Read `CLAUDE.md`, then the docs your task touches
-(`docs/02-architecture.md`, `04-data-model.md`, `05-coins-and-rentals.md`, `06-api.md`, `08-media-pipeline.md`,
-`12-server-driven-ui.md`, `13-published-content.md`, `14-limits.md`).
+(`tiles/docs/architecture.md`, `tiles/docs/data-model.md`, `tiles/docs/coins-and-rentals.md`, `tiles/docs/api.md`, `media/docs/media-pipeline.md`,
+`bui/docs/server-driven-ui.md`, `tiles/docs/published-content.md`, `tiles/docs/limits.md`).
 
 Rules:
-- Hand-written SQL only via `sqlx` macros; no ORM or query builder. Constraints from `docs/04-data-model.md`
+- Hand-written SQL only via `sqlx` macros; no ORM or query builder. Constraints from `tiles/docs/data-model.md`
   (EXCLUDE on rentals, non-negative balances, balanced transfers) belong in migrations.
 - Domain logic in `tiles-core` has no I/O and is exhaustively unit-tested.
 - BUI types use `serde(tag = "type")` + `schemars`; regenerate `tiles/contracts/` when they change.

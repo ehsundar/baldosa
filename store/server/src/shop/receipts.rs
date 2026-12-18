@@ -1,4 +1,4 @@
-//! Receipts (docs/20-store.md §6, docs/23-messaging.md §15d): when an order is paid, with money or with
+//! Receipts (store/docs/store.md §6, messaging/docs/messaging.md §15d): when an order is paid, with money or with
 //! coins, the `receipt` subscription on `order.paid` asks messaging for `store.receipt` to the buyer.
 //! It publishes the request in its delivery's transaction, so each paid order asks once; the store's
 //! `deliver.messaging` subscription then posts it (retrying while messaging is away). Both exist only

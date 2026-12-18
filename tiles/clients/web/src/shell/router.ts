@@ -1,5 +1,5 @@
 /**
- * History API routing for deep links (docs/03-grid-and-rendering.md §7.2).
+ * History API routing for deep links (tiles/docs/grid-and-rendering.md §7.2).
  *
  * - `/@x,y` opened from a shared link centres the camera on that tile and selects it; `/@x,y,{z}z`
  *   also restores the zoom (tile size in dp).

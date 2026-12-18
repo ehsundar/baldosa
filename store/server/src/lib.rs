@@ -1,4 +1,4 @@
-//! The store and wallet service (docs/20-store.md, ADR-0025, ADR-0026): the catalogue, orders, payments,
+//! The store and wallet service (store/docs/store.md, ADR-0025, ADR-0026): the catalogue, orders, payments,
 //! invoices and grant events for every app, and the platform's coin wallet. Payments and fulfilment run
 //! on the bus (ADR-0027) in the store's own database.
 
@@ -47,7 +47,7 @@ pub async fn connect(config: &Config) -> anyhow::Result<sqlx::PgPool> {
         .context("connecting to the database")
 }
 
-/// The store, run by the `baldosa` binary (docs/24-apps.md).
+/// The store, run by the `baldosa` binary (kit/docs/app-template.md).
 pub struct App {
     state: AppState,
 }

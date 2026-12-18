@@ -1,4 +1,4 @@
-//! Subscribers: the apps that own grant types (docs/20-store.md §5, docs/20-store-contract.md). They are
+//! Subscribers: the apps that own grant types (store/docs/store.md §5, store/docs/store-contract.md). They are
 //! configuration (`[subscribers.<id>]`), not code. The store
 //!
 //! - fetches each app's grant types (`GET {internal_url}/grant-types`) at start-up and on a bus schedule,

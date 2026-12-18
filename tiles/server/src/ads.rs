@@ -1,4 +1,4 @@
-//! Ads come from the CMS (ADR-0029, docs/22-content-templates.md §9). People write ads in the CMS
+//! Ads come from the CMS (ADR-0029, cms/docs/content-templates.md §9). People write ads in the CMS
 //! (inside Baldosa, through the gateway's `cms_content` mount); Baldosa keeps what the wall needs as a
 //! listing (same id) and renders its own tile sizes from the CMS's master pictures. Everything runs on
 //! Baldosa's bus, so either side can be down and catch up:

@@ -1,5 +1,5 @@
 /**
- * Executes BUI actions and applies `ActionResult`s (docs/12-server-driven-ui.md §4.3, §4.4, §9).
+ * Executes BUI actions and applies `ActionResult`s (bui/docs/server-driven-ui.md §4.3, §4.4, §9).
  * Actions are data; this is the only place that turns them into behaviour.
  */
 import { HttpError, isRoute, randomId } from '../protocol/api';

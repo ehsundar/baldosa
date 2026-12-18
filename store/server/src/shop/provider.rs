@@ -1,4 +1,4 @@
-//! Payment providers (docs/20-store.md §4.1). A provider turns a pending money order into what the buyer's
+//! Payment providers (store/docs/store.md §4.1). A provider turns a pending money order into what the buyer's
 //! client does next ([`PaymentProvider::start`]), later reports the outcome as a `payment.result` message,
 //! and refunds ([`PaymentProvider::refund`]).
 //!

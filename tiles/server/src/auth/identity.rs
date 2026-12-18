@@ -1,4 +1,4 @@
-//! Calls to the platform identity service's internal API (`docs/16-identity.md` §7), authenticated
+//! Calls to the platform identity service's internal API (`identity/docs/identity.md` §7), authenticated
 //! with Baldosa's `auth.service_secret`.
 
 use std::time::Duration;

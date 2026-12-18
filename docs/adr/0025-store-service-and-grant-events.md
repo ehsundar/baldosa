@@ -47,7 +47,7 @@ invoice (`invoice_creation[enabled]`), billed separately from Stripe Invoicing.
    invoice is linked, not relied on.
 9. The store is web-only for buying: iOS clients get no buy buttons (App Store rules for digital goods).
 
-Detail: [Store and wallet](../20-store.md).
+Detail: [Store and wallet](../../store/docs/store.md).
 
 ## Alternatives considered
 

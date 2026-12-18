@@ -35,7 +35,7 @@ inside a repository that is itself called `baldosa`.
    The binary only parses the command line, loads the configuration, sets up logging, handles signals and
    runs apps. **Every app's commands live in that app's crate.** Each app is a Cargo feature of the
    binary (all on by default), so a build can leave apps out.
-3. **Every app implements one template, `kit::App`** (crate `kit/`, [docs/24-apps.md](../24-apps.md)):
+3. **Every app implements one template, `kit::App`** (crate `kit/`, [kit/docs/app-template.md](../../kit/docs/app-template.md)):
    its name, its config type and compiled-in defaults, `start` (connect, migrate, start-up tasks),
    **`serve`** (HTTP listeners only), **`consume`** (bus subscriptions, schedules and background workers;
    may return at once), and its commands (`migrate` and other management commands at the top level,

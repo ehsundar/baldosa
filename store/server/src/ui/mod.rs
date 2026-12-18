@@ -1,4 +1,4 @@
-//! The BUI endpoints (docs/12-server-driven-ui.md): screens, actions, the theme and the admin section.
+//! The BUI endpoints (bui/docs/server-driven-ui.md): screens, actions, the theme and the admin section.
 //!
 //! - Shop screens are public; orders, invoices, the wallet and the dev checkout need sign-in; `/admin/…`
 //!   needs `store.admin.view` ([`admin`]).
@@ -91,7 +91,7 @@ pub fn policy(config: &Config) -> Policy {
     }
 }
 
-/// The permission action `id` needs (ADR-0023, docs/20-store.md §9): `store.<id>`, except
+/// The permission action `id` needs (ADR-0023, store/docs/store.md §9): `store.<id>`, except
 ///
 /// - the dev provider's Pay / Fail (`checkout.dev.*`) need `store.shop.checkout`, like starting it;
 /// - replaying an order's grant (`admin.order.replay`) and the bus's `admin.bus.replay[_matching]` need

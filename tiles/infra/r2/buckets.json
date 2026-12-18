@@ -4,7 +4,7 @@
     "Apply with `just r2-apply` (infra/r2/apply.sh, needs `wrangler login`). Idempotent: re-running it",
     "re-asserts CORS, lifecycle, lock and domain settings from this file. Never delete a bucket from here",
     "without a migration plan; the script never deletes buckets.",
-    "Docs: 08-media-pipeline.md (prefixes), 13-published-content.md §8 (CDN), 09-infrastructure.md §5 (tokens).",
+    "Docs: media/docs/media-pipeline.md (prefixes), tiles/docs/published-content.md §8 (CDN), platform/docs/infrastructure.md §5 (tokens).",
     "Lifecycle maxAge and lock maxAgeSeconds are in seconds (R2 API format, as `wrangler ... set --file` expects)."
   ],
   "zone": {

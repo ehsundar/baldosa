@@ -1,4 +1,4 @@
-//! Browser sign-in on the platform origin (docs/16-identity.md §4.1): `/auth/login`, the method
+//! Browser sign-in on the platform origin (identity/docs/identity.md §4.1): `/auth/login`, the method
 //! chooser, the Google round trip, the dev sign-in, sign-out and "who am I".
 
 use axum::{

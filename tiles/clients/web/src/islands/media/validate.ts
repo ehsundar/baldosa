@@ -1,5 +1,5 @@
 /**
- * Client-side checks of a picked file against the image caps (docs/14-limits.md §2). They are a
+ * Client-side checks of a picked file against the image caps (tiles/docs/limits.md §2). They are a
  * courtesy — the server re-checks everything — and each message names the cap it enforces.
  *
  * Caps come from the island props (`accepted_types`, `max_bytes`, `min_crop_px`, all from

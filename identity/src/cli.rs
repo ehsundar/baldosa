@@ -1,4 +1,4 @@
-//! `baldosa identity …`: identity's commands (docs/24-apps.md §3).
+//! `baldosa identity …`: identity's commands (kit/docs/app-template.md §3).
 
 use std::process::ExitCode;
 

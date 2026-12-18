@@ -6,7 +6,7 @@
 //! by the configured public origin. Each page is created and published; existing pages are left alone
 //! unless `overwrite`, which writes the draft and publishes it again.
 //!
-//! It also creates the first wording of every message (docs/23-messaging.md §5): a `messaging.copy`
+//! It also creates the first wording of every message (messaging/docs/messaging.md §5): a `messaging.copy`
 //! document per file in `messaging/server/copy/<template id>.md`, named `message:<template id>`
 //! (`external_ref`) and owned by nobody. Such a file is front matter only, one TOML string per field.
 //! An existing document is left alone unless `overwrite`, which saves the file's fields as its next

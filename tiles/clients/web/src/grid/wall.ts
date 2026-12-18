@@ -1,6 +1,6 @@
 /**
  * The read-only wall: ties together the camera, input, `world.json` polling, the chunk cache, the
- * image loader and the WebGL2 renderer (docs/03-grid-and-rendering.md §6, §7). Renders only when
+ * image loader and the WebGL2 renderer (tiles/docs/grid-and-rendering.md §6, §7). Renders only when
  * dirty — a gesture, inertia or animation, a new chunk, a new image, a resize.
  *
  * All public data comes from `config.cdn_base_url` (ADR-0011); the API is only asked for
@@ -43,7 +43,7 @@ export const OVERVIEW_THRESHOLD_FRACTION = 0.5;
 /** How often `tileAt` polls while the tile's chunk loads. */
 const TILE_POLL_MS = 50;
 
-/** `grid_focus` zoom levels (docs/12-server-driven-ui.md §4.3). */
+/** `grid_focus` zoom levels (bui/docs/server-driven-ui.md §4.3). */
 export type FocusZoom = 'overview' | 'medium' | 'close';
 
 export interface TileSelection {

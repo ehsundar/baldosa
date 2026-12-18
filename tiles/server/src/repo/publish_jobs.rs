@@ -1,4 +1,4 @@
-//! The `publish_jobs` outbox (`docs/13-published-content.md` §5.1).
+//! The `publish_jobs` outbox (`tiles/docs/published-content.md` §5.1).
 
 use std::{fmt, str::FromStr};
 

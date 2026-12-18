@@ -2,7 +2,7 @@
  * Runtime configuration.
  *
  * Build-time settings: `VITE_API_BASE_URL` and Vite's `base` (the app's path on the platform origin). Everything else — the CDN base URL, grid
- * constants and limits — comes from `GET {api}/v1/config` at start-up (docs/06-api.md §2.1), so the
+ * constants and limits — comes from `GET {api}/v1/config` at start-up (tiles/docs/api.md §2.1), so the
  * server stays the single source of truth.
  */
 import type { components } from './gen/api';
@@ -86,7 +86,7 @@ export function checkClientConfig(json: unknown): ClientConfig {
   const limits: unknown = c.limits;
   if (typeof limits !== 'object' || limits === null) throw new ConfigError('Config has no limits.');
   const images: unknown = (limits as { images?: unknown }).images;
-  // One image variant per image LOD level: variant_sizes_px[k] is drawn at L(k + 1) (docs/06-api.md §2.1).
+  // One image variant per image LOD level: variant_sizes_px[k] is drawn at L(k + 1) (tiles/docs/api.md §2.1).
   const sizes: unknown =
     typeof images === 'object' && images !== null
       ? (images as { variant_sizes_px?: unknown }).variant_sizes_px

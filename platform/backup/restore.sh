@@ -7,7 +7,7 @@
 #   --target-db   database to restore into (default: $PGDATABASE); connects with the PG* variables
 #   --yes         required when the target database already exists: it is DROPPED
 #
-# Production: stop the API first (docs/runbooks/backup-restore.md). The script never stops anything.
+# Production: stop the API first (platform/docs/runbooks/backup-restore.md). The script never stops anything.
 set -eu
 . "$(dirname "$0")/lib.sh"
 

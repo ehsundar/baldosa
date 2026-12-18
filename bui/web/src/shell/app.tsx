@@ -1,7 +1,7 @@
 /**
  * The app shell every BUI app shares: routes are URLs under the app's base path, screens come from the
  * app's API, and the shell provides the chrome (nav, account menu), the screen stack (pages, sheets,
- * full-screen dialogs), toasts, confirmations and platform sign-in (docs/16-identity.md §4).
+ * full-screen dialogs), toasts, confirmations and platform sign-in (identity/docs/identity.md §4).
  *
  * An app is `createApp(config)` plus whatever islands and app actions it adds. A shell can also draw
  * other apps' screens under its own routes (`mounts`, the admin site: ADR-0024).
@@ -57,7 +57,7 @@ import {
 export interface NavItem {
   readonly label: string;
   readonly route: string;
-  /** A BUI icon name (`docs/12-server-driven-ui.md` §4.2). */
+  /** A BUI icon name (`bui/docs/server-driven-ui.md` §4.2). */
   readonly icon?: string;
   /** An action rather than a place (e.g. "New task"): opens the route as the server presents it (a
    * sheet over the current page), is never highlighted, and stands out in the bottom bar. */
@@ -93,7 +93,7 @@ export interface AppConfig {
   /** Fetch `GET /v1/ui/theme` (brand accent, radius, coin words). Default `true`. */
   readonly theme?: boolean;
   /** A bell with the unread count of messaging's inbox, mounted in the app by the gateway
-   * (`messaging_inbox`, docs/23-messaging.md §8). Hidden when signed out or when the app has no
+   * (`messaging_inbox`, messaging/docs/messaging.md §8). Hidden when signed out or when the app has no
    * inbox mount (the count answers `404`). */
   readonly inbox?: boolean | InboxOptions;
   /** Origin path of the platform identity service. Default `/auth`. */

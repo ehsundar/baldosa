@@ -1,4 +1,4 @@
-# Development configuration (docs/24-apps.md §4, ADR-0033), committed: every app's compiled-in defaults
+# Development configuration (kit/docs/app-template.md §4, ADR-0033), committed: every app's compiled-in defaults
 # are already development values (dev databases, MinIO, `dev-` secrets); this adds only what differs.
 #
 #   just dev       = baldosa --config config/dev.toml [--config config/secrets.toml] serve

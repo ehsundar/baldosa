@@ -29,15 +29,15 @@ advertising platform (yet).
 
 | Idea | Summary | Read more |
 |---|---|---|
-| Finite world that wraps | A rectangle of tiles around `(0, 0)`; walking off one edge brings you back on the other. The admin grows each edge independently. | [Grid & rendering](docs/03-grid-and-rendering.md) |
-| Level of detail | Far away → one colour per tile; closer → thumbnails; closest → full pictures. | [Grid & rendering](docs/03-grid-and-rendering.md) |
-| Coins, not money | A closed-loop internal coin, gifted by the admin or via voucher codes. No real payments in v1. | [Coins & rentals](docs/05-coins-and-rentals.md) |
-| Rent a tile | Spend coins to rent a tile for a period; put up a picture, text, link and contact. | [Coins & rentals](docs/05-coins-and-rentals.md) |
+| Finite world that wraps | A rectangle of tiles around `(0, 0)`; walking off one edge brings you back on the other. The admin grows each edge independently. | [Grid & rendering](tiles/docs/grid-and-rendering.md) |
+| Level of detail | Far away → one colour per tile; closer → thumbnails; closest → full pictures. | [Grid & rendering](tiles/docs/grid-and-rendering.md) |
+| Coins, not money | A closed-loop internal coin, gifted by the admin or via voucher codes. No real payments in v1. | [Coins & rentals](tiles/docs/coins-and-rentals.md) |
+| Rent a tile | Spend coins to rent a tile for a period; put up a picture, text, link and contact. | [Coins & rentals](tiles/docs/coins-and-rentals.md) |
 | Native clients | Web (TypeScript + WebGL2; React + shadcn/ui from the shared BUI package, static builds only) and iOS (Swift + SwiftUI + Metal). | [ADR-0007](docs/adr/0007-native-clients.md), [ADR-0020](docs/adr/0020-shared-bui-react-shadcn-static-web.md) |
-| Server-driven UI | Every screen around the grid is described by the server (our own *Baldosa UI* protocol) and rendered natively by each client. | [Server-driven UI](docs/12-server-driven-ui.md) |
-| Rust backend | `axum` + PostgreSQL on a Hetzner VM, behind Cloudflare. | [Architecture](docs/02-architecture.md) |
-| Process on write, read from the bucket | Images, accent colours, chunks and tile details are computed once when they change and published to R2; browsing never hits the server. | [Published content](docs/13-published-content.md) |
-| Google login | Sign in with Google on both platforms; the server issues its own sessions. | [Auth](docs/07-auth.md) |
+| Server-driven UI | Every screen around the grid is described by the server (our own *Baldosa UI* protocol) and rendered natively by each client. | [Server-driven UI](bui/docs/server-driven-ui.md) |
+| Rust backend | `axum` + PostgreSQL on a Hetzner VM, behind Cloudflare. | [Architecture](tiles/docs/architecture.md) |
+| Process on write, read from the bucket | Images, accent colours, chunks and tile details are computed once when they change and published to R2; browsing never hits the server. | [Published content](tiles/docs/published-content.md) |
+| Google login | Sign in with Google on both platforms; the server issues its own sessions. | [Auth](tiles/docs/auth.md) |
 
 ## Tech stack (proposed)
 
@@ -59,8 +59,8 @@ One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019
 ```
 ./
 ├── README.md              ← you are here
-├── docs/                  ← product, architecture, ADRs, runbooks (shared)
-├── cli/  kit/            ← the one binary `baldosa` that runs every app, and the app template (docs/24-apps.md)
+├── docs/                  ← the index of every doc, ADRs, decision log, development guide (shared)
+├── cli/  kit/            ← the one binary `baldosa` that runs every app, and the app template (kit/docs/app-template.md)
 ├── config/                ← development configuration (dev.toml) and your local secrets
 ├── tiles/                 ← Baldosa's code
 │   ├── core/  server/     ← Rust: domain logic; the app (API, screens, migrations)
@@ -74,6 +74,8 @@ One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019
 ├── store/                 ← the store and the platform coin wallet: server (Rust) and web app (on @ehsandar/bui)
 ├── identity/              ← platform sign-in service (Rust)
 ├── platform/              ← the VM: Caddy gateway, tunnel, systemd units, PostgreSQL, backups, VPN, deploy
+│
+│   every module keeps its own design docs in <module>/docs/ (runbooks in <module>/docs/runbooks/)
 ├── landing/               ← the personal landing page
 └── .github/workflows/     ← CI / CD
 ```
@@ -82,12 +84,12 @@ One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019
 
 Start at the [documentation index](docs/README.md). Suggested reading order:
 
-1. [Product definition](docs/01-product.md) — what Baldosa is and what v1 includes
-2. [Architecture](docs/02-architecture.md) — the big picture
-3. [Grid & rendering](docs/03-grid-and-rendering.md) — the heart of the project
-4. [Server-driven UI](docs/12-server-driven-ui.md) — how screens reach every native client
-5. [Published content](docs/13-published-content.md) — why reads come from the bucket
-6. [Roadmap](docs/11-roadmap.md) — what gets built in which order
+1. [Product definition](tiles/docs/product.md) — what Baldosa is and what v1 includes
+2. [Architecture](tiles/docs/architecture.md) — the big picture
+3. [Grid & rendering](tiles/docs/grid-and-rendering.md) — the heart of the project
+4. [Server-driven UI](bui/docs/server-driven-ui.md) — how screens reach every native client
+5. [Published content](tiles/docs/published-content.md) — why reads come from the bucket
+6. [Roadmap](tiles/docs/roadmap.md) — what gets built in which order
 
 ## Licence
 

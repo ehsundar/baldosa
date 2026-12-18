@@ -1,5 +1,5 @@
 # The one Cargo workspace (ADR-0033): every Rust crate of the repository, one lockfile, one target/.
-# The binary is `baldosa` (cli/); each app is a library implementing kit::App (docs/24-apps.md).
+# The binary is `baldosa` (cli/); each app is a library implementing kit::App (kit/docs/app-template.md).
 [workspace]
 resolver = "3"
 members = [
@@ -33,7 +33,7 @@ bui-server = { path = "bui/server" }
 # Pub/sub, retries and schedules in our own Postgres (ADR-0027), with its admin screens.
 bus = { path = "bus", features = ["admin"] }
 media = { path = "media" }
-# Asking messaging for a message (docs/23-messaging.md §7.1).
+# Asking messaging for a message (messaging/docs/messaging.md §7.1).
 messaging-client = { path = "messaging/client" }
 
 anyhow = "1"

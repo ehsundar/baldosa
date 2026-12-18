@@ -1,4 +1,4 @@
-# The wording of one message template (docs/23-messaging.md §5, ADR-0030). One document per message
+# The wording of one message template (messaging/docs/messaging.md §5, ADR-0030). One document per message
 # template, named by external_ref `message:<template id>` (`message:platform.invitation`), written by
 # editors in the admin screens (`cms seed` creates the first version from messaging/server/copy/). Every
 # save is a new revision; Messaging receives all the fields with `document.saved`, checks them against

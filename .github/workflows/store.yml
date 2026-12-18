@@ -1,6 +1,6 @@
 name: store
 
-# The store and wallet (docs/20-store.md): the server (store/server, on the shared bus/) and the web app
+# The store and wallet (store/docs/store.md): the server (store/server, on the shared bus/) and the web app
 # (store/web, on the shared @ehsandar/bui), so BUI and bus changes run these checks too.
 on:
   # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,

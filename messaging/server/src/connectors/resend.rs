@@ -1,4 +1,4 @@
-//! Resend (docs/23-messaging.md §5): email over `POST {base_url}/emails`, and its webhooks.
+//! Resend (messaging/docs/messaging.md §5): email over `POST {base_url}/emails`, and its webhooks.
 //!
 //! - **Send.** `Authorization: Bearer <api_key>`, `Idempotency-Key: <dispatch id>` (Resend keeps it 24 h,
 //!   so a retried send never goes out twice), JSON `from`, `to`, `subject`, `html`, `text`, `reply_to`,

@@ -1,6 +1,6 @@
 name: cms
 
-# The CMS (docs/18-cms.md): the server (cms/server) and the web app (cms/web), which
+# The CMS (cms/docs/cms.md): the server (cms/server) and the web app (cms/web), which
 # builds on the shared @ehsandar/bui, so BUI changes run these checks too.
 on:
   # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,

@@ -1,4 +1,4 @@
-//! Page events on the CMS's bus (docs/18-cms.md §8, ADR-0029): every admin change of a page is published
+//! Page events on the CMS's bus (cms/docs/cms.md §8, ADR-0029): every admin change of a page is published
 //! in the transaction that makes it, keyed by the page id. Nothing subscribes yet; they are history
 //! (`/admin/bus`) and the hook for later consumers. Documents publish their own
 //! (`crate::documents::events`).

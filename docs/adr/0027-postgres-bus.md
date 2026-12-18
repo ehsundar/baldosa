@@ -32,7 +32,7 @@ heavy."
 7. Messages, deliveries and attempts are kept for `retention_days`, with correlation and causation ids, a
    timeline view and optional BUI admin screens. Business records never depend on that history.
 
-Detail: [Bus](../21-bus.md).
+Detail: [Bus](../../bus/docs/bus.md).
 
 ## Alternatives considered
 

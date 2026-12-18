@@ -18,7 +18,7 @@ requirements:
 ## Decision
 
 Design and own a **small, typed, JSON-based SDUI protocol — Baldosa UI (BUI)** — specified in
-[12 · Server-driven UI](../12-server-driven-ui.md):
+[Server-driven UI](../../bui/docs/server-driven-ui.md):
 
 - Closed vocabulary of ~30 semantic components and ~10 actions; layout is semantic, not pixel-based.
 - Defined as Rust types (`baldosa-ui` crate, serde + schemars) → JSON Schema → generated Swift and TypeScript types.
@@ -48,6 +48,6 @@ Design and own a **small, typed, JSON-based SDUI protocol — Baldosa UI (BUI)**
 - Native look on every platform, and the server can change screens without app releases.
 - Business logic lives only on the server; clients stay thin, which suits a single developer.
 - The data API shrinks to what native parts need (grid, auth, media); everything else flows through
-  `/v1/ui/screens` and `/v1/ui/actions` (see [API](../06-api.md)).
+  `/v1/ui/screens` and `/v1/ui/actions` (see [API](../../tiles/docs/api.md)).
 - Screens require connectivity (cached copies help); acceptable for this product.
 - If BUI grows too large, migrating to DivKit is possible because both are JSON component trees with actions.

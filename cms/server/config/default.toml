@@ -1,6 +1,6 @@
-# CMS server configuration: defaults for local development (docs/18-cms.md).
+# CMS server configuration: defaults for local development (cms/docs/cms.md).
 #
-# Layers, later wins (docs/24-apps.md §4, ADR-0033):
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
 #   2. the top-level `environment` of the configuration
 #   3. the [cms] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
@@ -48,7 +48,7 @@ excerpt_chars = 120
 [limits.api]
 # Largest request body, in bytes (a Markdown block of markdown_chars fits).
 body_bytes = 262144
-# Largest BUI screen document, in bytes (docs/12-server-driven-ui.md §15).
+# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15).
 bui_screen_bytes = 100000
 # Longest Idempotency-Key, in bytes.
 idempotency_key_max_bytes = 128
@@ -58,7 +58,7 @@ idempotency_ttl_secs = 86400
 idempotency_claim_secs = 60
 
 # ---------------------------------------------------------------------------------------------------
-# Templates and documents (docs/22-content-templates.md, ADR-0029)
+# Templates and documents (cms/docs/content-templates.md, ADR-0029)
 # ---------------------------------------------------------------------------------------------------
 
 [storage]
@@ -106,14 +106,14 @@ events_url = "http://127.0.0.1:8091/internal/cms/events"
 templates = ["finexito.task-body"]
 
 [apps.messaging]
-# Messaging (docs/23-messaging.md §5) receives the wording of messages (messaging.copy) on its internal
+# Messaging (messaging/docs/messaging.md §5) receives the wording of messages (messaging.copy) on its internal
 # listener. Empty secret: not connected (cms.apps.messaging.secret; Messaging's messaging.cms.secret).
 secret = "dev-messaging-cms-secret"
 events_url = "http://127.0.0.1:8089/internal/cms/events"
 templates = ["messaging.copy"]
 
 [bus]
-# The bus (docs/21-bus.md): picture processing, cleanup and events to apps. Admin screens: /admin/bus.
+# The bus (bus/docs/bus.md): picture processing, cleanup and events to apps. Admin screens: /admin/bus.
 workers              = 4
 beat_ms              = 1_000
 lease_secs           = 120

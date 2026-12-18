@@ -1,4 +1,4 @@
-//! App-to-identity API on the internal listener (docs/16-identity.md §9). Apps authenticate with
+//! App-to-identity API on the internal listener (identity/docs/identity.md §9). Apps authenticate with
 //! their `service_secret` as a bearer token.
 //!
 //! | Request | Who | |

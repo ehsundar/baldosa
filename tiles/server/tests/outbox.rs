@@ -1,4 +1,4 @@
-//! The writers' outbox helpers (`docs/13-published-content.md` §5.1) against real Postgres: what each
+//! The writers' outbox helpers (`tiles/docs/published-content.md` §5.1) against real Postgres: what each
 //! change bumps and queues, and what the bucket shows after the publisher drains it.
 #![allow(clippy::unwrap_used)]
 

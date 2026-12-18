@@ -18,7 +18,7 @@ export const FIXTURE_MAX_SIZE = 1024;
 /** Share of fixture tiles that are rented. */
 export const FIXTURE_OCCUPANCY = 0.8;
 
-/** The documented `/v1/config` defaults (docs/06-api.md §2.1). */
+/** The documented `/v1/config` defaults (tiles/docs/api.md §2.1). */
 export const FIXTURE_CONFIG: ClientConfig = {
   bui_version: '1.0',
   cdn_base_url: FIXTURE_CDN_BASE,

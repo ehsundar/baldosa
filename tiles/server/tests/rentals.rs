@@ -1,5 +1,5 @@
 //! M4 rentals, listings, reports and the admin world, through the services and the real router
-//! (`docs/05-coins-and-rentals.md` §5–6, `docs/06-api.md` §3).
+//! (`tiles/docs/coins-and-rentals.md` §5–6, `tiles/docs/api.md` §3).
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -932,7 +932,7 @@ fn bus_limits() -> bus::Limits {
     tiles::config::Config::defaults().unwrap().limits.bus
 }
 
-/// `rentals-remind` (docs/05-coins-and-rentals.md §6): one `baldosa.rental-expiring` per paid period
+/// `rentals-remind` (tiles/docs/coins-and-rentals.md §6): one `baldosa.rental-expiring` per paid period
 /// end, a day before it, with the tile's link and its ad's title; a renewal re-arms it.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPool) {

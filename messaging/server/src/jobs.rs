@@ -1,4 +1,4 @@
-//! Messaging's bus (ADR-0027, docs/21-bus.md, docs/23-messaging.md §7). Every step of a message is a
+//! Messaging's bus (ADR-0027, bus/docs/bus.md, messaging/docs/messaging.md §7). Every step of a message is a
 //! delivery here, with retries, dead letters and a timeline; the admin's `/admin/bus` shows them.
 //!
 //! | Subscription | Pattern | Handler |

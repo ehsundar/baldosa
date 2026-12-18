@@ -1,4 +1,4 @@
-//! What the CMS publishes when a document changes (docs/22-content-templates.md §8.1). Subscriptions
+//! What the CMS publishes when a document changes (cms/docs/content-templates.md §8.1). Subscriptions
 //! `deliver.<app>` send these to the app owning the template ([`crate::jobs`]).
 //!
 //! | Topic | Payload |

@@ -1,4 +1,4 @@
-//! Stripe (docs/20-store.md §4.1, §6): a small client for the few REST calls the store makes, the
+//! Stripe (store/docs/store.md §4.1, §6): a small client for the few REST calls the store makes, the
 //! webhook, and the `payments` handler that turns Stripe's events into the store's own messages.
 //!
 //! - **Client.** Form-encoded calls with `reqwest` (no SDK): Checkout Sessions (create, read, expire),

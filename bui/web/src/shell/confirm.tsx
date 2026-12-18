@@ -1,5 +1,5 @@
 /**
- * Confirmations (`button.confirm`, untrusted links, docs/12-server-driven-ui.md §4.2): a shadcn
+ * Confirmations (`button.confirm`, untrusted links, bui/docs/server-driven-ui.md §4.2): a shadcn
  * AlertDialog driven by a promise. `const { confirm, dialog } = useConfirm()`: render `dialog`, call
  * `confirm(…)` from the host.
  */

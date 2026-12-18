@@ -1,6 +1,6 @@
 /**
  * Layout components: `vstack`, `hstack`, `section`, `list` (with pagination), `row`, `spacer`,
- * `divider`, `card` (docs/12-server-driven-ui.md §4.2), on shadcn's Item, Card and Separator.
+ * `divider`, `card` (bui/docs/server-driven-ui.md §4.2), on shadcn's Item, Card and Separator.
  */
 import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, ExternalLink } from 'lucide-react';

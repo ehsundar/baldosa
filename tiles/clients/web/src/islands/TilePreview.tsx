@@ -1,5 +1,5 @@
 /**
- * `tile_preview` island (docs/12-server-driven-ui.md §4.2): a tile drawn the way the wall draws it —
+ * `tile_preview` island (bui/docs/server-driven-ui.md §4.2): a tile drawn the way the wall draws it —
  * the accent colour as the base, the square picture covering it once loaded. DOM layers rather than a
  * second WebGL context (one context per page stays the budget).
  *

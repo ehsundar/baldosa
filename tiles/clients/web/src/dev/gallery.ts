@@ -1,6 +1,6 @@
 /**
  * `/dev/gallery` (development builds only): every conformance fixture as a screen, to compare
- * renderers side by side (docs/12-server-driven-ui.md §14). Actions sent from gallery screens never
+ * renderers side by side (bui/docs/server-driven-ui.md §14). Actions sent from gallery screens never
  * reach the API: they answer with a toast describing the request, and `ActionResult` fixtures are
  * applied by a "Run" button.
  */

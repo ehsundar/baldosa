@@ -1,5 +1,5 @@
 //! The content service (CMS): pages, posts and fragments in spaces, served as BUI on its own path and
-//! mounted or embedded by other apps (docs/18-cms.md, ADR-0021). Admin screens and actions are BUI
+//! mounted or embedded by other apps (cms/docs/cms.md, ADR-0021). Admin screens and actions are BUI
 //! too; every action needs a permission (ADR-0023).
 
 pub mod admin;
@@ -44,7 +44,7 @@ pub async fn connect(config: &Config) -> anyhow::Result<sqlx::PgPool> {
         .context("connecting to the database")
 }
 
-/// The CMS, run by the `baldosa` binary (docs/24-apps.md).
+/// The CMS, run by the `baldosa` binary (kit/docs/app-template.md).
 pub struct App {
     state: AppState,
 }

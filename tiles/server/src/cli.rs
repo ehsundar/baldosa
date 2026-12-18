@@ -1,4 +1,4 @@
-//! `baldosa tiles …`: Baldosa's commands (docs/24-apps.md §3, `docs/06-api.md` §4).
+//! `baldosa tiles …`: Baldosa's commands (kit/docs/app-template.md §3, `tiles/docs/api.md` §4).
 //!
 //! ```text
 //! baldosa tiles migrate                        apply pending migrations and exit
@@ -48,7 +48,7 @@ pub enum Command {
     },
     /// Seed a demo world for local development (refuses to run in production).
     Seed(SeedArgs),
-    /// Admin operations for scripting and emergencies (docs/06-api.md §4).
+    /// Admin operations for scripting and emergencies (tiles/docs/api.md §4).
     Admin {
         #[command(subcommand)]
         command: AdminCommand,
@@ -60,7 +60,7 @@ pub struct SeedArgs {
     /// Remove existing seed users (and everything they own) first.
     #[arg(long)]
     reset: bool,
-    /// World width in tiles (docs/10-development.md §6).
+    /// World width in tiles (docs/development.md §6).
     #[arg(long, default_value_t = 64)]
     width: u32,
     /// World height in tiles.
@@ -110,7 +110,7 @@ pub enum AdminCommand {
     /// Run one rental sweeper pass: ended rentals enter their grace window (their tiles leave the
     /// wall), rentals past it expire. `serve` runs it every `sweeper.interval_secs`.
     Sweep,
-    /// Media upkeep: run the cleanup now (`docs/08-media-pipeline.md`).
+    /// Media upkeep: run the cleanup now (`media/docs/media-pipeline.md`).
     Media {
         #[command(subcommand)]
         command: MediaCommand,

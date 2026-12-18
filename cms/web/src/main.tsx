@@ -1,5 +1,5 @@
 /**
- * The CMS's web app (docs/18-cms.md): the shared BUI shell (ADR-0020) showing the site's pages and the
+ * The CMS's web app (cms/docs/cms.md): the shared BUI shell (ADR-0020) showing the site's pages and the
  * blog. Every screen comes from the server (cms/server); editors find the admin screens at /cms/admin
  * (no nav item: the admin site's own look comes later).
  */

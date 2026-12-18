@@ -1,4 +1,4 @@
-//! Campaigns (docs/23-messaging.md §9): an admin sends one template, with one set of parameters, to many
+//! Campaigns (messaging/docs/messaging.md §9): an admin sends one template, with one set of parameters, to many
 //! people. The admin's screens and actions are [`crate::admin::campaigns`]; this module is the fan-out.
 //!
 //! **Lifecycle.** `draft` → `scheduled` (a `campaign.started` message due at `scheduled_at`) → `running`

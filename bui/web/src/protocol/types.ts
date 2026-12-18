@@ -1,6 +1,6 @@
 /**
  * Aliases over the generated BUI types (`src/gen/bui.ts`, from `bui/contracts/bui.schema.json`) and the
- * protocol constants this client implements (docs/12-server-driven-ui.md).
+ * protocol constants this client implements (bui/docs/server-driven-ui.md).
  */
 import type {
   Action,

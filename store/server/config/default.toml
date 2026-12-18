@@ -1,12 +1,12 @@
-# Store and wallet configuration: defaults for local development (docs/20-store.md §12).
+# Store and wallet configuration: defaults for local development (store/docs/store.md §12).
 #
-# Layers, later wins (docs/24-apps.md §4, ADR-0033):
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
 #   2. the top-level `environment` of the configuration
 #   3. the [store] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
 #   4. environment variables BALDOSA_STORE__<SECTION>__<KEY> (double underscore between levels)
 #
-# Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
+# Every cap lives under [limits] (tiles/docs/limits.md). No magic numbers in code.
 
 # "development" or "production". Production refuses the dev payment provider and
 # subscribers without a secret.
@@ -69,14 +69,14 @@ tax_id = ""
 prefix = "EHS"
 sequence_digits = 6
 
-# Apps that own grant types (docs/20-store-contract.md). The key is the app id; its grant types must
+# Apps that own grant types (store/docs/store-contract.md). The key is the app id; its grant types must
 # start with `<id>.`. Removing a block takes the app's products off sale.
 [subscribers.baldosa]
 internal_url = "http://127.0.0.1:8090/internal/store"
 # HMAC key for deliveries and for the app's calls back (store.subscribers.baldosa.secret).
 secret = "dev-baldosa-store-secret"
 
-# Messaging (docs/23-messaging.md, ADR-0030): the receipt of a paid order (store.receipt) is published as
+# Messaging (messaging/docs/messaging.md, ADR-0030): the receipt of a paid order (store.receipt) is published as
 # `messaging.send` with the order turning paid, and the `deliver.messaging` subscription posts it to
 # messaging's internal listener, signed. Shared HMAC key (store.messaging.secret; messaging's
 # messaging.apps.store.secret). Empty, or a development value in production: no receipts are sent.
@@ -86,7 +86,7 @@ internal_url = "http://127.0.0.1:8089"
 timeout_secs = 10
 
 [bus]
-# The bus (docs/21-bus.md, ADR-0027): payments and fulfilment run on it, in this database (schema `bus`).
+# The bus (bus/docs/bus.md, ADR-0027): payments and fulfilment run on it, in this database (schema `bus`).
 # Runs inside `serve`; the admin screens are at /admin/bus.
 workers              = 4
 beat_ms              = 1_000
@@ -212,7 +212,7 @@ body_bytes = 65_536
 # Largest request body on the internal listener, in bytes: a ledger import batch of
 # wallet.import_batch_max transfers fits.
 internal_body_bytes = 1_048_576
-# Largest BUI screen document, in bytes (docs/12-server-driven-ui.md §15).
+# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15).
 bui_screen_bytes = 200_000
 idempotency_key_max_bytes = 128
 idempotency_ttl_secs = 86_400

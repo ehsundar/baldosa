@@ -1,6 +1,6 @@
 //! Tile pictures: Baldosa's renders of the CMS's pictures (ADR-0029). `status = 'processing'` waits
 //! for `tile-images.render` on the bus; the lifecycle of their public variants is
-//! `docs/08-media-pipeline.md`'s.
+//! `media/docs/media-pipeline.md`'s.
 
 use sqlx::{PgConnection, PgExecutor, types::Json};
 use time::OffsetDateTime;

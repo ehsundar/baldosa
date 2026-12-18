@@ -1,5 +1,5 @@
 //! `[bus]` and `[limits.bus]`: every number the bus uses comes from the app's configuration
-//! (`docs/14-limits.md`); the crate has no defaults of its own.
+//! (`tiles/docs/limits.md`); the crate has no defaults of its own.
 
 use std::time::Duration;
 

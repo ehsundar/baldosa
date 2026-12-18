@@ -1,5 +1,5 @@
-//! The daily media cleanup (`docs/08-media-pipeline.md` §6) and the removal of superseded published
-//! documents (`docs/13-published-content.md` §5.2 step 5).
+//! The daily media cleanup (`media/docs/media-pipeline.md` §6) and the removal of superseded published
+//! documents (`tiles/docs/published-content.md` §5.2 step 5).
 //!
 //! Rows are deleted before objects: an image that a listing attached meanwhile is kept (the delete
 //! checks references), and an object whose row is gone is at worst left for the orphan sweep, never

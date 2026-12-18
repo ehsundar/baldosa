@@ -1,4 +1,4 @@
-//! Brand tokens served by `GET /v1/ui/theme` (`docs/12-server-driven-ui.md` §7).
+//! Brand tokens served by `GET /v1/ui/theme` (`bui/docs/server-driven-ui.md` §7).
 //!
 //! Ordinary components never carry colours, fonts or sizes; clients map semantic tokens to native
 //! styling. Only these brand tokens come from the server, cached by `version`.

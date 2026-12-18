@@ -1,4 +1,4 @@
-//! The `[identity]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! The `[identity]` section of the one configuration tree (kit/docs/app-template.md §4): the compiled-in
 //! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
 use std::collections::BTreeMap;
@@ -61,7 +61,7 @@ pub struct PeopleConfig {
     pub erase_interval_secs: u64,
 }
 
-/// A service that receives identity's events (docs/16-identity.md §14).
+/// A service that receives identity's events (identity/docs/identity.md §14).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SubscriberConfig {

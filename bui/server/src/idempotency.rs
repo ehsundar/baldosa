@@ -1,4 +1,4 @@
-//! Running a BUI action at most once per `(user, action, Idempotency-Key)` (docs/12-server-driven-ui.md
+//! Running a BUI action at most once per `(user, action, Idempotency-Key)` (bui/docs/server-driven-ui.md
 //! §4.3, ADR-0013): a retry with the same key and body replays the stored result, the same key with
 //! another body is an `idempotency_key_reused` error, a retry while the first request still runs is
 //! `request_in_progress`, and a transport failure releases the key so the client's retry runs again.

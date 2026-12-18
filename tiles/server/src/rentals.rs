@@ -1,4 +1,4 @@
-//! Renting tiles (`docs/05-coins-and-rentals.md` §5–6): [`create`], [`renew`] and the [`sweep`] that
+//! Renting tiles (`tiles/docs/coins-and-rentals.md` §5–6): [`create`], [`renew`] and the [`sweep`] that
 //! moves ended rentals through their grace window. Shared by the UI actions, the `rentals.sweep` bus
 //! handler (`jobs`), `baldosa tiles admin sweep` and the seed.
 //!
@@ -7,7 +7,7 @@
 //! `wallet_holds` row) and queues its capture on the bus ([`crate::wallet`]), and a hold whose
 //! transaction failed, or that was not needed (a replay), is released, so a refused rental (tile taken,
 //! caps) never charges anything. A rental or extension may instead be paid with a pass from the store
-//! (`docs/05-coins-and-rentals.md` §8): the pass use is written in the same transaction, under the same
+//! (`tiles/docs/coins-and-rentals.md` §8): the pass use is written in the same transaction, under the same
 //! idempotency key namespace as the coin payment. The database has the last word on overlap
 //! (`rentals_no_overlap`): of two members racing for one tile, one insert waits for the other and
 //! fails, and its transaction rolls back (its hold is released). Prices and every rental rule stay

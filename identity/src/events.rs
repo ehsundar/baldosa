@@ -1,4 +1,4 @@
-//! What identity publishes on its bus about people (ADR-0031, docs/16-identity.md §14), each in the
+//! What identity publishes on its bus about people (ADR-0031, identity/docs/identity.md §14), each in the
 //! transaction of the change. Subscribers listed under `[subscribers.<id>]` get them signed and retried
 //! ([`crate::jobs`]); with none, they are history in `/admin/bus`.
 //!

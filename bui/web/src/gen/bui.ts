@@ -2,7 +2,7 @@
 // run `just gen`.
 
 /**
- * BUI 1.2 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md.
+ * BUI 1.2 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.
  */
 export type BuiDocument = (Screen | ActionResult | Theme)
 /**
@@ -156,7 +156,7 @@ export type FormValue = (boolean | number | string | string[])
  */
 export type Key = string
 /**
- * Target zoom for `grid_focus`, by level of detail (`docs/03-grid-and-rendering.md` §6).
+ * Target zoom for `grid_focus`, by level of detail (`tiles/docs/grid-and-rendering.md` §6).
  */
 export type GridZoom = ("overview" | "medium" | "close")
 /**

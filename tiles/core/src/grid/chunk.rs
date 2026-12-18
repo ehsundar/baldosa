@@ -1,11 +1,11 @@
 //! Chunks on the absolute grid and the chunks to draw for a viewport, with wrapping
-//! (`docs/03-grid-and-rendering.md` §5 and §7, `docs/13-published-content.md` §2–3).
+//! (`tiles/docs/grid-and-rendering.md` §5 and §7, `tiles/docs/published-content.md` §2–3).
 
 use std::fmt;
 
 use super::{GridError, WorldBounds, parse_i32};
 
-/// Tiles per chunk edge. Fixed by design (`docs/14-limits.md` §5), deliberately not configurable.
+/// Tiles per chunk edge. Fixed by design (`tiles/docs/limits.md` §5), deliberately not configurable.
 pub const CHUNK_SIZE: i32 = 32;
 
 /// Chunk coordinates `(cx, cy)` of a chunk of [`CHUNK_SIZE`] × [`CHUNK_SIZE`] tiles.

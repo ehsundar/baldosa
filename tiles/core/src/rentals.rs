@@ -1,4 +1,4 @@
-//! Rental rules (`docs/05-coins-and-rentals.md` §5–6): offered durations, caps, the renewal arithmetic,
+//! Rental rules (`tiles/docs/coins-and-rentals.md` §5–6): offered durations, caps, the renewal arithmetic,
 //! the lifecycle phase of a rental and who may rent a tile.
 //!
 //! Times are Unix seconds passed in by the caller (no clock here). A rental pays for the period
@@ -32,7 +32,7 @@ pub enum RentalError {
     Overflow,
 }
 
-/// The rental caps of `[limits.rentals]` (`docs/14-limits.md` §4).
+/// The rental caps of `[limits.rentals]` (`tiles/docs/limits.md` §4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RentalCaps {
     pub active_per_user: u32,
@@ -40,7 +40,7 @@ pub struct RentalCaps {
     pub max_paid_ahead_days: u32,
 }
 
-/// `[pricing]` (`docs/05-coins-and-rentals.md` §5).
+/// `[pricing]` (`tiles/docs/coins-and-rentals.md` §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pricing<'a> {
     pub coins_per_day: i64,
@@ -73,7 +73,7 @@ impl Pricing<'_> {
     }
 }
 
-/// Checks the length of a rental paid with a tile pass (`docs/05-coins-and-rentals.md` §8): a pass buys
+/// Checks the length of a rental paid with a tile pass (`tiles/docs/coins-and-rentals.md` §8): a pass buys
 /// exactly its `days`, which need not be an offered duration but must respect the single-rental and
 /// paid-ahead caps like any purchase. Renewal passes are bounded by [`renew`] like paid extensions.
 pub fn check_pass_days(days: u32, caps: &RentalCaps) -> Result<(), RentalError> {
@@ -114,7 +114,7 @@ pub fn check_active_cap(active: u32, caps: &RentalCaps) -> Result<(), RentalErro
     Ok(())
 }
 
-/// Where a rental is in its lifecycle at `now` (`docs/05-coins-and-rentals.md` §6).
+/// Where a rental is in its lifecycle at `now` (`tiles/docs/coins-and-rentals.md` §6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     /// Paid: the tile shows the listing.

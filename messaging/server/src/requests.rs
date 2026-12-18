@@ -1,4 +1,4 @@
-//! Requests for messages (docs/23-messaging.md §7.1): `POST /internal/messages` on the internal listener,
+//! Requests for messages (messaging/docs/messaging.md §7.1): `POST /internal/messages` on the internal listener,
 //! signed by the asking app (`Messaging-App`, `Messaging-Signature`, its `apps.<id>.secret`), with an
 //! `Idempotency-Key`. The wire types are `messaging_client`'s.
 //!

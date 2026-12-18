@@ -1,5 +1,5 @@
 //! A small in-process sliding-window rate limiter keyed by user id or client address
-//! (`docs/14-limits.md` §7). One API process runs in production, so in-process state is the whole
+//! (`tiles/docs/limits.md` §7). One API process runs in production, so in-process state is the whole
 //! picture.
 
 use std::{

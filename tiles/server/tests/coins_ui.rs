@@ -1,5 +1,5 @@
-//! Coin screens and actions through the real router (`docs/06-api.md` §3,
-//! `docs/12-server-driven-ui.md`), against the fake store wallet: `/wallet`, admin grants, the admin
+//! Coin screens and actions through the real router (`tiles/docs/api.md` §3,
+//! `bui/docs/server-driven-ui.md`), against the fake store wallet: `/wallet`, admin grants, the admin
 //! area and its actions, and idempotent actions.
 #![allow(clippy::unwrap_used)]
 

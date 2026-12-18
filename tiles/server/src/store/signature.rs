@@ -1,4 +1,4 @@
-//! `Store-Signature` (`docs/20-store-contract.md` "Signing"): `t=<unix seconds>,v1=<lowercase hex
+//! `Store-Signature` (`store/docs/store-contract.md` "Signing"): `t=<unix seconds>,v1=<lowercase hex
 //! HMAC-SHA256(secret, "<t>.<METHOD>.<path?query>.<raw body>")>`, the same in both directions. The
 //! method (upper case) and the request target as sent (path with its prefix, plus `?query`) are
 //! signed, so a signed request cannot be replayed against another endpoint. Receivers refuse a missing or

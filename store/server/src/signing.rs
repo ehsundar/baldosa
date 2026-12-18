@@ -1,4 +1,4 @@
-//! Request signing between the store and apps, both directions (docs/20-store-contract.md):
+//! Request signing between the store and apps, both directions (store/docs/store-contract.md):
 //! `Store-Signature: t=<unix seconds>,v1=<lowercase hex HMAC-SHA256(secret, "<t>.<raw body>")>`.
 //! Verification compares in constant time (`Mac::verify_slice`) and refuses a `t` too far from now.
 //! Internal requests sign `<t>.<METHOD>.<path?query>.<raw body>` ([`sign_request`], [`verify_request`]);
@@ -49,7 +49,7 @@ pub fn sign(secret: &str, t: i64, body: &[u8]) -> String {
 }
 
 /// What an internal request's signature covers after `<t>.`: `<METHOD>.<path?query>.<raw body>`
-/// (docs/20-store-contract.md "Signing"), so a signed request cannot be replayed against another endpoint.
+/// (store/docs/store-contract.md "Signing"), so a signed request cannot be replayed against another endpoint.
 pub fn request_payload(method: &str, target: &str, body: &[u8]) -> Vec<u8> {
     let mut p = Vec::with_capacity(method.len() + target.len() + body.len() + 2);
     p.extend_from_slice(method.to_ascii_uppercase().as_bytes());

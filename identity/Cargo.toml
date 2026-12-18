@@ -1,6 +1,6 @@
 [package]
 name = "identity"
-description = "The platform's single sign-on and user identity service (run by the `baldosa` binary). docs/16-identity.md"
+description = "The platform's single sign-on and user identity service (run by the `baldosa` binary). identity/docs/identity.md"
 version = "0.1.0"
 edition = "2024"
 license = "UNLICENSED"

@@ -1,4 +1,4 @@
-//! Rendering (docs/23-messaging.md §3.1): a template, a copy revision and checked parameters become
+//! Rendering (messaging/docs/messaging.md §3.1): a template, a copy revision and checked parameters become
 //! what each channel shows. Pure: no database, no network, so every template is rendered in tests with
 //! its sample and seeded copy, and again for the admin's preview.
 //!
@@ -61,7 +61,7 @@ pub struct Rendered {
 }
 
 /// Why the person gets this email: the footer's sentence per category. A code fallback until a CMS
-/// fragment holds it (docs/23-messaging.md §3.1).
+/// fragment holds it (messaging/docs/messaging.md §3.1).
 pub fn footer_sentence(category: Category) -> &'static str {
     match category {
         Category::Transactional => {

@@ -1,5 +1,5 @@
 /**
- * The square-crop dialog of the `image_upload` island (docs/08-media-pipeline.md §2.1): a fixed square
+ * The square-crop dialog of the `image_upload` island (media/docs/media-pipeline.md §2.1): a fixed square
  * viewport over the picture; the user pans (drag, arrow keys) and zooms (wheel, pinch, the zoom
  * slider, `+` / `-`) the picture under it. The result is a crop in source pixels (`crop.ts`). For the
  * tile picture (position 0) it also shows how the square will look as a tile.

@@ -1,4 +1,4 @@
-//! `baldosa tiles seed`: a demo world for local development (`docs/10-development.md` §6).
+//! `baldosa tiles seed`: a demo world for local development (`docs/development.md` §6).
 //!
 //! Creates a world (64 × 64 by default), an admin, a handful of members and a few hundred listings with
 //! generated pictures (solid colour + initials). Picture variants are uploaded to the public bucket as

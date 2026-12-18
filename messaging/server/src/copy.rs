@@ -1,5 +1,5 @@
 //! Copy: the wording of a message template, a CMS document of template `messaging.copy` with
-//! `external_ref = message:<id>` (docs/23-messaging.md §3). Messaging keeps every revision it receives
+//! `external_ref = message:<id>` (messaging/docs/messaging.md §3). Messaging keeps every revision it receives
 //! and uses the newest valid one; [`check`] decides whether a revision is valid for its template.
 //!
 //! Placeholders are `{{name}}` and nothing else. A `url` parameter may only be a Markdown link's target,

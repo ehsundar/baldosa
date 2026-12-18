@@ -1,4 +1,4 @@
-//! UI API through the real router against Postgres (`docs/06-api.md` §3, `docs/12-server-driven-ui.md`):
+//! UI API through the real router against Postgres (`tiles/docs/api.md` §3, `bui/docs/server-driven-ui.md`):
 //! capability negotiation, `ETag` / 304, access, `update_required`, the M2 screens and actions.
 #![allow(clippy::unwrap_used)]
 

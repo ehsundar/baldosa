@@ -1,5 +1,5 @@
 //! A personal task manager: Inbox, projects, sections, tasks and sub-tasks, priorities, labels,
-//! built-in filters and search, with one-line quick add (docs/17-finexito.md).
+//! built-in filters and search, with one-line quick add (finexito/docs/finexito.md).
 //!
 //! Every write invalidates the one key `todos`, which every screen lists, so whatever is on screen
 //! refetches after a change.

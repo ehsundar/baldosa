@@ -1,4 +1,4 @@
-//! `baldosa`: every server app of ehsandar.dev in one binary (ADR-0033, docs/24-apps.md).
+//! `baldosa`: every server app of ehsandar.dev in one binary (ADR-0033, kit/docs/app-template.md).
 //!
 //! ```text
 //! baldosa [--config FILE]… serve [APP]… [--http] [--bus]   run apps (every app compiled in by default)

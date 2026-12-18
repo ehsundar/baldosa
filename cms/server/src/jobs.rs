@@ -1,4 +1,4 @@
-//! The CMS's bus (ADR-0027, docs/21-bus.md, docs/22-content-templates.md §7–8): pictures are processed,
+//! The CMS's bus (ADR-0027, bus/docs/bus.md, cms/docs/content-templates.md §7–8): pictures are processed,
 //! and every document change reaches the apps, through it. What runs, retries or died is in the admin
 //! screens at `/admin/bus`.
 //!

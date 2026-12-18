@@ -1,4 +1,4 @@
-# sqlx settings for the bus crate (docs/21-bus.md §5). Read by the query macros and sqlx-cli.
+# sqlx settings for the bus crate (bus/docs/bus.md §5). Read by the query macros and sqlx-cli.
 
 [common]
 # The macros check the bus's queries against the bus's own database, never the app's: apps build this

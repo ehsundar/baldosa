@@ -1,4 +1,4 @@
-//! The app template (docs/24-apps.md, ADR-0033).
+//! The app template (kit/docs/app-template.md, ADR-0033).
 //!
 //! Every server app is a library crate with one type implementing [`App`]; the `baldosa` binary loads
 //! its configuration, starts it and runs its roles ([`App::serve`], [`App::consume`]) or one of its

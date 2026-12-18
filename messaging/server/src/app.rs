@@ -53,7 +53,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))
         .route("/v1/ui/actions/{action_id}", post(ui::post_action))
         .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
-        // A host app's inbox (gateway mount, docs/23-messaging.md §8).
+        // A host app's inbox (gateway mount, messaging/docs/messaging.md §8).
         .route("/v1/mounts/{app}/ui/screens/inbox", get(inbox::get_list))
         .route(
             "/v1/mounts/{app}/ui/screens/inbox/{*rest}",

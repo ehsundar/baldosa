@@ -1,4 +1,4 @@
-//! Content administration as BUI (docs/18-cms.md §5, ADR-0021 decision 4): screens under `/admin`
+//! Content administration as BUI (cms/docs/cms.md §5, ADR-0021 decision 4): screens under `/admin`
 //! and `admin.*` actions, built like any other screen and action. The screens need `cms.admin.view`,
 //! each action `cms.<action id>` (ADR-0023; the role `cms.editor` grants `cms.admin.*`). Hiding a button
 //! is never the boundary.

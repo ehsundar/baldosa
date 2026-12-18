@@ -1,4 +1,4 @@
-//! Screen builders, one module per screen (`docs/12-server-driven-ui.md` §12), and the route registry.
+//! Screen builders, one module per screen (`bui/docs/server-driven-ui.md` §12), and the route registry.
 //!
 //! To add a screen: write `fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, …>` in a
 //! module here and add one [`ScreenRoute`] line to [`ROUTES`].

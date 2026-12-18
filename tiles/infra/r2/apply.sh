@@ -9,7 +9,7 @@
 #   tiles/infra/r2/apply.sh    (or: just r2-apply)
 #   tiles/infra/r2/apply.sh --dry-run  print the wrangler commands instead of running them
 #
-# R2 API tokens (S3 access keys) cannot be created by wrangler; see docs/runbooks/server-setup.md §1.
+# R2 API tokens (S3 access keys) cannot be created by wrangler; see platform/docs/runbooks/server-setup.md §1.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)

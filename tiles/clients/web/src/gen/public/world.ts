@@ -7,7 +7,7 @@
 export interface WorldDocument {
 bounds: Bounds
 /**
- * BUI version of the pre-built public screens (`docs/13-published-content.md` §4).
+ * BUI version of the pre-built public screens (`tiles/docs/published-content.md` §4).
  */
 bui_baseline: string
 /**

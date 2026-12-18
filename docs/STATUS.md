@@ -104,10 +104,10 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
 
 ## Production — native layout since 2026-12-05
 
-Live at `https://ehsandar.dev` ([Infrastructure](09-infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
+Live at `https://ehsandar.dev` ([Infrastructure](../platform/docs/infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
 Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and Baldosa's API as systemd
 units (since 2026-12-18 one binary, `baldosa@<app>`), Baldosa's web build and the landing page (`/`) as static directories. No containers. Finexito's
-rewrite (Rust server + `@ehsandar/bui` web app at `/finexito`, [Finexito](17-finexito.md)) is in the
+rewrite (Rust server + `@ehsandar/bui` web app at `/finexito`, [Finexito](../finexito/docs/finexito.md)) is in the
 repository and deploys with the rest; live since 2026-12-06. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
 nightly backup is a systemd timer. Verified on 2026-12-05: every public route, the redirects of the old
 hostnames, cache headers, release / rollback on the VM, admin commands through `platform run`, and a backup
@@ -118,9 +118,9 @@ Still open for a human:
 1. **First GitHub deploy of this layout:** push `main` and watch `deploy` (`just deploy`). The VM runs the
    binaries of `b482d28`, taken from that deploy's images.
 2. **Backups:** confirm tonight's dumps in `baldosa-backups` (`journalctl -u platform-backup`), then rehearse
-   a restore against R2 ([backup & restore](runbooks/backup-restore.md)).
+   a restore against R2 ([backup & restore](../platform/docs/runbooks/backup-restore.md)).
 3. **Scoped R2 tokens:** production uses a shared all-buckets key; create the `baldosa-api` and
-   `baldosa-backup` tokens ([server setup §1](runbooks/server-setup.md)) and swap them into `/etc/baldosa/secrets/tiles.toml`
+   `baldosa-backup` tokens ([server setup §1](../platform/docs/runbooks/server-setup.md)) and swap them into `/etc/baldosa/secrets/tiles.toml`
    and `/etc/platform/backup.env`.
 4. **Old secrets:** the previous `.env` files are in `/root/pre-native/` on the VM; delete them once nothing
    is missing.
@@ -137,7 +137,7 @@ Still open for a human:
 contracts (`bui/rust`, `bui/contracts`), the axum plumbing `bui-server` (`bui/server`), and the web package
 `@ehsandar/bui` (`bui/web`: shadcn/ui, the renderer, an app shell; `just gallery`). BUI 1.1 adds `menu`,
 checkbox rows, row badges and indent; 1.0 clients get fallbacks from the server. Finexito's todo app is
-rewritten on it ([Finexito](17-finexito.md)), and Baldosa's web client moved from Lit to it: the wall is
+rewritten on it ([Finexito](../finexito/docs/finexito.md)), and Baldosa's web client moved from Lit to it: the wall is
 unchanged, the shell, panel, dock and islands are React. Live since 2026-12-06: Finexito at `/finexito`
 (its migration created its tables next to the old app's, which are left in place), Baldosa's React client at
 `/baldosa`.
@@ -145,7 +145,7 @@ unchanged, the shell, panel, dock and islands are React. Live since 2026-12-06: 
 ## CMS and platform roles — 2026-12-06
 
 [ADR-0021](adr/0021-cms-content-service-mounts-and-embeds.md), [ADR-0022](adr/0022-platform-roles.md),
-[CMS](18-cms.md): the content service `cms/` (server on :8084, web app at `/c/`) with spaces, pages,
+[CMS](../cms/docs/cms.md): the content service `cms/` (server on :8084, web app at `/c/`) with spaces, pages,
 posts and fragments, Markdown and BUI blocks, drafts and revisions, and BUI admin screens and actions for
 editors. Apps show its pages at `/<app>/pages/…` through a gateway mount (`cms_pages`, Baldosa and Finexito)
 and pieces inside their screens with BUI 1.2's `embed` (web renderer done; Baldosa's buy screen and listing
@@ -159,7 +159,7 @@ is still to come, and editors need a role granted (`platform run identity admin 
 
 ## Admin site — 2026-12-09
 
-[ADR-0024](adr/0024-admin-site-assembled-from-app-sections.md), [Admin site](19-admin.md): one admin site at
+[ADR-0024](adr/0024-admin-site-assembled-from-app-sections.md), [Admin site](../admin/docs/admin.md): one admin site at
 `/admin/` (`admin/web`, `createAdminApp` from `@ehsandar/bui`) assembled at run time from the apps the identity
 service registers, each serving its own section with the admin kit (`bui_server::admin`, `GET /v1/admin`).
 Sections: Platform (identity at `/auth/admin`: people, suspend/restore/sign out, grant/revoke roles within the
@@ -176,12 +176,12 @@ others `platform.admin`, `finexito.admin`… as needed.
 ## Store, wallet and Baldosa passes — 2026-12-12 (built locally, not deployed)
 
 [ADR-0025](adr/0025-store-service-and-grant-events.md), [ADR-0026](adr/0026-platform-wallet.md),
-[Store and wallet](20-store.md), wire contract [20-store-contract.md](20-store-contract.md). New service `store/`
+[Store and wallet](../store/docs/store.md), wire contract [../store/docs/store-contract.md](../store/docs/store-contract.md). New service `store/`
 (`store/server` on `:8085` public / `:8086` internal, `store/web`, database `store`): plans, products as immutable
 JSON revisions with grants validated against the owning app's schema, prices per currency (minor units) or coins,
 the dev provider and Stripe Checkout (webhook, reconciler, settlement follow-up), invoices and credit notes,
 refunds that revoke grants, coin purchases, the platform coin wallet (ledger, vouchers, holds), the whole flow on
-the [bus](21-bus.md) with signed, retried deliveries to apps and dead letters, and one **Store** admin section
+the [bus](../bus/docs/bus.md) with signed, retried deliveries to apps and dead letters, and one **Store** admin section
 (Wallet entries inside it). `store seed` loads plans *Baldosa tiles* and *Coins* with `tile-1`, `tiles-3-renew-2`,
 `coins-100`, `coins-550`.
 
@@ -190,21 +190,21 @@ pass" when renting and renewing, passes on the wallet and admin user screens. It
 wallet (hold → write → capture through the bus, with reconcile and an attention list): Baldosa's own ledger and
 vouchers are retired by migration 0025 ([ADR-0028](adr/0028-baldosa-local-ledger-retired.md)), which refuses to
 run until a database's ledger was moved with `baldosa tiles admin migrate-ledger` from the release before it
-([Platform runbook](runbooks/platform.md) §7).
+([Platform runbook](../platform/docs/runbooks/platform.md) §7).
 
 Verified locally end to end through the gateway: seed; buy the starter pack with the dev provider (invoice,
 both grants applied in Baldosa); buy coins; migrate Baldosa's ledger (317 transfers, every balance matched, a
 re-run imported nothing); rent one tile with a pass and one with coins (hold captured on both sides); full refund
 with one pass already used (2 of 3 taken back, credit note); coin-order reversal; store ledger check OK. Both
 services were reviewed and the findings fixed. Not yet done: real Stripe test-mode run (`stripe listen`), production
-deploy (`/etc/baldosa/secrets/store.toml`, database, backups — [Platform runbook](runbooks/platform.md) §6), legal/tax open questions
-in [Store §16](20-store.md#16-open-questions), the production ledger move (runbook §7, before deploying
+deploy (`/etc/baldosa/secrets/store.toml`, database, backups — [Platform runbook](../platform/docs/runbooks/platform.md) §6), legal/tax open questions
+in [Store §16](../store/docs/store.md#16-open-questions), the production ledger move (runbook §7, before deploying
 migration 0025). The store was deployed to production on 2026-12-12 with payments off (no Stripe keys yet);
 voucher redemption there is rate-limited per member and per address.
 
 ## Content from the CMS — 2026-12-13
 
-[ADR-0029](adr/0029-cms-templates-and-documents.md), [Templates and documents](22-content-templates.md) (§0 lists
+[ADR-0029](adr/0029-cms-templates-and-documents.md), [Templates and documents](../cms/docs/content-templates.md) (§0 lists
 what differs from the proposal). The CMS has templates (repo files: `baldosa.ad`, `finexito.task-body`), people's
 documents with generated BUI forms, picture uploads through the shared `media` crate on its bus, an internal API
 (`:8087`) and signed events to apps; every app gets a `/content/` mount at the gateway. Baldosa's ads are CMS
@@ -212,7 +212,7 @@ documents: the listing editor and Baldosa's upload routes and image worker are g
 ad picker (`rental.attach_ad`), Baldosa projects ads from the bus and renders its own tile pictures from the CMS's
 masters, and the tile sheet comes from the CMS (bucket sheet as the fallback). Finexito's task descriptions are
 CMS documents, synced both ways on its bus and shown with `embed`. The first deploy needs no hand steps
-(`deploy.sh`'s `cms_link_setup`, Baldosa's start-up `warmup.rs`; [deploy runbook](runbooks/deploy.md)); old
+(`deploy.sh`'s `cms_link_setup`, Baldosa's start-up `warmup.rs`; [deploy runbook](../platform/docs/runbooks/deploy.md)); old
 listings, pictures, uploads and descriptions are dropped (fresh start).
 
 Verified locally end to end through the gateway: dev sign-in; picture upload to the CMS (presigned `PUT` to
@@ -224,8 +224,8 @@ moved yet: Baldosa's publisher outbox onto the bus.
 
 ## People before they sign in — 2026-12-14 (built locally, not deployed)
 
-[ADR-0031](adr/0031-people-before-sign-in.md), [Identity §14](16-identity.md#14-people-before-they-sign-in-and-events):
-step 1 of the proposed messaging service ([ADR-0030](adr/0030-messaging-service.md), [Messaging](23-messaging.md)).
+[ADR-0031](adr/0031-people-before-sign-in.md), [Identity §14](../identity/docs/identity.md#14-people-before-they-sign-in-and-events):
+step 1 of the proposed messaging service ([ADR-0030](adr/0030-messaging-service.md), [Messaging](../messaging/docs/messaging.md)).
 Identity can create a person from an email before they sign in (admin **Add someone**, `baldosa identity admin invite`,
 `POST /internal/users` for apps with `create_people`, capped per app per day); their first Google sign-in with
 that verified email claims the row and keeps the id. People who never signed in can be erased (admin, CLI, and
@@ -239,7 +239,7 @@ database. Next: the messaging service (step 2).
 
 ## Messaging core — 2026-12-16 (built locally, not deployed)
 
-Step 2 of [Messaging](23-messaging.md) ([ADR-0030](adr/0030-messaging-service.md), as built in §15a):
+Step 2 of [Messaging](../messaging/docs/messaging.md) ([ADR-0030](adr/0030-messaging-service.md), as built in §15a):
 `messaging/` (server and `messaging-client`). Message templates as code (`platform.invitation`); wording
 from the CMS (`messaging.copy` editor documents in the space `messaging`, `external_ref`, `on_save`, seeded
 from `messaging/server/copy/`, every revision kept and checked by `copy-check`); signed requests at
@@ -254,7 +254,7 @@ databases. Next: step 3, the inbox in apps.
 
 ## Inbox in apps — 2026-12-17 (development gateway only)
 
-Step 3 of [Messaging](23-messaging.md) (§15b): the `messaging_inbox` gateway snippet (imported by
+Step 3 of [Messaging](../messaging/docs/messaging.md) (§15b): the `messaging_inbox` gateway snippet (imported by
 `Caddyfile.dev` for Baldosa, Finexito and the store; production with messaging's deploy), `<app>.inbox.*` in
 `member`, and the bell: `createApp({ inbox: true })` in Finexito and the store, an Inbox tab in Baldosa's
 dock, both on `UnreadPoller` in `@ehsandar/bui` (interval `limits.messaging.inbox_poll_secs`, sent with the
@@ -265,7 +265,7 @@ invitation in the inbox through each app's path, count, item and `inbox.*` actio
 
 ## Email through Resend — 2026-12-17 (built, not switched on in production)
 
-Step 4 of [Messaging](23-messaging.md) (§15c): provider **Resend**, a sender **per app**. The Resend
+Step 4 of [Messaging](../messaging/docs/messaging.md) (§15c): provider **Resend**, a sender **per app**. The Resend
 connector (idempotency key = dispatch id; retries on 429/5xx/401/403), its Svix-signed webhooks at
 `/messaging/hooks/resend` → `provider.event` → `dispatch-status` (delivered, bounced, complained, failed,
 suppressed; events kept 90 days), suppressions (migration 0003; checked at plan and send time, for every
@@ -278,11 +278,11 @@ builds always, releases once `vars.MESSAGING_ENABLED` is true), backups and `set
 messaging 36 unit and 22 integration tests (Svix's published signature example, Resend's request and refusal
 shapes, webhooks end to end against the dev database), clippy, `sqlx prepare --check`, both Caddyfiles
 validated with Caddy 2.10. Not verified: a real send (no Resend account yet) and the deploy itself. To switch
-it on: [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
+it on: [Platform runbook §7](../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
 
 ## First real messages — 2026-12-17 (built, not switched on in production)
 
-Step 5 of [Messaging](23-messaging.md) (§15d). **`baldosa.rental-expiring`**: Baldosa's bus schedule
+Step 5 of [Messaging](../messaging/docs/messaging.md) (§15d). **`baldosa.rental-expiring`**: Baldosa's bus schedule
 `rentals-remind` reminds each renter once per paid-period end, a day before it
 (`limits.rentals.expiry_reminder_secs`; `rentals.reminded_until`, migration 0027; a renewal re-arms it).
 **`store.receipt`**: the store's `receipt` subscription on `order.paid`, for money and coin orders. Both apps
@@ -299,7 +299,7 @@ Baldosa and the store. Not verified: a real send, and the deploy. During the bui
 
 ## Campaigns — 2026-12-18 (built, not deployed)
 
-Step 6 of [Messaging](23-messaging.md) (§15e): an admin sends one template to many people from the admin's
+Step 6 of [Messaging](../messaging/docs/messaging.md) (§15e): an admin sends one template to many people from the admin's
 **Campaigns** (compose, preview with its parameters, send me a test marked `[test]`, start, schedule, pause,
 resume, cancel). Audiences: pasted ids (up to `campaign_ids_max`, 1,000), a role, everyone, or imported people
 who never signed in (invitations); identity's `GET /internal/users` gained `origin`, and messaging may list
@@ -312,7 +312,7 @@ Not verified: a campaign end to end in the admin site's browser UI, and a real s
 
 ## One binary — 2026-12-18
 
-[ADR-0033](adr/0033-one-binary.md), [Apps](24-apps.md). Every server app is a library crate implementing
+[ADR-0033](adr/0033-one-binary.md), [Apps](../kit/docs/app-template.md). Every server app is a library crate implementing
 `kit::App` (config, start, serve, consume, its own commands), compiled into one binary `baldosa`
 (`cli/`): `baldosa serve [app…] [--http] [--bus]`, `baldosa check [app…]`, `baldosa <app> <command>`.
 One Cargo workspace at the root (one `Cargo.lock`, toolchain, `target/`). One configuration tree: each app's
@@ -354,9 +354,9 @@ runs one `baldosa@<app>` unit per app; CI is one `rust.yml` for the workspace.
 
 ## Suggested next steps
 
-0. Messaging: switch it on in production ([Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend):
+0. Messaging: switch it on in production ([Platform runbook §7](../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend):
    Resend account and DNS, `/etc/baldosa/secrets/messaging.toml`, `MESSAGING_ENABLED`); invitations, rental reminders and
-   receipts then go out (step 5 is built). Step 6 is campaigns ([§15](23-messaging.md#15-build-order)).
+   receipts then go out (step 5 is built). Step 6 is campaigns ([§15](../messaging/docs/messaging.md#15-build-order)).
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
 3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `tiles/contracts/openapi.json`),

@@ -1,4 +1,4 @@
-//! The gateway's `forward_auth` target (docs/16-identity.md §6): `GET /verify?app=<id>[&require=1]`
+//! The gateway's `forward_auth` target (identity/docs/identity.md §6): `GET /verify?app=<id>[&require=1]`
 //! on the internal listener.
 //!
 //! Caddy sends every app request's headers here first. A bearer access token (native apps) or the

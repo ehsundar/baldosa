@@ -1,4 +1,4 @@
-//! Finexito's configuration, the `[finexito]` section of the one configuration tree (docs/24-apps.md §4):
+//! Finexito's configuration, the `[finexito]` section of the one configuration tree (kit/docs/app-template.md §4):
 //! compiled-in `config/default.toml` under whatever the `baldosa` binary layers over it.
 
 use figment::{
@@ -30,7 +30,7 @@ pub struct Config {
     pub environment: Environment,
     pub server: ServerConfig,
     pub database: DatabaseConfig,
-    /// The bus (ADR-0027, `docs/21-bus.md`): pub/sub, retries and schedules in this database.
+    /// The bus (ADR-0027, `bus/docs/bus.md`): pub/sub, retries and schedules in this database.
     pub bus: bus::Config,
     /// The link to the CMS (ADR-0029): task descriptions are CMS documents.
     pub cms: CmsConfig,
@@ -45,7 +45,7 @@ pub struct InternalConfig {
     pub bind: String,
 }
 
-/// `[cms]`: the link to the CMS (docs/22-content-templates.md §9).
+/// `[cms]`: the link to the CMS (cms/docs/content-templates.md §9).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CmsConfig {

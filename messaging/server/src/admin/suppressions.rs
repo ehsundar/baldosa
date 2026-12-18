@@ -1,4 +1,4 @@
-//! The admin's Suppressions (docs/23-messaging.md §11): addresses that are no longer sent to.
+//! The admin's Suppressions (messaging/docs/messaging.md §11): addresses that are no longer sent to.
 //!
 //! | Route | Shows |
 //! |---|---|

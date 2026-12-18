@@ -1,4 +1,4 @@
-//! Vouchers (moved from Baldosa, docs/05-coins-and-rentals.md §4): an admin creates a code worth some
+//! Vouchers (moved from Baldosa, tiles/docs/coins-and-rentals.md §4): an admin creates a code worth some
 //! coins, redeemable a number of times until it expires or is disabled; each member redeems a code at most
 //! once. Codes are stored normalised: upper case, `A-Z 0-9` in groups joined by `-`.
 
@@ -84,7 +84,7 @@ pub fn normalise(code: &str, max_chars: usize) -> Option<String> {
 }
 
 /// What the store keeps to find a voucher: SHA-256 of the normalised code. Apps importing vouchers send
-/// it as lowercase hex (`code_hash`, docs/20-store-contract.md).
+/// it as lowercase hex (`code_hash`, store/docs/store-contract.md).
 pub fn code_hash(normalised: &str) -> Vec<u8> {
     Sha256::digest(normalised.as_bytes()).to_vec()
 }

@@ -1,5 +1,5 @@
 /**
- * Deep links `/@{x},{y}` and `/@{x},{y},{z}z` (docs/03-grid-and-rendering.md §7.2). The path must be
+ * Deep links `/@{x},{y}` and `/@{x},{y},{z}z` (tiles/docs/grid-and-rendering.md §7.2). The path must be
  * exactly `/@`, an integer, `,`, an integer, and optionally `,` and the zoom (tile size in dp: digits
  * then `z`, 1–99999); query and fragment are removed by the caller. Coordinates are returned as
  * written; canonicalise them with the current bounds.

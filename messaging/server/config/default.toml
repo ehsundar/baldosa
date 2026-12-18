@@ -1,12 +1,12 @@
-# Messaging configuration: defaults for local development (docs/23-messaging.md §12, ADR-0030).
+# Messaging configuration: defaults for local development (messaging/docs/messaging.md §12, ADR-0030).
 #
-# Layers, later wins (docs/24-apps.md §4, ADR-0033):
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
 #   2. the top-level `environment` of the configuration
 #   3. the [messaging] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
 #   4. environment variables BALDOSA_MESSAGING__<SECTION>__<KEY> (double underscore between levels)
 #
-# Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
+# Every cap lives under [limits] (tiles/docs/limits.md). No magic numbers in code.
 
 # "development" or "production". Production refuses an http public_origin and switches
 # off every link whose secret is empty or a development one (`dev-…`).
@@ -43,7 +43,7 @@ events_secret = "dev-messaging-identity-secret"
 secret = "dev-messaging-cms-secret"
 
 [unsubscribe]
-# Signs the unsubscribe links of non-transactional emails (docs/23-messaging.md §6;
+# Signs the unsubscribe links of non-transactional emails (messaging/docs/messaging.md §6;
 # messaging.unsubscribe.secret). Empty (or a dev- value in production): no links, so only
 # transactional emails are sent.
 secret = "dev-messaging-unsubscribe-secret"
@@ -61,7 +61,7 @@ templates = ["baldosa.*"]
 secret = "dev-store-messaging-secret"
 templates = ["store.*"]
 
-# External channels (docs/23-messaging.md §5). `connector` names a [connectors.*] entry; empty: the
+# External channels (messaging/docs/messaging.md §5). `connector` names a [connectors.*] entry; empty: the
 # channel is off and its dispatches are skipped ("channel off"). Production refuses a `dev` connector
 # unless `allow_dev_in_production` (staging), and switches the channel off instead.
 # `from` is the sender unless `senders` names the message's app (the template's prefix). `allow_only`
@@ -108,7 +108,7 @@ email = true
 email = false
 
 [bus]
-# The bus (docs/21-bus.md): every step of a message, copy checks and people events. Admin: /admin/bus.
+# The bus (bus/docs/bus.md): every step of a message, copy checks and people events. Admin: /admin/bus.
 workers              = 4
 beat_ms              = 1_000
 lease_secs           = 60
@@ -168,7 +168,7 @@ connector_timeout_secs = 30
 # recipients_per_request ids and params_bytes of parameters fits).
 body_bytes = 65536
 internal_body_bytes = 131072
-# Largest BUI screen document, in bytes (docs/12-server-driven-ui.md §15).
+# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15).
 bui_screen_bytes = 200000
 # Longest Idempotency-Key of a BUI action, in bytes.
 idempotency_key_max_bytes = 128

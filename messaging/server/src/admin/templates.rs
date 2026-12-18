@@ -1,4 +1,4 @@
-//! The admin's Templates screens (docs/23-messaging.md §11): each message template's definition, the
+//! The admin's Templates screens (messaging/docs/messaging.md §11): each message template's definition, the
 //! status of every copy revision received from the CMS (with its problems), and a preview per channel of
 //! the copy in use, rendered with the template's sample.
 //!

@@ -1,5 +1,5 @@
 /**
- * Square-crop maths for the `image_upload` island (docs/08-media-pipeline.md §2.1).
+ * Square-crop maths for the `image_upload` island (media/docs/media-pipeline.md §2.1).
  *
  * A crop is a square `{x, y, size}` in the pixel space of the **EXIF-oriented original** — exactly
  * the bytes that are uploaded (or, when the client had to downscale an over-cap original, the

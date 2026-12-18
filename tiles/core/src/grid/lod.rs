@@ -1,4 +1,4 @@
-//! Level-of-detail selection with hysteresis (`docs/03-grid-and-rendering.md` §6).
+//! Level-of-detail selection with hysteresis (`tiles/docs/grid-and-rendering.md` §6).
 
 use super::GridError;
 

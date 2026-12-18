@@ -1,4 +1,4 @@
-# A service notice an admin sends as a campaign (docs/23-messaging.md §9): planned maintenance, a change
+# A service notice an admin sends as a campaign (messaging/docs/messaging.md §9): planned maintenance, a change
 # to how something works. People can turn service email off; the inbox always has it. The admin writes
 # the headline and the message once for everyone; the CMS copy frames them.
 id = "platform.notice"

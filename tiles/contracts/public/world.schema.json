@@ -38,7 +38,7 @@
       "$ref": "#/$defs/Bounds"
     },
     "bui_baseline": {
-      "description": "BUI version of the pre-built public screens (`docs/13-published-content.md` §4).",
+      "description": "BUI version of the pre-built public screens (`tiles/docs/published-content.md` §4).",
       "type": "string"
     },
     "chunks": {

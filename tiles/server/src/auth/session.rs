@@ -1,4 +1,4 @@
-//! Who is signed in (`docs/07-auth.md`): the gateway (Caddy `forward_auth` → the identity service)
+//! Who is signed in (`tiles/docs/auth.md`): the gateway (Caddy `forward_auth` → the identity service)
 //! checks the platform session cookie or bearer token and adds `X-Auth-*` headers to the request;
 //! this middleware turns them into a [`SessionUser`] and the `MaybeUser` / `User` / `Admin` extractors.
 //!
@@ -39,9 +39,9 @@ use crate::{
     routes::health::DATABASE_UNAVAILABLE,
 };
 
-/// The CSRF header every non-bearer state-changing request must carry (`docs/07-auth.md` §2).
+/// The CSRF header every non-bearer state-changing request must carry (`tiles/docs/auth.md` §2).
 pub const CSRF_HEADER: &str = "x-baldosa-client";
-/// Gateway headers (set by the identity service, `docs/16-identity.md` §6).
+/// Gateway headers (set by the identity service, `identity/docs/identity.md` §6).
 pub const USER_ID_HEADER: &str = "x-auth-user-id";
 pub const SESSION_ID_HEADER: &str = "x-auth-session-id";
 pub const EMAIL_HEADER: &str = "x-auth-email";

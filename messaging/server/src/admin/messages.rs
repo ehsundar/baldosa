@@ -1,4 +1,4 @@
-//! The admin's Messages and Outbox screens (docs/23-messaging.md §11).
+//! The admin's Messages and Outbox screens (messaging/docs/messaging.md §11).
 //!
 //! | Route | Shows |
 //! |---|---|

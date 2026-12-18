@@ -1,5 +1,5 @@
 /**
- * In-memory screen cache (docs/12-server-driven-ui.md §8): the last document and `ETag` per route,
+ * In-memory screen cache (bui/docs/server-driven-ui.md §8): the last document and `ETag` per route,
  * so a cached screen renders instantly while it is revalidated (stale-while-revalidate). Entries are
  * dropped when an invalidation key they depend on (`refresh.keys`) is invalidated; keys match by exact
  * string equality.

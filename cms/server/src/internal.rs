@@ -1,4 +1,4 @@
-//! The internal API apps call (docs/22-content-templates.md §8.2), on its own loopback listener
+//! The internal API apps call (cms/docs/content-templates.md §8.2), on its own loopback listener
 //! (`internal.bind`, never routed by Caddy). Every request names the app in `Cms-App` and is signed with
 //! that app's `apps.<id>.secret` in `Cms-Signature` (`bui_server::signing`: `t=…,v1=…` over
 //! `<t>.<METHOD>.<path?query>.<raw body>`); anything else is `401`. An app may only touch documents of

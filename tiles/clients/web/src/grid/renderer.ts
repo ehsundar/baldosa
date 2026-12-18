@@ -1,5 +1,5 @@
 /**
- * Hand-written WebGL2 wall renderer (docs/03-grid-and-rendering.md §6.2, ADR-0007). Owns every GPU
+ * Hand-written WebGL2 wall renderer (tiles/docs/grid-and-rendering.md §6.2, ADR-0007). Owns every GPU
  * resource: programs, the unit quad, per-chunk colour instance buffers, per-LOD texture-array
  * atlases and the per-frame image instance buffers. It draws exactly what the wall hands it; the
  * wall decides what is visible and when a frame is needed (render only when dirty).
@@ -41,7 +41,7 @@ export type CreateRendererResult =
   { ok: true; renderer: GridRenderer } | { ok: false; reason: string };
 
 /*
- * Wall palette: the neutral (zinc) greys of the UI library (docs/15-design-system.md), so the wall
+ * Wall palette: the neutral (zinc) greys of the UI library (bui/docs/design-system.md), so the wall
  * and the panels over it read as one surface. The wall itself is the UI's `--wall`.
  */
 /** Empty tiles (the clear colour): zinc-900. */

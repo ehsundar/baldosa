@@ -1,5 +1,5 @@
 /*
- * BUI's design tokens: shadcn/ui's `neutral` theme on Tailwind CSS v4 (docs/15-design-system.md).
+ * BUI's design tokens: shadcn/ui's `neutral` theme on Tailwind CSS v4 (bui/docs/design-system.md).
  * An app imports this once (`@import "@ehsandar/bui/styles.css";`) and may override `--brand`.
  */
 @import 'tailwindcss';
@@ -126,7 +126,7 @@
     @apply bg-background text-foreground;
   }
   /* Everything you can click shows the pointer, in every app: Tailwind v4 dropped it for buttons, so it
-     is set here once rather than on each component (docs/15-design-system.md). A component that needs
+     is set here once rather than on each component (bui/docs/design-system.md). A component that needs
      another cursor (grab, crosshair) says so with a utility, which wins over this layer. Guarded by
      src/cursor.test.ts. */
   :where(

@@ -1,4 +1,4 @@
-//! `baldosa finexito …`: Finexito's commands (docs/24-apps.md §3).
+//! `baldosa finexito …`: Finexito's commands (kit/docs/app-template.md §3).
 
 use std::process::ExitCode;
 

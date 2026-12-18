@@ -1,11 +1,11 @@
 /**
- * HTTP access for BUI (docs/12-server-driven-ui.md §3, §4.3, §9), the same for every app:
+ * HTTP access for BUI (bui/docs/server-driven-ui.md §3, §4.3, §9), the same for every app:
  *
  * - `GET {api}/v1/ui/screens{route}` (with `If-None-Match`), `POST {api}/v1/ui/actions/{id}`,
  *   `GET {api}/v1/ui/theme`.
  * - Every request sends `Baldosa-Client: web/<app>/<version>`, `Baldosa-UI` and `Baldosa-Islands`, and
  *   `credentials: 'include'` (the platform's `HttpOnly` session cookie; the gateway turns it into identity
- *   headers, docs/16-identity.md §5).
+ *   headers, identity/docs/identity.md §5).
  * - Every write sends `X-Baldosa-Client: web` and a JSON body (the apps' CSRF check) and, for `call` and
  *   `submit`, an `Idempotency-Key`.
  */

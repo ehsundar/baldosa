@@ -1,4 +1,4 @@
-//! Actions (`docs/12-server-driven-ui.md` §4.3): data describing what should happen; the client executes them.
+//! Actions (`bui/docs/server-driven-ui.md` §4.3): data describing what should happen; the client executes them.
 
 use std::collections::BTreeMap;
 
@@ -81,7 +81,7 @@ pub enum Action {
     SignOut {},
 }
 
-/// Target zoom for `grid_focus`, by level of detail (`docs/03-grid-and-rendering.md` §6).
+/// Target zoom for `grid_focus`, by level of detail (`tiles/docs/grid-and-rendering.md` §6).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum GridZoom {

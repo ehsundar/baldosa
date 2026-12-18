@@ -1,4 +1,4 @@
-//! `store seed` (docs/20-store.md §13): the repository's catalogue (`store/catalogue.json`) for local
+//! `store seed` (store/docs/store.md §13): the repository's catalogue (`store/catalogue.json`) for local
 //! development, applied like the deploy applies it ([`crate::catalogue::apply`]). Products whose app is
 //! not answering (Baldosa's internal listener not running) fail with a line in the report; run the seed
 //! again once it is up.

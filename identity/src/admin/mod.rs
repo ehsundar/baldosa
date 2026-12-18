@@ -1,4 +1,4 @@
-//! The platform's section of the admin site (ADR-0024, docs/16-identity.md §13), and the app registry
+//! The platform's section of the admin site (ADR-0024, identity/docs/identity.md §13), and the app registry
 //! the site reads. Served on the public listener under `/auth/admin`, so the gateway's existing
 //! `/auth/*` rule reaches it; this service knows the session cookie itself and needs no
 //! `forward_auth`.

@@ -1,4 +1,4 @@
-//! The store's bus (ADR-0027, docs/21-bus.md): which subscriptions and schedules `serve` declares. What
+//! The store's bus (ADR-0027, bus/docs/bus.md): which subscriptions and schedules `serve` declares. What
 //! runs, retries or died is in the admin screens at `/admin/bus`.
 //!
 //! | Subscription | Pattern | Handler |

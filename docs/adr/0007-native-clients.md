@@ -27,7 +27,7 @@ and a few native islands.
 Principles:
 
 1. **Thin clients.** Business rules live on the server. Clients render grid data and BUI screens.
-2. **The grid is the only large hand-written component**, and it follows one design ([Grid & rendering](../03-grid-and-rendering.md))
+2. **The grid is the only large hand-written component**, and it follows one design ([Grid & rendering](../../tiles/docs/grid-and-rendering.md))
    implemented twice: instanced quads, a colour layer and an image layer with per-LOD texture atlases.
 3. **Shared conformance, not shared code.** Grid maths is re-implemented per platform and verified
    against the same JSON test vectors (`grid_vectors.json`). BUI renderers are verified against the same fixtures.

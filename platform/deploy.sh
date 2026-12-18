@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs what runs on the VM (ADR-0019, ADR-0033, docs/runbooks/deploy.md). Run as root on the VM; the
+# Installs what runs on the VM (ADR-0019, ADR-0033, platform/docs/runbooks/deploy.md). Run as root on the VM; the
 # deploy workflow copies a checkout's platform/ and landing/ plus the release tarballs to
 # /opt/platform/src over SSH and calls it. On the VM it is also the command `platform` (setup.sh links
 # /usr/local/sbin/platform here), e.g. `platform status`, `platform run tiles admin world`.
@@ -122,7 +122,7 @@ toml_fill() { # file key value: sets key when it is missing or empty; never over
 # Moves a VM from a binary and unit per app (identity, baldosa-api, finexito, cms, store, messaging;
 # /etc/<app>/env; the `baldosa` database) to baldosa@<app> units, TOML secrets and the `tiles` database.
 # Every step checks whether it is still needed, so it is safe on every deploy; delete it once every VM
-# has run it (docs/runbooks/deploy.md "One binary").
+# has run it (platform/docs/runbooks/deploy.md "One binary").
 one_binary_migration() {
     local unit app env key value toml line prefix db new backup=""
 

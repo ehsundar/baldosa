@@ -1,4 +1,4 @@
-//! Baldosa's calls to the store's internal wallet API (`docs/20-store-contract.md` "App → store"):
+//! Baldosa's calls to the store's internal wallet API (`store/docs/store-contract.md` "App → store"):
 //! holds, captures, releases, balances and app grants.
 //!
 //! Every call is signed like the store's calls to us (`Store-Subscriber: {store.subscriber_id}`,

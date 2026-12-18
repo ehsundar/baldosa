@@ -1,4 +1,4 @@
-//! The `[messaging]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! The `[messaging]` section of the one configuration tree (kit/docs/app-template.md §4): the compiled-in
 //! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
 use std::collections::BTreeMap;
@@ -156,7 +156,7 @@ impl std::fmt::Debug for CmsConfig {
     }
 }
 
-/// Unsubscribe links (docs/23-messaging.md §6).
+/// Unsubscribe links (messaging/docs/messaging.md §6).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnsubscribeConfig {
@@ -198,7 +198,7 @@ pub struct ChannelConfig {
     #[serde(default)]
     pub track: bool,
     /// Campaigns: messages a second this channel's campaign messages are paced at, below the
-    /// provider's rate limit so transactional messages keep room (docs/23-messaging.md §9).
+    /// provider's rate limit so transactional messages keep room (messaging/docs/messaging.md §9).
     #[serde(default = "one")]
     pub bulk_per_second: u32,
 }
@@ -284,7 +284,7 @@ pub struct Limits {
     pub bus: bus::Limits,
 }
 
-/// `[limits.messaging]` (docs/14-limits.md).
+/// `[limits.messaging]` (tiles/docs/limits.md).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagingLimits {

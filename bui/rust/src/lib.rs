@@ -1,5 +1,5 @@
 //! BUI: the server-driven UI protocol shared by every app in this repository
-//! (`docs/12-server-driven-ui.md`, ADR-0020). It started as Baldosa UI; some vocabulary is still
+//! (`bui/docs/server-driven-ui.md`, ADR-0020). It started as Baldosa UI; some vocabulary is still
 //! Baldosa's (`coin_amount`, `grid_focus`, the `tile_preview` and `grid_locator` islands, the theme's
 //! coin) and moves behind an app extension when Baldosa's web client migrates.
 //!
@@ -73,7 +73,7 @@ pub fn json_schema() -> serde_json::Value {
     if let Some(obj) = schema.as_object_mut() {
         obj.insert(
             "description".into(),
-            "BUI 1.2 documents: Screen, ActionResult or Theme. See docs/12-server-driven-ui.md."
+            "BUI 1.2 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md."
                 .into(),
         );
     }

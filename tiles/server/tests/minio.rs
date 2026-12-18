@@ -1,5 +1,5 @@
 //! End to end against the local MinIO (`just infra-up`): `baldosa tiles seed` + the publisher write real
-//! objects with the documented headers (`docs/13-published-content.md` §2).
+//! objects with the documented headers (`tiles/docs/published-content.md` §2).
 //!
 //! Each test uses its own throw-away bucket, so it never touches `baldosa-public`. When MinIO is not
 //! reachable the test is skipped with a note; set `REQUIRE_MINIO_TESTS=1` (CI with MinIO) to make

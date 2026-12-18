@@ -2,7 +2,7 @@
   "components": {
     "schemas": {
       "AuthSettings": {
-        "description": "Where clients sign people in and out: paths on the platform origin, served by the identity service\n(`docs/16-identity.md`).",
+        "description": "Where clients sign people in and out: paths on the platform origin, served by the identity service\n(`identity/docs/identity.md`).",
         "properties": {
           "sign_in_url": {
             "description": "Navigate here to sign in; append `&return_to=<path inside the app>` to come back.",
@@ -189,7 +189,7 @@
         "type": "object"
       },
       "GridSettings": {
-        "description": "Rendering constants shared by every client (`docs/03-grid-and-rendering.md`).",
+        "description": "Rendering constants shared by every client (`tiles/docs/grid-and-rendering.md`).",
         "properties": {
           "chunk_size": {
             "description": "Tiles per chunk edge.",
@@ -263,7 +263,7 @@
       },
       "PricingConfig": {
         "additionalProperties": false,
-        "description": "Rental pricing (`docs/05-coins-and-rentals.md` §5), published in `GET /v1/config`.",
+        "description": "Rental pricing (`tiles/docs/coins-and-rentals.md` §5), published in `GET /v1/config`.",
         "properties": {
           "coins_per_day": {
             "description": "Price of one tile for one day, in coins.",
@@ -615,7 +615,7 @@
       "name": "config"
     },
     {
-      "description": "Who is signed in (docs/07-auth.md). Sign-in itself is the platform identity service's (/auth/login); the gateway sends the user as X-Auth-* headers. Requests not authenticated by a bearer token must send X-Baldosa-Client on state-changing requests (CSRF).",
+      "description": "Who is signed in (tiles/docs/auth.md). Sign-in itself is the platform identity service's (/auth/login); the gateway sends the user as X-Auth-* headers. Requests not authenticated by a bearer token must send X-Baldosa-Client on state-changing requests (CSRF).",
       "name": "auth"
     }
   ]

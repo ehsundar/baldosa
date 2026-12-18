@@ -1,4 +1,4 @@
-# The platform gateway: one native Caddy, the only way in (ADR-0019, docs/09-infrastructure.md).
+# The platform gateway: one native Caddy, the only way in (ADR-0019, platform/docs/infrastructure.md).
 #
 #   Cloudflare (TLS, WAF, cache) → cloudflared → this Caddy on 127.0.0.1:8000 → a path rule → either a
 #   process on 127.0.0.1 or a static directory under /srv/www.
@@ -26,7 +26,7 @@ http://ehsandar.dev {
 	import security_headers
 	encode zstd gzip
 
-	# --- Identity (docs/16-identity.md) -------------------------------------------------------------
+	# --- Identity (identity/docs/identity.md) -------------------------------------------------------------
 	handle /auth/* {
 		reverse_proxy 127.0.0.1:8081
 	}
@@ -41,7 +41,7 @@ http://ehsandar.dev {
 		import spa /srv/www/tiles/current
 	}
 
-	# --- Finexito (docs/17-finexito.md) --------------------------------------------------------------
+	# --- Finexito (finexito/docs/finexito.md) --------------------------------------------------------------
 	import cms_pages /finexito finexito 127.0.0.1:8082 127.0.0.1:8084
 	import cms_content /finexito finexito 127.0.0.1:8082 127.0.0.1:8084
 	import messaging_inbox /finexito finexito 127.0.0.1:8082 127.0.0.1:8088
@@ -51,7 +51,7 @@ http://ehsandar.dev {
 		import spa /srv/www/finexito/current
 	}
 
-	# --- CMS: pages, blog, admin screens at /c (docs/18-cms.md) -----------------------------------------
+	# --- CMS: pages, blog, admin screens at /c (cms/docs/cms.md) -----------------------------------------
 	import authed_api /c/api cms 127.0.0.1:8082 127.0.0.1:8084
 	redir /c /c/ 308
 	handle_path /c/* {
@@ -63,7 +63,7 @@ http://ehsandar.dev {
 		redir * /c{uri} 308
 	}
 
-	# --- Store and wallet (docs/20-store.md) -----------------------------------------------------------
+	# --- Store and wallet (store/docs/store.md) -----------------------------------------------------------
 	# Stripe's webhook is public and has no platform sign-in: the store checks Stripe's signature itself.
 	# An exact path, so it wins over the authed_api's /store/api/*; the store sees /webhooks/stripe.
 	handle /store/api/webhooks/stripe {
@@ -78,14 +78,14 @@ http://ehsandar.dev {
 		import spa /srv/www/store/current
 	}
 
-	# --- Messaging (docs/23-messaging.md): its admin section's API; each app's inbox mount is in the app's
+	# --- Messaging (messaging/docs/messaging.md): its admin section's API; each app's inbox mount is in the app's
 	# block above (messaging_inbox). Until messaging has a release these answer 502 and the bells stay
 	# hidden. Resend's webhooks and the unsubscribe links have no platform sign-in: messaging checks the
 	# provider's signature, or the link's token, itself.
 	import messaging_public 127.0.0.1:8088
 	import authed_api /messaging/api messaging 127.0.0.1:8082 127.0.0.1:8088
 
-	# --- Admin site (docs/19-admin.md): a static shell; each app serves its own section through its API
+	# --- Admin site (admin/docs/admin.md): a static shell; each app serves its own section through its API
 	# above, and the platform's comes from identity under /auth/admin. -----------------------------------
 	redir /admin /admin/ 308
 	handle_path /admin/* {

@@ -1,4 +1,4 @@
-//! Holds (docs/20-store.md §7, docs/20-store-contract.md): an app reserves coins (member → holds), then
+//! Holds (store/docs/store.md §7, store/docs/store-contract.md): an app reserves coins (member → holds), then
 //! captures them (holds → revenue) or releases them (holds → member). Every step is idempotent: a retried
 //! place returns the same hold, a second capture or release of a settled hold answers like the first.
 //! A hold not settled within `limits.wallet.hold_ttl_secs` is released by the delayed message

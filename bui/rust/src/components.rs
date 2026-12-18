@@ -1,4 +1,4 @@
-//! BUI 1.0 components (`docs/12-server-driven-ui.md` §4.2).
+//! BUI 1.0 components (`bui/docs/server-driven-ui.md` §4.2).
 //!
 //! Every component is a JSON object with a `type` discriminator, an optional `id` and type-specific
 //! props. Layout is semantic: no positions, no pixel sizes. Optional props are omitted when unset;

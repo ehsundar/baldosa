@@ -1,4 +1,4 @@
-//! `/admin/bus/…`: the bus's ready-made admin screens (`bus::admin`, `docs/21-bus.md` §4) — subscriptions
+//! `/admin/bus/…`: the bus's ready-made admin screens (`bus::admin`, `bus/docs/bus.md` §4) — subscriptions
 //! and dead letters, messages filtered by topic, key, correlation or status, deliveries with their
 //! attempts, timelines and schedules. Their actions are in `ui::actions::admin` (`admin.bus.*`).
 

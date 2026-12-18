@@ -1,4 +1,4 @@
-//! Documents made from templates (docs/22-content-templates.md, ADR-0029): stored here, shown and edited
+//! Documents made from templates (cms/docs/content-templates.md, ADR-0029): stored here, shown and edited
 //! inside apps through the gateway's `cms_content` mount.
 //!
 //! - [`render`] — a document as BUI (the view nodes of its template) and its edit form.

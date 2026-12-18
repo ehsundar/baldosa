@@ -1,4 +1,4 @@
-//! Finexito: a personal task manager whose screens are BUI documents (docs/17-finexito.md).
+//! Finexito: a personal task manager whose screens are BUI documents (finexito/docs/finexito.md).
 
 pub mod admin;
 pub mod app;
@@ -37,7 +37,7 @@ pub async fn connect(config: &Config) -> anyhow::Result<sqlx::PgPool> {
         .context("connecting to the database")
 }
 
-/// Finexito, run by the `baldosa` binary (docs/24-apps.md).
+/// Finexito, run by the `baldosa` binary (kit/docs/app-template.md).
 pub struct App {
     state: AppState,
 }

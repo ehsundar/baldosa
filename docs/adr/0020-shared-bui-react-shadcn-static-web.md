@@ -66,5 +66,5 @@ library meant to grow with each app. Finexito, the next app, already ran a React
 - The `bui` crate must stay free of app concepts (coins, tiles, todos); app-specific components and islands
   go through the extension point and still need fallbacks (BUI §9).
 - Follow-up: rename the `Baldosa-*` capability headers when the wire format next takes a breaking change,
-  not before. Update `docs/02-architecture.md`, `docs/10-development.md`, `docs/12-server-driven-ui.md` §13
-  and `docs/15-design-system.md` as each piece moves.
+  not before. Update `tiles/docs/architecture.md`, `docs/development.md`, `bui/docs/server-driven-ui.md` §13
+  and `bui/docs/design-system.md` as each piece moves.

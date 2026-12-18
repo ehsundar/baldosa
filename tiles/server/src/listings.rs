@@ -1,5 +1,5 @@
 //! Listings: Baldosa's projection of ads, which are CMS documents (ADR-0029,
-//! docs/22-content-templates.md §9). [`attach`] shows one on a rental and [`report`] files a report;
+//! cms/docs/content-templates.md §9). [`attach`] shows one on a rental and [`report`] files a report;
 //! the projection itself is written by `crate::ads` from the CMS's events. Every public change is
 //! queued through `crate::outbox` in the same transaction.
 

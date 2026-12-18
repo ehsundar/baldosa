@@ -1,6 +1,6 @@
 name: finexito
 
-# Finexito (docs/17-finexito.md): the server (finexito/server) and the web app (finexito/web), which
+# Finexito (finexito/docs/finexito.md): the server (finexito/server) and the web app (finexito/web), which
 # builds on the shared @ehsandar/bui, so BUI changes run these checks too.
 on:
   # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,

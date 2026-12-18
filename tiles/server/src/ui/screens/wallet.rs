@@ -1,9 +1,9 @@
 //! `/wallet`: the member's balance in the platform wallet (ADR-0026), their passes from the store, and
 //! a link to the store's wallet (`{store.public_path}/wallet`) for the coin history and vouchers
-//! (`docs/06-api.md` §3.1).
+//! (`tiles/docs/api.md` §3.1).
 //!
 //! "Buy passes" and "Open wallet" link to the store and are offered to web clients only: the iOS app
-//! shows no buy buttons (App Store rules on digital goods, `docs/20-store.md` §1).
+//! shows no buy buttons (App Store rules on digital goods, `store/docs/store.md` §1).
 
 use bui::{Capabilities, Platform, Screen, build::*};
 use futures::future::BoxFuture;

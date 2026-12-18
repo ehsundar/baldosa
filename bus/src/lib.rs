@@ -1,5 +1,5 @@
 //! `bus`: pub/sub, retries, dead letters and one-second schedules inside an app's own PostgreSQL
-//! (ADR-0027, `docs/21-bus.md`).
+//! (ADR-0027, `bus/docs/bus.md`).
 //!
 //! - [`Publisher::publish`] writes a message in the caller's transaction and fans it out to one delivery
 //!   per matching subscription, so the message exists if and only if the change committed.

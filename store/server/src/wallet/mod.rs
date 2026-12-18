@@ -1,4 +1,4 @@
-//! The platform's coin wallet (docs/20-store.md §7, ADR-0026): the ledger ([`ledger`]), holds apps
+//! The platform's coin wallet (store/docs/store.md §7, ADR-0026): the ledger ([`ledger`]), holds apps
 //! place and capture or release ([`holds`]), vouchers ([`vouchers`]), credits (admin and app grants,
 //! coin products) and the ledger check ([`check`]). Every coin movement goes through
 //! [`ledger::transfer`].

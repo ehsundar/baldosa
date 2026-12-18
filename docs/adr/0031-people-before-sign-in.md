@@ -1,13 +1,13 @@
 # ADR-0031 · People can exist in identity before they first sign in
 
-- **Status:** Accepted (built 2026-12-14; detail in [Identity §14](../16-identity.md#14-people-before-they-sign-in-and-events))
+- **Status:** Accepted (built 2026-12-14; detail in [Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events))
 - **Date:** 2026-12-14
 
 ## Context
 
 Messaging ([ADR-0030](0030-messaging-service.md)) sends only to identity user ids. Some messages go to
 people who have never signed in: an invitation, a notice to an imported list, a gift of coins or a tile
-pass waiting for a friend. Today a user row is created only by signing in ([Identity §4](../16-identity.md#4-browser-sign-in)),
+pass waiting for a friend. Today a user row is created only by signing in ([Identity §4](../../identity/docs/identity.md#4-browser-sign-in)),
 so those people have no id.
 
 The owner's requirement (2026-12-14): identity must be able to create a person **without a sign-in**, so

@@ -1,4 +1,4 @@
-//! Connectors (docs/23-messaging.md §5): what sends one dispatch on one external channel. A connector
+//! Connectors (messaging/docs/messaging.md §5): what sends one dispatch on one external channel. A connector
 //! never touches the database: `dispatch-send.<channel>` ([`crate::plan`]) hands it an [`Outgoing`] and
 //! records the outcome. Configuration picks the connector per channel (`[channels.*] connector`); the
 //! code never names a provider outside this module.

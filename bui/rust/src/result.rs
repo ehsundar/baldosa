@@ -1,4 +1,4 @@
-//! Action results (`docs/12-server-driven-ui.md` §4.4): every `POST /v1/ui/actions/{id}` returns one.
+//! Action results (`bui/docs/server-driven-ui.md` §4.4): every `POST /v1/ui/actions/{id}` returns one.
 
 use std::collections::BTreeMap;
 

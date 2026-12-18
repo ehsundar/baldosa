@@ -1,5 +1,5 @@
 /**
- * The bell's unread count (docs/23-messaging.md §8). Messaging's inbox is mounted in an app by the
+ * The bell's unread count (messaging/docs/messaging.md §8). Messaging's inbox is mounted in an app by the
  * gateway (`messaging_inbox`), so the count is the app's own `GET <api>/v1/inbox/unread`:
  * `{"unread": n, "poll_secs": s}`, revalidated with its `ETag`.
  *

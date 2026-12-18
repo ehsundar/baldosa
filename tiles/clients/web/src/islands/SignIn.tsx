@@ -1,5 +1,5 @@
 /**
- * `sign_in` island (docs/12-server-driven-ui.md §4.2, docs/07-auth.md §2): sends the visitor to the
+ * `sign_in` island (bui/docs/server-driven-ui.md §4.2, tiles/docs/auth.md §2): sends the visitor to the
  * platform sign-in page (`/v1/config` `auth.sign_in_url`, served by the identity service on the same
  * origin), which comes back to `return_to`: the page they were on.
  */

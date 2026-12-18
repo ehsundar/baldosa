@@ -1,4 +1,4 @@
-//! The admin audit log (`docs/05-coins-and-rentals.md` §7): append-only.
+//! The admin audit log (`tiles/docs/coins-and-rentals.md` §7): append-only.
 
 use sqlx::{PgExecutor, types::Json};
 use time::OffsetDateTime;

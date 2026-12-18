@@ -1,6 +1,6 @@
 # ADR-0029 · Content is CMS documents made from templates; apps show it, never serve it
 
-- **Status:** Accepted (built; deviations in [Templates and documents §0](../22-content-templates.md#0-as-built))
+- **Status:** Accepted (built; deviations in [Templates and documents §0](../../cms/docs/content-templates.md#0-as-built))
 - **Date:** 2026-12-13
 
 ## Context
@@ -67,7 +67,7 @@ the bus ([ADR-0027](0027-postgres-bus.md)).
    and processing is a bus subscription, not a claim loop. The CMS owns content images, with its own buckets.
 6. **Every event goes through the bus**, in each app's own database ([ADR-0027](0027-postgres-bus.md)). The
    CMS publishes `document.*` messages on its bus; a remote subscription per app delivers them, signed and
-   retried, to the app's internal listener (the store's contract, [20a](../20-store-contract.md), reused),
+   retried, to the app's internal listener (the store's contract, [store contract](../../store/docs/store-contract.md), reused),
    which only **re-publishes them on the app's own bus** (deduplicated by message id) and answers. All work the
    event causes is a local subscription there. Calls the other way (Finexito deleting a task's body) are
    remote subscriptions on the calling app's bus. A failure on either side is a retried, then dead, delivery
@@ -90,7 +90,7 @@ the bus ([ADR-0027](0027-postgres-bus.md)).
    its rules: versioned keys, objects before references, `world.json` last under its advisory lock, and a
    delivery whose version is already published does nothing.
 
-Detail: [Templates and documents](../22-content-templates.md).
+Detail: [Templates and documents](../../cms/docs/content-templates.md).
 
 ## Alternatives considered
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # PostgreSQL 17 on the VM itself, serving every app's databases (ADR-0018, ADR-0019,
-# docs/runbooks/platform.md). Idempotent: safe to re-run; existing roles keep their passwords unless
+# platform/docs/runbooks/platform.md). Idempotent: safe to re-run; existing roles keep their passwords unless
 # --rotate ROLE is given. Run by platform/setup.sh.
 #
 #   sudo platform/postgres/setup-host.sh [--databases "identity tiles finexito cms store messaging ..."] [--rotate ROLE]

@@ -1,5 +1,5 @@
 /**
- * Native formatting of typed values (docs/12-server-driven-ui.md §11): coins, integers, instants and
+ * Native formatting of typed values (bui/docs/server-driven-ui.md §11): coins, integers, instants and
  * colours are sent as data and formatted here with the platform's locale APIs.
  */
 import type { Theme } from './types';

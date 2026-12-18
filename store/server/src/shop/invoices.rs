@@ -1,4 +1,4 @@
-//! Invoices (docs/20-store.md §6): a paid money order gets one, numbered without gaps per year
+//! Invoices (store/docs/store.md §6): a paid money order gets one, numbered without gaps per year
 //! (`EHS-2026-000042`): the counter row of the series and year is incremented in the transaction that
 //! writes the invoice, so a rolled-back transaction gives its number back and two invoices never share
 //! one. Credit notes (phase 2, with refunds) use their own series, `EHS-CN-2026-000001`. Invoices are

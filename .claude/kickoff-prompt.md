@@ -7,7 +7,7 @@ is met, then write the final report.
 ## Read first
 
 1. `CLAUDE.md` (rules that bind you and every subagent).
-2. `docs/README.md`, then every doc and ADR it links. `docs/11-roadmap.md` is your plan.
+2. `docs/README.md`, then every doc and ADR it links. `tiles/docs/roadmap.md` is your plan.
 
 ## Autonomy rules
 
@@ -40,7 +40,7 @@ is met, then write the final report.
 ## How to work: orchestrate subagents
 
 You coordinate; specialists implement. Subagents for this run: `rust-server`, `web-client`, `reviewer`
-(see `.claude/agents/`). For each milestone in `docs/11-roadmap.md` (M0 → M4):
+(see `.claude/agents/`). For each milestone in `tiles/docs/roadmap.md` (M0 → M4):
 
 1. **Plan** the milestone into tasks with clear owners, files, interfaces and "done" criteria. Contracts first:
    if a task changes `tiles/contracts/` (BUI schema, OpenAPI, grid vectors, fixtures), land that change on `main` before

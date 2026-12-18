@@ -1,6 +1,6 @@
 /**
  * Content components: `text`, `rich_text`, `image`, `badge`, `avatar`, `key_value`, `coin_amount`,
- * `colour_swatch`, `empty_state`, `banner` (docs/12-server-driven-ui.md §4.2).
+ * `colour_swatch`, `empty_state`, `banner` (bui/docs/server-driven-ui.md §4.2).
  */
 import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';

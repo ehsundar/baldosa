@@ -1,5 +1,5 @@
 //! Stored UI action results keyed by `(user, action, Idempotency-Key)` (migrations 0009 and 0012,
-//! `docs/12-server-driven-ui.md` §4.3). Every claim carries a fresh `claim_id`; [`store`] and
+//! `bui/docs/server-driven-ui.md` §4.3). Every claim carries a fresh `claim_id`; [`store`] and
 //! [`release`] only touch the row while it still holds that claim, so a request whose abandoned claim
 //! was taken over cannot overwrite or delete the newer one.
 

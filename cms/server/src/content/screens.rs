@@ -1,4 +1,4 @@
-//! Public screens (docs/18-cms.md §4). Anyone may read published content; nothing here needs a
+//! Public screens (cms/docs/cms.md §4). Anyone may read published content; nothing here needs a
 //! viewer.
 //!
 //! | Route | Shows |

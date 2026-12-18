@@ -1,4 +1,4 @@
-//! `/admin/wallet`: the platform wallet as Baldosa sees it (ADR-0026, `docs/19-admin.md`): holds by
+//! `/admin/wallet`: the platform wallet as Baldosa sees it (ADR-0026, `admin/docs/admin.md`): holds by
 //! state, and the **attention list**: holds of rentals that could not be
 //! captured (released by the store first, unknown to it, or out of attempts). Each needs a decision
 //! (charge again, grant, cancel the rental) and is then resolved with `admin.wallet.resolve`.

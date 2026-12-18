@@ -1,4 +1,4 @@
-//! Validation (`docs/12-server-driven-ui.md` §5, §10, §15).
+//! Validation (`bui/docs/server-driven-ui.md` §5, §10, §15).
 //!
 //! Two halves:
 //!
@@ -33,7 +33,7 @@ pub struct Policy {
     pub insecure_media_hosts: Vec<String>,
 }
 
-/// How serious an [`Issue`] is (`docs/12-server-driven-ui.md` §15).
+/// How serious an [`Issue`] is (`bui/docs/server-driven-ui.md` §15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
     /// Worth fixing but safe to serve: the document size cap.
@@ -165,7 +165,7 @@ pub fn check_pattern(pattern: &str) -> Result<regex::Regex, String> {
 }
 
 /// Applies declarative text rules to a submitted value. Lengths count Unicode code points.
-/// Messages are British English and name the field and the cap (`docs/14-limits.md` §1).
+/// Messages are British English and name the field and the cap (`tiles/docs/limits.md` §1).
 pub fn check_text(rules: &TextRules, label: &str, value: &str) -> Result<(), String> {
     if value.is_empty() {
         return if rules.required {

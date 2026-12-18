@@ -1,4 +1,4 @@
-# News an admin sends as a campaign (docs/23-messaging.md §9): a new app, a feature, an offer. Marketing:
+# News an admin sends as a campaign (messaging/docs/messaging.md §9): a new app, a feature, an offer. Marketing:
 # emailed only to people who opted in; the inbox always has it.
 id = "platform.news"
 name = "News"

@@ -1,38 +1,106 @@
-# Baldosa documentation
+# Documentation
 
-This folder is the source of truth for *what* Baldosa is and *why* it is built the way it is.
-Code comments explain *how*; these documents explain everything else.
+The documents are the source of truth for *what* each part of `ehsandar.dev` is and *why* it is built the
+way it is. Code comments explain *how*; these documents explain everything else. This page indexes all of
+them, wherever they live.
 
 ## Index
 
-| # | Document | What it answers |
-|---|---|---|
-| 01 | [Product definition](01-product.md) | What is Baldosa? Who is it for? What is in v1 and what is not? |
-| 02 | [Architecture](02-architecture.md) | Which components exist and how do they talk to each other? |
-| 03 | [Grid & rendering](03-grid-and-rendering.md) | Coordinates, wrapping, growing the world, chunks, zoom levels, rendering pipeline |
-| 04 | [Data model](04-data-model.md) | Database tables and their relationships |
-| 05 | [Coins & rentals](05-coins-and-rentals.md) | The internal coin, the ledger, vouchers, renting tiles, expiry |
-| 06 | [API](06-api.md) | HTTP endpoints (draft) |
-| 07 | [Auth](07-auth.md) | How Baldosa learns who is signed in (gateway headers), roles, suspension |
-| 08 | [Media pipeline](08-media-pipeline.md) | Direct uploads to a private bucket, square crops, variants, accent colour: the shared `media` crate, run by the CMS (ADR-0029) |
-| 09 | [Infrastructure](09-infrastructure.md) | Hetzner, Cloudflare, DNS, TLS, deployment, backups, secrets |
-| 10 | [Development](10-development.md) | Repo layout, tooling, conventions, local setup |
-| 11 | [Roadmap](11-roadmap.md) | Milestones in build order |
-| 12 | [Server-driven UI](12-server-driven-ui.md) | The Baldosa UI protocol: components, actions, versioning, native islands |
-| 13 | [Published content](13-published-content.md) | Process on write, read from the bucket: layout, documents, publisher, unpublishing |
-| 14 | [Limits](14-limits.md) | Every upper cap in one place (generous defaults, config-driven) |
-| 15 | [Design system](15-design-system.md) | shadcn/ui in `@ehsandar/bui`: brand, tokens, components, Baldosa's chrome |
-| 16 | [Identity & gateway](16-identity.md) | The platform identity service, sign-in flows, sessions and tokens, the Caddy gateway, adding an app |
-| 17 | [Finexito](17-finexito.md) | The task manager at `/finexito`: screens, rules, what it took from the earlier Finexito |
-| 18 | [CMS (content)](18-cms.md) | The content service at `/c`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
-| 19 | [Admin site](19-admin.md) | One admin site at `/admin/` assembled from each app's section; the admin kit; people and roles |
-| 20 | [Store and wallet](20-store.md) | *Proposed.* The platform store: plans, products as grants, Stripe, invoices, refunds, grant events to apps; the platform coin wallet |
-| 21 | [Bus](21-bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |
-| 22 | [Templates and documents](22-content-templates.md) | All content from the CMS (built; §0 lists what differs from the design): templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and Finexito task bodies |
-| 23 | [Messaging](23-messaging.md) | *Steps 1–6 built (inbox, email, first messages, campaigns); not switched on in production.* Templated messages to identity user ids over any channel (inbox, email, later SMS, WhatsApp, Telegram, push): connectors, copy from the CMS, consent, the bus flow, campaigns; people created before they sign in |
-| 24 | [The app template](24-apps.md) | How every server app is shaped and run by the one binary `baldosa`: `kit::App` (start, serve, consume, commands), the configuration tree, logging, ports and names |
+Each module's documents live in its own `docs/` folder, next to its code, so they move (or go) with it;
+its runbooks sit in `<module>/docs/runbooks/`. This folder keeps what belongs to no single module: the
+development guide, the ADRs, the decision log, build status and the local-development runbook.
 
-### Architecture Decision Records
+### Platform-wide (this folder)
+
+| Document | What it answers |
+|---|---|
+| [Development](development.md) | Repo layout, tooling, conventions, local setup |
+
+### Baldosa, the tile wall (`tiles/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Product definition](../tiles/docs/product.md) | What is Baldosa? Who is it for? What is in v1 and what is not? |
+| [Architecture](../tiles/docs/architecture.md) | Which components exist and how do they talk to each other? |
+| [Grid & rendering](../tiles/docs/grid-and-rendering.md) | Coordinates, wrapping, growing the world, chunks, zoom levels, rendering pipeline |
+| [Data model](../tiles/docs/data-model.md) | Database tables and their relationships |
+| [Coins & rentals](../tiles/docs/coins-and-rentals.md) | The internal coin, the ledger, vouchers, renting tiles, expiry |
+| [API](../tiles/docs/api.md) | HTTP endpoints (draft) |
+| [Auth](../tiles/docs/auth.md) | How Baldosa learns who is signed in (gateway headers), roles, suspension |
+| [Published content](../tiles/docs/published-content.md) | Process on write, read from the bucket: layout, documents, publisher, unpublishing |
+| [Limits](../tiles/docs/limits.md) | Every upper cap in one place (generous defaults, config-driven) |
+| [Roadmap](../tiles/docs/roadmap.md) | Milestones in build order |
+
+### BUI (`bui/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Server-driven UI](../bui/docs/server-driven-ui.md) | The Baldosa UI protocol: components, actions, versioning, native islands |
+| [Design system](../bui/docs/design-system.md) | shadcn/ui in `@ehsandar/bui`: brand, tokens, components, Baldosa's chrome |
+
+### The app template (`kit/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [The app template](../kit/docs/app-template.md) | How every server app is shaped and run by the one binary `baldosa`: `kit::App` (start, serve, consume, commands), the configuration tree, logging, ports and names |
+
+### Identity and the gateway (`identity/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Identity & gateway](../identity/docs/identity.md) | The platform identity service, sign-in flows, sessions and tokens, the Caddy gateway, adding an app |
+
+### Store and wallet (`store/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Store and wallet](../store/docs/store.md) | *Proposed.* The platform store: plans, products as grants, Stripe, invoices, refunds, grant events to apps; the platform coin wallet |
+| [Store ↔ app contract](../store/docs/store-contract.md) | The exact wire contract between the store and a subscribing app; both sides implement and test against it |
+
+### CMS (`cms/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [CMS (content)](../cms/docs/cms.md) | The content service at `/c`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
+| [Templates and documents](../cms/docs/content-templates.md) | All content from the CMS (built; §0 lists what differs from the design): templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and Finexito task bodies |
+
+### Messaging (`messaging/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Messaging](../messaging/docs/messaging.md) | *Steps 1–6 built (inbox, email, first messages, campaigns); not switched on in production.* Templated messages to identity user ids over any channel (inbox, email, later SMS, WhatsApp, Telegram, push): connectors, copy from the CMS, consent, the bus flow, campaigns; people created before they sign in |
+
+### Bus (`bus/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Bus](../bus/docs/bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |
+
+### Media (`media/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Media pipeline](../media/docs/media-pipeline.md) | Direct uploads to a private bucket, square crops, variants, accent colour: the shared `media` crate, run by the CMS (ADR-0029) |
+
+### Admin site (`admin/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Admin site](../admin/docs/admin.md) | One admin site at `/admin/` assembled from each app's section; the admin kit; people and roles |
+
+### Finexito (`finexito/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Finexito](../finexito/docs/finexito.md) | The task manager at `/finexito`: screens, rules, what it took from the earlier Finexito |
+
+### Infrastructure (`platform/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [Infrastructure](../platform/docs/infrastructure.md) | Hetzner, Cloudflare, DNS, TLS, deployment, backups, secrets |
+
+## Architecture Decision Records
 
 Short documents that capture a single decision, its context and its trade-offs.
 New decisions get a new number; superseded ones are marked, never deleted.
@@ -76,18 +144,18 @@ New decisions get a new number; superseded ones are marked, never deleted.
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
 
-### Runbooks (procedures)
+## Runbooks (procedures)
 
 Step-by-step procedures for operating the service.
 
 | Runbook | When to use it |
 |---|---|
 | [Local development](runbooks/local-development.md) | Setting up a machine to work on Baldosa |
-| [First-time server setup](runbooks/server-setup.md) | Provisioning the Hetzner VM and Cloudflare from scratch |
-| [Deploy](runbooks/deploy.md) | Shipping a new version |
-| [Backup & restore](runbooks/backup-restore.md) | Nightly backups; restoring after data loss |
-| [Platform](runbooks/platform.md) | Moving the VM to the platform layout; adding an app; identity operations |
-| [Admin operations](runbooks/admin-operations.md) | The admin site; granting coins, issuing vouchers, growing the world, hiding a tile |
+| [First-time server setup](../platform/docs/runbooks/server-setup.md) | Provisioning the Hetzner VM and Cloudflare from scratch |
+| [Deploy](../platform/docs/runbooks/deploy.md) | Shipping a new version |
+| [Backup & restore](../platform/docs/runbooks/backup-restore.md) | Nightly backups; restoring after data loss |
+| [Platform](../platform/docs/runbooks/platform.md) | Moving the VM to the platform layout; adding an app; identity operations |
+| [Admin operations](../tiles/docs/runbooks/admin-operations.md) | The admin site; granting coins, issuing vouchers, growing the world, hiding a tile |
 | [Personal VPN](../platform/vpn/README.md) | Setting up `vpn.ehsandar.dev` (WireGuard) and adding devices |
 
 ## Conventions for these documents

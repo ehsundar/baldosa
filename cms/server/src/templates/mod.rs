@@ -1,4 +1,4 @@
-//! Templates (docs/22-content-templates.md §2, ADR-0029): what a document may hold, how each field is
+//! Templates (cms/docs/content-templates.md §2, ADR-0029): what a document may hold, how each field is
 //! validated, how a document is shown and what its form looks like. Templates are TOML files in
 //! `cms/server/templates/`, compiled into the binary and checked at start-up ([`Templates::load`]).
 

@@ -1,4 +1,4 @@
-//! Message templates (docs/23-messaging.md §2, ADR-0030): what may be sent, to whom, on which channels,
+//! Message templates (messaging/docs/messaging.md §2, ADR-0030): what may be sent, to whom, on which channels,
 //! with which parameters. One TOML file per template in `messaging/server/templates/`, compiled in and
 //! checked at start-up ([`Templates::load`]); the wording is a CMS document ([`crate::copy`]).
 

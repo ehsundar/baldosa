@@ -1,4 +1,4 @@
-//! Admin actions (`docs/06-api.md` §3.2): `admin.grant`, `admin.wallet.resolve`, `admin.user.suspend`,
+//! Admin actions (`tiles/docs/api.md` §3.2): `admin.grant`, `admin.wallet.resolve`, `admin.user.suspend`,
 //! `admin.user.reactivate`, `admin.user.search`, moderation, the world, and the bus's `admin.bus.*`
 //! (screens in `ui::screens::admin::bus`).
 //! Access is checked by the registry (admin only); each handler validates with the form its screen

@@ -1,4 +1,4 @@
-//! Screen envelope (`docs/12-server-driven-ui.md` §4.1) and capability filtering (§9).
+//! Screen envelope (`bui/docs/server-driven-ui.md` §4.1) and capability filtering (§9).
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

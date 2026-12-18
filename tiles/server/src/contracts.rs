@@ -1,4 +1,4 @@
-//! Generates Baldosa's committed contracts in `tiles/contracts/` (`docs/10-development.md` §2). The
+//! Generates Baldosa's committed contracts in `tiles/contracts/` (`docs/development.md` §2). The
 //! BUI schema and fixtures are the `bui` crate's, in `bui/contracts/` (`bui-contracts`).
 //!
 //! Output is deterministic: object keys sorted recursively, two-space indentation, trailing newline.

@@ -1,4 +1,4 @@
-//! The todo screens, as BUI documents (docs/17-finexito.md §3).
+//! The todo screens, as BUI documents (finexito/docs/finexito.md §3).
 //!
 //! Pages: the Inbox and projects (tasks by section, quick add in the footer), a task, Completed,
 //! Browse (projects, favourites, search), Filters & labels, a label, a filter. Choices and small

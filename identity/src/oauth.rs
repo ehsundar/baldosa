@@ -1,4 +1,4 @@
-//! Native apps (docs/16-identity.md §4.2): OAuth 2.0 authorisation code with PKCE (public clients,
+//! Native apps (identity/docs/identity.md §4.2): OAuth 2.0 authorisation code with PKCE (public clients,
 //! RFC 7636 / RFC 8252), short-lived EdDSA access tokens and rotating refresh tokens.
 
 use axum::{

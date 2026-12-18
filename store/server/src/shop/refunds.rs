@@ -1,4 +1,4 @@
-//! Refunds and reversals (docs/20-store.md §6).
+//! Refunds and reversals (store/docs/store.md §6).
 //!
 //! - **Money orders** ([`record`]): always in the currency charged, never more than was charged less
 //!   earlier refunds. In one transaction: a `refund` payment → a credit note (own gapless series,

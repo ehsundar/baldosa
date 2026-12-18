@@ -1,5 +1,5 @@
 /**
- * The tile sheet (docs/12-server-driven-ui.md §3, docs/13-published-content.md §4, ADR-0029):
+ * The tile sheet (bui/docs/server-driven-ui.md §3, tiles/docs/published-content.md §4, ADR-0029):
  *
  * - Occupied tile: the ad's view from the CMS, `GET /v1/ui/screens/content/documents/{listing}` (the
  *   gateway's `cms_content` mount; a listing's id is its ad's id), shown as the tile's sheet, plus —

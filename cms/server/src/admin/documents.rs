@@ -1,4 +1,4 @@
-//! Documents and the bus in the admin screens (docs/22-content-templates.md §9.6, docs/21-bus.md).
+//! Documents and the bus in the admin screens (cms/docs/content-templates.md §9.6, bus/docs/bus.md).
 //!
 //! | Route | Shows |
 //! |---|---|

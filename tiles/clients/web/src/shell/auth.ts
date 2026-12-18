@@ -1,5 +1,5 @@
 /**
- * Who is signed in (docs/07-auth.md, docs/16-identity.md). Signing in and out happens at the platform
+ * Who is signed in (tiles/docs/auth.md, identity/docs/identity.md). Signing in and out happens at the platform
  * identity service on the same origin; its session is an `HttpOnly` cookie the page cannot read, so
  * the shell asks `GET /v1/auth/session` at start-up. Tokens are never stored by the web client.
  */

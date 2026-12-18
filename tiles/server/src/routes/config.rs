@@ -1,4 +1,4 @@
-//! `GET /v1/config`: public, client-relevant configuration (`docs/06-api.md` §2.1, `docs/14-limits.md` §8).
+//! `GET /v1/config`: public, client-relevant configuration (`tiles/docs/api.md` §2.1, `tiles/docs/limits.md` §8).
 
 use axum::{
     Json,
@@ -44,7 +44,7 @@ pub struct Features {
 }
 
 /// Where clients sign people in and out: paths on the platform origin, served by the identity service
-/// (`docs/16-identity.md`).
+/// (`identity/docs/identity.md`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AuthSettings {
     /// Navigate here to sign in; append `&return_to=<path inside the app>` to come back.
@@ -55,7 +55,7 @@ pub struct AuthSettings {
     pub sign_out_url: String,
 }
 
-/// Rendering constants shared by every client (`docs/03-grid-and-rendering.md`).
+/// Rendering constants shared by every client (`tiles/docs/grid-and-rendering.md`).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct GridSettings {
     /// Tiles per chunk edge.

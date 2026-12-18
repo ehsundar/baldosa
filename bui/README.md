@@ -11,8 +11,8 @@ own: its screens and actions, and the odd native island.
 | `contracts/` | Generated and committed: `bui.schema.json` and `bui-fixtures/` (the conformance fixtures) |
 | `web/` | Package `@ehsandar/bui`: shadcn/ui components, the BUI renderer, the app shell (with mounts) and the admin site (`createAdminApp`) (React, Tailwind v4) |
 
-The protocol is specified in [docs/12-server-driven-ui.md](../docs/12-server-driven-ui.md) and the look in
-[docs/15-design-system.md](../docs/15-design-system.md).
+The protocol is specified in [bui/docs/server-driven-ui.md](docs/server-driven-ui.md) and the look in
+[bui/docs/design-system.md](docs/design-system.md).
 
 ## Using it in an app
 
@@ -41,7 +41,7 @@ createApp({
   apiBaseUrl: '/finexito/api',
   version: '0.1.0',
   nav: [{ label: 'Inbox', route: '/todos', icon: 'check' }],
-  // Optional: the bell for messaging's inbox (docs/23-messaging.md §8), hidden where it is not mounted.
+  // Optional: the bell for messaging's inbox (messaging/docs/messaging.md §8), hidden where it is not mounted.
   inbox: true,
 });
 ```

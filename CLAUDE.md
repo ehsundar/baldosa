@@ -2,15 +2,16 @@
 
 This repository holds everything served on `ehsandar.dev` (ADR-0019): **Baldosa** (`tiles/`, its code name: a wrapping,
 zoomable wall of square tiles that people rent with internal coins), the platform sign-in service
-(`identity/`), **Finexito** (`finexito/`: a task manager, `docs/17-finexito.md`), the **CMS** (`cms/`: pages, the
-blog and content other apps mount or embed, `docs/18-cms.md`), the **store** (`store/`: products sold as
-grants to apps, Stripe, invoices, refunds, and the platform coin wallet, `docs/20-store.md`; its wire contract
-with apps is `docs/20-store-contract.md`), the shared server-driven
+(`identity/`), **Finexito** (`finexito/`: a task manager, `finexito/docs/finexito.md`), the **CMS** (`cms/`: pages, the
+blog and content other apps mount or embed, `cms/docs/cms.md`), the **store** (`store/`: products sold as
+grants to apps, Stripe, invoices, refunds, and the platform coin wallet, `store/docs/store.md`; its wire contract
+with apps is `store/docs/store-contract.md`), the shared server-driven
 UI **BUI** (`bui/`), the shared **bus** (`bus/`: pub/sub, retries and schedules on each app's Postgres,
-`docs/21-bus.md`), the one binary `baldosa` that runs every app (`cli/`, on `kit/`; `docs/24-apps.md`), the
-VM's configuration (`platform/`) and the landing page (`landing/`). `docs/` is the
-source of truth. Read `docs/README.md` first,
-then the docs relevant to your task. The decisions below are Baldosa's unless they say otherwise.
+`bus/docs/bus.md`), the one binary `baldosa` that runs every app (`cli/`, on `kit/`; `kit/docs/app-template.md`), the
+VM's configuration (`platform/`) and the landing page (`landing/`). The docs are the source of truth: each
+module's live in its own `<module>/docs/` (runbooks in `<module>/docs/runbooks/`), and `docs/` keeps only what
+spans modules (development guide, ADRs, decision log, STATUS, local-development runbook). Read
+`docs/README.md` (the index of every doc) first, then the docs relevant to your task. The decisions below are Baldosa's unless they say otherwise.
 
 ## Non-negotiable decisions (see `docs/adr/`)
 
@@ -19,7 +20,7 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
 - **One binary, one app template.** Every server app is a library crate implementing `kit::App` (config,
   start, serve, consume, its own commands in `<app>::cli`), compiled into the `baldosa` binary
   (`baldosa serve [app…]`, `baldosa <app> <command>`). One configuration tree, `[<app>]` per app; each app
-  keeps its own database, role and OS user, named after it (no cross-app joins). — ADR-0033, `docs/24-apps.md`
+  keeps its own database, role and OS user, named after it (no cross-app joins). — ADR-0033, `kit/docs/app-template.md`
 - **SQL only. No ORM, no query builder** (no Diesel, SeaORM, SeaQuery, `sqlx::QueryBuilder`). Use `sqlx`
   `query!`/`query_as!`/`query_file_as!` with hand-written SQL, bound parameters only, schema only via
   SQL migrations. — ADR-0009
@@ -29,7 +30,7 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
   Flutter, Capacitor, Compose Multiplatform or PixiJS. Baldosa's grid stays hand-written WebGL2; iOS is
   Swift 6 + SwiftUI + Metal. — ADR-0007, ADR-0020
 - **Server-driven UI (BUI)** for every screen around the grid; grid, sign-in, image upload, colour picker,
-  tile preview are native islands. Data only — no scripts or expressions in BUI. — ADR-0008, `docs/12-server-driven-ui.md`
+  tile preview are native islands. Data only — no scripts or expressions in BUI. — ADR-0008, `bui/docs/server-driven-ui.md`
 - **Process on write, read from the bucket.** Public reads (world, chunks, tile docs, images) come from the
   public bucket; Postgres is the source of truth; a publisher writes the projection via an outbox. — ADR-0011
 - **Uploads** go directly to the private bucket via presigned `PUT`; clients send a square crop; the image
@@ -42,12 +43,12 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
   every app) and inside screens with BUI's `embed`; never hard-code marketing or help copy that should change
   without a release. — ADR-0021
 - **Coins** are a closed-loop, double-entry ledger with integer amounts and idempotency keys. No real payments. — ADR-0004
-- **All caps** live in the `[limits]` config, per `docs/14-limits.md`. No magic numbers in code.
+- **All caps** live in the `[limits]` config, per `tiles/docs/limits.md`. No magic numbers in code.
 - **Hosting (all apps):** Cloudflare → tunnel → one native Caddy (`platform/caddy/Caddyfile`); each path goes
   to a process on `127.0.0.1` or a static directory. Each app runs as `baldosa@<app>` (`platform/systemd/`),
   web builds are static releases, **containers only for Python**; no nginx, no images of our own code. One host
   PostgreSQL; native services use the Unix socket with `peer` auth. Deploys are releases via
-  `platform/deploy.sh`. — ADR-0019, `docs/09-infrastructure.md`
+  `platform/deploy.sh`. — ADR-0019, `platform/docs/infrastructure.md`
 
 ## Engineering rules
 
@@ -63,6 +64,8 @@ then the docs relevant to your task. The decisions below are Baldosa's unless th
   or commits.
 - Keep docs in step with code: if behaviour differs from a doc, fix the doc in the same commit. Significant,
   hard-to-reverse decisions get a new ADR in `docs/adr/` (next free number) and a row in `docs/README.md`.
+  A new doc goes in the `docs/` folder of the module it describes (no number in its name) and gets a row in
+  `docs/README.md`; only a doc that spans modules goes in the top-level `docs/`.
 
 ## Development environment (every machine)
 
@@ -104,4 +107,4 @@ it when the disk fills), no `just dev` (it starts every app),
 ## Commands (once the skeleton exists)
 
 `just dev` · `just test` · `just check` · `just gen` · `just migrate` · `just seed` · `just run <app> …` — see
-`docs/10-development.md`.
+`docs/development.md`.

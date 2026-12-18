@@ -1,4 +1,4 @@
-//! The process's one logging subscriber (docs/24-apps.md §5): pretty in development, JSON lines in
+//! The process's one logging subscriber (kit/docs/app-template.md §5): pretty in development, JSON lines in
 //! production. `RUST_LOG`, when set, wins over `[log] filter`.
 
 use tracing_subscriber::{EnvFilter, fmt, prelude::*};

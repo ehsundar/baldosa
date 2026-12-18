@@ -1,4 +1,4 @@
-# Cloudflare Tunnel ingress (ADR-0019, docs/09-infrastructure.md §1). Installed as
+# Cloudflare Tunnel ingress (ADR-0019, platform/docs/infrastructure.md §1). Installed as
 # /etc/cloudflared/config.yml by platform/deploy.sh; cloudflared runs natively (platform/systemd/
 # cloudflared.service) and authenticates with TUNNEL_TOKEN from /etc/cloudflared/env.
 #

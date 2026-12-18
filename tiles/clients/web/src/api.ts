@@ -1,5 +1,5 @@
 /**
- * HTTP access for BUI and auth (docs/06-api.md, docs/07-auth.md, docs/12-server-driven-ui.md §9).
+ * HTTP access for BUI and auth (tiles/docs/api.md, tiles/docs/auth.md, bui/docs/server-driven-ui.md §9).
  *
  * - Every API request sends `Baldosa-Client: web/<version>` and `credentials: 'include'` (the
  *   `HttpOnly` session cookie); UI requests also send `Baldosa-UI` and `Baldosa-Islands`.
@@ -176,7 +176,7 @@ export class ApiClient {
   }
 
   /**
-   * A data-API call (docs/06-api.md §2): JSON in, JSON out. Errors use the one error shape and throw
+   * A data-API call (tiles/docs/api.md §2): JSON in, JSON out. Errors use the one error shape and throw
    * `HttpError` carrying its `code` and `message`.
    */
   async data(method: 'GET' | 'POST', path: string, body?: unknown): Promise<unknown> {

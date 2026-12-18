@@ -1,5 +1,5 @@
 /**
- * Chunk cache (docs/03-grid-and-rendering.md §5, §7.3). Chunk documents are immutable per version and
+ * Chunk cache (tiles/docs/grid-and-rendering.md §5, §7.3). Chunk documents are immutable per version and
  * read from the bucket: `c/{cx}_{cy}/v{n}.json`, with `n` from `world.json`. Chunks absent from
  * `world.json` are empty and never fetched. A stale version stays drawable until its successor
  * arrives, so a world refresh never blanks the wall.

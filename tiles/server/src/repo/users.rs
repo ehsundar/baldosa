@@ -1,4 +1,4 @@
-//! Users (`docs/04-data-model.md`, `docs/07-auth.md`): sign-in upserts and profile edits.
+//! Users (`tiles/docs/data-model.md`, `tiles/docs/auth.md`): sign-in upserts and profile edits.
 
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;

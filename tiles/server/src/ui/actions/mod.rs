@@ -1,4 +1,4 @@
-//! Action handlers, one module per action (`docs/12-server-driven-ui.md` §12), and the registry.
+//! Action handlers, one module per action (`bui/docs/server-driven-ui.md` §12), and the registry.
 //!
 //! To add an action: write `fn run<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, …>` and add
 //! one [`ActionRoute`] line to [`ROUTES`]. Handlers validate with the same `Form` the screen renders
@@ -42,7 +42,7 @@ pub fn uuid(values: &Params, name: &str) -> Option<Uuid> {
     }
 }
 
-/// Adds what an outbox helper queued to an `ok` result (`docs/13-published-content.md` §5.3): the
+/// Adds what an outbox helper queued to an `ok` result (`tiles/docs/published-content.md` §5.3): the
 /// `chunk:{cx}:{cy}` and `listing:{id}` invalidation keys, and the new chunk versions in `published`
 /// so the grid fetches them at once.
 pub fn with_queued(mut result: ActionResult, queued: &crate::outbox::Queued) -> ActionResult {

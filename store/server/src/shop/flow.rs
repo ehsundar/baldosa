@@ -1,4 +1,4 @@
-//! The payment and fulfilment flow on the bus (docs/20-store.md §5.3). Every step is a message with
+//! The payment and fulfilment flow on the bus (store/docs/store.md §5.3). Every step is a message with
 //! deliveries and attempts, correlated by the order id.
 //!
 //! | Subscription | Topic | Does |
@@ -30,7 +30,7 @@ use crate::{
     },
 };
 
-/// The payload of `grant.issued` and `grant.revoke_requested` (docs/20-store-contract.md).
+/// The payload of `grant.issued` and `grant.revoke_requested` (store/docs/store-contract.md).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct GrantEvent {
     pub grant_id: Uuid,

@@ -1,5 +1,5 @@
 /**
- * `colour_picker` island (docs/12-server-driven-ui.md §4.2): writes `#RRGGBB` (upper case) into the
+ * `colour_picker` island (bui/docs/server-driven-ui.md §4.2): writes `#RRGGBB` (upper case) into the
  * enclosing form under `name`.
  *
  * - A hex field (lenient: `#abc`, `aabbcc` are accepted and normalised on blur).

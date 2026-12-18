@@ -1,4 +1,4 @@
-//! The `[store]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! The `[store]` section of the one configuration tree (kit/docs/app-template.md §4): the compiled-in
 //! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
 use std::{collections::BTreeMap, time::Duration};
@@ -166,7 +166,7 @@ pub struct CoinsConfig {
     pub per_major_unit: BTreeMap<String, String>,
 }
 
-/// Where plans and products come from (docs/20-store.md §3.2).
+/// Where plans and products come from (store/docs/store.md §3.2).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CatalogueConfig {
@@ -198,7 +198,7 @@ pub struct SubscriberConfig {
     pub secret: String,
 }
 
-/// `[messaging]`: the link to messaging (docs/23-messaging.md §7.1), for receipts.
+/// `[messaging]`: the link to messaging (messaging/docs/messaging.md §7.1), for receipts.
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagingConfig {

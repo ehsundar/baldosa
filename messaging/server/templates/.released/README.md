@@ -1,6 +1,6 @@
 # Released message templates
 
-A copy of each message template as it was when it first went live (docs/23-messaging.md §2). The test
+A copy of each message template as it was when it first went live (messaging/docs/messaging.md §2). The test
 `templates::tests::released_templates_change_additively` compares every file here with the template of the
 same id in `..`, and fails on a change that could break an app or a stored message: a removed or retyped
 parameter, a new required one, a tighter rule, a removed channel or sender, another category. Such a change

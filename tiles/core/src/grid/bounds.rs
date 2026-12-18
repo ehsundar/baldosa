@@ -1,4 +1,4 @@
-//! World bounds, growth and wrapping (`docs/03-grid-and-rendering.md` §2–3).
+//! World bounds, growth and wrapping (`tiles/docs/grid-and-rendering.md` §2–3).
 
 use std::num::NonZeroU32;
 
@@ -33,7 +33,7 @@ pub enum Edge {
     West,
 }
 
-/// Caps on growth, from `[limits.world]` (`docs/14-limits.md` §5).
+/// Caps on growth, from `[limits.world]` (`tiles/docs/limits.md` §5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GrowthLimits {
     pub max_width: u32,
@@ -63,7 +63,7 @@ impl WorldBounds {
 
     /// A `width × height` world centred on the origin, within `limits.max_width/max_height`.
     /// For even sizes the extra tile is on the negative side: `16 × 16` is `[-8, 7]²`
-    /// (`docs/13-published-content.md` §3.1); odd sizes are symmetric (`3 × 3` is `[-1, 1]²`).
+    /// (`tiles/docs/published-content.md` §3.1); odd sizes are symmetric (`3 × 3` is `[-1, 1]²`).
     pub fn centred(
         width: NonZeroU32,
         height: NonZeroU32,

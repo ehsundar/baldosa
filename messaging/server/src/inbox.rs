@@ -1,4 +1,4 @@
-//! The inbox (docs/23-messaging.md §8): one list of a person's messages, shown inside every app through
+//! The inbox (messaging/docs/messaging.md §8): one list of a person's messages, shown inside every app through
 //! a gateway mount, with the host app's permissions (`<app>.inbox.*`, as the gateway filters them per
 //! app). Items from every app appear in every app's inbox, each labelled with its app.
 //!

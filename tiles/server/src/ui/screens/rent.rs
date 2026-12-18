@@ -1,5 +1,5 @@
-//! `/rent/{x}/{y}`: buy an empty tile, or extend one's own (`docs/06-api.md` §3.1,
-//! `docs/05-coins-and-rentals.md` §5–6). Prices per duration come from `[pricing]`; the balance from the
+//! `/rent/{x}/{y}`: buy an empty tile, or extend one's own (`tiles/docs/api.md` §3.1,
+//! `tiles/docs/coins-and-rentals.md` §5–6). Prices per duration come from `[pricing]`; the balance from the
 //! wallet; durations a renewal cannot buy (paid-ahead cap) are left out.
 //!
 //! | Tile | Viewer sees |
@@ -9,7 +9,7 @@
 //! | the viewer's, in its grace window | a notice with the last day to extend, then as above |
 //! | someone else's (paid or in grace) | "taken" / "held for its previous owner" |
 //!
-//! A viewer holding passes from the store (`docs/05-coins-and-rentals.md` §8) also sees "Use a tile
+//! A viewer holding passes from the store (`tiles/docs/coins-and-rentals.md` §8) also sees "Use a tile
 //! pass" on a free tile and "Use a renewal pass" on their own: a second form that submits the same
 //! action with `pay_with = "pass"` and a pass length as `days`.
 //!

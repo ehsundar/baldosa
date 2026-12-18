@@ -1,4 +1,4 @@
-//! The admin kit (ADR-0024, docs/19-admin.md): how an app adds itself to the admin site at `/admin/`.
+//! The admin kit (ADR-0024, admin/docs/admin.md): how an app adds itself to the admin site at `/admin/`.
 //!
 //! An app describes its admin **section** next to the code of its admin screens: a name, an icon and
 //! the entries of its navigation, each a screen route under `/admin` and the permission it needs. It

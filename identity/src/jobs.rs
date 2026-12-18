@@ -1,4 +1,4 @@
-//! Identity's bus (ADR-0027, ADR-0031, docs/16-identity.md §14). What runs, retries or died is on the
+//! Identity's bus (ADR-0027, ADR-0031, identity/docs/identity.md §14). What runs, retries or died is on the
 //! admin site under Platform → Bus.
 //!
 //! | Subscription | Pattern | Handler |

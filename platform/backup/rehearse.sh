@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local backup + restore rehearsal (docs/runbooks/backup-restore.md). Runs on a developer machine only.
+# Local backup + restore rehearsal (platform/docs/runbooks/backup-restore.md). Runs on a developer machine only.
 #
 #   platform/backup/rehearse.sh              dump the dev database (baldosa_dev on the VM over the VPN,
 #                                            ADR-0032; MinIO from `just infra-up`) with the backup image, upload it to local MinIO

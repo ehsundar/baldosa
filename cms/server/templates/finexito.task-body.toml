@@ -1,4 +1,4 @@
-# A Finexito task's description (docs/22-content-templates.md §2.2): one Markdown body, readable only by
+# A Finexito task's description (cms/docs/content-templates.md §2.2): one Markdown body, readable only by
 # the task's owner. Finexito creates it through the internal API when someone first writes one.
 id = "finexito.task-body"
 space = "finexito"

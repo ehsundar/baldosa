@@ -1,6 +1,6 @@
 //! Tiles: Baldosa, the wall of rented tiles (the product keeps its name; ADR-0033). HTTP routes,
 //! configuration, database access, contracts and background work, run by the `baldosa` binary as the
-//! app `tiles` (docs/24-apps.md).
+//! app `tiles` (kit/docs/app-template.md).
 
 pub mod admin;
 pub mod ads;
@@ -43,7 +43,7 @@ use crate::{
     storage::Storage,
 };
 
-/// Baldosa, run by the `baldosa` binary as `tiles` (docs/24-apps.md).
+/// Baldosa, run by the `baldosa` binary as `tiles` (kit/docs/app-template.md).
 pub struct App {
     state: app::AppState,
 }
@@ -102,7 +102,7 @@ impl kit::App for App {
     }
 
     /// The API on `server.bind`, and on `store.internal_listen` the store's calls
-    /// (docs/20-store-contract.md) and the CMS's events (ADR-0029) when either link is on.
+    /// (store/docs/store-contract.md) and the CMS's events (ADR-0029) when either link is on.
     async fn serve(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
         let state = self.state.clone();
         let config = &state.config;

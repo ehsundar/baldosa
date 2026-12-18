@@ -1,5 +1,5 @@
 /**
- * Pointer, wheel and keyboard input for the wall (docs/03-grid-and-rendering.md §4, §7.1): drag and
+ * Pointer, wheel and keyboard input for the wall (tiles/docs/grid-and-rendering.md §4, §7.1): drag and
  * touch pan with inertia, pinch and wheel / trackpad zoom at the pointer, taps (a drag beyond a few dp
  * is a pan, never a tap), arrows to pan and +/- to zoom.
  */

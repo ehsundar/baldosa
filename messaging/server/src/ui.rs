@@ -1,4 +1,4 @@
-//! The BUI endpoints (docs/12-server-driven-ui.md) of the admin section: screens and actions.
+//! The BUI endpoints (bui/docs/server-driven-ui.md) of the admin section: screens and actions.
 //!
 //! - `GET /v1/ui/screens{route}` → a screen adapted to the client (`Screen::for_client`), validated,
 //!   with a strong `ETag` (`If-None-Match` → 304). Only `/admin/…` exists here; the inbox is mounted

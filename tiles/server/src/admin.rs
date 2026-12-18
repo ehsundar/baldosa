@@ -1,4 +1,4 @@
-//! Admin operations shared by the UI actions and the CLI (`docs/runbooks/admin-operations.md`): suspend
+//! Admin operations shared by the UI actions and the CLI (`tiles/docs/runbooks/admin-operations.md`): suspend
 //! and reactivate users, hide and unhide listings, resolve reports, grow the world. Each is audited in
 //! the same transaction as the change.
 

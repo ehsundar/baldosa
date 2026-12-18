@@ -1,4 +1,4 @@
-//! Capability negotiation (`docs/12-server-driven-ui.md` §9).
+//! Capability negotiation (`bui/docs/server-driven-ui.md` §9).
 //!
 //! Every UI request carries three headers:
 //!
@@ -192,7 +192,7 @@ pub struct Capabilities {
 
 impl Capabilities {
     /// The capability set every client has: BUI core components only, no islands. Used for the
-    /// pre-built public screens in the bucket (`docs/13-published-content.md` §4) and for requests
+    /// pre-built public screens in the bucket (`tiles/docs/published-content.md` §4) and for requests
     /// without a `Baldosa-UI` header.
     pub fn baseline() -> Self {
         Self {

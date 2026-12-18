@@ -1,4 +1,4 @@
-//! The BUI endpoints (docs/12-server-driven-ui.md): screens, actions and the theme.
+//! The BUI endpoints (bui/docs/server-driven-ui.md): screens, actions and the theme.
 //!
 //! - `GET /v1/ui/screens{route}` → a screen adapted to the client (`Screen::for_client`), validated,
 //!   with a strong `ETag` (`If-None-Match` → 304) and `Cache-Control: private, no-cache`.

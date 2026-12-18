@@ -1,5 +1,5 @@
 /**
- * Everything clickable shows the pointer cursor, in every app (docs/15-design-system.md). The rule lives
+ * Everything clickable shows the pointer cursor, in every app (bui/docs/design-system.md). The rule lives
  * once in styles.css (base layer); this test keeps it there and stops the two ways it gets lost:
  * a component saying `cursor-default`, and a click handler on an element that is not a button or link.
  */

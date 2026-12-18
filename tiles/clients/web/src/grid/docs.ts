@@ -1,5 +1,5 @@
 /**
- * Public bucket documents read by the wall (docs/13-published-content.md §3): `world.json` and chunk
+ * Public bucket documents read by the wall (tiles/docs/published-content.md §3): `world.json` and chunk
  * documents `c/{cx}_{cy}/v{n}.json`.
  *
  * Shapes come from the generated types in `src/gen/public/` (from `contracts/public/*.schema.json`).

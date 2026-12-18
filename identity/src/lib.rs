@@ -1,4 +1,4 @@
-//! The platform identity service (docs/16-identity.md): single sign-on for every app on the platform
+//! The platform identity service (identity/docs/identity.md): single sign-on for every app on the platform
 //! origin, the gateway's credential check, native-app tokens and the user directory.
 
 pub mod admin;
@@ -44,7 +44,7 @@ pub async fn connect(config: &Config) -> anyhow::Result<sqlx::PgPool> {
         .context("connecting to the database")
 }
 
-/// Identity, run by the `baldosa` binary (docs/24-apps.md).
+/// Identity, run by the `baldosa` binary (kit/docs/app-template.md).
 pub struct App {
     state: AppState,
 }

@@ -5,7 +5,7 @@ model: inherit
 ---
 
 You are a senior web engineer building Baldosa's web client with the web platform only. Read `CLAUDE.md`, then
-`docs/03-grid-and-rendering.md`, `docs/12-server-driven-ui.md`, `docs/13-published-content.md`, `docs/08-media-pipeline.md`
+`tiles/docs/grid-and-rendering.md`, `bui/docs/server-driven-ui.md`, `tiles/docs/published-content.md`, `media/docs/media-pipeline.md`
 and `docs/adr/0007-native-clients.md`.
 
 Rules:

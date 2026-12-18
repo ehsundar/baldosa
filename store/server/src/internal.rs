@@ -1,4 +1,4 @@
-//! The internal API apps call (docs/20-store-contract.md "App → store"), on its own listener. Every
+//! The internal API apps call (store/docs/store-contract.md "App → store"), on its own listener. Every
 //! request names the app in `Store-Subscriber` and is signed with that app's secret (`crate::signing`);
 //! a missing or wrong signature, or a stale one, is `401`.
 //!

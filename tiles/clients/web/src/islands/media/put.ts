@@ -1,5 +1,5 @@
 /**
- * The direct `PUT` of an original to its presigned URL (docs/08-media-pipeline.md §2, ADR-0012).
+ * The direct `PUT` of an original to its presigned URL (media/docs/media-pipeline.md §2, ADR-0012).
  * `XMLHttpRequest` rather than `fetch`, because only XHR reports upload progress. The request carries
  * exactly the headers the upload slot named (a presigned URL may sign them) and no credentials.
  */

@@ -1,4 +1,4 @@
-//! Authentication (`docs/07-auth.md`): sign-in belongs to the platform identity service and the
+//! Authentication (`tiles/docs/auth.md`): sign-in belongs to the platform identity service and the
 //! gateway; this module maps the gateway's identity onto Baldosa's own user (profile, role, coins).
 //!
 //! Permissions come from the gateway (`X-Auth-Permissions`, ADR-0023): every action needs

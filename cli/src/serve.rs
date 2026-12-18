@@ -1,4 +1,4 @@
-//! `baldosa serve`: start apps and run their roles until SIGTERM or Ctrl-C (docs/24-apps.md §2).
+//! `baldosa serve`: start apps and run their roles until SIGTERM or Ctrl-C (kit/docs/app-template.md §2).
 //!
 //! Each chosen app is started in turn (`kit::App::start`), then its roles run as tasks: `http`
 //! (`serve`) and `bus` (`consume`). A role that fails, or an HTTP role that ends on its own, stops the

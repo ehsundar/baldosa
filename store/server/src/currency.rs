@@ -1,4 +1,4 @@
-//! Currencies (docs/20-store.md §3): the ISO 4217 exponent of every currency the store knows, amount
+//! Currencies (store/docs/store.md §3): the ISO 4217 exponent of every currency the store knows, amount
 //! formatting, and coin prices derived from a money price ("coin": "auto:usd"). Amounts are always
 //! integers in minor units; nothing here uses floating point.
 

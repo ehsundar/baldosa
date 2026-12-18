@@ -1,4 +1,4 @@
-//! Baldosa's background work on the bus (ADR-0027, `docs/21-bus.md`): which subscriptions and
+//! Baldosa's background work on the bus (ADR-0027, `bus/docs/bus.md`): which subscriptions and
 //! schedules `serve` declares, and their handlers. What runs, retries or died is in the admin screens
 //! at `/admin/bus`.
 //!
@@ -133,7 +133,7 @@ fn config(ctx: &Ctx) -> Result<&Config, HandlerError> {
 }
 
 /// `rentals.sweep`: one [`rentals::sweep`] pass. It runs its own short transactions (lock order,
-/// `docs/05-coins-and-rentals.md` §6) and is idempotent, so it uses the pool, not the delivery's
+/// `tiles/docs/coins-and-rentals.md` §6) and is idempotent, so it uses the pool, not the delivery's
 /// transaction.
 pub async fn sweep_rentals(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let limits = config(ctx)?.limits.bus.clone();
