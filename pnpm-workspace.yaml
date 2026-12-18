@@ -1,7 +1,7 @@
 # Web packages: the shared @ehsandar/bui and the apps built on it (ADR-0020).
 packages:
   - bui/web
-  - baldosa/clients/web
+  - tiles/clients/web
   - finexito/web
   - cms/web
   - store/web

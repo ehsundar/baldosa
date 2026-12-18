@@ -1,19 +1,16 @@
 [package]
 name = "store"
-description = "The store and wallet service: catalogue, orders, payments, invoices, grant events and the platform's coin wallet (binary: `store`)."
+description = "The store and wallet service: catalogue, orders, payments, invoices, grant events and the platform's coin wallet (run by the `baldosa` binary)."
 version = "0.1.0"
 edition = "2024"
 license = "UNLICENSED"
 publish = false
 
-[[bin]]
-name = "store"
-path = "src/main.rs"
-
 [dependencies]
 bui = { path = "../../bui/rust" }
 bui-server = { path = "../../bui/server" }
 bus = { path = "../../bus", features = ["admin"] }
+kit.workspace = true
 # Asking messaging for a message: receipts (docs/23-messaging.md §7.1).
 messaging-client = { path = "../../messaging/client" }
 
@@ -29,13 +26,12 @@ serde = { version = "1", features = ["derive"] }
 # preserve_order: a product's prices keep the order the admin wrote them in (the first is the default).
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.11"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "time", "json"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "time", "json", "sqlx-toml"] }
 thiserror = "2"
 time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "time", "sync"] }
 tower-http = { version = "0.6", features = ["trace", "limit"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
 uuid = { version = "1", features = ["v4", "v7", "serde"] }
 
 [dev-dependencies]

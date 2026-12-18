@@ -1,0 +1,73 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(report::screen(&config(), id(500), \"Ana's bakery\"))"
+---
+{
+  "bui": "1.2",
+  "id": "report",
+  "route": "/report/01930000-0000-7000-8000-0000000001f4",
+  "title": "Report listing",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "body": [
+    {
+      "type": "text",
+      "text": "Reporting “Ana's bakery”.",
+      "style": "body",
+      "tone": "default"
+    },
+    {
+      "type": "form",
+      "id": "report",
+      "children": [
+        {
+          "type": "text_area",
+          "name": "reason",
+          "label": "What is wrong with it?",
+          "placeholder": "Spam, something offensive, a broken link…",
+          "lines": 5,
+          "keyboard": "text",
+          "autocapitalise": "sentences",
+          "required": true,
+          "max_len": 1000
+        },
+        {
+          "type": "hidden",
+          "name": "listing_id",
+          "value": "01930000-0000-7000-8000-0000000001f4"
+        }
+      ],
+      "submit": {
+        "type": "submit",
+        "action_id": "listing.report"
+      }
+    },
+    {
+      "type": "embed",
+      "id": "cms-blocks-report-policy",
+      "route": "/pages/blocks/report-policy",
+      "fallback": {
+        "type": "text",
+        "text": "An admin reads every report. The owner is not told who reported.",
+        "style": "caption",
+        "tone": "secondary"
+      }
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Send report",
+      "style": "primary",
+      "action": {
+        "type": "submit",
+        "action_id": "listing.report",
+        "form": "report"
+      },
+      "icon": "flag"
+    }
+  ]
+}

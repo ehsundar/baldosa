@@ -6,7 +6,7 @@ edition = "2024"
 license = "UNLICENSED"
 publish = false
 
-# Standalone crate (no workspace): apps depend on it by path, e.g. `bus = { path = "../../bus" }`.
+# A member of the root workspace (ADR-0033); apps depend on it by path.
 # Its SQL is checked against its own offline cache (`.sqlx`, `just bus-prepare`).
 
 [features]

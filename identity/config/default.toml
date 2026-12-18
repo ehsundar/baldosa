@@ -1,16 +1,15 @@
 # Identity service configuration: defaults for local development (docs/16-identity.md §8).
 #
-# Layers, later wins:
+# Layers, later wins (docs/24-apps.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
-#   2. an optional TOML file named by `--config <path>` or IDENTITY_CONFIG
-#   3. environment variables: IDENTITY_<SECTION>__<KEY> (double underscore between levels),
-#      e.g. IDENTITY_GOOGLE__CLIENT_SECRET=…, IDENTITY_APPS__BALDOSA__SERVICE_SECRET=…
-#      DATABASE_URL is also read as-is and overrides database.url.
+#   2. the top-level `environment` of the configuration
+#   3. the [identity] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_IDENTITY__<SECTION>__<KEY> (double underscore between levels)
 #
 # Every cap lives under [limits]. No magic numbers in code.
 
 # "development" or "production". Production refuses dev_auth, an http public origin, a missing signing
-# key, pretty logs and apps without a service secret.
+# key, and apps without a service secret.
 environment = "development"
 
 # Dev-only sign-in by email (no password) on the chooser page. Never in production.
@@ -30,13 +29,8 @@ public_origin = "http://localhost:8000"
 # Take the client address from this header (set by the gateway) for the sign-in trail. Empty: peer address.
 client_ip_header = "x-forwarded-for"
 
-[log]
-# "pretty" (development) or "json" (production).
-format = "pretty"
-filter = "info,identity=debug,tower_http=info,sqlx=warn"
-
 [database]
-url = "postgres://identity:identity@localhost:5432/identity"
+url = "postgres://identity_dev:identity_dev@db.vpn.internal:5432/identity_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true
@@ -131,7 +125,7 @@ max_attempts         = 30
 # (docs/23-messaging.md) is the first.
 [subscribers.messaging]
 events_url = "http://127.0.0.1:8089/internal/identity/events"
-# IDENTITY_SUBSCRIBERS__MESSAGING__SECRET; messaging's MESSAGING_IDENTITY__EVENTS_SECRET.
+# identity.subscribers.messaging.secret; messaging's messaging.identity.events_secret.
 secret = "dev-messaging-identity-secret"
 topics = ["user.*"]
 
@@ -140,7 +134,7 @@ topics = ["user.*"]
 #   sign_in_methods   offered on the chooser, in order ("google", and "dev" when dev_auth is on)
 #   skip_chooser      go straight to the first available method
 #   redirect_uris     native (code + PKCE) redirect URIs, exact match
-#   service_secret    bearer secret for the internal API (IDENTITY_APPS__<ID>__SERVICE_SECRET)
+#   service_secret    bearer secret for the internal API (identity.apps.<ID>.service_secret)
 #   api               its API through the gateway, for the admin site (default `<path_prefix>/api`)
 #   create_people     may create people before they sign in, POST /internal/users (ADR-0031; default false)
 #   list_people       may page through people's ids, GET /internal/users (default false)
@@ -196,9 +190,9 @@ service_secret = ""
 
 # Messaging (docs/23-messaging.md, ADR-0030): no web app of its own; its admin is a section of the admin
 # site (its API at /messaging/api). It reads people's facts (GET /internal/users/{id}) with its service
-# secret (messaging's MESSAGING_IDENTITY__SERVICE_SECRET). Empty here because production refuses a
+# secret (messaging's messaging.identity.service_secret). Empty here because production refuses a
 # development secret and messaging is not deployed yet: `just identity` and `just dev` set
-# IDENTITY_APPS__MESSAGING__SERVICE_SECRET=dev-messaging-service-secret.
+# [identity.apps.messaging] service_secret = "dev-messaging-service-secret" (config/dev.toml does).
 [apps.messaging]
 name = "Messaging"
 path_prefix = "/messaging"

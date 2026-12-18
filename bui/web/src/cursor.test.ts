@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 const repo = join(__dirname, '..', '..', '..');
 const roots = [
   'bui/web/src',
-  'baldosa/clients/web/src',
+  'tiles/clients/web/src',
   'finexito/web/src',
   'cms/web/src',
   'admin/web/src',

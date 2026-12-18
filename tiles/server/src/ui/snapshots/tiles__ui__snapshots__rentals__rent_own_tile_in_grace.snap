@@ -1,0 +1,143 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(rent::screen(&config(), &v))"
+---
+{
+  "bui": "1.2",
+  "id": "rent",
+  "route": "/rent/3/-4",
+  "title": "Tile 3, -4",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "banner",
+      "tone": "warning",
+      "title": "Reset",
+      "text": "This tile reset on 30 Nov 2026 and is off the wall. You can extend it until 3 Dec 2026; until then nobody else can buy it."
+    },
+    {
+      "type": "key_value",
+      "items": [
+        {
+          "label": "Tile",
+          "value": {
+            "type": "text",
+            "value": "3, -4"
+          }
+        },
+        {
+          "label": "Resets on",
+          "value": {
+            "type": "datetime",
+            "value": "2026-11-30T12:00:00Z",
+            "style": "date"
+          }
+        },
+        {
+          "label": "Listing",
+          "value": {
+            "type": "text",
+            "value": "None yet"
+          }
+        },
+        {
+          "label": "Your balance",
+          "value": {
+            "type": "coins",
+            "value": 900
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "children": [
+        {
+          "type": "row",
+          "title": "Choose an ad",
+          "subtitle": "Pick one of your ads or make a new one",
+          "leading": {
+            "type": "icon",
+            "icon": "edit"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=01930000-0000-7000-8000-0000000002bc"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Extend",
+      "children": [
+        {
+          "type": "form",
+          "id": "renew",
+          "children": [
+            {
+              "type": "choice",
+              "name": "days",
+              "label": "Extend by",
+              "options": [
+                {
+                  "value": "7",
+                  "label": "7 days · resets on 8 Dec 2026",
+                  "detail": "Extended period: 7 coins"
+                },
+                {
+                  "value": "30",
+                  "label": "30 days · resets on 31 Dec 2026",
+                  "detail": "Extended period: 30 coins"
+                },
+                {
+                  "value": "60",
+                  "label": "60 days · resets on 30 Jan 2027",
+                  "detail": "Extended period: 60 coins"
+                }
+              ],
+              "style": "list",
+              "value": "7",
+              "required": true
+            },
+            {
+              "type": "hidden",
+              "name": "rental_id",
+              "value": "01930000-0000-7000-8000-0000000002bc"
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "rental.renew"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Extending now puts the tile back on the wall from today.",
+          "style": "caption",
+          "tone": "secondary"
+        }
+      ]
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Extend",
+      "style": "primary",
+      "action": {
+        "type": "submit",
+        "action_id": "rental.renew",
+        "form": "renew"
+      },
+      "icon": "refresh"
+    }
+  ]
+}

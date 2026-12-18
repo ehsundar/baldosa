@@ -1,0 +1,28 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(update_required_screen(&c, &caps))"
+---
+{
+  "bui": "1.2",
+  "id": "update_required",
+  "route": "/update-required",
+  "title": "Update required",
+  "presentation": "root",
+  "body": [
+    {
+      "type": "empty_state",
+      "icon": "refresh",
+      "title": "Update required",
+      "message": "This version of Baldosa is too old. Update to keep using it.",
+      "button": {
+        "label": "Update",
+        "style": "primary",
+        "action": {
+          "type": "open_url",
+          "url": "https://baldosa.ehsandar.dev",
+          "trusted": true
+        }
+      }
+    }
+  ]
+}

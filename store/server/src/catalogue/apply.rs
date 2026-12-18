@@ -9,7 +9,7 @@
 //!
 //! Running it twice changes nothing the second time. `dry_run` reports what would change without
 //! writing or calling apps. The deploy runs it after every store release
-//! (`platform run store-api catalogue apply`).
+//! (`platform run store catalogue apply`).
 
 use std::{collections::BTreeSet, fmt::Write as _};
 

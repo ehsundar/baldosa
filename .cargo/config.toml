@@ -1,0 +1,11 @@
+# Local defaults for the sqlx macros (each crate's sqlx.toml names its variable): every crate checks its
+# queries against its own dev database (ADR-0032, ADR-0033). An exported value (CI, `just`) wins; CI builds
+# with SQLX_OFFLINE=true. Tests read DATABASE_URL at run time instead (`just test` sets it per crate).
+# Development credentials only; not secrets.
+[env]
+IDENTITY_DATABASE_URL = { value = "postgres://identity_dev:identity_dev@db.vpn.internal:5432/identity_dev", force = false }
+TILES_DATABASE_URL = { value = "postgres://tiles_dev:tiles_dev@db.vpn.internal:5432/tiles_dev", force = false }
+FINEXITO_DATABASE_URL = { value = "postgres://finexito_dev:finexito_dev@db.vpn.internal:5432/finexito_dev", force = false }
+CMS_DATABASE_URL = { value = "postgres://cms_dev:cms_dev@db.vpn.internal:5432/cms_dev", force = false }
+STORE_DATABASE_URL = { value = "postgres://store_dev:store_dev@db.vpn.internal:5432/store_dev", force = false }
+MESSAGING_DATABASE_URL = { value = "postgres://messaging_dev:messaging_dev@db.vpn.internal:5432/messaging_dev", force = false }

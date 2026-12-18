@@ -31,7 +31,7 @@ is met, then write the final report.
 
 - **Auth:** implement real Google ID-token verification, plus a dev-only login (`POST /v1/auth/dev`) enabled only when
   `BALDOSA_DEV_AUTH=1`, never in production config. Use it for local testing and seeding.
-- **Storage:** MinIO buckets `baldosa-public` and `baldosa-private` in `baldosa/infra/docker-compose.dev.yml`, with the same
+- **Storage:** MinIO buckets `baldosa-public` and `baldosa-private` in `tiles/infra/docker-compose.dev.yml`, with the same
   key layout as R2; presigned `PUT` against MinIO.
 - **CDN:** serve `baldosa-public` from MinIO (or a tiny static server) as the local CDN base URL.
 - **Deployment (M1):** write the production `docker-compose.yml`, `cloudflared` config, backup container and CI
@@ -43,7 +43,7 @@ You coordinate; specialists implement. Subagents for this run: `rust-server`, `w
 (see `.claude/agents/`). For each milestone in `docs/11-roadmap.md` (M0 → M4):
 
 1. **Plan** the milestone into tasks with clear owners, files, interfaces and "done" criteria. Contracts first:
-   if a task changes `baldosa/contracts/` (BUI schema, OpenAPI, grid vectors, fixtures), land that change on `main` before
+   if a task changes `tiles/contracts/` (BUI schema, OpenAPI, grid vectors, fixtures), land that change on `main` before
    dispatching client work that depends on it.
 2. **Run independent tasks in parallel** (at most 4 at a time), each subagent with `isolation: "worktree"` so they
    cannot clobber each other. Give every subagent a self-contained brief: goal, relevant docs, files it owns,

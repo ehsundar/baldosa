@@ -1,0 +1,285 @@
+//! The tile sheet (`docs/12-server-driven-ui.md` §3, `docs/13-published-content.md` §4).
+//!
+//! - [`public_sheet`]: the viewer-independent sheet the publisher writes to
+//!   `l/{listing}/r{rev}.bui-{major}.json`. Baseline only: core components, no islands.
+//! - [`actions_screen`]: `/tile/{x}/{y}/actions`, the viewer-specific part. The client appends its
+//!   `toolbar` to the sheet's toolbar and replaces the sheet's `footer` with its `footer`.
+//!
+//! | Viewer | Empty tile | Occupied tile |
+//! |---|---|---|
+//! | Visitor | footer: "Sign in to buy" (`sign_in`, then the buy flow) | nothing |
+//! | Member | footer: "Buy this tile" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
+//! | Owner | — | toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Renew → `/rent/{x}/{y}` |
+//! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
+//!
+//! A member's own tile in its grace window is off the wall, so it looks empty here; its "Rent this
+//! tile" leads to `/rent/{x}/{y}`, which offers the renewal.
+
+use bui::{
+    Screen,
+    build::*,
+    validate::{UrlUse, check_url},
+};
+use futures::future::BoxFuture;
+use tiles_core::grid::format_deep_link;
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+
+use crate::{
+    auth::SessionUser,
+    config::Config,
+    error::ApiError,
+    repo::{
+        chunks::PublicTile,
+        tiles::{self, Occupant},
+        world,
+    },
+    ui::{RouteParams, UiCtx},
+};
+
+pub fn build_actions<'a>(
+    ctx: &'a UiCtx,
+    p: &'a RouteParams,
+) -> BoxFuture<'a, Result<Screen, ApiError>> {
+    Box::pin(async move {
+        let (x, y) = (p.int("x")?, p.int("y")?);
+        let (x, y) = match world::get(&ctx.state.db)
+            .await
+            .map_err(|e| ApiError::Internal(e.into()))?
+        {
+            Some(w) => w.bounds.canonical(x.into(), y.into()),
+            None => return Err(ApiError::NotFound),
+        };
+        let occupant = tiles::occupant(&ctx.state.db, x, y).await?;
+        Ok(actions_screen(x, y, occupant, ctx.viewer.as_ref()))
+    })
+}
+
+/// The viewer-specific part of the sheet for canonical tile `(x, y)` (pure: snapshot-tested).
+pub fn actions_screen(
+    x: i32,
+    y: i32,
+    occupant: Option<Occupant>,
+    viewer: Option<&SessionUser>,
+) -> Screen {
+    let rent = format!("/rent/{x}/{y}");
+    let screen = Screen::sheet("tile_actions", format!("/tile/{x}/{y}/actions"))
+        .refresh_on([Key::tile(x, y)]);
+    let Some(o) = occupant else {
+        return screen.footer(match viewer {
+            None => ui![button(
+                "Sign in to buy",
+                Action::sign_in(Some(Action::navigate(rent)))
+            )
+            .icon(Icon::SignIn)
+            .primary()],
+            Some(_) => ui![button("Buy this tile", Action::navigate(rent)).primary()],
+        });
+    };
+    let Some(user) = viewer else {
+        return screen;
+    };
+    let mut toolbar = Vec::new();
+    let mut footer = Vec::new();
+    let owner = o.owner_id == user.user_id;
+    if owner {
+        toolbar.push(
+            icon_button(
+                Icon::Edit,
+                "Edit ad",
+                Action::navigate(format!("/content/documents/{}/edit", o.listing_id)),
+            )
+            .into(),
+        );
+        footer.push(button("Extend", Action::navigate(rent)).primary().into());
+    }
+    if user.is_admin() {
+        toolbar.push(
+            icon_button(
+                Icon::Hide,
+                "Hide listing",
+                Action::call("admin.listing.hide").param("listing_id", o.listing_id.to_string()),
+            )
+            .confirm(
+                confirm("Hide this listing?", "Hide", "Cancel")
+                    .message("It disappears from the wall until an admin unhides it.")
+                    .destructive(),
+            )
+            .into(),
+        );
+    } else if !owner {
+        toolbar.push(
+            icon_button(
+                Icon::Flag,
+                "Report",
+                Action::navigate(format!("/report/{}", o.listing_id)),
+            )
+            .into(),
+        );
+    }
+    screen.toolbar(toolbar).footer(footer)
+}
+
+/// Where the public sheet points: the CDN for pictures, the web app for share links.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SheetUrls {
+    /// CDN base without a trailing `/`.
+    pub cdn_base_url: String,
+    /// Web app origin; share links are only offered when it is `https`.
+    pub web_base_url: String,
+    /// Variant of the tile picture (the largest in `limits.images.variant_sizes_px`).
+    pub image_px: u32,
+    /// Variant of the detail pictures (the one below the largest).
+    pub detail_px: u32,
+}
+
+impl From<&Config> for SheetUrls {
+    fn from(c: &Config) -> Self {
+        let sizes = &c.limits.images.variant_sizes_px;
+        let largest = sizes.last().copied().unwrap_or_default();
+        Self {
+            cdn_base_url: c.public.cdn_base_url.trim_end_matches('/').to_owned(),
+            web_base_url: c.public.web_base_url.trim_end_matches('/').to_owned(),
+            image_px: largest,
+            detail_px: sizes
+                .len()
+                .checked_sub(2)
+                .and_then(|i| sizes.get(i).copied())
+                .unwrap_or(largest),
+        }
+    }
+}
+
+/// The pre-built public tile sheet for a published listing (`docs/13-published-content.md` §4):
+/// picture(s), title, description, link, contact, owner, rental end and share button. Only core
+/// components, so every client renders it as is.
+pub fn public_sheet(tile: &PublicTile, urls: &SheetUrls) -> Screen {
+    let image_url = |id: uuid::Uuid, px: u32| format!("{}/i/{id}/{px}.webp", urls.cdn_base_url);
+    let accent = Colour::parse(&tile.accent);
+    let mut body: Vec<Component> = Vec::new();
+
+    let mut cover = image(
+        image_url(tile.tile_image_id, urls.image_px),
+        tile.title.clone(),
+    );
+    if let Some(c) = &accent {
+        cover = cover.placeholder(c.clone());
+    }
+    body.push(cover.into());
+    body.push(title(tile.title.clone()).into());
+    if !tile.description.trim().is_empty() {
+        body.push(text(tile.description.clone()).into());
+    }
+
+    let mut rows: Vec<Component> = Vec::new();
+    if let Some(link) = tile.link_url.as_deref().filter(|l| !l.trim().is_empty()) {
+        let mut r = row("Website").icon(Icon::Link).subtitle(display_host(link));
+        if check_url(link, UrlUse::External, &Default::default()).is_ok() {
+            r = r.action(Action::open_url(link));
+        }
+        rows.push(r.into());
+    }
+    if let Some(contact) = tile
+        .contact
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    {
+        let mut r = row("Contact").icon(Icon::Mail).subtitle(contact);
+        let mailto = format!("mailto:{contact}");
+        if contact.contains('@')
+            && !contact.starts_with('@')
+            && check_url(&mailto, UrlUse::External, &Default::default()).is_ok()
+        {
+            r = r.action(Action::open_url(mailto));
+        }
+        rows.push(r.into());
+    }
+    let avatar = tile
+        .owner_avatar_url
+        .clone()
+        .filter(|u| u.to_ascii_lowercase().starts_with("https://"));
+    rows.push(
+        row(tile.owner_display_name.clone())
+            .leading(RowLeading::Avatar {
+                name: tile.owner_display_name.clone(),
+                url: avatar,
+            })
+            .subtitle("Owner")
+            .into(),
+    );
+    body.push(group(rows).into());
+
+    if let Some(until) = tile.rented_until {
+        body.push(
+            key_value([(
+                "Resets on".to_owned(),
+                DisplayValue::datetime(rfc3339(until), DateStyle::Date),
+            )])
+            .into(),
+        );
+    }
+
+    let details: Vec<Component> = tile
+        .image_ids
+        .iter()
+        .skip(1)
+        .map(|id| {
+            image(
+                image_url(*id, urls.detail_px),
+                format!("{} picture", tile.title),
+            )
+            .into()
+        })
+        .collect();
+    if !details.is_empty() {
+        body.push(section("More pictures", details).into());
+    }
+
+    let mut screen = Screen::sheet("tile", format!("/tile/{}/{}", tile.x, tile.y))
+        .title(tile.title.clone())
+        .refresh_on([Key::tile(tile.x, tile.y), Key::listing(tile.listing_id)])
+        .body(body);
+    if urls.web_base_url.starts_with("https://") {
+        let url = format!(
+            "{}{}",
+            urls.web_base_url,
+            format_deep_link(tile.x, tile.y, None)
+        );
+        screen = screen.toolbar(ui![icon_button(
+            Icon::Share,
+            "Share",
+            Action::share(url, Some(tile.title.clone()))
+        )]);
+    }
+    screen
+}
+
+fn display_host(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?', '#'])
+        .next()
+        .unwrap_or(rest)
+        .trim_start_matches("www.")
+        .to_owned()
+}
+
+fn rfc3339(t: OffsetDateTime) -> String {
+    t.replace_nanosecond(0)
+        .unwrap_or(t)
+        .format(&Rfc3339)
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hosts_are_shown_without_scheme_or_www() {
+        assert_eq!(
+            display_host("https://www.example.org/bakery?x=1"),
+            "example.org"
+        );
+        assert_eq!(display_host("https://shop.example.org"), "shop.example.org");
+    }
+}

@@ -1,0 +1,59 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: public_checked(s)
+---
+{
+  "bui": "1.2",
+  "id": "tile",
+  "route": "/tile/3/-4",
+  "title": "Ana's bakery",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "listing:01930000-0000-7000-8000-0000000001f4"
+    ]
+  },
+  "body": [
+    {
+      "type": "image",
+      "url": "http://localhost:9000/baldosa-public/i/01930000-0000-7000-8000-000000000384/1024.webp",
+      "aspect": "square",
+      "alt": "Ana's bakery",
+      "placeholder": "#3B82F6"
+    },
+    {
+      "type": "text",
+      "text": "Ana's bakery",
+      "style": "title",
+      "tone": "default"
+    },
+    {
+      "type": "section",
+      "children": [
+        {
+          "type": "row",
+          "title": "Contact",
+          "subtitle": "@ana on the corner",
+          "leading": {
+            "type": "icon",
+            "icon": "mail"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Ana Pérez",
+          "subtitle": "Owner",
+          "leading": {
+            "type": "avatar",
+            "name": "Ana Pérez"
+          }
+        }
+      ]
+    }
+  ]
+}

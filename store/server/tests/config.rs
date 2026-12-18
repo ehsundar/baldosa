@@ -18,14 +18,12 @@ use store::{
 use tower::ServiceExt;
 use uuid::Uuid;
 
-/// Production, with the dev payment provider, an app with a weak secret, a broken coin factor, a pretty
-/// log format and a pull lag shorter than a handler may run. `good` is a healthy-looking second app.
+/// Production, with the dev payment provider, an app with a weak secret, a broken coin factor and a pull
+/// lag shorter than a handler may run. `good` is a healthy-looking second app.
 fn broken() -> Config {
     Config::with_overrides(
         r#"
         environment = "production"
-        [log]
-        format = "pretty"
         [payments]
         provider = "dev"
         [coins.per_major_unit]

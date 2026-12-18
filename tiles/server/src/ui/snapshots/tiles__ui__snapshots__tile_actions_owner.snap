@@ -1,0 +1,41 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(tile::actions_screen(3, -4, occupant(u.user_id), Some(&u)))"
+---
+{
+  "bui": "1.2",
+  "id": "tile_actions",
+  "route": "/tile/3/-4/actions",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "tile:3:-4"
+    ]
+  },
+  "toolbar": [
+    {
+      "type": "icon_button",
+      "icon": "edit",
+      "label": "Edit ad",
+      "action": {
+        "type": "navigate",
+        "route": "/content/documents/01930000-0000-7000-8000-0000000001f4/edit"
+      }
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Extend",
+      "style": "primary",
+      "action": {
+        "type": "navigate",
+        "route": "/rent/3/-4"
+      }
+    }
+  ]
+}

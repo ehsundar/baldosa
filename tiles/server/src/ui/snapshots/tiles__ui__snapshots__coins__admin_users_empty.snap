@@ -1,0 +1,59 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(users::list_screen(&config(), \"\", None, &[], None))"
+---
+{
+  "bui": "1.2",
+  "id": "admin_users",
+  "route": "/admin/users",
+  "title": "Users",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:users"
+    ]
+  },
+  "body": [
+    {
+      "type": "form",
+      "id": "search",
+      "children": [
+        {
+          "type": "text_field",
+          "name": "q",
+          "label": "Email or name",
+          "value": "",
+          "keyboard": "email",
+          "autocapitalise": "none",
+          "max_len": 100
+        }
+      ],
+      "submit": {
+        "type": "submit",
+        "action_id": "admin.user.search"
+      }
+    },
+    {
+      "type": "button",
+      "label": "Search",
+      "style": "secondary",
+      "action": {
+        "type": "submit",
+        "action_id": "admin.user.search",
+        "form": "search"
+      },
+      "icon": "search"
+    },
+    {
+      "type": "list",
+      "id": "users",
+      "rows": [],
+      "empty": {
+        "type": "empty_state",
+        "icon": "search",
+        "title": "No users found",
+        "message": "Members appear here after their first sign-in."
+      }
+    }
+  ]
+}

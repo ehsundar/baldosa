@@ -1,14 +1,14 @@
 # CMS server configuration: defaults for local development (docs/18-cms.md).
 #
-# Layers, later wins:
+# Layers, later wins (docs/24-apps.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
-#   2. an optional TOML file named by `--config <path>` or CMS_CONFIG
-#   3. environment variables: CMS_<SECTION>__<KEY> (double underscore between levels),
-#      e.g. CMS_LIMITS__CONTENT__BLOCKS_PER_PAGE=200. DATABASE_URL overrides database.url.
+#   2. the top-level `environment` of the configuration
+#   3. the [cms] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_CMS__<SECTION>__<KEY> (double underscore between levels)
 #
 # Every cap lives under [limits]. No magic numbers in code.
 
-# "development" or "production". Production refuses pretty logs.
+# "development" or "production" (usually set once, at the top level of the configuration).
 environment = "development"
 # The platform's public address: share links, links between apps in content, and which `https`
 # links are our own (opened without asking). BUI allows only `https` links, so local development
@@ -19,13 +19,8 @@ public_origin = "https://ehsandar.dev"
 # Loopback only: the gateway (Caddy) is the way in and adds the identity headers.
 bind = "127.0.0.1:8084"
 
-[log]
-# "pretty" (development) or "json" (production).
-format = "pretty"
-filter = "info,cms=debug,tower_http=info,sqlx=warn"
-
 [database]
-url = "postgres://cms:cms@localhost:5432/cms"
+url = "postgres://cms_dev:cms_dev@db.vpn.internal:5432/cms_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true
@@ -100,7 +95,7 @@ abandoned_upload_retention_days = 1
 bind = "127.0.0.1:8087"
 
 [apps.baldosa]
-# Shared HMAC key (CMS_APPS__BALDOSA__SECRET; Baldosa's BALDOSA_CMS__SECRET). Empty: not connected.
+# Shared HMAC key (cms.apps.baldosa.secret; Baldosa's tiles.cms.secret). Empty: not connected.
 secret = "dev-baldosa-cms-secret"
 events_url = "http://127.0.0.1:8090/internal/cms/events"
 templates = ["baldosa.ad"]
@@ -112,7 +107,7 @@ templates = ["finexito.task-body"]
 
 [apps.messaging]
 # Messaging (docs/23-messaging.md §5) receives the wording of messages (messaging.copy) on its internal
-# listener. Empty secret: not connected (CMS_APPS__MESSAGING__SECRET; Messaging's MESSAGING_CMS__SECRET).
+# listener. Empty secret: not connected (cms.apps.messaging.secret; Messaging's messaging.cms.secret).
 secret = "dev-messaging-cms-secret"
 events_url = "http://127.0.0.1:8089/internal/cms/events"
 templates = ["messaging.copy"]

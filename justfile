@@ -1,68 +1,70 @@
-# Task runner for the whole repository (Baldosa, Finexito, the CMS, the store, identity, the platform, the landing page). `just` lists recipes; see docs/10-development.md and docs/runbooks/local-development.md.
+# Task runner for the whole repository (one Cargo workspace and one binary, `baldosa`: ADR-0033; the web apps, the platform, the landing page). `just` lists recipes; see docs/10-development.md and docs/runbooks/local-development.md.
 
 set dotenv-load := true
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 # Development databases (ADR-0032): `<app>_dev` on the VM's PostgreSQL, reached over the WireGuard VPN at
-# db.vpn.internal (10.77.77.1) from every machine, the VM included. DEV_PG_HOST points them at another Postgres that has the
-# same roles (e.g. a local one: platform/postgres/dev-dbs.sh). Never a production or staging database.
+# db.vpn.internal (10.77.77.1) from every machine, the VM included. Running apps take theirs from their
+# compiled-in defaults (override in config/secrets.toml); tests take DATABASE_URL, set per crate below.
+# DEV_PG_HOST points the tests at another Postgres that has the same roles (platform/postgres/dev-dbs.sh).
+# Never a production or staging database.
 pg := env("DEV_PG_HOST", "db.vpn.internal") + ":5432"
-export DATABASE_URL := env("DATABASE_URL", "postgres://baldosa_dev:baldosa_dev@" + pg + "/baldosa_dev")
 
-compose := "docker compose -f baldosa/infra/docker-compose.dev.yml"
-web_pkg := "baldosa/clients/web/package.json"
+compose := "docker compose -f tiles/infra/docker-compose.dev.yml"
+web_pkg := "tiles/clients/web/package.json"
+
+# The one binary (ADR-0033) with the development configuration: config/dev.toml, then config/secrets.toml
+# when it exists (docs/24-apps.md §4).
+cfg := "--config config/dev.toml" + if path_exists("config/secrets.toml") == "true" { " --config config/secrets.toml" } else { "" }
+baldosa := "cargo run -q -p baldosa -- " + cfg
 
 # List recipes.
 default:
     @just --list
 
-# Identity service, Finexito, CMS, store and messaging dev databases (their migrations run when they start).
+# Each app's dev database, for its tests (`sqlx::test` makes a throwaway database per test from it).
 identity_db := "postgres://identity_dev:identity_dev@" + pg + "/identity_dev"
+tiles_db := "postgres://tiles_dev:tiles_dev@" + pg + "/tiles_dev"
 finexito_db := "postgres://finexito_dev:finexito_dev@" + pg + "/finexito_dev"
 cms_db := "postgres://cms_dev:cms_dev@" + pg + "/cms_dev"
 store_db := "postgres://store_dev:store_dev@" + pg + "/store_dev"
 messaging_db := "postgres://messaging_dev:messaging_dev@" + pg + "/messaging_dev"
-# Messaging's service secret for identity's internal API in development (identity's default is empty: production
-# refuses development secrets).
-messaging_identity_secret := env("IDENTITY_APPS__MESSAGING__SERVICE_SECRET", "dev-messaging-service-secret")
 # The bus crate's own database: its offline query cache is prepared against it, its tests start from it.
 bus_db := "postgres://bus_dev:bus_dev@" + pg + "/bus_dev"
 
-# Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /c/, /store/ and /admin/: infra, migrations, the
-# identity service (:8081/:8082, dev sign-in on), the API on :8080, messaging (:8088/:8089, the apps' inboxes) and
-# the web client on :5173.
-# BALDOSA_DEV_AUTH=1 (dev tools in the API) unless the environment already sets it.
+# Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /c/, /store/
+# and /admin/: infra, migrations, every app in one `baldosa serve` process (identity's dev sign-in and
+# Baldosa's dev tools on, config/dev.toml) and the web apps' dev servers.
 dev: db-check infra-up migrate
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
-    (cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" IDENTITY_APPS__MESSAGING__SERVICE_SECRET="{{ messaging_identity_secret }}" cargo run -- serve) &
-    (cd baldosa/server && BALDOSA_DEV_AUTH="${BALDOSA_DEV_AUTH:-1}" cargo run --bin baldosa -- serve) &
-    (cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo run -- serve) &
-    (cd cms/server && DATABASE_URL="{{ cms_db }}" cargo run -- serve) &
-    (cd store/server && DATABASE_URL="{{ store_db }}" cargo run -- serve) &
-    (cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo run -- serve) &
+    {{ baldosa }} serve &
     pnpm -C finexito/web dev &
     pnpm -C cms/web dev &
     pnpm -C store/web dev &
     pnpm -C admin/web dev &
-    if [ -f {{ web_pkg }} ]; then
-        pnpm -C baldosa/clients/web dev &
-    else
-        echo "baldosa/clients/web not found: running the API only"
-    fi
+    pnpm -C tiles/clients/web dev &
     wait
 
-# Run only the API (http://localhost:8080), with the dev sign-in enabled unless BALDOSA_DEV_AUTH is set.
+# Run some apps only, e.g. `just serve tiles identity`, or one role: `just serve store --bus`.
+serve *args:
+    {{ baldosa }} serve {{ args }}
+
+# Run one app's command: `just run store admin check-ledger`, `just run identity admin roles`.
+run *args:
+    {{ baldosa }} {{ args }}
+
+# Run only Baldosa's API (http://localhost:8080; tiles, with its dev tools).
 api:
-    cd baldosa/server && BALDOSA_DEV_AUTH="${BALDOSA_DEV_AUTH:-1}" cargo run --bin baldosa -- serve
+    {{ baldosa }} serve tiles
 
 # Run only Finexito's server (:8083) and web app (:5174); through the gateway: http://localhost:8000/finexito/.
 finexito:
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
-    (cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo run -- serve) &
+    {{ baldosa }} serve finexito &
     pnpm -C finexito/web dev &
     wait
 
@@ -72,25 +74,25 @@ cms:
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
-    (cd cms/server && DATABASE_URL="{{ cms_db }}" cargo run -- serve) &
+    {{ baldosa }} serve cms &
     pnpm -C cms/web dev &
     wait
 
 # Run only the store's server (:8085 public, :8086 internal) and web app (:5177); through the gateway:
 # http://localhost:8000/store/. Load the demo catalogue once with `just store-seed`. Payments use the dev
-# provider (docs/20-store.md §12); Baldosa (:8090 internal) must run for its grants to be delivered.
+# provider (docs/20-store.md §12); Baldosa (tiles, :8090 internal) must run for its grants to be delivered.
 store:
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
-    (cd store/server && DATABASE_URL="{{ store_db }}" cargo run -- serve) &
+    {{ baldosa }} serve store &
     pnpm -C store/web dev &
     wait
 
 # Messaging has no web app: its admin is a section of the admin site (http://localhost:8000/admin/).
 # Run only the messaging service (:8088 public, :8089 internal; docs/23-messaging.md).
 messaging:
-    cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo run -- serve
+    {{ baldosa }} serve messaging
 
 # Run only the admin site's shell (:5176); through the gateway: http://localhost:8000/admin/. It shows the
 # section of every app that is running (`just dev` runs them all); grant yourself `admin` with `just grant`.
@@ -99,20 +101,20 @@ admin:
 
 # Load the CMS's showcase content (cms/server/seed/) and publish it; `just cms-seed --overwrite` replaces it.
 cms-seed *args:
-    cd cms/server && DATABASE_URL="{{ cms_db }}" cargo run -q -- seed {{ args }}
+    {{ baldosa }} cms seed {{ args }}
 
-# Load the store's demo catalogue (docs/20-store.md §13); arguments go to `store seed`.
+# Load the store's demo catalogue (docs/20-store.md §13); arguments go to `baldosa store seed`.
 store-seed *args:
-    cd store/server && DATABASE_URL="{{ store_db }}" cargo run -q -- seed {{ args }}
+    {{ baldosa }} store seed {{ args }}
 
 # Grant a role (admin, platform.admin, cms.editor, baldosa.admin, finexito.admin, store.admin, member;
 # identity/config/default.toml) to a local user.
 grant email role:
-    cd identity && DATABASE_URL="{{ identity_db }}" cargo run -q -- grant {{ email }} {{ role }}
+    {{ baldosa }} identity admin grant {{ email }} {{ role }}
 
 # Run only the identity service (:8081 public, :8082 internal), with the dev sign-in.
 identity:
-    cd identity && DATABASE_URL="{{ identity_db }}" IDENTITY_DEV_AUTH="${IDENTITY_DEV_AUTH:-true}" IDENTITY_APPS__MESSAGING__SERVICE_SECRET="{{ messaging_identity_secret }}" cargo run -- serve
+    {{ baldosa }} serve identity
 
 # Create or re-assert every `<app>_dev` role and database on the VM's PostgreSQL (ADR-0032; safe to repeat).
 # Needs root SSH to the VM. Add a new app's name to platform/postgres/dev-dbs.sh first.
@@ -131,7 +133,7 @@ db-check:
 
 # Run only the web client (http://localhost:5173/baldosa/; through the gateway: http://localhost:8000/baldosa/).
 web:
-    @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web dev; else echo "baldosa/clients/web does not exist yet"; exit 1; fi
+    @if [ -f {{ web_pkg }} ]; then pnpm -C tiles/clients/web dev; else echo "tiles/clients/web does not exist yet"; exit 1; fi
 
 # The BUI gallery on http://localhost:5180: every conformance fixture rendered by @ehsandar/bui.
 gallery:
@@ -149,44 +151,61 @@ infra-down:
 
 # Apply pending migrations to every app's dev database (the `sqlx` macros check queries against them).
 migrate:
-    # Offline builds: the query cache must not depend on the migrations this recipe is about to apply.
-    cd baldosa/server && SQLX_OFFLINE=true cargo run -q --bin baldosa -- migrate
-    cd identity && SQLX_OFFLINE=true DATABASE_URL="{{ identity_db }}" cargo run -q -- migrate
-    cd finexito/server && SQLX_OFFLINE=true DATABASE_URL="{{ finexito_db }}" cargo run -q -- migrate
-    cd cms/server && SQLX_OFFLINE=true DATABASE_URL="{{ cms_db }}" cargo run -q -- migrate
-    cd store/server && SQLX_OFFLINE=true DATABASE_URL="{{ store_db }}" cargo run -q -- migrate
-    cd messaging/server && SQLX_OFFLINE=true DATABASE_URL="{{ messaging_db }}" cargo run -q -- migrate
+    # Offline build: the query cache must not depend on the migrations this recipe is about to apply.
+    for app in identity tiles finexito cms store messaging; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
 
-# New sequential SQL migration: just migration-add create_rentals
+# New sequential SQL migration for Baldosa: just migration-add create_rentals
 migration-add name:
-    cd baldosa/server && sqlx migrate add --sequential {{ name }}
+    sqlx migrate add --sequential --source tiles/server/migrations {{ name }}
 
-# Drop, recreate and migrate Baldosa's dev database (baldosa_dev), then seed it.
+# Drop, recreate and migrate Baldosa's dev database (tiles_dev), then seed it.
 db-reset:
-    cd baldosa/server && sqlx database reset -y
+    DATABASE_URL="{{ tiles_db }}" sqlx database reset -y --source tiles/server/migrations
     just seed
 
 # Seed a demo world (64 × 64, ~300 listings) and publish it to MinIO; `just seed --reset` recreates it.
 # Needs `just infra-up`. Flags: --width --height --members --listings --rng-seed (see docs/10-development.md §6).
 seed *args:
-    cd baldosa/server && cargo run -q --bin baldosa -- seed {{ args }}
+    {{ baldosa }} tiles seed {{ args }}
 
-# Regenerate the committed contracts (bui/contracts/, baldosa/contracts/) and the web client's types.
+# Regenerate the committed contracts (bui/contracts/, tiles/contracts/) and the web client's types.
 gen:
-    cd bui/rust && cargo run -q --bin bui-contracts
-    cd baldosa/server && cargo run -q --bin baldosa -- gen-contracts --out-dir ../contracts
+    cargo run -q -p bui --bin bui-contracts
+    {{ baldosa }} tiles gen-contracts --out-dir tiles/contracts
     pnpm -C bui/web gen
-    @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web gen; fi
+    pnpm -C tiles/clients/web gen
 
 # Fail if the committed contracts differ from what the server generates.
 gen-check:
-    cd bui/rust && cargo run -q --bin bui-contracts -- --check
+    cargo run -q -p bui --bin bui-contracts -- --check
     pnpm -C bui/web gen:check
-    cd baldosa/server && cargo run -q --bin baldosa -- gen-contracts --check --out-dir ../contracts
+    {{ baldosa }} tiles gen-contracts --check --out-dir tiles/contracts
 
-# Refresh the sqlx offline query cache in baldosa/server/.sqlx (commit the result).
-sqlx-prepare:
-    cd baldosa/server && cargo sqlx prepare --workspace -- --all-targets
+# Refresh the apps' sqlx offline query caches (<app>/.sqlx; commit the result), against each app's dev
+# database (its sqlx.toml names the variable; .cargo/config.toml sets it). `just sqlx-prepare --check`
+# fails instead when a committed cache differs. `just sqlx-prepare store` does one app.
+sqlx-prepare *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    check=0; apps=()
+    for a in {{ args }}; do if [ "$a" = --check ]; then check=1; else apps+=("$a"); fi; done
+    [ ${#apps[@]} -gt 0 ] || apps=(identity tiles finexito cms store messaging)
+    declare -A dir=([identity]=identity [tiles]=tiles/server [finexito]=finexito/server [cms]=cms/server [store]=store/server [messaging]=messaging/server)
+    for app in "${apps[@]}"; do
+        d="${dir[$app]:?unknown app $app}"
+        out="$(mktemp -d)"
+        # Force the macros to run again so every query is described and written.
+        cargo clean -q -p "$app"
+        SQLX_OFFLINE=false SQLX_OFFLINE_DIR="$out" cargo check -q -p "$app" --all-targets
+        if [ "$check" = 1 ]; then
+            diff -r "$out" "$d/.sqlx" >/dev/null || { echo "$d/.sqlx is out of date: run \`just sqlx-prepare $app\`" >&2; diff -r "$out" "$d/.sqlx" >&2 || true; rm -rf "$out"; exit 1; }
+            echo "$d/.sqlx is up to date"
+        else
+            rm -rf "$d/.sqlx" && cp -r "$out" "$d/.sqlx"
+            echo "$d/.sqlx refreshed ($(ls "$d/.sqlx" | wc -l | tr -d ' ') queries)"
+        fi
+        rm -rf "$out"
+    done
 
 # Refresh the bus crate's offline query cache in bus/.sqlx (commit the result); rebuilds schema `bus` in
 # its dev database (bus_dev) first.
@@ -195,77 +214,42 @@ bus-prepare:
 
 # Formatting, lints, sqlx caches, contracts, and web typecheck + lint (part of `just ci`).
 check:
-    cd baldosa/server && cargo fmt --all --check
-    cd baldosa/server && cargo clippy --all-targets -- -D warnings
-    cd baldosa/server && cargo sqlx prepare --workspace --check -- --all-targets
-    cd bui/rust && cargo fmt --check
-    cd bui/rust && cargo clippy --all-targets -- -D warnings
-    cd bui/server && cargo fmt --check
-    cd bui/server && cargo clippy --all-targets --all-features -- -D warnings
-    cd bus && cargo fmt --check
-    cd media && cargo fmt --check
-    cd media && cargo clippy --all-targets -- -D warnings
-    cd bus && SQLX_OFFLINE=true cargo clippy --all-targets --all-features -- -D warnings
+    cargo fmt --all --check
+    # Offline: every query must be in the committed caches.
+    SQLX_OFFLINE=true cargo clippy --workspace --all-targets --all-features -- -D warnings
+    just sqlx-prepare --check
     BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh --check
     pnpm -C bui/web typecheck && pnpm -C bui/web lint
-    cd identity && cargo fmt --all --check
-    cd identity && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
-    cd identity && DATABASE_URL="{{ identity_db }}" cargo sqlx prepare --check -- --all-targets
-    cd finexito/server && cargo fmt --check
-    cd finexito/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
-    cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo sqlx prepare --check -- --all-targets
     pnpm -C finexito/web typecheck && pnpm -C finexito/web lint
-    cd cms/server && cargo fmt --check
-    cd cms/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
-    cd cms/server && DATABASE_URL="{{ cms_db }}" cargo sqlx prepare --check -- --all-targets
     pnpm -C cms/web typecheck && pnpm -C cms/web lint
-    cd store/server && cargo fmt --check
-    cd store/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
-    cd store/server && DATABASE_URL="{{ store_db }}" cargo sqlx prepare --check -- --all-targets
     pnpm -C store/web typecheck && pnpm -C store/web lint
-    cd messaging/server && cargo fmt --check
-    cd messaging/server && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
-    cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo sqlx prepare --check -- --all-targets
-    cd messaging/client && cargo fmt --check
-    cd messaging/client && SQLX_OFFLINE=true cargo clippy --all-targets -- -D warnings
     pnpm -C admin/web typecheck && pnpm -C admin/web lint
+    pnpm -C tiles/clients/web typecheck && pnpm -C tiles/clients/web lint
     just gen-check
-    @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web typecheck && pnpm -C baldosa/clients/web lint; else echo "baldosa/clients/web not found: skipping web checks"; fi
 
-# All tests: Rust (unit + integration against the dev databases; `sqlx::test` makes a throwaway database per
-# test) and, if present, web.
+# All tests: Rust (unit + integration against each crate's dev database; `sqlx::test` makes a throwaway
+# database per test) and web. One cargo invocation per database (DATABASE_URL is read at run time).
 test:
-    cd baldosa/server && cargo test
-    cd bui/rust && cargo test
-    cd bui/server && cargo test --all-features
-    cd media && cargo test
-    cd bus && DATABASE_URL="{{ bus_db }}" cargo test --all-features
+    cargo test -p kit -p baldosa -p tiles-core -p bui -p media -p messaging-client
+    cargo test -p bui-server --all-features
+    DATABASE_URL="{{ bus_db }}" cargo test -p bus --all-features
+    DATABASE_URL="{{ identity_db }}" cargo test -p identity
+    DATABASE_URL="{{ tiles_db }}" cargo test -p tiles
+    DATABASE_URL="{{ finexito_db }}" cargo test -p finexito
+    DATABASE_URL="{{ cms_db }}" cargo test -p cms
+    DATABASE_URL="{{ store_db }}" cargo test -p store
+    DATABASE_URL="{{ messaging_db }}" cargo test -p messaging
     pnpm -C bui/web test
-    cd identity && DATABASE_URL="{{ identity_db }}" cargo test
-    cd finexito/server && DATABASE_URL="{{ finexito_db }}" cargo test
-    cd cms/server && DATABASE_URL="{{ cms_db }}" cargo test
-    cd store/server && DATABASE_URL="{{ store_db }}" cargo test
-    cd messaging/server && DATABASE_URL="{{ messaging_db }}" cargo test
-    cd messaging/client && cargo test
-    @if [ -f {{ web_pkg }} ]; then pnpm -C baldosa/clients/web test; else echo "baldosa/clients/web not found: skipping web tests"; fi
+    pnpm -C tiles/clients/web test
 
-# Format Rust code.
+# Format Rust code (the whole workspace).
 fmt:
-    cd baldosa/server && cargo fmt --all
-    cd bui/rust && cargo fmt
-    cd bui/server && cargo fmt
-    cd bus && cargo fmt
-    cd media && cargo fmt
-    cd finexito/server && cargo fmt
-    cd cms/server && cargo fmt
-    cd store/server && cargo fmt
-    cd messaging/server && cargo fmt
-    cd messaging/client && cargo fmt
+    cargo fmt --all
 
 # Production builds of every web app (what deploy.yml ships); catches build-only errors.
 build-web:
     pnpm -C bui/web build
-    pnpm -C baldosa/clients/web build
+    pnpm -C tiles/clients/web build
     pnpm -C finexito/web build
     pnpm -C cms/web build
     pnpm -C store/web build
@@ -282,9 +266,9 @@ ci: db-check infra-up
 # --- Production (docs/09-infrastructure.md, docs/runbooks/deploy.md) ---------------------------------
 
 # `just r2-apply --dry-run` prints the wrangler commands instead of running them.
-# Create / re-assert the Cloudflare R2 buckets described in baldosa/infra/r2/buckets.json (needs `wrangler login`).
+# Create / re-assert the Cloudflare R2 buckets described in tiles/infra/r2/buckets.json (needs `wrangler login`).
 r2-apply *args:
-    baldosa/infra/r2/apply.sh {{ args }}
+    tiles/infra/r2/apply.sh {{ args }}
 
 # Validate the gateway configuration (production and local) with Caddy in Docker.
 caddy-check:
@@ -327,9 +311,8 @@ deploy-config host="hetzner":
 vm-status host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh status
 
-# Point an app (identity | baldosa-api | baldosa-web | finexito-api | finexito-web | cms-api | cms-web | store-api |
-# store-web | admin-web | landing)
-# back at its previous release.
+# Point a release (baldosa, the binary of every app | tiles-web | finexito-web | cms-web | store-web |
+# admin-web | landing) back at its previous one.
 rollback app host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh rollback {{ app }}
 

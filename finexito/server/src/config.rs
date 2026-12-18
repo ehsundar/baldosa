@@ -1,21 +1,16 @@
-//! Layered configuration: compiled-in `config/default.toml`, an optional TOML file, then `FINEXITO_*`
-//! environment variables (and `DATABASE_URL`). See the header of `default.toml`.
-
-use std::path::Path;
+//! Finexito's configuration, the `[finexito]` section of the one configuration tree (docs/24-apps.md §4):
+//! compiled-in `config/default.toml` under whatever the `baldosa` binary layers over it.
 
 use figment::{
     Figment,
-    providers::{Env, Format, Toml},
+    providers::{Format, Toml},
 };
 use serde::Deserialize;
 
 pub const DEFAULT_TOML: &str = include_str!("../config/default.toml");
-pub const ENV_PREFIX: &str = "FINEXITO_";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error("config file {0} does not exist")]
-    MissingFile(String),
     #[error(transparent)]
     Load(#[from] Box<figment::Error>),
     #[error("invalid configuration: {0}")]
@@ -29,19 +24,11 @@ pub enum Environment {
     Production,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LogFormat {
-    Pretty,
-    Json,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub environment: Environment,
     pub server: ServerConfig,
-    pub log: LogConfig,
     pub database: DatabaseConfig,
     /// The bus (ADR-0027, `docs/21-bus.md`): pub/sub, retries and schedules in this database.
     pub bus: bus::Config,
@@ -62,7 +49,7 @@ pub struct InternalConfig {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CmsConfig {
-    /// HMAC key shared with the CMS (`FINEXITO_CMS__SECRET`, the CMS's `CMS_APPS__FINEXITO__SECRET`):
+    /// HMAC key shared with the CMS (`finexito.cms.secret`, the CMS's `cms.apps.finexito.secret`):
     /// events from it and calls to it. Empty switches the link off (descriptions are kept here and
     /// sent once it is on); a development value in production does too.
     pub secret: String,
@@ -92,13 +79,6 @@ impl std::fmt::Debug for CmsConfig {
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
     pub bind: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LogConfig {
-    pub format: LogFormat,
-    pub filter: String,
 }
 
 #[derive(Clone, Deserialize)]
@@ -193,32 +173,14 @@ impl Config {
         Self::from_figment(Figment::from(Toml::string(DEFAULT_TOML)))
     }
 
-    /// Defaults, then `file`, then the environment.
-    pub fn load(file: Option<&Path>) -> Result<Self, ConfigError> {
-        let mut figment = Figment::from(Toml::string(DEFAULT_TOML));
-        if let Some(path) = file {
-            if !path.exists() {
-                return Err(ConfigError::MissingFile(path.display().to_string()));
-            }
-            figment = figment.merge(Toml::file(path));
-        }
-        figment = figment.merge(Env::prefixed(ENV_PREFIX).split("__"));
-        if let Ok(url) = std::env::var("DATABASE_URL") {
-            figment = figment.merge(("database.url", url));
-        }
-        Self::from_figment(figment)
-    }
-
-    fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
+    /// Extracts and checks the configuration from the layered tree (`kit::App::config`).
+    pub fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
         let config: Self = figment.extract().map_err(Box::new)?;
         config.check()?;
         Ok(config)
     }
 
     fn check(&self) -> Result<(), ConfigError> {
-        if self.environment == Environment::Production && self.log.format == LogFormat::Pretty {
-            return Err(ConfigError::Invalid("production logs must be json".into()));
-        }
         let loopback = self
             .internal
             .bind

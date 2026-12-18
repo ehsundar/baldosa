@@ -1,3 +1,0 @@
-[env]
-# Local default for the sqlx macros; CI and `just` set their own.
-DATABASE_URL = { value = "postgres://store_dev:store_dev@db.vpn.internal:5432/store_dev", force = false }

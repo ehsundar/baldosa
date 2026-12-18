@@ -1,27 +1,22 @@
 # Finexito server configuration: defaults for local development (docs/17-finexito.md).
 #
-# Layers, later wins:
+# Layers, later wins (docs/24-apps.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
-#   2. an optional TOML file named by `--config <path>` or FINEXITO_CONFIG
-#   3. environment variables: FINEXITO_<SECTION>__<KEY> (double underscore between levels),
-#      e.g. FINEXITO_LIMITS__TODOS__MAX_PROJECTS=1000. DATABASE_URL overrides database.url.
+#   2. the top-level `environment` of the configuration
+#   3. the [finexito] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_FINEXITO__<SECTION>__<KEY> (double underscore between levels)
 #
 # Every cap lives under [limits]. No magic numbers in code.
 
-# "development" or "production". Production refuses pretty logs.
+# "development" or "production" (usually set once, at the top level of the configuration).
 environment = "development"
 
 [server]
 # Loopback only: the gateway (Caddy) is the way in and adds the identity headers.
 bind = "127.0.0.1:8083"
 
-[log]
-# "pretty" (development) or "json" (production).
-format = "pretty"
-filter = "info,finexito=debug,tower_http=info,sqlx=warn"
-
 [database]
-url = "postgres://finexito:finexito@localhost:5432/finexito"
+url = "postgres://finexito_dev:finexito_dev@db.vpn.internal:5432/finexito_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true
@@ -32,7 +27,7 @@ bind = "127.0.0.1:8091"
 
 [cms]
 # Task descriptions are CMS documents (template finexito.task-body, docs/22-content-templates.md §2.2).
-# The secret is shared with the CMS (its CMS_APPS__FINEXITO__SECRET); set FINEXITO_CMS__SECRET in
+# The secret is shared with the CMS (its cms.apps.finexito.secret); set finexito.cms.secret in
 # production. Empty switches the link off: descriptions are kept here and sent once it is on.
 secret       = "dev-finexito-cms-secret"
 internal_url = "http://127.0.0.1:8087"

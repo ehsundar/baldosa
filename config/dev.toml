@@ -1,0 +1,32 @@
+# Development configuration (docs/24-apps.md §4, ADR-0033), committed: every app's compiled-in defaults
+# are already development values (dev databases, MinIO, `dev-` secrets); this adds only what differs.
+#
+#   just dev       = baldosa --config config/dev.toml [--config config/secrets.toml] serve
+#   just <app> …   = the same files, one app
+#
+# Your own secrets and overrides (Google sign-in, Stripe test keys…) go in config/secrets.toml (ignored
+# by Git; config/secrets.example.toml shows the shape). BALDOSA_<APP>__<KEY>… variables win over both.
+
+environment = "development"
+
+[log]
+format = "pretty"
+# RUST_LOG, when set, wins.
+filter = "info,identity=debug,tiles=debug,finexito=debug,cms=debug,store=debug,messaging=debug,bus=info,tower_http=info,sqlx=warn"
+
+[serve]
+# Every app compiled in; `baldosa serve store cms` (or `just <app>`) runs fewer.
+apps = []
+
+[identity]
+# The dev sign-in (an email, no password) on the chooser page.
+dev_auth = true
+
+[identity.apps.messaging]
+# Messaging reads people from identity's internal API (identity's default is empty: production refuses
+# development secrets). Messaging's side is its default, [messaging.identity] service_secret.
+service_secret = "dev-messaging-service-secret"
+
+[tiles]
+# Development tools in Baldosa (/dev/gallery, fixtures). Never in production.
+dev_auth = true

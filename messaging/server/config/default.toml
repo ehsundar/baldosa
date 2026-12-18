@@ -1,15 +1,14 @@
 # Messaging configuration: defaults for local development (docs/23-messaging.md §12, ADR-0030).
 #
-# Layers, later wins:
+# Layers, later wins (docs/24-apps.md §4, ADR-0033):
 #   1. this file (compiled into the binary, so it is always complete)
-#   2. an optional TOML file named by `--config <path>` or MESSAGING_CONFIG
-#   3. environment variables: MESSAGING_<SECTION>__<KEY> (double underscore between levels),
-#      e.g. MESSAGING_APPS__BALDOSA__SECRET=… or MESSAGING_LIMITS__MESSAGING__INBOX_PAGE_SIZE=50.
-#      DATABASE_URL overrides database.url.
+#   2. the top-level `environment` of the configuration
+#   3. the [messaging] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_MESSAGING__<SECTION>__<KEY> (double underscore between levels)
 #
 # Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
 
-# "development" or "production". Production refuses an http public_origin and pretty logs, and switches
+# "development" or "production". Production refuses an http public_origin and switches
 # off every link whose secret is empty or a development one (`dev-…`).
 environment = "development"
 # The platform's public address: which `https` links are our own (url parameters, links in copy).
@@ -22,13 +21,8 @@ public_origin = "https://ehsandar.dev"
 bind = "127.0.0.1:8088"
 internal_bind = "127.0.0.1:8089"
 
-[log]
-# "pretty" (development) or "json" (production).
-format = "pretty"
-filter = "info,messaging=debug,bus=info,tower_http=info,sqlx=warn"
-
 [database]
-url = "postgres://messaging:messaging@localhost:5432/messaging"
+url = "postgres://messaging_dev:messaging_dev@db.vpn.internal:5432/messaging_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true
@@ -36,28 +30,28 @@ migrate_on_start = true
 [identity]
 # Identity's internal API: person facts at plan and send time (GET /internal/users/{id}).
 internal_url = "http://127.0.0.1:8082"
-# Bearer secret for that API (MESSAGING_IDENTITY__SERVICE_SECRET; identity's
-# IDENTITY_APPS__MESSAGING__SERVICE_SECRET). Empty: planning waits (retries) until it is set.
+# Bearer secret for that API (messaging.identity.service_secret; identity's
+# identity.apps.messaging.service_secret). Empty: planning waits (retries) until it is set.
 service_secret = "dev-messaging-service-secret"
 # Checks identity's user.* events on /internal/identity/events (Identity-Signature;
-# MESSAGING_IDENTITY__EVENTS_SECRET, identity's IDENTITY_SUBSCRIBERS__MESSAGING__SECRET). Empty: refused.
+# messaging.identity.events_secret, identity's identity.subscribers.messaging.secret). Empty: refused.
 events_secret = "dev-messaging-identity-secret"
 
 [cms]
-# Checks the CMS's document.* events on /internal/cms/events (Cms-Signature; MESSAGING_CMS__SECRET, the
-# CMS's CMS_APPS__MESSAGING__SECRET). Empty: refused.
+# Checks the CMS's document.* events on /internal/cms/events (Cms-Signature; messaging.cms.secret, the
+# CMS's cms.apps.messaging.secret). Empty: refused.
 secret = "dev-messaging-cms-secret"
 
 [unsubscribe]
 # Signs the unsubscribe links of non-transactional emails (docs/23-messaging.md §6;
-# MESSAGING_UNSUBSCRIBE__SECRET). Empty (or a dev- value in production): no links, so only
+# messaging.unsubscribe.secret). Empty (or a dev- value in production): no links, so only
 # transactional emails are sent.
 secret = "dev-messaging-unsubscribe-secret"
 
 # Apps that may request messages (POST /internal/messages, signed with Messaging-App and
 # Messaging-Signature). `templates` are patterns of the message templates it may ask for (a template's
 # own `senders` must name the app too). Empty secret: not connected.
-# MESSAGING_APPS__<APP>__SECRET is the app's BALDOSA_MESSAGING__SECRET / STORE_MESSAGING__SECRET
+# messaging.apps.<APP>.secret is the app's tiles.messaging.secret / store.messaging.secret
 # (`deploy.sh messaging-link` fills both sides in production).
 [apps.baldosa]
 secret = "dev-baldosa-messaging-secret"
@@ -88,14 +82,15 @@ store = "ehsandar.dev store <store@ehsandar.dev>"
 
 # Connectors by name. Kinds: "dev" (keeps what would be sent in dev_outbox, shown in the admin's Outbox)
 # and "resend" (Resend's API; webhooks at /messaging/hooks/<name>). Production sets
-# MESSAGING_CHANNELS__EMAIL__CONNECTOR=resend and the key and webhook secret in /etc/messaging/env.
+# connector = "resend" (platform/config/production.toml) and the key and webhook secret in
+# /etc/baldosa/secrets/messaging.toml.
 [connectors.dev]
 kind = "dev"
 
 [connectors.resend]
 kind = "resend"
-api_key = ""                       # MESSAGING_CONNECTORS__RESEND__API_KEY
-webhook_secret = ""                # MESSAGING_CONNECTORS__RESEND__WEBHOOK_SECRET (whsec_…)
+api_key = ""                       # messaging.connectors.resend.api_key
+webhook_secret = ""                # messaging.connectors.resend.webhook_secret (whsec_…)
 base_url = "https://api.resend.com"
 
 # Consent defaults per category and channel when the person has no `preferences` row (§6). Transactional

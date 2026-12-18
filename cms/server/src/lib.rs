@@ -5,6 +5,7 @@
 pub mod admin;
 pub mod app;
 pub mod auth;
+pub mod cli;
 pub mod config;
 pub mod content;
 pub mod documents;
@@ -16,7 +17,14 @@ pub mod seed;
 pub mod templates;
 pub mod ui;
 
-/// Embedded migrations (`migrations/`), run by `cms migrate` and at start-up.
+use std::{future::IntoFuture, process::ExitCode, time::Duration};
+
+use anyhow::Context;
+use sqlx::postgres::PgPoolOptions;
+
+use crate::{app::AppState, config::Config};
+
+/// Embedded migrations (`migrations/`), run by `baldosa cms migrate` and at start-up.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 /// Applies the CMS's migrations, then the bus's (schema `bus`).
@@ -24,4 +32,82 @@ pub async fn migrate(pool: &sqlx::PgPool) -> anyhow::Result<()> {
     MIGRATOR.run(pool).await?;
     bus::migrate(pool).await?;
     Ok(())
+}
+
+/// The database pool (`[database]`).
+pub async fn connect(config: &Config) -> anyhow::Result<sqlx::PgPool> {
+    PgPoolOptions::new()
+        .max_connections(config.database.max_connections)
+        .acquire_timeout(Duration::from_secs(config.database.acquire_timeout_secs))
+        .connect(&config.database.url)
+        .await
+        .context("connecting to the database")
+}
+
+/// The CMS, run by the `baldosa` binary (docs/24-apps.md).
+pub struct App {
+    state: AppState,
+}
+
+impl kit::App for App {
+    const NAME: &'static str = "cms";
+    const DEFAULTS: &'static str = config::DEFAULT_TOML;
+    type Config = Config;
+    type Command = cli::Command;
+
+    fn config(figment: kit::Figment) -> anyhow::Result<Config> {
+        Ok(Config::from_figment(figment)?)
+    }
+
+    async fn start(config: Config) -> anyhow::Result<Self> {
+        let db = connect(&config).await?;
+        if config.database.migrate_on_start {
+            migrate(&db).await.context("migrations")?;
+        }
+        for app in config.disconnected_apps() {
+            tracing::warn!(%app, "app not connected (no secret, or a development one in production): no events, no internal calls");
+        }
+        let state = AppState::new(config, db).context("templates")?;
+        Ok(Self { state })
+    }
+
+    /// The API on `server.bind`, and the apps' calls on `internal.bind` (when set).
+    async fn serve(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
+        let state = self.state.clone();
+        let bind = &state.config.server.bind;
+        let internal_bind = &state.config.internal.bind;
+        let public = axum::serve(kit::bind(bind).await?, app::router(state.clone()))
+            .with_graceful_shutdown(shutdown.clone().wait());
+        tracing::info!(%bind, %internal_bind, "cms listening");
+        if internal_bind.is_empty() {
+            public.await?;
+        } else {
+            let internal = axum::serve(
+                kit::bind(internal_bind).await?,
+                internal::router(state.clone()),
+            )
+            .with_graceful_shutdown(shutdown.wait());
+            tokio::try_join!(public.into_future(), internal.into_future())?;
+        }
+        Ok(())
+    }
+
+    /// The bus: events to apps, copy checks, media upkeep (`jobs`).
+    async fn consume(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
+        let s = &self.state;
+        let bus = jobs::build(
+            s.db.clone(),
+            s.config.clone(),
+            s.templates.clone(),
+            s.buckets.clone(),
+        )
+        .await
+        .context("building the bus")?;
+        bus.run(shutdown.receiver()).await;
+        Ok(())
+    }
+
+    async fn command(config: Config, command: cli::Command) -> anyhow::Result<ExitCode> {
+        cli::run(config, command).await
+    }
 }

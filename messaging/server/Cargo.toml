@@ -1,19 +1,16 @@
 [package]
 name = "messaging"
-description = "The messaging service: templated messages to identity user ids over the inbox and external channels (binary: `messaging`, ADR-0030)."
+description = "The messaging service: templated messages to identity user ids over the inbox and external channels (run by the `baldosa` binary, ADR-0030)."
 version = "0.1.0"
 edition = "2024"
 license = "UNLICENSED"
 publish = false
 
-[[bin]]
-name = "messaging"
-path = "src/main.rs"
-
 [dependencies]
 bui = { path = "../../bui/rust" }
 bui-server = { path = "../../bui/server", features = ["markdown"] }
 bus = { path = "../../bus", features = ["admin"] }
+kit.workspace = true
 messaging-client = { path = "../client" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "json"] }
 sha2 = "0.11"
@@ -29,14 +26,13 @@ figment = { version = "0.10", features = ["toml", "env"] }
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "time", "json"] }
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "time", "json", "sqlx-toml"] }
 thiserror = "2"
 time = { version = "0.3", features = ["serde", "formatting", "parsing", "macros"] }
 toml = "0.9"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "time", "sync"] }
 tower-http = { version = "0.6", features = ["trace", "limit"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter", "json", "fmt"] }
 uuid = { version = "1", features = ["v7", "serde"] }
 
 [dev-dependencies]

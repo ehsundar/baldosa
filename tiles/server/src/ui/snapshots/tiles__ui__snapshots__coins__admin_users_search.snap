@@ -1,0 +1,108 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(users::list_screen(&config(), \"a p\", None, &rows,\nSome(format!(\"/admin/users?q=a%20p&before={}\", id(2)))))"
+---
+{
+  "bui": "1.2",
+  "id": "admin_users",
+  "route": "/admin/users?q=a%20p",
+  "title": "Users",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:users"
+    ]
+  },
+  "body": [
+    {
+      "type": "form",
+      "id": "search",
+      "children": [
+        {
+          "type": "text_field",
+          "name": "q",
+          "label": "Email or name",
+          "value": "a p",
+          "keyboard": "email",
+          "autocapitalise": "none",
+          "max_len": 100
+        }
+      ],
+      "submit": {
+        "type": "submit",
+        "action_id": "admin.user.search"
+      }
+    },
+    {
+      "type": "button",
+      "label": "Search",
+      "style": "secondary",
+      "action": {
+        "type": "submit",
+        "action_id": "admin.user.search",
+        "form": "search"
+      },
+      "icon": "search"
+    },
+    {
+      "type": "list",
+      "id": "users",
+      "rows": [
+        {
+          "title": "Ana Pérez",
+          "subtitle": "ana@example.com",
+          "leading": {
+            "type": "icon",
+            "icon": "user"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/users/01930000-0000-7000-8000-000000000001"
+          }
+        },
+        {
+          "title": "Ana Pérez",
+          "subtitle": "ana@example.com",
+          "leading": {
+            "type": "icon",
+            "icon": "user"
+          },
+          "trailing": {
+            "type": "badge",
+            "text": "Suspended",
+            "tone": "warning"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/users/01930000-0000-7000-8000-000000000001"
+          }
+        },
+        {
+          "title": "Boss",
+          "subtitle": "boss@example.com",
+          "leading": {
+            "type": "icon",
+            "icon": "user"
+          },
+          "trailing": {
+            "type": "badge",
+            "text": "Admin",
+            "tone": "info"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/users/01930000-0000-7000-8000-000000000002"
+          }
+        }
+      ],
+      "next": "/admin/users?q=a%20p&before=01930000-0000-7000-8000-000000000002",
+      "placeholder_rows": 3,
+      "empty": {
+        "type": "empty_state",
+        "icon": "search",
+        "title": "No users found",
+        "message": "Members appear here after their first sign-in."
+      }
+    }
+  ]
+}

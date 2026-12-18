@@ -1,22 +1,19 @@
-//! Layered configuration: compiled-in `config/default.toml`, an optional TOML file, then `IDENTITY_*`
-//! environment variables (and `DATABASE_URL`). See the header of `default.toml`.
+//! The `[identity]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 
 use figment::{
     Figment,
-    providers::{Env, Format, Toml},
+    providers::{Format, Toml},
 };
 use serde::{Deserialize, Deserializer};
 
 pub const DEFAULT_TOML: &str = include_str!("../config/default.toml");
-pub const ENV_PREFIX: &str = "IDENTITY_";
 pub const SECS_PER_DAY: i64 = 86_400;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error("config file {0} does not exist")]
-    MissingFile(String),
     #[error(transparent)]
     Load(#[from] Box<figment::Error>),
     #[error("invalid configuration: {0}")]
@@ -30,20 +27,12 @@ pub enum Environment {
     Production,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LogFormat {
-    Pretty,
-    Json,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub environment: Environment,
     pub dev_auth: bool,
     pub server: ServerConfig,
-    pub log: LogConfig,
     pub database: DatabaseConfig,
     pub google: GoogleConfig,
     pub signing: SigningConfig,
@@ -78,7 +67,7 @@ pub struct PeopleConfig {
 pub struct SubscriberConfig {
     /// Where events are POSTed, signed (`Identity-Signature`), e.g. `http://127.0.0.1:8089/internal/identity/events`.
     pub events_url: String,
-    /// The shared HMAC key (`IDENTITY_SUBSCRIBERS__<ID>__SECRET`). Empty: not connected.
+    /// The shared HMAC key (`identity.subscribers.<ID>.secret`). Empty: not connected.
     #[serde(default)]
     pub secret: String,
     /// Topic patterns it wants (`user.*`).
@@ -134,13 +123,6 @@ pub struct ServerConfig {
     pub internal_bind: String,
     pub public_origin: String,
     pub client_ip_header: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LogConfig {
-    pub format: LogFormat,
-    pub filter: String,
 }
 
 #[derive(Clone, Deserialize)]
@@ -315,25 +297,8 @@ impl Config {
         Self::from_figment(Figment::from(Toml::string(DEFAULT_TOML)))
     }
 
-    pub fn load(file: Option<&Path>) -> Result<Self, ConfigError> {
-        let mut figment = Figment::from(Toml::string(DEFAULT_TOML));
-        if let Some(path) = file {
-            if !path.exists() {
-                return Err(ConfigError::MissingFile(path.display().to_string()));
-            }
-            figment = figment.merge(Toml::file(path));
-        }
-        figment = figment
-            .merge(Env::prefixed(ENV_PREFIX).ignore(&["CONFIG"]).split("__"))
-            .merge(
-                Env::raw()
-                    .only(&["DATABASE_URL"])
-                    .map(|_| "database.url".into()),
-            );
-        Self::from_figment(figment)
-    }
-
-    fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
+    /// Extracts and checks the configuration from the layered tree (`kit::App::config`).
+    pub fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
         let config: Self = figment.extract().map_err(Box::new)?;
         config.validate()?;
         Ok(config)
@@ -485,11 +450,9 @@ impl Config {
             }
             if self.signing.private_key.is_empty() {
                 return invalid(
-                    "signing.private_key is required in production (identity keygen)".into(),
+                    "signing.private_key is required in production (baldosa identity keygen)"
+                        .into(),
                 );
-            }
-            if self.log.format == LogFormat::Pretty {
-                return invalid("log.format must be json in production".into());
             }
             // An empty secret means the app has no internal API access (internal.rs never matches it).
             for (id, app) in &self.apps {
@@ -548,7 +511,6 @@ mod tests {
         assert!(c.validate().is_err());
         c.server.public_origin = "https://ehsandar.dev".into();
         c.signing.private_key = "x".into();
-        c.log.format = LogFormat::Json;
         assert!(c.validate().is_err(), "the dev service secret is refused");
         c.apps.get_mut("baldosa").unwrap().service_secret = "s".repeat(40);
         c.validate().unwrap();

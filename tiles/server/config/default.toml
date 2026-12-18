@@ -1,0 +1,344 @@
+# Baldosa server configuration: defaults for local development.
+#
+# Layers, later wins (docs/24-apps.md §4, ADR-0033):
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. the top-level `environment` of the configuration
+#   3. the [tiles] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_TILES__<SECTION>__<KEY> (double underscore between levels)
+#
+# Every cap lives under [limits] (docs/14-limits.md). No magic numbers in code.
+
+# "development" or "production" (top-level `environment`). Production refuses dev_auth, the dev
+# storage keys, http:// or loopback cdn_base_url / cors_origins.
+environment = "development"
+
+# Local development tools (/dev/gallery and the like) for everyone. Must never be enabled in production.
+dev_auth = false
+
+[server]
+bind = "0.0.0.0:8080"
+# Browser origins allowed by CORS (with credentials). Production: ["https://ehsandar.dev"].
+cors_origins = ["http://localhost:8000", "http://localhost:5173"]
+cors_max_age_secs = 600
+# Cache-Control max-age for GET /v1/config and GET /v1/openapi.json (docs/06-api.md §2.1).
+config_cache_secs = 300
+# Take the client address for rate limits from Cloudflare's CF-Connecting-IP header instead of the
+# peer address. Only when every request comes through Cloudflare (production: the tunnel, no open
+# port; set in infra/docker-compose.yml); otherwise anyone could forge the header.
+trust_cf_connecting_ip = false
+
+[auth]
+# Sign-in belongs to the platform identity service (docs/16-identity.md); the gateway (Caddy) checks
+# the person's session and sends who they are as X-Auth-* headers (docs/07-auth.md). Baldosa keeps
+# roles: in env vars, lists take a JSON array or a comma-separated string,
+# e.g. tiles.auth.admin_emails = ["a@example.com", "b@example.com"] in the secrets file.
+admin_emails = []
+# The identity service's internal listener (production: http://identity:8082 on the platform network).
+identity_internal_url = "http://localhost:8082"
+# Baldosa's secret for the identity service's internal API (tiles.auth.service_secret; the same
+# value as identity.apps.baldosa.service_secret). Production refuses this development value.
+service_secret = "dev-baldosa-service-secret"
+identity_timeout_secs = 5
+# Paths on the platform origin, published in GET /v1/config for the clients.
+sign_in_url = "/auth/login?app=baldosa"
+sign_out_url = "/auth/logout"
+# Users seen in gateway headers are cached in-process this long (profile edits evict at once).
+user_cache_secs = 60
+user_cache_max_entries = 10_000
+
+[database]
+url = "postgres://tiles_dev:tiles_dev@db.vpn.internal:5432/tiles_dev"
+max_connections = 10
+acquire_timeout_secs = 5
+# Apply pending migrations on `serve` before the listener binds (docs/04-data-model.md §4).
+migrate_on_start = true
+# Retries of a short write transaction (listing.save, rental.renew) chosen as a deadlock victim
+# (SQLSTATE 40P01) or whose rows changed between look-up and lock.
+deadlock_retries = 3
+
+[storage]
+# S3-compatible object storage: MinIO locally, Cloudflare R2 in production.
+endpoint = "http://localhost:9000"
+region = "auto"
+access_key_id = "baldosa-dev"
+secret_access_key = "baldosa-dev-secret"
+public_bucket = "baldosa-public"
+private_bucket = "baldosa-private"
+force_path_style = true
+# Upper bound on one storage request (including SDK retries).
+request_timeout_secs = 30
+
+[public]
+# Base URL of the public bucket (the CDN). Production: https://baldosa-cdn.ehsandar.dev
+cdn_base_url = "http://localhost:9000/baldosa-public"
+# The web app: the platform origin plus Baldosa's path. Share links (`/@x,y`) are built from it and only
+# offered when it is https. Locally the gateway (Caddy) serves everything on :8000.
+# Production: https://ehsandar.dev/baldosa
+web_base_url = "http://localhost:8000/baldosa"
+# App Store page for the update_required screen on iOS; unset until the app ships.
+# ios_app_url = "https://apps.apple.com/app/id0000000000"
+
+# Below these versions every screen request returns `update_required` (docs/12-server-driven-ui.md §9).
+[public.min_client_versions]
+web = "0.0.0"
+ios = "0.0.0"
+
+[grid]
+# Level-of-detail thresholds on on-screen tile size in physical pixels (docs/03-grid-and-rendering.md §6):
+# L0 colour < 24 ≤ L1 thumb < 96 ≤ L2 medium < 384 ≤ L3 large.
+lod_thresholds_px = [24, 96, 384]
+lod_hysteresis_percent = 10
+# Zoom-in limit: one tile fills at most this share of the shorter viewport side (§4).
+zoom_in_max_viewport_percent = 90
+
+[world]
+# Size of the world created on first start-up when none exists (decision log: 16 × 16 in production).
+# `baldosa tiles seed` creates its own 64 × 64 world locally. Grow later with `baldosa tiles admin world grow`.
+initial_width  = 16
+initial_height = 16
+
+[publisher]
+# Drains publish_jobs into the public bucket (docs/13-published-content.md §5).
+enabled            = true
+# Safety-net poll; LISTEN/NOTIFY wakes the publisher immediately after a write.
+poll_interval_secs = 30
+# After a drain that claimed no job, wait at least this long before draining again (due jobs may be
+# held by another publisher), so the loop never spins. At most poll_interval_secs.
+idle_min_wait_ms   = 1000
+batch_size         = 200
+# Parallel bucket writes.
+concurrency        = 8
+# Failed jobs retry after retry_base_secs × 2^(attempts − 1), at most retry_max_secs.
+retry_base_secs    = 2
+retry_max_secs     = 300
+
+[sweeper]
+# Rental sweeper (docs/05-coins-and-rentals.md §6): a bus schedule (`rentals-sweep`) that every interval
+# moves rentals whose period ended into their grace window (the tile leaves the wall: its chunk is
+# republished) and rentals whose grace window ended to expired. Visibility never depends on it; it
+# keeps the published chunks fresh. `enabled = false` removes the schedule.
+enabled       = true
+interval_secs = 60
+
+[bus]
+# The bus (docs/21-bus.md, ADR-0027): pub/sub, retries and schedules in this database (schema `bus`).
+# Runs inside `serve`; the admin screens are at /admin/bus.
+# Deliveries handled at once.
+workers              = 4
+# The beat fires schedules, releases expired leases and wakes workers.
+beat_ms              = 1_000
+# A claimed delivery is retried after this if its worker died.
+lease_secs           = 120
+# A handler running longer is stopped and retried. Shorter than lease_secs.
+handler_timeout_secs = 60
+# Finished messages and their history are kept this long (dead ones until handled).
+retention_days       = 30
+prune_every_secs     = 60
+# Schedules fired and messages pruned per beat.
+batch_size           = 500
+# Default retries: min(retry_max_ms, retry_base_ms × 2^(attempt − 1)) ± 20 %, then dead.
+retry_base_ms        = 5_000
+retry_max_ms         = 3_600_000
+max_attempts         = 25
+
+[media]
+# Image worker (docs/08-media-pipeline.md §2.2): concurrency and timeout are in [limits.images].
+worker_enabled      = true
+# Safety-net poll; LISTEN image_jobs wakes the worker immediately after an upload completes.
+poll_interval_secs  = 10
+# A claimed image is retried after this if its worker vanished. Must exceed processing_timeout_secs.
+lease_secs          = 180
+# Storage failures are retried (back-off retry_base_secs × 2^(attempts − 1), at most retry_max_secs);
+# after max_attempts the image fails. Invalid pictures fail at once.
+max_attempts        = 5
+retry_base_secs     = 2
+retry_max_secs      = 300
+# WebP lossy quality of the variants; the smallest (64 px) variant uses webp_quality_small.
+webp_quality        = 80
+webp_quality_small  = 85
+# Daily cleanup (docs/08-media-pipeline.md §6, docs/13-published-content.md §5.2).
+cleanup_enabled     = true
+cleanup_interval_secs = 86_400
+failed_retention_days = 7
+unreferenced_retention_days = 30
+orphan_grace_days = 1
+# Superseded chunk / tile documents are kept this long after their successor was written.
+superseded_grace_secs = 86_400
+
+[pricing]
+# Rental prices (docs/05-coins-and-rentals.md §5), published in GET /v1/config `pricing`.
+# Flat rate: price = coins_per_day × days (decision log: no duration discounts in v1; one coin a day,
+# so a coin reads as a day on the wall).
+coins_per_day  = 1
+# Durations offered by the buy flow, ascending; each at most limits.rentals.max_days and
+# limits.rentals.max_paid_ahead_days.
+durations_days = [7, 30, 60]
+# Renewal grace window after a rental ends: only the previous renter may renew.
+grace_days     = 3
+
+[coins]
+# Coins granted in the platform wallet on a member's first sign-in (docs/05 §3). 0 = off; at most
+# limits.coins.admin_grant_max.
+welcome_bonus = 0
+
+[store]
+# The platform store (docs/20-store.md, docs/20-store-contract.md). Baldosa is a subscriber: the store
+# calls Baldosa's internal listener (GET /internal/store/grant-types, POST /internal/store/grants/describe,
+# POST /internal/store/events), every request signed with `secret` (Store-Signature, HMAC-SHA256).
+# Baldosa's internal listener: loopback only, never routed by Caddy (tiles.store.internal_listen).
+internal_listen = "127.0.0.1:8090"
+# The store's internal API: the platform wallet (holds, captures, grants, balances).
+internal_url    = "http://127.0.0.1:8086"
+# Shared HMAC key (tiles.store.secret; the store's store.subscribers.baldosa.secret). Production
+# refuses this development value.
+secret          = "dev-baldosa-store-secret"
+# The store's web app on the platform origin; "Buy passes" (web clients only) links to
+# {public_path}/plans/{plan_slug}?return=/baldosa/wallet.
+public_path     = "/store"
+subscriber_id   = "baldosa"
+plan_slug       = "baldosa-tiles"
+
+[cms]
+# The CMS (docs/22-content-templates.md, ADR-0029): ads are CMS documents, shown and edited through the
+# gateway's cms_content mount. The CMS sends document events to Baldosa's internal listener
+# (POST /internal/cms/events, Cms-Signature); Baldosa keeps a projection (listings) and renders tile
+# pictures from the CMS's masters (GET {internal_url}/internal/media/images/{id}/master).
+# Shared HMAC key (tiles.cms.secret; the CMS's cms.apps.baldosa.secret). Empty: no link.
+secret            = "dev-baldosa-cms-secret"
+internal_url      = "http://127.0.0.1:8087"
+# Pictures still waiting for their sizes are queued again this often (bus schedule tile-images-sweep).
+render_sweep_secs = 5
+
+[messaging]
+# Messaging (docs/23-messaging.md, ADR-0030): messages to people, such as the rental reminder. Baldosa
+# publishes `messaging.send` in the transaction that warrants a message and its `deliver.messaging`
+# subscription posts it to messaging's internal listener, signed.
+# Shared HMAC key (tiles.messaging.secret; messaging's messaging.apps.baldosa.secret). Empty, or a
+# development value in production: the link is off and nothing is asked of messaging.
+secret        = "dev-baldosa-messaging-secret"
+internal_url  = "http://127.0.0.1:8089"
+timeout_secs  = 10
+# Links in messages point at the public site (messaging accepts https links on its own origin only),
+# whatever web_base_url is: /@x,y is appended.
+links_base_url = "https://ehsandar.dev/baldosa"
+
+# ---------------------------------------------------------------------------------------------------
+# Limits (docs/14-limits.md). Generous defaults; raise freely.
+# ---------------------------------------------------------------------------------------------------
+
+[limits.images]
+accepted_content_types   = ["image/jpeg", "image/png", "image/webp"]
+max_original_bytes       = 26_214_400
+max_original_side_px     = 12_000
+max_original_megapixels  = 60
+min_crop_px              = 256
+# One WebP variant per image LOD level (L1, L2, L3), ascending; same length as grid.lod_thresholds_px.
+variant_sizes_px         = [64, 256, 1024]
+per_listing              = 10
+pending_slots_per_user   = 20
+upload_slot_lifetime_secs = 900
+uploads_per_user_day     = 200
+processing_per_user      = 10
+originals_bytes_per_user = 2_147_483_648
+worker_concurrency       = 2
+processing_timeout_secs  = 60
+
+[limits.text]
+title_min          = 1
+title_max          = 80
+description_max    = 2_000
+link_url_max       = 500
+contact_max        = 200
+listings_per_user  = 100
+display_name_min   = 1
+display_name_max   = 50
+report_reason_max  = 1_000
+
+[limits.rentals]
+active_per_user     = 50
+max_days            = 365
+# Nobody can buy or extend a tile so that it resets more than this many days from now.
+max_paid_ahead_days = 60
+# The renter is reminded (baldosa.rental-expiring, the `rentals-remind` schedule) this long before the
+# paid period ends, once per period end; a period no longer than this gets no reminder.
+expiry_reminder_secs = 86_400
+# Rentals reminded per pass of the schedule (the next pass takes the rest).
+reminders_per_pass   = 200
+
+[limits.coins]
+# The largest admin grant (and welcome bonus). Balances, vouchers and their caps are the store's.
+admin_grant_max = 1_000_000
+# Grant memos, in characters.
+memo_max        = 200
+
+[limits.world]
+max_width          = 4_096
+max_height         = 4_096
+grow_per_edge_max  = 256
+# Never zoom out below this on-screen tile size, in dp (docs/03-grid-and-rendering.md §4, S_FLOOR).
+zoom_out_floor_dp  = 4
+
+[limits.api]
+json_body_bytes      = 262_144
+bui_screen_bytes     = 102_400
+list_page_size       = 50
+chunk_document_bytes = 262_144
+# Idempotency-Key header (every UI action; required for anything that moves coins).
+idempotency_key_max_bytes = 200
+# Stored action results are replayed for retries this long, then swept.
+idempotency_ttl_secs      = 86_400
+# A first request that never finished (crash) releases its key after this long.
+idempotency_claim_secs    = 60
+# How often `serve` deletes expired idempotency records.
+idempotency_sweep_secs    = 3_600
+# Admin user search query, in characters.
+search_query_max          = 100
+
+[limits.bus]
+# Largest message payload and headers, in bytes of JSON.
+payload_bytes = 65_536
+headers_bytes = 4_096
+# Longest topic, subscription or schedule name, and ordering or dedup key, in bytes.
+name_bytes    = 200
+key_bytes     = 500
+# Longest error kept on a delivery, in bytes.
+error_bytes   = 4_000
+
+[limits.cms]
+request_timeout_secs     = 15
+master_bytes             = 67_108_864
+signature_tolerance_secs = 300
+render_batch             = 50
+
+[limits.store]
+# A Store-Signature whose timestamp is further than this from now is refused (401).
+signature_tolerance_secs = 300
+# Longest tile or renewal pass, in days: the maximum in the grant types' params_schema. At most
+# limits.rentals.max_days and limits.rentals.max_paid_ahead_days (a tile pass buys exactly its days).
+pass_days_max            = 60
+# Most passes in one grant (one order line).
+pass_quantity_max        = 1_000
+# Most grants in one POST /internal/store/grants/describe.
+describe_grants_max      = 100
+# One call to the store's internal wallet API (holds, captures, releases, grants, balances).
+wallet_timeout_secs      = 10
+# Largest response body read from the store's internal API.
+wallet_response_bytes    = 1_048_576
+# A rental's hold is captured right after its transaction commits; the bus (subscription
+# wallet-capture) retries from base to max, then the hold is lost (attention row, dead letter).
+# Start-up checks the worst case (back-offs +20 % jitter + attempts × wallet_timeout_secs, here
+# 290 + 120 = 410 s) plus capture_margin_secs stays below hold_ttl_secs.
+capture_retry_base_secs  = 2
+capture_retry_max_secs   = 30
+capture_max_attempts     = 12
+# The store's hold TTL: MUST equal the store's limits.wallet.hold_ttl_secs (store/server/config).
+hold_ttl_secs            = 600
+capture_margin_secs      = 60
+# The wallet-reconcile schedule: holds still "held" after hold_ttl_secs + capture_margin_secs (a
+# capture that died without its attention row) are settled with the store or flagged.
+reconcile_secs           = 60
+
+[limits.rate]
+upload_slots_per_user = { requests = 60,  per_secs = 3_600 }
+ui_actions_per_user   = { requests = 300, per_secs = 60 }
+screens_per_user      = { requests = 600, per_secs = 60 }

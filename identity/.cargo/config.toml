@@ -1,5 +1,0 @@
-# Local default so `cargo build`, `cargo test` and the sqlx macros work against the dev Postgres from
-# baldosa/infra/docker-compose.dev.yml (database `identity`). An exported DATABASE_URL (CI, .env) wins.
-# Development credentials only; not a secret.
-[env]
-DATABASE_URL = { value = "postgres://identity_dev:identity_dev@db.vpn.internal:5432/identity_dev", force = false }

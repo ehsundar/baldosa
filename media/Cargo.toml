@@ -6,7 +6,7 @@ edition = "2024"
 license = "UNLICENSED"
 publish = false
 
-# Standalone crate (no workspace), used by path like `bus` and `bui-server`. No SQL: the app that
+# A member of the root workspace (ADR-0033), used by path like `bus` and `bui-server`. No SQL: the app that
 # accepts uploads keeps their tables (the CMS); the pure parts and the storage client live here.
 
 [dependencies]
@@ -27,16 +27,3 @@ unsafe_code = "forbid"
 [lints.clippy]
 unwrap_used = "deny"
 expect_used = "deny"
-
-[profile.dev.package.image]
-opt-level = 3
-[profile.dev.package.zune-jpeg]
-opt-level = 3
-[profile.dev.package.png]
-opt-level = 3
-[profile.dev.package.fdeflate]
-opt-level = 3
-[profile.dev.package.image-webp]
-opt-level = 3
-[profile.dev.package.libwebp-sys]
-opt-level = 3

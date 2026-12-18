@@ -1,0 +1,29 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(audit::screen(None, &[], None))"
+---
+{
+  "bui": "1.2",
+  "id": "admin_audit",
+  "route": "/admin/audit",
+  "title": "Audit log",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:audit"
+    ]
+  },
+  "body": [
+    {
+      "type": "list",
+      "id": "audit",
+      "rows": [],
+      "empty": {
+        "type": "empty_state",
+        "icon": "history",
+        "title": "Nothing yet",
+        "message": "Grants, suspensions and moderation are recorded here."
+      }
+    }
+  ]
+}

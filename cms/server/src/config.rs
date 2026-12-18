@@ -1,21 +1,18 @@
-//! Layered configuration: compiled-in `config/default.toml`, an optional TOML file, then `CMS_*`
-//! environment variables (and `DATABASE_URL`). See the header of `default.toml`.
+//! The `[cms]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 
 use figment::{
     Figment,
-    providers::{Env, Format, Toml},
+    providers::{Format, Toml},
 };
 use serde::Deserialize;
 
 pub const DEFAULT_TOML: &str = include_str!("../config/default.toml");
-pub const ENV_PREFIX: &str = "CMS_";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error("config file {0} does not exist")]
-    MissingFile(String),
     #[error(transparent)]
     Load(#[from] Box<figment::Error>),
     #[error("invalid configuration: {0}")]
@@ -29,20 +26,12 @@ pub enum Environment {
     Production,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LogFormat {
-    Pretty,
-    Json,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub environment: Environment,
     pub public_origin: String,
     pub server: ServerConfig,
-    pub log: LogConfig,
     pub database: DatabaseConfig,
     /// Object storage for pictures (`media` crate): the CMS's objects live under `key_prefix`.
     pub storage: StorageConfig,
@@ -132,13 +121,6 @@ impl std::fmt::Debug for AppConfig {
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
     pub bind: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LogConfig {
-    pub format: LogFormat,
-    pub filter: String,
 }
 
 #[derive(Clone, Deserialize)]
@@ -260,32 +242,14 @@ impl Config {
         Self::from_figment(Figment::from(Toml::string(DEFAULT_TOML)))
     }
 
-    /// Defaults, then `file`, then the environment.
-    pub fn load(file: Option<&Path>) -> Result<Self, ConfigError> {
-        let mut figment = Figment::from(Toml::string(DEFAULT_TOML));
-        if let Some(path) = file {
-            if !path.exists() {
-                return Err(ConfigError::MissingFile(path.display().to_string()));
-            }
-            figment = figment.merge(Toml::file(path));
-        }
-        figment = figment.merge(Env::prefixed(ENV_PREFIX).split("__"));
-        if let Ok(url) = std::env::var("DATABASE_URL") {
-            figment = figment.merge(("database.url", url));
-        }
-        Self::from_figment(figment)
-    }
-
-    fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
+    /// Extracts and checks the configuration from the layered tree (`kit::App::config`).
+    pub fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
         let config: Self = figment.extract().map_err(Box::new)?;
         config.check()?;
         Ok(config)
     }
 
     fn check(&self) -> Result<(), ConfigError> {
-        if self.environment == Environment::Production && self.log.format == LogFormat::Pretty {
-            return Err(ConfigError::Invalid("production logs must be json".into()));
-        }
         if !self.public_origin.starts_with("https://") || self.public_origin.ends_with('/') {
             return Err(ConfigError::Invalid(
                 "public_origin is https://<host> without a trailing / (BUI links are https only)"

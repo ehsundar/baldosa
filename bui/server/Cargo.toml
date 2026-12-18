@@ -6,7 +6,7 @@ edition = "2024"
 license = "UNLICENSED"
 publish = false
 
-# Standalone crate (no workspace): apps depend on it by path, e.g. `bui-server = { path = "../../bui/server" }`.
+# A member of the root workspace (ADR-0033); apps depend on it by path, e.g. `bui-server = { path = "../../bui/server" }`.
 # It holds no SQL: apps store idempotency records themselves (`idempotency::Store`).
 
 [dependencies]

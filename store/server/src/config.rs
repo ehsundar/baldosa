@@ -1,23 +1,20 @@
-//! Layered configuration: compiled-in `config/default.toml`, an optional TOML file, then `STORE_*`
-//! environment variables (and `DATABASE_URL`). See the header of `default.toml`.
+//! The `[store]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
-use std::{collections::BTreeMap, path::Path, time::Duration};
+use std::{collections::BTreeMap, time::Duration};
 
 use figment::{
     Figment,
-    providers::{Env, Format, Toml},
+    providers::{Format, Toml},
 };
 use serde::Deserialize;
 
 use crate::currency;
 
 pub const DEFAULT_TOML: &str = include_str!("../config/default.toml");
-pub const ENV_PREFIX: &str = "STORE_";
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error("config file {0} does not exist")]
-    MissingFile(String),
     #[error(transparent)]
     Load(#[from] Box<figment::Error>),
     #[error("invalid configuration: {0}")]
@@ -29,13 +26,6 @@ pub enum ConfigError {
 pub enum Environment {
     Development,
     Production,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LogFormat {
-    Pretty,
-    Json,
 }
 
 /// Which payment provider takes money.
@@ -63,7 +53,6 @@ pub struct Config {
     pub environment: Environment,
     pub public_url: String,
     pub server: ServerConfig,
-    pub log: LogConfig,
     pub database: DatabaseConfig,
     pub payments: PaymentsConfig,
     pub stripe: StripeConfig,
@@ -121,13 +110,6 @@ pub struct ServerConfig {
     /// Read the client's address from `CF-Connecting-IP` (per-address rate limits). Only where every
     /// request comes through the Cloudflare Tunnel (production), so the header cannot be forged.
     pub trust_cf_connecting_ip: bool,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LogConfig {
-    pub format: LogFormat,
-    pub filter: String,
 }
 
 #[derive(Clone, Deserialize)]
@@ -220,8 +202,8 @@ pub struct SubscriberConfig {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagingConfig {
-    /// HMAC key shared with messaging (`STORE_MESSAGING__SECRET`, messaging's
-    /// `MESSAGING_APPS__STORE__SECRET`). Empty switches the link off; a development value in
+    /// HMAC key shared with messaging (`store.messaging.secret`, messaging's
+    /// `messaging.apps.store.secret`). Empty switches the link off; a development value in
     /// production does too.
     pub secret: String,
     /// Messaging's internal listener.
@@ -416,23 +398,8 @@ impl Config {
         Self::from_figment(Figment::from(Toml::string(DEFAULT_TOML)))
     }
 
-    /// Defaults, then `file`, then the environment.
-    pub fn load(file: Option<&Path>) -> Result<Self, ConfigError> {
-        let mut figment = Figment::from(Toml::string(DEFAULT_TOML));
-        if let Some(path) = file {
-            if !path.exists() {
-                return Err(ConfigError::MissingFile(path.display().to_string()));
-            }
-            figment = figment.merge(Toml::file(path));
-        }
-        figment = figment.merge(Env::prefixed(ENV_PREFIX).split("__"));
-        if let Ok(url) = std::env::var("DATABASE_URL") {
-            figment = figment.merge(("database.url", url));
-        }
-        Self::from_figment(figment)
-    }
-
-    fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
+    /// Extracts and checks the configuration from the layered tree (`kit::App::config`).
+    pub fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
         let mut config: Self = figment.extract().map_err(Box::new)?;
         config.fatal()?;
         config.assess();
@@ -539,13 +506,6 @@ impl Config {
     fn assess(&mut self) {
         let mut problems = Vec::new();
         let mut add = |part: Part, message: String| problems.push(Problem { part, message });
-        if self.production() && self.log.format == LogFormat::Pretty {
-            add(
-                Part::Degraded("logging"),
-                "production logs must be json; using json".into(),
-            );
-            self.log.format = LogFormat::Json;
-        }
         // Payments.
         if self.production() && self.payments.provider == ProviderKind::Dev {
             add(
@@ -749,7 +709,6 @@ mod tests {
         )
         .unwrap();
         assert!(!c.payments_available());
-        assert_eq!(c.log.format, LogFormat::Json);
         assert!(c.subscriber_problem("baldosa").is_some());
         assert!(!c.coins.per_major_unit.contains_key("usd"));
         assert!(c.limits.events.pull_lag_secs > 60);

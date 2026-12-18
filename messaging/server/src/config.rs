@@ -1,28 +1,21 @@
-//! Layered configuration: compiled-in `config/default.toml`, an optional TOML file, then `MESSAGING_*`
-//! environment variables (and `DATABASE_URL`). See the header of `default.toml`.
-//!
-//! Like the store's, a broken part is a [`Problem`] that switches that part off (an app that may not
-//! send, identity's events refused) and is logged and shown on the admin overview; only what makes the
-//! whole service unsafe is refused at start-up.
+//! The `[messaging]` section of the one configuration tree (docs/24-apps.md §4): the compiled-in
+//! `config/default.toml` under whatever the `baldosa` binary layers over it.
 
-use std::{collections::BTreeMap, path::Path};
+use std::collections::BTreeMap;
 
 use figment::{
     Figment,
-    providers::{Env, Format, Toml},
+    providers::{Format, Toml},
 };
 use serde::Deserialize;
 
 pub const DEFAULT_TOML: &str = include_str!("../config/default.toml");
-pub const ENV_PREFIX: &str = "MESSAGING_";
 
 /// Shortest secret accepted in production.
 pub const MIN_SECRET_CHARS: usize = 16;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
-    #[error("config file {0} does not exist")]
-    MissingFile(String),
     #[error(transparent)]
     Load(#[from] Box<figment::Error>),
     #[error("invalid configuration: {0}")]
@@ -36,20 +29,12 @@ pub enum Environment {
     Production,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LogFormat {
-    Pretty,
-    Json,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub environment: Environment,
     pub public_origin: String,
     pub server: ServerConfig,
-    pub log: LogConfig,
     pub database: DatabaseConfig,
     pub identity: IdentityConfig,
     pub cms: CmsConfig,
@@ -121,13 +106,6 @@ pub struct ServerConfig {
     pub internal_bind: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LogConfig {
-    pub format: LogFormat,
-    pub filter: String,
-}
-
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DatabaseConfig {
@@ -182,7 +160,7 @@ impl std::fmt::Debug for CmsConfig {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct UnsubscribeConfig {
-    /// HMAC key of the tokens (`MESSAGING_UNSUBSCRIBE__SECRET`). Empty: no links, so no
+    /// HMAC key of the tokens (`messaging.unsubscribe.secret`). Empty: no links, so no
     /// non-transactional email.
     pub secret: String,
 }
@@ -235,9 +213,9 @@ pub enum ConnectorConfig {
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ResendConfig {
-    /// `MESSAGING_CONNECTORS__<NAME>__API_KEY`. Empty: the channel it serves is off.
+    /// `messaging.connectors.<NAME>.api_key`. Empty: the channel it serves is off.
     pub api_key: String,
-    /// The webhook's signing secret (`whsec_…`, `MESSAGING_CONNECTORS__<NAME>__WEBHOOK_SECRET`). Empty:
+    /// The webhook's signing secret (`whsec_…`, `messaging.connectors.<NAME>.webhook_secret`). Empty:
     /// its webhooks are refused.
     #[serde(default)]
     pub webhook_secret: String,
@@ -258,7 +236,7 @@ impl std::fmt::Debug for ResendConfig {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppConfig {
-    /// Shared HMAC key (`MESSAGING_APPS__<ID>__SECRET`). Empty: not connected.
+    /// Shared HMAC key (`messaging.apps.<ID>.secret`). Empty: not connected.
     pub secret: String,
     /// Patterns of the message templates it may request (`baldosa.*`).
     pub templates: Vec<String>,
@@ -356,28 +334,13 @@ impl Config {
         Self::from_figment(Figment::from(Toml::string(DEFAULT_TOML)))
     }
 
-    /// Defaults, then `file`, then the environment.
-    pub fn load(file: Option<&Path>) -> Result<Self, ConfigError> {
-        let mut figment = Figment::from(Toml::string(DEFAULT_TOML));
-        if let Some(path) = file {
-            if !path.exists() {
-                return Err(ConfigError::MissingFile(path.display().to_string()));
-            }
-            figment = figment.merge(Toml::file(path));
-        }
-        figment = figment.merge(Env::prefixed(ENV_PREFIX).split("__"));
-        if let Ok(url) = std::env::var("DATABASE_URL") {
-            figment = figment.merge(("database.url", url));
-        }
-        Self::from_figment(figment)
-    }
-
     /// The defaults with `toml` layered over them (tests and tools), checked like a real load.
     pub fn with_overrides(toml: &str) -> Result<Self, ConfigError> {
         Self::from_figment(Figment::from(Toml::string(DEFAULT_TOML)).merge(Toml::string(toml)))
     }
 
-    fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
+    /// Extracts and checks the configuration from the layered tree (`kit::App::config`).
+    pub fn from_figment(figment: Figment) -> Result<Self, ConfigError> {
         let mut config: Self = figment.extract().map_err(Box::new)?;
         config.fatal()?;
         config.assess();
@@ -579,13 +542,6 @@ impl Config {
     fn assess(&mut self) {
         let mut problems = Vec::new();
         let mut add = |part: Part, message: String| problems.push(Problem { part, message });
-        if self.production() && self.log.format == LogFormat::Pretty {
-            add(
-                Part::Degraded("logging"),
-                "production logs must be json; using json".into(),
-            );
-            self.log.format = LogFormat::Json;
-        }
         if let Some(why) = self.secret_problem(&self.identity.service_secret) {
             add(Part::Identity, format!("[identity] service_secret: {why}"));
         }
@@ -707,12 +663,9 @@ mod tests {
         assert!(c.app("baldosa").is_none());
         assert!(c.app("store").is_none());
         assert!(c.unsubscribe_secret().is_none());
-        assert_eq!(c.log.format, LogFormat::Json);
         let ok = Config::with_overrides(
             r#"
             environment = "production"
-            [log]
-            format = "json"
             [identity]
             service_secret = "test-identity-service-secret"
             events_secret = "test-identity-events-secret"

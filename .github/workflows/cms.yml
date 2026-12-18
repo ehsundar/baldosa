@@ -12,64 +12,7 @@ concurrency:
   group: cms-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  CARGO_TERM_COLOR: always
-  SQLX_CLI_VERSION: "0.9.1"
-
 jobs:
-  server:
-    name: server · fmt · clippy · sqlx check · tests
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: cms/server
-    services:
-      postgres:
-        image: public.ecr.aws/docker/library/postgres:17  # the official image; Docker Hub rate-limits shared runners
-        env:
-          POSTGRES_USER: cms
-          POSTGRES_PASSWORD: cms
-          POSTGRES_DB: cms
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U cms -d cms"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 30
-    env:
-      DATABASE_URL: postgres://cms:cms@localhost:5432/cms
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install toolchain (from rust-toolchain.toml)
-        run: rustup show active-toolchain || rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: cms/server
-      - name: Cache sqlx-cli
-        id: sqlx-cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/bin/sqlx
-            ~/.cargo/bin/cargo-sqlx
-          key: sqlx-cli-${{ env.SQLX_CLI_VERSION }}-${{ runner.os }}
-      - name: Install sqlx-cli
-        if: steps.sqlx-cache.outputs.cache-hit != 'true'
-        run: cargo install sqlx-cli --version "$SQLX_CLI_VERSION" --no-default-features --features rustls,postgres --locked
-      - run: cargo fmt --check
-      - name: clippy (offline sqlx cache)
-        run: SQLX_OFFLINE=true cargo clippy --all-targets --locked -- -D warnings
-      - run: sqlx migrate run
-      - run: cargo sqlx prepare --check -- --all-targets
-      - run: cargo test --locked
-      - name: media crate · fmt · clippy · tests (shared with Baldosa, ADR-0029)
-        working-directory: media
-        run: |
-          cargo fmt --check
-          cargo clippy --all-targets --locked -- -D warnings
-          cargo test --locked
-
   web:
     name: web · types · format · build
     runs-on: ubuntu-latest

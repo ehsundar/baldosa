@@ -1,0 +1,19 @@
+[package]
+name = "kit"
+description = "The app template every server app implements (docs/24-apps.md, ADR-0033): start, serve, consume, commands."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+figment.workspace = true
+tokio = { workspace = true, features = ["sync", "net"] }
+
+[dev-dependencies]
+tokio.workspace = true
+
+[lints]
+workspace = true

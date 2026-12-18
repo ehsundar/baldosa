@@ -1,0 +1,26 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(rent::screen(&config(),\n&view(Availability::Reserved { until }, None, 0)))"
+---
+{
+  "bui": "1.2",
+  "id": "rent",
+  "route": "/rent/3/-4",
+  "title": "Tile 3, -4",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "empty_state",
+      "icon": "clock",
+      "title": "Held for its previous owner",
+      "message": "It has reset, but its previous owner can extend it until 28 Dec 2026. If they do not, anyone can buy it after that."
+    }
+  ]
+}

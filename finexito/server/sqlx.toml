@@ -1,0 +1,6 @@
+# sqlx settings for finexito (docs/24-apps.md §1). Read by the query macros and sqlx-cli.
+
+[common]
+# Every crate of the one workspace checks its queries against its own dev database (.cargo/config.toml at
+# the repository root sets each variable); without it, or with SQLX_OFFLINE=true, the macros use .sqlx.
+database-url-var = "FINEXITO_DATABASE_URL"

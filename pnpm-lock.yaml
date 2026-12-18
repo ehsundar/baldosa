@@ -222,7 +222,7 @@ importers:
         specifier: 8.4.1
         version: 8.4.1(@types/node@26.6.11)(jiti@2.7.0)
 
-  baldosa/clients/web:
+  tiles/clients/web:
     dependencies:
       '@ehsandar/bui':
         specifier: workspace:*

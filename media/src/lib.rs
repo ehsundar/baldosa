@@ -32,7 +32,7 @@ pub struct StorageConfig {
 }
 
 impl StorageConfig {
-    /// Local MinIO from `baldosa/infra/docker-compose.dev.yml` (tests).
+    /// Local MinIO from `tiles/infra/docker-compose.dev.yml` (tests).
     pub fn local() -> Self {
         Self {
             endpoint: "http://localhost:9000".into(),

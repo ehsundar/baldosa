@@ -267,10 +267,7 @@ mod tests {
         assert_eq!(c.get(Channel::Email).unwrap().id(), "dev");
         let off = Config::with_overrides("[channels.email]\nconnector = \"\"\n").unwrap();
         assert!(Connectors::from_config(&off).get(Channel::Email).is_none());
-        let prod = Config::with_overrides(
-            "environment = \"production\"\n[log]\nformat = \"json\"\nfilter = \"info\"\n",
-        )
-        .unwrap();
+        let prod = Config::with_overrides("environment = \"production\"\n").unwrap();
         assert!(
             Connectors::from_config(&prod).get(Channel::Email).is_none(),
             "dev is refused in production"

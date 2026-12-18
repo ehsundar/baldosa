@@ -1,0 +1,57 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(sign_in::screen(&ctx(None), Some(\"/rent/3/-4\")))"
+---
+{
+  "bui": "1.2",
+  "id": "sign_in",
+  "route": "/sign-in?then=/rent/3/-4",
+  "title": "Sign in",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "me"
+    ]
+  },
+  "body": [
+    {
+      "type": "text",
+      "text": "Sign in to Baldosa",
+      "style": "title",
+      "tone": "default"
+    },
+    {
+      "type": "embed",
+      "id": "cms-blocks-sign-in-intro",
+      "route": "/pages/blocks/sign-in-intro",
+      "fallback": {
+        "type": "text",
+        "text": "Sign in to buy tiles, edit your listings and see your wallet. Browsing the wall needs no account.",
+        "style": "body",
+        "tone": "default"
+      }
+    },
+    {
+      "type": "native",
+      "island": "sign_in",
+      "props": {
+        "providers": [
+          "google"
+        ],
+        "then": {
+          "type": "navigate",
+          "route": "/rent/3/-4"
+        }
+      },
+      "fallback": {
+        "type": "banner",
+        "tone": "warning",
+        "text": "Update the app to sign in."
+      }
+    }
+  ]
+}
