@@ -80,7 +80,11 @@ jobs:
         with:
           tool: just
       - name: One database per app
-        run: for db in bus identity tiles finexito cms store messaging; do psql "$PG/ci" -qc "CREATE DATABASE $db"; done
+        # The bus database finds schema `bus` first, like bus_dev (platform/postgres/dev-dbs.sh), so the
+        # bus crate's macros describe its tables the way the committed bus/.sqlx does.
+        run: |
+          for db in bus identity tiles finexito cms store messaging; do psql "$PG/ci" -qc "CREATE DATABASE $db"; done
+          psql "$PG/ci" -qc "ALTER DATABASE bus SET search_path = bus, public"
       - name: Migrations
         run: |
           for app in identity tiles finexito cms store messaging; do
