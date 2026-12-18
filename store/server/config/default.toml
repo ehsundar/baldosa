@@ -130,12 +130,6 @@ signature_tolerance_secs = 300
 grant_types_refresh_secs = 300
 # How often dead deliveries are copied onto their order lines (a bus schedule).
 dead_scan_secs = 30
-# Events per page of GET /internal/events.
-pull_page_size = 100
-# GET /internal/events only lists events older than this, so a transaction still open when a later one
-# committed cannot be skipped by the cursor. Longer than any transaction that writes grant events
-# (bus.handler_timeout_secs; checked at start-up).
-pull_lag_secs = 90
 # Dead deliveries looked at per scan.
 dead_scan_batch = 1_000
 

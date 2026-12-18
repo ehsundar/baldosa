@@ -92,7 +92,8 @@ PostgreSQL schemas and roles give the same boundary inside one database.
 3. Cross-app events through the bus: the `deliver.*` subscriptions and `/internal/*/events` go. **Built**:
    apps answer grants on `<app>.grant.result` and ask messaging on `<app>.messaging.request`
    ([Bus §7](../../bus/docs/bus.md#7-users-and-topics)); `platform/deploy.sh` removes the secrets of the
-   links that went (`obsolete_secrets`). The store's pull feed (`GET /internal/events`) stays for now.
+   links that went (`obsolete_secrets`). The store's pull feed (`GET /internal/events`), which nothing used
+   any more, went after step 4, with its `limits.events.pull_page_size` / `pull_lag_secs`.
 4. The `bus` app and its admin section; the apps' own bus screens go. **Built**: `bus/server` (package
    `bus-app`, `baldosa serve bus`, port 8091, `/bus/api`) serves the one Bus section, filterable by app
    ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)), as role and OS user `bus` with `bus.admin.*`

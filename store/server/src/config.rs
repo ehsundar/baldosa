@@ -294,8 +294,6 @@ pub struct EventLimits {
     pub signature_tolerance_secs: i64,
     pub grant_types_refresh_secs: u64,
     pub dead_scan_secs: u64,
-    pub pull_page_size: i64,
-    pub pull_lag_secs: i64,
     pub dead_scan_batch: i64,
 }
 
@@ -595,19 +593,7 @@ impl Config {
             );
             self.invoices.sequence_digits = 6;
         }
-        // Retry and limit sanity: clamped to a safe value.
-        let handler = i64::try_from(self.bus.handler_timeout_secs).unwrap_or(i64::MAX / 2);
-        if self.limits.events.pull_lag_secs <= handler {
-            let safe = handler + 30;
-            add(
-                Part::Degraded("event feed"),
-                format!(
-                    "limits.events.pull_lag_secs ({}) must be longer than bus.handler_timeout_secs ({handler}); using {safe}",
-                    self.limits.events.pull_lag_secs
-                ),
-            );
-            self.limits.events.pull_lag_secs = safe;
-        }
+        // Retry sanity: clamped to a safe value.
         if let Err(e) = self.limits.stripe.retry().validate() {
             add(
                 Part::Degraded("stripe events"),
@@ -647,16 +633,13 @@ mod tests {
             secret = "short"
             [coins.per_major_unit]
             usd = "nope"
-            [limits.events]
-            pull_lag_secs = 1
             "#,
         )
         .unwrap();
         assert!(!c.payments_available());
         assert!(c.subscriber_problem("baldosa").is_some());
         assert!(!c.coins.per_major_unit.contains_key("usd"));
-        assert!(c.limits.events.pull_lag_secs > 60);
-        assert!(c.problems().len() >= 4, "{:?}", c.problems());
+        assert!(c.problems().len() >= 3, "{:?}", c.problems());
     }
 
     #[test]

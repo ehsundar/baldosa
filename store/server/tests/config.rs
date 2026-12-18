@@ -34,8 +34,6 @@ fn broken() -> Config {
         [subscribers.good]
         internal_url = "http://127.0.0.1:9/internal/store"
         secret = "a-long-enough-secret-for-production"
-        [limits.events]
-        pull_lag_secs = 1
         [catalogue]
         from_repo = false
         "#,
@@ -123,7 +121,7 @@ async fn internal(c: &Config, pool: &PgPool, sub: &str, secret: &str, path: &str
 #[sqlx::test(migrations = false)]
 async fn a_broken_part_fails_alone(pool: PgPool) {
     let c = broken();
-    assert!(c.problems().len() >= 4, "{:?}", c.problems());
+    assert!(c.problems().len() >= 3, "{:?}", c.problems());
     migrate(&pool).await.unwrap();
     // The store starts: seed (refreshing subscribers) and healthz work.
     let report = seed::run(&AppState::new(c.clone(), pool.clone()))

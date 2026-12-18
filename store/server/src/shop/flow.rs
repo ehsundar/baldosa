@@ -222,7 +222,7 @@ async fn paid_too_late(
     Ok(Outcome::done_with(json!({ "attention": why })))
 }
 
-/// Publishes a grant event and records it in `grant_events` (for the pull endpoint and dead letters).
+/// Publishes a grant event and records it in `grant_events` (for the order screens and dead letters).
 async fn publish_grant(
     ctx: &mut Ctx,
     topic: &str,

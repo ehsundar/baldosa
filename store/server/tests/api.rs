@@ -104,7 +104,6 @@ fn config() -> Config {
     let mut c = Config::defaults().unwrap();
     // Tests make their own products through the admin editor.
     c.catalogue.from_repo = false;
-    c.limits.events.pull_lag_secs = 0;
     c.subscribers.clear();
     c.subscribers.insert(
         "demo".into(),

@@ -18,7 +18,7 @@ use http_body_util::BodyExt;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use store::{
-    app::{AppState, internal_router, router},
+    app::{AppState, internal_router},
     config::{Config, SubscriberConfig},
     jobs, migrate, seed, signing,
 };
@@ -61,7 +61,6 @@ fn config() -> Config {
     let mut c = Config::defaults().unwrap();
     // Tests make their own products through the admin editor.
     c.catalogue.from_repo = false;
-    c.limits.events.pull_lag_secs = 0;
     c.limits.wallet.hold_ttl_secs = 1;
     c.subscribers.clear();
     for (id, url, secret) in [
@@ -424,120 +423,4 @@ async fn signatures_bind_method_path_body_and_time(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
-}
-
-#[sqlx::test(migrations = false)]
-async fn the_event_feed_is_scoped_paged_and_lagged(pool: PgPool) {
-    setup(&pool).await;
-    // A product of `demo`, bought with coins.
-    let admin = Uuid::now_v7();
-    let member = Uuid::now_v7();
-    let ui = |who: Uuid, perms: &'static str, action: &str, body: Value| {
-        Request::post(format!("/v1/ui/actions/{action}"))
-            .header("x-auth-user-id", who.to_string())
-            .header("x-auth-email", "ana@example.com")
-            .header("x-auth-permissions", perms)
-            .header("x-baldosa-client", "web")
-            .header("baldosa-client", "web/0.1.0")
-            .header("idempotency-key", Uuid::now_v7().to_string())
-            .header("content-type", "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap()
-    };
-    let product = json!({ "sku": "badge", "plan": "coins", "name": "Badge",
-                          "prices": { "usd": 200, "coin": 10 }, "grants": [ { "type": "demo.badge", "quantity": 1 } ] });
-    for req in [
-        ui(
-            admin,
-            "store.admin.*",
-            "admin.product.save",
-            json!({ "json": product.to_string() }),
-        ),
-        // The member exists once they act.
-        ui(
-            member,
-            "store.shop.*",
-            "shop.buy_with_coins",
-            json!({ "sku": "nope" }),
-        ),
-    ] {
-        router(AppState::new(config(), pool.clone()))
-            .oneshot(req)
-            .await
-            .unwrap();
-    }
-    grant(&pool, member, 25, "w").await;
-    let resp = router(AppState::new(config(), pool.clone()))
-        .oneshot(ui(
-            member,
-            "store.shop.*",
-            "shop.buy_with_coins",
-            json!({ "sku": "badge" }),
-        ))
-        .await
-        .unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    drain(&pool).await;
-
-    let (s, page) = call(
-        &pool,
-        "demo",
-        "GET",
-        "/internal/events?subscriber=demo",
-        None,
-    )
-    .await;
-    assert_eq!(s, StatusCode::OK, "{page}");
-    assert_eq!(page["events"].as_array().unwrap().len(), 1, "{page}");
-    assert_eq!(page["events"][0]["topic"], "store.grant.issued");
-    let next = page["next"].as_str().unwrap().to_owned();
-    let (_, rest) = call(
-        &pool,
-        "demo",
-        "GET",
-        &format!("/internal/events?subscriber=demo&after={next}"),
-        None,
-    )
-    .await;
-    assert_eq!(rest["events"], json!([]));
-    assert_eq!(rest["next"], json!(next));
-    // Only one's own events; nothing for `other`.
-    assert_eq!(
-        call(
-            &pool,
-            "other",
-            "GET",
-            "/internal/events?subscriber=demo",
-            None
-        )
-        .await
-        .0,
-        StatusCode::BAD_REQUEST
-    );
-    let (_, none) = call(
-        &pool,
-        "other",
-        "GET",
-        "/internal/events?subscriber=other",
-        None,
-    )
-    .await;
-    assert_eq!(none["events"], json!([]));
-    // Events younger than the lag are not listed yet.
-    let mut lagged = config();
-    lagged.limits.events.pull_lag_secs = 3_600;
-    let path = "/internal/events?subscriber=demo";
-    let (_, young) = call_signed(
-        &pool,
-        lagged,
-        "demo",
-        DEMO_SECRET,
-        "GET",
-        path,
-        path,
-        now(),
-        None,
-    )
-    .await;
-    assert_eq!(young["events"], json!([]));
 }

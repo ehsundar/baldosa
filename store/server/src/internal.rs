@@ -10,7 +10,6 @@
 //! GET  /internal/wallet/users/{user_id}    → 200 {balance}
 //! POST /internal/wallet/grants             {user_id, amount, kind, idempotency_key, memo}
 //!      → 200 {transfer_id, balance_after}
-//! GET  /internal/events?subscriber=&after= → 200 {events: [{message_id, topic, payload}], next}
 //! POST /internal/wallet/import             {source, transfers: [...]}  (one-off ledger migration)
 //!      → 200 {imported, already, balances} | 422 {error:"negative_balance", source_id}
 //! POST /internal/wallet/import-vouchers    {source, vouchers: [...]}   → 200 {imported, already}
@@ -27,7 +26,7 @@ use axum::{
     Json, Router,
     body::{Body, Bytes},
     extract::Request,
-    extract::{Path, Query, State},
+    extract::{Path, State},
     http::{HeaderMap, HeaderValue, StatusCode},
     middleware::Next,
     response::{IntoResponse, Response},
@@ -56,7 +55,6 @@ pub fn routes() -> Router<AppState> {
         .route("/internal/wallet/holds/{id}/release", post(release))
         .route("/internal/wallet/users/{user_id}", get(balance))
         .route("/internal/wallet/grants", post(grant))
-        .route("/internal/events", get(events))
         .route("/internal/wallet/import", post(import_transfers))
         .route("/internal/wallet/import-vouchers", post(import_vouchers))
         .route("/internal/wallet/check", get(ledger_check))
@@ -355,50 +353,6 @@ async fn grant(State(state): State<AppState>, headers: HeaderMap, body: Bytes) -
                 StatusCode::UNPROCESSABLE_ENTITY,
                 json!({ "error": "rejected", "message": r.to_string() }),
             )
-        }
-        Err(e) => internal_error(e),
-    }
-}
-
-async fn events(
-    State(state): State<AppState>,
-    Query(q): Query<BTreeMap<String, String>>,
-    headers: HeaderMap,
-) -> Response {
-    let app = match authenticate(&state, &headers, b"") {
-        Ok(a) => a,
-        Err(r) => return r,
-    };
-    if q.get("subscriber").map(String::as_str) != Some(app.as_str()) {
-        return invalid("subscriber must be the calling app");
-    }
-    let after = match q.get("after").filter(|a| !a.is_empty()) {
-        None => None,
-        Some(a) => match a.parse::<Uuid>() {
-            Ok(u) => Some(u),
-            Err(_) => return invalid("after must be a message id"),
-        },
-    };
-    let rows = sqlx::query!(
-        "SELECT message_id, topic, payload FROM grant_events
-          WHERE subscriber = $1 AND ($2::uuid IS NULL OR message_id > $2)
-            AND created_at < now() - make_interval(secs => $4::bigint)
-          ORDER BY message_id LIMIT $3",
-        app,
-        after,
-        state.config.limits.events.pull_page_size,
-        state.config.limits.events.pull_lag_secs
-    )
-    .fetch_all(&state.db)
-    .await;
-    match rows {
-        Ok(rows) => {
-            let next = rows.last().map(|r| r.message_id).or(after);
-            let events: Vec<Value> = rows
-                .into_iter()
-                .map(|r| json!({ "message_id": r.message_id, "topic": r.topic, "payload": r.payload }))
-                .collect();
-            answer(StatusCode::OK, json!({ "events": events, "next": next }))
         }
         Err(e) => internal_error(e),
     }

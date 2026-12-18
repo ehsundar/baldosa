@@ -133,7 +133,6 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | One call to an app (`events.timeout_secs`) / largest answer (`events.response_bytes`) | **10** s / **256 KB** |
 | `Store-Signature` clock tolerance (`events.signature_tolerance_secs`) | **300** s |
 | Grant types fetched again / dead deliveries scanned (`events.grant_types_refresh_secs`, `dead_scan_secs`) | every **300** s / **30** s |
-| Event feed page / lag (`events.pull_page_size`, `pull_lag_secs`) | **100** events / **90** s (longer than `bus.handler_timeout_secs`, checked at start-up) |
 | Dead deliveries looked at per scan (`events.dead_scan_batch`) | **1 000** |
 | Coins held by an app at once / hold lifetime (`wallet.hold_max`, `hold_ttl_secs`) | **1 000 000** coins / **600** s |
 | Member balance (`wallet.balance_max`) | **10 000 000 000** coins |
@@ -222,7 +221,7 @@ the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count),
 
 The store's caps live in `store/server/config/default.toml` ([Store](../../store/docs/store.md) §12): `[limits.shop]`
 (product JSON, grants and prices per product, price ceilings, pending checkouts per person, list sizes),
-`[limits.events]` (calls to apps: timeouts, answer size, signature tolerance; the event feed),
+`[limits.events]` (calls to apps: timeouts, answer size, signature tolerance; the grant-type refresh and dead scan),
 `[limits.wallet]` (holds and their lifetime, balance ceiling, grant and voucher caps, memo length,
 `import_batch_max` items per call of the one-off ledger import), `[limits.stripe]` (webhook signature
 tolerance, Checkout Session lifetime, call timeout, the reconciler's interval, age and batch, the `payments`

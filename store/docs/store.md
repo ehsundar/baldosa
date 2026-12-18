@@ -224,8 +224,6 @@ sequenceDiagram
   ending in 00), three-decimal currencies in multiples of 10.
 - Internal requests both ways are signed over `<t>.<METHOD>.<path?query>.<raw body>`
   ([contract](store-contract.md#signing-both-directions)); the store checks them in one middleware.
-  `GET /internal/events` lists only events older than `limits.events.pull_lag_secs`, so a transaction still
-  open when a later one committed cannot be skipped by the cursor.
 
 ### 4.2 With coins
 
@@ -352,8 +350,9 @@ Every topic is the store's own (`store.…`), except the answers apps publish on
   the order `attention`. The admin
   sees it on the Store overview and in the bus's dead letters, can **replay** it (same `grant_id`, so applying
   twice is impossible) or **refund** the order.
-- Apps may also **pull** (`GET /internal/events?subscriber=baldosa&after=<cursor>`, the `store.grant.*`
-  messages for their types) to rebuild their state; the cursor is the message id.
+- Apps read `store.grant.*` on the one bus with their own subscription; there is no pull feed (removed
+  with ADR-0034: nothing used it once grants went on the bus). The store keeps every grant event in
+  `grant_events`, for its order screens and dead letters.
 - Retries mean apps **must** be idempotent per `grant_id`; the contract tests' fake store publishes every
   event twice.
 
@@ -544,7 +543,7 @@ fails when used. Each problem is logged once at start-up (`tracing::error!`) and
 | `[seller] name` empty in production | Invoices render with the seller details that exist |
 | `[invoices]` prefix or digits invalid | `INV` / 6 used |
 | Pretty logs in production | JSON used |
-| `limits.events.pull_lag_secs` ≤ `bus.handler_timeout_secs`; invalid Stripe retry settings | Clamped to safe values (handler timeout + 30 s; 5 s doubling to 10 min × 30) |
+| Invalid Stripe retry settings | Clamped to safe values (5 s doubling to 10 min × 30) |
 
 ## 13. Seeds (`store seed`, local)
 
