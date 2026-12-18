@@ -360,6 +360,11 @@ pub async fn create_in(
     }
     if let Some(b) = repo::blocking(db, x, y, t).await? {
         if b.renter_id == user {
+            // A concurrent request under the same key may have committed since the check above: its
+            // rental is this request's answer, not a refusal.
+            if let Some(done) = replay_rent_hold(db, client, user, (x, y), req.days, &ns).await? {
+                return Ok(done);
+            }
             return Err(RentError::AlreadyYours { rental: b.id });
         }
         let reserved = b.end <= t;
