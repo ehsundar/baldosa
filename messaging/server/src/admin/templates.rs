@@ -127,14 +127,26 @@ fn revision_row(t: &Template, c: &CopyRow, in_use: Option<(Uuid, i32)>) -> bui::
 
 /// The preview of `copy` for `t` with its sample, per channel.
 fn preview(ctx: &Ctx, t: &Template, c: &CopyRow) -> Vec<Component> {
+    preview_with(ctx, t, c, &t.sample, "sample")
+}
+
+/// The preview of `copy` for `t` with `given` parameters (`what` names them in a refusal), per channel;
+/// every `user` parameter shows a sample name.
+pub fn preview_with(
+    ctx: &Ctx,
+    t: &Template,
+    c: &CopyRow,
+    given: &serde_json::Map<String, serde_json::Value>,
+    what: &str,
+) -> Vec<Component> {
     let host = ctx.config().public_host();
-    let values = match t.check_params(&t.sample, host) {
+    let values = match t.check_params(given, host) {
         Ok(v) => v,
         Err(e) => {
             return vec![
                 banner(
                     Tone::Danger,
-                    format!("The sample is not valid: {}", e.join(" ")),
+                    format!("The {what} is not valid: {}", e.join(" ")),
                 )
                 .into(),
             ];

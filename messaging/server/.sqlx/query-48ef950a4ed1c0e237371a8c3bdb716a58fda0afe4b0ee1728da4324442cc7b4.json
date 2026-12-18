@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO messages (id, template, user_id, app, idempotency_key, params, category,\n                                 inviter, campaign_id, test, send_at)\n           SELECT u.id, $3, u.user_id, $4, $5, $6, $7, $8, $9, $10, u.at\n             FROM unnest($1::uuid[], $2::uuid[], $11::timestamptz[]) AS u (id, user_id, at)\n           ON CONFLICT (app, idempotency_key, user_id) DO NOTHING\n           RETURNING id, user_id, send_at AS \"send_at!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "send_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "send_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Uuid",
+        "Bool",
+        "TimestamptzArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "48ef950a4ed1c0e237371a8c3bdb716a58fda0afe4b0ee1728da4324442cc7b4"
+}

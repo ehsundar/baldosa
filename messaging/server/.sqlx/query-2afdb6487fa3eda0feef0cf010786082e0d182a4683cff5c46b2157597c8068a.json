@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT 'messages ' || status AS \"what!\", count(*) AS \"n!\" FROM messages\n            WHERE campaign_id = $1 AND NOT test GROUP BY status\n           UNION ALL\n           SELECT d.channel || ' ' || d.status, count(*) FROM dispatches d\n             JOIN messages m ON m.id = d.message_id\n            WHERE m.campaign_id = $1 AND NOT m.test GROUP BY d.channel, d.status\n           ORDER BY 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "what!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "n!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "2afdb6487fa3eda0feef0cf010786082e0d182a4683cff5c46b2157597c8068a"
+}

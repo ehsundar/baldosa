@@ -12,6 +12,10 @@
 //! Before queueing, a channel's `allow_only` (staging) and suppressions are checked for every category,
 //! and non-transactional emails get the person's unsubscribe link (none without the secret: skipped).
 //!
+//! Campaign messages ([`crate::campaigns`]): a cancelled campaign's are skipped; their dispatches go to
+//! `dispatch.send.<channel>.bulk`; an admin's test is marked `[test]` and, like a transactional message,
+//! skips consent and caps (never `allow_only` or suppressions).
+//!
 //! **Send** (`dispatch.send.<channel>`, key = `user:channel`): the address as identity has it now (and
 //! not suppressed), the sender of the template's app, the connector's outcome: `sent` (provider id), `failed` (permanent, or the bus's attempts ran out) or
 //! retried. The rendered content is cleared once the dispatch is final; the `dev` connector's is kept in
@@ -43,6 +47,14 @@ pub fn send_topic(channel: Channel) -> String {
     format!("dispatch.send.{}", channel.as_str())
 }
 
+/// Topic of a queued campaign dispatch on `channel`: `dispatch.send.email.bulk`, its own subscription.
+pub fn bulk_send_topic(channel: Channel) -> String {
+    format!("dispatch.send.{}.bulk", channel.as_str())
+}
+
+/// What marks an admin's test in the inbox title and the email's subject.
+pub const TEST_MARK: &str = "[test] ";
+
 fn retry_identity(e: IdentityError) -> HandlerError {
     HandlerError::retry(e)
 }
@@ -72,8 +84,10 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let Requested { message_id } = msg.payload_as()?;
     let s = services(ctx)?;
     let Some(m) = sqlx::query!(
-        "SELECT template, user_id, params, category, inviter, status
-           FROM messages WHERE id = $1 FOR UPDATE",
+        r#"SELECT m.template, m.user_id, m.params, m.category, m.inviter, m.status, m.campaign_id,
+                  m.test, c.status AS "campaign_status?"
+             FROM messages m LEFT JOIN campaigns c ON c.id = m.campaign_id
+            WHERE m.id = $1 FOR UPDATE OF m"#,
         message_id
     )
     .fetch_optional(ctx.tx())
@@ -83,6 +97,9 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     };
     if m.status != "requested" {
         return Ok(Outcome::Skip(format!("already {}", m.status)));
+    }
+    if m.campaign_status.as_deref() == Some("cancelled") && !m.test {
+        return skip_message(ctx.tx(), message_id, "the campaign was cancelled").await?;
     }
     let Some(t) = s.templates.get(&m.template) else {
         return skip_message(ctx.tx(), message_id, "the template no longer exists").await?;
@@ -129,7 +146,7 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             names.insert(id, n.to_owned());
         }
     }
-    let rendered = render::render(
+    let mut rendered = render::render(
         t,
         &copy.fields,
         &values,
@@ -139,6 +156,12 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             host: s.config.public_host(),
         },
     );
+    if m.test {
+        rendered.inbox.title = format!("{TEST_MARK}{}", rendered.inbox.title);
+        if let Some(e) = &mut rendered.email {
+            e.subject = format!("{TEST_MARK}{}", e.subject);
+        }
+    }
     let body = serde_json::to_value(&rendered.inbox.body).map_err(HandlerError::fatal)?;
     sqlx::query!(
         "INSERT INTO inbox_items (id, message_id, user_id, app, title, body, link, category, before_sign_in)
@@ -162,6 +185,7 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         category: t.category,
         inviter: m.inviter.as_deref(),
         person: &person,
+        test: m.test,
     };
     let mut dispatches = Vec::new();
     for &channel in &t.external {
@@ -225,8 +249,13 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         .execute(&mut *ctx.tx())
         .await?;
         if decision.is_ok() {
+            let topic = if m.campaign_id.is_some() {
+                bulk_send_topic(channel)
+            } else {
+                send_topic(channel)
+            };
             ctx.publish(
-                bus::Message::new(send_topic(channel), json!({ "dispatch_id": id }))
+                bus::Message::new(topic, json!({ "dispatch_id": id }))
                     .key(format!("{}:{}", m.user_id, channel.as_str()))
                     .dedup(format!("send:{id}")),
             )
@@ -257,6 +286,8 @@ struct Facts<'a> {
     category: Category,
     inviter: Option<&'a str>,
     person: &'a Person,
+    /// An admin's test: sent whatever the person's preferences and caps.
+    test: bool,
 }
 
 /// Consent and caps for one external channel (§6): `Ok` to queue, or why not.
@@ -278,7 +309,7 @@ async fn decide(
     if suppressions::is_suppressed(&mut *conn, ch, &address.hash()).await? {
         return Ok(Err("the address is suppressed".into()));
     }
-    if f.category == Category::Transactional {
+    if f.category == Category::Transactional || f.test {
         return Ok(Ok(()));
     }
     if f.category == Category::Invitation && f.person.signed_in() {

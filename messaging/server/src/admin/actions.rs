@@ -4,6 +4,7 @@
 //! |---|---|
 //! | `admin.messages.search` | `template`, `user`, `status`, `app` → the Messages screen with those filters |
 //! | `admin.suppressions.search` · `admin.suppression.lift` | [`super::suppressions`] |
+//! | `admin.campaign.*` | [`super::campaigns`] |
 //! | `admin.bus.*` | the bus's actions (`bus::admin`): replay, skip, pause, run a schedule |
 
 use bui::{Action, ActionResult, Params};
@@ -18,7 +19,8 @@ pub fn exists(action_id: &str) -> bool {
     matches!(
         action_id,
         "admin.messages.search" | "admin.suppressions.search" | "admin.suppression.lift"
-    ) || bus::admin::ACTIONS.contains(&action_id)
+    ) || super::campaigns::ACTIONS.contains(&action_id)
+        || bus::admin::ACTIONS.contains(&action_id)
 }
 
 pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, ActionError> {
@@ -33,11 +35,14 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
     match action_id {
         "admin.suppressions.search" => return super::suppressions::search(ctx, &p).await,
         "admin.suppression.lift" => return super::suppressions::lift(ctx, &p).await,
+        a if super::campaigns::ACTIONS.contains(&a) => {
+            return super::campaigns::run(ctx, a, &p).await;
+        }
         _ => {}
     }
     if action_id == "admin.messages.search" {
         let mut q = Vec::new();
-        for k in ["template", "user", "status", "app"] {
+        for k in ["template", "user", "status", "app", "campaign"] {
             let v = super::text(&p, k)?;
             let v = v.trim();
             if v.is_empty() {

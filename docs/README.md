@@ -29,7 +29,7 @@ Code comments explain *how*; these documents explain everything else.
 | 20 | [Store and wallet](20-store.md) | *Proposed.* The platform store: plans, products as grants, Stripe, invoices, refunds, grant events to apps; the platform coin wallet |
 | 21 | [Bus](21-bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |
 | 22 | [Templates and documents](22-content-templates.md) | All content from the CMS (built; §0 lists what differs from the design): templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and Finexito task bodies |
-| 23 | [Messaging](23-messaging.md) | *Core built (step 2, not deployed).* Templated messages to identity user ids over any channel (inbox, email, later SMS, WhatsApp, Telegram, push): connectors, copy from the CMS, consent, the bus flow, campaigns; people created before they sign in |
+| 23 | [Messaging](23-messaging.md) | *Steps 1–6 built (inbox, email, first messages, campaigns); not switched on in production.* Templated messages to identity user ids over any channel (inbox, email, later SMS, WhatsApp, Telegram, push): connectors, copy from the CMS, consent, the bus flow, campaigns; people created before they sign in |
 | 24 | [The app template](24-apps.md) | How every server app is shaped and run by the one binary `baldosa`: `kit::App` (start, serve, consume, commands), the configuration tree, logging, ports and names |
 
 ### Architecture Decision Records

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.id, m.template, m.user_id, m.app, m.status, m.skip_reason, m.requested_at,\n                  (SELECT string_agg(d.channel || ' ' || d.status, ', ' ORDER BY d.channel)\n                     FROM dispatches d WHERE d.message_id = m.id) AS channels\n             FROM messages m\n            WHERE ($1::text IS NULL OR m.template = $1)\n              AND ($2::uuid IS NULL OR m.user_id = $2)\n              AND ($3::text IS NULL OR m.status = $3)\n              AND ($4::text IS NULL OR m.app = $4)\n            ORDER BY m.requested_at DESC, m.id DESC\n            LIMIT $5 OFFSET $6",
+  "query": "SELECT m.id, m.template, m.user_id, m.app, m.status, m.skip_reason, m.requested_at,\n                  (SELECT string_agg(d.channel || ' ' || d.status, ', ' ORDER BY d.channel)\n                     FROM dispatches d WHERE d.message_id = m.id) AS channels\n             FROM messages m\n            WHERE ($1::text IS NULL OR m.template = $1)\n              AND ($2::uuid IS NULL OR m.user_id = $2)\n              AND ($3::text IS NULL OR m.status = $3)\n              AND ($4::text IS NULL OR m.app = $4)\n              AND ($7::uuid IS NULL OR m.campaign_id = $7)\n            ORDER BY m.requested_at DESC, m.id DESC\n            LIMIT $5 OFFSET $6",
   "describe": {
     "columns": [
       {
@@ -94,7 +94,8 @@
         "Text",
         "Text",
         "Int8",
-        "Int8"
+        "Int8",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -108,5 +109,5 @@
       null
     ]
   },
-  "hash": "8b8ff2593f4e7bdb5ff5185487f79a7b32909560e158bde20eb0a459861d30b9"
+  "hash": "f5d4aae47515b3b8c3222ee4737f3d58cef5574688a3510d21b847ffd5ffbb2f"
 }

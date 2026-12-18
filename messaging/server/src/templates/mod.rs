@@ -23,6 +23,14 @@ pub const FILES: &[(&str, &str)] = &[
         include_str!("../../templates/platform.invitation.toml"),
     ),
     (
+        "platform.news.toml",
+        include_str!("../../templates/platform.news.toml"),
+    ),
+    (
+        "platform.notice.toml",
+        include_str!("../../templates/platform.notice.toml"),
+    ),
+    (
         "store.receipt.toml",
         include_str!("../../templates/store.receipt.toml"),
     ),

@@ -1,0 +1,29 @@
+# News an admin sends as a campaign (docs/23-messaging.md §9): a new app, a feature, an offer. Marketing:
+# emailed only to people who opted in; the inbox always has it.
+id = "platform.news"
+name = "News"
+category = "marketing"
+channels = ["inbox", "email"]
+senders = ["messaging"]
+link = "{{link_url}}"
+
+[[params]]
+name = "headline"
+type = "text"
+max_len = 120
+
+[[params]]
+name = "message"
+type = "text"
+max_len = 500
+
+# Where to read more; none: no button.
+[[params]]
+name = "link_url"
+type = "url"
+required = false
+
+[sample]
+headline = "Finexito now has shared lists"
+message = "Share a list with anyone on ehsandar.dev and tick things off together."
+link_url = "https://ehsandar.dev/finexito/pages/shared-lists"

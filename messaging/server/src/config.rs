@@ -197,6 +197,14 @@ pub struct ChannelConfig {
     /// Keep the provider's `opened` and `clicked` events (off: they are answered and dropped).
     #[serde(default)]
     pub track: bool,
+    /// Campaigns: messages a second this channel's campaign messages are paced at, below the
+    /// provider's rate limit so transactional messages keep room (docs/23-messaging.md §9).
+    #[serde(default = "one")]
+    pub bulk_per_second: u32,
+}
+
+fn one() -> u32 {
+    1
 }
 
 /// A connector, by kind.
@@ -299,6 +307,10 @@ pub struct MessagingLimits {
     pub webhook_tolerance_secs: u64,
     pub provider_events_days: i64,
     pub provider_events_prune_secs: u64,
+    /// Campaigns: people requested per bus delivery (one page of the audience).
+    pub campaign_batch_size: i64,
+    /// Campaigns: most user ids pasted as an audience.
+    pub campaign_ids_max: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -512,8 +524,15 @@ impl Config {
             || m.webhook_body_bytes == 0
             || m.provider_events_days <= 0
             || m.provider_events_prune_secs == 0
+            || m.campaign_batch_size <= 0
+            || m.campaign_ids_max == 0
         {
-            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, webhook_body_bytes, provider_events_days and provider_events_prune_secs must be positive".into());
+            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, webhook_body_bytes, provider_events_days, provider_events_prune_secs, campaign_batch_size and campaign_ids_max must be positive".into());
+        }
+        if let Some((name, _)) = self.channels.iter().find(|(_, c)| c.bulk_per_second == 0) {
+            return bad(format!(
+                "[channels.{name}] bulk_per_second must be positive"
+            ));
         }
         self.bus
             .validate()

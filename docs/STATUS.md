@@ -297,6 +297,19 @@ Baldosa and the store. Not verified: a real send, and the deploy. During the bui
 14:07:41 UTC; the build directories were deleted at once. Build one app at a time on the VM and delete its
 `target/` afterwards.
 
+## Campaigns — 2026-12-18 (built, not deployed)
+
+Step 6 of [Messaging](23-messaging.md) (§15e): an admin sends one template to many people from the admin's
+**Campaigns** (compose, preview with its parameters, send me a test marked `[test]`, start, schedule, pause,
+resume, cancel). Audiences: pasted ids (up to `campaign_ids_max`, 1,000), a role, everyone, or imported people
+who never signed in (invitations); identity's `GET /internal/users` gained `origin`, and messaging may list
+people. The fan-out is one `campaign.page` bus delivery per `campaign_batch_size` people from a cursor, so
+it resumes after a crash or a pause; messages are paced at `[channels.email] bulk_per_second` and sent by
+`dispatch-send.email.bulk`. New templates `platform.notice` (service) and `platform.news` (marketing).
+Migration 0004. Verified: messaging's 41 unit tests and all its integration tests (7 new for campaigns),
+identity's 37, the CMS's, clippy, `sqlx prepare` for messaging and identity, an offline build of `baldosa`.
+Not verified: a campaign end to end in the admin site's browser UI, and a real send.
+
 ## One binary — 2026-12-18
 
 [ADR-0033](adr/0033-one-binary.md), [Apps](24-apps.md). Every server app is a library crate implementing

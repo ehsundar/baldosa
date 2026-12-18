@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE campaigns SET status = $3,\n                finished_at = CASE WHEN $3 = 'cancelled' THEN now() ELSE finished_at END\n          WHERE id = $1 AND status = ANY($2) RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "38ea33162464e9285a418a4b6193ed5105117e9902f4413847d0b98ee3c67f28"
+}

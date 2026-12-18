@@ -25,6 +25,9 @@ pub async fn build(
         ["admin", "outbox", id] => super::messages::outbox_item(ctx, id).await,
         ["admin", "suppressions"] => super::suppressions::suppressions_list(ctx, query).await,
         ["admin", "suppressions", id] => super::suppressions::detail(ctx, id).await,
+        ["admin", "campaigns"] => super::campaigns::campaigns_list(ctx, query).await,
+        ["admin", "campaigns", "new"] => super::campaigns::compose(ctx, query).await,
+        ["admin", "campaigns", id] => super::campaigns::detail(ctx, id).await,
         ["admin", "templates"] => super::templates::templates_list(ctx).await,
         ["admin", "templates", id] => super::templates::detail(ctx, id).await,
         ["admin", "templates", id, "copies", document, rev] => {

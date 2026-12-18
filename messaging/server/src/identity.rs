@@ -1,6 +1,7 @@
 //! Identity's internal API, for person facts (docs/23-messaging.md §4): `GET /internal/users/{id}` with
 //! `Authorization: Bearer <identity.service_secret>`, at plan time (status, first sign-in, names of `user`
-//! parameters) and at send time (the address, as it is then).
+//! parameters) and at send time (the address, as it is then); `GET /internal/users?…` pages through
+//! people's ids for campaigns' audiences (`list_people`).
 
 use std::time::Duration;
 
@@ -41,6 +42,21 @@ impl Person {
             .map(str::trim)
             .filter(|n| !n.is_empty())
     }
+}
+
+/// Who to list: identity's filters (`role`, `signed_in`, `origin`); none lists everyone active.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PeopleFilter {
+    pub role: Option<String>,
+    pub signed_in: Option<bool>,
+    pub origin: Option<String>,
+}
+
+/// A page of people's ids, in id order; `next` is the cursor of the following page (none at the end).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PeoplePage {
+    pub ids: Vec<Uuid>,
+    pub next: Option<Uuid>,
 }
 
 /// Why identity could not answer (every case is retried by the caller's bus delivery).
@@ -98,6 +114,52 @@ impl Identity {
                 .map(Some)
                 .map_err(|e| IdentityError::Unavailable(format!("an unreadable person: {e}"))),
             404 => Ok(None),
+            s => Err(IdentityError::Unavailable(format!("status {s}"))),
+        }
+    }
+
+    /// A page of active people's ids after `after` (identity caps `limit` at its own page size).
+    pub async fn people(
+        &self,
+        filter: &PeopleFilter,
+        after: Option<Uuid>,
+        limit: i64,
+    ) -> Result<PeoplePage, IdentityError> {
+        if !self.available {
+            return Err(IdentityError::Off);
+        }
+        // Every value is a uuid, a boolean or a role or origin name ([a-z0-9._-], checked when the
+        // campaign was composed), so none needs escaping.
+        let mut query: Vec<(&str, String)> = vec![("limit", limit.to_string())];
+        if let Some(r) = &filter.role {
+            query.push(("role", r.clone()));
+        }
+        if let Some(s) = filter.signed_in {
+            query.push(("signed_in", s.to_string()));
+        }
+        if let Some(o) = &filter.origin {
+            query.push(("origin", o.clone()));
+        }
+        if let Some(a) = after {
+            query.push(("after", a.to_string()));
+        }
+        let query: Vec<String> = query.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let res = self
+            .http
+            .get(format!("{}/internal/users?{}", self.base, query.join("&")))
+            .bearer_auth(&self.secret)
+            .send()
+            .await
+            .map_err(|e| IdentityError::Unavailable(e.to_string()))?;
+        match res.status().as_u16() {
+            200 => res
+                .json::<PeoplePage>()
+                .await
+                .map_err(|e| IdentityError::Unavailable(format!("an unreadable page: {e}"))),
+            403 => Err(IdentityError::Unavailable(
+                "identity refuses to list people: give [identity.apps.messaging] list_people"
+                    .into(),
+            )),
             s => Err(IdentityError::Unavailable(format!("status {s}"))),
         }
     }

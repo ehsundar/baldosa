@@ -191,6 +191,11 @@ pub const SEEDS: &[(&str, &str)] = &[
         "platform.invitation",
         include_str!("../copy/platform.invitation.md"),
     ),
+    ("platform.news", include_str!("../copy/platform.news.md")),
+    (
+        "platform.notice",
+        include_str!("../copy/platform.notice.md"),
+    ),
     ("store.receipt", include_str!("../copy/store.receipt.md")),
 ];
 

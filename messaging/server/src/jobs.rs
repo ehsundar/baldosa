@@ -5,6 +5,8 @@
 //! |---|---|---|
 //! | `message-plan` | `message.requested` | [`crate::plan::message_plan`]: inbox item and dispatches |
 //! | `dispatch-send.<channel>` | `dispatch.send.<channel>` | [`crate::plan::dispatch_send`]: the channel's connector |
+//! | `dispatch-send.<channel>.bulk` | `dispatch.send.<channel>.bulk` | the same, for campaign messages |
+//! | `campaign-start` · `campaign-page` | `campaign.started` · `campaign.page` | [`crate::campaigns`]: the fan-out |
 //! | `people-sync` | `identity.user.*` | [`crate::people::people_sync`]: invitations, erasure |
 //! | `copy-check` | `cms.document.*` | [`crate::cms::copy_check`]: stores each copy revision, valid or refused |
 //! | `dispatch-status` | `provider.event` | [`crate::hooks::dispatch_status`]: delivered, bounced, complained; suppressions |
@@ -73,36 +75,51 @@ pub async fn build(pool: PgPool, services: Services) -> Result<Bus, bus::Error> 
             &plan::send_topic(channel),
             plan::dispatch_send,
         );
+        b = b.subscribe(
+            &format!("dispatch-send.{}.bulk", channel.as_str()),
+            &plan::bulk_send_topic(channel),
+            plan::dispatch_send,
+        );
     }
-    b.subscribe("copy-check", "cms.document.*", cms::copy_check)
-        .subscribe(
-            "dispatch-status",
-            crate::hooks::PROVIDER_EVENT,
-            crate::hooks::dispatch_status,
-        )
-        .subscribe(
-            "provider-events-prune",
-            PROVIDER_EVENTS_PRUNE,
-            prune_provider_events,
-        )
-        .schedule(
-            "provider-events-prune",
-            PROVIDER_EVENTS_PRUNE,
-            Every(Duration::from_secs(
-                config.limits.messaging.provider_events_prune_secs,
-            )),
-        )
-        .subscribe("people-sync", "identity.user.*", people::people_sync)
-        .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
-        .schedule(
-            "idempotency-sweep",
-            IDEMPOTENCY_SWEEP,
-            Every(Duration::from_secs(
-                config.limits.api.idempotency_sweep_secs,
-            )),
-        )
-        .build()
-        .await
+    b.subscribe(
+        "campaign-start",
+        crate::campaigns::CAMPAIGN_STARTED,
+        crate::campaigns::campaign_start,
+    )
+    .subscribe(
+        "campaign-page",
+        crate::campaigns::CAMPAIGN_PAGE,
+        crate::campaigns::campaign_page,
+    )
+    .subscribe("copy-check", "cms.document.*", cms::copy_check)
+    .subscribe(
+        "dispatch-status",
+        crate::hooks::PROVIDER_EVENT,
+        crate::hooks::dispatch_status,
+    )
+    .subscribe(
+        "provider-events-prune",
+        PROVIDER_EVENTS_PRUNE,
+        prune_provider_events,
+    )
+    .schedule(
+        "provider-events-prune",
+        PROVIDER_EVENTS_PRUNE,
+        Every(Duration::from_secs(
+            config.limits.messaging.provider_events_prune_secs,
+        )),
+    )
+    .subscribe("people-sync", "identity.user.*", people::people_sync)
+    .subscribe("idempotency-sweep", IDEMPOTENCY_SWEEP, sweep_idempotency)
+    .schedule(
+        "idempotency-sweep",
+        IDEMPOTENCY_SWEEP,
+        Every(Duration::from_secs(
+            config.limits.api.idempotency_sweep_secs,
+        )),
+    )
+    .build()
+    .await
 }
 
 /// `idempotency.sweep`: deletes expired action results.

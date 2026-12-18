@@ -1,12 +1,12 @@
 # 23 · Messaging (templated messages to people, any channel)
 
-> **Status: accepted; steps 1–5 of §15 built (2026-12-17; switched on in production by the owner,
+> **Status: accepted; steps 1–6 of §15 built (2026-12-18; switched on in production by the owner,
 > [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend)).** Decisions:
 > [ADR-0030](adr/0030-messaging-service.md) (the service, templates, connectors, the bus),
 > [ADR-0031](adr/0031-people-before-sign-in.md) (people in identity before they sign in). Step 1, identity's
 > part: [Identity §14](16-identity.md#14-people-before-they-sign-in-and-events). Step 2, the messaging core:
-> as built in §15a; the inbox in apps §15b, email §15c, the first real messages §15d. Steps 6–7 (campaigns,
-other channels) are not built.
+> as built in §15a; the inbox in apps §15b, email §15c, the first real messages §15d, campaigns §15e.
+> Step 7 (other channels) is not built.
 
 **Summary.** `messaging/` is a platform service that sends **templated messages to identity user ids**
 over any **channel**: the in-app **inbox** always, **email** first, and later SMS, WhatsApp, Telegram and
@@ -461,6 +461,17 @@ invitations (`invitation`, to people an admin or an import created in identity).
 - **Throughput.** `dispatch-send.email` is throttled per connector (`[connectors.*] per_second`) so a
   campaign never trips the provider's rate limit; transactional messages share the channel, so campaigns
   use a separate subscription `dispatch-send.email.bulk` with a lower priority (its own workers).
+- As built (step 6, §15e): the bus has no priorities, so campaigns are **paced when requested** instead:
+  `[channels.<channel>] bulk_per_second` (default 1; Resend allows 2 requests a second) spaces each page's
+  messages, and the next page is due when the last of them is. Each page is a `campaign.page` delivery
+  that reads `campaign_batch_size` ids after the campaign's `cursor` (pasted ids from
+  `campaign_recipients`; the rest from identity's listing, which leaves out people who never signed in
+  unless the template reaches them) and inserts their messages with the key `campaign:<id>`. Pasted ids
+  are capped at `campaign_ids_max` (1,000: they come in one admin form). The audience has no estimate
+  beyond the count of pasted ids. Pausing stops at the next page (the page in flight still goes out);
+  cancelling also skips the campaign's messages not yet planned. User parameters (an invitation's
+  inviter) default to the composing admin. Campaign templates so far: `platform.notice` (service),
+  `platform.news` (marketing), and `platform.invitation`.
 
 ## 10. Data (database `messaging`)
 
@@ -469,14 +480,15 @@ SQL only, `messaging/server/migrations/`; the bus in schema `bus`.
 | Table | Holds |
 |---|---|
 | `copies` | `template`, `rev` (the CMS revision), `document_id`, `fields` jsonb, `status` (`valid`, `refused`), `problems`, `received_at`; the newest valid per template is the one in use |
-| `messages` | `id` (v7), `template`, `user_id`, `app`, `idempotency_key`, `params` jsonb, `category`, `copy_rev`, `campaign_id`, `correlation_id`, `status`, `skip_reason`, `requested_at`, `send_at`, `planned_at`; unique `(app, idempotency_key, user_id)` |
+| `messages` | `id` (v7), `template`, `user_id`, `app`, `idempotency_key`, `params` jsonb, `category`, `copy_rev`, `campaign_id`, `test` (an admin's test, marked `[test]`), `correlation_id`, `status`, `skip_reason`, `requested_at`, `send_at`, `planned_at`; unique `(app, idempotency_key, user_id)` |
 | `dispatches` | `id` (v7), `message_id`, `channel`, `connector`, `status`, `reason`, `address_masked`, `address_hash`, `provider_id`, `attempts`, `queued_at`, `sent_at`, `final_at` |
 | `inbox_items` | `id`, `message_id`, `user_id`, `app`, `title`, `body` jsonb (BUI), `link`, `category`, `created_at`, `read_at`, `archived_at`; index `(user_id, archived_at, created_at desc)` |
 | `preferences` | `(user_id, category, channel)`, `enabled`, `source`, `updated_at` |
 | `endpoints` | `id`, `user_id`, `channel`, `value` (encrypted at rest later), `status`, `created_at` (push, Telegram: later) |
 | `suppressions` | `(channel, address_hash)`, `reason`, `provider_event`, `created_at`, `lifted_by`, `lifted_at` |
 | `provider_events` | `connector`, `event_id` (unique), `dispatch_id`, `kind`, `payload` jsonb, `received_at` (kept `retention.provider_events_days`) |
-| `campaigns` | `id`, `template`, `params`, `audience` jsonb, `status` (`draft`, `scheduled`, `running`, `paused`, `done`, `cancelled`), `scheduled_at`, `created_by`, counts |
+| `campaigns` | `id`, `name`, `template`, `params`, `audience` jsonb (`ids`, `role`, `everyone`, `imported`), `status` (`draft`, `scheduled`, `running`, `paused`, `done`, `cancelled`), `scheduled_at`, `cursor` and `generation` (where the fan-out stands; a restart makes older pages stale), `requested`, `created_by`, `started_at`, `finished_at` |
+| `campaign_recipients` | `(campaign_id, user_id)`: a pasted audience |
 | `dev_outbox` | `dispatch_id`, `channel`, the rendered content, `created_at` (dev connector only) |
 | `admin_log` | Who did what in the admin (campaigns, suppressions, resends) |
 
@@ -489,10 +501,10 @@ rendered again from `params` + `copy_rev`); provider events and `dev_outbox` are
 | Screen | Shows / does |
 |---|---|
 | `/admin` | Last 24 h per channel: requested, sent, delivered, failed, bounced; dead deliveries; copies refused; running campaigns |
-| `/admin/messages?template&user&status&app` | Search; a user id from the platform's People screen links here |
+| `/admin/messages?template&user&status&app&campaign` | Search; a user id from the platform's People screen links here |
 | `/admin/messages/{id}` | Parameters, copy revision, the inbox item, each dispatch with its attempts and provider events, the bus timeline; **resend** (a new message with the same parameters) |
 | `/admin/templates`, `/admin/templates/{id}` | Definitions, channels, category, senders; copy status per revision (with problems); a preview per channel with the sample; **send me a test** |
-| `/admin/campaigns…` | §9 |
+| `/admin/campaigns…` | §9: the list; `/new` (a template messaging sends that is not transactional, then its parameters and the audience); `/{id}` (audience, progress per status and channel, a preview with its parameters, **send me a test**, **start**, **schedule**, **pause**, **resume**, **cancel**, a link to its messages) |
 | `/admin/suppressions` | Search by address (hashed for the lookup, never stored), lift with a note |
 | `/admin/outbox` | The dev connector's messages (development and staging) |
 | `/admin/bus` | The bus admin ([Bus §4](21-bus.md#4-seeing-what-happens)) |
@@ -512,7 +524,7 @@ Permissions: `messaging.admin.view`; actions `messaging.admin.message.resend`,
 | Migration | `users` gains `origin` (`sign_in` default, `invited`, `imported`), `created_by_app`, `created_by_user`, `first_sign_in_at` (back-filled from `last_sign_in_at`) |
 | `POST /internal/users` | `{email, name?, origin, on_behalf_of?}` → `{id, created, signed_in}`; only apps with `create_people = true`; `limits.people_created_per_app_per_day` |
 | `GET /internal/users/{id}` | Also `first_sign_in_at`, `origin` |
-| `GET /internal/users?role=&signed_in=&after=&limit=` | Ids only, for audiences |
+| `GET /internal/users?role=&signed_in=&origin=&after=&limit=` | Ids only, for audiences |
 | Sign-in | Joining a never-signed-in row sets `email_verified`, `first_sign_in_at`; publishes `user.first_sign_in` |
 | Bus | Identity adopts the bus: `user.created`, `user.first_sign_in`, `user.suspended`, `user.restored`, `user.erased`, delivered to `[subscribers.messaging]` |
 | Admin | People: **Invite** (email, optional name, then the `platform.invitation` message), a "Not signed in yet" badge, **Erase** for never-signed-in people |
@@ -538,7 +550,8 @@ sequenceDiagram
 
 ## 12. Configuration and limits
 
-`messaging/server/config/default.toml`, overridable with `MESSAGING_*`; production
+`messaging/server/config/default.toml` (messaging's defaults in the one configuration tree,
+[Apps](24-apps.md)); production
 (`environment = "production"`) refuses `dev` connectors on enabled channels, empty provider keys,
 `dev-` secrets and an http `public_origin`.
 
@@ -546,7 +559,9 @@ As built (step 2): the listeners are `[server] bind` / `internal_bind`; `[identi
 (identity's events) and `[cms] secret` (the CMS's); `[channels.email] connector = "dev"` and
 `[connectors.dev]`; the caps are in [Limits §8](14-limits.md#8-configuration). Step 4 added `[unsubscribe]
 secret`, `[connectors.resend]`, `[channels.email] senders` (the From per app), `allow_only` and `track`, and
-the unsubscribe and webhook caps (§15c); the campaign caps come with step 6. As designed:
+the unsubscribe and webhook caps (§15c); step 6 added `campaign_batch_size`, `campaign_ids_max` and
+`[channels.*] bulk_per_second` (§15e). Since ADR-0033 this file is messaging's compiled-in defaults in
+the one configuration tree (`[messaging]`, overridable with `BALDOSA_MESSAGING__…`). As designed:
 
 ```toml
 [listen]
@@ -583,7 +598,7 @@ invitation_window_days = 90
 inbox_page_size = 30
 inbox_poll_secs = 60
 campaign_batch_size = 500
-campaign_ids_max = 50000
+campaign_ids_max = 1000
 unsubscribe_token_days = 365
 max_delay_days = 60
 webhook_body_bytes = 262144
@@ -632,7 +647,7 @@ Every cap is also listed in [Limits](14-limits.md#8-configuration).
    [Platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
 5. **First real messages**: `baldosa.rental-expiring` (a bus schedule in Baldosa, a day before grace),
    `store.receipt`, `platform.invitation` live. **Built 2026-12-17** (§15d).
-6. **Campaigns**.
+6. **Campaigns**. **Built 2026-12-18** (§15e).
 7. Later, each on its own: SMS / WhatsApp (phone numbers in identity first), Telegram (link a chat from the
    preferences screen), web push (VAPID; a new dependency to decide then), status events to apps,
    languages.
@@ -784,3 +799,25 @@ The first apps ask messaging for messages, through `messaging-client` on their o
    renewal re-arms it, short periods and cancelled rentals get none, the schedule on the bus); the store
    (a coin order's receipt request). Tests point the apps' `internal_url` at a closed port, never at the
    messaging that runs on the VM.
+
+## 15e. Step 6 as built (2026-12-18)
+
+1. **Data** (migration 0004): `campaigns`, `campaign_recipients`, `messages.campaign_id` and
+   `messages.test` (§10).
+2. **Templates**: `platform.notice` (service) and `platform.news` (marketing), sent by messaging, with
+   `headline`, `message` and an optional `link_url`; their copy is seeded like the others. Campaigns may
+   use any template messaging sends that is not transactional.
+3. **Admin** (§11): Campaigns in the section; actions `admin.campaign.compose`, `.create`, `.test`,
+   `.start`, `.schedule`, `.pause`, `.resume`, `.cancel`, each needing `messaging.admin.campaign.*` (in
+   `messaging.admin`) and recorded in `admin_log`. Messages can be filtered by campaign.
+4. **Fan-out** (§9): `campaign-start` (`campaign.started`, a schedule coming due) and `campaign-page`
+   (`campaign.page`, one page of the audience); campaign dispatches go to `dispatch-send.email.bulk`.
+   Planning skips a cancelled campaign's messages; a test is marked `[test]` in the inbox title and the
+   subject, and skips consent and caps (never `allow_only` or suppressions).
+5. **Identity**: `GET /internal/users` takes `origin`; `[apps.messaging] list_people = true` by default.
+6. **Tests**: pages, pacing and the bulk subscription; audiences from a fake identity (a role, imported
+   people for invitations); pause and resume (nobody twice); cancel; a schedule and a stale reschedule; a
+   test to the admin whatever their preferences; compose's refusals and the permission.
+
+Not done: an audience estimate for roles and everyone (identity has no count), editing a draft (cancel it
+and compose again), quiet hours (§16).

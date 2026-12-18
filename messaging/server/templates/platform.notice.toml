@@ -1,0 +1,30 @@
+# A service notice an admin sends as a campaign (docs/23-messaging.md §9): planned maintenance, a change
+# to how something works. People can turn service email off; the inbox always has it. The admin writes
+# the headline and the message once for everyone; the CMS copy frames them.
+id = "platform.notice"
+name = "Service notice"
+category = "service"
+channels = ["inbox", "email"]
+senders = ["messaging"]
+link = "{{link_url}}"
+
+[[params]]
+name = "headline"
+type = "text"
+max_len = 120
+
+[[params]]
+name = "message"
+type = "text"
+max_len = 500
+
+# Where to read more (a CMS page, an app's screen); none: no button.
+[[params]]
+name = "link_url"
+type = "url"
+required = false
+
+[sample]
+headline = "Baldosa is down for maintenance on Sunday"
+message = "Between 08:00 and 09:00 UTC the wall is read-only while we move it to a new database."
+link_url = "https://ehsandar.dev/baldosa/pages/maintenance"

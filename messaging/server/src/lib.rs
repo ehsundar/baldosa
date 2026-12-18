@@ -5,6 +5,7 @@
 pub mod admin;
 pub mod app;
 pub mod auth;
+pub mod campaigns;
 pub mod cli;
 pub mod cms;
 pub mod config;

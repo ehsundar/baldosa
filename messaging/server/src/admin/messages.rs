@@ -2,7 +2,7 @@
 //!
 //! | Route | Shows |
 //! |---|---|
-//! | `/admin/messages?template&user&status&app&page` | Messages, newest first, filtered |
+//! | `/admin/messages?template&user&status&app&campaign&page` | Messages, newest first, filtered |
 //! | `/admin/messages/{id}` | Parameters, copy revision, the inbox item, each dispatch |
 //! | `/admin/outbox[?page]` | What the `dev` connector kept, newest first |
 //! | `/admin/outbox/{dispatch}` | One kept email: subject, preheader, the plain text, a link to its HTML |
@@ -64,6 +64,10 @@ pub async fn messages_list(
         Some(u) => Some(u.parse::<Uuid>().map_err(|_| ApiError::NotFound)?),
         None => None,
     };
+    let campaign = match filter("campaign") {
+        Some(c) => Some(c.parse::<Uuid>().map_err(|_| ApiError::NotFound)?),
+        None => None,
+    };
     let rows = sqlx::query!(
         r#"SELECT m.id, m.template, m.user_id, m.app, m.status, m.skip_reason, m.requested_at,
                   (SELECT string_agg(d.channel || ' ' || d.status, ', ' ORDER BY d.channel)
@@ -73,6 +77,7 @@ pub async fn messages_list(
               AND ($2::uuid IS NULL OR m.user_id = $2)
               AND ($3::text IS NULL OR m.status = $3)
               AND ($4::text IS NULL OR m.app = $4)
+              AND ($7::uuid IS NULL OR m.campaign_id = $7)
             ORDER BY m.requested_at DESC, m.id DESC
             LIMIT $5 OFFSET $6"#,
         filter("template"),
@@ -81,6 +86,7 @@ pub async fn messages_list(
         filter("app"),
         size + 1,
         (page - 1).saturating_mul(size),
+        campaign,
     )
     .fetch_all(ctx.db())
     .await?;
@@ -101,7 +107,7 @@ pub async fn messages_list(
                 .action(Action::navigate(format!("/admin/messages/{}", m.id)))
         })
         .collect();
-    let route_query: Vec<String> = ["template", "user", "status", "app"]
+    let route_query: Vec<String> = ["template", "user", "status", "app", "campaign"]
         .iter()
         .filter_map(|k| filter(k).map(|v| format!("{k}={v}")))
         .collect();
@@ -125,6 +131,7 @@ pub async fn messages_list(
             text_field("status", "Status (requested, planned, skipped)")
                 .value(filter("status").unwrap_or_default()),
             text_field("app", "App").value(filter("app").unwrap_or_default()),
+            hidden("campaign", filter("campaign").unwrap_or_default()),
             button("Search", Action::submit("admin.messages.search"))
         ],
     );

@@ -73,6 +73,9 @@ reply_to = ""
 allow_dev_in_production = false
 allow_only = []
 track = false
+# Campaign messages a second (paced when they are requested, so a campaign never trips the provider's
+# rate limit; Resend allows 2 requests a second by default, and transactional messages share them).
+bulk_per_second = 1
 
 [channels.email.senders]
 platform = "ehsandar.dev <hello@ehsandar.dev>"
@@ -144,6 +147,10 @@ webhook_tolerance_secs = 300
 # Provider events are kept this long, and pruned this often.
 provider_events_days = 90
 provider_events_prune_secs = 3600
+# Campaigns (§9): people requested per bus delivery, and most user ids pasted as an audience (they come
+# in one admin form, under limits.api.body_bytes; larger audiences are a role or everyone).
+campaign_batch_size = 500
+campaign_ids_max = 1000
 # (Campaigns bring their caps with them: step 6.)
 # How far ahead send_at may be.
 max_delay_days = 60

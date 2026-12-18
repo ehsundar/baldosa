@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT template, user_id, params, category, inviter, status\n           FROM messages WHERE id = $1 FOR UPDATE",
+  "query": "SELECT m.template, m.user_id, m.params, m.category, m.inviter, m.status, m.campaign_id,\n                  m.test, c.status AS \"campaign_status?\"\n             FROM messages m LEFT JOIN campaigns c ON c.id = m.campaign_id\n            WHERE m.id = $1 FOR UPDATE OF m",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,39 @@
             "name": "status"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "campaign_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "campaign_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "test",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "messages",
+            "name": "test"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "campaign_status?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "campaigns",
+            "name": "status"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +114,11 @@
       false,
       false,
       true,
+      false,
+      true,
+      false,
       false
     ]
   },
-  "hash": "21bff381555f317108d8beff441dd994f3928249636d0b4fcc92ed2d410bc4bd"
+  "hash": "726331340ef258c61bfdda7663904fe8a771687d674f431e86d1c6f1e9469946"
 }
