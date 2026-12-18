@@ -1,4 +1,4 @@
-# The local gateway (baldosa/infra/docker-compose.dev.yml, service `gateway`): the same path rules as
+# The local gateway (tiles/infra/docker-compose.dev.yml, service `gateway`): the same path rules as
 # production (Caddyfile), but every upstream is a dev server on the host machine and the Baldosa web
 # apps are Vite dev servers rather than static directories. http://localhost:8000/baldosa/,
 # http://localhost:8000/finexito/, http://localhost:8000/c/, http://localhost:8000/store/,

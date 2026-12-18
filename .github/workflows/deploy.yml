@@ -2,25 +2,26 @@
 #
 # Only on a pushed `v*` tag (`just release v1.2.3`), or manually on a `v*` tag (Actions → deploy → Run
 # workflow with the tag as ref, or `just deploy v1.2.3`). Pushes to branches run no CI at all; dev is
-# deployed from a local build. In parallel it runs the server, identity and web checks, compiles the
-# two Rust binaries natively (warm rust-cache) and builds the Baldosa web app. Once everything is green it copies one bundle to the VM — platform/,
-# landing/ and the release tarballs — and runs platform/deploy.sh there: `config` (gateway, tunnel,
-# units; only what changed reloads), then a release of identity,
-# baldosa-api, baldosa-web and landing (each points `current` at the new release, restarts, checks
-# health and rolls itself back on failure), then a smoke test through the gateway.
+# deployed from a local build. In parallel it runs the Rust workspace checks (rust.yml) and the web checks,
+# compiles the one `baldosa` binary natively (ADR-0033; warm rust-cache) and builds the web apps. Once
+# everything is green it copies one bundle to the VM — platform/, landing/ and the release tarballs — and
+# runs platform/deploy.sh there: `config` (gateway, tunnel, units, /etc/baldosa/production.toml; only what
+# changed reloads), then a release of the binary (checks each app's configuration, points `current` at it,
+# restarts every baldosa@<app> unit, checks health and rolls back on failure), then the web builds and
+# landing, then a smoke test through the gateway.
 #
 # No images and no containers: binaries and static files only.
 #
 # Needs (set by a human, docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
 #   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check;
-#                    STORE_ENABLED = "true" to release the store (store-api, store-web). Leave it unset
-#                    until the VM has the store's database and /etc/store/env
+#                    STORE_ENABLED = "true" to run the store (baldosa@store, store-web). Leave it unset
+#                    until the VM has the store's database and /etc/baldosa/secrets/store.toml
 #                    (docs/runbooks/platform.md §6): until then the store is built and checked but not
-#                    released, and the smoke tests skip it.
-#                    MESSAGING_ENABLED = "true" to release messaging (messaging-api). Leave it unset until
-#                    the VM has messaging's database and the Resend key in /etc/messaging/env
-#                    (docs/runbooks/platform.md §7): until then it is built and checked but not released,
+#                    started, and the smoke tests skip it.
+#                    MESSAGING_ENABLED = "true" to run messaging (baldosa@messaging). Leave it unset until
+#                    the VM has messaging's database and the Resend key in /etc/baldosa/secrets/messaging.toml
+#                    (docs/runbooks/platform.md §7): until then it is built and checked but not started,
 #                    the apps' inbox bells stay hidden, and identity keeps its events for it.
 name: deploy
 
@@ -48,113 +49,74 @@ jobs:
             *) echo "::error::deploy runs only from a v* tag, not $GITHUB_REF"; exit 1 ;;
           esac
 
-  server-checks:
-    name: server checks
+  rust-checks:
+    name: rust checks
     needs: ref-guard
-    uses: ./.github/workflows/server.yml
+    uses: ./.github/workflows/rust.yml
 
   bui-checks:
-    name: bui checks
+    name: bui web checks
     needs: ref-guard
     uses: ./.github/workflows/bui.yml
 
-  bus-checks:
-    name: bus checks
-    needs: ref-guard
-    uses: ./.github/workflows/bus.yml
-
   finexito-checks:
-    name: finexito checks
+    name: finexito web checks
     needs: ref-guard
     uses: ./.github/workflows/finexito.yml
 
   cms-checks:
-    name: cms checks
+    name: cms web checks
     needs: ref-guard
     uses: ./.github/workflows/cms.yml
 
   store-checks:
-    name: store checks
+    name: store web checks
     needs: ref-guard
     uses: ./.github/workflows/store.yml
-
-  messaging-checks:
-    name: messaging checks
-    needs: ref-guard
-    uses: ./.github/workflows/messaging.yml
-
-  identity-checks:
-    name: identity checks
-    needs: ref-guard
-    uses: ./.github/workflows/identity.yml
 
   web-checks:
     name: web checks
     needs: ref-guard
     uses: ./.github/workflows/web.yml
 
-  binaries:
-    name: compile ${{ matrix.bin }}
+  binary:
+    name: compile baldosa
     needs: ref-guard
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     env:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
       SQLX_OFFLINE: "true"
-    strategy:
-      matrix:
-        include:
-          - bin: baldosa
-            app: baldosa-api
-            dir: baldosa/server
-          - bin: identity
-            app: identity
-            dir: identity
-          - bin: finexito
-            app: finexito-api
-            dir: finexito/server
-          - bin: cms
-            app: cms-api
-            dir: cms/server
-          - bin: store
-            app: store-api
-            dir: store/server
-          - bin: messaging
-            app: messaging-api
-            dir: messaging/server
     steps:
       - uses: actions/checkout@v5
       - name: Install toolchain (from rust-toolchain.toml)
-        working-directory: ${{ matrix.dir }}
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: ${{ matrix.dir }}
           # Release builds only; separate from the debug caches of the check jobs.
           shared-key: release
       # The runner (Ubuntu 24.04, glibc 2.39) is no newer than the VM (Ubuntu 26.04, glibc 2.43), so the
       # binary runs there; TLS is rustls, so the only dependency is libc.
       - name: cargo build --release
-        working-directory: ${{ matrix.dir }}
-        run: cargo build --release --locked --bin ${{ matrix.bin }}
+        run: cargo build --release --locked -p baldosa
       - name: Release tarball
-        run: tar -czf ${{ matrix.app }}.tar.gz -C ${{ matrix.dir }}/target/release ${{ matrix.bin }}
+        run: tar -czf baldosa.tar.gz -C target/release baldosa
       - uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.app }}
-          path: ${{ matrix.app }}.tar.gz
+          name: release-baldosa
+          path: baldosa.tar.gz
           retention-days: 7
           if-no-files-found: error
 
-  web:
-    name: build baldosa-web
+  tiles-web:
+    name: build tiles-web
     needs: ref-guard
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: baldosa/clients/web
+        working-directory: tiles/clients/web
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -171,11 +133,11 @@ jobs:
           VITE_API_BASE_URL: /baldosa/api
         run: pnpm build
       - name: Release tarball
-        run: tar -czf "$GITHUB_WORKSPACE/baldosa-web.tar.gz" -C dist .
+        run: tar -czf "$GITHUB_WORKSPACE/tiles-web.tar.gz" -C dist .
       - uses: actions/upload-artifact@v4
         with:
-          name: release-baldosa-web
-          path: baldosa-web.tar.gz
+          name: release-tiles-web
+          path: tiles-web.tar.gz
           retention-days: 7
           if-no-files-found: error
 
@@ -303,7 +265,7 @@ jobs:
 
   deploy:
     name: deploy to the VM + smoke test
-    needs: [server-checks, bui-checks, bus-checks, finexito-checks, cms-checks, store-checks, messaging-checks, identity-checks, web-checks, binaries, web, finexito-web, cms-web, store-web, admin-web]
+    needs: [rust-checks, bui-checks, finexito-checks, cms-checks, store-checks, web-checks, binary, tiles-web, finexito-web, cms-web, store-web, admin-web]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -352,30 +314,26 @@ jobs:
             rm -rf /opt/platform/src && mv /opt/platform/src.next /opt/platform/src
             d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
             \$d config /opt/platform/src --releases-follow
-            # Messaging's shared secrets first, so identity and the CMS restart with them.
+            # Messaging's shared secrets first, so the apps restart with them.
             if [ '$MESSAGING_ENABLED' = true ]; then \$d messaging-link; fi
-            \$d release identity $GITHUB_SHA \$r/identity.tar.gz
-            \$d release baldosa-api $GITHUB_SHA \$r/baldosa-api.tar.gz
-            \$d release baldosa-web $GITHUB_SHA \$r/baldosa-web.tar.gz
+            apps='identity tiles finexito cms'
+            if [ '$STORE_ENABLED' = true ]; then apps=\"\$apps store\"; fi
+            if [ '$MESSAGING_ENABLED' = true ]; then apps=\"\$apps messaging\"; fi
+            \$d release baldosa $GITHUB_SHA \$r/baldosa.tar.gz \$apps
+            \$d release tiles-web $GITHUB_SHA \$r/tiles-web.tar.gz
             \$d release landing $GITHUB_SHA \$r/landing.tar.gz
-            # Last, so a failing Finexito, CMS or store release never holds up the others.
-            \$d release finexito-api $GITHUB_SHA \$r/finexito-api.tar.gz
             \$d release finexito-web $GITHUB_SHA \$r/finexito-web.tar.gz
-            \$d release cms-api $GITHUB_SHA \$r/cms-api.tar.gz
             \$d release cms-web $GITHUB_SHA \$r/cms-web.tar.gz
             if [ '$STORE_ENABLED' = true ]; then
-              \$d release store-api $GITHUB_SHA \$r/store-api.tar.gz
               \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
               # Plans and products from the repository (store/catalogue.json, compiled in); fails the
               # deploy when one cannot be applied (docs/20-store.md §3.2).
-              \$d run store-api catalogue apply
+              \$d run store catalogue apply
             else
-              echo 'store not released (vars.STORE_ENABLED is not true)'
+              echo 'store not started (vars.STORE_ENABLED is not true)'
             fi
-            if [ '$MESSAGING_ENABLED' = true ]; then
-              \$d release messaging-api $GITHUB_SHA \$r/messaging-api.tar.gz
-            else
-              echo 'messaging not released (vars.MESSAGING_ENABLED is not true)'
+            if [ '$MESSAGING_ENABLED' != true ]; then
+              echo 'messaging not started (vars.MESSAGING_ENABLED is not true)'
             fi
             \$d release admin-web $GITHUB_SHA \$r/admin-web.tar.gz
             rm -rf \$r
@@ -390,7 +348,7 @@ jobs:
             curl -fsS -o /dev/null "$PLATFORM_URL$p" || { echo "::error::$PLATFORM_URL$p failed"; exit 1; }
           done
           # Browsers only read the wall from the bucket if its CORS rules allow the site's origin
-          # (baldosa/infra/r2/buckets.json, applied with `just r2-apply`); curl alone would not notice.
+          # (tiles/infra/r2/buckets.json, applied with `just r2-apply`); curl alone would not notice.
           curl -fsSI -H "Origin: $PLATFORM_URL" "$CDN_URL/world.json?cors-check=$GITHUB_RUN_ID" \
             | grep -qi "^access-control-allow-origin: $PLATFORM_URL" \
             || { echo "::error::$CDN_URL does not allow the origin $PLATFORM_URL (CORS): run just r2-apply"; exit 1; }

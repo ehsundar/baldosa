@@ -1,0 +1,105 @@
+# Production configuration (ADR-0033, docs/24-apps.md §4, docs/09-infrastructure.md), installed as
+# /etc/baldosa/production.toml by `deploy.sh config`. Every process reads it, then its app's secrets:
+#
+#   BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets/<app>.toml   (baldosa@.service)
+#
+# Only what differs from each app's compiled-in defaults (<app>/config/default.toml) is here; secrets
+# never are (platform/config/secrets.example.toml shows what each secrets file holds). Each app has its own
+# database, role and OS user, named after it (peer authentication over the Unix socket).
+
+environment = "production"
+
+[log]
+format = "json"
+filter = "info,sqlx=warn,tower_http=info"
+
+[serve]
+# The unit names the app (`baldosa serve %i`); both roles run in its one process.
+apps = []
+
+# --- identity: 8081 public (/auth), 8082 internal ----------------------------------------------------
+[identity]
+dev_auth = false
+
+[identity.server]
+bind = "127.0.0.1:8081"
+internal_bind = "127.0.0.1:8082"
+public_origin = "https://ehsandar.dev"
+client_ip_header = "cf-connecting-ip"
+
+[identity.database]
+url = "postgres://identity@localhost/identity?host=/var/run/postgresql"
+
+[identity.apps.baldosa]
+sign_in_methods = ["google"]
+
+# --- tiles (Baldosa): 8080 public (/baldosa/api), 8090 internal ----------------------------------------
+[tiles]
+dev_auth = false
+
+[tiles.server]
+bind = "127.0.0.1:8080"
+trust_cf_connecting_ip = true
+cors_origins = ["https://ehsandar.dev"]
+
+[tiles.auth]
+identity_internal_url = "http://127.0.0.1:8082"
+
+[tiles.database]
+url = "postgres://tiles@localhost/tiles?host=/var/run/postgresql"
+
+[tiles.public]
+web_base_url = "https://ehsandar.dev/baldosa"
+cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
+
+# --- finexito: 8083 public (/finexito/api), 8091 internal ----------------------------------------------
+[finexito.server]
+bind = "127.0.0.1:8083"
+
+[finexito.internal]
+bind = "127.0.0.1:8091"
+
+[finexito.database]
+url = "postgres://finexito@localhost/finexito?host=/var/run/postgresql"
+
+# --- cms: 8084 public (/c/api), 8087 internal ----------------------------------------------------------
+[cms.server]
+bind = "127.0.0.1:8084"
+
+[cms.internal]
+bind = "127.0.0.1:8087"
+
+[cms.database]
+url = "postgres://cms@localhost/cms?host=/var/run/postgresql"
+
+[cms.public]
+cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
+
+# --- store: 8085 public (/store/api), 8086 internal ----------------------------------------------------
+[store.server]
+bind = "127.0.0.1:8085"
+internal_bind = "127.0.0.1:8086"
+trust_cf_connecting_ip = true
+
+[store.database]
+url = "postgres://store@localhost/store?host=/var/run/postgresql"
+
+[store.payments]
+provider = "stripe"
+
+[store.subscribers.baldosa]
+internal_url = "http://127.0.0.1:8090/internal/store"
+
+# --- messaging: 8088 public (/messaging/api), 8089 internal --------------------------------------------
+[messaging.server]
+bind = "127.0.0.1:8088"
+internal_bind = "127.0.0.1:8089"
+
+[messaging.identity]
+internal_url = "http://127.0.0.1:8082"
+
+[messaging.database]
+url = "postgres://messaging@localhost/messaging?host=/var/run/postgresql"
+
+[messaging.channels.email]
+connector = "resend"

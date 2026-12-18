@@ -4,9 +4,9 @@
 #   process on 127.0.0.1 or a static directory under /srv/www.
 #
 # Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
-# reload. Ports (all loopback): identity 8081 (public) / 8082 (internal), baldosa-api 8080 (public) / 8090
-# (internal), finexito 8083, cms 8084, store 8085 (public) / 8086 (internal). Internal listeners are never
-# routed here.
+# reload. Each app is a baldosa@<app> unit of the one binary (ADR-0033). Ports (all loopback): identity
+# 8081 (public) / 8082 (internal), tiles 8080 / 8090, finexito 8083 / 8091, cms 8084 / 8087, store 8085 /
+# 8086, messaging 8088 / 8089. Internal listeners are never routed here.
 {
 	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
 	http_port 8000
@@ -38,7 +38,7 @@ http://ehsandar.dev {
 	import authed_api /baldosa/api baldosa 127.0.0.1:8082 127.0.0.1:8080
 	redir /baldosa /baldosa/ 308
 	handle_path /baldosa/* {
-		import spa /srv/www/baldosa/current
+		import spa /srv/www/tiles/current
 	}
 
 	# --- Finexito (docs/17-finexito.md) --------------------------------------------------------------

@@ -2,7 +2,7 @@
 # Development databases on the VM's PostgreSQL, next to production and staging (ADR-0032). Idempotent:
 # safe to re-run. Run by platform/postgres/setup-host.sh, or from any machine with `just dev-dbs`.
 #
-#   sudo platform/postgres/dev-dbs.sh [--databases "identity baldosa finexito cms store bus messaging"]
+#   sudo platform/postgres/dev-dbs.sh [--databases "identity tiles finexito cms store bus messaging"]
 #
 # For every name it creates a login role `<name>_dev` with the password `<name>_dev` and a database
 # `<name>_dev` that it owns. These credentials are NOT secrets and are committed on purpose: what keeps
@@ -17,7 +17,7 @@
 # It only adds to pg_hba.conf and reloads PostgreSQL; it never restarts it.
 set -euo pipefail
 
-databases="identity baldosa finexito cms store bus messaging"
+databases="identity tiles finexito cms store bus messaging"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --databases) databases="${2:?--databases needs a list}"; shift 2 ;;
@@ -39,6 +39,15 @@ valid_name() { [[ "$1" =~ ^[a-z][a-z0-9_]{0,36}$ ]]; }
 if [[ -z "$(psql_root -At -c "SELECT 1 FROM pg_roles WHERE rolname = 'dev'")" ]]; then
     psql_root -c "CREATE ROLE dev NOLOGIN"
     log "created group role dev"
+fi
+
+# One-off (ADR-0033): Baldosa's code became `tiles`; its dev role and database follow, data kept. The
+# loop below then resets the password to the new name. Remove once every machine has run it.
+if [[ -n "$(psql_root -At -c "SELECT 1 FROM pg_roles WHERE rolname = 'baldosa_dev'")" &&
+      -z "$(psql_root -At -c "SELECT 1 FROM pg_roles WHERE rolname = 'tiles_dev'")" ]]; then
+    psql_root -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'baldosa_dev'" >/dev/null
+    psql_root -c "ALTER DATABASE baldosa_dev RENAME TO tiles_dev" -c "ALTER ROLE baldosa_dev RENAME TO tiles_dev"
+    log "renamed baldosa_dev to tiles_dev (role and database)"
 fi
 
 for name in $databases; do

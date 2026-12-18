@@ -3,11 +3,11 @@
 # docs/runbooks/platform.md). Idempotent: safe to re-run; existing roles keep their passwords unless
 # --rotate ROLE is given. Run by platform/setup.sh.
 #
-#   sudo platform/postgres/setup-host.sh [--databases "identity baldosa finexito cms store messaging ..."] [--rotate ROLE]
+#   sudo platform/postgres/setup-host.sh [--databases "identity tiles finexito cms store messaging ..."] [--rotate ROLE]
 #
 # What it does (Ubuntu 24.04 or later):
 #   - installs postgresql-17 from the PostgreSQL apt repository (PGDG);
-#   - native services (identity, baldosa-api, the backup) connect over the Unix socket with `peer`
+#   - native services (each baldosa@<app> unit, the backup) connect over the Unix socket with `peer`
 #     authentication: the OS user of the service is the role, so they hold no database password;
 #   - listens on every address, but pg_hba.conf admits over TCP only the container network
 #     (172.30.0.0/24, for containers when an app needs them), the WireGuard VPN (10.77.77.0/24) and loopback, with a
@@ -22,7 +22,7 @@
 #     containers and the VPN; nothing secret is printed.
 set -euo pipefail
 
-databases="identity baldosa finexito cms store messaging"
+databases="identity tiles finexito cms store messaging"
 rotate=""
 while [[ $# -gt 0 ]]; do
     case "$1" in

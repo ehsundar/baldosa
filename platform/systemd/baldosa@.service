@@ -1,0 +1,46 @@
+# One app of the `baldosa` binary (ADR-0033, docs/24-apps.md §5): baldosa@identity, baldosa@tiles,
+# baldosa@finexito, baldosa@cms, baldosa@store, baldosa@messaging. Each runs as its own OS user, which is
+# also its database role (peer authentication over the Unix socket), and reads the shared production
+# configuration and then its own secrets file. Drop-ins (baldosa@<app>.service.d/) change what one app
+# needs: start order and memory.
+[Unit]
+Description=baldosa %i
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=%i
+Group=%i
+ExecStart=/opt/baldosa/current/baldosa serve %i
+Environment=BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets/%i.toml
+Restart=always
+RestartSec=2
+TimeoutStopSec=30
+MemoryMax=256M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
