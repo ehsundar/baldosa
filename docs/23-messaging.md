@@ -504,7 +504,7 @@ rendered again from `params` + `copy_rev`); provider events and `dev_outbox` are
 | `/admin/messages?template&user&status&app&campaign` | Search; a user id from the platform's People screen links here |
 | `/admin/messages/{id}` | Parameters, copy revision, the inbox item, each dispatch with its attempts and provider events, the bus timeline; **resend** (a new message with the same parameters) |
 | `/admin/templates`, `/admin/templates/{id}` | Definitions, channels, category, senders; copy status per revision (with problems); a preview per channel with the sample; **send me a test** |
-| `/admin/campaigns…` | §9: the list; `/new` (a template messaging sends that is not transactional, then its parameters and the audience); `/{id}` (audience, progress per status and channel, a preview with its parameters, **send me a test**, **start**, **schedule**, **pause**, **resume**, **cancel**, a link to its messages) |
+| `/admin/campaigns…` | §9: the list; `/new` (a template messaging sends that is not transactional, then its parameters and the audience); `/{id}` (audience, progress per status and channel, a preview with its parameters, **send me a test**, **start**, **schedule**, **pause**, **resume**, **cancel**, a link to its messages; BUI screens do not poll, so while it is under way a **Refresh progress** button, and it refetches when it reappears) |
 | `/admin/suppressions` | Search by address (hashed for the lookup, never stored), lift with a note |
 | `/admin/outbox` | The dev connector's messages (development and staging) |
 | `/admin/bus` | The bus admin ([Bus §4](21-bus.md#4-seeing-what-happens)) |

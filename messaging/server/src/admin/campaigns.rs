@@ -4,7 +4,7 @@
 //! |---|---|
 //! | `/admin/campaigns[?page]` | Campaigns, newest first |
 //! | `/admin/campaigns/new[?template]` | Compose: a template messaging may send, then its parameters and the audience |
-//! | `/admin/campaigns/{id}` | Its audience, progress and counts, a preview with its parameters, and what can be done now |
+//! | `/admin/campaigns/{id}` | Its audience, progress and counts, a preview with its parameters, and what can be done now (with **Refresh progress** while it is under way; it also refetches when it reappears) |
 //!
 //! | Action | Does |
 //! |---|---|
@@ -340,7 +340,17 @@ pub async fn detail(ctx: &Ctx, id: &str) -> Result<Screen, ApiError> {
         .into()
     });
 
-    let actions = actions_for(id, &c.status);
+    let mut actions = actions_for(id, &c.status);
+    // BUI screens do not poll: while it is under way, the progress is a button away.
+    let under_way = matches!(c.status.as_str(), "scheduled" | "running" | "paused");
+    if under_way {
+        actions.insert(
+            0,
+            button("Refresh progress", Action::refresh([super::key()]))
+                .icon(Icon::Refresh)
+                .into(),
+        );
+    }
     if !actions.is_empty() {
         body.push(section("Do", actions).into());
     }
@@ -378,6 +388,7 @@ pub async fn detail(ctx: &Ctx, id: &str) -> Result<Screen, ApiError> {
     }
     Ok(Screen::push("messaging_admin_campaign", route(id))
         .title(c.name)
+        .refresh_on_appear()
         .refresh_on([super::key()])
         .body(body))
 }

@@ -272,6 +272,12 @@ async fn a_campaign_to_pasted_ids_goes_out_a_page_at_a_time_paced_and_in_bulk(po
     // The first page (two people, batch size 2) is due now; the next one after them.
     w.drain().await;
     assert_eq!(w.campaign(id).await, ("running".into(), 2));
+    assert!(
+        w.screen(&format!("/admin/campaigns/{id}"))
+            .await
+            .contains("Refresh progress"),
+        "a running campaign can be refreshed"
+    );
     let due: Vec<OffsetDateTime> =
         sqlx::query_scalar("SELECT send_at FROM messages WHERE campaign_id = $1 ORDER BY send_at")
             .bind(id)
@@ -319,6 +325,10 @@ async fn a_campaign_to_pasted_ids_goes_out_a_page_at_a_time_paced_and_in_bulk(po
     assert_eq!(again["status"], "error", "{again}");
     let detail = w.screen(&format!("/admin/campaigns/{id}")).await;
     assert!(detail.contains("Sunday maintenance") && detail.contains("Pasted user ids (3)"));
+    assert!(
+        !detail.contains("Refresh progress"),
+        "nothing left to follow"
+    );
     assert!(
         w.screen("/admin/campaigns")
             .await
