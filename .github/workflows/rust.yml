@@ -87,9 +87,11 @@ jobs:
             SQLX_OFFLINE=true cargo run --locked -q -p baldosa -- "$app" migrate
           done
       - name: The committed sqlx caches match the schemas
+        # The bus first: prepare.sh builds schema `bus` in the bus database, which the bus crate's macros
+        # read while each app is checked.
         run: |
-          just sqlx-prepare --check
           bus/prepare.sh --check
+          just sqlx-prepare --check
       - name: Start MinIO (local S3 for tiles' publisher and media tests)
         run: |
           docker compose -f tiles/infra/docker-compose.dev.yml up -d --wait minio

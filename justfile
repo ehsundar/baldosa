@@ -217,8 +217,8 @@ check:
     cargo fmt --all --check
     # Offline: every query must be in the committed caches.
     SQLX_OFFLINE=true cargo clippy --workspace --all-targets --all-features -- -D warnings
-    just sqlx-prepare --check
     BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh --check
+    just sqlx-prepare --check
     pnpm -C bui/web typecheck && pnpm -C bui/web lint
     pnpm -C finexito/web typecheck && pnpm -C finexito/web lint
     pnpm -C cms/web typecheck && pnpm -C cms/web lint
