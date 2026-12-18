@@ -5,6 +5,8 @@
 //! commands ([`App::command`]). Apps never install a logging subscriber or listen for signals: the
 //! binary does, and tells them to stop through [`Shutdown`].
 
+pub mod db;
+
 use std::{future::Future, process::ExitCode};
 
 pub use figment::Figment;

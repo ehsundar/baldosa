@@ -9,11 +9,15 @@ use crate::config::DatabaseConfig;
 /// The SQL migrations in `server/migrations/`, embedded in the binary.
 pub static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
+/// Baldosa's schema in the one database (ADR-0034): its tables, its `_sqlx_migrations`.
+pub const SCHEMA: &str = "tiles";
+
+/// The pool, on [`SCHEMA`].
 pub async fn connect(config: &DatabaseConfig) -> Result<PgPool, sqlx::Error> {
     PgPoolOptions::new()
         .max_connections(config.max_connections)
         .acquire_timeout(Duration::from_secs(config.acquire_timeout_secs))
-        .connect(&config.url)
+        .connect_with(kit::db::connect_options(&config.url, SCHEMA)?)
         .await
 }
 

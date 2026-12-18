@@ -1,6 +1,6 @@
 # ADR-0018 · One PostgreSQL on the host for every app
 
-- **Status:** Accepted; container access and the backup container superseded by [ADR-0019](0019-native-processes-one-caddy-monorepo.md)
+- **Status:** Accepted; container access and the backup container superseded by [ADR-0019](0019-native-processes-one-caddy-monorepo.md); a database per app superseded by [ADR-0034](0034-one-database-schema-per-app.md) (one database, a schema per app)
 - **Date:** 2026-12-05
 
 ## Context

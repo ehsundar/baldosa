@@ -124,7 +124,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0015](adr/0015-shadcn-design-language-lit-component-library.md) | shadcn/ui design language, as an in-repo Lit component library | Superseded by 0020 |
 | [0016](adr/0016-platform-identity-service-and-gateway.md) | A platform identity service and an authenticating gateway | Accepted |
 | [0017](adr/0017-single-origin-path-routing.md) | One origin, apps on paths, through one Caddy gateway | Accepted; hosting superseded by 0019 |
-| [0018](adr/0018-shared-host-postgresql.md) | One PostgreSQL on the host for every app | Accepted; container access superseded by 0019 |
+| [0018](adr/0018-shared-host-postgresql.md) | One PostgreSQL on the host for every app | Accepted; container access superseded by 0019, a database per app by 0034 |
 | [0019](adr/0019-native-processes-one-caddy-monorepo.md) | Native processes behind one Caddy, containers only for Python, one repository | Accepted |
 | [0020](adr/0020-shared-bui-react-shadcn-static-web.md) | One shared BUI for every app: the protocol crate and a React + shadcn/ui library, static builds only | Accepted |
 | [0021](adr/0021-cms-content-service-mounts-and-embeds.md) | A content service (CMS) whose pages other apps mount and embed | Accepted |
@@ -133,14 +133,14 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0024](adr/0024-admin-site-assembled-from-app-sections.md) | One admin site, assembled from a section each app declares | Accepted |
 | [0025](adr/0025-store-service-and-grant-events.md) | A platform store that sells grants and tells apps through events | Proposed |
 | [0026](adr/0026-platform-wallet.md) | One platform coin wallet, next to the store | Accepted; completed by 0028 |
-| [0027](adr/0027-postgres-bus.md) | A shared bus crate on each app's PostgreSQL: pub/sub, retries, schedules | Accepted |
+| [0027](adr/0027-postgres-bus.md) | A shared bus crate on each app's PostgreSQL: pub/sub, retries, schedules | Accepted; one shared bus since 0034 |
 | [0028](adr/0028-baldosa-local-ledger-retired.md) | Baldosa's own coin ledger and vouchers are retired | Accepted |
 | [0029](adr/0029-cms-templates-and-documents.md) | Content is CMS documents made from templates; apps show it, never serve it | Accepted |
 | [0030](adr/0030-messaging-service.md) | A platform messaging service: templated messages to user ids, through swappable connectors | Accepted |
 | [0031](adr/0031-people-before-sign-in.md) | People can exist in identity before they first sign in | Accepted |
-| [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Accepted |
-| [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted |
-| [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Proposed |
+| [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Accepted; one `baldosa_dev` since 0034 |
+| [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted; databases superseded by 0034 |
+| [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

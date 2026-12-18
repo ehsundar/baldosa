@@ -1,6 +1,6 @@
 # ADR-0032 · Development databases live on the VM's PostgreSQL, over the VPN
 
-- **Status:** Accepted
+- **Status:** Accepted; the per-app `<app>_dev` databases became one `baldosa_dev` with a schema per app ([ADR-0034](0034-one-database-schema-per-app.md))
 - **Date:** 2026-12-16
 
 ## Context

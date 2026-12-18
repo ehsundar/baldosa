@@ -28,7 +28,7 @@ public_origin = "https://ehsandar.dev"
 client_ip_header = "cf-connecting-ip"
 
 [identity.database]
-url = "postgres://identity@localhost/identity?host=/var/run/postgresql"
+url = "postgres://identity@localhost/baldosa?host=/var/run/postgresql"
 
 [identity.apps.baldosa]
 sign_in_methods = ["google"]
@@ -46,7 +46,7 @@ cors_origins = ["https://ehsandar.dev"]
 identity_internal_url = "http://127.0.0.1:8082"
 
 [tiles.database]
-url = "postgres://tiles@localhost/tiles?host=/var/run/postgresql"
+url = "postgres://tiles@localhost/baldosa?host=/var/run/postgresql"
 
 [tiles.public]
 web_base_url = "https://ehsandar.dev/baldosa"
@@ -60,7 +60,7 @@ bind = "127.0.0.1:8083"
 bind = "127.0.0.1:8091"
 
 [finexito.database]
-url = "postgres://finexito@localhost/finexito?host=/var/run/postgresql"
+url = "postgres://finexito@localhost/baldosa?host=/var/run/postgresql"
 
 # --- cms: 8084 public (/c/api), 8087 internal ----------------------------------------------------------
 [cms.server]
@@ -70,7 +70,7 @@ bind = "127.0.0.1:8084"
 bind = "127.0.0.1:8087"
 
 [cms.database]
-url = "postgres://cms@localhost/cms?host=/var/run/postgresql"
+url = "postgres://cms@localhost/baldosa?host=/var/run/postgresql"
 
 [cms.public]
 cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
@@ -82,7 +82,7 @@ internal_bind = "127.0.0.1:8086"
 trust_cf_connecting_ip = true
 
 [store.database]
-url = "postgres://store@localhost/store?host=/var/run/postgresql"
+url = "postgres://store@localhost/baldosa?host=/var/run/postgresql"
 
 [store.payments]
 provider = "stripe"
@@ -99,7 +99,7 @@ internal_bind = "127.0.0.1:8089"
 internal_url = "http://127.0.0.1:8082"
 
 [messaging.database]
-url = "postgres://messaging@localhost/messaging?host=/var/run/postgresql"
+url = "postgres://messaging@localhost/baldosa?host=/var/run/postgresql"
 
 [messaging.channels.email]
 connector = "resend"

@@ -10,6 +10,7 @@ publish.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 figment.workspace = true
+sqlx.workspace = true
 tokio = { workspace = true, features = ["sync", "net"] }
 
 [dev-dependencies]

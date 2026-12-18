@@ -1,6 +1,6 @@
 # ADR-0033 · One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles`
 
-- **Status:** Accepted
+- **Status:** Accepted; "each app keeps its own database" superseded by [ADR-0034](0034-one-database-schema-per-app.md) (its own schema and role)
 - **Date:** 2026-12-18
 
 ## Context

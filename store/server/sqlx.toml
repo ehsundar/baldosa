@@ -4,3 +4,9 @@
 # Every crate of the one workspace checks its queries against its own dev database (.cargo/config.toml at
 # the repository root sets each variable); without it, or with SQLX_OFFLINE=true, the macros use .sqlx.
 database-url-var = "STORE_DATABASE_URL"
+
+[migrate]
+# The app's tables live in its own schema of the one database (ADR-0034), and so does the record of its
+# migrations; the app's connections put `store` first on the search path (kit::db).
+create-schemas = ["store"]
+table-name = "store._sqlx_migrations"

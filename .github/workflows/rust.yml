@@ -1,8 +1,9 @@
 name: rust
 
 # Every Rust crate in the root workspace (ADR-0033): the `baldosa` binary, kit, bus, bui, media and every
-# app. One Postgres service holds one database per app (as in production, ADR-0032: no cross-app joins);
-# each crate's tests get their own DATABASE_URL, and the query macros read <APP>_DATABASE_URL (sqlx.toml).
+# app. One Postgres service holds one database, `baldosa_ci`, with a schema and role per app and the shared
+# bus, built by the same script as production's and dev's (platform/postgres/platform-db.sh, ADR-0034); each
+# crate's tests log in as its role, and the query macros read <APP>_DATABASE_URL (sqlx.toml).
 # deploy.yml calls it before building the release.
 on:
   # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,
@@ -55,20 +56,20 @@ jobs:
           --health-retries 30
     env:
       PG: postgres://ci:ci@localhost:5432
-      BUS_DATABASE_URL: postgres://ci:ci@localhost:5432/bus
-      IDENTITY_DATABASE_URL: postgres://ci:ci@localhost:5432/identity
-      TILES_DATABASE_URL: postgres://ci:ci@localhost:5432/tiles
-      FINEXITO_DATABASE_URL: postgres://ci:ci@localhost:5432/finexito
-      CMS_DATABASE_URL: postgres://ci:ci@localhost:5432/cms
-      STORE_DATABASE_URL: postgres://ci:ci@localhost:5432/store
-      MESSAGING_DATABASE_URL: postgres://ci:ci@localhost:5432/messaging
+      BUS_DATABASE_URL: postgres://bus_ci:bus_ci@localhost:5432/baldosa_ci
+      IDENTITY_DATABASE_URL: postgres://identity_ci:identity_ci@localhost:5432/baldosa_ci
+      TILES_DATABASE_URL: postgres://tiles_ci:tiles_ci@localhost:5432/baldosa_ci
+      FINEXITO_DATABASE_URL: postgres://finexito_ci:finexito_ci@localhost:5432/baldosa_ci
+      CMS_DATABASE_URL: postgres://cms_ci:cms_ci@localhost:5432/baldosa_ci
+      STORE_DATABASE_URL: postgres://store_ci:store_ci@localhost:5432/baldosa_ci
+      MESSAGING_DATABASE_URL: postgres://messaging_ci:messaging_ci@localhost:5432/baldosa_ci
       # The `baldosa <app> migrate` commands read their database from the config tree.
-      BALDOSA_IDENTITY__DATABASE__URL: postgres://ci:ci@localhost:5432/identity
-      BALDOSA_TILES__DATABASE__URL: postgres://ci:ci@localhost:5432/tiles
-      BALDOSA_FINEXITO__DATABASE__URL: postgres://ci:ci@localhost:5432/finexito
-      BALDOSA_CMS__DATABASE__URL: postgres://ci:ci@localhost:5432/cms
-      BALDOSA_STORE__DATABASE__URL: postgres://ci:ci@localhost:5432/store
-      BALDOSA_MESSAGING__DATABASE__URL: postgres://ci:ci@localhost:5432/messaging
+      BALDOSA_IDENTITY__DATABASE__URL: postgres://identity_ci:identity_ci@localhost:5432/baldosa_ci
+      BALDOSA_TILES__DATABASE__URL: postgres://tiles_ci:tiles_ci@localhost:5432/baldosa_ci
+      BALDOSA_FINEXITO__DATABASE__URL: postgres://finexito_ci:finexito_ci@localhost:5432/baldosa_ci
+      BALDOSA_CMS__DATABASE__URL: postgres://cms_ci:cms_ci@localhost:5432/baldosa_ci
+      BALDOSA_STORE__DATABASE__URL: postgres://store_ci:store_ci@localhost:5432/baldosa_ci
+      BALDOSA_MESSAGING__DATABASE__URL: postgres://messaging_ci:messaging_ci@localhost:5432/baldosa_ci
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (from rust-toolchain.toml)
@@ -79,20 +80,24 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: just
-      - name: One database per app
-        # The bus database finds schema `bus` first, like bus_dev (platform/postgres/dev-dbs.sh), so the
-        # bus crate's macros describe its tables the way the committed bus/.sqlx does.
+      - name: One database, a schema and role per app
         run: |
-          for db in bus identity tiles finexito cms store messaging; do psql "$PG/ci" -qc "CREATE DATABASE $db"; done
-          psql "$PG/ci" -qc "ALTER DATABASE bus SET search_path = bus, public"
+          log() { echo "$*"; }
+          psql_root() { psql "$PG/ci" -X -q -v ON_ERROR_STOP=1 "$@"; }
+          psql_root -c "CREATE ROLE testers NOLOGIN"
+          for r in bus identity tiles finexito cms store messaging; do
+            psql_root -c "CREATE ROLE ${r}_ci LOGIN CREATEDB PASSWORD '${r}_ci' IN ROLE testers"
+          done
+          source platform/postgres/platform-db.sh
+          ensure_platform_db baldosa_ci _ci identity tiles finexito cms store messaging
+          ensure_sqlx_test_schema baldosa_ci testers
       - name: Migrations
         run: |
           for app in identity tiles finexito cms store messaging; do
             SQLX_OFFLINE=true cargo run --locked -q -p baldosa -- "$app" migrate
           done
       - name: The committed sqlx caches match the schemas
-        # The bus first: prepare.sh builds schema `bus` in the bus database, which the bus crate's macros
-        # read while each app is checked.
+        # The bus's in a scratch database; each app's against baldosa_ci, its schema and the bus migrated.
         run: |
           bus/prepare.sh --check
           just sqlx-prepare --check
@@ -104,14 +109,15 @@ jobs:
         run: |
           cargo test --locked -p kit -p baldosa -p tiles-core -p bui -p media -p messaging-client
           cargo test --locked -p bui-server --all-features
-      - name: Tests against Postgres (each crate on its own database)
+      - name: Tests against Postgres (each crate as its own role)
         env:
           # MinIO tests skip when it is unreachable locally; in CI that must be a failure.
           REQUIRE_MINIO_TESTS: "1"
         run: |
-          DATABASE_URL="$PG/bus" cargo test --locked -p bus --all-features
+          DATABASE_URL="$BUS_DATABASE_URL" cargo test --locked -p bus --all-features
           for app in identity tiles finexito cms store messaging; do
-            DATABASE_URL="$PG/$app" cargo test --locked -p "$app"
+            url="${app^^}_DATABASE_URL"
+            DATABASE_URL="${!url}" cargo test --locked -p "$app"
           done
       - name: Contracts are up to date (tiles and BUI)
         run: |

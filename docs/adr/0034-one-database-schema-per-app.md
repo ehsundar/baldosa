@@ -1,6 +1,6 @@
 # ADR-0034 · One database, `baldosa`, with a schema per app, and one bus
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-18, the owner; built in steps, see the end)
 - **Date:** 2026-12-18
 - **Supersedes:** ADR-0027 (a bus in each app's database); the "own database" part of ADR-0018 and
   ADR-0033; the database names of ADR-0032 (dev databases stay on the VM, over the VPN)
@@ -30,17 +30,21 @@ PostgreSQL schemas and roles give the same boundary inside one database.
 
 1. **One database per environment:** `baldosa` (production), `baldosa_staging`, `baldosa_dev`.
 2. **A schema per app**, named after the app: `identity`, `tiles`, `finexito`, `cms`, `store`,
-   `messaging`. Each app keeps its own login role (production `<app>`, peer over the socket as today;
-   dev `<app>_dev`), which **owns its schema** and whose `search_path` is `<app>, public`. App SQL stays
-   unqualified and unchanged; each app's migrations run in its schema and record themselves in
-   `<app>._sqlx_migrations`. Extensions (`btree_gist`) live in `public`.
+   `messaging`. Schema names are the same in every environment; only the database and role names
+   differ. Each app keeps its own login role (production `<app>`, peer over the socket as today;
+   staging `<app>_staging`; dev `<app>_dev`), which **owns its schema**; the app's connections set
+   `search_path = <app>, public` (`kit::db`). App SQL stays unqualified and unchanged; each app's
+   migrations create their schema if missing and record themselves in `<app>._sqlx_migrations`. App roles
+   have CONNECT and CREATE (schemas) on the database, nothing on another app's schema. Extensions
+   (`btree_gist`) live in `public`. One script builds this everywhere: `platform/postgres/platform-db.sh`.
 3. **Cross-schema access is denied by default and granted explicitly.** A role has no rights on another
    app's schema unless a migration of the *owning* app grants it (`GRANT SELECT …`, `GRANT REFERENCES …`),
    with a comment naming the reason. Every such grant is approved by the owner first and listed in
    `docs/development.md` (§ "Cross-schema grants"). The first expected one: app `users` tables referencing
    `identity.users` (one to one), reacting to changes through the bus rather than triggers; a trigger only
    where true consistency is worth the coupling.
-4. **One bus**, in schema `bus`, owned by the `bus` role and used by every app:
+4. **One bus**, in schema `bus`, owned by the `bus` role (`bus_dev`…), of which every app role is a
+   member; `bus::migrate` runs the bus's migrations as that role, from whichever app starts first:
    - **Topics are unified and owned:** `<app>.<event>` (`tiles.rental.started`, `cms.document.saved`,
      `identity.user.created`). An app publishes only under its own prefix, in the same transaction as the
      change it reports.
@@ -52,8 +56,9 @@ PostgreSQL schemas and roles give the same boundary inside one database.
    - Request/response calls between apps (wallet holds, identity's user lookups, CMS documents) stay HTTP
      for now; each may later become a granted read (point 3).
    - Retention and maintenance run once, in one place.
-5. **One Bus admin section** (its own entry on the admin site, not one per app), filtered by app, topic,
-   key, correlation and status; one timeline shows a story across apps.
+5. **One Bus admin section**, served by a small `bus` app in the binary (`baldosa serve bus`, which also
+   runs the bus's upkeep once), not one per app; filtered by app, topic, key, correlation and status; one
+   timeline shows a story across apps.
 6. **Backups** dump one database (`pg_dump -Fc baldosa`); restoring one app is `pg_restore -n <app>`.
 
 ## Alternatives considered
@@ -73,6 +78,18 @@ PostgreSQL schemas and roles give the same boundary inside one database.
   they are the new boundary).
 - `sqlx::test` creates a database per test; each test database gets the schemas it needs from the
   migrations of the apps involved (an app's tests run its own and the bus's).
-- Production moves in one cut-over (runbook: platform §8): drain every bus, stop the apps, copy each app's
-  `public` schema into its schema in `baldosa`, start the new release, then keep the old databases until
-  a restore has been rehearsed from the new backup.
+- Production moves in one cut-over (runbook: platform §8): stop the apps, copy each app's `public` schema
+  into its schema in `baldosa`, start the new release, then keep the old databases until a restore has
+  been rehearsed from the new backup. **Bus history is not carried over** (the owner, 2026-12-18: the
+  apps are new); the old buses are dropped with the old databases.
+- Development started fresh: `baldosa_dev` holds no data from the per-app `_dev` databases, which are no
+  longer used and can be dropped.
+
+## Steps
+
+1. One database: `platform-db.sh`, `dev-dbs.sh`, `setup-host.sh`, `kit::db`, per-schema migrations, CI.
+2. One bus: subscriptions and schedules belong to an app, topics are `<app>.<event>`.
+3. Cross-app events through the bus: the `deliver.*` subscriptions and `/internal/*/events` go.
+4. The `bus` app and its admin section; the apps' own bus screens go.
+5. Production: the cut-over runbook (platform §8), backups, the old databases dropped after a rehearsed
+   restore.

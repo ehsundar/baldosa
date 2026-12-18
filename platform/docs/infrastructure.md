@@ -7,7 +7,8 @@ to **a process on loopback or a static directory** ([ADR-0017](../../docs/adr/00
 Rust apps (identity, tiles, finexito, cms, store, messaging) are **one binary, `baldosa`**, run as one systemd
 unit per app (`baldosa@<app>`, [ADR-0033](../../docs/adr/0033-one-binary.md)), not containers; web builds are
 directories Caddy serves itself; **only Python would run in containers**, and today nothing does. PostgreSQL 17 runs on
-the host, one database per app ([ADR-0018](../../docs/adr/0018-shared-host-postgresql.md)). Images and backups live in
+the host, one database (`baldosa`) with a schema per app and the shared bus ([ADR-0018](../../docs/adr/0018-shared-host-postgresql.md),
+[ADR-0034](../../docs/adr/0034-one-database-schema-per-app.md)). Images and backups live in
 R2. The deploy workflow builds binaries and web builds, copies them to the VM as releases and switches a
 `current` symlink. Everything that configures the VM is in [`platform/`](..).
 
@@ -62,7 +63,7 @@ flowchart TB
         st[store :8085 / :8086 internal<br/>systemd]
         www[/srv/www/tiles · finexito · cms · store · landing/]
         bk[platform-backup.timer]
-        pg[(PostgreSQL 17<br/>identity · tiles · finexito · cms · store · *_staging)]
+        pg[(PostgreSQL 17<br/>baldosa: identity · tiles · finexito · cms · store · messaging · bus)]
     end
 
     ci -- ssh: bundle → platform/deploy.sh --> vm
@@ -94,7 +95,7 @@ flowchart TB
 | Access | SSH key only; CI deploys as `root` (a narrower `deploy` user is a follow-up) |
 | Firewall | ufw: inbound **22/tcp** and **51820/udp** (WireGuard) only; 5432 open only to a container bridge (unused today) and the VPN. No HTTP port: the tunnel dials out. The Hetzner Cloud Firewall, if one is attached, should allow the same and nothing more |
 | Set-up | [`platform/setup.sh`](../setup.sh) (idempotent): Caddy and cloudflared from their apt repositories, rclone, PostgreSQL ([`platform/postgres/setup-host.sh`](../postgres/setup-host.sh)), service users, directories, secret files from templates, ufw, then `deploy.sh config` |
-| PostgreSQL | 17 from PGDG: a role and database per app and per staging copy. Native services connect over `/var/run/postgresql` with **`peer`** authentication (OS user = role, no password); containers (none today) and the VPN use TCP with a password (`/root/platform-db-credentials`); `sameuser` everywhere |
+| PostgreSQL | 17 from PGDG: one database `baldosa` (and `baldosa_staging`), a schema per app owned by the app's role, `bus` owned by `bus` ([`platform-db.sh`](../postgres/platform-db.sh)). Native services connect over `/var/run/postgresql` with **`peer`** authentication (OS user = role, no password); containers (none today) and the VPN use TCP with a password (`/root/platform-db-credentials`); CONNECT only for the app roles; no role has rights on another app's schema |
 | VPN | WireGuard `wg0` + VPN-only `unbound`, [`platform/vpn/setup.sh`](../vpn/README.md); from the VPN, `psql -h 10.77.77.1` reaches the databases |
 | Backups | Hetzner snapshots weekly + nightly dumps of every database to R2 |
 
@@ -110,8 +111,8 @@ flowchart TB
 | `baldosa@cms.service` | `baldosa serve cms` | User `cms`; `127.0.0.1:8084`, `:8087` internal (the apps' signed document calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (picture processing, events to apps); answers every app's `/pages/` and `/content/` mounts and picture uploads; secrets: storage (Baldosa's buckets, prefix `cms/`) and one shared secret per app ([CMS](../../cms/docs/cms.md), [Templates and documents](../../cms/docs/content-templates.md)) |
 | `baldosa@store.service` | `baldosa serve store` | User `store`; `127.0.0.1:8085` public, `:8086` internal (the apps' wallet calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus (deliveries to apps, schedules) in-process; calls Stripe ([Store](../../store/docs/store.md)) |
 | `baldosa@messaging.service` | `baldosa serve messaging` | User `messaging`; `127.0.0.1:8088` public, `:8089` internal (identity's and the CMS's signed events, apps' message requests; never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (planning, sending through Resend, provider events); started once `vars.MESSAGING_ENABLED` is true ([Messaging](../../messaging/docs/messaging.md)) |
-| `platform-backup.timer` → `.service` | [`platform/backup/`](../backup) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
-| `postgresql@17-main` | The database server; databases `identity`, `tiles`, `finexito`, `cms`, `store`, `messaging` | see §3 |
+| `platform-backup.timer` → `.service` | [`platform/backup/`](../backup) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` (`baldosa`; one app: `pg_restore -n <app>`) → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
+| `postgresql@17-main` | The database server; database `baldosa`, schemas `identity`, `tiles`, `finexito`, `cms`, `store`, `messaging`, `bus` | see §3 |
 
 Every `baldosa@<app>` unit is the template [`baldosa@.service`](../systemd/baldosa@.service) with
 the app as its instance: `ExecStart=/opt/baldosa/current/baldosa serve %i`, `User=%i`, and

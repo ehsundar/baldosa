@@ -24,7 +24,7 @@ internal_bind = "127.0.0.1:8086"
 trust_cf_connecting_ip = false
 
 [database]
-url = "postgres://store_dev:store_dev@db.vpn.internal:5432/store_dev"
+url = "postgres://store_dev:store_dev@db.vpn.internal:5432/baldosa_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true

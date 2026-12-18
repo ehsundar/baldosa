@@ -118,120 +118,12 @@ toml_fill() { # file key value: sets key when it is missing or empty; never over
     printf '%s = "%s"\n' "$2" "$(toml_escape "$3")" >>"$1"
 }
 
-# --- one-off: one binary (ADR-0033) ---------------------------------------------------------------
-# Moves a VM from a binary and unit per app (identity, baldosa-api, finexito, cms, store, messaging;
-# /etc/<app>/env; the `baldosa` database) to baldosa@<app> units, TOML secrets and the `tiles` database.
-# Every step checks whether it is still needed, so it is safe on every deploy; delete it once every VM
-# has run it (platform/docs/runbooks/deploy.md "One binary").
-one_binary_migration() {
-    local unit app env key value toml line prefix db new backup=""
-
-    # 1. The old units: stopped and removed (downtime until the release starts the new ones).
-    local removed=0
-    for unit in identity baldosa-api finexito cms store messaging; do
-        if [[ -e "/etc/systemd/system/$unit.service" ]]; then
-            systemctl disable -q --now "$unit.service" 2>/dev/null || true
-            rm -f "/etc/systemd/system/$unit.service"
-            log "one binary: removed $unit.service"
-            removed=1
-        fi
-    done
-    [[ "$removed" == 1 ]] && systemctl daemon-reload
-
-    # 2. Baldosa's code is `tiles`: its OS user, database role and databases too.
-    if id baldosa >/dev/null 2>&1 && ! id tiles >/dev/null 2>&1; then
-        usermod -l tiles baldosa
-        groupmod -n tiles baldosa
-        log "one binary: OS user baldosa renamed to tiles"
-    fi
-    for db in baldosa baldosa_staging; do
-        new="tiles${db#baldosa}"
-        if [[ -n "$(sudo -u postgres psql -Atc "SELECT 1 FROM pg_database WHERE datname = '$db'")" &&
-            -z "$(sudo -u postgres psql -Atc "SELECT 1 FROM pg_database WHERE datname = '$new'")" ]]; then
-            sudo -u postgres psql -q -v ON_ERROR_STOP=1 \
-                -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$db'" \
-                -c "ALTER DATABASE $db RENAME TO $new" \
-                -c "ALTER ROLE $db RENAME TO $new" >/dev/null
-            log "one binary: database and role $db renamed to $new"
-        fi
-    done
-    if [[ -f /root/platform-db-credentials ]] && grep -qE '://baldosa(_staging)?:' /root/platform-db-credentials; then
-        sed -i -E 's#://baldosa(_staging)?:#://tiles\1:#; s#(:5432/)baldosa(_staging)?$#\1tiles\2#' /root/platform-db-credentials
-        log "one binary: /root/platform-db-credentials names tiles"
-    fi
-    if [[ -f /etc/platform/backup.env ]] && grep -qE '^BACKUP_DATABASES=.*\bbaldosa\b' /etc/platform/backup.env; then
-        sed -i -E '/^BACKUP_DATABASES=/ s/\bbaldosa\b/tiles/' /etc/platform/backup.env
-        log "one binary: the backup names tiles"
-    fi
-
-    # 3. Secrets: /etc/<app>/env → /etc/baldosa/secrets/<app>.toml. The env files are backed up to
-    #    /root/env-backup-<time>/ first, then removed. Empty values are left out.
-    for app in "${apps[@]}"; do
-        env="/etc/$app/env"
-        prefix="${app^^}_"
-        if [[ "$app" == tiles ]]; then env=/etc/baldosa/env; prefix=BALDOSA_; fi
-        [[ -f "$env" ]] || continue
-        id "$app" >/dev/null 2>&1 || die "one binary: no OS user $app"
-        if [[ -z "$backup" ]]; then
-            backup="/root/env-backup-$(date -u +%Y%m%d%H%M%S)"
-            install -d -m 700 "$backup"
-        fi
-        install -m 600 "$env" "$backup/$app.env"
-        toml="$(secrets_file "$app")"
-        while IFS= read -r line || [[ -n "$line" ]]; do
-            [[ -z "$line" || "$line" == \#* || "$line" != *=* ]] && continue
-            key="${line%%=*}"
-            value="${line#*=}"
-            [[ "$key" == "$prefix"* && -n "$value" ]] || continue
-            value="${value#\"}"
-            value="${value%\"}"
-            key="$app.$(printf '%s' "${key#"$prefix"}" | tr '[:upper:]' '[:lower:]' | sed 's/__/./g')"
-            [[ -n "$(toml_value "$toml" "$key")" ]] && continue
-            if [[ "$key" == tiles.auth.admin_emails ]]; then
-                local list="" e
-                local -a emails=()
-                IFS=, read -ra emails <<<"$value"
-                for e in "${emails[@]}"; do
-                    e="${e// /}"
-                    [[ -n "$e" ]] && list+="${list:+, }\"$(toml_escape "$e")\""
-                done
-                printf '%s = [%s]\n' "$key" "$list" >>"$toml"
-            else
-                printf '%s = "%s"\n' "$key" "$(toml_escape "$value")" >>"$toml"
-            fi
-        done <"$env"
-        rm -f "$env"
-        [[ "$app" == tiles ]] || rmdir "$(dirname "$env")" 2>/dev/null || true
-        log "one binary: $env → $toml (backup in $backup)"
-    done
-
-    # 4. Releases: the old binaries go (Baldosa's was also called `baldosa`, in this same directory:
-    #    never a rollback target); tiles' web build moves to /srv/www/tiles.
-    for app in identity finexito cms store messaging; do
-        if [[ -d "/opt/$app" ]]; then
-            rm -rf "/opt/$app"
-            log "one binary: removed /opt/$app"
-        fi
-    done
-    if [[ -d "$bin_root" && ! -e "$bin_root/.one-binary" ]]; then
-        rm -rf "$bin_root"
-        log "one binary: removed the old $bin_root"
-    fi
-    install -d -m 755 "$bin_root/releases"
-    touch "$bin_root/.one-binary"
-    if [[ -d /srv/www/baldosa && ! -e /srv/www/tiles ]]; then
-        mv /srv/www/baldosa /srv/www/tiles
-        log "one binary: /srv/www/baldosa → /srv/www/tiles"
-    fi
-}
-
 # --- config ---------------------------------------------------------------------------------------
 config() {
     local repo="${1:?usage: deploy.sh config <repo dir> [--releases-follow]}" p="$1/platform" changed=0 f
     local releases_follow=0
     [[ "${2:-}" == "--releases-follow" ]] && releases_follow=1
 
-    one_binary_migration
 
     # Service users (peer authentication: each OS user is its database role) and their secrets files.
     # setup.sh makes them too; here so a new app needs no manual step.

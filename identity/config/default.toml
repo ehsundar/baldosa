@@ -30,7 +30,7 @@ public_origin = "http://localhost:8000"
 client_ip_header = "x-forwarded-for"
 
 [database]
-url = "postgres://identity_dev:identity_dev@db.vpn.internal:5432/identity_dev"
+url = "postgres://identity_dev:identity_dev@db.vpn.internal:5432/baldosa_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true

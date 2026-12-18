@@ -43,12 +43,15 @@ pub async fn migrate(pool: &sqlx::PgPool) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The database pool (`[database]`).
+/// The app's schema in the one database (ADR-0034): its tables, its `_sqlx_migrations`.
+pub const SCHEMA: &str = "messaging";
+
+/// The database pool (`[database]`), on [`SCHEMA`].
 pub async fn connect(config: &Config) -> anyhow::Result<sqlx::PgPool> {
     PgPoolOptions::new()
         .max_connections(config.database.max_connections)
         .acquire_timeout(Duration::from_secs(config.database.acquire_timeout_secs))
-        .connect(&config.database.url)
+        .connect_with(kit::db::connect_options(&config.database.url, SCHEMA)?)
         .await
         .context("connecting to the database")
 }

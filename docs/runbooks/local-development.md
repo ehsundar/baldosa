@@ -1,8 +1,8 @@
 # Runbook · Local development
 
 The same steps hold on the laptop and on the VM (`/root/code/baldosa`, where Claude Code runs with Remote
-Control). Databases are not local: every app uses its `<app>_dev` database on the VM's PostgreSQL over the
-WireGuard VPN ([ADR-0032](../adr/0032-dev-databases-on-the-vm.md)). One branch, `main`; `git pull --ff-only`
+Control). Databases are not local: every app uses its schema in `baldosa_dev` on the VM's PostgreSQL over the
+WireGuard VPN ([ADR-0032](../adr/0032-dev-databases-on-the-vm.md), [ADR-0034](../adr/0034-one-database-schema-per-app.md)). One branch, `main`; `git pull --ff-only`
 before starting.
 
 > Status: server side is real as of M0. Web client commands work once `tiles/clients/web` exists; iOS from M5.
@@ -77,7 +77,7 @@ The compose project is named `baldosa`. PostgreSQL is not in it: see the dev dat
 | Identity service | http://localhost:8081 (public), :8082 (internal) | — |
 | Web client (Vite) | http://localhost:5173/baldosa/ | — |
 | Store | http://localhost:8000/store/; server :8085 (public), :8086 (internal); Vite :5177 | — |
-| Postgres 17 (on the VM, over the VPN) | `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/<app>_dev` for identity, tiles, finexito, cms, store, bus, messaging | role = password = database (not secrets, ADR-0032) |
+| Postgres 17 (on the VM, over the VPN) | `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/baldosa_dev` for identity, tiles, finexito, cms, store, bus, messaging | role = password (not secrets, ADR-0032); each role owns its schema |
 | MinIO S3 API | http://localhost:9000 | `baldosa-dev` / `baldosa-dev-secret` |
 | MinIO console | http://localhost:9001 | same |
 | Local CDN (public bucket) | http://localhost:9000/baldosa-public | anonymous read |
@@ -110,14 +110,14 @@ dev_auth = true` in `config/dev.toml`).
 | `just serve [app…] [--http] [--bus]` / `just run <app> <command>…` | `baldosa serve …` / one of an app's commands, with `config/dev.toml` (+ `config/secrets.toml`), e.g. `just run tiles admin world` |
 | `just db-check` | Do the dev databases answer? (No: connect the VPN.) |
 | `just owner-role [--rotate]` | The owner's `owner` login for pgAdmin: every database incl. production, full rights, VPN only, host `db.vpn.internal`; password: `ssh hetzner grep owner: /root/platform-db-credentials` (ADR-0032 §6) |
-| `just dev-dbs` | Create or re-assert every `<app>_dev` role and database on the VM (root SSH; safe to repeat). A new app: add its name to `platform/postgres/dev-dbs.sh` first |
+| `just dev-dbs` | Create or re-assert `baldosa_dev`, its schemas and every `<app>_dev` role on the VM (root SSH; safe to repeat). A new app: add its name to `platform/postgres/dev-dbs.sh` first |
 | `just cms` / `just cms-seed` | Run only the CMS (:8084, web :5175) / load and publish its showcase content |
 | `just store` / `just store-seed` | Run only the store (:8085/:8086, web :5177) / load its demo catalogue (store/docs/store.md §13) |
 | `just grant <email> <role>` | Grant a role (`admin`, `cms.editor`, `baldosa.admin`, `store.admin`, `member`) in the local identity service; `just run identity admin roles` lists them |
 | `just infra-up` / `just infra-down` | Start / stop MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations to every app's dev database |
 | `just migration-add <name>` | New sequential SQL migration in `tiles/server/migrations/` |
-| `just db-reset` | Drop, recreate, migrate and seed `tiles_dev` |
+| `just db-reset` | Drop Baldosa's schema (`tiles` in `baldosa_dev`), migrate and seed it |
 | `just seed` | Seed a demo world and publish it to MinIO (`just seed --reset` recreates it), see [Development §6](../development.md#6-seed-data) |
 | `just test` | Rust unit + integration tests against the dev databases (`sqlx::test` makes and drops a database per test), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `REQUIRE_MINIO_TESTS=1` makes that a failure |
 | `just check` | fmt + clippy (whole workspace) + every app's sqlx cache check + contracts diff + web typecheck/lint (same as CI) |

@@ -20,7 +20,15 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
 - **One binary, one app template.** Every server app is a library crate implementing `kit::App` (config,
   start, serve, consume, its own commands in `<app>::cli`), compiled into the `baldosa` binary
   (`baldosa serve [app…]`, `baldosa <app> <command>`). One configuration tree, `[<app>]` per app; each app
-  keeps its own database, role and OS user, named after it (no cross-app joins). — ADR-0033, `kit/docs/app-template.md`
+  keeps its own role and OS user, named after it. — ADR-0033, `kit/docs/app-template.md`
+- **One database, a schema per app** (`baldosa`; `baldosa_dev` in development): each app's role owns its
+  schema (`identity`, `tiles`, `finexito`, `cms`, `store`, `messaging`) and its SQL stays unqualified (the
+  app's connections put its schema first, `kit::db`). **No reads, writes, joins or foreign keys across
+  app schemas** unless the owner has approved that specific grant; it is then a migration of the owning
+  app, listed in `docs/development.md` ("Cross-schema grants"). — ADR-0034
+- **One bus** (schema `bus`, shared): topics are `<app>.<event>` and only that app publishes them;
+  subscriptions belong to an app. Cross-app events are subscriptions to the other app's topics, never HTTP
+  callbacks. — ADR-0034, `bus/docs/bus.md`
 - **SQL only. No ORM, no query builder** (no Diesel, SeaORM, SeaQuery, `sqlx::QueryBuilder`). Use `sqlx`
   `query!`/`query_as!`/`query_file_as!` with hand-written SQL, bound parameters only, schema only via
   SQL migrations. — ADR-0009
@@ -72,15 +80,16 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
 One developer, several machines: the laptop (macOS) and the VM `hetzner` (Ubuntu, as root, where Claude
 Code runs with Remote Control). The same rules hold on each; `hostname` tells you where you are.
 
-- **Databases: dev databases only** (ADR-0032). Every app uses `<app>_dev` on the VM's PostgreSQL at
-  `db.vpn.internal:5432`, over the WireGuard VPN, from every machine, the VM included:
-  `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/<app>_dev`. The justfile and `.cargo/config.toml` already
-  use them. `just db-check` says whether they answer; if not, the VPN is down: ask, don't work around it.
-- **Never** connect to a production (`<app>`) or staging (`<app>_staging`) database, never use the
+- **Databases: the dev database only** (ADR-0032, ADR-0034). Every app uses its schema in `baldosa_dev` on the
+  VM's PostgreSQL at `db.vpn.internal:5432`, over the WireGuard VPN, from every machine, the VM included, as
+  its role: `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/baldosa_dev`. The justfile and
+  `.cargo/config.toml` already use them. `just db-check` says whether they answer; if not, the VPN is down: ask, don't work around it.
+- **Never** connect to the production (`baldosa`) or staging (`baldosa_staging`) database, nor to the
+  per-app databases of the earlier layout (`tiles`, `store`…, until they are dropped), never use the
   owner's `owner` login (it is for the owner's pgAdmin only), never use the
   `postgres` superuser or `sudo -u postgres` for development, and never point a dev command at
   `localhost:5432` on the VM (that is production's port). Never open 5432 beyond the VPN.
-- No Postgres container. A new app gets its dev database by adding its name to
+- No Postgres container. A new app gets its schema and dev role by adding its name to
   `platform/postgres/dev-dbs.sh` and running `just dev-dbs`.
 - `DEV_PG_HOST` points everything at another Postgres with the same `_dev` roles (for example a local one);
   the names keep the `_dev` suffix wherever they live.

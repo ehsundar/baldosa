@@ -1961,6 +1961,7 @@ dependencies = [
  "anyhow",
  "clap",
  "figment",
+ "sqlx",
  "tokio",
 ]
 

@@ -4,8 +4,9 @@
 in `tiles/clients/`), the platform identity service, the VM's configuration (`platform/`) and the
 landing page. The server owns every contract: the data API (OpenAPI) and the Baldosa UI protocol (JSON
 Schema). Clients generate their types from those contracts and prove conformance against shared
-fixtures. Development databases are `<app>_dev` on the VM's PostgreSQL, reached over the VPN from every machine
-(ADR-0032); Docker runs only MinIO (the R2 stand-in) and the gateway. A `justfile`
+fixtures. Every app has its own schema in one database (ADR-0034); in development that is `baldosa_dev` on
+the VM's PostgreSQL, reached over the VPN from every machine (ADR-0032); Docker runs only MinIO (the R2
+stand-in) and the gateway. A `justfile`
 at the root wraps common commands.
 
 ---
@@ -167,8 +168,25 @@ See the [local development runbook](runbooks/local-development.md).
 | Store | `http://localhost:8000/store/` (gateway); server `:8085` (public), `:8086` (internal); Vite `:5177`; Baldosa's internal listener `:8090` |
 | Messaging | server `:8088` (public: its admin section through `/messaging/api`), `:8089` (internal: apps, the CMS, identity); no web app; each app's inbox through the gateway at `/<app>/inbox` (`messaging_inbox`). Message wording comes from the CMS: on a fresh database, `just cms-seed` then `cms resend --app messaging` |
 | iOS client | Simulator → `http://localhost:8080` |
-| Postgres (dev databases on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md)) | `db.vpn.internal:5432`, `<app>_dev` |
+| Postgres (the dev database on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md), [ADR-0034](adr/0034-one-database-schema-per-app.md)) | `db.vpn.internal:5432/baldosa_dev`, as `<app>_dev` |
 | MinIO (R2 stand-in) | `http://localhost:9000` (console `:9001`) |
+
+### Schemas and cross-schema grants
+
+One database per environment (`baldosa`, `baldosa_staging`, `baldosa_dev`), one schema per app, owned by
+that app's role, plus `bus` (ADR-0034). `platform/postgres/platform-db.sh` builds it everywhere, CI included.
+
+- An app's SQL never names a schema: its connections set `search_path = <app>, public` (`kit::db`), its
+  migrations create their schema and record themselves in `<app>._sqlx_migrations` (`sqlx.toml`).
+- An app has **no rights on another app's schema**. When one is truly needed (a foreign key to
+  `identity.users`, a read for a report, a trigger for consistency the bus cannot give), the owner approves
+  that grant first; it is then a migration **of the owning app**, granting the least it can to the other
+  app's role, with a comment naming the reason, and a row below. Prefer the bus for reacting to another
+  app's changes.
+
+| Grant (owning app → role) | What | Why | Approved |
+|---|---|---|---|
+| — | none yet | | |
 
 ## 6. Seed data
 

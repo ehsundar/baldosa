@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT pg_get_userbyid(nspowner)::text AS \"owner!\" FROM pg_namespace\n        WHERE nspname = 'bus' AND nspowner <> (SELECT oid FROM pg_roles WHERE rolname = current_user)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owner!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "03d6830ccdabcd6578dc44aaaded6a64f01b58dfd53ae4ed268650af23621fe1"
+}

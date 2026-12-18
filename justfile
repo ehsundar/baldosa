@@ -3,11 +3,11 @@
 set dotenv-load := true
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# Development databases (ADR-0032): `<app>_dev` on the VM's PostgreSQL, reached over the WireGuard VPN at
-# db.vpn.internal (10.77.77.1) from every machine, the VM included. Running apps take theirs from their
-# compiled-in defaults (override in config/secrets.toml); tests take DATABASE_URL, set per crate below.
-# DEV_PG_HOST points the tests at another Postgres that has the same roles (platform/postgres/dev-dbs.sh).
-# Never a production or staging database.
+# The development database (ADR-0032, ADR-0034): `baldosa_dev` on the VM's PostgreSQL, a schema per app,
+# reached over the WireGuard VPN at db.vpn.internal (10.77.77.1) from every machine, the VM included. Each
+# app logs in as `<app>_dev`. Running apps take their URL from their compiled-in defaults (override in
+# config/secrets.toml); tests take DATABASE_URL, set per crate below. DEV_PG_HOST points everything at
+# another Postgres with the same roles (platform/postgres/dev-dbs.sh). Never a production or staging database.
 pg := env("DEV_PG_HOST", "db.vpn.internal") + ":5432"
 
 compose := "docker compose -f tiles/infra/docker-compose.dev.yml"
@@ -22,15 +22,15 @@ baldosa := "cargo run -q -p baldosa -- " + cfg
 default:
     @just --list
 
-# Each app's dev database, for its tests (`sqlx::test` makes a throwaway database per test from it).
-identity_db := "postgres://identity_dev:identity_dev@" + pg + "/identity_dev"
-tiles_db := "postgres://tiles_dev:tiles_dev@" + pg + "/tiles_dev"
-finexito_db := "postgres://finexito_dev:finexito_dev@" + pg + "/finexito_dev"
-cms_db := "postgres://cms_dev:cms_dev@" + pg + "/cms_dev"
-store_db := "postgres://store_dev:store_dev@" + pg + "/store_dev"
-messaging_db := "postgres://messaging_dev:messaging_dev@" + pg + "/messaging_dev"
-# The bus crate's own database: its offline query cache is prepared against it, its tests start from it.
-bus_db := "postgres://bus_dev:bus_dev@" + pg + "/bus_dev"
+# Each app's role on the dev database, for its tests (`sqlx::test` makes a throwaway database per test).
+identity_db := "postgres://identity_dev:identity_dev@" + pg + "/baldosa_dev"
+tiles_db := "postgres://tiles_dev:tiles_dev@" + pg + "/baldosa_dev"
+finexito_db := "postgres://finexito_dev:finexito_dev@" + pg + "/baldosa_dev"
+cms_db := "postgres://cms_dev:cms_dev@" + pg + "/baldosa_dev"
+store_db := "postgres://store_dev:store_dev@" + pg + "/baldosa_dev"
+messaging_db := "postgres://messaging_dev:messaging_dev@" + pg + "/baldosa_dev"
+# The bus's role: its tests start from baldosa_dev; its offline cache is prepared in a scratch database.
+bus_db := "postgres://bus_dev:bus_dev@" + pg + "/baldosa_dev"
 
 # Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /c/, /store/
 # and /admin/: infra, migrations, every app in one `baldosa serve` process (identity's dev sign-in and
@@ -116,10 +116,11 @@ grant email role:
 identity:
     {{ baldosa }} serve identity
 
-# Create or re-assert every `<app>_dev` role and database on the VM's PostgreSQL (ADR-0032; safe to repeat).
-# Needs root SSH to the VM. Add a new app's name to platform/postgres/dev-dbs.sh first.
+# Create or re-assert baldosa_dev, its schemas and every `<app>_dev` role on the VM's PostgreSQL (ADR-0032,
+# ADR-0034; safe to repeat). Needs root SSH to the VM (on the VM itself: `sudo platform/postgres/dev-dbs.sh`).
+# Add a new app's name to platform/postgres/dev-dbs.sh first.
 dev-dbs host="hetzner":
-    ssh {{ host }} 'sudo bash -s' < platform/postgres/dev-dbs.sh
+    cat platform/postgres/platform-db.sh platform/postgres/dev-dbs.sh | ssh {{ host }} 'sudo bash -s'
     ssh {{ host }} 'sudo bash -s' < platform/postgres/owner-role.sh
 
 # Create (or with --rotate, re-key) the `owner` login: every database, full rights, VPN only (ADR-0032 §6).
@@ -149,7 +150,8 @@ infra-up:
 infra-down:
     {{ compose }} down
 
-# Apply pending migrations to every app's dev database (the `sqlx` macros check queries against them).
+# Apply pending migrations to every app's schema in baldosa_dev, and the bus's (the `sqlx` macros check
+# queries against them).
 migrate:
     # Offline build: the query cache must not depend on the migrations this recipe is about to apply.
     for app in identity tiles finexito cms store messaging; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
@@ -158,9 +160,10 @@ migrate:
 migration-add name:
     sqlx migrate add --sequential --source tiles/server/migrations {{ name }}
 
-# Drop, recreate and migrate Baldosa's dev database (tiles_dev), then seed it.
+# Drop Baldosa's schema (`tiles` in baldosa_dev, nothing else), migrate it again and seed it.
 db-reset:
-    DATABASE_URL="{{ tiles_db }}" sqlx database reset -y --source tiles/server/migrations
+    psql "{{ tiles_db }}" -X -q -v ON_ERROR_STOP=1 -c "DROP SCHEMA IF EXISTS tiles CASCADE"
+    SQLX_OFFLINE=true {{ baldosa }} tiles migrate
     just seed
 
 # Seed a demo world (64 × 64, ~300 listings) and publish it to MinIO; `just seed --reset` recreates it.
@@ -211,8 +214,8 @@ sqlx-prepare *args:
         rm -rf "$out"
     done
 
-# Refresh the bus crate's offline query cache in bus/.sqlx (commit the result); rebuilds schema `bus` in
-# its dev database (bus_dev) first.
+# Refresh the bus crate's offline query cache in bus/.sqlx (commit the result), from a scratch database it
+# creates and drops (never baldosa_dev's bus).
 bus-prepare:
     BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh
 

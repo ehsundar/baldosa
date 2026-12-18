@@ -5,7 +5,7 @@
 #   sudo platform/postgres/owner-role.sh [--rotate]
 #
 # Role `owner`: a member of every app's role (production, staging and dev), so it has their full rights
-# in every app database. It is deliberately NOT a superuser: no file access, no COPY … PROGRAM, no role
+# in every app's schema. It is deliberately NOT a superuser: no file access, no COPY … PROGRAM, no role
 # administration. It logs in only over TCP from the WireGuard VPN (10.77.77.0/24), with a random password
 # appended to /root/platform-db-credentials (mode 600) on creation or --rotate, never printed or committed.
 set -euo pipefail
@@ -36,8 +36,13 @@ elif [[ -n "$rotate" ]]; then
 fi
 psql_root -c "ALTER ROLE owner NOSUPERUSER NOCREATEROLE"
 
-# Every role that owns a database other than the built-in ones (prod, staging, dev, test databases).
-roles="$(psql_root -At -c "SELECT DISTINCT pg_get_userbyid(datdba) FROM pg_database
+# Every app's role in every environment (they own the schemas of baldosa, baldosa_staging and baldosa_dev,
+# ADR-0034), and every role that owns a database other than the built-in ones (test databases, and the
+# databases of the earlier layout until they are dropped).
+apps="identity tiles finexito cms store messaging bus"
+roles="$(psql_root -At -c "SELECT rolname FROM pg_roles
+    WHERE rolname ~ '^($(echo $apps | tr ' ' '|'))(_staging|_dev)?\$'
+    UNION SELECT DISTINCT pg_get_userbyid(datdba) FROM pg_database
     WHERE datname NOT IN ('postgres', 'template0', 'template1') AND pg_get_userbyid(datdba) <> 'postgres'")"
 for r in $roles; do
     psql_root -c "SET client_min_messages = warning" -c "GRANT \"$r\" TO owner"

@@ -60,12 +60,39 @@ pub enum Error {
     Migrate(#[from] sqlx::migrate::MigrateError),
 }
 
-/// Applies the bus's migrations in schema `bus`, recording them in `bus.schema_version` (apart from the
-/// app's own `_sqlx_migrations`). Call it at start-up, before [`Bus::builder`].
+/// Applies the bus's migrations in schema `bus`, recording them in `bus.schema_version` (apart from each
+/// app's own `_sqlx_migrations`). Every app calls it at start-up, before [`Bus::builder`]; the first to
+/// see a new version applies it, the others find nothing to do.
+///
+/// In the one database (ADR-0034) schema `bus` belongs to the role `bus` (`bus_dev`…), of which every
+/// app's role is a member: the migrations run as that role, so what they create belongs to it too. In a
+/// database without the schema (a test's), the caller creates and owns it.
 pub async fn migrate(pool: &sqlx::PgPool) -> Result<(), Error> {
     let mut migrator = sqlx::migrate!("./migrations");
     migrator.create_schema("bus");
     migrator.dangerous_set_table_name("bus.schema_version");
-    migrator.run(pool).await?;
+    let mut conn = pool.acquire().await?;
+    let owner = sqlx::query_scalar!(
+        r#"
+        SELECT pg_get_userbyid(nspowner)::text AS "owner!" FROM pg_namespace
+        WHERE nspname = 'bus' AND nspowner <> (SELECT oid FROM pg_roles WHERE rolname = current_user)
+        "#
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    if let Some(owner) = &owner {
+        sqlx::query_scalar!(r#"SELECT set_config('role', $1, false) AS "role!""#, owner)
+            .fetch_one(&mut *conn)
+            .await?;
+    }
+    let ran = migrator.run_direct(None, &mut *conn, false).await;
+    if owner.is_some() {
+        // Never hand a connection back to the pool as another role.
+        let reset = sqlx::query!("RESET ROLE").execute(&mut *conn).await;
+        if reset.is_err() {
+            conn.detach();
+        }
+    }
+    ran?;
     Ok(())
 }

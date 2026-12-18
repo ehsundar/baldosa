@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# PostgreSQL 17 on the VM itself, serving every app's databases (ADR-0018, ADR-0019,
+# PostgreSQL 17 on the VM itself, serving the platform's database (ADR-0018, ADR-0019, ADR-0034,
 # platform/docs/runbooks/platform.md). Idempotent: safe to re-run; existing roles keep their passwords unless
 # --rotate ROLE is given. Run by platform/setup.sh.
 #
-#   sudo platform/postgres/setup-host.sh [--databases "identity tiles finexito cms store messaging ..."] [--rotate ROLE]
+#   sudo platform/postgres/setup-host.sh [--apps "identity tiles finexito cms store messaging ..."] [--rotate ROLE]
 #
 # What it does (Ubuntu 24.04 or later):
 #   - installs postgresql-17 from the PostgreSQL apt repository (PGDG);
@@ -11,22 +11,22 @@
 #     authentication: the OS user of the service is the role, so they hold no database password;
 #   - listens on every address, but pg_hba.conf admits over TCP only the container network
 #     (172.30.0.0/24, for containers when an app needs them), the WireGuard VPN (10.77.77.0/24) and loopback, with a
-#     password, and each role only into the database of the same name (`sameuser`); ufw keeps 5432
-#     closed to the internet;
-#   - creates, per name, a login role and a database it owns, plus `<name>_staging`; CONNECT is revoked
-#     from PUBLIC, so one app cannot even open another app's database;
-#   - creates `<name>_dev` databases for development (platform/postgres/dev-dbs.sh, ADR-0032);
+#     password; ufw keeps 5432 closed to the internet;
+#   - creates one database, `baldosa` (and `baldosa_staging`), with a schema per app owned by the app's login
+#     role (`<app>`, `<app>_staging`) and the shared bus owned by `bus` (platform/postgres/platform-db.sh);
+#     CONNECT is revoked from PUBLIC, and no app role has rights on another app's schema;
+#   - creates `baldosa_dev` for development (platform/postgres/dev-dbs.sh, ADR-0032);
 #   - creates the `owner` role, a member of every app role, VPN only (platform/postgres/owner-role.sh);
 #   - creates the `backup` role (pg_read_all_data, socket only, no password);
 #   - writes new passwords and connection URLs to /root/platform-db-credentials (mode 600), for the
 #     containers and the VPN; nothing secret is printed.
 set -euo pipefail
 
-databases="identity tiles finexito cms store messaging"
+apps="identity tiles finexito cms store messaging"
 rotate=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --databases) databases="${2:?--databases needs a list}"; shift 2 ;;
+        --apps) apps="${2:?--apps needs a list}"; shift 2 ;;
         --rotate) rotate="${2:?--rotate needs a role}"; shift 2 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
@@ -75,17 +75,19 @@ CONF
 
 hba="$conf_dir/pg_hba.conf"
 cat >"$hba" <<HBA
-# Managed by platform/postgres/setup-host.sh (ADR-0018, ADR-0019). Each role reaches only its own
-# database. Native services use the socket as the OS user of the same name (peer); containers and the
-# VPN use TCP with a password.
-# TYPE  DATABASE  USER      ADDRESS             METHOD
-local   all       postgres                      peer
-local   all       backup                        peer
-local   sameuser  all                           peer
-host    sameuser  all       $platform_subnet    scram-sha-256
-host    sameuser  all       $vpn_subnet         scram-sha-256
-host    sameuser  all       127.0.0.1/32        scram-sha-256
-host    sameuser  all       ::1/128             scram-sha-256
+# Managed by platform/postgres/setup-host.sh (ADR-0018, ADR-0019, ADR-0034). One database per environment;
+# who may open it is decided by CONNECT (only the app roles), what they see inside by schema ownership.
+# Native services use the socket as the OS user of the same name (peer); containers and the VPN use TCP
+# with a password. \`sameuser\` keeps the databases of the earlier layout reachable until they are dropped.
+# TYPE  DATABASE                  USER      ADDRESS             METHOD
+local   all                       postgres                      peer
+local   all                       backup                        peer
+local   baldosa,baldosa_staging   all                           peer
+local   sameuser                  all                           peer
+host    baldosa,baldosa_staging   all       $platform_subnet    scram-sha-256
+host    baldosa,baldosa_staging   all       $vpn_subnet         scram-sha-256
+host    baldosa,baldosa_staging   all       127.0.0.1/32        scram-sha-256
+host    baldosa,baldosa_staging   all       ::1/128             scram-sha-256
 # Development roles (group dev), VPN only: platform/postgres/dev-dbs.sh, ADR-0032.
 host    all       +dev      $vpn_subnet         scram-sha-256
 HBA
@@ -111,9 +113,9 @@ umask 077
 touch "$creds"
 new_password() { openssl rand -hex 32; }
 
-ensure_role_and_db() {
+ensure_role() {
     local name="$1" password=""
-    valid_name "$name" || { log "refusing odd database name '$name'"; exit 1; }
+    valid_name "$name" || { log "refusing odd role name '$name'"; exit 1; }
     if [[ -z "$(psql_root -At -c "SELECT 1 FROM pg_roles WHERE rolname = '$name'")" ]]; then
         password="$(new_password)"
         psql_root -c "CREATE ROLE \"$name\" LOGIN PASSWORD '$password'"
@@ -123,17 +125,9 @@ ensure_role_and_db() {
         psql_root -c "ALTER ROLE \"$name\" PASSWORD '$password'"
         log "rotated the password of $name"
     fi
-    if [[ -z "$(psql_root -At -c "SELECT 1 FROM pg_database WHERE datname = '$name'")" ]]; then
-        sudo -u postgres createdb --owner="$name" "$name"
-        log "created database $name"
-    fi
-    psql_root -d "$name" -c "REVOKE ALL ON DATABASE \"$name\" FROM PUBLIC" \
-        -c "REVOKE CREATE ON SCHEMA public FROM PUBLIC" \
-        -c "ALTER SCHEMA public OWNER TO \"$name\"" \
-        -c "GRANT CONNECT ON DATABASE \"$name\" TO backup"
     if [[ -n "$password" ]]; then
         printf '%s  postgres://%s:%s@%s:5432/%s\n' "$(date -u +%FT%TZ)" "$name" "$password" \
-            "$platform_host" "$name" >>"$creds"
+            "$platform_host" "$2" >>"$creds"
     fi
 }
 
@@ -144,13 +138,20 @@ fi
 # Socket and peer only (platform/systemd/platform-backup.service): no password to leak.
 psql_root -c "ALTER ROLE backup PASSWORD NULL"
 
-for db in $databases; do
-    ensure_role_and_db "$db"
-    ensure_role_and_db "${db}_staging"
+for name in $apps bus; do
+    ensure_role "$name" baldosa
+    ensure_role "${name}_staging" baldosa_staging
 done
+# shellcheck source=platform/postgres/platform-db.sh
+source "$(dirname "$0")/platform-db.sh"
+# shellcheck disable=SC2086
+ensure_platform_db baldosa "" $apps
+# shellcheck disable=SC2086
+ensure_platform_db baldosa_staging _staging $apps
+psql_root -c "GRANT CONNECT ON DATABASE baldosa TO backup"
 
 # Development databases next to production and staging (ADR-0032).
-"$(dirname "$0")/dev-dbs.sh"
+"$(dirname "$0")/dev-dbs.sh" --apps "$apps"
 # The owner's own login across every database, VPN only (ADR-0032 §6).
 "$(dirname "$0")/owner-role.sh"
 

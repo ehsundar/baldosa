@@ -1,6 +1,6 @@
 # ADR-0027 · A shared bus crate on each app's PostgreSQL: pub/sub, retries, schedules
 
-- **Status:** Accepted (built 2026-12-12; first user: Baldosa's sweepers)
+- **Status:** Accepted (built 2026-12-12; first user: Baldosa's sweepers); a bus in each app's database superseded by [ADR-0034](0034-one-database-schema-per-app.md) (one shared bus, unified topics)
 - **Date:** 2026-12-12
 
 ## Context

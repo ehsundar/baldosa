@@ -17,7 +17,7 @@ the template: follow it for a new app, and when an app differs, fix the app or t
   src/config.rs               `Config` (serde, deny_unknown_fields), checks, problems
   src/cli.rs                  `Command` (clap) and what each command does
   src/jobs.rs                 the bus: subscriptions, schedules, handlers
-  tests/                      integration tests (sqlx::test against `<app>_dev`)
+  tests/                      integration tests (sqlx::test, as `<app>_dev`)
 ```
 
 ## 2. `kit::App`
@@ -105,13 +105,16 @@ Git, optional; `config/secrets.example.toml` shows its shape), `platform/config/
 | store | `store` | 8085 | 8086 |
 | messaging | `messaging` | 8088 | 8089 |
 
-Development databases are `<app>_dev` ([ADR-0032](../../docs/adr/0032-dev-databases-on-the-vm.md)); the bus crate's own
-tests use `bus_dev`. In production each app runs as `baldosa@<app>.service`.
+Every app has a schema named after it in the one database (`baldosa`; `baldosa_dev` in development, as
+`<app>_dev`; [ADR-0034](../../docs/adr/0034-one-database-schema-per-app.md)), and `pub const SCHEMA` next to
+its `connect`, which builds the pool with `kit::db::connect_options` (search path `<app>, public`). Its
+`sqlx.toml` puts its migrations' record in `<app>._sqlx_migrations`. In production each app runs as
+`baldosa@<app>.service`.
 
 ## 7. A new app
 
 1. A crate under `<app>/server/` laid out as in §1, a member of the root `Cargo.toml`.
 2. `impl kit::App`; a feature `<app>` and one line in `cli/src/apps.rs`.
 3. Its section in `platform/config/production.toml`, its secrets in `platform/config/secrets.example.toml`,
-   its name in `platform/postgres/` (databases) and `platform/deploy.sh` (users, health URLs).
+   its name in `platform/postgres/` (its schema and roles) and `platform/deploy.sh` (users, health URLs).
 4. Its port in §6 and in `platform/caddy/Caddyfile`.
