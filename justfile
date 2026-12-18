@@ -190,9 +190,10 @@ sqlx-prepare *args:
     check=0; apps=()
     for a in {{ args }}; do if [ "$a" = --check ]; then check=1; else apps+=("$a"); fi; done
     [ ${#apps[@]} -gt 0 ] || apps=(identity tiles finexito cms store messaging)
-    declare -A dir=([identity]=identity [tiles]=tiles/server [finexito]=finexito/server [cms]=cms/server [store]=store/server [messaging]=messaging/server)
+    # A case, not an associative array: macOS ships bash 3.2.
+    dir_of() { case "$1" in identity) echo identity ;; tiles|finexito|cms|store|messaging) echo "$1/server" ;; *) echo "unknown app $1" >&2; return 1 ;; esac; }
     for app in "${apps[@]}"; do
-        d="${dir[$app]:?unknown app $app}"
+        d="$(dir_of "$app")"
         out="$(mktemp -d)"
         # Force the macros to run again so every query is described and written.
         cargo clean -q -p "$app"
