@@ -140,6 +140,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0031](adr/0031-people-before-sign-in.md) | People can exist in identity before they first sign in | Accepted |
 | [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Accepted |
 | [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted |
+| [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Proposed |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
