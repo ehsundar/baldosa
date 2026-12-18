@@ -117,7 +117,7 @@ CREATE CONSTRAINT TRIGGER listing_images_keep_tile_image
     FOR EACH ROW EXECUTE FUNCTION listing_has_tile_image();
 
 -- Development stand-in for rentals until M4: which listing is shown on which tile.
--- Only `baldosa tiles seed` writes here. M4 replaces it with `rentals` (and drops this table); the publisher's
+-- Only `baldosa seed` writes here. M4 replaces it with `rentals` (and drops this table); the publisher's
 -- occupancy query is the only reader. Coordinates are canonical (inside world bounds at insert time).
 CREATE TABLE seed_placements (
     x          int  NOT NULL,

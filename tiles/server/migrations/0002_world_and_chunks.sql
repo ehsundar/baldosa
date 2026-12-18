@@ -32,7 +32,7 @@ CREATE TRIGGER world_never_shrinks
     FOR EACH ROW EXECUTE FUNCTION world_never_shrinks();
 
 -- Audit trail of world growth. `admin_id` is null when the change came from the CLI
--- (`baldosa tiles admin world grow`), which runs without a signed-in admin.
+-- (`baldosa admin world grow`), which runs without a signed-in admin.
 CREATE TABLE world_changes (
     id         bigserial   PRIMARY KEY,
     admin_id   uuid        REFERENCES users (id) ON DELETE SET NULL,

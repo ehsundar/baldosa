@@ -15,7 +15,7 @@ CREATE TABLE users (
     created_at   timestamptz NOT NULL DEFAULT now()
 );
 
--- Admin look-ups by email (admin CLI: `baldosa tiles admin grant --email …`).
+-- Admin look-ups by email (admin CLI: `baldosa admin grant --email …`).
 CREATE INDEX users_email_lower_idx ON users (lower(email));
 
 CREATE TABLE sessions (

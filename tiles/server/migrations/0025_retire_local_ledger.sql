@@ -3,7 +3,7 @@
 -- Rentals are paid with a hold in the wallet or with a pass.
 --
 -- Guard: a database whose ledger holds transfers must have been moved to the wallet first, with
--- `baldosa tiles admin migrate-ledger` from a release before this one (its successful run writes the audit
+-- `baldosa admin migrate-ledger` from a release before this one (its successful run writes the audit
 -- entry `wallet.migrate`), and no transfer may be newer than that run. Otherwise this migration stops
 -- and nothing is dropped. A development database can simply be reset (`just db-reset`).
 
@@ -18,7 +18,7 @@ BEGIN
     END IF;
     SELECT max(created_at) INTO migrated FROM audit_log WHERE action = 'wallet.migrate';
     IF migrated IS NULL OR newest > migrated THEN
-        RAISE EXCEPTION 'Baldosa''s ledger has transfers not moved to the platform wallet (newest %, last migration %): run `baldosa tiles admin migrate-ledger` from the previous release first (docs/runbooks/platform.md)',
+        RAISE EXCEPTION 'Baldosa''s ledger has transfers not moved to the platform wallet (newest %, last migration %): run `baldosa admin migrate-ledger` from the previous release first (docs/runbooks/platform.md)',
             newest, migrated;
     END IF;
 END;
