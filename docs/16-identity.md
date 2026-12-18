@@ -171,7 +171,7 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 | `GET` | `/internal/users/{id}` | `{id, email, email_verified, name, picture, status, created_at, roles, origin, first_sign_in_at}` (`first_sign_in_at` RFC 3339 or `null`) |
 | `POST` | `/internal/users/{id}/sign-out` | Ends every session of the user (`{revoked}`) |
 | `POST` | `/internal/users` | Apps with `create_people`: `{email, name?, origin: "invited" \| "imported", on_behalf_of?}` → `201` (created) or `200` (existed) `{id, created, signed_in}`; `422` for a bad email, name, origin or inviter; `429` over `limits.people_created_per_app_per_day` (§14) |
-| `GET` | `/internal/users?role=&signed_in=&after=&limit=` | Apps with `list_people`: `{ids, next}`, active people in id order, at most `limits.internal_users_page`; ids only, never emails |
+| `GET` | `/internal/users?role=&signed_in=&origin=&after=&limit=` | Apps with `list_people` (messaging, for campaigns): `{ids, next}`, active people in id order (`origin`: `sign_in`, `invited`, `imported`), at most `limits.internal_users_page`; ids only, never emails |
 
 ## 10. Operations
 

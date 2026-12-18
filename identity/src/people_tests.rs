@@ -158,6 +158,20 @@ async fn apps_create_people_who_later_claim_their_account(db: PgPool) {
     assert_eq!(one["ids"].as_array().unwrap().len(), 1);
     assert_eq!(one["next"], one["ids"][0]);
     assert!(!one.to_string().contains('@'), "never emails");
+    let invited = send(
+        &h.internal,
+        internal("GET", "/internal/users?origin=invited", None),
+    )
+    .await;
+    let invited: Value = serde_json::from_str(&invited.body).unwrap();
+    assert_eq!(invited["ids"], json!([id]));
+    let imported = send(
+        &h.internal,
+        internal("GET", "/internal/users?origin=imported", None),
+    )
+    .await;
+    let imported: Value = serde_json::from_str(&imported.body).unwrap();
+    assert_eq!(imported["ids"], json!([]));
     let after = one["next"].as_str().unwrap();
     let rest = send(
         &h.internal,

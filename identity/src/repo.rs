@@ -241,6 +241,7 @@ pub async fn user_ids(
     db: &PgPool,
     role: Option<&str>,
     signed_in: Option<bool>,
+    origin: Option<&str>,
     after: Option<Uuid>,
     limit: i64,
 ) -> Result<Vec<Uuid>, sqlx::Error> {
@@ -250,12 +251,14 @@ pub async fn user_ids(
               AND ($1::uuid IS NULL OR u.id > $1)
               AND ($2::text IS NULL OR EXISTS (SELECT 1 FROM user_roles r WHERE r.user_id = u.id AND r.role = $2))
               AND ($3::boolean IS NULL OR (u.first_sign_in_at IS NOT NULL) = $3)
+              AND ($5::text IS NULL OR u.origin = $5)
             ORDER BY u.id
             LIMIT $4"#,
         after,
         role,
         signed_in,
         limit,
+        origin,
     )
     .fetch_all(db)
     .await

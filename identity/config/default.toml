@@ -200,6 +200,8 @@ sign_in_methods = ["google", "dev"]
 skip_chooser = false
 redirect_uris = []
 service_secret = ""
+# Campaigns page through their audience (a role, everyone, imported people): ids only.
+list_people = true
 
 # Roles (ADR-0023, docs/16-identity.md §12): named sets of permissions. Every action an app runs needs
 # the permission `<app>.<action id>`; a pattern ending in `.*` grants everything under it, `*` grants

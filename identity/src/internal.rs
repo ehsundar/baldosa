@@ -6,7 +6,7 @@
 //! | `GET /internal/users/{id}` | any app with a secret | A person's profile, including `origin` and `first_sign_in_at` |
 //! | `POST /internal/users/{id}/sign-out` | any app with a secret | Ends every session |
 //! | `POST /internal/users` | apps with `create_people` | Find or create a person by email before they sign in (ADR-0031) |
-//! | `GET /internal/users?role=&signed_in=&after=&limit=` | apps with `list_people` | A page of active people's ids |
+//! | `GET /internal/users?role=&signed_in=&origin=&after=&limit=` | apps with `list_people` | A page of active people's ids |
 
 use axum::{
     Json,
@@ -253,12 +253,14 @@ pub struct ListQuery {
     #[serde(default)]
     signed_in: Option<bool>,
     #[serde(default)]
+    origin: Option<String>,
+    #[serde(default)]
     after: Option<Uuid>,
     #[serde(default)]
     limit: Option<i64>,
 }
 
-/// `GET /internal/users?role=&signed_in=&after=&limit=`: a page of active people's ids in id order, and
+/// `GET /internal/users?role=&signed_in=&origin=&after=&limit=`: a page of active people's ids in id order, and
 /// `next` (the `after` of the following page, `null` at the end). Ids only, never emails.
 pub async fn list_people(
     State(state): State<AppState>,
@@ -278,7 +280,16 @@ pub async fn list_people(
     }
     let max = state.config.limits.internal_users_page;
     let limit = q.limit.unwrap_or(max).clamp(1, max);
-    match repo::user_ids(&state.db, q.role.as_deref(), q.signed_in, q.after, limit).await {
+    match repo::user_ids(
+        &state.db,
+        q.role.as_deref(),
+        q.signed_in,
+        q.origin.as_deref(),
+        q.after,
+        limit,
+    )
+    .await
+    {
         Ok(ids) => {
             let next = (i64::try_from(ids.len()).unwrap_or(i64::MAX) == limit)
                 .then(|| ids.last().copied())
