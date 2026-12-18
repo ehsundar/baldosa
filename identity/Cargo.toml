@@ -13,7 +13,7 @@ axum = { version = "0.8", features = ["form"] }
 base64 = "0.22"
 bui = { path = "../bui/rust" }
 bui-server = { path = "../bui/server" }
-bus = { path = "../bus", features = ["admin"] }
+bus = { path = "../bus" }
 kit.workspace = true
 clap = { version = "4", features = ["derive", "env"] }
 figment = { version = "0.10", features = ["toml", "env"] }

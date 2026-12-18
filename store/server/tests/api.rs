@@ -785,8 +785,6 @@ async fn admin_screens_render(pool: PgPool) {
         "/admin/orders",
         "/admin/orders?status=paid&q=ana",
         "/admin/invoices",
-        "/admin/bus",
-        "/admin/bus/schedules",
         "/admin/wallet",
         "/admin/wallet/accounts?q=ana",
         "/admin/wallet/vouchers",

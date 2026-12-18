@@ -33,7 +33,8 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── server/                      # crate `bui-server`: headers, ETags, document checks, idempotent actions (axum), Markdown → BUI
 │   ├── web/                         # @ehsandar/bui: shadcn/ui components, BUI renderer, app shell (React, Vite)
 │   └── contracts/                   # generated, committed: bui.schema.json, bui-fixtures/ (one JSON per component/action/state)
-├── bus/                             # crate `bus`: pub/sub, retries, schedules on each app's Postgres, admin screens (ADR-0027)
+├── bus/                             # crate `bus`: pub/sub, retries, schedules in schema `bus` of the one database (ADR-0027, ADR-0034)
+│   └── server/                      # crate `bus-app`: the bus app, the admin site's one Bus section and the bus's upkeep (`just bus`)
 ├── tiles/                           # Baldosa's code (the brand stays Baldosa; ADR-0033)
 │   ├── contracts/                   # generated, committed, diffed in PRs
 │   │   ├── openapi.json             # data API
@@ -166,6 +167,7 @@ See the [local development runbook](runbooks/local-development.md).
 | Identity service | `http://localhost:8081` (public), `:8082` (internal) |
 | Web client (Vite, direct) | `http://localhost:5173/baldosa/` |
 | Store | `http://localhost:8000/store/` (gateway); server `:8085` (public), `:8086` (internal); Vite `:5177`; Baldosa's internal listener `:8090` |
+| Bus | server `:8091` (the admin site's Bus section through `/bus/api`, every app's part of the bus; the upkeep: expired leases, pruning); no web app |
 | Messaging | server `:8088` (public: its admin section through `/messaging/api`), `:8089` (internal: apps, the CMS, identity); no web app; each app's inbox through the gateway at `/<app>/inbox` (`messaging_inbox`). Message wording comes from the CMS: on a fresh database, `just cms-seed` then `cms resend --app messaging` |
 | iOS client | Simulator → `http://localhost:8080` |
 | Postgres (the dev database on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md), [ADR-0034](adr/0034-one-database-schema-per-app.md)) | `db.vpn.internal:5432/baldosa_dev`, as `<app>_dev` |

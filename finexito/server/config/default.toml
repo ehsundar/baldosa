@@ -32,13 +32,11 @@ sweep_secs   = 30
 
 [bus]
 # The bus (bus/docs/bus.md, ADR-0027): pub/sub, retries and schedules in this database (schema `bus`).
-# Runs inside `serve`; the admin screens are at /admin/bus.
+# Runs inside `serve`; its admin screens are the admin site's Bus section (the `bus` app).
 workers              = 2
 beat_ms              = 1_000
 lease_secs           = 120
 handler_timeout_secs = 60
-retention_days       = 30
-prune_every_secs     = 60
 batch_size           = 500
 retry_base_ms        = 5_000
 retry_max_ms         = 3_600_000

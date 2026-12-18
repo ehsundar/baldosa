@@ -321,10 +321,10 @@ impl Bus {
         tracing::info!("bus stopped");
     }
 
-    /// One beat (schedules, expired leases, pruning if `prune`), as the leader would run it; `false`
-    /// when another process holds the beat. For tests and tools: [`Bus::run`] beats by itself.
-    pub async fn beat_once(&self, prune: bool) -> Result<bool, Error> {
-        lead(&self.inner, prune).await
+    /// One beat (the app's due schedules), as the leader would run it; `false` when another process
+    /// holds the beat. For tests and tools: [`Bus::run`] beats by itself.
+    pub async fn beat_once(&self) -> Result<bool, Error> {
+        lead(&self.inner).await
     }
 
     /// Handles the deliveries due when it starts, one after another, returning how many ran; a retry
@@ -696,18 +696,13 @@ async fn fail(inner: &Inner, retry: Retry, id: i64, attempt: i32, kind: Failure,
 async fn beat(inner: Arc<Inner>, mut stop: watch::Receiver<bool>) {
     let mut tick = tokio::time::interval(Duration::from_millis(inner.config.beat_ms));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let prune_every = Duration::from_secs(inner.config.prune_every_secs);
-    let mut last_prune = tokio::time::Instant::now();
     loop {
         tokio::select! {
             _ = tick.tick() => {}
             () = stopped(&mut stop) => return,
         }
-        let prune = last_prune.elapsed() >= prune_every;
-        match lead(&inner, prune).await {
-            Ok(true) if prune => last_prune = tokio::time::Instant::now(),
-            Ok(_) => {}
-            Err(e) => tracing::warn!(error = %e, "bus beat failed"),
+        if let Err(e) = lead(&inner).await {
+            tracing::warn!(error = %e, "bus beat failed");
         }
         if inner.names.is_empty() {
             continue;
@@ -737,10 +732,10 @@ async fn due(inner: &Inner) -> Result<bool, Error> {
 }
 
 /// The leader's part of a beat, in one transaction holding the beat's advisory lock.
-async fn lead(inner: &Inner, prune: bool) -> Result<bool, Error> {
+async fn lead(inner: &Inner) -> Result<bool, Error> {
     let mut tx = inner.pool.begin().await?;
-    // One leader per app: it fires the app's schedules. Expired leases and pruning are everyone's, so
-    // whichever app beats does them (pruning under its own lock).
+    // One leader per app: it fires the app's schedules. Expired leases and pruning are the whole bus's
+    // and run once, in the `bus` app (`crate::Upkeep`).
     let leader = sqlx::query_scalar!(
         r#"SELECT pg_try_advisory_xact_lock(hashtext('bus.beat.' || $1)) AS "leader!""#,
         inner.app,
@@ -751,16 +746,6 @@ async fn lead(inner: &Inner, prune: bool) -> Result<bool, Error> {
         return Ok(false);
     }
     fire_schedules(inner, &mut tx).await?;
-    release_leases(&mut tx).await?;
-    if prune
-        && sqlx::query_scalar!(
-            r#"SELECT pg_try_advisory_xact_lock(hashtext('bus.prune')) AS "pruner!""#
-        )
-        .fetch_one(&mut *tx)
-        .await?
-    {
-        prune_old(inner, &mut tx).await?;
-    }
     tx.commit().await?;
     Ok(true)
 }
@@ -806,67 +791,6 @@ async fn fire_schedules(inner: &Inner, tx: &mut sqlx::PgConnection) -> Result<()
         .execute(&mut *tx)
         .await?;
         tracing::debug!(schedule = %s.name, topic = %s.topic, message_id = %published.id, "schedule fired");
-    }
-    Ok(())
-}
-
-async fn release_leases(tx: &mut sqlx::PgConnection) -> Result<(), Error> {
-    let released = sqlx::query!(
-        r#"
-        WITH expired AS (
-            UPDATE bus.deliveries d SET
-                status = CASE WHEN d.attempts >= s.max_attempts THEN 'dead' ELSE 'failed' END,
-                next_attempt_at = now(),
-                last_error = 'lease expired',
-                locked_until = NULL, locked_by = NULL,
-                finished_at = CASE WHEN d.attempts >= s.max_attempts THEN now() END
-            FROM bus.subscriptions s
-            WHERE s.name = d.subscription AND d.status = 'running' AND d.locked_until < now()
-            RETURNING d.id, d.attempts
-        )
-        UPDATE bus.attempts a SET outcome = 'lease_expired', error = 'lease expired', finished_at = now()
-        FROM expired e
-        WHERE a.delivery_id = e.id AND a.n = e.attempts AND a.outcome IS NULL
-        "#
-    )
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    if released > 0 {
-        tracing::warn!(released, "released deliveries whose lease expired");
-    }
-    Ok(())
-}
-
-async fn prune_old(inner: &Inner, tx: &mut sqlx::PgConnection) -> Result<(), Error> {
-    let days = i32::try_from(inner.config.retention_days).unwrap_or(i32::MAX);
-    let batch = i64::from(inner.config.batch_size);
-    let messages = sqlx::query!(
-        r#"
-        DELETE FROM bus.messages WHERE id IN (
-            SELECT m.id FROM bus.messages m
-            WHERE m.published_at < now() - make_interval(days => $1)
-              AND NOT EXISTS (
-                  SELECT 1 FROM bus.deliveries d
-                  WHERE d.message_id = m.id
-                    AND (d.status NOT IN ('done', 'skipped')
-                         OR d.finished_at >= now() - make_interval(days => $1)))
-            LIMIT $2)
-        "#,
-        days,
-        batch,
-    )
-    .execute(&mut *tx)
-    .await?
-    .rows_affected();
-    sqlx::query!(
-        "DELETE FROM bus.admin_log WHERE at < now() - make_interval(days => $1)",
-        days
-    )
-    .execute(&mut *tx)
-    .await?;
-    if messages > 0 {
-        tracing::debug!(messages, "pruned old bus messages");
     }
     Ok(())
 }

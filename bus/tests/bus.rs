@@ -21,13 +21,24 @@ fn config() -> Config {
         beat_ms: 100,
         lease_secs: 30,
         handler_timeout_secs: 2,
-        retention_days: 30,
-        prune_every_secs: 60,
         batch_size: 100,
         retry_base_ms: 1,
         retry_max_ms: 10,
         max_attempts: 3,
     }
+}
+
+fn upkeep(pool: &PgPool) -> bus::Upkeep {
+    bus::Upkeep::new(
+        pool.clone(),
+        bus::UpkeepConfig {
+            beat_ms: 100,
+            retention_days: 30,
+            prune_every_secs: 60,
+            batch_size: 100,
+        },
+    )
+    .unwrap()
 }
 
 fn limits() -> Limits {
@@ -366,7 +377,7 @@ async fn fatal_errors_die_at_once_and_bulk_replay_revives_them(pool: PgPool) {
         publish(&pool, Message::new(t, json!({}))).await;
     }
     assert_eq!(bus.drain().await.unwrap(), 3);
-    let stats = inspect::overview(&pool).await.unwrap();
+    let stats = inspect::overview(&pool, None).await.unwrap();
     assert_eq!((stats[0].name.as_str(), stats[0].dead), ("shop.strict", 3));
 
     let filter = inspect::DeliveryFilter {
@@ -506,7 +517,7 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
         .await
         .unwrap();
     // Not due yet.
-    assert!(bus.beat_once(false).await.unwrap());
+    assert!(bus.beat_once().await.unwrap());
     assert_eq!(bus.drain().await.unwrap(), 0);
 
     // Three periods late: one run, the next one in the future (no catching up).
@@ -514,8 +525,8 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    bus.beat_once(false).await.unwrap();
-    bus.beat_once(false).await.unwrap();
+    bus.beat_once().await.unwrap();
+    bus.beat_once().await.unwrap();
     assert_eq!(bus.drain().await.unwrap(), 1);
     let s = inspect::schedule(&pool, "shop.rentals-sweep")
         .await
@@ -533,7 +544,7 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
             .await
             .unwrap()
     );
-    bus.beat_once(false).await.unwrap();
+    bus.beat_once().await.unwrap();
     assert_eq!(bus.drain().await.unwrap(), 1);
     let once = inspect::schedule(&pool, "shop.say-hello")
         .await
@@ -576,7 +587,7 @@ async fn schedules_fire_once_per_tick_and_advance(pool: PgPool) {
         .build()
         .await
         .unwrap();
-    let names: Vec<_> = inspect::schedules(&pool)
+    let names: Vec<_> = inspect::schedules(&pool, None)
         .await
         .unwrap()
         .into_iter()
@@ -614,7 +625,10 @@ async fn expired_leases_are_released_by_the_beat(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    bus.beat_once(false).await.unwrap();
+    // The bus app's upkeep releases it; an app's own beat does not.
+    bus.beat_once().await.unwrap();
+    assert_eq!(status(&pool, id).await, ("running".to_owned(), 1));
+    assert!(upkeep(&pool).once(false).await.unwrap());
     assert_eq!(status(&pool, id).await, ("failed".to_owned(), 1));
     assert_eq!(bus.drain().await.unwrap(), 1);
     let d = inspect::delivery(&pool, id).await.unwrap().unwrap();
@@ -706,7 +720,7 @@ async fn skips_paused_and_retired_subscriptions(pool: PgPool) {
         .build()
         .await
         .unwrap();
-    let stats = inspect::overview(&pool).await.unwrap();
+    let stats = inspect::overview(&pool, None).await.unwrap();
     let old = stats.iter().find(|s| s.name == "shop.old").unwrap();
     assert_eq!(old.status, "retired");
     let m = publish(&pool, Message::new("shop.grant.issued", json!({}))).await;
@@ -734,7 +748,7 @@ async fn old_finished_messages_are_pruned_but_dead_ones_kept(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    bus.beat_once(true).await.unwrap();
+    assert!(upkeep(&pool).once(true).await.unwrap());
     let left: Vec<String> = sqlx::query_scalar("SELECT topic FROM bus.messages")
         .fetch_all(&pool)
         .await
@@ -819,7 +833,7 @@ mod admin {
             .unwrap();
 
         let screens = vec![
-            bus::admin::overview(&pool, 10).await.unwrap(),
+            bus::admin::overview(&pool, None, 10).await.unwrap(),
             bus::admin::messages(&pool, &Default::default(), 1)
                 .await
                 .unwrap(),
@@ -847,7 +861,7 @@ mod admin {
             .unwrap(),
             bus::admin::delivery(&pool, dead).await.unwrap().unwrap(),
             bus::admin::timeline(&pool, order, 100).await.unwrap(),
-            bus::admin::schedules(&pool).await.unwrap(),
+            bus::admin::schedules(&pool, None).await.unwrap(),
             bus::admin::schedule(&pool, "shop.rentals-sweep")
                 .await
                 .unwrap()
@@ -880,7 +894,7 @@ mod admin {
         assert!(
             serde_json::to_string(&r)
                 .unwrap()
-                .contains("/admin/bus/messages?topic=order.%2A")
+                .contains("/admin/messages?topic=order.%2A")
         );
         let r = bus::admin::action(
             &pool,
@@ -987,14 +1001,14 @@ async fn two_apps_share_one_bus(pool: PgPool) {
         .unwrap();
 
     // Declaring one app's part leaves the other's alone.
-    let stats = inspect::overview(&pool).await.unwrap();
+    let stats = inspect::overview(&pool, None).await.unwrap();
     let mut subs: Vec<_> = stats
         .iter()
         .map(|s| (s.name.as_str(), s.status.as_str()))
         .collect();
     subs.sort_unstable();
     assert_eq!(subs, [("shop.fulfil", "active"), ("wall.grants", "active")]);
-    let mut schedules: Vec<_> = inspect::schedules(&pool)
+    let mut schedules: Vec<_> = inspect::schedules(&pool, None)
         .await
         .unwrap()
         .into_iter()
@@ -1009,6 +1023,68 @@ async fn two_apps_share_one_bus(pool: PgPool) {
     assert_eq!(wall.drain().await.unwrap(), 1);
     assert_eq!(effects(&pool).await, ["wall.grants:shop.order.paid"]);
     assert_eq!(shop.drain().await.unwrap(), 1);
+
+    // One app's part of the bus: its subscriptions, schedules and topics; a message is its publisher's,
+    // a delivery its consumer's.
+    assert_eq!(inspect::apps(&pool).await.unwrap(), ["shop", "wall"]);
+    let wall_subs: Vec<_> = inspect::overview(&pool, Some("wall"))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.name, s.app))
+        .collect();
+    assert_eq!(wall_subs, [("wall.grants".to_owned(), "wall".to_owned())]);
+    let shop_schedules: Vec<_> = inspect::schedules(&pool, Some("shop"))
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|s| s.name)
+        .collect();
+    assert_eq!(shop_schedules, ["shop.sweep"]);
+    assert!(
+        inspect::topics(&pool, Some("wall"), 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        inspect::topics(&pool, Some("shop"), 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    let by = |app: &str| inspect::MessageFilter {
+        app: Some(app.to_owned()),
+        ..Default::default()
+    };
+    assert_eq!(
+        inspect::messages(&pool, &by("shop"), 10)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert!(
+        inspect::messages(&pool, &by("wall"), 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let delivered: Vec<_> = inspect::deliveries(
+        &pool,
+        &inspect::DeliveryFilter {
+            app: Some("wall".into()),
+            ..Default::default()
+        },
+        10,
+    )
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|d| d.subscription)
+    .collect();
+    assert_eq!(delivered, ["wall.grants"]);
 
     // Dedup keys are each app's own.
     let again = publish(&pool, Message::new("shop.order.paid", json!({})).dedup("1")).await;

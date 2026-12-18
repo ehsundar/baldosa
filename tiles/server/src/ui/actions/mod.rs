@@ -153,56 +153,6 @@ pub static ROUTES: &[ActionRoute] = &[
         access: Access::Admin,
         run: admin::user_search,
     },
-    ActionRoute {
-        id: bus::admin::actions::MESSAGES_FILTER,
-        access: Access::Admin,
-        run: admin::bus_messages_filter,
-    },
-    ActionRoute {
-        id: bus::admin::actions::DELIVERIES_FILTER,
-        access: Access::Admin,
-        run: admin::bus_deliveries_filter,
-    },
-    ActionRoute {
-        id: bus::admin::actions::REPLAY,
-        access: Access::Admin,
-        run: admin::bus_replay,
-    },
-    ActionRoute {
-        id: bus::admin::actions::REPLAY_MATCHING,
-        access: Access::Admin,
-        run: admin::bus_replay_matching,
-    },
-    ActionRoute {
-        id: bus::admin::actions::SKIP,
-        access: Access::Admin,
-        run: admin::bus_skip,
-    },
-    ActionRoute {
-        id: bus::admin::actions::SUBSCRIPTION_PAUSE,
-        access: Access::Admin,
-        run: admin::bus_subscription_pause,
-    },
-    ActionRoute {
-        id: bus::admin::actions::SUBSCRIPTION_RESUME,
-        access: Access::Admin,
-        run: admin::bus_subscription_resume,
-    },
-    ActionRoute {
-        id: bus::admin::actions::SCHEDULE_PAUSE,
-        access: Access::Admin,
-        run: admin::bus_schedule_pause,
-    },
-    ActionRoute {
-        id: bus::admin::actions::SCHEDULE_RESUME,
-        access: Access::Admin,
-        run: admin::bus_schedule_resume,
-    },
-    ActionRoute {
-        id: bus::admin::actions::SCHEDULE_RUN,
-        access: Access::Admin,
-        run: admin::bus_schedule_run,
-    },
 ];
 
 pub fn find(id: &str) -> Option<&'static ActionRoute> {

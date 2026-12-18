@@ -10,7 +10,6 @@
 //! | `/admin/revisions/{id}` | one revision's JSON |
 //! | `/admin/orders?status&q`, `/admin/orders/{id}` | orders; one order with replay of stuck grants |
 //! | `/admin/invoices` | newest invoices |
-//! | `/admin/bus/…` | the bus's screens (`bus::admin`) |
 //! | `/admin/wallet` | coins issued, held, spent; the ledger check |
 //! | `/admin/wallet/accounts?q`, `/admin/wallet/accounts/{user}` | find a person; their history; grant coins |
 //! | `/admin/wallet/vouchers`, `…/new`, `…/{id}` | vouchers; create; disable |
@@ -51,7 +50,6 @@ pub fn admin_section() -> bui_server::admin::Section {
         .entry("Products", "/admin/products", Icon::Tag)
         .entry("Orders", "/admin/orders", Icon::Inbox)
         .entry("Invoices", "/admin/invoices", Icon::Ticket)
-        .entry("Bus", bus::admin::ROUTE, Icon::Refresh)
         .entry("Wallet", "/admin/wallet", Icon::Wallet)
         .entry("Accounts", "/admin/wallet/accounts", Icon::User)
         .entry("Vouchers", "/admin/wallet/vouchers", Icon::Gift)
@@ -80,9 +78,6 @@ pub async fn build(
     query: &BTreeMap<String, String>,
 ) -> Result<Screen, ApiError> {
     ctx.require(&bui_server::admin::view_permission(crate::auth::APP))?;
-    if path == bus::admin::ROUTE || path.starts_with(&format!("{}/", bus::admin::ROUTE)) {
-        return bus_screen(ctx, path, query).await;
-    }
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     let uuid = |s: &str| s.parse::<Uuid>().map_err(|_| ApiError::NotFound);
     let q = |k: &str| query.get(k).map(|s| s.trim()).filter(|s| !s.is_empty());
@@ -111,53 +106,6 @@ pub async fn build(
         ["admin", "wallet", "holds"] => hold_list(ctx, q("status")).await,
         _ => Err(ApiError::NotFound),
     }
-}
-
-async fn bus_screen(
-    ctx: &Ctx,
-    path: &str,
-    query: &BTreeMap<String, String>,
-) -> Result<Screen, ApiError> {
-    let db = ctx.db();
-    let page = usize::try_from(ctx.config().limits.admin.page_size).unwrap_or(100);
-    let get = |k: &str| query.get(k).cloned();
-    let rest = path.trim_start_matches(bus::admin::ROUTE).trim_matches('/');
-    let segments: Vec<&str> = if rest.is_empty() {
-        Vec::new()
-    } else {
-        rest.split('/').collect()
-    };
-    let screen = match segments.as_slice() {
-        [] => Some(bus::admin::overview(db, page).await),
-        ["messages"] => {
-            let f = bus::admin::message_filter(get).ok_or(ApiError::NotFound)?;
-            Some(bus::admin::messages(db, &f, page).await)
-        }
-        ["messages", id] => bus::admin::message(db, id.parse().map_err(|_| ApiError::NotFound)?)
-            .await
-            .transpose(),
-        ["deliveries"] => {
-            let f = bus::admin::delivery_filter(get).ok_or(ApiError::NotFound)?;
-            Some(bus::admin::deliveries(db, &f, page).await)
-        }
-        ["deliveries", id] => bus::admin::delivery(db, id.parse().map_err(|_| ApiError::NotFound)?)
-            .await
-            .transpose(),
-        ["timeline", id] => Some(
-            bus::admin::timeline(db, id.parse().map_err(|_| ApiError::NotFound)?, page * 4).await,
-        ),
-        ["schedules"] => Some(bus::admin::schedules(db).await),
-        ["schedules", name] => bus::admin::schedule(db, name).await.transpose(),
-        ["log"] => {
-            let before = match query.get("before") {
-                Some(b) => Some(b.parse::<i64>().map_err(|_| ApiError::NotFound)?),
-                None => None,
-            };
-            Some(bus::admin::log(db, before, page).await)
-        }
-        _ => None,
-    };
-    screen.ok_or(ApiError::NotFound)?.map_err(bus_error)
 }
 
 // --- Overview --------------------------------------------------------------------------------------
@@ -194,6 +142,7 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
     let dead = bus::inspect::deliveries(
         ctx.db(),
         &bus::inspect::DeliveryFilter {
+            app: Some(crate::auth::APP.to_owned()),
             status: Some("dead".into()),
             ..Default::default()
         },
@@ -270,16 +219,14 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
                 ))
         })
         .collect();
+    // The deliveries themselves are in the admin site's Bus section (the bus app, ADR-0034).
     let dead_row = row(format!("{} dead deliveries", dead.len()))
+        .subtitle("Retry or skip them in the Bus section, filtered by app store")
         .icon(if dead.is_empty() {
             Icon::Check
         } else {
             Icon::Warning
-        })
-        .action(Action::navigate(format!(
-            "{}/deliveries?status=dead",
-            bus::admin::ROUTE
-        )));
+        });
     // What the configuration takes down or degrades (logged at start-up too).
     let mut body: Vec<Component> = Vec::new();
     let problems = ctx.config().problems();
@@ -321,7 +268,7 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
     }
     Ok(Screen::root("store_admin", "/admin")
         .title("Store")
-        .refresh_on([key(), bus::admin::key()])
+        .refresh_on([key()])
         .body(
             body.into_iter()
                 .chain(ui![
@@ -799,17 +746,15 @@ async fn order(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         body.push(r.into());
     }
     body.push(
-        button(
-            "Timeline on the bus",
-            Action::navigate(format!("{}/timeline/{id}", bus::admin::ROUTE)),
-        )
-        .icon(Icon::History)
+        caption(format!(
+            "Its story on the bus: the Bus section's timeline of correlation id {id}."
+        ))
         .into(),
     );
     Ok(
         Screen::push("store_admin_order", format!("/admin/orders/{id}"))
             .title(format!("Order {}", shop::short(id)))
-            .refresh_on([key(), bus::admin::key()])
+            .refresh_on([key()])
             .body(body),
     )
 }

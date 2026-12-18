@@ -501,11 +501,11 @@ rendered again from `params` + `copy_rev`); provider events and `dev_outbox` are
 | `/admin/campaigns…` | §9: the list; `/new` (a template messaging sends that is not transactional, then its parameters and the audience); `/{id}` (audience, progress per status and channel, a preview with its parameters, **send me a test**, **start**, **schedule**, **pause**, **resume**, **cancel**, a link to its messages; BUI screens do not poll, so while it is under way a **Refresh progress** button, and it refetches when it reappears) |
 | `/admin/suppressions` | Search by address (hashed for the lookup, never stored), lift with a note |
 | `/admin/outbox` | The dev connector's messages (development and staging) |
-| `/admin/bus` | The bus admin ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)) |
 
 Permissions: `messaging.admin.view`; actions `messaging.admin.message.resend`,
-`messaging.admin.template.test`, `messaging.admin.campaign.*`, `messaging.admin.suppression.lift`,
-`messaging.admin.bus.*`. New role `messaging.admin` (`messaging.admin.*`); `admin` has it through `*`.
+`messaging.admin.template.test`, `messaging.admin.campaign.*`, `messaging.admin.suppression.lift`. New
+role `messaging.admin` (`messaging.admin.*`); `admin` has it through `*`. Messaging's part of the bus is in
+the admin site's Bus section (the `bus` app, filtered by app `messaging`; [Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)).
 
 ## 11a. Identity's part ([ADR-0031](../../docs/adr/0031-people-before-sign-in.md))
 

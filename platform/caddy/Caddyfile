@@ -6,7 +6,7 @@
 # Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
 # reload. Each app is a baldosa@<app> unit of the one binary (ADR-0033). Ports (all loopback): identity
 # 8081 (public) / 8082 (internal), tiles 8080 / 8090, finexito 8083, cms 8084 / 8087, store 8085 /
-# 8086, messaging 8088 / 8089. Internal listeners are never routed here.
+# 8086, messaging 8088 / 8089, bus 8091. Internal listeners are never routed here.
 {
 	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
 	http_port 8000
@@ -84,6 +84,9 @@ http://ehsandar.dev {
 	# provider's signature, or the link's token, itself.
 	import messaging_public 127.0.0.1:8088
 	import authed_api /messaging/api messaging 127.0.0.1:8082 127.0.0.1:8088
+
+	# --- Bus (bus/docs/bus.md §4, ADR-0034): the API of the admin site's one Bus section, for every app.
+	import authed_api /bus/api bus 127.0.0.1:8082 127.0.0.1:8091
 
 	# --- Admin site (admin/docs/admin.md): a static shell; each app serves its own section through its API
 	# above, and the platform's comes from identity under /auth/admin. -----------------------------------

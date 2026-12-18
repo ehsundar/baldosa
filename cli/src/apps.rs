@@ -9,7 +9,15 @@ use clap::Subcommand;
 use crate::{config::Tree, serve};
 
 /// Every app, compiled in or not (their sections are accepted in any configuration).
-pub const ALL: [&str; 6] = ["identity", "tiles", "finexito", "cms", "store", "messaging"];
+pub const ALL: [&str; 7] = [
+    "identity",
+    "tiles",
+    "finexito",
+    "cms",
+    "store",
+    "messaging",
+    "bus",
+];
 
 /// The apps compiled into this binary, in start order.
 pub fn compiled() -> Vec<&'static str> {
@@ -31,6 +39,9 @@ pub fn compiled() -> Vec<&'static str> {
     }
     if cfg!(feature = "messaging") {
         apps.push("messaging");
+    }
+    if cfg!(feature = "bus") {
+        apps.push("bus");
     }
     apps
 }
@@ -69,6 +80,10 @@ pub enum Command {
     #[cfg(feature = "messaging")]
     #[command(subcommand)]
     Messaging(messaging::cli::Command),
+    /// The bus app: the one Bus admin section and the bus's upkeep.
+    #[cfg(feature = "bus")]
+    #[command(subcommand)]
+    Bus(bus_app::cli::Command),
 }
 
 pub async fn run(tree: &Tree, command: Command) -> anyhow::Result<ExitCode> {
@@ -87,6 +102,8 @@ pub async fn run(tree: &Tree, command: Command) -> anyhow::Result<ExitCode> {
         Command::Store(c) => one::<store::App>(tree, c).await,
         #[cfg(feature = "messaging")]
         Command::Messaging(c) => one::<messaging::App>(tree, c).await,
+        #[cfg(feature = "bus")]
+        Command::Bus(c) => one::<bus_app::App>(tree, c).await,
     }
 }
 
@@ -121,6 +138,8 @@ fn check_one(name: &str, tree: &Tree) -> anyhow::Result<()> {
         "store" => tree.app::<store::App>().map(drop),
         #[cfg(feature = "messaging")]
         "messaging" => tree.app::<messaging::App>().map(drop),
+        #[cfg(feature = "bus")]
+        "bus" => tree.app::<bus_app::App>().map(drop),
         other if ALL.contains(&other) => bail!("{other} is not compiled into this binary"),
         other => bail!("no app called {other:?} (apps: {})", ALL.join(", ")),
     }
@@ -141,6 +160,8 @@ pub async fn start(name: &str, tree: &Tree, ctx: &mut serve::Running) -> anyhow:
         "store" => ctx.start::<store::App>(tree).await,
         #[cfg(feature = "messaging")]
         "messaging" => ctx.start::<messaging::App>(tree).await,
+        #[cfg(feature = "bus")]
+        "bus" => ctx.start::<bus_app::App>(tree).await,
         other if ALL.contains(&other) => bail!("{other} is not compiled into this binary"),
         other => bail!("no app called {other:?} (apps: {})", ALL.join(", ")),
     }

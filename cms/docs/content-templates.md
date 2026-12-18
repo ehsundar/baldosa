@@ -499,7 +499,7 @@ CMS ── cms.document.* on the one bus ──▶ subscription tiles.ads-projec
 ```
 
 The listener accepts and publishes only, so it cannot fail half-way; the work is in subscriptions with
-their own retries (`/admin/bus`). With no `[cms] secret` (or a `dev-` one in production) the link is off:
+their own retries (the admin site's Bus section). With no `[cms] secret` (or a `dev-` one in production) the link is off:
 nothing listens for events and the subscriptions are not declared.
 
 ### 9.3 The wall and the tile sheet

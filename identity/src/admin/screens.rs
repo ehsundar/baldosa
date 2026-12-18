@@ -36,7 +36,6 @@ pub async fn build(
         ["admin", "people", id, "grant"] => grant_sheet(ctx, uuid(id)?).await,
         ["admin", "roles"] => roles(ctx).await,
         ["admin", "sign-ins"] => sign_ins(ctx).await,
-        ["admin", "bus", ..] => bus_screen(ctx, path, query).await,
         _ => Err(AdminError::NotFound),
     }
 }
@@ -125,10 +124,6 @@ async fn overview(ctx: &Ctx<'_>) -> Result<Screen, AdminError> {
                     .icon(Icon::SignIn)
                     .subtitle("Every sign-in, newest first")
                     .action(Action::navigate("/admin/sign-ins")),
-                row("Bus")
-                    .icon(Icon::Refresh)
-                    .subtitle("Events about people, and their deliveries to other services")
-                    .action(Action::navigate(bus::admin::ROUTE)),
             ])]),
             section("Apps", ui![list(app_rows)]),
             caption("An app joins the admin site when it is registered with the identity service and serves an admin section."),
@@ -449,54 +444,6 @@ fn invite_sheet(ctx: &Ctx<'_>) -> Result<Screen, AdminError> {
             Action::submit_form(actions::INVITE, INVITE_FORM)
         )
         .primary()]))
-}
-
-/// The bus's own screens (`bus::admin`, bus/docs/bus.md §4) under `/admin/bus`.
-async fn bus_screen(
-    ctx: &Ctx<'_>,
-    path: &str,
-    query: &BTreeMap<String, String>,
-) -> Result<Screen, AdminError> {
-    let db = ctx.db();
-    let page = usize::try_from(ctx.config().limits.admin_page_size).unwrap_or(100);
-    let get = |k: &str| query.get(k).cloned();
-    let rest = path.trim_start_matches(bus::admin::ROUTE).trim_matches('/');
-    let segments: Vec<&str> = if rest.is_empty() {
-        Vec::new()
-    } else {
-        rest.split('/').collect()
-    };
-    let screen = match segments.as_slice() {
-        [] => Some(bus::admin::overview(db, page).await),
-        ["messages"] => {
-            let f = bus::admin::message_filter(get).ok_or(AdminError::NotFound)?;
-            Some(bus::admin::messages(db, &f, page).await)
-        }
-        ["messages", id] => bus::admin::message(db, uuid(id)?).await.transpose(),
-        ["deliveries"] => {
-            let f = bus::admin::delivery_filter(get).ok_or(AdminError::NotFound)?;
-            Some(bus::admin::deliveries(db, &f, page).await)
-        }
-        ["deliveries", id] => {
-            bus::admin::delivery(db, id.parse().map_err(|_| AdminError::NotFound)?)
-                .await
-                .transpose()
-        }
-        ["timeline", id] => Some(bus::admin::timeline(db, uuid(id)?, page * 4).await),
-        ["schedules"] => Some(bus::admin::schedules(db).await),
-        ["schedules", name] => bus::admin::schedule(db, name).await.transpose(),
-        ["log"] => {
-            let before = match query.get("before") {
-                Some(b) => Some(b.parse::<i64>().map_err(|_| AdminError::NotFound)?),
-                None => None,
-            };
-            Some(bus::admin::log(db, before, page).await)
-        }
-        _ => None,
-    };
-    screen
-        .ok_or(AdminError::NotFound)?
-        .map_err(|e| AdminError::Internal(e.into()))
 }
 
 async fn grant_sheet(ctx: &Ctx<'_>, id: Uuid) -> Result<Screen, AdminError> {

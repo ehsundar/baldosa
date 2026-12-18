@@ -1,4 +1,4 @@
-//! The public API: health, the admin section and the admin screens' permissions, and the bus screens.
+//! The public API: health, the admin section and the admin screens' permissions.
 //! One database per test (`sqlx::test`).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -84,36 +84,17 @@ async fn the_admin_needs_its_permission(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn the_admin_section_and_the_bus_screens(pool: PgPool) {
+async fn the_admin_section_has_no_bus_screens(pool: PgPool) {
     let s = state(&pool).await;
     let (status, section) = get(router(s.clone()), "/v1/admin", Some("messaging.admin.view")).await;
     assert_eq!(status, StatusCode::OK);
-    let routes: Vec<&str> = section["entries"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|e| e["route"].as_str().unwrap())
-        .collect();
-    assert!(routes.contains(&"/admin/bus"), "{section}");
-    for path in [
-        "/admin/bus",
-        "/admin/bus/schedules",
-        "/admin/bus/deliveries",
-        "/admin/bus/log",
-    ] {
-        let (status, screen) = get(
-            router(s.clone()),
-            &format!("/v1/ui/screens{path}"),
-            Some("messaging.admin.view"),
-        )
-        .await;
-        assert_eq!(status, StatusCode::OK, "{path}: {screen}");
-    }
-    let (status, screen) = get(
+    // The bus's screens are the bus app's (ADR-0034).
+    assert!(!section.to_string().contains("/admin/bus"), "{section}");
+    let (status, _) = get(
         router(s),
-        "/v1/ui/screens/admin/bus/schedules/messaging.idempotency-sweep",
+        "/v1/ui/screens/admin/bus",
         Some("messaging.admin.view"),
     )
     .await;
-    assert_eq!(status, StatusCode::OK, "{screen}");
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

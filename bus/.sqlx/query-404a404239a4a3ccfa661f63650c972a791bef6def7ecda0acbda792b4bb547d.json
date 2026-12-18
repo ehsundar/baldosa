@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT pg_try_advisory_xact_lock(hashtext('bus.upkeep')) AS \"leader!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "leader!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "404a404239a4a3ccfa661f63650c972a791bef6def7ecda0acbda792b4bb547d"
+}

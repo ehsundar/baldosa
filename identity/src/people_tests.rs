@@ -414,11 +414,11 @@ async fn admins_add_and_erase_people_who_never_signed_in(db: PgPool) {
         .unwrap();
     assert_eq!(audit, ["person.invite", "person.erase"]);
 
-    // The bus's screens are in the section.
+    // The bus's screens are the bus app's (ADR-0034), not this section's.
     let bus = send(&h.public, get("/auth/admin/v1/ui/screens/admin/bus", &boss)).await;
-    assert_eq!(bus.status, StatusCode::OK, "{}", bus.body);
+    assert_eq!(bus.status, StatusCode::NOT_FOUND, "{}", bus.body);
     let section = send(&h.public, get("/auth/admin/v1/admin", &boss)).await;
-    assert!(section.body.contains("/admin/bus"));
+    assert!(!section.body.contains("/admin/bus"));
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]

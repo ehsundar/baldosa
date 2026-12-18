@@ -1,5 +1,5 @@
 //! Background work on the bus (`tiles::jobs`, `bus/docs/bus.md`): the sweepers are schedules
-//! whose handlers run on the bus, and the bus's admin screens are mounted under `/admin/bus`.
+//! whose handlers run on the bus (whose admin screens are the bus app's, not Baldosa's).
 #![allow(clippy::unwrap_used)]
 
 mod common;
@@ -25,7 +25,7 @@ fn config() -> Config {
 }
 
 async fn schedules(pool: &PgPool) -> Vec<(String, String, Option<i64>)> {
-    bus::inspect::schedules(pool)
+    bus::inspect::schedules(pool, Some("tiles"))
         .await
         .unwrap()
         .into_iter()
@@ -79,7 +79,7 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    assert!(bus.beat_once(false).await.unwrap());
+    assert!(bus.beat_once().await.unwrap());
     assert!(bus.drain().await.unwrap() >= 2);
     let status = sqlx::query_scalar!("SELECT status FROM rentals")
         .fetch_one(&pool)
@@ -129,7 +129,7 @@ async fn the_reminder_schedule_asks_messaging(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    assert!(bus.beat_once(false).await.unwrap());
+    assert!(bus.beat_once().await.unwrap());
     bus.drain().await.unwrap();
     let sent = sqlx::query!(
         "SELECT payload, key FROM bus.messages WHERE topic = 'tiles.messaging.request'"
@@ -174,36 +174,14 @@ async fn get(app: &axum::Router, route: &str, perms: &str) -> (StatusCode, Value
     )
 }
 
+/// The bus's screens are the bus app's (ADR-0034, `baldosa serve bus`), not Baldosa's.
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn the_bus_admin_screens_are_mounted_for_admins(pool: PgPool) {
+async fn the_bus_admin_screens_are_not_baldosas(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     jobs::build(pool.clone(), &config()).await.unwrap();
     let app = router(AppState::new(pool.clone(), config()).unwrap()).unwrap();
-    for route in [
-        "/admin/bus",
-        "/admin/bus/messages?topic=tiles.rentals.%2A",
-        "/admin/bus/deliveries?status=dead",
-        "/admin/bus/schedules",
-        "/admin/bus/schedules/tiles.rentals-sweep",
-        "/admin/bus/log",
-    ] {
+    for route in ["/admin/bus", "/admin/bus/schedules"] {
         let (status, body) = get(&app, route, "baldosa.admin.*").await;
-        assert_eq!(status, StatusCode::OK, "{route}: {body}");
+        assert_eq!(status, StatusCode::NOT_FOUND, "{route}: {body}");
     }
-    assert_eq!(
-        get(&app, "/admin/bus/messages?status=nope", "baldosa.admin.*")
-            .await
-            .0,
-        StatusCode::NOT_FOUND
-    );
-    assert_eq!(
-        get(&app, "/admin/bus/deliveries/999", "baldosa.admin.*")
-            .await
-            .0,
-        StatusCode::NOT_FOUND
-    );
-    assert_eq!(
-        get(&app, "/admin/bus", MEMBER_PERMISSIONS).await.0,
-        StatusCode::FORBIDDEN
-    );
 }

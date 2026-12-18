@@ -1,20 +1,23 @@
-//! Ready-made admin screens and actions (feature `admin`): an app mounts them in its admin section
-//! (ADR-0024) under `/admin/bus`, wiring each screen route and action id below to the function here.
+//! The Bus admin section's screens and actions (feature `admin`), served by the `bus` app
+//! (`baldosa serve bus`, ADR-0034) as its whole section of the admin site (ADR-0024): one bus, every
+//! app, filterable by app.
 //!
 //! | Route | Screen |
 //! |---|---|
-//! | `/admin/bus` | [`overview`]: subscriptions with their counts, dead letters, topics |
-//! | `/admin/bus/messages?topic&key&correlation&subscription&status&before` | [`messages`] |
-//! | `/admin/bus/messages/{id}` | [`message`]: payload, headers, deliveries |
-//! | `/admin/bus/deliveries?subscription&status&topic&before` | [`deliveries`]: retry what matches |
-//! | `/admin/bus/deliveries/{id}` | [`delivery`]: attempts; replay or skip |
-//! | `/admin/bus/timeline/{correlation}` | [`timeline`] |
-//! | `/admin/bus/schedules`, `/admin/bus/schedules/{name}` | [`schedules`], [`schedule`] |
-//! | `/admin/bus/log?before` | [`log`]: what people did by hand |
+//! | `/admin?app` | [`overview`]: subscriptions with their counts, dead letters, topics, apps |
+//! | `/admin/messages?app&topic&key&correlation&subscription&status&before` | [`messages`] |
+//! | `/admin/messages/{id}` | [`message`]: payload, headers, deliveries |
+//! | `/admin/deliveries?app&subscription&status&topic&before` | [`deliveries`]: retry what matches |
+//! | `/admin/deliveries/{id}` | [`delivery`]: attempts; replay or skip |
+//! | `/admin/timeline/{correlation}` | [`timeline`]: one story across apps |
+//! | `/admin/schedules?app`, `/admin/schedules/{name}` | [`schedules`], [`schedule`] |
+//! | `/admin/log?before` | [`log`]: what people did by hand |
 //!
-//! Every screen needs the app's `<app>.admin.view`; every action in [`ACTIONS`] its own permission
-//! (`<app>.admin.bus.…`), checked by the app as for any action (ADR-0023). Actions take the actor (a
-//! user id) for `bus.admin_log`. Screens refresh on [`key`], which every action invalidates.
+//! A message's app is the one that published it (`bus.messages.app`); a delivery's, subscription's or
+//! schedule's is the one it runs in. Every screen needs `bus.admin.view`; every action in [`ACTIONS`]
+//! `bus.<action id>` (`bus.admin.bus.replay`…), checked by the `bus` app as for any action (ADR-0023).
+//! Actions take the actor (a user id) for `bus.admin_log`. Screens refresh on [`key`], which every
+//! action invalidates.
 
 use bui::{
     Action, ActionResult, ChoiceStyle, Component, DateStyle, DisplayValue, FormValue, Key, Params,
@@ -33,10 +36,10 @@ use crate::{
     names, ops,
 };
 
-/// Where the screens live.
-pub const ROUTE: &str = "/admin/bus";
+/// Where the screens live: the home of the `bus` app's admin section.
+pub const ROUTE: &str = "/admin";
 
-/// Action ids (each needs `<app>.<id>`).
+/// Action ids (each needs `bus.<id>`).
 pub mod actions {
     pub const MESSAGES_FILTER: &str = "admin.bus.messages.filter";
     pub const DELIVERIES_FILTER: &str = "admin.bus.deliveries.filter";
@@ -70,6 +73,7 @@ pub fn key() -> Key {
 }
 
 const FILTER_FORM: &str = "bus_filter";
+const APP: &str = "app";
 const TOPIC: &str = "topic";
 const KEY: &str = "key";
 const CORRELATION: &str = "correlation";
@@ -117,6 +121,17 @@ fn valid_pattern(p: &Option<String>) -> bool {
     p.as_deref().is_none_or(names::is_pattern)
 }
 
+fn valid_app(a: &Option<String>) -> bool {
+    a.as_deref().is_none_or(names::is_app)
+}
+
+/// The app in a route's query (`app`); `None` inside when there is none, `None` outside when it is
+/// malformed (no such page).
+pub fn app_filter(query: impl Fn(&str) -> Option<String>) -> Option<Option<String>> {
+    let app = non_empty(query(APP));
+    valid_app(&app).then_some(app)
+}
+
 /// The message filter in a route's query; `None` when a value is malformed (no such page).
 pub fn message_filter(query: impl Fn(&str) -> Option<String>) -> Option<MessageFilter> {
     let parse_uuid = |name: &str| -> Option<Option<Uuid>> {
@@ -126,6 +141,7 @@ pub fn message_filter(query: impl Fn(&str) -> Option<String>) -> Option<MessageF
         }
     };
     let f = MessageFilter {
+        app: non_empty(query(APP)),
         topic: non_empty(query(TOPIC)),
         key: non_empty(query(KEY)),
         correlation_id: parse_uuid(CORRELATION)?,
@@ -133,7 +149,7 @@ pub fn message_filter(query: impl Fn(&str) -> Option<String>) -> Option<MessageF
         status: non_empty(query(STATUS)),
         before: parse_uuid("before")?,
     };
-    (valid_pattern(&f.topic) && valid_status(&f.status)).then_some(f)
+    (valid_app(&f.app) && valid_pattern(&f.topic) && valid_status(&f.status)).then_some(f)
 }
 
 /// The delivery filter in a route's query; `None` when a value is malformed.
@@ -143,18 +159,20 @@ pub fn delivery_filter(query: impl Fn(&str) -> Option<String>) -> Option<Deliver
         Some(s) => Some(s.parse().ok()?),
     };
     let f = DeliveryFilter {
+        app: non_empty(query(APP)),
         subscription: non_empty(query(SUBSCRIPTION)),
         status: non_empty(query(STATUS)),
         topic: non_empty(query(TOPIC)),
         before,
     };
-    (valid_pattern(&f.topic) && valid_status(&f.status)).then_some(f)
+    (valid_app(&f.app) && valid_pattern(&f.topic) && valid_status(&f.status)).then_some(f)
 }
 
 pub fn messages_route(f: &MessageFilter) -> String {
     with_query(
         &format!("{ROUTE}/messages"),
         &[
+            (APP, f.app.clone()),
             (TOPIC, f.topic.clone()),
             (KEY, f.key.clone()),
             (CORRELATION, f.correlation_id.map(|u| u.to_string())),
@@ -165,10 +183,24 @@ pub fn messages_route(f: &MessageFilter) -> String {
     )
 }
 
+/// The overview, for every app or one.
+pub fn overview_route(app: Option<&str>) -> String {
+    with_query(ROUTE, &[(APP, app.map(str::to_owned))])
+}
+
+/// The schedules, for every app or one.
+pub fn schedules_route(app: Option<&str>) -> String {
+    with_query(
+        &format!("{ROUTE}/schedules"),
+        &[(APP, app.map(str::to_owned))],
+    )
+}
+
 pub fn deliveries_route(f: &DeliveryFilter) -> String {
     with_query(
         &format!("{ROUTE}/deliveries"),
         &[
+            (APP, f.app.clone()),
             (SUBSCRIPTION, f.subscription.clone()),
             (STATUS, f.status.clone()),
             (TOPIC, f.topic.clone()),
@@ -295,6 +327,9 @@ fn subscription_row(s: &SubscriptionStats) -> Row {
 fn replay_matching_button(label: &str, f: &DeliveryFilter, count_hint: Option<i64>) -> Button {
     let mut action = Action::call(actions::REPLAY_MATCHING)
         .param(STATUS, f.status.clone().unwrap_or_else(|| "dead".into()));
+    if let Some(a) = &f.app {
+        action = action.param(APP, a.clone());
+    }
     if let Some(s) = &f.subscription {
         action = action.param(SUBSCRIPTION, s.clone());
     }
@@ -310,10 +345,54 @@ fn replay_matching_button(label: &str, f: &DeliveryFilter, count_hint: Option<i6
         .confirm(confirm("Retry them?", "Retry", "Cancel").message(message))
 }
 
-/// `/admin/bus`.
-pub async fn overview(pool: &PgPool, topics_shown: usize) -> Result<Screen, Error> {
-    let subs = inspect::overview(pool).await?;
-    let topics = inspect::topics(pool, i64::try_from(topics_shown).unwrap_or(i64::MAX)).await?;
+/// Rows choosing every app or one, the chosen one marked; each opens `route(app)`.
+fn app_rows(
+    apps: &[String],
+    current: Option<&str>,
+    route: impl Fn(Option<&str>) -> String,
+) -> Vec<Component> {
+    let mark = |r: Row, chosen: bool| {
+        if chosen {
+            r.trailing(RowTrailing::Badge {
+                text: "Shown".to_owned(),
+                tone: Tone::Info,
+            })
+        } else {
+            r
+        }
+    };
+    let mut rows: Vec<Component> = vec![
+        mark(
+            row("Every app")
+                .icon(Icon::Grid)
+                .action(Action::navigate(route(None))),
+            current.is_none(),
+        )
+        .into(),
+    ];
+    rows.extend(apps.iter().map(|a| {
+        mark(
+            row(a.clone())
+                .icon(Icon::Tag)
+                .action(Action::navigate(route(Some(a)))),
+            current == Some(a.as_str()),
+        )
+        .into()
+    }));
+    rows
+}
+
+/// `/admin?app`: every app's subscriptions, or one app's.
+pub async fn overview(
+    pool: &PgPool,
+    app: Option<&str>,
+    topics_shown: usize,
+) -> Result<Screen, Error> {
+    let subs = inspect::overview(pool, app).await?;
+    let topics =
+        inspect::topics(pool, app, i64::try_from(topics_shown).unwrap_or(i64::MAX)).await?;
+    let apps = inspect::apps(pool).await?;
+    let app_owned = app.map(str::to_owned);
     let dead: i64 = subs.iter().map(|s| s.dead).sum();
     let mut body: Vec<Component> = Vec::new();
     if dead > 0 {
@@ -326,6 +405,7 @@ pub async fn overview(pool: &PgPool, topics_shown: usize) -> Result<Screen, Erro
             .button(replay_matching_button(
                 "Retry all dead",
                 &DeliveryFilter {
+                    app: app_owned.clone(),
                     status: Some("dead".into()),
                     ..DeliveryFilter::default()
                 },
@@ -340,7 +420,7 @@ pub async fn overview(pool: &PgPool, topics_shown: usize) -> Result<Screen, Erro
             .empty(
                 empty_state("No subscriptions")
                     .icon(Icon::Inbox)
-                    .message("Handlers the app declares appear here."),
+                    .message("Handlers the apps declare appear here."),
             )
             .into(),
     );
@@ -357,14 +437,18 @@ pub async fn overview(pool: &PgPool, topics_shown: usize) -> Result<Screen, Erro
                 browse(
                     "Messages",
                     Icon::Search,
-                    "Filter by topic, key, correlation or status",
-                    messages_route(&MessageFilter::default())
+                    "Filter by app, topic, key, correlation or status",
+                    messages_route(&MessageFilter {
+                        app: app_owned.clone(),
+                        ..MessageFilter::default()
+                    })
                 ),
                 browse(
                     "Dead letters",
                     Icon::Error,
                     "Out of attempts or failed for good: retry or skip",
                     deliveries_route(&DeliveryFilter {
+                        app: app_owned.clone(),
                         status: Some("dead".into()),
                         ..DeliveryFilter::default()
                     })
@@ -374,6 +458,7 @@ pub async fn overview(pool: &PgPool, topics_shown: usize) -> Result<Screen, Erro
                     Icon::Refresh,
                     "Failed, waiting for their next attempt",
                     deliveries_route(&DeliveryFilter {
+                        app: app_owned.clone(),
                         status: Some("failed".into()),
                         ..DeliveryFilter::default()
                     })
@@ -382,7 +467,7 @@ pub async fn overview(pool: &PgPool, topics_shown: usize) -> Result<Screen, Erro
                     "Schedules",
                     Icon::Clock,
                     "Pause, resume, run now",
-                    format!("{ROUTE}/schedules")
+                    schedules_route(app)
                 ),
                 browse(
                     "Admin log",
@@ -419,8 +504,12 @@ pub async fn overview(pool: &PgPool, topics_shown: usize) -> Result<Screen, Erro
             .into(),
         );
     }
-    Ok(Screen::push("admin_bus", ROUTE)
-        .title("Bus")
+    body.push(section("Apps", app_rows(&apps, app, overview_route)).into());
+    Ok(Screen::root("admin_bus", overview_route(app))
+        .title(match app {
+            Some(a) => format!("Bus · {a}"),
+            None => "Bus".to_owned(),
+        })
         .refresh_on([key()])
         .body(body))
 }
@@ -429,6 +518,14 @@ fn status_choice(current: Option<&str>) -> Choice {
     let mut options = vec![option(ANY, "Any status")];
     options.extend(STATUSES.iter().map(|s| option(*s, *s)));
     choice(STATUS, "Status", options)
+        .style(ChoiceStyle::Menu)
+        .value(current.unwrap_or(ANY))
+}
+
+fn app_choice(apps: &[String], current: Option<&str>) -> Choice {
+    let mut options = vec![option(ANY, "Every app")];
+    options.extend(apps.iter().map(|a| option(a.as_str(), a.as_str())));
+    choice(APP, "App", options)
         .style(ChoiceStyle::Menu)
         .value(current.unwrap_or(ANY))
 }
@@ -466,18 +563,20 @@ fn message_row(m: &inspect::MessageRow) -> Row {
     }
 }
 
-/// `/admin/bus/messages?…`.
+/// `/admin/messages?…`.
 pub async fn messages(pool: &PgPool, f: &MessageFilter, page: usize) -> Result<Screen, Error> {
     let rows = inspect::messages(pool, f, page_limit(page)).await?;
     let (rows, more) = split_page(rows, page);
+    let apps = inspect::apps(pool).await?;
     let filter = form(
         FILTER_FORM,
         ui![
+            app_choice(&apps, f.app.as_deref()),
             filter_field(
                 TOPIC,
                 "Topic",
                 f.topic.as_deref(),
-                "A topic or pattern: order.*, grant.#"
+                "A topic or pattern: store.order.*, store.grant.#"
             ),
             filter_field(
                 KEY,
@@ -495,7 +594,7 @@ pub async fn messages(pool: &PgPool, f: &MessageFilter, page: usize) -> Result<S
                 SUBSCRIPTION,
                 "Subscription",
                 f.subscription.as_deref(),
-                "Only messages delivered to it"
+                "Only messages delivered to it, e.g. tiles.grants"
             ),
             status_choice(f.status.as_deref()),
             button(
@@ -558,24 +657,26 @@ fn delivery_row(d: &DeliveryRow) -> Row {
         .action(Action::navigate(format!("{ROUTE}/deliveries/{}", d.id)))
 }
 
-/// `/admin/bus/deliveries?…`.
+/// `/admin/deliveries?…`.
 pub async fn deliveries(pool: &PgPool, f: &DeliveryFilter, page: usize) -> Result<Screen, Error> {
     let rows = inspect::deliveries(pool, f, page_limit(page)).await?;
     let (rows, more) = split_page(rows, page);
+    let apps = inspect::apps(pool).await?;
     let filter = form(
         FILTER_FORM,
         ui![
+            app_choice(&apps, f.app.as_deref()),
             filter_field(
                 SUBSCRIPTION,
                 "Subscription",
                 f.subscription.as_deref(),
-                "A handler's name"
+                "A handler's name, e.g. tiles.grants"
             ),
             filter_field(
                 TOPIC,
                 "Topic",
                 f.topic.as_deref(),
-                "A topic or pattern: order.*, grant.#"
+                "A topic or pattern: store.order.*, store.grant.#"
             ),
             status_choice(f.status.as_deref()),
             button(
@@ -612,7 +713,7 @@ pub async fn deliveries(pool: &PgPool, f: &DeliveryFilter, page: usize) -> Resul
         footer.push(replay_matching_button(label, f, None).into());
     }
     if let Some(name) = &f.subscription {
-        let status = inspect::overview(pool)
+        let status = inspect::overview(pool, None)
             .await?
             .into_iter()
             .find(|s| &s.name == name)
@@ -648,6 +749,10 @@ pub async fn deliveries(pool: &PgPool, f: &DeliveryFilter, page: usize) -> Resul
         (None, Some("failed")) => "Retrying".to_owned(),
         _ => "Deliveries".to_owned(),
     };
+    let title = match (&f.subscription, &f.app) {
+        (None, Some(a)) => format!("{title} · {a}"),
+        _ => title,
+    };
     Ok(Screen::push("admin_bus_deliveries", deliveries_route(f))
         .title(title)
         .refresh_on([key()])
@@ -655,12 +760,16 @@ pub async fn deliveries(pool: &PgPool, f: &DeliveryFilter, page: usize) -> Resul
         .footer(footer))
 }
 
-/// `/admin/bus/messages/{id}`.
+/// `/admin/messages/{id}`.
 pub async fn message(pool: &PgPool, id: Uuid) -> Result<Option<Screen>, Error> {
     let Some(m) = inspect::message(pool, id).await? else {
         return Ok(None);
     };
     let mut kv = vec![
+        (
+            "Published by".to_owned(),
+            DisplayValue::text(m.topic.split('.').next().unwrap_or_default().to_owned()),
+        ),
         ("Topic".to_owned(), DisplayValue::text(m.topic.clone())),
         ("Published".to_owned(), when(m.published_at)),
     ];
@@ -728,7 +837,7 @@ pub async fn message(pool: &PgPool, id: Uuid) -> Result<Option<Screen>, Error> {
     ))
 }
 
-/// `/admin/bus/deliveries/{id}`.
+/// `/admin/deliveries/{id}`.
 pub async fn delivery(pool: &PgPool, id: i64) -> Result<Option<Screen>, Error> {
     let Some(detail) = inspect::delivery(pool, id).await? else {
         return Ok(None);
@@ -866,7 +975,7 @@ pub async fn delivery(pool: &PgPool, id: i64) -> Result<Option<Screen>, Error> {
     ))
 }
 
-/// `/admin/bus/timeline/{correlation}`.
+/// `/admin/timeline/{correlation}`.
 pub async fn timeline(pool: &PgPool, correlation: Uuid, max_rows: usize) -> Result<Screen, Error> {
     let rows = inspect::timeline(
         pool,
@@ -948,9 +1057,10 @@ fn schedule_when(s: &ScheduleRow) -> String {
     }
 }
 
-/// `/admin/bus/schedules`.
-pub async fn schedules(pool: &PgPool) -> Result<Screen, Error> {
-    let rows = inspect::schedules(pool).await?;
+/// `/admin/schedules?app`.
+pub async fn schedules(pool: &PgPool, app: Option<&str>) -> Result<Screen, Error> {
+    let rows = inspect::schedules(pool, app).await?;
+    let apps = inspect::apps(pool).await?;
     let items: Vec<Row> = rows
         .iter()
         .map(|s| {
@@ -973,24 +1083,29 @@ pub async fn schedules(pool: &PgPool) -> Result<Screen, Error> {
             }
         })
         .collect();
-    Ok(
-        Screen::push("admin_bus_schedules", format!("{ROUTE}/schedules"))
-            .title("Schedules")
-            .refresh_on([key()])
-            .body(ui![list(items).empty(
+    Ok(Screen::push("admin_bus_schedules", schedules_route(app))
+        .title(match app {
+            Some(a) => format!("Schedules · {a}"),
+            None => "Schedules".to_owned(),
+        })
+        .refresh_on([key()])
+        .body(ui![
+            list(items).empty(
                 empty_state("No schedules")
                     .icon(Icon::Clock)
-                    .message("Schedules the app declares, or creates at run time, appear here.")
-            )]),
-    )
+                    .message("Schedules the apps declare, or create at run time, appear here.")
+            ),
+            section("Apps", app_rows(&apps, app, schedules_route)),
+        ]))
 }
 
-/// `/admin/bus/schedules/{name}`.
+/// `/admin/schedules/{name}`.
 pub async fn schedule(pool: &PgPool, name: &str) -> Result<Option<Screen>, Error> {
     let Some(s) = inspect::schedule(pool, name).await? else {
         return Ok(None);
     };
     let mut kv = vec![
+        ("App".to_owned(), DisplayValue::text(s.app.clone())),
         ("Topic".to_owned(), DisplayValue::text(s.topic.clone())),
         ("Runs".to_owned(), DisplayValue::text(schedule_when(&s))),
         (
@@ -1063,7 +1178,7 @@ pub async fn schedule(pool: &PgPool, name: &str) -> Result<Option<Screen>, Error
     ))
 }
 
-/// `/admin/bus/log?before`.
+/// `/admin/log?before`.
 pub async fn log(pool: &PgPool, before: Option<i64>, page: usize) -> Result<Screen, Error> {
     let rows = inspect::admin_log(pool, before, page_limit(page)).await?;
     let (rows, more) = split_page(rows, page);
@@ -1114,6 +1229,10 @@ fn status_value(values: &Params) -> Option<String> {
     value(values, STATUS).filter(|s| s != ANY)
 }
 
+fn app_value(values: &Params) -> Option<String> {
+    value(values, APP).filter(|s| s != ANY)
+}
+
 fn invalid(field: &str, message: &str) -> ActionResult {
     ActionResult::invalid([(field.to_owned(), message.to_owned())], FIX_FIELDS)
 }
@@ -1147,7 +1266,7 @@ pub async fn action(
             if !valid_pattern(&topic) {
                 return Ok(Some(invalid(
                     TOPIC,
-                    "Use a topic like order.paid, or a pattern like order.*.",
+                    "Use a topic like store.order.paid, or a pattern like store.order.*.",
                 )));
             }
             let correlation_id = match value(values, CORRELATION) {
@@ -1159,7 +1278,12 @@ pub async fn action(
                     }
                 },
             };
+            let app = app_value(values);
+            if !valid_app(&app) {
+                return Ok(Some(invalid(APP, "That is not an app.")));
+            }
             let f = MessageFilter {
+                app,
                 topic,
                 key: value(values, KEY),
                 correlation_id,
@@ -1177,10 +1301,15 @@ pub async fn action(
             if !valid_pattern(&topic) {
                 return Ok(Some(invalid(
                     TOPIC,
-                    "Use a topic like order.paid, or a pattern like order.*.",
+                    "Use a topic like store.order.paid, or a pattern like store.order.*.",
                 )));
             }
+            let app = app_value(values);
+            if !valid_app(&app) {
+                return Ok(Some(invalid(APP, "That is not an app.")));
+            }
             let f = DeliveryFilter {
+                app,
                 subscription: value(values, SUBSCRIPTION),
                 status: status_value(values),
                 topic,
@@ -1201,12 +1330,16 @@ pub async fn action(
         },
         actions::REPLAY_MATCHING => {
             let f = DeliveryFilter {
+                app: app_value(values),
                 subscription: value(values, SUBSCRIPTION),
                 status: status_value(values),
                 topic: value(values, TOPIC),
                 before: None,
             };
-            if !matches!(f.status.as_deref(), Some("dead" | "failed")) || !valid_pattern(&f.topic) {
+            if !matches!(f.status.as_deref(), Some("dead" | "failed"))
+                || !valid_pattern(&f.topic)
+                || !valid_app(&f.app)
+            {
                 return Ok(Some(ActionResult::error(
                     "bad_filter",
                     "Only dead or retrying deliveries can be retried.",
@@ -1256,6 +1389,7 @@ mod tests {
     #[test]
     fn filters_round_trip_through_routes() {
         let f = MessageFilter {
+            app: None,
             topic: Some("order.*".into()),
             key: Some("user 1&2".into()),
             correlation_id: Some(Uuid::nil()),
@@ -1266,7 +1400,7 @@ mod tests {
         let route = messages_route(&f);
         assert_eq!(
             route,
-            "/admin/bus/messages?topic=order.%2A&key=user%201%262&correlation=00000000-0000-0000-0000-000000000000&status=dead"
+            "/admin/messages?topic=order.%2A&key=user%201%262&correlation=00000000-0000-0000-0000-000000000000&status=dead"
         );
         let query: std::collections::BTreeMap<&str, String> = [
             ("topic", "order.*"),
@@ -1292,8 +1426,22 @@ mod tests {
         );
         assert_eq!(
             deliveries_route(&DeliveryFilter::default()),
-            "/admin/bus/deliveries"
+            "/admin/deliveries"
         );
+        assert_eq!(
+            deliveries_route(&DeliveryFilter {
+                app: Some("tiles".into()),
+                status: Some("dead".into()),
+                ..DeliveryFilter::default()
+            }),
+            "/admin/deliveries?app=tiles&status=dead"
+        );
+        assert_eq!(app_filter(|_| Some("Tiles!".into())), None);
+        assert_eq!(
+            app_filter(|_| Some("tiles".into())),
+            Some(Some("tiles".into()))
+        );
+        assert_eq!(overview_route(None), "/admin");
     }
 
     #[test]

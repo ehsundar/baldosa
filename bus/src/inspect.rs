@@ -1,6 +1,7 @@
 //! Reading what happened: per-subscription counts, topics, messages, deliveries with their attempts,
-//! a correlation id's timeline, schedules and the admin log. The admin screens are built on these;
-//! everything is also plain SQL in schema `bus`.
+//! a correlation id's timeline, schedules and the admin log, for the whole bus or one app (ADR-0034:
+//! a message's app is its topic's first segment, `bus.messages.app`; a subscription's or schedule's is
+//! its `app`). The admin screens are built on these; everything is also plain SQL in schema `bus`.
 
 use serde_json::Value;
 use sqlx::PgPool;
@@ -13,6 +14,8 @@ use crate::{Error, names};
 #[derive(Debug, Clone, PartialEq)]
 pub struct SubscriptionStats {
     pub name: String,
+    /// The app it belongs to (and runs in).
+    pub app: String,
     pub pattern: String,
     /// `active`, `paused` or `retired`.
     pub status: String,
@@ -28,11 +31,12 @@ pub struct SubscriptionStats {
     pub last_done: Option<OffsetDateTime>,
 }
 
-pub async fn overview(pool: &PgPool) -> Result<Vec<SubscriptionStats>, Error> {
+/// Every subscription, or `app`'s, with its deliveries per status.
+pub async fn overview(pool: &PgPool, app: Option<&str>) -> Result<Vec<SubscriptionStats>, Error> {
     let rows = sqlx::query_as!(
         SubscriptionStats,
         r#"
-        SELECT s.name, s.pattern, s.status, s.max_attempts,
+        SELECT s.name, s.app, s.pattern, s.status, s.max_attempts,
                count(*) FILTER (WHERE d.status = 'pending') AS "pending!",
                count(*) FILTER (WHERE d.status = 'running') AS "running!",
                count(*) FILTER (WHERE d.status = 'failed') AS "failed!",
@@ -43,9 +47,11 @@ pub async fn overview(pool: &PgPool) -> Result<Vec<SubscriptionStats>, Error> {
                max(d.finished_at) FILTER (WHERE d.status = 'done') AS last_done
         FROM bus.subscriptions s
         LEFT JOIN bus.deliveries d ON d.subscription = s.name
+        WHERE ($1::text IS NULL OR s.app = $1)
         GROUP BY s.name
         ORDER BY s.status = 'retired', s.name
-        "#
+        "#,
+        app
     )
     .fetch_all(pool)
     .await?;
@@ -60,18 +66,24 @@ pub struct TopicStats {
     pub last_published: OffsetDateTime,
 }
 
-/// Topics, most recently published first.
-pub async fn topics(pool: &PgPool, limit: i64) -> Result<Vec<TopicStats>, Error> {
+/// Topics (every app's, or `app`'s own), most recently published first.
+pub async fn topics(
+    pool: &PgPool,
+    app: Option<&str>,
+    limit: i64,
+) -> Result<Vec<TopicStats>, Error> {
     let rows = sqlx::query_as!(
         TopicStats,
         r#"
         SELECT topic, count(*) AS "messages!", max(published_at) AS "last_published!"
         FROM bus.messages
+        WHERE ($2::text IS NULL OR app = $2)
         GROUP BY topic
         ORDER BY max(published_at) DESC
         LIMIT $1
         "#,
-        limit
+        limit,
+        app
     )
     .fetch_all(pool)
     .await?;
@@ -98,6 +110,8 @@ fn check_pattern(p: &Option<String>) -> Result<(), Error> {
 /// Which messages to list; every field narrows.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MessageFilter {
+    /// Published by this app (`bus.messages.app`).
+    pub app: Option<String>,
     /// A topic or pattern (`order.*`).
     pub topic: Option<String>,
     pub key: Option<String>,
@@ -147,6 +161,7 @@ pub async fn messages(
                 AND ($4::text IS NULL OR d.subscription = $4)
                 AND ($5::text IS NULL OR d.status = $5)))
           AND ($6::uuid IS NULL OR m.id < $6)
+          AND ($8::text IS NULL OR m.app = $8)
         ORDER BY m.id DESC
         LIMIT $7
         "#,
@@ -157,6 +172,7 @@ pub async fn messages(
         f.status,
         f.before,
         limit,
+        f.app,
     )
     .fetch_all(pool)
     .await?;
@@ -241,6 +257,8 @@ pub async fn message(pool: &PgPool, id: Uuid) -> Result<Option<MessageDetail>, E
 /// Which deliveries to list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DeliveryFilter {
+    /// For this app's subscriptions (the consumer).
+    pub app: Option<String>,
     pub subscription: Option<String>,
     pub status: Option<String>,
     /// A topic or pattern.
@@ -262,11 +280,14 @@ pub async fn deliveries(
         r#"
         SELECT d.id, d.message_id, m.topic, d.subscription, d.key, d.status, d.attempts,
                d.next_attempt_at, d.last_error, d.result, d.created_at, d.finished_at
-        FROM bus.deliveries d JOIN bus.messages m ON m.id = d.message_id
+        FROM bus.deliveries d
+        JOIN bus.messages m ON m.id = d.message_id
+        JOIN bus.subscriptions s ON s.name = d.subscription
         WHERE ($1::text IS NULL OR d.subscription = $1)
           AND ($2::text IS NULL OR d.status = $2)
           AND ($3::text IS NULL OR bus.topic_matches($3, m.topic))
           AND ($4::bigint IS NULL OR d.id < $4)
+          AND ($6::text IS NULL OR s.app = $6)
         ORDER BY d.id DESC
         LIMIT $5
         "#,
@@ -275,6 +296,7 @@ pub async fn deliveries(
         f.topic,
         f.before,
         limit,
+        f.app,
     )
     .fetch_all(pool)
     .await?;
@@ -394,6 +416,7 @@ pub async fn timeline(
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScheduleRow {
     pub name: String,
+    pub app: String,
     pub topic: String,
     pub payload: Value,
     pub every_secs: Option<i64>,
@@ -405,13 +428,17 @@ pub struct ScheduleRow {
     pub source: String,
 }
 
-pub async fn schedules(pool: &PgPool) -> Result<Vec<ScheduleRow>, Error> {
+/// Every schedule, or `app`'s.
+pub async fn schedules(pool: &PgPool, app: Option<&str>) -> Result<Vec<ScheduleRow>, Error> {
     let rows = sqlx::query_as!(
         ScheduleRow,
         r#"
-        SELECT name, topic, payload, every_secs, run_at, next_run_at, last_run_at, paused, source
-        FROM bus.schedules ORDER BY name
-        "#
+        SELECT name, app, topic, payload, every_secs, run_at, next_run_at, last_run_at, paused, source
+        FROM bus.schedules
+        WHERE ($1::text IS NULL OR app = $1)
+        ORDER BY name
+        "#,
+        app
     )
     .fetch_all(pool)
     .await?;
@@ -422,7 +449,7 @@ pub async fn schedule(pool: &PgPool, name: &str) -> Result<Option<ScheduleRow>, 
     let row = sqlx::query_as!(
         ScheduleRow,
         r#"
-        SELECT name, topic, payload, every_secs, run_at, next_run_at, last_run_at, paused, source
+        SELECT name, app, topic, payload, every_secs, run_at, next_run_at, last_run_at, paused, source
         FROM bus.schedules WHERE name = $1
         "#,
         name
@@ -462,4 +489,27 @@ pub async fn admin_log(
     .fetch_all(pool)
     .await?;
     Ok(rows)
+}
+
+/// The apps that have subscriptions or schedules on the bus, by name.
+pub async fn apps(pool: &PgPool) -> Result<Vec<String>, Error> {
+    let rows = sqlx::query_scalar!(
+        r#"
+        SELECT app AS "app!" FROM bus.subscriptions
+        UNION
+        SELECT app FROM bus.schedules
+        ORDER BY 1
+        "#
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Whether the bus's tables answer (a health check).
+pub async fn ping(pool: &PgPool) -> Result<(), Error> {
+    sqlx::query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM bus.subscriptions) AS "any!""#)
+        .fetch_one(pool)
+        .await?;
+    Ok(())
 }

@@ -94,22 +94,13 @@ pub fn policy(config: &Config) -> Policy {
 /// The permission action `id` needs (ADR-0023, store/docs/store.md §9): `store.<id>`, except
 ///
 /// - the dev provider's Pay / Fail (`checkout.dev.*`) need `store.shop.checkout`, like starting it;
-/// - replaying an order's grant (`admin.order.replay`) and the bus's `admin.bus.replay[_matching]` need
-///   `store.admin.bus.replay`; schedule actions `store.admin.bus.schedule`; subscription pause and
-///   resume `store.admin.bus.subscription`;
 /// - filters and searches that only navigate need `store.admin.view`.
+///
+/// The bus's own actions are the bus app's (`bus.admin.bus.*`, ADR-0034).
 pub fn permission_for(id: &str) -> String {
     let p = match id {
         "checkout.dev.pay" | "checkout.dev.fail" => "shop.checkout",
-        "admin.order.replay" | "admin.bus.replay" | "admin.bus.replay_matching" => {
-            "admin.bus.replay"
-        }
-        "admin.orders.filter"
-        | "admin.accounts.find"
-        | "admin.bus.messages.filter"
-        | "admin.bus.deliveries.filter" => "admin.view",
-        s if s.starts_with("admin.bus.schedule.") => "admin.bus.schedule",
-        s if s.starts_with("admin.bus.subscription.") => "admin.bus.subscription",
+        "admin.orders.filter" | "admin.accounts.find" => "admin.view",
         s => s,
     };
     bui_server::permissions::for_action(APP, p)
@@ -475,12 +466,7 @@ mod tests {
         );
         assert_eq!(
             permission_for("admin.order.replay"),
-            "store.admin.bus.replay"
-        );
-        assert_eq!(permission_for("admin.bus.skip"), "store.admin.bus.skip");
-        assert_eq!(
-            permission_for("admin.bus.schedule.run"),
-            "store.admin.bus.schedule"
+            "store.admin.order.replay"
         );
         assert_eq!(permission_for("admin.orders.filter"), "store.admin.view");
     }

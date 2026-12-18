@@ -27,8 +27,8 @@
 #   deploy.sh smoke                 check every app through the gateway
 #   deploy.sh status                current release of each, service states
 #
-# Apps of the binary (each its own unit, OS user, database role and database, all named after it):
-# identity, tiles, finexito, cms, store, messaging. Secrets: /etc/baldosa/secrets/<app>.toml (mode 640,
+# Apps of the binary (each its own unit, OS user, database role and schema of `baldosa`, all named after
+# it): identity, tiles, finexito, cms, store, messaging, bus (whose schema is the shared bus). Secrets: /etc/baldosa/secrets/<app>.toml (mode 640,
 # root:<app>, flat dotted keys; platform/config/secrets.example.toml). Releases live in
 # <root>/releases/<id> (id = commit sha); the newest five are kept.
 set -euo pipefail
@@ -40,7 +40,7 @@ die() { log "error: $*"; exit 1; }
 keep_releases=5
 gateway=http://127.0.0.1:8000
 public_host=ehsandar.dev
-apps=(identity tiles finexito cms store messaging) # start order
+apps=(identity tiles finexito cms store messaging bus) # start order
 bin_root=/opt/baldosa
 config_dir=/etc/baldosa
 secrets_dir=/etc/baldosa/secrets
@@ -56,6 +56,7 @@ app_health() {
         cms) echo http://127.0.0.1:8084/healthz ;;
         store) echo http://127.0.0.1:8085/healthz ;;
         messaging) echo http://127.0.0.1:8088/healthz ;;
+        bus) echo http://127.0.0.1:8091/healthz ;;
     esac
 }
 app_enabled() { systemctl is-enabled -q "$(app_unit "$1")" 2>/dev/null; }
@@ -383,7 +384,7 @@ rollback() {
 }
 
 run() {
-    local app="${1:?usage: deploy.sh run <identity|tiles|finexito|cms|store|messaging> <args…>}"
+    local app="${1:?usage: deploy.sh run <identity|tiles|finexito|cms|store|messaging|bus> <args…>}"
     shift
     app_known "$app" || die "unknown app '$app' (${apps[*]})"
     [[ -e "$bin_root/current/baldosa" ]] || die "no release of the binary yet"
@@ -394,6 +395,7 @@ run() {
 smoke() {
     local path failed=0
     local -a paths=(/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /)
+    if app_enabled bus; then paths+=(/bus/api/healthz); fi
     # The store and messaging are checked once they run (deploys leave them out until
     # vars.STORE_ENABLED / vars.MESSAGING_ENABLED).
     if app_enabled store; then paths+=(/store/api/healthz /store/); fi

@@ -274,11 +274,11 @@ gets its list of apps and its own section from this service, on the public liste
 | `/admin/people/{id}/grant` | Sheet: the roles this admin may grant them |
 | `/admin/roles` | Every role, its permissions and how many people have it |
 | `/admin/sign-ins` | The latest sign-in events |
-| `/admin/bus…` | Identity's bus (`bus::admin`, [Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)): events, deliveries to subscribers, dead letters, the erasure schedule |
 
 Actions: `admin.people.search`, `admin.person.suspend` (also ends every session), `admin.person.restore`,
-`admin.person.sign_out`, `admin.role.grant`, `admin.role.revoke`, `admin.person.invite`, `admin.person.erase`,
-and the bus's `admin.bus.*`. Each one sets a state, so it is idempotent
+`admin.person.sign_out`, `admin.role.grant`, `admin.role.revoke`, `admin.person.invite`, `admin.person.erase`.
+Identity's events and the erasure schedule are in the admin site's Bus section (the `bus` app, filtered by
+app `identity`; [Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)). Each one sets a state, so it is idempotent
 by nature (an `Idempotency-Key` is accepted, not stored); each writes `admin_audit` (who, what, about whom)
 and evicts the person from the verify cache so apps see the change at once.
 
@@ -321,4 +321,4 @@ user ids only, so someone who has never signed in must exist first.
   of them. Messaging is the first (`messaging.people-sync`), with `[apps.messaging]` here for its calls to
   the internal API (its `service_secret` is empty by default; `just` sets the development one) and the role
   `messaging.admin`. A delivery that keeps failing is dead in that app's subscription, replayable in the
-  bus admin.
+  admin site's Bus section (the `bus` app, `[apps.bus]` here, role `bus.admin`).

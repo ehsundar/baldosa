@@ -1,6 +1,6 @@
 # ADR-0034 · One database, `baldosa`, with a schema per app, and one bus
 
-- **Status:** Accepted (2026-12-18, the owner; steps 1–3 built, see the end)
+- **Status:** Accepted (2026-12-18, the owner; steps 1–4 built, see the end)
 - **Date:** 2026-12-18
 - **Supersedes:** ADR-0027 (a bus in each app's database); the "own database" part of ADR-0018 and
   ADR-0033; the database names of ADR-0032 (dev databases stay on the VM, over the VPN)
@@ -93,6 +93,12 @@ PostgreSQL schemas and roles give the same boundary inside one database.
    apps answer grants on `<app>.grant.result` and ask messaging on `<app>.messaging.request`
    ([Bus §7](../../bus/docs/bus.md#7-users-and-topics)); `platform/deploy.sh` removes the secrets of the
    links that went (`obsolete_secrets`). The store's pull feed (`GET /internal/events`) stays for now.
-4. The `bus` app and its admin section; the apps' own bus screens go.
+4. The `bus` app and its admin section; the apps' own bus screens go. **Built**: `bus/server` (package
+   `bus-app`, `baldosa serve bus`, port 8091, `/bus/api`) serves the one Bus section, filterable by app
+   ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)), as role and OS user `bus` with `bus.admin.*`
+   (role `bus.admin`), and runs the upkeep (expired leases, pruning, `[bus.upkeep]`) that every app's beat
+   used to share; `retention_days` and `prune_every_secs` left the apps' `[<app>.bus]`. Identity's,
+   Baldosa's, the CMS's, the store's and messaging's bus screens and `<app>.admin.bus.*` permissions are
+   gone; the store's `admin.order.replay` needs `store.admin.order.replay`.
 5. Production: the cut-over runbook (platform §8), backups, the old databases dropped after a rehearsed
    restore.

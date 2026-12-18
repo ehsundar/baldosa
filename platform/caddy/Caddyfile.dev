@@ -69,6 +69,9 @@ http://localhost:8000 {
 	import messaging_public host.docker.internal:8088
 	import authed_api /messaging/api messaging host.docker.internal:8082 host.docker.internal:8088
 
+	# The bus app (bus/docs/bus.md §4): the API of the admin site's one Bus section.
+	import authed_api /bus/api bus host.docker.internal:8082 host.docker.internal:8091
+
 	redir /admin /admin/ 308
 	handle /admin/* {
 		reverse_proxy host.docker.internal:5176

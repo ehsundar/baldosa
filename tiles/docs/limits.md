@@ -230,6 +230,11 @@ handler's retries), `[limits.admin]`, `[limits.api]` (request bodies: 64 KB publ
 listener so an import batch fits) and `[limits.bus]`; override with
 `store.limits.<GROUP>.<KEY>`.
 
+The bus app's live in `bus/server/config/default.toml` ([Bus](../../bus/docs/bus.md) §4): `[limits.api]`
+(request body, BUI screen size) and `[limits.admin]` (rows per page, topics on the overview, rows of a
+timeline); how long the bus keeps finished messages and how often it prunes them is its `[upkeep]`
+(`retention_days` 30, `prune_every_secs`), not a cap. Override with `bus.limits.<GROUP>.<KEY>`.
+
 `GET /v1/config` includes a `limits` object with the client-relevant subset: `images` (accepted types, file
 size, dimensions, min crop, variant sizes, images per listing), `text` (all text caps) and `rentals` (active rentals,
 max days, max paid-ahead days). See [API §2.1](api.md#21-public).

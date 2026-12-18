@@ -458,16 +458,14 @@ or not answering), archived, or outside their active window show why instead of 
 
 Member (`[roles.member]`): `store.shop.checkout`, `store.shop.buy_with_coins`, `store.wallet.voucher.redeem`.
 Admin: `store.admin.view`, `store.admin.product.save`, `store.admin.product.archive`, `store.admin.plan.save`,
-`store.admin.order.refund`, `store.admin.bus.replay`, `store.admin.bus.skip`, `store.admin.bus.schedule`,
-`store.admin.bus.subscription`, `store.admin.wallet.grant`,
+`store.admin.order.refund`, `store.admin.order.replay`, `store.admin.wallet.grant`,
 `store.admin.voucher.create`, `store.admin.voucher.disable`. New role `store.admin` = `store.admin.*`;
-a later `store.support` could hold only `view` and `bus.replay`.
+a later `store.support` could hold only `view` and `order.replay`. The bus's own screens and actions are
+the bus app's (`bus.admin.*`, [Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)), not the store's.
 
 Exceptions to `store.<action id>` (`ui::permission_for`): the dev provider's `checkout.dev.pay` / `.fail`
-need `store.shop.checkout`; `admin.order.replay` and the bus's `admin.bus.replay[_matching]` need
-`store.admin.bus.replay`; `admin.bus.schedule.*` needs `store.admin.bus.schedule`;
-`admin.bus.subscription.*` needs `store.admin.bus.subscription`; searches that only navigate
-(`admin.orders.filter`, `admin.accounts.find`, the bus filters) need `store.admin.view`.
+need `store.shop.checkout`; searches that only navigate (`admin.orders.filter`, `admin.accounts.find`)
+need `store.admin.view`.
 
 ## 10. Admin
 
@@ -476,7 +474,7 @@ and the wallet's:
 
 | Group | Entries |
 |---|---|
-| Shop | Overview (sales today / 30 days **per currency charged**, plus settled totals in the account's currency; amounts in different currencies are never added together), orders needing attention, dead deliveries, subscriber health), Plans, Products (list, revisions; read-only when they come from the repository (§3.2), else the **JSON editor** with schema errors and archive), Orders (search by email / id; detail; refund; replay a grant), Invoices, Bus (the [bus admin screens](../../bus/docs/bus.md#4-seeing-what-happens): subscriptions, an order's timeline, dead letters, replay, schedules) |
+| Shop | Overview (sales today / 30 days **per currency charged**, plus settled totals in the account's currency; amounts in different currencies are never added together), orders needing attention, dead deliveries, subscriber health), Plans, Products (list, revisions; read-only when they come from the repository (§3.2), else the **JSON editor** with schema errors and archive), Orders (search by email / id; detail with its correlation id for the Bus section's timeline; refund; replay a grant), Invoices. The store's dead deliveries are counted on the overview; they are retried in the admin site's Bus section ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens), filtered by app `store`) |
 | Wallet | Overview (coins issued, held, spent; ledger check), Accounts (a person's balance and history; grant coins with memo), Vouchers, Holds |
 
 Refunds arrive with phase 2; the order screen already replays stuck grants.

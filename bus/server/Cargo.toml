@@ -1,0 +1,41 @@
+[package]
+name = "bus-app"
+description = "The `bus` app (ADR-0034): the one Bus admin section for every app, and the bus's upkeep (run by the `baldosa` binary)."
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+# No SQL of its own: it reads and repairs the bus through the bus crate (`bus::inspect`, `bus::ops`,
+# `bus::admin`), whose queries are checked against bus/.sqlx. So no sqlx.toml or .sqlx here.
+
+[dependencies]
+bui = { path = "../../bui/rust" }
+bui-server = { path = "../../bui/server" }
+bus = { path = "..", features = ["admin"] }
+kit.workspace = true
+
+anyhow = "1"
+axum = "0.8"
+clap = { version = "4", features = ["derive", "env"] }
+figment = { version = "0.10", features = ["toml", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "tls-rustls", "postgres", "macros", "migrate", "uuid", "time", "json", "sqlx-toml"] }
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "time", "sync"] }
+tower-http = { version = "0.6", features = ["trace", "limit"] }
+tracing = "0.1"
+uuid = { version = "1", features = ["v7", "serde"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+time = "0.3"
+tower = { version = "0.5", features = ["util"] }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"

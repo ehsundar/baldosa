@@ -1,4 +1,4 @@
-//! Documents and the bus in the admin screens (cms/docs/content-templates.md §9.6, bus/docs/bus.md).
+//! Documents in the admin screens (cms/docs/content-templates.md §9.6).
 //!
 //! | Route | Shows |
 //! |---|---|
@@ -6,7 +6,6 @@
 //! | `/admin/documents/{id}` | one document as people see it, with Hide / Unhide / Delete (and Edit for an editor document) |
 //! | `/admin/documents/new/{template}` | a new editor document (`create = "editor"` templates), with its `external_ref` |
 //! | `/admin/documents/{id}/edit` | an editor document's form |
-//! | `/admin/bus/…` | the bus's screens (`bus::admin`) |
 //!
 //! | Action | Params | |
 //! |---|---|---|
@@ -15,7 +14,6 @@
 //! | `admin.document.hide` | `id`, `reason` | hidden from everyone but its owner; apps are told (`document.saved`, `hidden`) |
 //! | `admin.document.unhide` | `id` | shown again |
 //! | `admin.document.delete` | `id` | deleted; apps are told (`document.deleted`) |
-//! | `admin.bus.*` | | the bus's actions (`bus::admin`) |
 
 use std::collections::BTreeMap;
 
@@ -52,10 +50,6 @@ fn owner_label(d: &repo::Doc) -> String {
         (_, Some(id)) => id.to_string(),
         (_, None) => "Editors".to_owned(),
     }
-}
-
-fn bus_error(e: bus::Error) -> ApiError {
-    ApiError::Internal(e.into())
 }
 
 pub async fn documents_list(
@@ -325,62 +319,8 @@ pub async fn edit_document(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> 
     ))
 }
 
-pub async fn bus_screen(
-    ctx: &Ctx,
-    path: &str,
-    query: &BTreeMap<String, String>,
-) -> Result<Screen, ApiError> {
-    let db = ctx.db();
-    let page = usize::try_from(ctx.config().limits.content.admin_page_size).unwrap_or(100);
-    let get = |k: &str| query.get(k).cloned();
-    let rest = path.trim_start_matches(bus::admin::ROUTE).trim_matches('/');
-    let segments: Vec<&str> = if rest.is_empty() {
-        Vec::new()
-    } else {
-        rest.split('/').collect()
-    };
-    let screen = match segments.as_slice() {
-        [] => Some(bus::admin::overview(db, page).await),
-        ["messages"] => {
-            let f = bus::admin::message_filter(get).ok_or(ApiError::NotFound)?;
-            Some(bus::admin::messages(db, &f, page).await)
-        }
-        ["messages", id] => bus::admin::message(db, id.parse().map_err(|_| ApiError::NotFound)?)
-            .await
-            .transpose(),
-        ["deliveries"] => {
-            let f = bus::admin::delivery_filter(get).ok_or(ApiError::NotFound)?;
-            Some(bus::admin::deliveries(db, &f, page).await)
-        }
-        ["deliveries", id] => bus::admin::delivery(db, id.parse().map_err(|_| ApiError::NotFound)?)
-            .await
-            .transpose(),
-        ["timeline", id] => Some(
-            bus::admin::timeline(db, id.parse().map_err(|_| ApiError::NotFound)?, page * 4).await,
-        ),
-        ["schedules"] => Some(bus::admin::schedules(db).await),
-        ["schedules", name] => bus::admin::schedule(db, name).await.transpose(),
-        ["log"] => {
-            let before = match query.get("before") {
-                Some(b) => Some(b.parse::<i64>().map_err(|_| ApiError::NotFound)?),
-                None => None,
-            };
-            Some(bus::admin::log(db, before, page).await)
-        }
-        _ => None,
-    };
-    screen.ok_or(ApiError::NotFound)?.map_err(bus_error)
-}
-
 pub async fn run(ctx: &Ctx, action_id: &str, p: &Params) -> Result<ActionResult, ActionError> {
     let user = ctx.signed_in()?.user_id;
-    if bus::admin::ACTIONS.contains(&action_id) {
-        return bus::admin::action(ctx.db(), &user.to_string(), action_id, p)
-            .await
-            .map_err(|e| ApiError::Internal(e.into()))?
-            .map(|r| r.invalidate([key()]))
-            .ok_or_else(|| ApiError::NotFound.into());
-    }
     let state = &ctx.state;
     if action_id == "admin.document.create" {
         let t = editor_template(ctx, &text(p, "template")?)?;

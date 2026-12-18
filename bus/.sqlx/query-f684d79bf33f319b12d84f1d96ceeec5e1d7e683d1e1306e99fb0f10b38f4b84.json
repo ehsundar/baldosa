@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT app AS \"app!\" FROM bus.subscriptions\n        UNION\n        SELECT app FROM bus.schedules\n        ORDER BY 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "app!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f684d79bf33f319b12d84f1d96ceeec5e1d7e683d1e1306e99fb0f10b38f4b84"
+}

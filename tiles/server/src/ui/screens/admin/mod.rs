@@ -1,7 +1,6 @@
 //! The admin area (`tiles/docs/api.md` §3.1): admin only (403 for members), served to every platform.
 
 pub mod audit;
-pub mod bus;
 pub mod reports;
 pub mod users;
 pub mod wallet;
@@ -42,7 +41,6 @@ pub fn admin_section() -> bui_server::admin::Section {
         .entry("Reports", "/admin/reports", Icon::Flag)
         .entry("World", "/admin/world", Icon::Grid)
         .entry("Audit log", "/admin/audit", Icon::History)
-        .entry("Bus", ::bus::admin::ROUTE, Icon::Inbox)
 }
 
 pub fn build_home<'a>(_: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Screen, ApiError>> {
@@ -77,16 +75,10 @@ pub fn home() -> Screen {
                     .action(Action::navigate("/admin/audit")),
             ]
         ),
-        section(
-            "Background work",
-            ui![row("Bus")
-                .icon(Icon::Inbox)
-                .subtitle("Schedules, retries and dead letters: see, filter, retry")
-                .action(Action::navigate(::bus::admin::ROUTE))]
-        ),
         caption(
             "Coins live in the platform wallet: balances, history and vouchers are in the store's \
-             admin.",
+             admin. Background work (schedules, retries, dead letters) is in the admin site's Bus \
+             section.",
         ),
     ])
 }

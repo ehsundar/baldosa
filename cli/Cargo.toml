@@ -13,13 +13,14 @@ path = "src/main.rs"
 # Each app is a feature; all are on by default. `--no-default-features --features store,cms` builds a
 # binary with only those.
 [features]
-default = ["identity", "tiles", "finexito", "cms", "store", "messaging"]
+default = ["identity", "tiles", "finexito", "cms", "store", "messaging", "bus"]
 identity = ["dep:identity"]
 tiles = ["dep:tiles"]
 finexito = ["dep:finexito"]
 cms = ["dep:cms"]
 store = ["dep:store"]
 messaging = ["dep:messaging"]
+bus = ["dep:bus-app"]
 
 [dependencies]
 kit.workspace = true
@@ -29,6 +30,7 @@ finexito = { workspace = true, optional = true }
 cms = { workspace = true, optional = true }
 store = { workspace = true, optional = true }
 messaging = { workspace = true, optional = true }
+bus-app = { workspace = true, optional = true }
 
 anyhow.workspace = true
 clap.workspace = true

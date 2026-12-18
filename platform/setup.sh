@@ -5,7 +5,7 @@
 #   sudo platform/setup.sh
 #
 # It installs Caddy, cloudflared, rclone and PostgreSQL 17 (platform/postgres/setup-host.sh), creates a
-# system user per app of the `baldosa` binary (identity, tiles, finexito, cms, store, messaging) and for
+# system user per app of the `baldosa` binary (identity, tiles, finexito, cms, store, messaging, bus) and for
 # cloudflared (`backup` already exists), the release and web directories, the secret files of cloudflared
 # and the backup from the templates in platform/env/ (never overwriting real ones; each app's
 # /etc/baldosa/secrets/<app>.toml is made empty by deploy.sh config: fill it in from
@@ -40,7 +40,7 @@ apt-get install -y -q caddy cloudflared rclone curl ca-certificates
 "$here/postgres/setup-host.sh"
 
 # --- users and directories ------------------------------------------------------------------------
-for user in identity tiles finexito cms store messaging cloudflared; do
+for user in identity tiles finexito cms store messaging bus cloudflared; do
     if ! id "$user" >/dev/null 2>&1; then
         useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
         log "created system user $user"

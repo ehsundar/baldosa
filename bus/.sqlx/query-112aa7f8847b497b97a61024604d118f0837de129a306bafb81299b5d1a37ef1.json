@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT d.id, d.message_id, m.topic, d.subscription, d.key, d.status, d.attempts,\n               d.next_attempt_at, d.last_error, d.result, d.created_at, d.finished_at\n        FROM bus.deliveries d JOIN bus.messages m ON m.id = d.message_id\n        WHERE ($1::text IS NULL OR d.subscription = $1)\n          AND ($2::text IS NULL OR d.status = $2)\n          AND ($3::text IS NULL OR bus.topic_matches($3, m.topic))\n          AND ($4::bigint IS NULL OR d.id < $4)\n        ORDER BY d.id DESC\n        LIMIT $5\n        ",
+  "query": "\n        SELECT d.id, d.message_id, m.topic, d.subscription, d.key, d.status, d.attempts,\n               d.next_attempt_at, d.last_error, d.result, d.created_at, d.finished_at\n        FROM bus.deliveries d\n        JOIN bus.messages m ON m.id = d.message_id\n        JOIN bus.subscriptions s ON s.name = d.subscription\n        WHERE ($1::text IS NULL OR d.subscription = $1)\n          AND ($2::text IS NULL OR d.status = $2)\n          AND ($3::text IS NULL OR bus.topic_matches($3, m.topic))\n          AND ($4::bigint IS NULL OR d.id < $4)\n          AND ($6::text IS NULL OR s.app = $6)\n        ORDER BY d.id DESC\n        LIMIT $5\n        ",
   "describe": {
     "columns": [
       {
@@ -142,7 +142,8 @@
         "Text",
         "Text",
         "Int8",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -160,5 +161,5 @@
       true
     ]
   },
-  "hash": "e9aeed66af7479a5f58f487eac390d4e6f13b0ba7bc28b34bc15bc70a50bb38d"
+  "hash": "112aa7f8847b497b97a61024604d118f0837de129a306bafb81299b5d1a37ef1"
 }

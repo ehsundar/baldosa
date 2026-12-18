@@ -1,6 +1,7 @@
 # Bus (pub/sub, retries, schedules on PostgreSQL)
 
-> **Status: built (2026-12-12); one bus for every app since 2026-12-18.** Decisions:
+> **Status: built (2026-12-12); one bus for every app, with one admin section and one upkeep in the
+> `bus` app, since 2026-12-18.** Decisions:
 > [ADR-0027](../../docs/adr/0027-postgres-bus.md), [ADR-0034](../../docs/adr/0034-one-database-schema-per-app.md)
 > (one database, one bus). Crate `bus/`; its users and their topics are in §7.
 
@@ -112,7 +113,8 @@ async fn handle(ctx: &mut Ctx, msg: &Delivered) -> Result<Outcome, HandlerError>
   A subscription removed from code is marked `retired`; its pending deliveries stay visible until purged.
 - **Claiming.** Workers (`bus.workers`, default 4) take due deliveries with
   `FOR UPDATE SKIP LOCKED`, set `running` and a lease (`locked_until`). A worker that dies leaves an expired
-  lease; the beat puts such deliveries back to `failed` with "lease expired" as the attempt's error.
+  lease; the bus app's upkeep puts such deliveries back to `failed` with "lease expired" as the attempt's
+  error.
 - **Ordering by key** (optional): a delivery is not claimed while an earlier delivery with the same
   `(subscription, key)` is not finished (`done`, `skipped` or `dead`). A dead one blocks its key until it is
   replayed or skipped by the admin, which is the point: nothing for that user happens out of order.
@@ -121,18 +123,22 @@ async fn handle(ctx: &mut Ctx, msg: &Delivered) -> Result<Outcome, HandlerError>
   `PgListener`. The beat covers missed notifications, delays and retries.
 - **The beat** (one task per app's bus; each beat is one transaction holding
   `pg_try_advisory_xact_lock(hashtext('bus.beat.<app>'))`, so one process leads per app when several run):
-  every second it (1) publishes the app's due schedules and moves `next_run_at`, (2) releases expired leases
-  (anyone's), (3) wakes this process's workers if any of its deliveries is due. Every `prune_every_secs`
-  whichever app holds `bus.prune` prunes old rows of the whole bus.
+  every second it (1) publishes the app's due schedules and moves `next_run_at`, (2) wakes this process's
+  workers if any of its deliveries is due.
+- **The upkeep** (`bus::Upkeep`, run once for the whole bus by the `bus` app, `baldosa serve bus`; each run
+  one transaction holding `pg_try_advisory_xact_lock(hashtext('bus.upkeep'))`): every `[bus.upkeep]
+  beat_ms` it releases expired leases (anyone's); every `prune_every_secs` it prunes old rows (below).
+  While the bus app is stopped, a crashed worker's delivery stays `running` and nothing is pruned;
+  everything else goes on. `baldosa bus upkeep` runs it once by hand.
 - **Lost work stays exactly once.** A worker marks a delivery done only if it is still `running` with the
-  attempt it claimed; if the beat took it back meanwhile (lease expired), the handler's transaction is
+  attempt it claimed; if the upkeep took it back meanwhile (lease expired), the handler's transaction is
   rolled back instead.
 - **Schedules**: `Every::secs(n)` or `Once::at(t)`, defined in code or created at run time (e.g. "expire this
   hold at 12:03" — though that is simpler as a delayed message). A schedule run is a normal message with
   `dedup_key = schedule:<name>:<due time>`, so two leaders can never fire the same tick twice. No cron syntax
   (no parser dependency); a schedule that must run "daily at 03:00" uses `Once::at` and reschedules itself.
-- **Retention**: `done` and `skipped` deliveries and their messages are kept `bus.retention_days` (default
-  30), `dead` ones until handled, then the same. Attempts go with their delivery. Business records (orders,
+- **Retention**: `done` and `skipped` deliveries and their messages are kept `[bus.upkeep] retention_days`
+  (the bus app's; default 30), `dead` ones until handled, then the same; the admin log as long. Attempts go with their delivery. Business records (orders,
   ledger) never depend on the bus's history; it is for seeing and debugging.
 
 ## 4. Seeing what happens
@@ -143,37 +149,37 @@ Everything is in schema `bus` of the one database, so `psql` works (filter on `a
 SELECT * FROM bus.timeline WHERE correlation_id = '0193…';   -- a view: messages, deliveries, attempts in order
 ```
 
-The crate also offers ready-made **admin screens** (BUI, feature `admin`) that an app mounts in its admin
-section, needing `<app>.admin.view` to look and `<app>.admin.bus.*` to act. Since the bus is one, each
-app's screens already show all of it; they move to one Bus section of their own, filterable by app
-(ADR-0034, step 4):
+The **Bus section** of the admin site is served by the `bus` app (crate `bus/server`, package `bus-app`;
+`baldosa serve bus`, port 8091, `/bus/api` through the gateway; ADR-0034): one section for every app's
+part of the bus, built from `bus::admin` (BUI, feature `admin`) on `bus::inspect` and `bus::ops`. It
+connects as the bus's role, which owns schema `bus`, and has no tables of its own. Screens need
+`bus.admin.view`; each action `bus.<action id>` (`bus.admin.bus.replay`…); the role `bus.admin` grants
+`bus.admin.*`, and `admin` has it through `*`. No app has bus screens of its own any more.
 
-| Screen | Shows / does |
+**By app.** Every list can be narrowed to one app: a **message** belongs to the app that published it
+(`bus.messages.app`, the topic's first segment); a **delivery**, **subscription** or **schedule** to the
+app it runs in (`subscriptions.app`, `schedules.app`). So "tiles' messages" are what Baldosa published,
+and "tiles' deliveries" are what Baldosa handled, whoever published it. A **timeline** is never narrowed:
+one correlation id is one story across apps.
+
+| Route (in the section) | Screen |
 |---|---|
-| Overview | Per subscription: pending, running, failed, dead, oldest due, last success; schedules with next run |
-| Messages | Search by topic, key, correlation id, time; a message's payload and its deliveries |
-| Timeline | A correlation id end to end: who published what, which handler ran, each attempt's outcome and timing |
-| Dead letters | Replay (a new attempt, same delivery id), skip with a note; both audited |
-| Schedules | Pause, resume, run now |
+| `/admin?app` | Subscriptions with waiting / retrying / dead counts, "retry all dead", recent topics, the apps to narrow to |
+| `/admin/messages?app&topic&key&correlation&subscription&status` | Filter form (app, topic or pattern, key, correlation id, subscription, status) and list |
+| `/admin/messages/{id}` | Who published it, payload, headers, deliveries, timeline and causing message |
+| `/admin/deliveries?app&subscription&status&topic` | Filter form, list, "retry all matching", pause / resume the subscription |
+| `/admin/deliveries/{id}` | Attempts with outcome, timing, worker and error; retry now, skip |
+| `/admin/timeline/{correlation}` | One story end to end, across apps |
+| `/admin/schedules?app`, `/admin/schedules/{name}` | Next and last run; run now, pause, resume |
+| `/admin/log` | Replays, skips and pauses: who, when, what (`bus.admin_log`) |
 
-As built (`bus::admin`), under `/admin/bus`; the app adds one screen route and one action route per entry
-and a section entry (Baldosa: `ui::screens::admin::bus`):
-
-| Route | Screen |
-|---|---|
-| `/admin/bus` | Subscriptions with waiting / retrying / dead counts, "retry all dead", recent topics |
-| `/admin/bus/messages?topic&key&correlation&subscription&status` | Filter form (topic may be a pattern) and list |
-| `/admin/bus/messages/{id}` | Payload, headers, deliveries, timeline and causing message |
-| `/admin/bus/deliveries?subscription&status&topic` | Filter form, list, "retry all matching", pause / resume the subscription |
-| `/admin/bus/deliveries/{id}` | Attempts with outcome, timing, worker and error; retry now, skip |
-| `/admin/bus/timeline/{correlation}` | One story end to end |
-| `/admin/bus/schedules`, `/admin/bus/schedules/{name}` | Next and last run; run now, pause, resume |
-| `/admin/bus/log` | Replays, skips and pauses: who, when, what (`bus.admin_log`) |
-
-Actions: `admin.bus.messages.filter`, `admin.bus.deliveries.filter`, `admin.bus.replay`,
-`admin.bus.replay_matching`, `admin.bus.skip`, `admin.bus.subscription.{pause,resume}`,
-`admin.bus.schedule.{pause,resume,run}`. The same operations are plain functions (`bus::ops`, `bus::inspect`)
-for a CLI.
+The admin site shows them at `/admin/bus/…` (ADR-0024). Actions: `admin.bus.messages.filter`,
+`admin.bus.deliveries.filter`, `admin.bus.replay`, `admin.bus.replay_matching`, `admin.bus.skip`,
+`admin.bus.subscription.{pause,resume}`, `admin.bus.schedule.{pause,resume,run}`. Each moves a delivery,
+subscription or schedule only out of a given state (and says so when it no longer is), so repeating one is
+harmless and the bus app keeps no idempotency records. The same operations are plain functions
+(`bus::ops`, `bus::inspect`) for a CLI. An app's own screens may show a count from `bus::inspect` (the
+store's dead deliveries) and point to the Bus section; they never act on the bus themselves.
 
 `tracing` spans carry `message_id`, `delivery_id`, `correlation_id` and `subscription`.
 
@@ -194,9 +200,10 @@ its own version table, so apps keep their `migrations/` as they are. Its queries
 against its own offline cache (`bus/.sqlx`): `bus/sqlx.toml` points its macros at `BUS_DATABASE_URL`, so an
 app building it with its own `DATABASE_URL` still uses the cache. `just bus-prepare` builds schema `bus` in a
 scratch database next to `baldosa_dev` (never the shared one) and refreshes the cache (CI checks it with `bus/prepare.sh --check`). Workers,
-beat, lease, handler timeout, retention, batch size and back-off defaults are in each app's `[bus]`;
-payload, headers, name, key and error sizes in `[limits.bus]` ([Limits](../../tiles/docs/limits.md) §8). The crate has
-no defaults of its own.
+beat, lease, handler timeout, batch size and back-off defaults are in each app's `[<app>.bus]`;
+payload, headers, name, key and error sizes in `[limits.bus]` ([Limits](../../tiles/docs/limits.md) §8);
+the upkeep's (lease release, retention, pruning) in the bus app's `[bus.upkeep]`. The crate has no
+defaults of its own.
 
 ## 6. What it is not
 

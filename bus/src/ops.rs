@@ -83,17 +83,20 @@ pub async fn replay_matching(
           AND d.status = $1
           AND ($2::text IS NULL OR d.subscription = $2)
           AND ($3::text IS NULL OR bus.topic_matches($3, m.topic))
+          AND ($4::text IS NULL OR split_part(d.subscription, '.', 1) = $4)
         "#,
         status,
         filter.subscription,
         filter.topic,
+        filter.app,
     )
     .execute(&mut *tx)
     .await?
     .rows_affected();
     if n > 0 {
         let target = format!(
-            "deliveries:{status}:{}:{}",
+            "deliveries:{status}:{}:{}:{}",
+            filter.app.as_deref().unwrap_or("*"),
             filter.subscription.as_deref().unwrap_or("*"),
             filter.topic.as_deref().unwrap_or("#")
         );

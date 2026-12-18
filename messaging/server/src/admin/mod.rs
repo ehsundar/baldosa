@@ -9,7 +9,6 @@
 //! | `/admin/templates…` | Templates and their copy ([`templates`]) |
 //! | `/admin/campaigns…` | Campaigns: compose, test, schedule, start, pause, cancel ([`campaigns`]) |
 //! | `/admin/suppressions…` | Addresses no longer sent to ([`suppressions`]) |
-//! | `/admin/bus/…` | The bus's screens (`bus::admin`) |
 
 pub mod actions;
 pub mod campaigns;
@@ -32,7 +31,6 @@ pub fn admin_section() -> bui_server::admin::Section {
         .entry("Campaigns", "/admin/campaigns", bui::Icon::Mail)
         .entry("Suppressions", "/admin/suppressions", bui::Icon::Warning)
         .entry("Outbox", "/admin/outbox", bui::Icon::Archive)
-        .entry("Bus", bus::admin::ROUTE, bui::Icon::Refresh)
 }
 
 /// The invalidation key every admin screen lists.

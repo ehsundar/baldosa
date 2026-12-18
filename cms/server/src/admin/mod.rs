@@ -19,7 +19,6 @@ pub fn admin_section() -> bui_server::admin::Section {
         .icon(bui::Icon::Folder)
         .entry("Content", "/admin", bui::Icon::Folder)
         .entry("Documents", "/admin/documents", bui::Icon::Inbox)
-        .entry("Bus", bus::admin::ROUTE, bui::Icon::Refresh)
 }
 
 /// The invalidation key every admin screen lists.

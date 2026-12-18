@@ -5,7 +5,7 @@
 #
 # Only what differs from each app's compiled-in defaults (<app>/config/default.toml) is here; secrets
 # never are (platform/config/secrets.example.toml shows what each secrets file holds). Each app has its own
-# database, role and OS user, named after it (peer authentication over the Unix socket).
+# schema of `baldosa`, role and OS user, named after it (peer authentication over the Unix socket).
 
 environment = "production"
 
@@ -100,3 +100,10 @@ url = "postgres://messaging@localhost/baldosa?host=/var/run/postgresql"
 
 [messaging.channels.email]
 connector = "resend"
+
+# --- bus: 8091 public (/bus/api); the admin site's Bus section and the bus's upkeep ---------------------
+[bus.server]
+bind = "127.0.0.1:8091"
+
+[bus.database]
+url = "postgres://bus@localhost/baldosa?host=/var/run/postgresql"

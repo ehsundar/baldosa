@@ -1,0 +1,47 @@
+# The `bus` app's configuration: defaults for local development (bus/docs/bus.md §4, ADR-0034).
+#
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. the top-level `environment` of the configuration
+#   3. the [bus] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_BUS__<SECTION>__<KEY> (double underscore between levels)
+#
+# The app's own `[bus]` section is this whole file; each other app's part of the bus is its
+# `[<app>.bus]`. Every cap lives under [limits]. No magic numbers in code.
+
+# "development" or "production" (usually set once, at the top level of the configuration).
+environment = "development"
+
+[server]
+# Loopback only: the gateway (Caddy) is the way in (/bus/api) and adds the identity headers.
+bind = "127.0.0.1:8091"
+
+[database]
+# The bus's own role, which owns schema `bus` (platform/postgres/platform-db.sh).
+url = "postgres://bus_dev:bus_dev@db.vpn.internal:5432/baldosa_dev"
+max_connections = 5
+acquire_timeout_secs = 5
+# Applies the bus's migrations at start-up (every app does too; the first to start wins).
+migrate_on_start = true
+
+[upkeep]
+# What belongs to the whole bus, run once, here (bus/docs/bus.md §3): expired leases are released
+# every beat_ms; finished messages older than retention_days (and the admin log) are pruned every
+# prune_every_secs, batch_size messages at a time.
+beat_ms          = 1_000
+retention_days   = 30
+prune_every_secs = 60
+batch_size       = 500
+
+[limits.api]
+# Largest request body, in bytes.
+body_bytes = 65536
+# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15).
+bui_screen_bytes = 200000
+
+[limits.admin]
+# Rows per page of the admin lists, and topics on the overview.
+page_size    = 100
+topics_shown = 30
+# Rows of one timeline (a correlation id's story).
+timeline_rows = 400

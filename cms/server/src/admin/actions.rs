@@ -30,9 +30,7 @@ const ACTIONS: [&str; 9] = [
 ];
 
 pub fn exists(action_id: &str) -> bool {
-    ACTIONS.contains(&action_id)
-        || super::documents::ACTIONS.contains(&action_id)
-        || bus::admin::ACTIONS.contains(&action_id)
+    ACTIONS.contains(&action_id) || super::documents::ACTIONS.contains(&action_id)
 }
 
 fn refused(r: Refusal) -> ActionError {

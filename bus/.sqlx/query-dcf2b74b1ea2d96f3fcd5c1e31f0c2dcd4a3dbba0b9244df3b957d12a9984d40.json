@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT s.name, s.pattern, s.status, s.max_attempts,\n               count(*) FILTER (WHERE d.status = 'pending') AS \"pending!\",\n               count(*) FILTER (WHERE d.status = 'running') AS \"running!\",\n               count(*) FILTER (WHERE d.status = 'failed') AS \"failed!\",\n               count(*) FILTER (WHERE d.status = 'dead') AS \"dead!\",\n               count(*) FILTER (WHERE d.status = 'done') AS \"done!\",\n               count(*) FILTER (WHERE d.status = 'skipped') AS \"skipped!\",\n               min(d.next_attempt_at) FILTER (WHERE d.status IN ('pending', 'failed')) AS oldest_due,\n               max(d.finished_at) FILTER (WHERE d.status = 'done') AS last_done\n        FROM bus.subscriptions s\n        LEFT JOIN bus.deliveries d ON d.subscription = s.name\n        GROUP BY s.name\n        ORDER BY s.status = 'retired', s.name\n        ",
+  "query": "\n        SELECT s.name, s.app, s.pattern, s.status, s.max_attempts,\n               count(*) FILTER (WHERE d.status = 'pending') AS \"pending!\",\n               count(*) FILTER (WHERE d.status = 'running') AS \"running!\",\n               count(*) FILTER (WHERE d.status = 'failed') AS \"failed!\",\n               count(*) FILTER (WHERE d.status = 'dead') AS \"dead!\",\n               count(*) FILTER (WHERE d.status = 'done') AS \"done!\",\n               count(*) FILTER (WHERE d.status = 'skipped') AS \"skipped!\",\n               min(d.next_attempt_at) FILTER (WHERE d.status IN ('pending', 'failed')) AS oldest_due,\n               max(d.finished_at) FILTER (WHERE d.status = 'done') AS last_done\n        FROM bus.subscriptions s\n        LEFT JOIN bus.deliveries d ON d.subscription = s.name\n        WHERE ($1::text IS NULL OR s.app = $1)\n        GROUP BY s.name\n        ORDER BY s.status = 'retired', s.name\n        ",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "app",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "app"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "pattern",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "max_attempts",
         "type_info": "Int4",
         "origin": {
@@ -48,58 +59,61 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "pending!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "running!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "failed!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "dead!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "done!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "skipped!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "oldest_due",
         "type_info": "Timestamptz",
         "origin": "Expression"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "last_done",
         "type_info": "Timestamptz",
         "origin": "Expression"
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Text"
+      ]
     },
     "nullable": [
+      false,
       false,
       false,
       false,
@@ -114,5 +128,5 @@
       null
     ]
   },
-  "hash": "2998be95ac5fe51c2e5306ef4219624af8a0bb4685ab4e25b9de6bb08a7a8407"
+  "hash": "dcf2b74b1ea2d96f3fcd5c1e31f0c2dcd4a3dbba0b9244df3b957d12a9984d40"
 }

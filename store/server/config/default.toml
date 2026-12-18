@@ -81,14 +81,12 @@ app = "tiles"
 
 [bus]
 # The bus (bus/docs/bus.md, ADR-0027): payments and fulfilment run on it, in this database (schema `bus`).
-# Runs inside `serve`; the admin screens are at /admin/bus.
+# Runs inside `serve`; its admin screens are the admin site's Bus section (the `bus` app).
 workers              = 4
 beat_ms              = 1_000
 lease_secs           = 120
 # A handler running longer is stopped and retried. Shorter than lease_secs, longer than an app call.
 handler_timeout_secs = 60
-retention_days       = 30
-prune_every_secs     = 60
 batch_size           = 500
 # Default retries of local handlers: min(retry_max_ms, retry_base_ms × 2^(attempt − 1)) ± 20 %, then dead.
 retry_base_ms        = 5_000

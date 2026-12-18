@@ -96,13 +96,11 @@ email = true
 email = false
 
 [bus]
-# The bus (bus/docs/bus.md): every step of a message, copy checks and people events. Admin: /admin/bus.
+# The bus (bus/docs/bus.md): every step of a message, copy checks and people events. Admin: the admin site's Bus section.
 workers              = 4
 beat_ms              = 1_000
 lease_secs           = 60
 handler_timeout_secs = 30
-retention_days       = 30
-prune_every_secs     = 60
 batch_size           = 500
 retry_base_ms        = 2_000
 retry_max_ms         = 600_000

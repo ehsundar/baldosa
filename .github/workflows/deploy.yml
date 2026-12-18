@@ -316,7 +316,7 @@ jobs:
             \$d config /opt/platform/src --releases-follow
             # Messaging's shared secrets first, so the apps restart with them.
             if [ '$MESSAGING_ENABLED' = true ]; then \$d messaging-link; fi
-            apps='identity tiles finexito cms'
+            apps='identity tiles finexito cms bus'
             if [ '$STORE_ENABLED' = true ]; then apps=\"\$apps store\"; fi
             if [ '$MESSAGING_ENABLED' = true ]; then apps=\"\$apps messaging\"; fi
             \$d release baldosa $GITHUB_SHA \$r/baldosa.tar.gz \$apps
@@ -341,7 +341,7 @@ jobs:
 
       - name: Public check
         run: |
-          paths="/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /"
+          paths="/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /bus/api/healthz /"
           if [ "$STORE_ENABLED" = true ]; then paths="$paths /store/api/healthz /store/"; fi
           if [ "$MESSAGING_ENABLED" = true ]; then paths="$paths /messaging/api/healthz"; fi
           for p in $paths; do

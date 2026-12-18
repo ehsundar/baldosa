@@ -70,6 +70,7 @@ jobs:
       BALDOSA_CMS__DATABASE__URL: postgres://cms_ci:cms_ci@localhost:5432/baldosa_ci
       BALDOSA_STORE__DATABASE__URL: postgres://store_ci:store_ci@localhost:5432/baldosa_ci
       BALDOSA_MESSAGING__DATABASE__URL: postgres://messaging_ci:messaging_ci@localhost:5432/baldosa_ci
+      BALDOSA_BUS__DATABASE__URL: postgres://bus_ci:bus_ci@localhost:5432/baldosa_ci
     steps:
       - uses: actions/checkout@v4
       - name: Install toolchain (from rust-toolchain.toml)
@@ -115,6 +116,7 @@ jobs:
           REQUIRE_MINIO_TESTS: "1"
         run: |
           DATABASE_URL="$BUS_DATABASE_URL" cargo test --locked -p bus --all-features
+          DATABASE_URL="$BUS_DATABASE_URL" cargo test --locked -p bus-app
           for app in identity tiles finexito cms store messaging; do
             url="${app^^}_DATABASE_URL"
             DATABASE_URL="${!url}" cargo test --locked -p "$app"

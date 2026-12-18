@@ -1,5 +1,5 @@
-//! `bus`: pub/sub, retries, dead letters and one-second schedules inside an app's own PostgreSQL
-//! (ADR-0027, `bus/docs/bus.md`).
+//! `bus`: pub/sub, retries, dead letters and one-second schedules in the platform's one PostgreSQL
+//! database, schema `bus` (ADR-0027, ADR-0034, `bus/docs/bus.md`).
 //!
 //! - [`Publisher::publish`] writes a message in the caller's transaction and fans it out to one delivery
 //!   per matching subscription, so the message exists if and only if the change committed.
@@ -7,8 +7,9 @@
 //!   [`Bus::run`] runs the workers, the `LISTEN` wake-ups and the one-second beat until shutdown.
 //! - A handler gets a [`Ctx`] holding an open transaction; the worker marks the delivery done in that
 //!   same transaction, so a local handler's effect is exactly once.
+//! - [`Upkeep`] releases expired leases and prunes old rows, once for the whole bus (the `bus` app).
 //! - [`inspect`] and [`ops`] read and repair what happened (also from `psql`: schema `bus`); with the
-//!   `admin` feature, [`admin`] offers ready-made BUI screens and actions.
+//!   `admin` feature, [`admin`] offers the BUI screens and actions the `bus` app serves.
 //!
 //! It knows nothing about what flows through it: topics are strings, payloads JSON.
 
@@ -22,11 +23,12 @@ mod publish;
 mod retry;
 mod runtime;
 pub mod schedules;
+mod upkeep;
 
 #[cfg(feature = "admin")]
 pub mod admin;
 
-pub use config::{Config, Limits};
+pub use config::{Config, Limits, UpkeepConfig};
 pub use handler::{Ctx, Delivered, Handler, HandlerError, HandlerFn, HandlerResult, Outcome};
 pub use message::Message;
 pub use names::{is_pattern, is_topic, matches as topic_matches};
@@ -34,6 +36,7 @@ pub use publish::{Published, Publisher};
 pub use retry::Retry;
 pub use runtime::{Builder, Bus};
 pub use schedules::{Every, Once, When};
+pub use upkeep::Upkeep;
 
 /// What the bus's own calls can fail with.
 #[derive(Debug, thiserror::Error)]

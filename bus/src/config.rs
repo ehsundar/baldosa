@@ -1,5 +1,5 @@
 //! `[bus]` and `[limits.bus]`: every number the bus uses comes from the app's configuration
-//! (`tiles/docs/limits.md`); the crate has no defaults of its own.
+//! (`tiles/docs/limits.md`) and the upkeep's from the `bus` app's; the crate has no defaults of its own.
 
 use std::time::Duration;
 
@@ -19,16 +19,44 @@ pub struct Config {
     pub lease_secs: u64,
     /// A handler running longer is stopped and retried. Must be shorter than the lease.
     pub handler_timeout_secs: u64,
-    /// Finished messages, deliveries and attempts are kept this long (dead ones until handled).
-    pub retention_days: u32,
-    /// How often old rows are pruned.
-    pub prune_every_secs: u64,
-    /// Schedules fired and messages pruned per beat.
+    /// Schedules fired per beat.
     pub batch_size: u32,
     /// Default retry policy of a subscription: `min(max, base × 2^(attempt − 1))` ± 20 %.
     pub retry_base_ms: u64,
     pub retry_max_ms: u64,
     pub max_attempts: u32,
+}
+
+/// The bus's upkeep, run once for the whole bus by the `bus` app (ADR-0034): expired leases and old
+/// rows (`[bus.upkeep]` in the `bus` app's configuration).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UpkeepConfig {
+    /// How often expired leases are released, in milliseconds.
+    pub beat_ms: u64,
+    /// Finished messages, deliveries and attempts are kept this long (dead ones until handled), and
+    /// the admin log too.
+    pub retention_days: u32,
+    /// How often old rows are pruned.
+    pub prune_every_secs: u64,
+    /// Messages pruned per run.
+    pub batch_size: u32,
+}
+
+impl UpkeepConfig {
+    /// Whether the configuration can work.
+    pub fn validate(&self) -> Result<(), Error> {
+        if self.beat_ms == 0
+            || self.retention_days == 0
+            || self.prune_every_secs == 0
+            || self.batch_size == 0
+        {
+            return Err(Error::Config(
+                "beat_ms, retention_days, prune_every_secs and batch_size must be positive".into(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Caps on what may be published (`[limits.bus]`).
@@ -60,8 +88,8 @@ impl Config {
         if self.handler_timeout_secs == 0 || self.handler_timeout_secs >= self.lease_secs {
             return bad("handler_timeout_secs must be positive and shorter than lease_secs");
         }
-        if self.retention_days == 0 || self.prune_every_secs == 0 || self.batch_size == 0 {
-            return bad("retention_days, prune_every_secs and batch_size must be positive");
+        if self.batch_size == 0 {
+            return bad("batch_size must be positive");
         }
         self.default_retry().validate()
     }

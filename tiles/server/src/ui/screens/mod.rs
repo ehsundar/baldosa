@@ -92,51 +92,6 @@ pub static ROUTES: &[ScreenRoute] = &[
         build: admin::audit::build,
     },
     ScreenRoute {
-        pattern: "/admin/bus",
-        access: Access::Admin,
-        build: admin::bus::build_overview,
-    },
-    ScreenRoute {
-        pattern: "/admin/bus/messages",
-        access: Access::Admin,
-        build: admin::bus::build_messages,
-    },
-    ScreenRoute {
-        pattern: "/admin/bus/messages/{id}",
-        access: Access::Admin,
-        build: admin::bus::build_message,
-    },
-    ScreenRoute {
-        pattern: "/admin/bus/deliveries",
-        access: Access::Admin,
-        build: admin::bus::build_deliveries,
-    },
-    ScreenRoute {
-        pattern: "/admin/bus/deliveries/{id}",
-        access: Access::Admin,
-        build: admin::bus::build_delivery,
-    },
-    ScreenRoute {
-        pattern: "/admin/bus/timeline/{correlation}",
-        access: Access::Admin,
-        build: admin::bus::build_timeline,
-    },
-    ScreenRoute {
-        pattern: "/admin/bus/schedules",
-        access: Access::Admin,
-        build: admin::bus::build_schedules,
-    },
-    ScreenRoute {
-        pattern: "/admin/bus/schedules/{name}",
-        access: Access::Admin,
-        build: admin::bus::build_schedule,
-    },
-    ScreenRoute {
-        pattern: "/admin/bus/log",
-        access: Access::Admin,
-        build: admin::bus::build_log,
-    },
-    ScreenRoute {
         pattern: "/tile/{x}/{y}/actions",
         access: Access::Public,
         build: tile::build_actions,

@@ -9,7 +9,7 @@ publish = false
 [dependencies]
 bui = { path = "../../bui/rust" }
 bui-server = { path = "../../bui/server", features = ["markdown"] }
-bus = { path = "../../bus", features = ["admin"] }
+bus = { path = "../../bus" }
 kit.workspace = true
 media = { path = "../../media" }
 

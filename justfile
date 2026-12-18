@@ -94,6 +94,10 @@ store:
 messaging:
     {{ baldosa }} serve messaging
 
+# Run only the bus app (:8091; bus/docs/bus.md §4): the admin site's Bus section and the bus's upkeep.
+bus:
+    {{ baldosa }} serve bus
+
 # Run only the admin site's shell (:5176); through the gateway: http://localhost:8000/admin/. It shows the
 # section of every app that is running (`just dev` runs them all); grant yourself `admin` with `just grant`.
 admin:
@@ -107,8 +111,8 @@ cms-seed *args:
 store-seed *args:
     {{ baldosa }} store seed {{ args }}
 
-# Grant a role (admin, platform.admin, cms.editor, baldosa.admin, finexito.admin, store.admin, member;
-# identity/config/default.toml) to a local user.
+# Grant a role (admin, platform.admin, cms.editor, baldosa.admin, finexito.admin, store.admin,
+# messaging.admin, bus.admin, member; identity/config/default.toml) to a local user.
 grant email role:
     {{ baldosa }} identity admin grant {{ email }} {{ role }}
 
@@ -154,7 +158,7 @@ infra-down:
 # queries against them).
 migrate:
     # Offline build: the query cache must not depend on the migrations this recipe is about to apply.
-    for app in identity tiles finexito cms store messaging; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
+    for app in identity tiles finexito cms store messaging bus; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
 
 # New sequential SQL migration for Baldosa: just migration-add create_rentals
 migration-add name:
@@ -240,6 +244,7 @@ test:
     cargo test -p kit -p baldosa -p tiles-core -p bui -p media -p messaging-client
     cargo test -p bui-server --all-features
     DATABASE_URL="{{ bus_db }}" cargo test -p bus --all-features
+    DATABASE_URL="{{ bus_db }}" cargo test -p bus-app
     DATABASE_URL="{{ identity_db }}" cargo test -p identity
     DATABASE_URL="{{ tiles_db }}" cargo test -p tiles
     DATABASE_URL="{{ finexito_db }}" cargo test -p finexito

@@ -28,7 +28,7 @@ const ACTIONS: [&str; 8] = [
 ];
 
 pub fn exists(action_id: &str) -> bool {
-    ACTIONS.contains(&action_id) || bus::admin::ACTIONS.contains(&action_id)
+    ACTIONS.contains(&action_id)
 }
 
 /// Every Platform screen refreshes on this.
@@ -61,13 +61,6 @@ pub async fn run(ctx: &Ctx<'_>, action_id: &str, p: &Params) -> Result<ActionRes
     }
     if action_id == INVITE {
         return invite(ctx, p).await;
-    }
-    if bus::admin::ACTIONS.contains(&action_id) {
-        return bus::admin::action(ctx.db(), &ctx.admin.user_id.to_string(), action_id, p)
-            .await
-            .map_err(|e| AdminError::Internal(e.into()))?
-            .map(|r| r.invalidate([bus::admin::key()]))
-            .ok_or(AdminError::NotFound);
     }
     let id: Uuid = text(p, "id").parse().map_err(|_| AdminError::NotFound)?;
     let person = repo::person(ctx.db(), id)

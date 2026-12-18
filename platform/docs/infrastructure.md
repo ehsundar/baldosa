@@ -4,7 +4,7 @@
 ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md)). Cloudflare is the only way in: the
 Cloudflare Tunnel carries every hostname to **one native Caddy** on `127.0.0.1:8000`, which routes each path
 to **a process on loopback or a static directory** ([ADR-0017](../../docs/adr/0017-single-origin-path-routing.md)). The
-Rust apps (identity, tiles, finexito, cms, store, messaging) are **one binary, `baldosa`**, run as one systemd
+Rust apps (identity, tiles, finexito, cms, store, messaging, bus) are **one binary, `baldosa`**, run as one systemd
 unit per app (`baldosa@<app>`, [ADR-0033](../../docs/adr/0033-one-binary.md)), not containers; web builds are
 directories Caddy serves itself; **only Python would run in containers**, and today nothing does. PostgreSQL 17 runs on
 the host, one database (`baldosa`) with a schema per app and the shared bus ([ADR-0018](../../docs/adr/0018-shared-host-postgresql.md),
@@ -26,6 +26,7 @@ R2. The deploy workflow builds binaries and web builds, copies them to the VM as
 | `ehsandar.dev/store/*` | static `/srv/www/store/current` (SPA, like Baldosa's; `/store/checkout/dev/{order}` is a screen route like any other) | Store web app |
 | `ehsandar.dev/<app>/api/v1/ui/screens/inbox[/*]`, `…/ui/actions/inbox.*`, `…/v1/inbox/*` (Baldosa, Finexito, the store) | `forward_auth` with the app's id, then `messaging` on `127.0.0.1:8088` as `/v1/mounts/<app>/…` (`messaging_inbox`) | Each app's inbox and its bell ([Messaging §8](../../messaging/docs/messaging.md#8-the-inbox)) |
 | `ehsandar.dev/messaging/api/*` | `forward_auth` → `identity` `:8082/verify`, then `messaging` on `127.0.0.1:8088`, prefix stripped | Messaging's admin section |
+| `ehsandar.dev/bus/api/*` | `forward_auth` → `identity` `:8082/verify`, then `bus` on `127.0.0.1:8091`, prefix stripped | The admin site's Bus section ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)) |
 | `ehsandar.dev/messaging/hooks/*`, `ehsandar.dev/messaging/u/*` | `messaging` on `127.0.0.1:8088` as `/hooks/…`, `/u/…`, **no `forward_auth`** (`messaging_public`: the provider's signature, or the link's token, is the check) | Resend's webhooks; unsubscribe links |
 | `ehsandar.dev/*` (anything else) | static `/srv/www/landing/current` | The personal landing page ([`landing/`](../../landing)) |
 | `www.ehsandar.dev` | `308` to `ehsandar.dev` | |
@@ -111,6 +112,7 @@ flowchart TB
 | `baldosa@cms.service` | `baldosa serve cms` | User `cms`; `127.0.0.1:8084`, `:8087` internal (the apps' signed document calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (picture processing; its `cms.document.*` events); answers every app's `/pages/` and `/content/` mounts and picture uploads; secrets: storage (Baldosa's buckets, prefix `cms/`) and one shared secret per app ([CMS](../../cms/docs/cms.md), [Templates and documents](../../cms/docs/content-templates.md)) |
 | `baldosa@store.service` | `baldosa serve store` | User `store`; `127.0.0.1:8085` public, `:8086` internal (the apps' wallet calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus (payments, grants for apps, schedules) in-process; calls Stripe ([Store](../../store/docs/store.md)) |
 | `baldosa@messaging.service` | `baldosa serve messaging` | User `messaging`; `127.0.0.1:8088` public, `:8089` internal (identity's and the CMS's signed events, apps' message requests; never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (planning, sending through Resend, provider events); started once `vars.MESSAGING_ENABLED` is true ([Messaging](../../messaging/docs/messaging.md)) |
+| `baldosa@bus.service` | `baldosa serve bus` ([drop-in](../systemd/baldosa@bus.service.d/override.conf)) | User `bus` (peer → role `bus`, owner of schema `bus`); `127.0.0.1:8091`; health `/healthz`; the bus's migrations at start-up; the admin site's one Bus section for every app, and the bus's upkeep (expired leases, pruning), run here only ([Bus](../../bus/docs/bus.md)) |
 | `platform-backup.timer` → `.service` | [`platform/backup/`](../backup) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` (`baldosa`; one app: `pg_restore -n <app>`) → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
 | `postgresql@17-main` | The database server; database `baldosa`, schemas `identity`, `tiles`, `finexito`, `cms`, `store`, `messaging`, `bus` | see §3 |
 

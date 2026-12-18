@@ -1,6 +1,6 @@
 # The app template
 
-Every server app (identity, tiles, finexito, cms, store, messaging) is a library crate that implements
+Every server app (identity, tiles, finexito, cms, store, messaging, bus) is a library crate that implements
 `kit::App`, and the one binary `baldosa` (`cli/`) runs it ([ADR-0033](../../docs/adr/0033-one-binary.md)). This page is
 the template: follow it for a new app, and when an app differs, fix the app or this page.
 
@@ -104,12 +104,14 @@ Git, optional; `config/secrets.example.toml` shows its shape), `platform/config/
 | cms | `cms` | 8084 | 8087 |
 | store | `store` | 8085 | 8086 |
 | messaging | `messaging` | 8088 | 8089 |
+| bus (`bus/server`, package `bus-app`) | `bus` (owns schema `bus`) | 8091 | — |
 
 Every app has a schema named after it in the one database (`baldosa`; `baldosa_dev` in development, as
 `<app>_dev`; [ADR-0034](../../docs/adr/0034-one-database-schema-per-app.md)), and `pub const SCHEMA` next to
 its `connect`, which builds the pool with `kit::db::connect_options` (search path `<app>, public`). Its
 `sqlx.toml` puts its migrations' record in `<app>._sqlx_migrations`. In production each app runs as
-`baldosa@<app>.service`.
+`baldosa@<app>.service`. The bus app is the exception that proves the rule: it has no tables or queries
+of its own (it works on schema `bus` through the bus crate), so no `sqlx.toml` or `.sqlx`.
 
 ## 7. A new app
 

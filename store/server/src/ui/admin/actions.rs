@@ -11,7 +11,6 @@
 //! | `admin.wallet.grant` | `user_id`, `amount`, `memo` | coins from the mint, with a memo |
 //! | `admin.voucher.create` | `code?`, `amount`, `max_redemptions`, `days?`, `note` | a voucher |
 //! | `admin.voucher.disable` | `id` | disables a voucher |
-//! | `admin.bus.*` | | the bus's actions (`bus::admin`) |
 
 use bui::{Action, ActionResult, Params, Presentation, Tone};
 
@@ -46,7 +45,7 @@ const ACTIONS: [&str; 10] = [
 ];
 
 pub fn exists(action_id: &str) -> bool {
-    ACTIONS.contains(&action_id) || bus::admin::ACTIONS.contains(&action_id)
+    ACTIONS.contains(&action_id)
 }
 
 fn done(toast: impl Into<String>) -> ActionResult {
@@ -86,13 +85,6 @@ fn with_query(route: &str, pairs: &[(&str, &str)]) -> String {
 
 pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, ActionError> {
     let user = ctx.signed_in()?.user_id;
-    if bus::admin::ACTIONS.contains(&action_id) {
-        return bus::admin::action(ctx.db(), &user.to_string(), action_id, &p)
-            .await
-            .map_err(|e| ApiError::Internal(e.into()))?
-            .map(|r| r.invalidate([key()]))
-            .ok_or_else(|| ApiError::NotFound.into());
-    }
     let actor = Some(user);
     if ctx.config().catalogue.from_repo
         && matches!(
@@ -185,7 +177,7 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
                 }
                 flow::Replayed::Ran(_) => {}
             }
-            Ok(done("Replaying.").invalidate([bus::admin::key()]))
+            Ok(done("Replaying."))
         }
         "admin.orders.filter" => {
             let status = text(&p, "status");

@@ -1,6 +1,5 @@
 //! Admin actions (`tiles/docs/api.md` §3.2): `admin.grant`, `admin.wallet.resolve`, `admin.user.suspend`,
-//! `admin.user.reactivate`, `admin.user.search`, moderation, the world, and the bus's `admin.bus.*`
-//! (screens in `ui::screens::admin::bus`).
+//! `admin.user.reactivate`, `admin.user.search`, moderation and the world.
 //! Access is checked by the registry (admin only); each handler validates with the form its screen
 //! renders, then calls the same services as the CLI (`coins`, `admin`), which write the audit log.
 
@@ -399,29 +398,4 @@ pub fn user_search<'a>(
         };
         Ok(ActionResult::ok().then(Action::navigate_as(route, Presentation::Replace)))
     })
-}
-
-/// The bus's admin actions (`bus::admin`, `admin.bus.*`), each needing `baldosa.admin.bus.…`.
-macro_rules! bus_actions {
-    ($($name:ident => $id:ident),+ $(,)?) => {$(
-        pub fn $name<'a>(
-            ctx: &'a UiCtx,
-            values: Params,
-        ) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
-            crate::ui::screens::admin::bus::action(ctx, values, bus::admin::actions::$id)
-        }
-    )+};
-}
-
-bus_actions! {
-    bus_messages_filter => MESSAGES_FILTER,
-    bus_deliveries_filter => DELIVERIES_FILTER,
-    bus_replay => REPLAY,
-    bus_replay_matching => REPLAY_MATCHING,
-    bus_skip => SKIP,
-    bus_subscription_pause => SUBSCRIPTION_PAUSE,
-    bus_subscription_resume => SUBSCRIPTION_RESUME,
-    bus_schedule_pause => SCHEDULE_PAUSE,
-    bus_schedule_resume => SCHEDULE_RESUME,
-    bus_schedule_run => SCHEDULE_RUN,
 }

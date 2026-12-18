@@ -81,27 +81,8 @@ expression: "checked(admin::home())"
       ]
     },
     {
-      "type": "section",
-      "title": "Background work",
-      "children": [
-        {
-          "type": "row",
-          "title": "Bus",
-          "subtitle": "Schedules, retries and dead letters: see, filter, retry",
-          "leading": {
-            "type": "icon",
-            "icon": "inbox"
-          },
-          "action": {
-            "type": "navigate",
-            "route": "/admin/bus"
-          }
-        }
-      ]
-    },
-    {
       "type": "text",
-      "text": "Coins live in the platform wallet: balances, history and vouchers are in the store's admin.",
+      "text": "Coins live in the platform wallet: balances, history and vouchers are in the store's admin. Background work (schedules, retries, dead letters) is in the admin site's Bus section.",
       "style": "caption",
       "tone": "secondary"
     }

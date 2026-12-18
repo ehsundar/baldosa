@@ -74,7 +74,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 
 | Document | What it answers |
 |---|---|
-| [Bus](../bus/docs/bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in each app's PostgreSQL, with history for debugging |
+| [Bus](../bus/docs/bus.md) | A shared crate: pub/sub, retries, dead letters and one-second schedules in schema `bus` of the one database, with history for debugging; the `bus` app (`bus/server`) serves the admin site's one Bus section and runs the upkeep |
 
 ### Media (`media/docs/`)
 
@@ -140,7 +140,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0031](adr/0031-people-before-sign-in.md) | People can exist in identity before they first sign in | Accepted |
 | [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Accepted; one `baldosa_dev` since 0034 |
 | [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted; databases superseded by 0034 |
-| [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Accepted |
+| [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Accepted; steps 1–4 built |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

@@ -110,8 +110,6 @@ workers              = 2
 beat_ms              = 1_000
 lease_secs           = 60
 handler_timeout_secs = 30
-retention_days       = 30
-prune_every_secs     = 60
 batch_size           = 500
 retry_base_ms        = 5_000
 retry_max_ms         = 3_600_000
@@ -191,6 +189,16 @@ service_secret = ""
 # Campaigns page through their audience (a role, everyone, imported people): ids only.
 list_people = true
 
+# The bus app (bus/docs/bus.md §4, ADR-0034): no web app of its own; the one Bus section of the admin
+# site for every app's part of the bus (its API at /bus/api). It calls nothing here.
+[apps.bus]
+name = "Bus"
+path_prefix = "/bus"
+sign_in_methods = ["google", "dev"]
+skip_chooser = false
+redirect_uris = []
+service_secret = ""
+
 # Roles (ADR-0023, identity/docs/identity.md §12): named sets of permissions. Every action an app runs needs
 # the permission `<app>.<action id>`; a pattern ending in `.*` grants everything under it, `*` grants
 # everything. People get roles with `identity grant <email> <role>`; every new user gets
@@ -238,12 +246,16 @@ description = "Finexito's admin: how the app is used (counts only)."
 permissions = ["finexito.admin.*"]
 
 [roles."store.admin"]
-description = "The store's and wallet's admin: catalogue, orders and refunds, the bus, coin grants, vouchers."
+description = "The store's and wallet's admin: catalogue, orders and refunds, coin grants, vouchers."
 permissions = ["store.admin.*"]
 
 [roles."messaging.admin"]
-description = "Messaging's admin: messages, templates and their copy, the outbox, the bus."
+description = "Messaging's admin: messages, templates and their copy, the outbox."
 permissions = ["messaging.admin.*"]
+
+[roles."bus.admin"]
+description = "The bus of every app: messages, deliveries, timelines; replay, skip, pause, run schedules."
+permissions = ["bus.admin.*"]
 
 # Granting and revoking is limited to roles within the granter's own permissions, and suspending to
 # people with no more power than the admin (ADR-0024), so this role cannot make anyone an `admin`.

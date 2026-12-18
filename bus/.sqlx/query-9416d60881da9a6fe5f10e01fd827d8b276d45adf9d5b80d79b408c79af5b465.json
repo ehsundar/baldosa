@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT m.id, m.topic, m.key, m.correlation_id, m.published_at, m.available_at,\n               coalesce((SELECT array_agg(d.status ORDER BY d.subscription)\n                         FROM bus.deliveries d WHERE d.message_id = m.id), '{}') AS \"statuses!\"\n        FROM bus.messages m\n        WHERE ($1::text IS NULL OR bus.topic_matches($1, m.topic))\n          AND ($2::text IS NULL OR m.key = $2)\n          AND ($3::uuid IS NULL OR m.correlation_id = $3)\n          AND ($4::text IS NULL AND $5::text IS NULL OR EXISTS (\n              SELECT 1 FROM bus.deliveries d\n              WHERE d.message_id = m.id\n                AND ($4::text IS NULL OR d.subscription = $4)\n                AND ($5::text IS NULL OR d.status = $5)))\n          AND ($6::uuid IS NULL OR m.id < $6)\n        ORDER BY m.id DESC\n        LIMIT $7\n        ",
+  "query": "\n        SELECT m.id, m.topic, m.key, m.correlation_id, m.published_at, m.available_at,\n               coalesce((SELECT array_agg(d.status ORDER BY d.subscription)\n                         FROM bus.deliveries d WHERE d.message_id = m.id), '{}') AS \"statuses!\"\n        FROM bus.messages m\n        WHERE ($1::text IS NULL OR bus.topic_matches($1, m.topic))\n          AND ($2::text IS NULL OR m.key = $2)\n          AND ($3::uuid IS NULL OR m.correlation_id = $3)\n          AND ($4::text IS NULL AND $5::text IS NULL OR EXISTS (\n              SELECT 1 FROM bus.deliveries d\n              WHERE d.message_id = m.id\n                AND ($4::text IS NULL OR d.subscription = $4)\n                AND ($5::text IS NULL OR d.status = $5)))\n          AND ($6::uuid IS NULL OR m.id < $6)\n          AND ($8::text IS NULL OR m.app = $8)\n        ORDER BY m.id DESC\n        LIMIT $7\n        ",
   "describe": {
     "columns": [
       {
@@ -84,7 +84,8 @@
         "Text",
         "Text",
         "Uuid",
-        "Int8"
+        "Int8",
+        "Text"
       ]
     },
     "nullable": [
@@ -97,5 +98,5 @@
       null
     ]
   },
-  "hash": "4b9fbae2d56aae2a0306c8adac69e18c9f9b4e48ba2de54c967db1d36cdc63c0"
+  "hash": "9416d60881da9a6fe5f10e01fd827d8b276d45adf9d5b80d79b408c79af5b465"
 }

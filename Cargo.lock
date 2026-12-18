@@ -549,6 +549,7 @@ name = "baldosa"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "bus-app",
  "clap",
  "cms",
  "figment",
@@ -678,6 +679,31 @@ dependencies = [
  "thiserror",
  "time",
  "tokio",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "bus-app"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bui",
+ "bui-server",
+ "bus",
+ "clap",
+ "figment",
+ "http-body-util",
+ "kit",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tower",
+ "tower-http",
  "tracing",
  "uuid",
 ]
