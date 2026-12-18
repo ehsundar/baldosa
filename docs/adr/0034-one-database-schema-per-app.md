@@ -1,6 +1,6 @@
 # ADR-0034 · One database, `baldosa`, with a schema per app, and one bus
 
-- **Status:** Accepted (2026-12-18, the owner; steps 1–4 built, see the end)
+- **Status:** Accepted (2026-12-18, the owner; steps 1–4 built, step 5's runbook written, see the end)
 - **Date:** 2026-12-18
 - **Supersedes:** ADR-0027 (a bus in each app's database); the "own database" part of ADR-0018 and
   ADR-0033; the database names of ADR-0032 (dev databases stay on the VM, over the VPN)
@@ -78,7 +78,7 @@ PostgreSQL schemas and roles give the same boundary inside one database.
   they are the new boundary).
 - `sqlx::test` creates a database per test; each test database gets the schemas it needs from the
   migrations of the apps involved (an app's tests run its own and the bus's).
-- Production moves in one cut-over (runbook: platform §8): stop the apps, copy each app's `public` schema
+- Production moves in one cut-over ([platform runbook §9](../../platform/docs/runbooks/platform.md#9-one-off-one-database-the-adr-0034-cut-over)): stop the apps, copy each app's `public` schema
   into its schema in `baldosa`, start the new release, then keep the old databases until a restore has
   been rehearsed from the new backup. **Bus history is not carried over** (the owner, 2026-12-18: the
   apps are new); the old buses are dropped with the old databases.
@@ -101,5 +101,9 @@ PostgreSQL schemas and roles give the same boundary inside one database.
    used to share; `retention_days` and `prune_every_secs` left the apps' `[<app>.bus]`. Identity's,
    Baldosa's, the CMS's, the store's and messaging's bus screens and `<app>.admin.bus.*` permissions are
    gone; the store's `admin.order.replay` needs `store.admin.order.replay`.
-5. Production: the cut-over runbook (platform §8), backups, the old databases dropped after a rehearsed
-   restore.
+5. Production: the cut-over runbook, backups, the old databases dropped after a rehearsed restore.
+   **Written** ([platform runbook §9](../../platform/docs/runbooks/platform.md#9-one-off-one-database-the-adr-0034-cut-over)):
+   rehearse on last night's dumps, stop the apps, copy each old database's `public` into its schema of
+   `baldosa` through a scratch copy (the old databases are never changed), compare exact row counts, back
+   up `baldosa` alone, release; drop the old databases only after a restore of the new dump has been
+   rehearsed. Not run: production is the owner's.

@@ -11,7 +11,7 @@ from `/etc/platform/backup.env` ([ADR-0019](../../../docs/adr/0019-native-proces
 
 | Data | How | Where | Retention |
 |---|---|---|---|
-| PostgreSQL | `pg_dump -Fc` daily at 03:00 UTC by `platform-backup.service`; archive verified with `pg_restore --list` before upload | `baldosa-backups` `pg/<db>/YYYY/MM/DD.dump`, one per database in `BACKUP_DATABASES` (`identity tiles finexito cms store`) | 30 daily + 12 monthly (first of month), pruned after each successful backup; the newest dump is never pruned; bucket lifecycle deletes anything older than 400 days. The bucket lock refuses to overwrite a day's object, so only the first run of a day succeeds |
+| PostgreSQL | `pg_dump -Fc` daily at 03:00 UTC by `platform-backup.service`; archive verified with `pg_restore --list` before upload | `baldosa-backups` `pg/<db>/YYYY/MM/DD.dump`, one per database in `BACKUP_DATABASES`: `baldosa`, every app's schema and the bus in one dump (until the ADR-0034 cut-over, [platform runbook §9](platform.md#9-one-off-one-database-the-adr-0034-cut-over), one per app's database) | 30 daily + 12 monthly (first of month), pruned after each successful backup; the newest dump is never pruned; bucket lifecycle deletes anything older than 400 days. The bucket lock refuses to overwrite a day's object, so only the first run of a day succeeds |
 | Image originals | Objects in R2 (Cloudflare-durable); variants can be regenerated from them | `baldosa-private` `originals/…` | While referenced + 30 days |
 | Image variants | Immutable objects in R2; re-creatable from originals | `baldosa-public` `i/…` | While referenced + 30 days |
 | Published documents | Not backed up — regenerated from the database with `baldosa tiles admin publish --all` (after a database restore) or `--restore-missing` (objects lost from the bucket) | `baldosa-public` | — |
@@ -44,22 +44,29 @@ A failed run shows as a failed unit (`systemctl --failed`); alerting on it is a 
 
 ## Restore (production) [human]
 
-> Stop writes first so nothing is lost or duplicated. Example: `tiles`; the same for `identity`
-> (stop `baldosa@identity`).
+> Stop writes first so nothing is lost or duplicated. One database, `baldosa`, holds every app's schema
+> and the bus ([ADR-0034](../../../docs/adr/0034-one-database-schema-per-app.md)): restore **one app's schema**
+> (`pg_restore -n <app>`) when only that app is wrong, or the whole database. Example: `tiles`; the same
+> for any app (stop `baldosa@<app>`). Dumps before the cut-over ([platform runbook §9](platform.md#9-one-off-one-database-the-adr-0034-cut-over))
+> are per app (`pg/<app>/…`), with the app's tables in `public`: restore those as that runbook copies them.
 
 1. Fetch the dump and stop the app:
    ```bash
-   r2 fetch pg/tiles/2026/12/24.dump /tmp/tiles.dump   # before 2026-12-18: pg/baldosa/…
+   r2 fetch pg/baldosa/2026/12/24.dump /tmp/baldosa.dump
    systemctl stop baldosa@tiles
    ```
-2. Recreate the database and restore it **as its own role**, so the app still owns every object:
+2. Replace the app's schema with the dump's, **as its own role**, so the app still owns every object
+   (its messages on the bus stay as they are now; the bus is restored only with the whole database):
    ```bash
-   sudo -u postgres dropdb --force tiles
-   sudo -u postgres createdb --owner=tiles tiles
-   sudo -u postgres pg_restore --no-owner --no-acl --role=tiles --exit-on-error -d tiles /tmp/tiles.dump
-   /opt/platform/src/platform/postgres/setup-host.sh   # re-applies the CONNECT and schema grants
-   rm /tmp/tiles.dump
+   sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d baldosa -c "DROP SCHEMA tiles CASCADE"
+   sudo -u postgres pg_restore --no-owner --no-acl --role=tiles --exit-on-error -n tiles -d baldosa /tmp/baldosa.dump
+   /opt/platform/src/platform/postgres/setup-host.sh   # re-applies ownership, CONNECT and search paths
+   rm /tmp/baldosa.dump
    ```
+   The whole database instead: stop every app (`systemctl stop 'baldosa@*'`), `dropdb --force baldosa`,
+   run `setup-host.sh` (it recreates `baldosa`, its schemas and the bus's), drop each empty schema it made,
+   `pg_restore --exit-on-error -d baldosa` as `postgres` (owners as in the dump), `setup-host.sh` again,
+   then start every app.
 3. Start the app (migrations newer than the dump apply automatically) and republish the bucket so it matches
    the restored database (new versions are numbered above every key already in the bucket, so nothing
    written after the dump is overwritten):
@@ -68,7 +75,8 @@ A failed run shows as a failed unit (`systemctl --failed`); alerting on it is a 
    platform run tiles admin publish --all
    ```
 4. Check `platform smoke`, open the wall, check your wallet balance (it comes from the store; restore the
-   store's database the same way if coins look wrong, and run its wallet check in the store admin).
+   store's schema the same way if coins look wrong, and run its wallet check in the store admin). Dead or
+   stuck deliveries after a restore are in the admin site's Bus section.
 
 ## Restore rehearsal (local)
 
@@ -84,7 +92,7 @@ migrations and diffs the row counts. Everything it starts is removed on exit; th
 To rehearse a **production** dump locally, export read credentials for `baldosa-backups`
 (`R2_BACKUP_ENDPOINT`, `R2_BACKUP_PROVIDER=Cloudflare`, `R2_BACKUP_ACCESS_KEY_ID`,
 `R2_BACKUP_SECRET_ACCESS_KEY`) in your shell — never in a file in the repository — and run
-`just backup-rehearse pg/2026/12/24.dump`: it fetches, restores and prints counts (there is no source to
+`just backup-rehearse pg/baldosa/2026/12/24.dump`: it fetches, restores and prints counts (there is no source to
 diff against).
 
 ### Rehearsal log
