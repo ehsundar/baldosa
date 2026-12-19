@@ -79,6 +79,14 @@ pub enum Action {
     },
     /// Sign out natively (ends the session), then return to the grid.
     SignOut {},
+    /// Open the platform's print dialog for the current screen (BUI 1.3). Meant for screens with a
+    /// `document`; servers send it to 1.3 clients only, and [`crate::Screen::for_client`] drops
+    /// toolbar items that print for older ones.
+    Print {
+        /// Run by clients that do not know `print` (§9).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fallback: Option<Box<Action>>,
+    },
 }
 
 /// Target zoom for `grid_focus`, by level of detail (`tiles/docs/grid-and-rendering.md` §6).
@@ -108,6 +116,7 @@ impl Action {
             Self::GridFocus { .. } => "grid_focus",
             Self::SignIn { .. } => "sign_in",
             Self::SignOut {} => "sign_out",
+            Self::Print { .. } => "print",
         }
     }
 

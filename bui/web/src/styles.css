@@ -40,6 +40,7 @@
   --sidebar-ring: oklch(0.708 0 0);
   /* BUI roles: an app's accent (links, progress, the avatar), and the tones of badges and banners. */
   --brand: oklch(0.488 0.243 264.376);
+  --brand-light: oklch(0.488 0.243 264.376);
   --success: oklch(0.527 0.154 150.069);
   --warning: oklch(0.666 0.179 58.318);
   --info: oklch(0.546 0.245 262.881);
@@ -155,5 +156,115 @@
   }
   :where(:disabled, [aria-disabled='true'], [data-disabled]) {
     cursor: not-allowed;
+  }
+}
+
+/*
+ * Documents (BUI 1.3, bui/docs/server-driven-ui.md §4.1). render/document.ts marks <html> with
+ * data-bui-document (the paper) and data-bui-look while a document screen is shown; the screen marks its
+ * body data-bui-sheet and the shell its chrome data-bui-chrome. Unlayered, so these win over utilities.
+ */
+
+/* The sheet's colours: always light, whatever the theme (what you see is what prints). */
+[data-bui-sheet='paper'] {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --border: oklch(0.88 0 0);
+  --brand: var(--brand-light);
+  color-scheme: light;
+}
+
+/* `look: paper` on screen: an A4-wide sheet with a shadow, inside a wider column. */
+:root[data-bui-look='paper'] main {
+  max-width: calc(210mm + 4rem);
+}
+[data-bui-sheet='paper'] {
+  width: 100%;
+  max-width: 210mm;
+  min-height: 297mm;
+  margin-inline: auto;
+  padding: 14mm 16mm;
+  border-radius: 2px;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow:
+    0 1px 3px oklch(0 0 0 / 12%),
+    0 12px 32px oklch(0 0 0 / 10%);
+}
+@media (max-width: 40rem) {
+  [data-bui-sheet='paper'] {
+    min-height: 0;
+    padding: 1.25rem;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 16mm;
+  }
+  :root[data-bui-document] {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.4 0 0);
+    --secondary: oklch(0.96 0 0);
+    --secondary-foreground: oklch(0.2 0 0);
+    --border: oklch(0.85 0 0);
+    color-scheme: light;
+  }
+  :root[data-bui-document] body {
+    background: white;
+  }
+  /* Only the document prints: no shell, no other screen, no sheets, dialogs or toasts. */
+  :root[data-bui-document] [data-bui-chrome],
+  :root[data-bui-document] main:not(:has([data-bui-sheet])),
+  :root[data-bui-document] [role='dialog']:not(:has([data-bui-sheet])),
+  :root[data-bui-document] [data-slot$='-overlay'],
+  :root[data-bui-document] [data-sonner-toaster] {
+    display: none !important;
+  }
+  :root[data-bui-document] [data-bui-shell] {
+    min-height: 0;
+  }
+  :root[data-bui-document] main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  [data-bui-sheet] {
+    min-height: 0;
+    max-width: none;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: white;
+  }
+  /* Keep rows of a document together, and headings with what follows them. */
+  [data-bui-sheet] .bui-stack.flex-row,
+  [data-bui-sheet] [data-slot='card'],
+  [data-bui-sheet] li {
+    break-inside: avoid;
+  }
+  [data-bui-sheet] .bui-stack.flex-row,
+  [data-bui-sheet] :is(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+  /* Links (rich-text spans and `link`s are buttons) print as their text. */
+  [data-bui-sheet] :is(a, [data-bui-link]) {
+    color: inherit;
+    text-decoration: none;
   }
 }

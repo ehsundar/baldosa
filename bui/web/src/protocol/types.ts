@@ -27,7 +27,7 @@ export type {
 };
 
 /** Highest BUI version this client implements (`Baldosa-UI` header, §9). */
-export const BUI_VERSION = '1.2';
+export const BUI_VERSION = '1.3';
 
 export type ComponentType = Component['type'];
 export type ComponentOf<T extends ComponentType> = Extract<Component, { type: T }>;
@@ -87,6 +87,7 @@ export const ACTION_TYPES: ReadonlySet<string> = new Set<ActionType>([
   'grid_focus',
   'sign_in',
   'sign_out',
+  'print',
 ]);
 
 export const RESULT_STATUSES: ReadonlySet<string> = new Set<ResultStatus>([

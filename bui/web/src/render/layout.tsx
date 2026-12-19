@@ -58,7 +58,8 @@ export function StackNode({ node }: { node: ComponentOf<'vstack'> | ComponentOf<
   return (
     <div
       className={cn(
-        'flex min-w-0',
+        'bui-stack flex min-w-0',
+        // Every hstack wraps on the web, so `wrap` (BUI 1.3) changes nothing here.
         horizontal ? 'flex-row flex-wrap' : 'flex-col',
         GAP[spacing],
         horizontal ? H_ALIGN[align] : align === 'start' ? 'items-stretch' : ALIGN[align],

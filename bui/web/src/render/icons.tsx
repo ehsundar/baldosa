@@ -9,6 +9,7 @@ import {
   Star,
   Tag,
   Undo2,
+  Printer,
   Calendar,
   Check,
   ChevronRight,
@@ -100,6 +101,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   star: Star,
   tag: Tag,
   undo: Undo2,
+  print: Printer,
 };
 
 /** Whether `name` is an icon this client knows (an unknown icon renders nothing, §9). */

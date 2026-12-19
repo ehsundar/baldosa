@@ -135,9 +135,21 @@ data, then render it" step on the client for SDUI screens. The server decides wh
 | `refresh.on_appear` | Re-fetch (stale-while-revalidate) every time the screen appears |
 | `refresh.keys` | Invalidation keys this screen depends on (see §8) |
 | `toolbar`, `body`, `footer` | Component trees |
+| `document` | BUI 1.3: the screen prints as a document, `{paper, look, file_name}` (see below) |
 
 Only `bui`, `id`, `route` and `presentation` are required. Throughout BUI, optional props are omitted when
 unset, `false` booleans and empty lists are omitted, and enum props that have a default are always written.
+
+**`document` (BUI 1.3).** `paper` is `a4`; `look` is `screen` (default: looks like any screen, only printing
+changes) or `paper` (drawn on screen as the printed sheet: white, the paper's width, light colours whatever the
+theme); `file_name` (plain text, ≤ 120 characters) is offered as the name of a saved PDF. While such a screen is
+shown, printing shows only its **body**: no navigation, title bar, toolbar, footer, sheets or toasts; light
+colours; `@page { size: A4; margin: 14mm 16mm }`; rows (`hstack`s), cards and list items are kept on one page
+and headings with what follows; links print as their text. The web client marks `<html>` with
+`data-bui-document` and `data-bui-look`, the screen's body `data-bui-sheet`, the shell's chrome
+`data-bui-chrome` (`@ehsandar/bui`'s `styles.css`), and swaps `document.title` for `file_name` between
+`beforeprint` and `afterprint`. The browser's own header and footer (address, date, page numbers) are the
+reader's choice in the print dialog. Clients below 1.3 never get `document`; iOS ignores it until it can print.
 
 The same schema also defines the other top-level documents: `ActionResult` (§4.4) and `Theme` (§7). The
 schema's root is `BuiDocument = Screen | ActionResult | Theme`.
@@ -152,7 +164,7 @@ The exact props of every component are in `bui/contracts/bui.schema.json`; the t
 
 | Type | Purpose | iOS (SwiftUI) | Web |
 |---|---|---|---|
-| `vstack` / `hstack` | Stack children; `spacing`: `none·xs·s·m·l·xl` (default `m`); cross-axis `align`: `start·centre·end` (default `start`) | `VStack` / `HStack` | flexbox |
+| `vstack` / `hstack` | Stack children; `spacing`: `none·xs·s·m·l·xl` (default `m`); cross-axis `align`: `start·centre·end` (default `start`); `hstack.wrap` (BUI 1.3): children flow onto new lines | `VStack` / `HStack` (a flow layout with `wrap`) | flexbox; every `hstack` wraps |
 | `section` | Optional `title`, `children`, optional `footer` text | `Section` in `Form`/`List` | `<section>` with heading |
 | `list` | `rows` (row objects **without** `type`), optional `next` page route, `placeholder_rows`, `empty` component | `List` / `LazyVStack` | `<ul>` + IntersectionObserver |
 | `row` | `leading` (`icon` · `image` · `avatar` · `colour`), `title`, `subtitle`, `trailing` (`text` · `value` · `badge`), `action`, `a11y_label`. A `navigate` action shows a chevron, `open_url` an external mark. Coin amounts in a trailing `value` are shown signed (`+300 ¢`, `−120 ¢`), as in a history | `LabeledContent` / `NavigationLink` | `<li>` with button semantics |
@@ -223,7 +235,7 @@ documented prop schema like any component. **Every island usage must declare a `
 core components (no nested `native`). Input islands (`image_upload`, `colour_picker`) must sit inside a form;
 their fallback may be a `hidden` input that keeps the current value.
 
-#### Later additions (BUI 1.1, 1.2)
+#### Later additions (BUI 1.1, 1.2, 1.3)
 
 Additions are not core: the server rewrites them for older clients (`Screen::for_client`), so they never
 see them.
@@ -233,6 +245,7 @@ see them.
 | `menu` | 1.1 | `label` (accessible name), `icon` (default `more`), `items[{label, icon, action, confirm, destructive, checked}]` behind one button | the items as plain buttons |
 | `row.leading` `check`, `row.badges`, `row.indent` | 1.1 | A checkbox row, badges after the title, nesting (0–4) | a `check` icon (or nothing); the props are ignored |
 | `embed` | 1.2 | `route`, required core-only `fallback`: the **body** of the screen at `route`, fetched from the same API as the enclosing screen and drawn in place ([ADR-0021](../../docs/adr/0021-cms-content-service-mounts-and-embeds.md)) | its `fallback` |
+| Screen `document`, action `print`, `hstack.wrap`, icon `print` | 1.3 | Print layout (§4.1, §4.3; [ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md)) | no `document`, no toolbar items that `print`; `wrap` and the icon are ignored |
 
 **`embed` rules.** The embedded screen's title, toolbar, footer, presentation and refresh keys are ignored.
 An `embed` inside embedded content renders its fallback (one level only). The client shows a skeleton while it
@@ -246,7 +259,8 @@ through the gateway's `/pages/` mount (`/pages/blocks/listing-tips`, [CMS](../..
 `icon` values come from one shared set (§7): `add`, `admin`, `back`, `calendar`, `check`, `chevron_right`,
 `clock`, `close`, `coin`, `colour`, `copy`, `delete`, `edit`, `error`, `external`, `flag`, `gift`, `grid`,
 `hide`, `history`, `image`, `info`, `link`, `location`, `lock`, `mail`, `menu`, `phone`, `refresh`, `search`,
-`settings`, `share`, `show`, `sign_in`, `sign_out`, `ticket`, `user`, `wallet`, `warning`.
+`settings`, `share`, `show`, `sign_in`, `sign_out`, `ticket`, `user`, `wallet`, `warning`; from 1.1 `archive`,
+`filter`, `folder`, `inbox`, `more`, `star`, `tag`, `undo`; from 1.3 `print`.
 
 ### 4.3 Actions
 
@@ -265,6 +279,7 @@ Actions are data describing what should happen; the client executes them.
 | `grid_focus` | `x`, `y`, optional `zoom` (`overview` = L0 colours · `medium` = the first-view scale · `close` = L3) | Close sheets and fly the grid camera to a tile; without `zoom`, keep the current zoom |
 | `sign_in` | optional `then` (action) | Hand over to the native auth flow; on success run `then` and re-fetch visible screens |
 | `sign_out` | — | Sign out natively and return to the grid |
+| `print` | optional `fallback` (action) | BUI 1.3: open the print dialog for the current screen (`window.print()`); meant for screens with a `document`. Servers send it to 1.3 clients only, and `Screen::for_client` drops toolbar items that `print` without a fallback for older ones |
 
 `call` and `submit` carry a client-generated **idempotency key** per user intent (`Idempotency-Key` header), so
 retries never double-charge. The server stores each action's result per `(user, action, key)`: a retry with the
@@ -388,7 +403,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 Every request carries:
 
 ```
-Baldosa-UI: 1.2                          # highest BUI version the client implements (the server builds 1.2)
+Baldosa-UI: 1.3                          # highest BUI version the client implements (the server builds 1.3)
 Baldosa-Client: ios/1.4.0 (build 87)     # platform/app version
 Baldosa-Islands: image_upload,colour_picker,tile_preview,sign_in
 ```

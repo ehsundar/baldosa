@@ -26,8 +26,8 @@ pub enum Component {
     /// Children stacked vertically (`VStack` / flex column).
     #[serde(rename = "vstack")]
     VStack(Stack),
-    /// Children stacked horizontally (`HStack` / flex row); wraps to the next line on narrow screens
-    /// only if the client's native control does.
+    /// Children stacked horizontally (`HStack` / flex row). With `wrap` (BUI 1.3) children flow onto
+    /// new lines; without it they wrap only if the client's native control does (the web's does).
     #[serde(rename = "hstack")]
     HStack(Stack),
     /// Titled group with optional footer text (`Section` / `<section>`).
@@ -303,6 +303,10 @@ pub struct Stack {
     pub align: Align,
     #[serde(default)]
     pub children: Vec<Component>,
+    /// `hstack` only: children flow onto new lines when they do not fit (a row of badges). BUI 1.3;
+    /// older clients ignore it.
+    #[serde(default, skip_serializing_if = "crate::actions::is_false")]
+    pub wrap: bool,
 }
 
 /// `section`.

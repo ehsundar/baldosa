@@ -38,8 +38,10 @@ impl BuiVersion {
     pub const V1_1: Self = Self::new(1, 1);
     /// BUI 1.2: `embed`.
     pub const V1_2: Self = Self::new(1, 2);
+    /// BUI 1.3: the screen's `document` (print layout), the `print` action, `hstack.wrap`.
+    pub const V1_3: Self = Self::new(1, 3);
     /// The highest version this server builds documents for.
-    pub const CURRENT: Self = Self::V1_2;
+    pub const CURRENT: Self = Self::V1_3;
 
     pub const fn new(major: u16, minor: u16) -> Self {
         Self { major, minor }
@@ -296,7 +298,7 @@ mod tests {
 
     #[test]
     fn newer_clients_are_capped_to_the_server_version() {
-        let caps = Capabilities::from_headers(Some("1.2"), None, None).unwrap();
+        let caps = Capabilities::from_headers(Some("1.3"), None, None).unwrap();
         assert_eq!(caps.version, BuiVersion::CURRENT);
         let caps = Capabilities::from_headers(Some("2.0"), None, None).unwrap();
         assert_eq!(caps.version, BuiVersion::CURRENT);

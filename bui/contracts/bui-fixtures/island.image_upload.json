@@ -57,7 +57,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "island.image_upload",
   "presentation": "push",
   "route": "/dev/gallery/island.image_upload",

@@ -15,7 +15,7 @@
       "type": "empty_state"
     }
   ],
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "component.empty_state",
   "presentation": "push",
   "route": "/dev/gallery/component.empty_state",

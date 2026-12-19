@@ -243,6 +243,22 @@ fn components() -> Vec<Fixture> {
             ]),
         ),
         fx(
+            "component.hstack_wrap",
+            "BUI 1.3. Eight badges in a row that flows onto a second line when the screen is too narrow, with small \
+             gaps both ways. Older clients ignore wrap (the web wraps either way).",
+            screen("component.hstack_wrap", "hstack wrap").body(ui![
+                hstack(
+                    ["Rust", "PostgreSQL", "TypeScript", "React", "Swift", "Kubernetes", "Terraform", "Go"]
+                        .into_iter()
+                        .map(|t| badge(t, Tone::Neutral).into())
+                        .collect()
+                )
+                .spacing(Spacing::S)
+                .wrap(),
+            ]),
+        )
+        .since("1.3"),
+        fx(
             "component.section",
             "Two grouped sections: \"Listing\" with two texts and footer text \"Shown on the tile sheet.\" \
              below the group; then an untitled section with one row.",
@@ -954,6 +970,24 @@ fn actions() -> Vec<Fixture> {
                 .icon(Icon::SignOut)
                 .confirm(confirm("Sign out?", "Sign out", "Cancel"))]),
         ),
+        fx(
+            "action.print",
+            "BUI 1.3. \"Print\" opens the platform's print dialog for the current screen. The second button carries \
+             a fallback: a client without 1.3 copies the address instead.",
+            screen("action.print", "print").body(ui![
+                button("Print", Action::print()).icon(Icon::Print),
+                button(
+                    "Print or copy",
+                    Action::Print {
+                        fallback: Some(Box::new(Action::copy(
+                            "https://ehsandar.dev/c/cv",
+                            "Link copied"
+                        ))),
+                    }
+                ),
+            ]),
+        )
+        .since("1.3"),
     ]
 }
 
@@ -1230,6 +1264,36 @@ fn screens() -> Vec<Fixture> {
                     text("Rent a tile, make it yours.")
                 ]),
         ),
+        fx(
+            "screen.document",
+            "BUI 1.3. A document printed on A4 that looks like the sheet on screen (white, 210 mm wide, black text, \
+             whatever the theme). A Print button in the toolbar. Printing shows only the body: no navigation, title \
+             bar, toolbar or footer; light colours; 14 mm × 16 mm margins; the file name offered for a PDF is \
+             \"Ana Pérez – CV\". Clients without 1.3 get neither the document nor the Print button.",
+            Screen::push("cms_page", "/cv")
+                .title("CV")
+                .document(crate::Document {
+                    paper: crate::Paper::A4,
+                    look: crate::DocumentLook::Paper,
+                    file_name: Some("Ana Pérez – CV".into()),
+                })
+                .toolbar(ui![icon_button(Icon::Print, "Print", Action::print())])
+                .body(ui![
+                    title("Ana Pérez"),
+                    text("Engineer · Lisbon").tone(TextTone::Secondary),
+                    divider(),
+                    hstack(ui![
+                        vstack(ui![
+                            text("Staff engineer, Acme").style(TextStyle::Headline),
+                            text("Lisbon").style(TextStyle::Caption).tone(TextTone::Secondary),
+                        ])
+                        .spacing(Spacing::None),
+                        spacer(),
+                        text("2021 – now").style(TextStyle::Caption).tone(TextTone::Secondary),
+                    ]),
+                ]),
+        )
+        .since("1.3"),
         fx(
             "screen.update_required",
             "Root screen shown when the client is below the minimum version: centred empty state with a refresh \

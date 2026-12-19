@@ -21,7 +21,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "action.sign_in",
   "presentation": "push",
   "route": "/dev/gallery/action.sign_in",

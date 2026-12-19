@@ -150,11 +150,13 @@ pub enum Icon {
     Star,
     Tag,
     Undo,
+    // BUI 1.3.
+    Print,
 }
 
 impl Icon {
     /// Every icon, in declaration order (used by the gallery and fixtures).
-    pub const ALL: [Icon; 47] = [
+    pub const ALL: [Icon; 48] = [
         Icon::Add,
         Icon::Admin,
         Icon::Back,
@@ -202,6 +204,7 @@ impl Icon {
         Icon::Star,
         Icon::Tag,
         Icon::Undo,
+        Icon::Print,
     ];
 }
 

@@ -29,7 +29,7 @@
       "type": "section"
     }
   ],
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "component.section",
   "presentation": "push",
   "route": "/dev/gallery/component.section",

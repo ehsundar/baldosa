@@ -51,6 +51,7 @@ function SpanLink({ action, children }: { action: unknown; children: React.React
   return (
     <button
       type="button"
+      data-bui-link=""
       className="cursor-pointer text-brand underline underline-offset-4 hover:opacity-80"
       onClick={() => void run(action)}
     >

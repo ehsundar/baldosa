@@ -14,7 +14,8 @@ export function themeCss(theme: Theme): string {
     ? Math.min(Math.max(theme.corner_radius_dp, 0), 32)
     : DEFAULT_THEME.corner_radius_dp;
   return (
-    `:root{--brand:${accent};--radius:${radius}px}` +
+    // `--brand-light` stays the light accent in dark mode: documents drawn as paper use it.
+    `:root{--brand:${accent};--brand-light:${accent};--radius:${radius}px}` +
     `@media (prefers-color-scheme: dark){:root:not(.light){--brand:${dark}}}`
   );
 }

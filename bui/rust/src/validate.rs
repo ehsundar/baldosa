@@ -340,6 +340,18 @@ impl Screen {
         if let Err(e) = check_route(&self.route) {
             v.issue("route", e);
         }
+        if let Some(name) = self.document.as_ref().and_then(|d| d.file_name.as_deref()) {
+            if name.trim().is_empty() {
+                v.issue("document.file_name", "must not be empty");
+            } else if name.chars().count() > crate::MAX_FILE_NAME_CHARS {
+                v.issue(
+                    "document.file_name",
+                    format!("at most {} characters", crate::MAX_FILE_NAME_CHARS),
+                );
+            } else if name.chars().any(char::is_control) {
+                v.issue("document.file_name", "must not hold control characters");
+            }
+        }
         if let Some(r) = &self.refresh {
             for (i, k) in r.keys.iter().enumerate() {
                 if !k.is_valid() {
@@ -575,10 +587,14 @@ impl<'p> Validator<'p> {
             }
             Action::Refresh { keys } => self.keys(path, keys),
             Action::SignIn { then: Some(then) } => self.action(&format!("{path}.then"), then, form),
+            Action::Print {
+                fallback: Some(fallback),
+            } => self.action(&format!("{path}.fallback"), fallback, form),
             Action::Dismiss {}
             | Action::GridFocus { .. }
             | Action::SignIn { then: None }
-            | Action::SignOut {} => {}
+            | Action::SignOut {}
+            | Action::Print { fallback: None } => {}
         }
     }
 

@@ -4,7 +4,7 @@
  */
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BuiEnvProvider, type IslandRegistry } from './render/context';
 import { BuiScreen } from './render/screen';
 import { applyResult } from './render/actions';
@@ -402,5 +402,58 @@ describe('embed (BUI 1.2)', () => {
   it('shows the fallback when the content cannot be loaded', async () => {
     show(screenFixture('component.embed'));
     expect(await screen.findByText('What a listing gets you')).toBeTruthy();
+  });
+});
+
+describe('BUI 1.3', () => {
+  const html = document.documentElement;
+  // jsdom has no print dialog.
+  const stubPrint = () => {
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    return print;
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('marks the page as an A4 document while the screen is shown, and prints from the toolbar', async () => {
+    const print = stubPrint();
+    const { unmount } = render(
+      <BuiEnvProvider env={{ host: fakeHost(), theme: DEFAULT_THEME, islands: {} }}>
+        <BuiScreen screen={screenFixture('screen.document')} />
+      </BuiEnvProvider>,
+    );
+    expect(html.dataset.buiDocument).toBe('a4');
+    expect(html.dataset.buiLook).toBe('paper');
+    expect(document.querySelector('[data-bui-sheet="paper"]')?.textContent).toContain('Ana Pérez');
+    expect(document.querySelector('header')?.hasAttribute('data-bui-chrome')).toBe(true);
+    await click('Print');
+    expect(print).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(html.dataset.buiDocument).toBeUndefined();
+    expect(html.dataset.buiLook).toBeUndefined();
+  });
+
+  it('offers the file name as the page title while printing, then puts the title back', () => {
+    document.title = 'ehsandar.dev';
+    show(screenFixture('screen.document'));
+    window.dispatchEvent(new Event('beforeprint'));
+    expect(document.title).toBe('Ana Pérez – CV');
+    window.dispatchEvent(new Event('afterprint'));
+    expect(document.title).toBe('ehsandar.dev');
+  });
+
+  it('leaves the page alone for screens without a document', () => {
+    show(screenFixture('component.hstack_wrap'));
+    expect(html.dataset.buiDocument).toBeUndefined();
+    expect(screen.getByText('Kubernetes')).toBeTruthy();
+  });
+
+  it('opens the print dialog', async () => {
+    const print = stubPrint();
+    show(screenFixture('action.print'));
+    await click('Print');
+    expect(print).toHaveBeenCalledTimes(1);
   });
 });

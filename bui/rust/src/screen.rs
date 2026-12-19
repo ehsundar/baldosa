@@ -34,6 +34,45 @@ pub struct Screen {
     /// Sticky components below the body, e.g. a primary button.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub footer: Vec<Component>,
+    /// The screen is a document that prints as such (BUI 1.3, `bui/docs/server-driven-ui.md` §4.1):
+    /// printing shows only its body, on `paper`. Older clients never get it ([`Screen::for_client`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<Document>,
+}
+
+/// How a screen prints (BUI 1.3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Document {
+    pub paper: Paper,
+    /// How the screen looks on screen: as usual, or as the printed sheet.
+    #[serde(default)]
+    pub look: DocumentLook,
+    /// Offered as the name of the file when the document is saved as a PDF (the document title while
+    /// printing). Plain text, at most [`MAX_FILE_NAME_CHARS`] characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+}
+
+/// The longest `document.file_name`.
+pub const MAX_FILE_NAME_CHARS: usize = 120;
+
+/// Paper sizes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Paper {
+    /// ISO A4, 210 × 297 mm.
+    A4,
+}
+
+/// How a document looks on screen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DocumentLook {
+    /// Like any screen; only printing changes.
+    #[default]
+    Screen,
+    /// As the printed sheet (white paper, the paper's width), so what you see is what prints.
+    Paper,
 }
 
 /// How the client presents a screen.
@@ -72,8 +111,13 @@ pub struct Refresh {
 impl Screen {
     /// Adapts the screen to what the client declared (§9 rule 2): islands it does not implement are
     /// replaced by their (adapted) fallback. Every 1.0 component and action is known to every
-    /// supported client, so nothing else changes in 1.0; components added in 1.x hook in here.
+    /// supported client, so nothing else changes in 1.0; components added in 1.x hook in here. Below
+    /// 1.3 the `document` goes, and so do toolbar items that only `print`.
     pub fn for_client(mut self, caps: &Capabilities) -> Self {
+        if !caps.supports(BuiVersion::V1_3) {
+            self.document = None;
+            self.toolbar.retain(|c| !prints(c));
+        }
         for c in self
             .toolbar
             .iter_mut()
@@ -131,6 +175,17 @@ pub fn adapt(c: &mut Component, caps: &Capabilities) {
     }
 }
 
+/// A button, icon button or link whose action is `print` without a fallback.
+fn prints(c: &Component) -> bool {
+    let action = match c {
+        Component::Button(b) => &b.action,
+        Component::IconButton(b) => &b.action,
+        Component::Link(l) => &l.action,
+        _ => return false,
+    };
+    matches!(action, crate::Action::Print { fallback: None })
+}
+
 fn menu_as_buttons(m: &Menu) -> Component {
     Component::VStack(Stack {
         id: m.id.clone(),
@@ -156,6 +211,7 @@ fn menu_as_buttons(m: &Menu) -> Component {
                 })
             })
             .collect(),
+        wrap: false,
     })
 }
 
@@ -203,6 +259,7 @@ mod tests {
                 ..Stack::default()
             })],
             footer: vec![],
+            document: None,
         }
     }
 
@@ -301,6 +358,52 @@ mod tests {
         caps.version = BuiVersion::V1_1;
         let old = screen.for_client(&caps);
         assert!(matches!(&old.body[0], Component::Link(l) if l.label == "Tips"));
+    }
+
+    #[test]
+    fn clients_below_1_3_get_no_document_and_no_print_button() {
+        use crate::build::*;
+        let screen = Screen::push("t", "/t")
+            .document(Document {
+                paper: Paper::A4,
+                look: DocumentLook::Paper,
+                file_name: Some("CV".into()),
+            })
+            .toolbar(ui![
+                icon_button(
+                    Icon::Share,
+                    "Share",
+                    Action::share("https://x.example/a", None)
+                ),
+                icon_button(Icon::Print, "Print", Action::print()),
+            ])
+            .body(ui![hstack(ui![
+                badge("Rust", crate::Tone::Neutral),
+                badge("SQL", crate::Tone::Neutral)
+            ])
+            .wrap()]);
+        screen.validate(&crate::fixtures::policy()).unwrap();
+        assert_eq!(screen.clone().for_client(&Capabilities::full()), screen);
+        let mut caps = Capabilities::baseline();
+        caps.version = BuiVersion::V1_2;
+        let old = screen.for_client(&caps);
+        assert_eq!(old.document, None);
+        assert_eq!(old.toolbar.len(), 1);
+        assert!(matches!(&old.body[0], Component::HStack(s) if s.wrap));
+    }
+
+    #[test]
+    fn document_file_names_are_short_plain_text() {
+        use crate::build::*;
+        let long = "x".repeat(crate::MAX_FILE_NAME_CHARS + 1);
+        for bad in ["", " ", "a\u{7}b", long.as_str()] {
+            let s = Screen::push("t", "/t").document(Document {
+                paper: Paper::A4,
+                look: DocumentLook::Screen,
+                file_name: Some(bad.to_owned()),
+            });
+            assert!(s.validate(&crate::fixtures::policy()).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

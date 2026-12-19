@@ -89,6 +89,7 @@ export function LinkNode({ node }: { node: ComponentOf<'link'> }) {
   return (
     <button
       type="button"
+      data-bui-link=""
       className="inline cursor-pointer self-start text-sm text-brand underline-offset-4 hover:underline"
       aria-label={node.a11y_label ?? undefined}
       onClick={() => void run(node.action)}

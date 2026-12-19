@@ -1,0 +1,74 @@
+{
+  "body": [
+    {
+      "style": "title",
+      "text": "Ana Pérez",
+      "tone": "default",
+      "type": "text"
+    },
+    {
+      "style": "body",
+      "text": "Engineer · Lisbon",
+      "tone": "secondary",
+      "type": "text"
+    },
+    {
+      "type": "divider"
+    },
+    {
+      "align": "start",
+      "children": [
+        {
+          "align": "start",
+          "children": [
+            {
+              "style": "headline",
+              "text": "Staff engineer, Acme",
+              "tone": "default",
+              "type": "text"
+            },
+            {
+              "style": "caption",
+              "text": "Lisbon",
+              "tone": "secondary",
+              "type": "text"
+            }
+          ],
+          "spacing": "none",
+          "type": "vstack"
+        },
+        {
+          "type": "spacer"
+        },
+        {
+          "style": "caption",
+          "text": "2021 – now",
+          "tone": "secondary",
+          "type": "text"
+        }
+      ],
+      "spacing": "m",
+      "type": "hstack"
+    }
+  ],
+  "bui": "1.3",
+  "document": {
+    "file_name": "Ana Pérez – CV",
+    "look": "paper",
+    "paper": "a4"
+  },
+  "id": "cms_page",
+  "presentation": "push",
+  "route": "/cv",
+  "title": "CV",
+  "toolbar": [
+    {
+      "action": {
+        "type": "print"
+      },
+      "icon": "print",
+      "label": "Print",
+      "type": "icon_button"
+    }
+  ]
+}

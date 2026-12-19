@@ -54,6 +54,7 @@ impl Screen {
             toolbar: Vec::new(),
             body: Vec::new(),
             footer: Vec::new(),
+            document: None,
         }
     }
 
@@ -101,6 +102,12 @@ impl Screen {
     /// Refetch every time the screen appears.
     pub fn refresh_on_appear(mut self) -> Self {
         self.refresh.get_or_insert_with(Refresh::default).on_appear = true;
+        self
+    }
+
+    /// Makes the screen a document printed on `paper` (BUI 1.3).
+    pub fn document(mut self, document: crate::Document) -> Self {
+        self.document = Some(document);
         self
     }
 
@@ -241,6 +248,11 @@ impl Action {
     pub fn sign_out() -> Self {
         Self::SignOut {}
     }
+
+    /// `print` (BUI 1.3), without a fallback.
+    pub fn print() -> Self {
+        Self::Print { fallback: None }
+    }
 }
 
 // --- Conversions and id setters ---------------------------------------------------------------
@@ -331,6 +343,12 @@ impl StackBuilder {
 
     pub fn align(mut self, align: Align) -> Self {
         self.stack.align = align;
+        self
+    }
+
+    /// Children flow onto new lines (`hstack`, BUI 1.3).
+    pub fn wrap(mut self) -> Self {
+        self.stack.wrap = true;
         self
     }
 }
@@ -1173,7 +1191,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
             json!({
-                "bui": "1.2", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
+                "bui": "1.3", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",

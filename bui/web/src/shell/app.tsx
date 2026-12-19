@@ -495,9 +495,10 @@ export function BuiApp({ config }: { config: AppConfig }) {
 
   return (
     <BuiEnvProvider env={env}>
-      <div className="flex min-h-svh bg-background">
+      <div className="flex min-h-svh bg-background" data-bui-shell="">
         {navigating && (
           <div
+            data-bui-chrome=""
             className="fixed inset-x-0 top-0 z-[60] h-0.5 animate-pulse bg-brand"
             role="progressbar"
             aria-label="Loading"
@@ -800,7 +801,10 @@ function Sidebar({
 }) {
   const nav = config.nav ?? [];
   return (
-    <aside className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex">
+    <aside
+      data-bui-chrome=""
+      className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex"
+    >
       <div className="flex items-center gap-2 py-3.5 pr-2 pl-4">
         <span className="flex-1 truncate text-base font-semibold tracking-tight">
           {config.name}
@@ -896,7 +900,10 @@ function MobileTopBar({
 }) {
   const nav = config.nav ?? [];
   return (
-    <div className="flex items-center justify-between gap-2 border-b px-4 py-2 md:hidden">
+    <div
+      data-bui-chrome=""
+      className="flex items-center justify-between gap-2 border-b px-4 py-2 md:hidden"
+    >
       {grouped(nav) && <NavMenu nav={nav} route={route} host={host} />}
       <span className="flex-1 font-semibold tracking-tight">{config.name}</span>
       <InboxBell bell={bell} route={route} host={host} base={normaliseBase(config.basePath)} />
@@ -947,6 +954,7 @@ function BottomNav({ config, route, host }: { config: AppConfig; route: string; 
   return (
     <nav
       aria-label="Main"
+      data-bui-chrome=""
       className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       {nav.map((item) => (

@@ -116,6 +116,10 @@ export async function runAction(action: unknown, ctx: ActionContext): Promise<vo
     case 'sign_out':
       await host.signOut();
       return;
+    case 'print':
+      // The screen's `document` (if any) decides what prints; see render/document.ts.
+      if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+      return;
     default:
       // App-specific actions (`grid_focus`): the app's handler, else the notice.
       if (!host.appAction(a)) host.toast({ text: UPDATE_TO_USE, tone: 'info' });

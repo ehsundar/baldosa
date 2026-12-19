@@ -2,7 +2,7 @@
 // run `just gen`.
 
 /**
- * BUI 1.2 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.
+ * BUI 1.3 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.
  */
 export type BuiDocument = (Screen | ActionResult | Theme)
 /**
@@ -135,6 +135,12 @@ then?: (Action | null)
 type: "sign_in"
 } | {
 type: "sign_out"
+} | {
+/**
+ * Run by clients that do not know `print` (§9).
+ */
+fallback?: (Action | null)
+type: "print"
 })
 /**
  * How the client presents a screen.
@@ -189,7 +195,7 @@ type: "check"
  * The shared icon set, named by semantic keys (§7). iOS maps them to SF Symbols, web to an SVG sprite.
  * An icon name a client does not know renders as no icon (labels always stay visible or spoken).
  */
-export type Icon = ("add" | "admin" | "back" | "calendar" | "check" | "chevron_right" | "clock" | "close" | "coin" | "colour" | "copy" | "delete" | "edit" | "error" | "external" | "flag" | "gift" | "grid" | "hide" | "history" | "image" | "info" | "link" | "location" | "lock" | "mail" | "menu" | "phone" | "refresh" | "search" | "settings" | "share" | "show" | "sign_in" | "sign_out" | "ticket" | "user" | "wallet" | "warning" | "archive" | "filter" | "folder" | "inbox" | "more" | "star" | "tag" | "undo")
+export type Icon = ("add" | "admin" | "back" | "calendar" | "check" | "chevron_right" | "clock" | "close" | "coin" | "colour" | "copy" | "delete" | "edit" | "error" | "external" | "flag" | "gift" | "grid" | "hide" | "history" | "image" | "info" | "link" | "location" | "lock" | "mail" | "menu" | "phone" | "refresh" | "search" | "settings" | "share" | "show" | "sign_in" | "sign_out" | "ticket" | "user" | "wallet" | "warning" | "archive" | "filter" | "folder" | "inbox" | "more" | "star" | "tag" | "undo" | "print")
 /**
  * A `#RRGGBB` colour. The only colours BUI carries are content (tile accents, swatches), never styling.
  */
@@ -277,6 +283,10 @@ export type SignInProvider = "google"
  */
 export type Detent = ("medium" | "large")
 /**
+ * Paper sizes.
+ */
+export type Paper = "a4"
+/**
  * The outcome of an action, discriminated by `status`.
  * 
  * Forward compatibility: a client that meets an unknown `status` treats the result as `error`
@@ -331,6 +341,11 @@ bui: string
  */
 detents?: Detent[]
 /**
+ * The screen is a document that prints as such (BUI 1.3, `bui/docs/server-driven-ui.md` §4.1):
+ * printing shows only its body, on `paper`. Older clients never get it ([`Screen::for_client`]).
+ */
+document?: (Document | null)
+/**
  * Sticky components below the body, e.g. a primary button.
  */
 footer?: Component[]
@@ -364,6 +379,11 @@ id?: (string | null)
  * Spacing between stack children.
  */
 spacing?: ("none" | "xs" | "s" | "m" | "l" | "xl")
+/**
+ * `hstack` only: children flow onto new lines when they do not fit (a row of badges). BUI 1.3;
+ * older clients ignore it.
+ */
+wrap?: boolean
 }
 /**
  * `section`.
@@ -850,6 +870,12 @@ then?: (Action | null)
 type: "sign_in"
 } | {
 type: "sign_out"
+} | {
+/**
+ * Run by clients that do not know `print` (§9).
+ */
+fallback?: (Action | null)
+type: "print"
 })
 id?: (string | null)
 label: string
@@ -876,7 +902,7 @@ export interface Menu {
  * The shared icon set, named by semantic keys (§7). iOS maps them to SF Symbols, web to an SVG sprite.
  * An icon name a client does not know renders as no icon (labels always stay visible or spoken).
  */
-icon?: ("add" | "admin" | "back" | "calendar" | "check" | "chevron_right" | "clock" | "close" | "coin" | "colour" | "copy" | "delete" | "edit" | "error" | "external" | "flag" | "gift" | "grid" | "hide" | "history" | "image" | "info" | "link" | "location" | "lock" | "mail" | "menu" | "phone" | "refresh" | "search" | "settings" | "share" | "show" | "sign_in" | "sign_out" | "ticket" | "user" | "wallet" | "warning" | "archive" | "filter" | "folder" | "inbox" | "more" | "star" | "tag" | "undo")
+icon?: ("add" | "admin" | "back" | "calendar" | "check" | "chevron_right" | "clock" | "close" | "coin" | "colour" | "copy" | "delete" | "edit" | "error" | "external" | "flag" | "gift" | "grid" | "hide" | "history" | "image" | "info" | "link" | "location" | "lock" | "mail" | "menu" | "phone" | "refresh" | "search" | "settings" | "share" | "show" | "sign_in" | "sign_out" | "ticket" | "user" | "wallet" | "warning" | "archive" | "filter" | "folder" | "inbox" | "more" | "star" | "tag" | "undo" | "print")
 id?: (string | null)
 items: MenuItem[]
 /**
@@ -1069,6 +1095,21 @@ then?: (Action | null)
 export interface GridLocatorProps {
 x: number
 y: number
+}
+/**
+ * How a screen prints (BUI 1.3).
+ */
+export interface Document {
+/**
+ * Offered as the name of the file when the document is saved as a PDF (the document title while
+ * printing). Plain text, at most [`MAX_FILE_NAME_CHARS`] characters.
+ */
+file_name?: (string | null)
+/**
+ * How the screen looks on screen: as usual, or as the printed sheet.
+ */
+look?: ("screen" | "paper")
+paper: Paper
 }
 /**
  * When the client refetches the screen (§8).

@@ -1,0 +1,57 @@
+{
+  "body": [
+    {
+      "align": "start",
+      "children": [
+        {
+          "text": "Rust",
+          "tone": "neutral",
+          "type": "badge"
+        },
+        {
+          "text": "PostgreSQL",
+          "tone": "neutral",
+          "type": "badge"
+        },
+        {
+          "text": "TypeScript",
+          "tone": "neutral",
+          "type": "badge"
+        },
+        {
+          "text": "React",
+          "tone": "neutral",
+          "type": "badge"
+        },
+        {
+          "text": "Swift",
+          "tone": "neutral",
+          "type": "badge"
+        },
+        {
+          "text": "Kubernetes",
+          "tone": "neutral",
+          "type": "badge"
+        },
+        {
+          "text": "Terraform",
+          "tone": "neutral",
+          "type": "badge"
+        },
+        {
+          "text": "Go",
+          "tone": "neutral",
+          "type": "badge"
+        }
+      ],
+      "spacing": "s",
+      "type": "hstack",
+      "wrap": true
+    }
+  ],
+  "bui": "1.3",
+  "id": "component.hstack_wrap",
+  "presentation": "push",
+  "route": "/dev/gallery/component.hstack_wrap",
+  "title": "hstack wrap"
+}

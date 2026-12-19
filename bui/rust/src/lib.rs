@@ -44,13 +44,15 @@ pub use capabilities::{
 pub use components::*;
 pub use islands::{Island, IslandKind, Native};
 pub use result::{ActionResult, Toast};
-pub use screen::{Detent, Presentation, Refresh, Screen};
+pub use screen::{
+    Detent, Document, DocumentLook, MAX_FILE_NAME_CHARS, Paper, Presentation, Refresh, Screen,
+};
 pub use theme::{CoinTokens, Theme};
 pub use validate::{FieldErrors, InvalidDocument, Policy, Severity};
 pub use values::{Colour, DateStyle, DisplayValue, FormValue, Icon, Key};
 
 /// The BUI protocol version this server builds documents for ([`BuiVersion::CURRENT`]).
-pub const BUI_VERSION: &str = "1.2";
+pub const BUI_VERSION: &str = "1.3";
 
 /// The version every client speaks: what pre-built public documents are written for, and what a
 /// request without `Baldosa-UI` gets ([`Capabilities::baseline`]).
@@ -73,7 +75,7 @@ pub fn json_schema() -> serde_json::Value {
     if let Some(obj) = schema.as_object_mut() {
         obj.insert(
             "description".into(),
-            "BUI 1.2 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md."
+            "BUI 1.3 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md."
                 .into(),
         );
     }

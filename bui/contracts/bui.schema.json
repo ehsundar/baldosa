@@ -251,6 +251,30 @@
             "type"
           ],
           "type": "object"
+        },
+        {
+          "description": "Open the platform's print dialog for the current screen (BUI 1.3). Meant for screens with a\n`document`; servers send it to 1.3 clients only, and [`crate::Screen::for_client`] drops\ntoolbar items that print for older ones.",
+          "properties": {
+            "fallback": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Action"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Run by clients that do not know `print` (§9)."
+            },
+            "type": {
+              "const": "print",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -851,7 +875,7 @@
         },
         {
           "$ref": "#/$defs/Stack",
-          "description": "Children stacked horizontally (`HStack` / flex row); wraps to the next line on narrow screens\nonly if the client's native control does.",
+          "description": "Children stacked horizontally (`HStack` / flex row). With `wrap` (BUI 1.3) children flow onto\nnew lines; without it they wrap only if the client's native control does (the web's does).",
           "properties": {
             "type": {
               "const": "hstack",
@@ -1437,6 +1461,45 @@
       },
       "type": "object"
     },
+    "Document": {
+      "description": "How a screen prints (BUI 1.3).",
+      "properties": {
+        "file_name": {
+          "description": "Offered as the name of the file when the document is saved as a PDF (the document title while\nprinting). Plain text, at most [`MAX_FILE_NAME_CHARS`] characters.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "look": {
+          "$ref": "#/$defs/DocumentLook",
+          "default": "screen",
+          "description": "How the screen looks on screen: as usual, or as the printed sheet."
+        },
+        "paper": {
+          "$ref": "#/$defs/Paper"
+        }
+      },
+      "required": [
+        "paper"
+      ],
+      "type": "object"
+    },
+    "DocumentLook": {
+      "description": "How a document looks on screen.",
+      "oneOf": [
+        {
+          "const": "screen",
+          "description": "Like any screen; only printing changes.",
+          "type": "string"
+        },
+        {
+          "const": "paper",
+          "description": "As the printed sheet (white paper, the paper's width), so what you see is what prints.",
+          "type": "string"
+        }
+      ]
+    },
     "Embed": {
       "description": "`embed`: the `body` of the screen at `route`, fetched from the same API as the enclosing screen\n(`GET /v1/ui/screens{route}`) and drawn in place. The embedded screen's title, toolbar, footer and\npresentation are ignored; an `embed` inside embedded content renders its fallback (one level only).\nWhile loading the client shows a skeleton; on any failure, the `fallback`.",
       "properties": {
@@ -1665,7 +1728,8 @@
         "more",
         "star",
         "tag",
-        "undo"
+        "undo",
+        "print"
       ],
       "type": "string"
     },
@@ -2114,6 +2178,16 @@
       ],
       "type": "object"
     },
+    "Paper": {
+      "description": "Paper sizes.",
+      "oneOf": [
+        {
+          "const": "a4",
+          "description": "ISO A4, 210 × 297 mm.",
+          "type": "string"
+        }
+      ]
+    },
     "Presentation": {
       "description": "How the client presents a screen.",
       "oneOf": [
@@ -2445,6 +2519,17 @@
           },
           "type": "array"
         },
+        "document": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Document"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The screen is a document that prints as such (BUI 1.3, `bui/docs/server-driven-ui.md` §4.1):\nprinting shows only its body, on `paper`. Older clients never get it ([`Screen::for_client`])."
+        },
         "footer": {
           "description": "Sticky components below the body, e.g. a primary button.",
           "items": {
@@ -2637,6 +2722,10 @@
         "spacing": {
           "$ref": "#/$defs/Spacing",
           "default": "m"
+        },
+        "wrap": {
+          "description": "`hstack` only: children flow onto new lines when they do not fit (a row of badges). BUI 1.3;\nolder clients ignore it.",
+          "type": "boolean"
         }
       },
       "type": "object"
@@ -3053,6 +3142,6 @@
       "$ref": "#/$defs/Theme"
     }
   ],
-  "description": "BUI 1.2 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.",
+  "description": "BUI 1.3 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.",
   "title": "BuiDocument"
 }

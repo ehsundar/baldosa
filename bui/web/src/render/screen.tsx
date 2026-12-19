@@ -7,6 +7,7 @@ import type { Banner, Screen } from '../protocol/types';
 import { ScopeProvider, ScreenScopeImpl } from './context';
 import { BannerNode } from './content';
 import { BuiChildren } from './node';
+import { screenDocument, useScreenDocument } from './document';
 
 export interface BuiScreenProps {
   readonly screen: Screen;
@@ -25,11 +26,13 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
   const hasToolbar = Array.isArray(screen.toolbar) && screen.toolbar.length > 0;
   const hasFooter = Array.isArray(screen.footer) && screen.footer.length > 0;
   const showHeader = !hideTitle || hasToolbar || leading != null || trailing != null;
+  const doc = useMemo(() => screenDocument(screen.document), [screen.document]);
+  useScreenDocument(doc);
   return (
     <ScopeProvider scope={scope}>
       <div className="flex min-h-0 flex-1 flex-col" data-screen={screen.id}>
         {showHeader && (
-          <header className="flex min-h-12 items-center gap-1 pb-2">
+          <header className="flex min-h-12 items-center gap-1 pb-2" data-bui-chrome="">
             {leading}
             <h1
               tabIndex={-1}
@@ -45,12 +48,19 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
             {trailing}
           </header>
         )}
-        <div className="flex flex-1 flex-col gap-4 pb-4">
+        <div
+          className="flex flex-1 flex-col gap-4 pb-4"
+          // A document's body is what prints (styles.css); `paper` draws it as the sheet.
+          data-bui-sheet={doc?.look}
+        >
           {banner && <BannerNode node={banner} />}
           <BuiChildren nodes={screen.body} />
         </div>
         {hasFooter && (
-          <footer className="sticky bottom-0 flex flex-col gap-2 border-t bg-background/95 py-3 backdrop-blur">
+          <footer
+            className="sticky bottom-0 flex flex-col gap-2 border-t bg-background/95 py-3 backdrop-blur"
+            data-bui-chrome=""
+          >
             <BuiChildren nodes={screen.footer} />
           </footer>
         )}

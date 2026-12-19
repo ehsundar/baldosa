@@ -10,7 +10,7 @@
       "type": "colour_swatch"
     }
   ],
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "component.colour_swatch",
   "presentation": "push",
   "route": "/dev/gallery/component.colour_swatch",

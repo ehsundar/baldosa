@@ -28,7 +28,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "island.colour_picker",
   "presentation": "push",
   "route": "/dev/gallery/island.colour_picker",
