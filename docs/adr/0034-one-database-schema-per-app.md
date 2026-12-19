@@ -82,8 +82,9 @@ PostgreSQL schemas and roles give the same boundary inside one database.
   into its schema in `baldosa`, start the new release, then keep the old databases until a restore has
   been rehearsed from the new backup. **Bus history is not carried over** (the owner, 2026-12-18: the
   apps are new); the old buses are dropped with the old databases.
-- Development started fresh: `baldosa_dev` holds no data from the per-app `_dev` databases, which are no
-  longer used and can be dropped.
+- Development started fresh: `baldosa_dev` holds no data from the per-app `_dev` databases, which the
+  owner dropped on 2026-12-19 (`identity_dev`, `tiles_dev`, `finexito_dev`, `cms_dev`, `store_dev`,
+  `messaging_dev`, `bus_dev`); no script creates them any more.
 
 ## Steps
 
