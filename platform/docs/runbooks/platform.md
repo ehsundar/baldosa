@@ -118,11 +118,18 @@ Done on 2026-12-12; kept for the record, with today's names. The store ([Store](
 
 ## 7. One-off: messaging's first deploy (email through Resend)
 
-Messaging ([Messaging](../../../messaging/docs/messaging.md)) is a new app. Pushing `main` before any of this is
-safe: `deploy` builds and checks it but releases it only when the repository variable `MESSAGING_ENABLED` is
-`true`. Until then the apps' inbox mounts answer 502, which the bells treat as "not yet" and stay hidden, and
-its subscriptions to identity's and the CMS's events wait on the bus until it first starts. To
-switch it on:
+Messaging ([Messaging](../../../messaging/docs/messaging.md)) is built into the one binary but not started:
+`just release` leaves it out unless `MESSAGING_ENABLED=true` ([Deploy runbook](deploy.md#normal-deploy-just-release-from-the-laptop)).
+Until then the apps' inbox mounts answer 502, which the bells treat as "not yet" and stay hidden.
+
+**What is lost until then.** The bus fans a message out when it is published, to the subscriptions that
+exist at that moment ([Bus](../../../bus/docs/bus.md)), and messaging's subscriptions are first written when
+it first starts. So Baldosa's rental reminders (`tiles.messaging.request`; the rentals are still marked as
+reminded), the store's receipts, identity's invitations (`identity.user.created`) and CMS copy edits
+published before that first start never reach messaging. Copy is recovered in step 5; the rest is not
+sent afterwards.
+
+To switch it on:
 
 1. **Resend.** Create the account (EU region), add the domain `ehsandar.dev` and put the records it gives
    in Cloudflare (DNS only, not proxied): the DKIM `TXT` (`resend._domainkey`), and the `MX` and SPF `TXT`
@@ -132,21 +139,28 @@ switch it on:
 2. In Resend, create an API key (sending access, this domain only) and a webhook to
    `https://ehsandar.dev/messaging/hooks/resend` for `email.delivered`, `email.bounced`, `email.complained`,
    `email.failed` and `email.suppressed`; copy its signing secret (`whsec_…`).
-3. On the VM, give messaging its database (idempotent): `sudo /opt/platform/src/platform/postgres/setup-host.sh
-   --databases messaging`, and add `messaging` to `BACKUP_DATABASES` in `/etc/platform/backup.env`.
-4. Put the key and the webhook secret in `/etc/baldosa/secrets/messaging.toml`
-   ([`secrets.example.toml`](../../config/secrets.example.toml); `platform config` creates the file). The senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `finexito@`,
-   `store@` on `ehsandar.dev`); Resend sends from any address of a verified domain, so nothing else is needed.
-5. Set the repository variable `MESSAGING_ENABLED=true` and run `deploy`. `platform messaging-link` fills in
-   the secrets shared with identity, the CMS, tiles (rental reminders) and the store (receipts), and the
-   unsubscribe secret, before the release restarts the apps and starts `baldosa@messaging`; then
-   `platform smoke` checks `/messaging/api/healthz`.
-6. Copy reaches messaging only from the CMS: run `platform run cms resend --app messaging` once, then check
-   the admin site (Messaging → Overview: no configuration problems, every template has copy; Templates →
-   **Send me a test** for `platform.invitation`, `baldosa.rental-expiring` and `store.receipt`). Pending
-   invitations go out as messaging works through identity's events waiting on the bus. Baldosa's
-   reminders start with its next `rentals-remind` pass (rentals already within a day of their end are
-   reminded at once); receipts start with the next paid order. Neither is sent for what happened before.
+3. On the VM, put the key and the webhook secret in `/etc/baldosa/secrets/messaging.toml`
+   (`messaging.connectors.resend.api_key`, `messaging.connectors.resend.webhook_secret`;
+   [`secrets.example.toml`](../../config/secrets.example.toml); `platform config` creates the file). The
+   senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `finexito@`, `store@` on
+   `ehsandar.dev`); Resend sends from any address of a verified domain, so nothing else is needed. Messaging's
+   schema and role in `baldosa` already exist (ADR-0034's cut-over; `setup-host.sh` lists `messaging` and is
+   safe to run again), and the nightly dump of `baldosa` covers it.
+4. From the laptop, on a clean `main`: `MESSAGING_ENABLED=true just release`. On the VM, `platform
+   messaging-link` fills in the one secret messaging shares with identity
+   (`messaging.identity.service_secret` = `identity.apps.messaging.service_secret`, for reading people) and
+   messaging's `messaging.unsubscribe.secret`, never changing a value that is set; the release then
+   restarts the apps and starts `baldosa@messaging`, and `platform smoke` checks `/messaging/api/healthz`.
+   Later releases restart it with the other enabled apps whatever `MESSAGING_ENABLED` says; the variable
+   only adds `messaging-link` and names messaging in the release.
+5. Copy reaches messaging only from the CMS's `cms.document.*` events: run
+   `platform run cms resend --app messaging` once. Then check the admin site: Messaging → Overview (no
+   configuration problems, every template has copy), and Campaigns → compose `platform.notice` to yourself →
+   **Send me a test** for one real email end to end (delivered in Messages, and the webhook's status).
+   Transactional templates have no test button; they are checked by the next real reminder, receipt or
+   invitation.
+6. From then on, Baldosa's reminders follow its next `rentals-remind` pass (only for rentals not already
+   marked as reminded), receipts the next paid order, invitations the next Invite.
 7. Staging, if there ever is one, sets `messaging.channels.email.allow_only=["<owner's user id>"]` so only
    the owner is emailed.
 

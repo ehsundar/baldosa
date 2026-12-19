@@ -237,8 +237,8 @@ config() {
 # Messaging reads people from identity (identity's apps.messaging.service_secret, a secret both sides
 # hold) and signs its unsubscribe links. Identity's and the CMS's events and the apps' message requests
 # come over the one bus and need no secret. This fills in whatever is missing in
-# /etc/baldosa/secrets/*.toml and never changes a value that is set. The deploy workflow runs it before
-# the release once vars.MESSAGING_ENABLED is true, so the apps restart with the secrets.
+# /etc/baldosa/secrets/*.toml and never changes a value that is set. release.sh runs it before the
+# release when MESSAGING_ENABLED=true, so the apps restart with the secrets.
 messaging_link() {
     local messaging pair ours other theirs file secret
     messaging="$(secrets_file messaging)"
@@ -396,8 +396,8 @@ smoke() {
     local path failed=0
     local -a paths=(/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /)
     if app_enabled bus; then paths+=(/bus/api/healthz); fi
-    # The store and messaging are checked once they run (deploys leave them out until
-    # vars.STORE_ENABLED / vars.MESSAGING_ENABLED).
+    # The store and messaging are checked once they run (release.sh leaves them out with
+    # STORE_ENABLED=false / without MESSAGING_ENABLED=true).
     if app_enabled store; then paths+=(/store/api/healthz /store/); fi
     if app_enabled messaging; then paths+=(/messaging/api/healthz); fi
     for path in "${paths[@]}"; do

@@ -941,7 +941,7 @@ const REMINDER_AD_TITLE_CHARS: usize = 60;
 /// One pass of the `rentals-remind` schedule at `now`, in the caller's transaction: marks the rentals
 /// whose paid period ends within `limits.rentals.expiry_reminder_secs` as reminded of that end
 /// ([`repo::remind`]) and returns one `baldosa.rental-expiring` request per rental, for the caller to
-/// publish in the same transaction (`deliver.messaging` then posts them). A renewal moves the end, so
+/// publish in the same transaction as `tiles.messaging.request`, which messaging takes from the bus. A renewal moves the end, so
 /// the renter is reminded again before the new one.
 pub async fn remind(
     conn: &mut PgConnection,

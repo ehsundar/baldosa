@@ -1,6 +1,6 @@
 # Messaging (templated messages to people, any channel)
 
-> **Status: accepted; steps 1–6 of §15 built (2026-12-18; switched on in production by the owner,
+> **Status: accepted; steps 1–6 of §15 built (2026-12-18; not yet switched on in production: the owner does that,
 > [Platform runbook §7](../../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend)).** Decisions:
 > [ADR-0030](../../docs/adr/0030-messaging-service.md) (the service, templates, connectors, the bus),
 > [ADR-0031](../../docs/adr/0031-people-before-sign-in.md) (people in identity before they sign in),
@@ -467,7 +467,7 @@ invitations (`invitation`, to people an admin or an import created in identity).
   inviter) default to the composing admin. Campaign templates so far: `platform.notice` (service),
   `platform.news` (marketing), and `platform.invitation`.
 
-## 10. Data (database `messaging`)
+## 10. Data (schema `messaging` in `baldosa`)
 
 SQL only, `messaging/server/migrations/`; the bus in schema `bus`.
 
@@ -602,14 +602,14 @@ Every cap is also listed in [Limits](../../tiles/docs/limits.md#8-configuration)
 
 | Piece | Where |
 |---|---|
-| Process | `messaging` systemd unit, OS user and database `messaging` (`setup-host.sh --databases "messaging"`), `peer` auth |
+| Process | `baldosa@messaging` (`baldosa serve messaging`), OS user and role `messaging`, schema `messaging` in `baldosa` (`setup-host.sh`, ADR-0034), `peer` auth; started by a release with `MESSAGING_ENABLED=true` |
 | Public listener `:8088` | Caddy: `/messaging/api/*` (`authed_api`, its admin section), `/messaging/hooks/*` (no auth; signatures checked by the connector), `/messaging/u/*` (unsubscribe, no auth) |
-| Internal listener `:8089` | Apps, the CMS and identity, on loopback only; never routed |
+| Internal listener `:8089` | `/healthz` only, on loopback; never routed. Requests and identity's and the CMS's events come on the bus (ADR-0034) |
 | Mounts | `import messaging_inbox /<app> <app> 127.0.0.1:8082 127.0.0.1:8088` in each app's block, before its `authed_api` |
 | Web | None of its own at first: the inbox lives in apps, the admin in the admin site; the unsubscribe page is a server-rendered static HTML response (no Node) |
-| Secrets | `/etc/baldosa/secrets/messaging.toml`: provider keys, webhook secrets, app secrets, identity service secret, unsubscribe secret; `deploy.sh` generates the shared app secrets where missing, like `cms_link_setup` |
-| DNS (Cloudflare) | SPF and DKIM records the provider gives, DMARC `p=none` then `quarantine`, a return-path subdomain; a runbook section |
-| Backups | Database `messaging` joins the nightly dump |
+| Secrets | `/etc/baldosa/secrets/messaging.toml`: Resend's API key and webhook secret, the identity service secret (shared with identity) and the unsubscribe secret; `platform messaging-link` fills in the last two where missing |
+| DNS (Cloudflare) | SPF and DKIM records the provider gives, DMARC `p=none` then `quarantine`, a return-path subdomain; [Platform runbook §7](../../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend) |
+| Backups | In the nightly dump of `baldosa` (one schema: `pg_restore -n messaging`) |
 
 ## 14. Testing
 
@@ -710,7 +710,7 @@ invitation from identity's CLI (no inviter) is not sent.
    actions through `/baldosa/api`, `/finexito/api` and `/store/api`; an admin's Invite → the invitee's first
    sign-in → `platform.invitation` in their inbox, the bell's count 1.
 
-Not done here: the "Before you joined" grouping (§8) is not drawn yet, and the preferences screen is step 4.
+The "Before you joined" grouping (§8) was already drawn in step 2; the preferences screen is step 4.
 
 ## 15c. Step 4 as built (2026-12-17)
 

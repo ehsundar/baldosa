@@ -373,8 +373,11 @@ the cut-over dumps in `/var/backups/adr-0034` on the VM.
 0. ADR-0034: after the first nightly backup of `baldosa`, `just backup-rehearse pg/baldosa/YYYY/MM/DD.dump`
    (read credentials), a line in the rehearsal log, then `rm -r /var/backups/adr-0034` on the VM.
 0. Messaging: switch it on in production ([Platform runbook §7](../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend):
-   Resend account and DNS, `/etc/baldosa/secrets/messaging.toml`, `MESSAGING_ENABLED`); invitations, rental reminders and
-   receipts then go out (step 5 is built). Step 6 is campaigns ([§15](../messaging/docs/messaging.md#15-build-order)).
+   Resend account and DNS, `/etc/baldosa/secrets/messaging.toml`, `MESSAGING_ENABLED=true just release`,
+   `cms resend --app messaging`). Steps 1–6 of [§15](../messaging/docs/messaging.md#15-build-order) are built;
+   until it first starts, reminders, receipts and invitations requested on the bus reach no one. Left
+   after that: a campaign end to end in the admin UI, an audience estimate, editing drafts, quiet hours,
+   then step 7 (other channels).
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
 3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `tiles/contracts/openapi.json`),
