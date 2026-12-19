@@ -24,6 +24,8 @@ cdn_url=https://baldosa-cdn.ehsandar.dev
 target=x86_64-unknown-linux-gnu
 glibc=2.39
 
+export COPYFILE_DISABLE=1 # macOS tar: no AppleDouble files or xattrs in the tarballs
+
 log() { printf 'release: %s\n' "$*" >&2; }
 die() { log "error: $*"; exit 1; }
 
@@ -47,7 +49,7 @@ mkdir -p "$out/releases"
 log "binary ($target, glibc $glibc)"
 SQLX_OFFLINE=true CARGO_TARGET_DIR=target/release-linux \
     cargo zigbuild --release --locked -p baldosa --target "$target.$glibc"
-tar -czf "$out/releases/baldosa.tar.gz" -C "target/release-linux/$target/release" baldosa
+tar --no-xattrs -czf "$out/releases/baldosa.tar.gz" -C "target/release-linux/$target/release" baldosa
 
 web() { # <dir> <release name> [ENV=value…]
     local dir="$1" name="$2"
@@ -55,7 +57,7 @@ web() { # <dir> <release name> [ENV=value…]
     log "$name"
     pnpm -C "$dir" install --frozen-lockfile
     env "$@" pnpm -C "$dir" build
-    tar -czf "$out/releases/$name.tar.gz" -C "$dir/dist" .
+    tar --no-xattrs -czf "$out/releases/$name.tar.gz" -C "$dir/dist" .
 }
 pnpm -C bui/web install --frozen-lockfile && pnpm -C bui/web build
 web tiles/clients/web tiles-web VITE_API_BASE_URL=/baldosa/api
@@ -63,8 +65,8 @@ web finexito/web finexito-web
 web cms/web cms-web
 web store/web store-web
 web admin/web admin-web
-tar -czf "$out/releases/landing.tar.gz" -C landing --exclude README.md --exclude icons/generate.py .
-tar -czf "$out/bundle.tar.gz" platform landing -C "$out" releases
+tar --no-xattrs -czf "$out/releases/landing.tar.gz" -C landing --exclude README.md --exclude icons/generate.py .
+tar --no-xattrs -czf "$out/bundle.tar.gz" platform landing -C "$out" releases
 ls -l "$out/releases" "$out/bundle.tar.gz"
 printf '%s\n' "$id" >"$out/id"
 fi

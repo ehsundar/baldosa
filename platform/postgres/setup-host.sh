@@ -78,12 +78,11 @@ cat >"$hba" <<HBA
 # Managed by platform/postgres/setup-host.sh (ADR-0018, ADR-0019, ADR-0034). One database per environment;
 # who may open it is decided by CONNECT (only the app roles), what they see inside by schema ownership.
 # Native services use the socket as the OS user of the same name (peer); containers and the VPN use TCP
-# with a password. \`sameuser\` keeps the databases of the earlier layout reachable until they are dropped.
+# with a password.
 # TYPE  DATABASE                  USER      ADDRESS             METHOD
 local   all                       postgres                      peer
 local   all                       backup                        peer
 local   baldosa,baldosa_staging   all                           peer
-local   sameuser                  all                           peer
 host    baldosa,baldosa_staging   all       $platform_subnet    scram-sha-256
 host    baldosa,baldosa_staging   all       $vpn_subnet         scram-sha-256
 host    baldosa,baldosa_staging   all       127.0.0.1/32        scram-sha-256

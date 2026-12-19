@@ -1,6 +1,6 @@
 # ADR-0034 · One database, `baldosa`, with a schema per app, and one bus
 
-- **Status:** Accepted (2026-12-18, the owner; steps 1–4 built, step 5's runbook written, see the end)
+- **Status:** Accepted (2026-12-18, the owner); done: production moved over on 2026-12-19 (see the end)
 - **Date:** 2026-12-18
 - **Supersedes:** ADR-0027 (a bus in each app's database); the "own database" part of ADR-0018 and
   ADR-0033; the database names of ADR-0032 (dev databases stay on the VM, over the VPN)
@@ -107,4 +107,9 @@ PostgreSQL schemas and roles give the same boundary inside one database.
    rehearse on last night's dumps, stop the apps, copy each old database's `public` into its schema of
    `baldosa` through a scratch copy (the old databases are never changed), compare exact row counts, back
    up `baldosa` alone, release; drop the old databases only after a restore of the new dump has been
-   rehearsed. Not run: production is the owner's.
+   rehearsed. **Done on 2026-12-19** (release `453c62f`, from the laptop, `just release`): rehearsed on the
+   laptop with that day's dumps, the apps were down for about five minutes, every table's row count matched,
+   a dump of `baldosa` was restored into a scratch database and matched (108 tables), and the old
+   databases (`identity`, `tiles`, `finexito`, `cms`, `store` and their empty `_staging` copies) were
+   dropped. Their last dumps stay in `/var/backups/adr-0034` on the VM until the first nightly backup of
+   `baldosa` has been rehearsed from R2.

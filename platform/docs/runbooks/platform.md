@@ -208,6 +208,11 @@ as long as the old buses have nothing waiting: step 3 checks.
 workflow's run, build included, unless the build is done before (step 9). Sign-in and every app's API
 answer 502; the wall stays visible (it is served from the bucket).
 
+**Done on 2026-12-19** (release `453c62f`): §9.2 ran with the fixes now in it (step 6's dumps need a
+folder `postgres` can write), the apps were down for about five minutes, and the old databases are dropped
+(§9.3.4, after a restore of a fresh dump of `baldosa` into a scratch database matched). Left: 9.3.3 and the
+R2 restore rehearsal of 9.3.4, then `rm -r /var/backups/adr-0034`. Kept below as the record.
+
 ### 9.1 Rehearse first
 
 On the laptop, with last night's dumps (read credentials for `baldosa-backups` in the shell, never in a
@@ -260,6 +265,7 @@ Fix anything here before touching production. Note how long step 5 took.
 4. **Last dumps of the old databases**, kept on the VM until step 9.3 (the old databases stay too):
    ```bash
    install -d -m 700 -o backup /var/backups/adr-0034
+   install -d -m 700 -o postgres /var/backups/adr-0034-schemas   # step 6 writes here as postgres
    for db in identity tiles finexito cms store messaging; do
      sudo -u postgres psql -X -At -c "SELECT 1 FROM pg_database WHERE datname = '$db'" | grep -q 1 || continue
      sudo -u backup pg_dump -Fc -d "$db" -f "/var/backups/adr-0034/$db.dump"
@@ -291,8 +297,8 @@ Fix anything here before touching production. Note how long step 5 took.
        -c "DO \$\$ BEGIN IF EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'btree_gist')
              THEN ALTER EXTENSION btree_gist SET SCHEMA public; END IF; END \$\$"
      sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d baldosa -c "DROP SCHEMA $app RESTRICT"
-     sudo -u postgres pg_dump -Fc -n "$app" -d "$tmp" -f "/var/backups/adr-0034/$app.schema.dump"
-     sudo -u postgres pg_restore --exit-on-error -d baldosa "/var/backups/adr-0034/$app.schema.dump"
+     sudo -u postgres pg_dump -Fc -n "$app" -d "$tmp" -f "/var/backups/adr-0034-schemas/$app.schema.dump"
+     sudo -u postgres pg_restore --exit-on-error -d baldosa "/var/backups/adr-0034-schemas/$app.schema.dump"
      sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 -d baldosa \
        -c "ALTER SCHEMA $app OWNER TO $app" -c "ALTER ROLE $app SET search_path = $app, public"
      sudo -u postgres dropdb "$tmp"
@@ -351,7 +357,7 @@ Fix anything here before touching production. Note how long step 5 took.
    for db in identity tiles finexito cms store messaging; do
      sudo -u postgres dropdb --if-exists "$db"; sudo -u postgres dropdb --if-exists "${db}_staging"
    done
-   rm -r /var/backups/adr-0034
+   rm -r /var/backups/adr-0034 /var/backups/adr-0034-schemas
    ```
    Then remove `local sameuser all peer` from `platform/postgres/setup-host.sh` (it kept the old databases
    reachable) in a commit, and re-run the script.
