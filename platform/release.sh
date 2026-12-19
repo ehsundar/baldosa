@@ -12,6 +12,8 @@
 #   MESSAGING_ENABLED=true   start messaging too (default false)
 #   PLATFORM_URL             the public origin to check afterwards (default https://ehsandar.dev)
 #   RELEASE_ONLY=build       build the bundle and stop (it is left in target/release-bundle)
+#   RELEASE_ONLY=deploy      deploy the bundle a RELEASE_ONLY=build run left, for this same commit, without
+#                            checking or building again (a short downtime: build first, then deploy)
 set -euo pipefail
 
 host="${1:-hetzner}"
@@ -33,9 +35,12 @@ rustup target list --installed | grep -qx "$target" || die "rustup target add $t
 id="$(git rev-parse HEAD)"
 log "release $id → $host"
 
+out=target/release-bundle
+if [[ "${RELEASE_ONLY:-}" == deploy ]]; then
+    [[ "$(cat "$out/id" 2>/dev/null)" == "$id" ]] || die "no bundle of $id in $out (RELEASE_ONLY=build first)"
+else
 if [[ "${SKIP_LOCAL_CI:-}" != 1 ]]; then just ci; fi
 
-out=target/release-bundle
 rm -rf "$out"
 mkdir -p "$out/releases"
 
@@ -61,6 +66,8 @@ web admin/web admin-web
 tar -czf "$out/releases/landing.tar.gz" -C landing --exclude README.md --exclude icons/generate.py .
 tar -czf "$out/bundle.tar.gz" platform landing -C "$out" releases
 ls -l "$out/releases" "$out/bundle.tar.gz"
+printf '%s\n' "$id" >"$out/id"
+fi
 
 if [[ "${RELEASE_ONLY:-}" == build ]]; then log "built $out/bundle.tar.gz; not deployed"; exit 0; fi
 

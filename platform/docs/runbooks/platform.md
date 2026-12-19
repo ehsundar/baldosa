@@ -327,7 +327,7 @@ Fix anything here before touching production. Note how long step 5 took.
    old databases' prefixes keep their retention and expire on their own.
 
 9. **Release `main`:** `just release`, from the laptop (`SKIP_LOCAL_CI=1` if `just ci` passed on this commit
-   before step 2, and better still build first with `RELEASE_ONLY=build` to shorten the downtime). Never
+   before step 2, and better: `RELEASE_ONLY=build` before step 2, then `RELEASE_ONLY=deploy` here, to shorten the downtime). Never
    before step 8: a release that
    reaches the VM first starts every app on the empty `baldosa` (step 6 then refuses to copy over the
    schemas they made, but the apps would have answered from an empty database meanwhile). The release installs the new

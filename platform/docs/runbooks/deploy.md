@@ -15,7 +15,8 @@ Production is released from a local build of the checked-out `main`
 `just release <ssh host>`, which must log in to the VM as root). Needs the dev databases and MinIO for
 `just ci`, `cargo-zigbuild` with `zig`, the Rust target `x86_64-unknown-linux-gnu`, and pnpm.
 `SKIP_LOCAL_CI=1` skips `just ci` (right after a green run on the same commit); `RELEASE_ONLY=build` builds
-the bundle into `target/release-bundle` and stops; `STORE_ENABLED=false` leaves the store out,
+the bundle into `target/release-bundle` and stops, and `RELEASE_ONLY=deploy` then deploys that bundle (same
+commit) without checking or building again; `STORE_ENABLED=false` leaves the store out,
 `MESSAGING_ENABLED=true` starts messaging. The release id is the commit's sha. Then:
 
 1. **Checks and builds, in order.** `just ci` (fmt, clippy, the sqlx caches, every crate's tests, the web
