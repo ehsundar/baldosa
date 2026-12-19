@@ -181,8 +181,9 @@ welcome_bonus = 0
 
 [store]
 # The platform store (store/docs/store.md, store/docs/store-contract.md). Baldosa is a subscriber: the store
-# calls Baldosa's internal listener (GET /internal/store/grant-types, POST /internal/store/grants/describe,
-# POST /internal/store/events), every request signed with `secret` (Store-Signature, HMAC-SHA256).
+# calls Baldosa's internal listener (GET /internal/store/grant-types, POST /internal/store/grants/describe),
+# every request signed with `secret` (Store-Signature, HMAC-SHA256). Grants arrive on the bus
+# (`store.grant.*`) and are answered on `tiles.grant.result` (ADR-0034, bus/docs/bus.md §7).
 # Baldosa's internal listener: loopback only, never routed by Caddy (tiles.store.internal_listen).
 internal_listen = "127.0.0.1:8090"
 # The store's internal API: the platform wallet (holds, captures, grants, balances).
