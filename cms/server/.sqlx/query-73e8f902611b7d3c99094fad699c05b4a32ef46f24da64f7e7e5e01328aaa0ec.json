@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO page_revisions\n                  (id, page_id, number, kind, title, summary, blocks, layout, published_by)\n           SELECT $3, p.id,\n                  COALESCE((SELECT max(number) FROM page_revisions WHERE page_id = p.id), 0) + 1,\n                  p.kind, p.title, p.summary, p.blocks, p.layout, $4\n             FROM pages p WHERE p.id = $1 AND p.version = $2\n           RETURNING number",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "page_revisions",
+            "name": "number"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "73e8f902611b7d3c99094fad699c05b4a32ef46f24da64f7e7e5e01328aaa0ec"
+}

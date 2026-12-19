@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id AS page_id, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\",\n                  p.first_published_at, r.published_at, p.visibility\n             FROM pages p JOIN page_revisions r ON r.id = p.published_revision_id\n            WHERE p.space_id = $1 AND p.path = $2",
+  "query": "SELECT p.id AS page_id, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.layout AS \"layout: Json<Layout>\",\n                  p.first_published_at, r.published_at, p.visibility\n             FROM pages p JOIN page_revisions r ON r.id = p.published_revision_id\n            WHERE p.space_id = $1 AND p.path = $2",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "layout: Json<Layout>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "page_revisions",
+            "name": "layout"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "first_published_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "published_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "visibility",
         "type_info": "Text",
         "origin": {
@@ -104,10 +115,11 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false
     ]
   },
-  "hash": "05f22caa7aebf546071f437c69820c7c77ce6b97a45479428c037b3a5f4c28bf"
+  "hash": "b7481df579642850824a9f6c388c15a54dfc7da04f98bf0840c652b16370d05b"
 }

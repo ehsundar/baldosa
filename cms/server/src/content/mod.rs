@@ -87,6 +87,49 @@ impl Visibility {
     }
 }
 
+/// How a page prints (cms/docs/shared-pages-and-print.md §2.1). Part of the content: drafted,
+/// published and restored with the blocks. The default prints as any web page.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Layout {
+    /// Prints as a document on this paper, with a Print button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub print: Option<bui::Paper>,
+    /// `paper` shows the page on screen as the printed sheet.
+    pub look: bui::DocumentLook,
+    /// The name offered for a saved PDF; the title when absent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_name: Option<String>,
+}
+
+impl Layout {
+    /// The BUI `document` of a page with this layout and `title`; `None` unless it prints.
+    pub fn document(&self, title: &str) -> Option<bui::Document> {
+        self.print.map(|paper| bui::Document {
+            paper,
+            look: self.look,
+            file_name: Some(self.file_name.clone().unwrap_or_else(|| title.to_owned())),
+        })
+    }
+}
+
+/// Checks a layout before it is stored.
+pub fn check_layout(limits: &ContentLimits, layout: &Layout) -> Result<(), Refusal> {
+    if let Some(name) = &layout.file_name {
+        let max = limits.file_name_chars.min(bui::MAX_FILE_NAME_CHARS);
+        if name.trim().is_empty() || name.chars().any(char::is_control) {
+            return Err(refuse("file_name", "Use plain text, or leave it empty."));
+        }
+        if name.chars().count() > max {
+            return Err(refuse(
+                "file_name",
+                format!("Use at most {max} characters."),
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// One block of a page's body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -98,6 +141,46 @@ pub enum Block {
     Bui { component: Box<Component> },
     /// The published blocks of a fragment of the same space, included in place (one level).
     Fragment { path: String },
+    /// A role, a school or a project of a résumé: who and where on the left, when on the right, then
+    /// Markdown (bullets). Dates are free text ("2021", "Mar 2024", "now").
+    Entry(Entry),
+    /// A row of short items (skills), with an optional label before them.
+    Tags {
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+        items: Vec<String>,
+    },
+}
+
+/// An `entry` block's fields; only `title` is required.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Entry {
+    /// The role, degree or project.
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub org: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub start: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub end: String,
+    /// Markdown.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub body: String,
+}
+
+impl Entry {
+    /// `start – end`, either alone, or empty.
+    pub fn dates(&self) -> String {
+        match (self.start.trim(), self.end.trim()) {
+            ("", "") => String::new(),
+            (s, "") => s.to_owned(),
+            ("", e) => e.to_owned(),
+            (s, e) => format!("{s} – {e}"),
+        }
+    }
 }
 
 impl Block {
@@ -106,6 +189,8 @@ impl Block {
             Self::Markdown { .. } => "markdown",
             Self::Bui { .. } => "bui",
             Self::Fragment { .. } => "fragment",
+            Self::Entry(_) => "entry",
+            Self::Tags { .. } => "tags",
         }
     }
 }
@@ -282,6 +367,60 @@ pub fn check_block(config: &Config, space: &str, block: &Block) -> Result<(), Re
         Block::Fragment { path } => {
             check_path(limits, space, path).map_err(|r| Refusal { field: "path", ..r })?
         }
+        Block::Entry(e) => {
+            if e.title.trim().is_empty() {
+                return Err(refuse(
+                    "title",
+                    "Give it a title (the role, degree or project).",
+                ));
+            }
+            for (field, value) in [
+                ("title", &e.title),
+                ("org", &e.org),
+                ("place", &e.place),
+                ("start", &e.start),
+                ("end", &e.end),
+            ] {
+                if value.chars().count() > limits.entry_field_chars {
+                    return Err(refuse(
+                        field,
+                        format!("Use at most {} characters.", limits.entry_field_chars),
+                    ));
+                }
+            }
+            if e.body.chars().count() > limits.markdown_chars {
+                return Err(refuse(
+                    "body",
+                    format!("Use at most {} characters.", limits.markdown_chars),
+                ));
+            }
+        }
+        Block::Tags { label, items } => {
+            if label.chars().count() > limits.entry_field_chars {
+                return Err(refuse(
+                    "label",
+                    format!("Use at most {} characters.", limits.entry_field_chars),
+                ));
+            }
+            if items.is_empty() {
+                return Err(refuse("items", "Add at least one item."));
+            }
+            if items.len() > limits.tags_per_block {
+                return Err(refuse(
+                    "items",
+                    format!("Use at most {} items.", limits.tags_per_block),
+                ));
+            }
+            if items
+                .iter()
+                .any(|t| t.trim().is_empty() || t.chars().count() > limits.tag_chars)
+            {
+                return Err(refuse(
+                    "items",
+                    format!("Each item takes 1 to {} characters.", limits.tag_chars),
+                ));
+            }
+        }
     }
     Ok(())
 }
@@ -297,6 +436,19 @@ pub fn excerpt(block: &Block, max: usize) -> String {
             .to_owned(),
         Block::Bui { component } => format!("{} component", component.type_name()),
         Block::Fragment { path } => format!("Includes {path}"),
+        Block::Entry(e) => [e.title.as_str(), e.org.as_str()]
+            .into_iter()
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
+        Block::Tags { label, items } => {
+            let list = items.join(", ");
+            if label.is_empty() {
+                list
+            } else {
+                format!("{label}: {list}")
+            }
+        }
     };
     if raw.chars().count() > max {
         let cut: String = raw.chars().take(max.saturating_sub(1)).collect();
@@ -391,6 +543,53 @@ mod tests {
             ..s
         };
         assert_eq!(site.route_of("blog/x"), "/blog/x");
+    }
+
+    #[test]
+    fn entries_tags_and_layouts() {
+        let c = config();
+        let l = &c.limits.content;
+        let blocks: Vec<Block> = serde_json::from_str(
+            r#"[{"type":"entry","title":"Engineer","start":"2021"},
+                {"type":"tags","items":["Go","Rust"]}]"#,
+        )
+        .unwrap();
+        for b in &blocks {
+            check_block(&c, SITE, b).unwrap();
+        }
+        let Block::Entry(e) = &blocks[0] else {
+            panic!("an entry")
+        };
+        assert_eq!(e.dates(), "2021");
+        let both = Entry {
+            end: "now".into(),
+            ..e.clone()
+        };
+        assert_eq!(both.dates(), "2021 – now");
+        assert_eq!(excerpt(&blocks[1], 50), "Go, Rust");
+        let too_many = Block::Tags {
+            label: String::new(),
+            items: vec!["x".into(); l.tags_per_block + 1],
+        };
+        assert_eq!(check_block(&c, SITE, &too_many).unwrap_err().field, "items");
+
+        let layout: Layout = serde_json::from_str(r#"{"print":"a4"}"#).unwrap();
+        assert_eq!(layout.look, bui::DocumentLook::Screen);
+        assert_eq!(
+            layout.document("CV").and_then(|d| d.file_name),
+            Some("CV".to_owned())
+        );
+        assert_eq!(Layout::default().document("CV"), None);
+        assert_eq!(
+            serde_json::to_string(&Layout::default()).unwrap(),
+            r#"{"look":"screen"}"#
+        );
+        let long = Layout {
+            file_name: Some("x".repeat(l.file_name_chars + 1)),
+            ..layout
+        };
+        assert_eq!(check_layout(l, &long).unwrap_err().field, "file_name");
+        assert!(serde_json::from_str::<Layout>(r#"{"print":"a3"}"#).is_err());
     }
 
     #[test]

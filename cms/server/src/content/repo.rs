@@ -7,7 +7,7 @@ use sqlx::{PgConnection, PgPool, types::Json};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{Block, Space};
+use super::{Block, Layout, Space};
 
 pub async fn space(db: &PgPool, id: &str) -> Result<Option<Space>, sqlx::Error> {
     sqlx::query_as!(
@@ -48,6 +48,7 @@ pub struct Published {
     pub title: String,
     pub summary: String,
     pub blocks: Json<Vec<Block>>,
+    pub layout: Json<Layout>,
     pub first_published_at: Option<OffsetDateTime>,
     pub published_at: OffsetDateTime,
     /// `public` or `restricted` ([`super::Visibility`]).
@@ -62,7 +63,7 @@ pub async fn published(
     sqlx::query_as!(
         Published,
         r#"SELECT p.id AS page_id, r.kind, r.title, r.summary,
-                  r.blocks AS "blocks: Json<Vec<Block>>",
+                  r.blocks AS "blocks: Json<Vec<Block>>", r.layout AS "layout: Json<Layout>",
                   p.first_published_at, r.published_at, p.visibility
              FROM pages p JOIN page_revisions r ON r.id = p.published_revision_id
             WHERE p.space_id = $1 AND p.path = $2"#,
@@ -143,6 +144,7 @@ pub struct Page {
     pub title: String,
     pub summary: String,
     pub blocks: Json<Vec<Block>>,
+    pub layout: Json<Layout>,
     pub version: i32,
     pub published_revision_id: Option<Uuid>,
     pub published_version: Option<i32>,
@@ -170,7 +172,8 @@ pub async fn page(db: &PgPool, id: Uuid) -> Result<Option<Page>, sqlx::Error> {
     sqlx::query_as!(
         Page,
         r#"SELECT p.id, p.space_id, p.path, p.kind, p.title, p.summary,
-                  p.blocks AS "blocks: Json<Vec<Block>>", p.version,
+                  p.blocks AS "blocks: Json<Vec<Block>>", p.layout AS "layout: Json<Layout>",
+                  p.version,
                   p.published_revision_id, p.published_version,
                   r.number AS "published_number?",
                   (SELECT count(*) FROM page_revisions x WHERE x.page_id = p.id) AS "revisions!",
@@ -273,6 +276,7 @@ pub struct Locked {
     pub summary: String,
     pub version: i32,
     pub blocks: Json<Vec<Block>>,
+    pub layout: Json<Layout>,
     pub published_revision_id: Option<Uuid>,
     pub visibility: String,
 }
@@ -281,7 +285,8 @@ pub async fn lock(c: &mut PgConnection, id: Uuid) -> Result<Option<Locked>, sqlx
     sqlx::query_as!(
         Locked,
         r#"SELECT space_id, path, kind, title, summary, version,
-                  blocks AS "blocks: Json<Vec<Block>>", published_revision_id, visibility
+                  blocks AS "blocks: Json<Vec<Block>>", layout AS "layout: Json<Layout>",
+                  published_revision_id, visibility
              FROM pages WHERE id = $1 FOR UPDATE"#,
         id
     )
@@ -294,6 +299,7 @@ pub struct Meta<'a> {
     pub kind: &'a str,
     pub title: &'a str,
     pub summary: &'a str,
+    pub layout: &'a Layout,
 }
 
 /// Writes the draft's details and blocks; the new version.
@@ -307,7 +313,7 @@ pub async fn write_draft(
 ) -> Result<Option<i32>, sqlx::Error> {
     sqlx::query_scalar!(
         "UPDATE pages SET path = $3, kind = $4, title = $5, summary = $6, blocks = $7,
-                version = version + 1, updated_by = $8, updated_at = now()
+                layout = $9, version = version + 1, updated_by = $8, updated_at = now()
           WHERE id = $1 AND version = $2
           RETURNING version",
         id,
@@ -317,7 +323,8 @@ pub async fn write_draft(
         meta.title,
         meta.summary,
         Json(blocks) as _,
-        by
+        by,
+        Json(meta.layout) as _
     )
     .fetch_optional(&mut *c)
     .await
@@ -332,10 +339,11 @@ pub async fn publish(
 ) -> Result<Option<i32>, sqlx::Error> {
     let revision = Uuid::now_v7();
     let number = sqlx::query_scalar!(
-        r#"INSERT INTO page_revisions (id, page_id, number, kind, title, summary, blocks, published_by)
+        r#"INSERT INTO page_revisions
+                  (id, page_id, number, kind, title, summary, blocks, layout, published_by)
            SELECT $3, p.id,
                   COALESCE((SELECT max(number) FROM page_revisions WHERE page_id = p.id), 0) + 1,
-                  p.kind, p.title, p.summary, p.blocks, $4
+                  p.kind, p.title, p.summary, p.blocks, p.layout, $4
              FROM pages p WHERE p.id = $1 AND p.version = $2
            RETURNING number"#,
         id,
@@ -491,6 +499,7 @@ pub struct Revision {
     pub title: String,
     pub summary: String,
     pub blocks: Json<Vec<Block>>,
+    pub layout: Json<Layout>,
     pub published_at: OffsetDateTime,
     pub published_by_email: Option<String>,
     pub live: bool,
@@ -500,7 +509,8 @@ pub async fn revisions(db: &PgPool, page: Uuid, limit: i64) -> Result<Vec<Revisi
     sqlx::query_as!(
         Revision,
         r#"SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,
-                  r.blocks AS "blocks: Json<Vec<Block>>", r.published_at,
+                  r.blocks AS "blocks: Json<Vec<Block>>", r.layout AS "layout: Json<Layout>",
+                  r.published_at,
                   u.email AS "published_by_email?",
                   (p.published_revision_id IS NOT DISTINCT FROM r.id) AS "live!"
              FROM page_revisions r JOIN pages p ON p.id = r.page_id
@@ -517,7 +527,8 @@ pub async fn revision(db: &PgPool, id: Uuid) -> Result<Option<Revision>, sqlx::E
     sqlx::query_as!(
         Revision,
         r#"SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,
-                  r.blocks AS "blocks: Json<Vec<Block>>", r.published_at,
+                  r.blocks AS "blocks: Json<Vec<Block>>", r.layout AS "layout: Json<Layout>",
+                  r.published_at,
                   u.email AS "published_by_email?",
                   (p.published_revision_id IS NOT DISTINCT FROM r.id) AS "live!"
              FROM page_revisions r JOIN pages p ON p.id = r.page_id

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.published_at,\n                  u.email AS \"published_by_email?\",\n                  (p.published_revision_id IS NOT DISTINCT FROM r.id) AS \"live!\"\n             FROM page_revisions r JOIN pages p ON p.id = r.page_id\n             LEFT JOIN users u ON u.id = r.published_by\n            WHERE r.id = $1",
+  "query": "SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.layout AS \"layout: Json<Layout>\",\n                  r.published_at,\n                  u.email AS \"published_by_email?\",\n                  (p.published_revision_id IS NOT DISTINCT FROM r.id) AS \"live!\"\n             FROM page_revisions r JOIN pages p ON p.id = r.page_id\n             LEFT JOIN users u ON u.id = r.published_by\n            WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "layout: Json<Layout>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "page_revisions",
+            "name": "layout"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "published_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "published_by_email?",
         "type_info": "Text",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "live!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -123,9 +134,10 @@
       false,
       false,
       false,
+      false,
       true,
       null
     ]
   },
-  "hash": "ff7df069916d1535a5c77e469d8d8a5116543600b68d2b9d6e9bd888e718e1fd"
+  "hash": "21ee00cbb817590aa252e4605859e0ad890201885253cae754e3209ff61b089a"
 }

@@ -9,7 +9,8 @@ use uuid::Uuid;
 use super::{id, int, key, text, version};
 use crate::{
     content::{
-        Block, Kind, Refusal, Visibility, check_block, check_meta, check_path, events,
+        Block, Entry, Kind, Layout, Refusal, Visibility, check_block, check_layout, check_meta,
+        check_path, events,
         render::page_key,
         repo::{self, Meta},
     },
@@ -290,6 +291,8 @@ async fn update(
     let summary = text(p, "summary")?.trim().to_owned();
     check_path(limits, &locked.space_id, &path).map_err(refused)?;
     check_meta(limits, &title, &summary).map_err(refused)?;
+    let layout = layout_from(p, &locked.layout)?;
+    check_layout(limits, &layout).map_err(refused)?;
     if repo::path_taken(c, &locked.space_id, &path, Some(page)).await? {
         return Err(invalid("path", "Another page has this path."));
     }
@@ -302,6 +305,7 @@ async fn update(
             kind: kind.as_str(),
             title: &title,
             summary: &summary,
+            layout: &layout,
         },
         &locked.blocks,
         user,
@@ -332,6 +336,29 @@ async fn update(
     Ok(saved(page, "Saved"))
 }
 
+/// The layout the details form describes; a form without the layout's fields keeps `current`.
+fn layout_from(p: &Params, current: &Layout) -> Result<Layout, ActionError> {
+    if !p.contains_key("print") {
+        return Ok(current.clone());
+    }
+    let print = match text(p, "print")?.as_str() {
+        "a4" => Some(bui::Paper::A4),
+        "web" | "" => None,
+        _ => return Err(invalid("print", "Pick how the page prints.")),
+    };
+    let look = match text(p, "look")?.as_str() {
+        "paper" => bui::DocumentLook::Paper,
+        "screen" | "" => bui::DocumentLook::Screen,
+        _ => return Err(invalid("look", "Pick how the page looks.")),
+    };
+    let name = text(p, "file_name")?.trim().to_owned();
+    Ok(Layout {
+        print,
+        look,
+        file_name: (!name.is_empty()).then_some(name),
+    })
+}
+
 /// The block a `admin.block.save` describes.
 fn block_from(p: &Params) -> Result<Block, ActionError> {
     match text(p, "type")?.as_str() {
@@ -348,6 +375,23 @@ fn block_from(p: &Params) -> Result<Block, ActionError> {
         }
         "fragment" => Ok(Block::Fragment {
             path: text(p, "path")?.trim().to_owned(),
+        }),
+        "entry" => Ok(Block::Entry(Entry {
+            title: text(p, "title")?.trim().to_owned(),
+            org: text(p, "org")?.trim().to_owned(),
+            place: text(p, "place")?.trim().to_owned(),
+            start: text(p, "start")?.trim().to_owned(),
+            end: text(p, "end")?.trim().to_owned(),
+            body: text(p, "body")?.trim_end().to_owned(),
+        })),
+        "tags" => Ok(Block::Tags {
+            label: text(p, "label")?.trim().to_owned(),
+            items: text(p, "items")?
+                .split(['\n', ','])
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+                .collect(),
         }),
         _ => Err(ApiError::InvalidRequest("unknown block type".into()).into()),
     }
@@ -377,6 +421,7 @@ async fn write_blocks(
             kind: &locked.kind,
             title: &locked.title,
             summary: &locked.summary,
+            layout: &locked.layout,
         },
         blocks,
         user,
@@ -448,6 +493,8 @@ fn content_field(b: &Block) -> &'static str {
         Block::Markdown { .. } => "text",
         Block::Bui { .. } => "json",
         Block::Fragment { .. } => "path",
+        Block::Entry(_) => "title",
+        Block::Tags { .. } => "items",
     }
 }
 
@@ -505,6 +552,7 @@ async fn restore(
             kind: &r.kind,
             title: &r.title,
             summary: &r.summary,
+            layout: &r.layout,
         },
         &r.blocks,
         user,

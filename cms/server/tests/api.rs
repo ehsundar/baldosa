@@ -571,3 +571,147 @@ async fn message_wording_is_seeded_and_edited_by_editors(pool: PgPool) {
     let p = saved(3).await;
     assert_eq!(p["projection"]["inbox_title"], "Welcome to ehsandar.dev");
 }
+
+/// A résumé-like page (cms/docs/shared-pages-and-print.md §2): `entry` and `tags` blocks, an A4
+/// layout that is drafted, published and restored with the blocks, and a `document` only for BUI 1.3.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn pages_print_as_a4_documents(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let ed = editor();
+    let created = act(
+        &pool,
+        &ed,
+        "admin.page.create",
+        json!({"space": "site", "kind": "page", "path": "cv", "title": "CV", "summary": ""}),
+    )
+    .await;
+    let route = created["then"]["route"].as_str().unwrap().to_owned();
+    let id = route.trim_start_matches("/admin/pages/").to_owned();
+    act(
+        &pool,
+        &ed,
+        "admin.block.save",
+        json!({"id": id, "version": 1, "index": -1, "type": "entry", "title": "Staff engineer",
+               "org": "Acme", "place": "Lisbon", "start": "2021", "end": "now",
+               "body": "- Shipped things\n- Mentored people"}),
+    )
+    .await;
+    act(
+        &pool,
+        &ed,
+        "admin.block.save",
+        json!({"id": id, "version": 2, "index": -1, "type": "tags", "label": "Languages",
+               "items": "Go, Python\nRust"}),
+    )
+    .await;
+    // An entry needs a title; tags need items.
+    for (body, field) in [
+        (json!({"type": "entry", "title": " "}), "title"),
+        (json!({"type": "tags", "items": " , "}), "items"),
+    ] {
+        let mut body = body;
+        body["id"] = json!(id);
+        body["version"] = json!(3);
+        body["index"] = json!(-1);
+        let (_, refused) = act_raw(&pool, &ed, "admin.block.save", body).await;
+        assert_eq!(refused["status"], "invalid");
+        assert!(refused["field_errors"][field].is_string(), "{refused}");
+    }
+    screen(&pool, &ed, &format!("{route}/blocks/0")).await;
+    screen(&pool, &ed, &format!("{route}/blocks/new?type=tags")).await;
+
+    // The details form sets the layout; a bad file name is a field error.
+    let details = |version: i64, print: &str, file_name: &str| {
+        json!({"id": id, "version": version, "kind": "page", "path": "cv", "title": "CV",
+               "summary": "", "print": print, "look": "paper", "file_name": file_name})
+    };
+    let (_, bad) = act_raw(&pool, &ed, "admin.page.update", details(3, "a4", "a\u{7}b")).await;
+    assert_eq!(bad["status"], "invalid");
+    assert!(bad["field_errors"]["file_name"].is_string());
+    act(
+        &pool,
+        &ed,
+        "admin.page.update",
+        details(3, "a4", "Ana – CV"),
+    )
+    .await;
+    let form = screen(&pool, &ed, &format!("{route}/details")).await;
+    assert!(texts(&form).contains("Ana – CV"));
+
+    // The draft preview prints already; its notice moves to the title.
+    let (_, preview) = get(&pool, &ed, &format!("{route}/preview"), "1.3").await;
+    assert_eq!(preview["document"]["file_name"], "Ana – CV");
+    assert_eq!(preview["title"], "Preview: CV");
+    assert_eq!(preview["body"][0]["type"], "vstack");
+
+    act(
+        &pool,
+        &ed,
+        "admin.page.publish",
+        json!({"id": id, "version": 4}),
+    )
+    .await;
+    let (status, live) = get(&pool, &VISITOR, "/cv", "1.3").await;
+    assert_eq!(status, StatusCode::OK, "{live}");
+    assert_eq!(
+        live["document"],
+        json!({"paper": "a4", "look": "paper", "file_name": "Ana – CV"})
+    );
+    let toolbar = texts(&live["toolbar"]);
+    assert!(toolbar.contains(r#""type":"print""#), "{toolbar}");
+    // The entry: title and "Acme · Lisbon" on the left, the dates on the right, then the bullets.
+    let entry = &live["body"][0];
+    let head = &entry["children"][0]["children"];
+    assert_eq!(head[0]["children"][0]["text"], "Staff engineer");
+    assert_eq!(head[0]["children"][1]["text"], "Acme · Lisbon");
+    assert_eq!(head[1]["type"], "spacer");
+    assert_eq!(head[2]["text"], "2021 – now");
+    assert!(texts(&entry["children"][1]).contains("Shipped things"));
+    // The tags: the label, then a badge per item, wrapping.
+    let tags = &live["body"][1];
+    assert_eq!(tags["wrap"], true);
+    assert_eq!(tags["children"][0]["text"], "Languages");
+    assert_eq!(tags["children"][3]["text"], "Rust");
+
+    // Clients below 1.3 get neither the document nor the print button.
+    let (_, old) = get(&pool, &VISITOR, "/cv", "1.2").await;
+    assert!(old.get("document").is_none());
+    assert!(!texts(&old).contains(r#""type":"print""#));
+
+    // Back to a web page, published; restoring revision 1 brings the layout back with the blocks.
+    act(&pool, &ed, "admin.page.update", details(4, "web", "")).await;
+    act(
+        &pool,
+        &ed,
+        "admin.page.publish",
+        json!({"id": id, "version": 5}),
+    )
+    .await;
+    let (_, live) = get(&pool, &VISITOR, "/cv", "1.3").await;
+    assert!(live.get("document").is_none());
+    let revisions = screen(&pool, &ed, &format!("{route}/revisions")).await;
+    let first = revisions["body"][0]["rows"][1]["action"]["route"]
+        .as_str()
+        .unwrap()
+        .trim_start_matches("/admin/revisions/")
+        .to_owned();
+    act(
+        &pool,
+        &ed,
+        "admin.revision.restore",
+        json!({"revision": first, "version": 5}),
+    )
+    .await;
+    let (_, preview) = get(&pool, &ed, &format!("{route}/preview"), "1.3").await;
+    assert_eq!(preview["document"]["file_name"], "Ana – CV");
+    // A block edit keeps the layout.
+    act(
+        &pool,
+        &ed,
+        "admin.block.move",
+        json!({"id": id, "version": 6, "index": 1, "direction": "up"}),
+    )
+    .await;
+    let (_, preview) = get(&pool, &ed, &format!("{route}/preview"), "1.3").await;
+    assert_eq!(preview["document"]["look"], "paper");
+}

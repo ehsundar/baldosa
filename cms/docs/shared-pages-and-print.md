@@ -1,6 +1,6 @@
 # Shared pages and print layout
 
-> **Status:** §1 (restricted pages) **built** (2026-12-19); §2 (print layout) proposed, not built. Decision:
+> **Status:** §1 (restricted pages) and §2 (print layout) **built** (2026-12-19). Decision:
 > [ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md). [CMS](cms.md) describes what runs.
 
 **Summary.** Two page features for the CMS, first used for the owner's résumé. A page can be **restricted**:
@@ -129,6 +129,9 @@ restored with the blocks:
 | `look` | `screen` (default) · `paper` | `paper` shows the page on screen as an A4 sheet, so what you see is what prints |
 | `file_name` | text, ≤ `limits.content.file_name_chars`; default the title | The document title while printing, which browsers offer as the PDF's name |
 
+Editors set it in the page's *Details* sheet (*Printing*, *On screen*, *PDF file name*), saved with
+`admin.page.update`; a form without these fields leaves the layout as it is.
+
 ### 2.2 BUI 1.3
 
 Data only, as ever (ADR-0008); clients below 1.3 get none of it and the page reads as today.
@@ -137,10 +140,12 @@ Data only, as ever (ADR-0008); clients below 1.3 get none of it and the page rea
 |---|---|---|
 | Screen `document` | `{ "paper": "a4", "look": "screen" \| "paper", "file_name"? }` | While the screen is on top: `html[data-bui-document]`. In `@media print`: hide the shell (navigation, top bar, toolbar, other stack entries), force the light palette with black text on white, `@page { size: A4; margin: 14mm 16mm }`, `break-inside: avoid` on sections, cards and stacks, links printed as their text. `look: paper` draws a 210 mm-wide sheet with a shadow on screen. `beforeprint` / `afterprint` swap `document.title` for `file_name` |
 | Action `print` | `{ "type": "print" }` | `window.print()`. The CMS puts *Print* in the toolbar of pages whose layout has `print` |
-| `hstack.wrap` | `bool`, default false | Children wrap onto new lines (skill badges) |
+| `hstack.wrap` | `bool`, default false | Children wrap onto new lines (skill badges). Every web `hstack` already wraps, so this is for clients whose native stack does not |
+| Icon `print` | | lucide's printer |
 
-The CMS adds `document` only when the client says 1.3 or more (capability negotiation, BUI §9). iOS
-ignores `document` and `print` until it has a printing renderer.
+The CMS always builds `document` and the *Print* button; `Screen::for_client` drops both for clients below
+1.3 (capability negotiation, BUI §9), like every 1.x addition. `print` takes an optional `fallback` action,
+as actions added in 1.x do. iOS ignores `document` and `print` until it has a printing renderer.
 
 The browser's own header and footer (URL, date, page numbers) are the reader's choice in the print dialog
 ("Headers and footers"); the page cannot turn them off without losing its margins on later pages.
@@ -152,8 +157,8 @@ the block editor:
 
 | Block | Fields | Becomes |
 |---|---|---|
-| `{"type": "entry", …}` | `title` (role), `org`, `place`, `start`, `end` (free text: "2021", "Mar 2024", "now"), `body` (Markdown) | An `hstack`: role and organisation (`headline`) on the left, `start – end` (`caption`, secondary) on the right; `place` under it; then `body` as Markdown (bullets) |
-| `{"type": "tags", "label"?, "items": [...]}` | An optional label, up to `limits.content.tags_per_block` short items | Optional `caption` label, then an `hstack` with `wrap` of `badge`s (on 1.2 clients a `rich_text` line joined with " · ") |
+| `{"type": "entry", …}` | `title` (role), `org`, `place`, `start`, `end` (free text: "2021", "Mar 2024", "now"), `body` (Markdown) | An `hstack`: the title (`headline`) over "org · place" (secondary) on the left, a `spacer`, then `start – end` (`caption`, secondary) on the right; then `body` as Markdown (bullets) |
+| `{"type": "tags", "label"?, "items": [...]}` | An optional label, up to `limits.content.tags_per_block` short items | An `hstack` with `wrap`: the label (`callout`) first, then a `badge` per item. Older clients get the same (they wrap or not as their stack does) |
 
 Section headings stay Markdown (`## Experience`). A résumé is then: a Markdown block (name, headline,
 contact line), `## Experience` and `entry` blocks, `## Skills` and `tags` blocks.
@@ -161,13 +166,15 @@ contact line), `## Experience` and `entry` blocks, `## Skills` and `tags` blocks
 ### 2.4 Preview
 
 `/admin/pages/{id}/preview` carries the draft's `document` and the *Print* button, so an editor checks the
-A4 output before publishing.
+A4 output before publishing. Its "Draft preview" notice, which would print, becomes the title ("Preview: CV")
+instead. Revision screens (`/admin/revisions/{id}`) keep their notice and show as web pages.
 
 ## 3. Limits
 
 In `cms/server/config/default.toml` ([Limits](../../tiles/docs/limits.md)): built, `limits.content.shares_per_page`
-(200), `limits.content.email_chars` (254) and `limits.api.identity_timeout_secs` (5); with §2,
-`file_name_chars`, `tags_per_block`, `tag_chars`, `entry_field_chars`.
+(200), `limits.content.email_chars` (254), `limits.api.identity_timeout_secs` (5),
+`limits.content.file_name_chars` (100; BUI allows 120), `tags_per_block` (40), `tag_chars` (40) and
+`entry_field_chars` (120).
 
 ## 4. Tests
 
@@ -176,14 +183,17 @@ In `cms/server/config/default.toml` ([Limits](../../tiles/docs/limits.md)): buil
   someone takes effect at once; restoring a revision keeps visibility.
 - Actions: `share.add` with identity faked (found, created, unavailable), idempotent re-add, the
   `cms.page.shared` row on the bus in the same transaction; permissions per action.
-- Render: `entry` and `tags` validate as BUI; `document` only for 1.3 clients.
-- BUI: fixtures for `document`, `print` and `hstack.wrap` in `bui/contracts/bui-fixtures/`; Vitest for the
-  print class and the title swap; a Playwright print-to-PDF snapshot of a sample résumé (one A4 page, no
-  chrome).
+- Built: `pages_print_as_a4_documents` in `cms/server/tests/api.rs` (entry and tags saved and refused, the
+  layout set, previewed, published, restored and kept across block edits, `document` and *Print* only for
+  1.3) and unit tests in `content/mod.rs`.
+- Built: fixtures `screen.document`, `action.print` and `component.hstack_wrap` in
+  `bui/contracts/bui-fixtures/`; `bui` tests for `for_client` and `file_name`; Vitest for the `<html>`
+  marks, the title swap and `print`. The print output was checked by hand with headless Chrome's
+  `--print-to-pdf` (one A4 page, no chrome); a Playwright snapshot is still to come.
 
 ## 5. Order of work
 
 1. Migration, visibility and shares in the CMS (reading rules, admin, events), identity client and config. **Done.**
-2. BUI 1.3 (`document`, `print`, `hstack.wrap`) in the crate, schema, fixtures and `@ehsandar/bui`.
-3. Layout on pages and revisions, the settings sheet, `entry` and `tags` blocks, preview.
+2. BUI 1.3 (`document`, `print`, `hstack.wrap`) in the crate, schema, fixtures and `@ehsandar/bui`. **Done.**
+3. Layout on pages and revisions, the details sheet, `entry` and `tags` blocks, preview. **Done.**
 4. The résumé itself, restricted and shared.

@@ -338,7 +338,10 @@ it runs on `baldosa` alone and backs it up alone; the per-app databases of the o
 in production and in development. Left: rehearse the first nightly dump of `baldosa` from R2, then delete
 the cut-over dumps in `/var/backups/adr-0034` on the VM.
 
-## Restricted CMS pages — 2026-12-19 (built locally, not deployed)
+## Restricted CMS pages and a print layout — 2026-12-19
+
+Restricted pages are deployed (release `5cc2182`); the print layout is built locally, not deployed.
+
 
 [ADR-0035](adr/0035-shared-pages-and-print-layout.md), [Shared pages and print layout](../cms/docs/shared-pages-and-print.md) §1.
 A CMS page or post can be `restricted`: shown only to editors and the people it is shared with (401 signed
@@ -346,7 +349,14 @@ out, 404 to others, `no-store`, never on the blog). Editors share by email from 
 screen; the CMS finds or creates the person through identity's `POST /internal/users` (identity's
 `[apps.cms]` now has `create_people`; the secret is filled by `deploy.sh config`), stores their user id
 (`page_shares`, migration `0005`) and publishes `cms.page.shared`. `identity.user.erased` removes their
-shares. Tests: `cms/server/tests/sharing.rs`. Not built yet: the print layout (BUI 1.3) and résumé blocks.
+shares. Tests: `cms/server/tests/sharing.rs`.
+
+Print layout (§2): **BUI 1.3** adds the screen's `document` (A4; `look` `screen` or `paper`; `file_name`),
+the `print` action, `hstack.wrap` and the `print` icon; `@ehsandar/bui` prints only a document's body
+(no shell, light colours, A4 margins) and draws `look: paper` as the sheet on screen. The CMS stores a
+page's `layout` with its draft and revisions (migration `0006`, set in the Details sheet) and adds two
+blocks, `entry` and `tags`, for a résumé. Tests: `pages_print_as_a4_documents` in `cms/server/tests/api.rs`,
+the 1.3 fixtures and Vitest. Left: a Playwright print-to-PDF snapshot, and the résumé itself (step 4).
 
 ## Local development database — 2026-12-19
 

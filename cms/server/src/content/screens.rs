@@ -100,6 +100,7 @@ async fn page(
             title: &p.title,
             summary: &p.summary,
             blocks: &p.blocks,
+            layout: &p.layout,
             first_published_at: p.first_published_at.or(Some(p.published_at)),
             notice: None,
             shareable: true,

@@ -246,6 +246,13 @@ pub struct ContentLimits {
     pub shares_per_page: i64,
     /// Characters of an email typed to share a page.
     pub email_chars: usize,
+    /// Characters of a page's print file name (at most BUI's `MAX_FILE_NAME_CHARS`).
+    pub file_name_chars: usize,
+    /// Items in one `tags` block; characters of one item.
+    pub tags_per_block: usize,
+    pub tag_chars: usize,
+    /// Characters of each short field of an `entry` block (role, organisation, place, dates).
+    pub entry_field_chars: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]

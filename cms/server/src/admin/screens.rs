@@ -25,7 +25,7 @@ use uuid::Uuid;
 use super::key;
 use crate::{
     content::{
-        Block, Kind, SITE, Visibility, excerpt,
+        Block, Entry, Kind, Layout, SITE, Visibility, excerpt,
         render::{self, PageView, page_key, rfc3339},
         repo,
     },
@@ -214,6 +214,49 @@ fn meta_fields(ctx: &Ctx, path: &str, title: &str, summary: &str) -> Vec<Compone
             .help("Shown on the blog and under a post's title.")
             .max_len(max(l.summary_chars))
             .lines(3),
+    ]
+}
+
+/// How the page prints (cms/docs/shared-pages-and-print.md §2.1).
+fn layout_fields(ctx: &Ctx, layout: &Layout) -> Vec<Component> {
+    let max = u32::try_from(
+        ctx.config()
+            .limits
+            .content
+            .file_name_chars
+            .min(bui::MAX_FILE_NAME_CHARS),
+    )
+    .unwrap_or(u32::MAX);
+    ui![
+        choice(
+            "print",
+            "Printing",
+            vec![
+                option("web", "As a web page"),
+                option("a4", "As an A4 document, with a Print button"),
+            ],
+        )
+        .value(if layout.print.is_some() { "a4" } else { "web" })
+        .required(),
+        choice(
+            "look",
+            "On screen",
+            vec![
+                option("screen", "Like any page"),
+                option("paper", "As the A4 sheet"),
+            ],
+        )
+        .style(ChoiceStyle::Segmented)
+        .value(match layout.look {
+            bui::DocumentLook::Screen => "screen",
+            bui::DocumentLook::Paper => "paper",
+        })
+        .required(),
+        text_field("file_name", "PDF file name")
+            .value(layout.file_name.clone().unwrap_or_default())
+            .placeholder("The title")
+            .help("Offered when a reader saves the printed page as a PDF.")
+            .max_len(max),
     ]
 }
 
@@ -424,6 +467,12 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
                 add("markdown", "Markdown", Icon::Edit),
                 add("bui", "BUI component", Icon::Grid),
                 add("fragment", "Fragment of this space", Icon::Link),
+                add(
+                    "entry",
+                    "Entry (a role, a school, a project)",
+                    Icon::Calendar
+                ),
+                add("tags", "Tags (skills)", Icon::Tag),
             ])],
         )
         .into(),
@@ -456,6 +505,8 @@ fn block_label(b: &Block) -> &'static str {
         Block::Markdown { .. } => "Markdown",
         Block::Bui { .. } => "BUI component",
         Block::Fragment { .. } => "Fragment",
+        Block::Entry(_) => "Entry",
+        Block::Tags { .. } => "Tags",
     }
 }
 
@@ -467,6 +518,7 @@ async fn details(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         kind_choice(Kind::parse(&p.kind).unwrap_or(Kind::Page)),
     ];
     children.extend(meta_fields(ctx, &p.path, &p.title, &p.summary));
+    children.extend(layout_fields(ctx, &p.layout));
     Ok(
         Screen::sheet("cms_admin_details", format!("/admin/pages/{id}/details"))
             .title("Details")
@@ -637,19 +689,66 @@ async fn block_editor(
         None => new_type,
     };
     let max = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
-    let field: Component = match (kind, existing) {
+    let fields: Vec<Component> = match (kind, existing) {
         ("markdown", b) => {
             let value = match b {
                 Some(Block::Markdown { text }) => text.as_str(),
                 _ => "",
             };
-            text_area("text", "Markdown")
+            ui![text_area("text", "Markdown")
                 .value(value)
                 .help("Headings, **bold**, *italic*, [links](/pages/x), lists, > quotes, code, ![images](https://…) and ---.")
                 .required()
                 .max_len(max(l.markdown_chars))
-                .lines(16)
-                .into()
+                .lines(16)]
+        }
+        ("entry", b) => {
+            let e = match b {
+                Some(Block::Entry(e)) => e.clone(),
+                _ => Entry::default(),
+            };
+            let short = |name: &str, label: &str, value: &str| {
+                text_field(name, label)
+                    .value(value)
+                    .max_len(max(l.entry_field_chars))
+            };
+            ui![
+                short("title", "Title", &e.title)
+                    .placeholder("Senior software engineer")
+                    .help("The role, degree or project.")
+                    .required(),
+                short("org", "Organisation", &e.org).placeholder("Acme"),
+                short("place", "Place", &e.place).placeholder("Lisbon"),
+                hstack(ui![
+                    short("start", "From", &e.start).placeholder("Oct 2019"),
+                    short("end", "To", &e.end).placeholder("now"),
+                ]),
+                text_area("body", "Details (Markdown)")
+                    .value(e.body)
+                    .help("Usually a list: one line per achievement, starting with -.")
+                    .max_len(max(l.markdown_chars))
+                    .lines(10),
+            ]
+        }
+        ("tags", b) => {
+            let (label, items) = match b {
+                Some(Block::Tags { label, items }) => (label.clone(), items.join("\n")),
+                _ => (String::new(), String::new()),
+            };
+            ui![
+                text_field("label", "Label")
+                    .value(label)
+                    .placeholder("Languages")
+                    .max_len(max(l.entry_field_chars)),
+                text_area("items", "Items")
+                    .value(items)
+                    .help(format!(
+                        "One per line (or separated by commas), at most {}.",
+                        l.tags_per_block
+                    ))
+                    .required()
+                    .lines(8),
+            ]
         }
         ("bui", b) => {
             let value = match b {
@@ -658,20 +757,19 @@ async fn block_editor(
                 }
                 _ => String::new(),
             };
-            text_area("json", "BUI component (JSON)")
+            ui![text_area("json", "BUI component (JSON)")
                 .value(value)
                 .placeholder(r#"{"type": "banner", "tone": "info", "text": "…"}"#)
                 .help("One component of bui/contracts/bui.schema.json; no forms or inputs.")
                 .required()
-                .lines(16)
-                .into()
+                .lines(16)]
         }
         ("fragment", b) => {
             let value = match b {
                 Some(Block::Fragment { path }) => path.as_str(),
                 _ => "",
             };
-            text_field("path", "Fragment path")
+            ui![text_field("path", "Fragment path")
                 .value(value)
                 .placeholder("blocks/listing-tips")
                 .help("A fragment of this space; its published blocks are included here.")
@@ -680,8 +778,7 @@ async fn block_editor(
                 .pattern(
                     PATH_PATTERN,
                     "Use lower-case letters and digits, words joined by - and segments by /.",
-                )
-                .into()
+                )]
         }
         _ => return Err(ApiError::NotFound),
     };
@@ -696,16 +793,16 @@ async fn block_editor(
             None => "New block".to_owned(),
         })
         .detents([bui::Detent::Large])
-        .body(ui![form(
-            "block",
-            ui![
+        .body(ui![form("block", {
+            let mut children = ui![
                 hidden("id", id.to_string()),
                 hidden("version", i64::from(p.version)),
                 hidden("index", index_value),
                 hidden("type", kind),
-                field,
-            ]
-        )
+            ];
+            children.extend(fields);
+            children
+        })
         .on_submit(Action::submit("admin.block.save"))])
         .footer(ui![button(
             "Save",
@@ -765,6 +862,7 @@ async fn preview(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
             title: &p.title,
             summary: &p.summary,
             blocks: &p.blocks,
+            layout: &p.layout,
             first_published_at: None,
             notice: Some(notice),
             shareable: false,
@@ -836,6 +934,8 @@ async fn revision(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
             title: &r.title,
             summary: &r.summary,
             blocks: &r.blocks,
+            // A revision reads as a web page with its notice; the draft preview shows the print.
+            layout: &Layout::default(),
             first_published_at: Some(r.published_at),
             notice: Some(notice),
             shareable: false,

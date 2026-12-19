@@ -114,6 +114,10 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | `bui` block | 20 000 bytes of JSON |
 | Title / summary / path | 160 / 400 / 160 characters; ≤ 6 path segments |
 | Blog page / admin list / recent changes / revisions listed | 20 / 100 / 20 / 50 |
+| People one restricted page is shared with / email typed | 200 / 254 characters |
+| Print file name (`file_name_chars`) | 100 characters (BUI allows 120) |
+| `tags` block: items / characters each | 40 / 40 |
+| `entry` block: role, organisation, place, dates (`entry_field_chars`) | 120 characters each |
 | Request body | 256 KB (`[limits.api]`, with the BUI, idempotency caps of the other apps) |
 
 **Store and wallet** (`store/server/config/default.toml`, [Store](../../store/docs/store.md) §12; override with

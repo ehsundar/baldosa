@@ -55,6 +55,13 @@ excerpt_chars = 120
 # People one restricted page may be shared with; characters of an email typed to share it.
 shares_per_page = 200
 email_chars = 254
+# Characters of a page's print file name (BUI allows 120).
+file_name_chars = 100
+# Items in a `tags` block and characters of one; characters of each short field of an `entry` block
+# (role, organisation, place, start, end; its body is Markdown, up to markdown_chars).
+tags_per_block = 40
+tag_chars = 40
+entry_field_chars = 120
 
 [limits.api]
 # Largest request body, in bytes (a Markdown block of markdown_chars fits).

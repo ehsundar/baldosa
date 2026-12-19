@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use bui::{
-    DateStyle, DisplayValue, Icon, Key, Presentation, Screen, TextStyle, TextTone, build::*,
+    Align, DateStyle, DisplayValue, Icon, Key, Presentation, Screen, Spacing, TextStyle, TextTone,
+    Tone, build::*,
 };
 use sqlx::PgPool;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -12,7 +13,7 @@ use uuid::Uuid;
 
 use bui_server::markdown;
 
-use super::{Block, Kind, Space, nothing_here, repo};
+use super::{Block, Entry, Kind, Layout, Space, nothing_here, repo};
 use crate::config::Config;
 
 /// Published fragments by path.
@@ -58,7 +59,53 @@ fn block_components(
                     .collect()
             })
             .unwrap_or_default(),
+        Block::Entry(e) => vec![entry(config, e)],
+        Block::Tags { label, items } => vec![tags(label, items)],
     }
+}
+
+/// An `entry`: the title and, under it, organisation and place on the left; the dates on the right;
+/// then the body's Markdown.
+fn entry(config: &Config, e: &Entry) -> bui::Component {
+    let mut who = ui![text(e.title.trim()).style(TextStyle::Headline)];
+    let at = [e.org.trim(), e.place.trim()]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ");
+    if !at.is_empty() {
+        who.push(text(at).tone(TextTone::Secondary).into());
+    }
+    let mut head = ui![vstack(who).spacing(Spacing::None)];
+    let dates = e.dates();
+    if !dates.is_empty() {
+        head.push(spacer().into());
+        head.push(
+            text(dates)
+                .style(TextStyle::Caption)
+                .tone(TextTone::Secondary)
+                .into(),
+        );
+    }
+    let mut parts = ui![hstack(head).spacing(Spacing::S).align(Align::Start)];
+    if !e.body.trim().is_empty() {
+        parts.extend(markdown::to_components(&e.body, config.public_host()));
+    }
+    vstack(parts).spacing(Spacing::S).into()
+}
+
+/// A `tags` block: its label, then the items as badges that wrap onto new lines.
+fn tags(label: &str, items: &[String]) -> bui::Component {
+    let mut row = Vec::with_capacity(items.len() + 1);
+    if !label.trim().is_empty() {
+        row.push(text(label.trim()).style(TextStyle::Callout).into());
+    }
+    row.extend(items.iter().map(|t| badge(t.trim(), Tone::Neutral).into()));
+    hstack(row)
+        .spacing(Spacing::S)
+        .align(Align::Centre)
+        .wrap()
+        .into()
 }
 
 /// The components of a page's blocks. Fragments not published (or included from a fragment) are
@@ -86,6 +133,7 @@ pub struct PageView<'a> {
     pub title: &'a str,
     pub summary: &'a str,
     pub blocks: &'a [Block],
+    pub layout: &'a Layout,
     pub first_published_at: Option<OffsetDateTime>,
     /// A notice above the content (admin previews).
     pub notice: Option<String>,
@@ -100,8 +148,13 @@ pub fn page_screen(config: &Config, v: &PageView<'_>, includes: &Includes) -> Sc
         Kind::Post => "cms_post",
         Kind::Fragment => "cms_fragment",
     };
+    let document = match v.kind {
+        Kind::Fragment => None,
+        _ => v.layout.document(v.title),
+    };
     let mut items = Vec::new();
-    if let Some(n) = &v.notice {
+    // A document's body is what prints, so a preview's notice goes in the title instead.
+    if let Some(n) = v.notice.as_ref().filter(|_| document.is_none()) {
         items.push(banner(bui::Tone::Info, n.clone()).into());
     }
     if v.kind == Kind::Post {
@@ -125,9 +178,13 @@ pub fn page_screen(config: &Config, v: &PageView<'_>, includes: &Includes) -> Sc
     }
     let content = body_or_placeholder(body(config, v.blocks, includes));
     items.extend(content);
+    let title = match (&v.notice, &document) {
+        (Some(_), Some(_)) => format!("Preview: {}", v.title),
+        _ => v.title.to_owned(),
+    };
     let mut screen = Screen::push(id, v.route.clone())
         .presentation(v.presentation)
-        .title(v.title)
+        .title(title)
         .refresh_on([page_key(v.page_id)])
         .body(items);
     if v.shareable && v.kind != Kind::Fragment {
@@ -136,6 +193,12 @@ pub fn page_screen(config: &Config, v: &PageView<'_>, includes: &Includes) -> Sc
             "Share",
             bui::Action::share(v.space.url_of(config, v.path), Some(v.title.to_owned()))
         )]);
+    }
+    if let Some(d) = document {
+        // `Screen::for_client` drops both for clients below BUI 1.3.
+        screen = screen
+            .toolbar(ui![icon_button(Icon::Print, "Print", bui::Action::print())])
+            .document(d);
     }
     screen
 }
@@ -212,6 +275,7 @@ mod tests {
             title: "Features",
             summary: "What you get",
             blocks: &blocks,
+            layout: &Layout::default(),
             first_published_at: Some(OffsetDateTime::UNIX_EPOCH),
             notice: None,
             shareable: true,

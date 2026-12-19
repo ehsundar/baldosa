@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.published_at,\n                  u.email AS \"published_by_email?\",\n                  (p.published_revision_id IS NOT DISTINCT FROM r.id) AS \"live!\"\n             FROM page_revisions r JOIN pages p ON p.id = r.page_id\n             LEFT JOIN users u ON u.id = r.published_by\n            WHERE r.page_id = $1 ORDER BY r.number DESC LIMIT $2",
+  "query": "SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.layout AS \"layout: Json<Layout>\",\n                  r.published_at,\n                  u.email AS \"published_by_email?\",\n                  (p.published_revision_id IS NOT DISTINCT FROM r.id) AS \"live!\"\n             FROM page_revisions r JOIN pages p ON p.id = r.page_id\n             LEFT JOIN users u ON u.id = r.published_by\n            WHERE r.page_id = $1 ORDER BY r.number DESC LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "layout: Json<Layout>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "page_revisions",
+            "name": "layout"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "published_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "published_by_email?",
         "type_info": "Text",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "live!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -125,8 +136,9 @@
       false,
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "f5433070239f55f37d9986f9b75651b82d41be979c5ae2d51a0729c256630153"
+  "hash": "91d18d77e9dc592b4a706beb8e54b0a125a7193d0aa01241ea9c0782337bc86e"
 }

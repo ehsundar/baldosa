@@ -75,7 +75,7 @@ flowchart LR
 | Table | Holds |
 |---|---|
 | `spaces` | `site`, `baldosa`, `finexito`: name, the app's web path (`base_path`), `mounted` |
-| `pages` | `(space, path)` unique; `kind` `page` · `post` · `fragment`; the draft (title, summary, blocks) and its `version`; the live revision; `first_published_at` (a post's date); `visibility` `public` · `restricted` (live, not revisioned) |
+| `pages` | `(space, path)` unique; `kind` `page` · `post` · `fragment`; the draft (title, summary, blocks, `layout`) and its `version`; the live revision; `first_published_at` (a post's date); `visibility` `public` · `restricted` (live, not revisioned) |
 | `page_shares` | Who a restricted page is shared with: `(page_id, user_id)`, the email as typed, who added them |
 | `page_revisions` | Immutable published copies, numbered per page |
 | `audit_log` | Who did what (the admin home's "Recent changes") |
@@ -92,6 +92,13 @@ flowchart LR
 | `{"type": "markdown", "text": "…"}` | BUI, converted on the server (`bui_server::markdown`, shared with messaging): `#` → title, `##`+ → headline, paragraphs → `rich_text` (bold, italic, links), lists → a tight `vstack` of `rich_text` (`•`, `◦`, `1.`), quotes → `card`, code → `mono` text, `![alt](https://…)` → `image`, `---` → `divider`. Raw HTML is dropped. Links: `/route` navigates in the app showing the page; `https://` opens (trusted on `public_origin`'s host); `mailto:` opens mail; anything else stays text |
 | `{"type": "bui", "component": {…}}` | That component, as it is. It must validate on its own and hold no form or input; at most `bui_block_bytes` |
 | `{"type": "fragment", "path": "blocks/x"}` | The published blocks of that fragment of the same space, in place; one level (fragments inside it are skipped), skipped while unpublished |
+| `{"type": "entry", "title", "org"?, "place"?, "start"?, "end"?, "body"?}` | A résumé entry: an `hstack` of the title (`headline`) over "org · place" (secondary) on the left, a `spacer`, then "start – end" (`caption`) on the right; then `body` as Markdown. Short fields ≤ `entry_field_chars`; dates are free text |
+| `{"type": "tags", "label"?, "items": [...]}` | An `hstack` with `wrap`: the label (`callout`), then a `badge` per item; 1 to `tags_per_block` items of ≤ `tag_chars` |
+
+**Layout** (`pages.layout`, drafted, published and restored with the blocks; [Shared pages and print
+layout](shared-pages-and-print.md) §2): `{"print": "a4"?, "look": "screen" | "paper", "file_name"?}`. With
+`print`, the page and its draft preview carry BUI 1.3's `document` (`file_name`, else the title) and a *Print*
+button; ⌘P prints only the body on A4. Fragments never print as documents; revision screens show as web pages.
 
 Posts show their summary and published date above the blocks; pages and posts get a share button
 (`public_origin` + the space's `base_path` + route). `public_origin` is `https://ehsandar.dev` in every
@@ -121,8 +128,8 @@ Actions each need `cms.<action id>` (`cms.admin.page.publish`…; without it an 
 | Action | Params | Does |
 |---|---|---|
 | `admin.page.create` | `space`, `kind`, `path`, `title`, `summary` | A draft; opens its editor |
-| `admin.page.update` | `id`, `version`, `kind`, `path`, `title`, `summary` | Edits the draft's details |
-| `admin.block.save` | `id`, `version`, `index` (−1 = add), `type`, `text` / `json` / `path` | Adds or replaces a block |
+| `admin.page.update` | `id`, `version`, `kind`, `path`, `title`, `summary`, optional `print` (`web`/`a4`), `look`, `file_name` | Edits the draft's details and layout (without `print`, the layout stays) |
+| `admin.block.save` | `id`, `version`, `index` (−1 = add), `type`, `text` / `json` / `path`; `entry`: `title`, `org`, `place`, `start`, `end`, `body`; `tags`: `label`, `items` (one per line or comma-separated) | Adds or replaces a block |
 | `admin.block.move` | `id`, `version`, `index`, `direction` (`up`/`down`) | Moves a block |
 | `admin.block.delete` | `id`, `version`, `index` | Removes a block |
 | `admin.page.publish` | `id`, `version` | A new revision becomes live |
@@ -134,7 +141,7 @@ Actions each need `cms.<action id>` (`cms.admin.page.publish`…; without it an 
 | `admin.share.remove` | `id`, `user_id` | Stops sharing with them |
 
 Input the editor can fix is an `invalid` result naming the field (`path`, `title`, `text`, `json`, `email`,
-`visibility`).
+`visibility`, `file_name`, an entry's fields, `items`).
 
 ## 5. Showcase content and operations
 
@@ -186,5 +193,4 @@ subscribes to `identity.user.erased` (`cms.shares-forget-people`) to forget eras
   needs it; today every view reaches the CMS (with strong `ETag`s).
 - Images: uploads through the media pipeline instead of `https` links.
 - Rich editing (a Markdown preview island) and scheduled publishing.
-- An A4 print layout and résumé blocks: proposed in [Shared pages and print layout](shared-pages-and-print.md) §2
-  ([ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md)); restricted pages (§1) are built.
+- Printing on iOS, and paper sizes other than A4 ([Shared pages and print layout](shared-pages-and-print.md)).
