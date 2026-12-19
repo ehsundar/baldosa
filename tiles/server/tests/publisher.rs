@@ -18,14 +18,20 @@ use tiles::{
 use tiles_core::grid::{ChunkCoord, chunk_of};
 use uuid::Uuid;
 
+/// The publisher, with failed jobs waiting at least a minute (tests make them due by hand): with the
+/// default 2 s, a drain over a slow link to the database (the dev database over the VPN) outlasts the
+/// back-off, and a failed job is due again within the same drain.
 fn publisher(pool: &PgPool, store: &MemoryStore) -> Publisher<MemoryStore> {
-    Publisher::new(pool.clone(), store.clone(), &Config::defaults().unwrap())
+    let mut config = Config::defaults().unwrap();
+    config.publisher.retry_base_secs = 60;
+    Publisher::new(pool.clone(), store.clone(), &config)
 }
 
 /// A publisher that claims `batch_size` jobs per batch.
 fn small_batches(pool: &PgPool, store: &MemoryStore, batch_size: u32) -> Publisher<MemoryStore> {
     let mut config = Config::defaults().unwrap();
     config.publisher.batch_size = batch_size;
+    config.publisher.retry_base_secs = 60;
     Publisher::new(pool.clone(), store.clone(), &config)
 }
 
