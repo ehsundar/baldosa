@@ -172,3 +172,5 @@ Every admin change of a page is published on the CMS's bus in the same transacti
   needs it; today every view reaches the CMS (with strong `ETag`s).
 - Images: uploads through the media pipeline instead of `https` links.
 - Rich editing (a Markdown preview island) and scheduled publishing.
+- Restricted pages shared with named people, and an A4 print layout: proposed in
+  [Shared pages and print layout](shared-pages-and-print.md) ([ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md)).
