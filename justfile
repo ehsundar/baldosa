@@ -290,25 +290,11 @@ caddy-check:
         docker run --rm -v "$PWD/platform/caddy:/etc/caddy:ro" caddy:2.10 caddy validate --adapter caddyfile --config /etc/caddy/$f 2>&1 | tail -n 1
     done
 
-# GitHub Actions then checks, builds and deploys the tag to production (the only CI run there is;
-# branch pushes run nothing). SKIP_LOCAL_CI=1 skips the local run (e.g. right after a green `just ci`).
-# Run `just ci`, then tag main and push it to production: `just release v1.2.3`.
-release tag:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    [[ "{{ tag }}" == v* ]] || { echo "the tag must start with v (e.g. v1.2.3)"; exit 1; }
-    test "$(git rev-parse --abbrev-ref HEAD)" = main || { echo "release from main"; exit 1; }
-    test -z "$(git status --porcelain)" || { echo "commit or stash your changes first"; exit 1; }
-    if [ "${SKIP_LOCAL_CI:-}" != 1 ]; then just ci; fi
-    git push origin main
-    git tag -a "{{ tag }}" -m "{{ tag }}"
-    git push origin "{{ tag }}"
-    echo "watch: gh run watch \$(gh run list --workflow deploy.yml --limit 1 --json databaseId -q '.[0].databaseId')"
-
-# Re-run the production deploy of an existing v* tag (e.g. after a failed run). `just deploy v1.2.3`
-deploy tag:
-    gh workflow run deploy.yml --ref {{ tag }}
-    @echo "watch: gh run watch \$(gh run list --workflow deploy.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+# Check, build and deploy the checked-out `main` to production from this machine (platform/release.sh; no
+# GitHub Actions). SKIP_LOCAL_CI=1 skips `just ci` (right after a green run); RELEASE_ONLY=build builds the
+# bundle without deploying it. `just release` (the VM) or `just release <ssh host>`.
+release host="hetzner":
+    platform/release.sh {{ host }}
 
 # Push only the platform configuration (gateway, tunnel, units, backup scripts) and the landing page's
 # files from this checkout to the VM and apply it. Needs a clean working tree.

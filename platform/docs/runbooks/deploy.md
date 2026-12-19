@@ -7,19 +7,24 @@ Files: [`.github/workflows/deploy.yml`](../../../.github/workflows/deploy.yml),
 [Infrastructure](../infrastructure.md), [ADR-0019](../../../docs/adr/0019-native-processes-one-caddy-monorepo.md),
 [ADR-0033](../../../docs/adr/0033-one-binary.md). One-time prerequisites: [server setup](server-setup.md).
 
-## Normal deploy (push a `v*` tag)
+## Normal deploy (`just release`, from the laptop)
 
-Only a `v*` tag deploys to production; pushes to `main` run no CI at all
-([Infrastructure §6](../infrastructure.md#6-cicd)). From a clean `main`: `just release v1.2.3` (runs
-`just ci` locally, pushes `main`, then tags it and pushes the tag; `SKIP_LOCAL_CI=1` skips the local run). To re-run the deploy of an existing tag: `just deploy v1.2.3`, or
-*Run workflow* in the Actions tab with the tag as ref (any other ref is refused). Then:
+Production is released from a local build of the checked-out `main`
+([`platform/release.sh`](../../release.sh)); GitHub Actions is not used
+([Infrastructure §6](../infrastructure.md#6-cicd)). From a clean `main`: `just release` (or
+`just release <ssh host>`, which must log in to the VM as root). Needs the dev databases and MinIO for
+`just ci`, `cargo-zigbuild` with `zig`, the Rust target `x86_64-unknown-linux-gnu`, and pnpm.
+`SKIP_LOCAL_CI=1` skips `just ci` (right after a green run on the same commit); `RELEASE_ONLY=build` builds
+the bundle into `target/release-bundle` and stops; `STORE_ENABLED=false` leaves the store out,
+`MESSAGING_ENABLED=true` starts messaging. The release id is the commit's sha. Then:
 
-1. **Checks and builds, in parallel.** The Rust workspace checks (`rust.yml`: fmt, clippy, the sqlx caches,
-   every crate's tests on its own database, the contracts) and the web checks run; the one binary `baldosa`
-   compiles natively (release, warm `rust-cache`) into `baldosa.tar.gz`; the web apps build into
-   `tiles-web.tar.gz`, `finexito-web.tar.gz`, … Nothing touches the VM until all of them are green.
+1. **Checks and builds, in order.** `just ci` (fmt, clippy, the sqlx caches, every crate's tests, the web
+   checks and builds); the one binary `baldosa` is cross-compiled for the VM
+   (`cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.39`, so any glibc from 2.39 runs it) into
+   `baldosa.tar.gz`; the web apps build into `tiles-web.tar.gz`, `finexito-web.tar.gz`, … Nothing touches
+   the VM until all of them are done.
 2. **One bundle to the VM.** `platform/`, `landing/` and the tarballs are copied to
-   `/opt/platform/src` (replaced whole), and the job runs there:
+   `/opt/platform/src` (replaced whole), and the script runs there:
    ```bash
    platform config /opt/platform/src --releases-follow   # gateway, tunnel, units, production.toml, backup
    platform release baldosa <sha> baldosa.tar.gz identity tiles finexito cms store   # + messaging when enabled

@@ -161,27 +161,24 @@ dumps — which also means a second backup on the same day cannot overwrite that
 
 ```mermaid
 flowchart LR
-    trig[v* tag · manual run on a v* tag] --> dchk[deploy.yml: rust.yml + the web checks<br/>fmt · clippy · sqlx caches · tests · contracts<br/>tsc · lint · tests]
-    trig --> bin[compile baldosa<br/>native release, rust-cache]
-    trig --> web[build tiles-web · finexito-web · cms-web · store-web · admin-web]
-    dchk --> dep
-    bin --> dep
+    trig[just release, on the laptop] --> dchk[just ci<br/>fmt · clippy · sqlx caches · tests · contracts<br/>tsc · lint · tests · web builds]
+    dchk --> bin[cross-compile baldosa<br/>cargo zigbuild, x86_64 Linux, glibc 2.39]
+    bin --> web[build tiles-web · finexito-web · cms-web · store-web · admin-web]
     web --> dep[bundle: platform/ landing/ + tarballs<br/>scp → /opt/platform/src]
     dep --> cfg[deploy.sh config<br/>gateway · tunnel · units]
     cfg --> rel[deploy.sh release baldosa<br/>then each web build and landing]
     rel --> smoke[smoke through the gateway<br/>+ public check]
 ```
 
-- **No CI on pushes or PRs** (to save Actions minutes). The checks are reusable workflows that only the
-  deploy runs, in parallel with the builds, and nothing reaches the VM until all are green; each can also be
-  run by hand from the Actions tab. `just ci` runs the same checks, tests and web builds locally; run it
-  before pushing (`just release` runs it before tagging).
-- **A `v*` tag deploys to production** ([`deploy.yml`](../../.github/workflows/deploy.yml), GitHub `production`
-  environment): `just release v1.2.3` tags `main` and pushes the tag. `just deploy v1.2.3` re-runs an
-  existing tag. Runs queue; any ref that is not a `v*` tag is refused.
-- **Dev is deployed without CI**, from a local build.
-- **The binary** (`cargo build --release -p baldosa`, every app compiled in) is compiled on the Ubuntu runner; it must be no newer than the VM's OS (glibc). TLS is rustls,
-  so libc is the only dependency.
+- **No GitHub Actions** (the owner does not pay for minutes, 2026-12-19). `just ci` runs the checks, tests
+  and web builds locally. The workflows stay in `.github/workflows/` for a manual run only; tags deploy
+  nothing.
+- **Production is released from the laptop** ([`platform/release.sh`](../release.sh), `just release`):
+  `just ci`, then the builds, then the same bundle and `deploy.sh` steps the deploy workflow ran. The release
+  id is the commit's sha.
+- **The binary** (every app compiled in) is cross-compiled with `cargo zigbuild` for
+  `x86_64-unknown-linux-gnu`, linked against glibc 2.39, so it runs on the VM's Ubuntu (2.43) and anything
+  from 24.04 on. TLS is rustls; C code (aws-lc, ring) is compiled by zig.
 - **Config** (`deploy.sh config`): the Caddyfile is validated before it replaces the old one and Caddy only
   reloads when it changed; cloudflared and the apps restart only when their unit or configuration changed.
   The deploy workflow runs it with `--releases-follow`: changed units are only reloaded, and the apps restart
@@ -189,7 +186,7 @@ flowchart LR
   (that took the store down on 2026-12-12).
 - **Web** is built with `VITE_API_BASE_URL=/baldosa/api` (same origin) and Vite `base: '/baldosa/'`.
 - **Without Actions**: `just deploy-config` pushes `platform/` and `landing/` from a clean
-  checkout and applies them; binaries are only built in CI.
+  checkout and applies them, without a new binary.
 - **Rollback**: `just rollback <app>` (or `platform rollback <app>` on the VM) — see the
   [Deploy runbook](runbooks/deploy.md).
 

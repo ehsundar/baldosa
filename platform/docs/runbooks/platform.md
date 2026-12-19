@@ -326,11 +326,11 @@ Fix anything here before touching production. Note how long step 5 took.
    `systemctl start platform-backup.timer`. Dumps go to `baldosa-backups` `pg/baldosa/YYYY/MM/DD.dump`; the
    old databases' prefixes keep their retention and expire on their own.
 
-9. **Release `main`:** tag it (`just release`, from the laptop). Never before step 8: a release that
+9. **Release `main`:** `just release`, from the laptop (`SKIP_LOCAL_CI=1` if `just ci` passed on this commit
+   before step 2, and better still build first with `RELEASE_ONLY=build` to shorten the downtime). Never
+   before step 8: a release that
    reaches the VM first starts every app on the empty `baldosa` (step 6 then refuses to copy over the
-   schemas they made, but the apps would have answered from an empty database meanwhile). To shorten the
-   downtime, give the `production` environment a required reviewer in GitHub for this release, tag before
-   step 2 and approve the deploy job only after step 8. The deploy workflow installs the new
+   schemas they made, but the apps would have answered from an empty database meanwhile). The release installs the new
    `platform/` (Caddy's `/bus/api`, `baldosa@bus`, `production.toml` pointing every app at `baldosa`), drops
    the secrets of the links ADR-0034 removed, creates the OS user `bus`, and starts every app on `baldosa`,
    the bus app included (end of the downtime). If the release fails its health check it rolls back to the

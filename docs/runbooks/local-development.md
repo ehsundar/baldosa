@@ -126,7 +126,7 @@ dev_auth = true` in `config/dev.toml`).
 | `just sqlx-prepare [app…]` | Refresh each app's `.sqlx/` offline cache after changing a query (commit the result); `--check` only compares |
 | `just caddy-check` | Validate the production and local Caddyfiles |
 | `just ci` | Everything the GitHub check workflows run (check, test with MinIO required, web builds); run before pushing |
-| `just release <tag>` / `just deploy <tag>` / `just deploy-config` | Tag `main` and deploy it to production / re-run the deploy of a `v*` tag / push only `platform/` and `landing/` to the VM ([deploy](../../platform/docs/runbooks/deploy.md)) |
+| `just release` / `just deploy-config` | Check, build and deploy `main` to production from this machine / push only `platform/` and `landing/` to the VM ([deploy](../../platform/docs/runbooks/deploy.md)) |
 | `just vm-status` / `just rollback <release>` | What runs on the VM / point `baldosa` (every app) or a web build back at its previous release |
 | `just backup-rehearse [key]` | Backup → MinIO → restore into a throwaway Postgres, compare row counts ([backup & restore](../../platform/docs/runbooks/backup-restore.md#restore-rehearsal-local)) |
 

@@ -25,10 +25,10 @@
 #                    the apps' inbox bells stay hidden, and identity keeps its events for it.
 name: deploy
 
+# Not triggered by tags any more: production is released from a local build (`just release`,
+# platform/release.sh). Kept for a manual run on a v* tag only.
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: read

@@ -106,8 +106,8 @@ it when the disk fills), no `just dev` (it starts every app),
 
 - **One branch: `main`.** No feature branches, worktrees or PRs: commit straight to `main`. Start with
   `git pull --ff-only` (the other machine may have pushed), commit in small steps once the checks for what
-  changed pass, and push only when the owner asks. Pushes run no CI (`just ci` runs the same checks locally); only a pushed `v*` tag deploys to production
-  (`just release`, `.github/workflows/deploy.yml`), so never tag unless the owner asks.
+  changed pass, and push only when the owner asks. Pushes run no CI (`just ci` runs the same checks locally); production is released from a
+  local build (`just release`, `platform/release.sh`; no GitHub Actions), so never release unless the owner asks.
 - Conventional Commits (`feat(grid): …`, `fix(ledger): …`, `docs: …`).
 - **Never** mention Claude, Anthropic or Claude Code in commit messages, and no `Co-Authored-By` trailers.
 - Never commit secrets (`.env`, keys, tokens). Never push unless the user explicitly asks. Never rewrite
