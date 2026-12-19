@@ -774,7 +774,7 @@ async fn run_now(
         .publisher
         .publish(
             &mut tx,
-            campaigns::page_message(id, generation, action, OffsetDateTime::now_utc()),
+            campaigns::page_message(id, generation, action, None),
         )
         .await?;
     log(

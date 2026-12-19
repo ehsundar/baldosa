@@ -211,16 +211,20 @@ pub fn page_message(
     campaign: Uuid,
     generation: i32,
     tag: &str,
-    at: OffsetDateTime,
+    at: Option<OffsetDateTime>,
 ) -> bus::Message {
-    bus::Message::new(
+    let m = bus::Message::new(
         CAMPAIGN_PAGE,
         json!({ "campaign_id": campaign, "generation": generation }),
     )
     .key(campaign.to_string())
     .dedup(format!("campaign-page:{campaign}:{generation}:{tag}"))
-    .correlation(campaign)
-    .at(at)
+    .correlation(campaign);
+    // None: due now by the database's clock, the one the bus compares with (not this process's).
+    match at {
+        Some(at) => m.at(at),
+        None => m,
+    }
 }
 
 /// `messaging.campaign.started` for a schedule, due `at`.
@@ -256,13 +260,8 @@ pub async fn campaign_start(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             "not scheduled any more (started, rescheduled or cancelled)".into(),
         ));
     }
-    ctx.publish(page_message(
-        campaign_id,
-        generation,
-        "start",
-        OffsetDateTime::now_utc(),
-    ))
-    .await?;
+    ctx.publish(page_message(campaign_id, generation, "start", None))
+        .await?;
     Ok(Outcome::done_with(json!({ "started": campaign_id })))
 }
 
@@ -328,7 +327,10 @@ pub async fn campaign_page(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         }
     };
     let per_second = pace(&s.config, t);
-    let base = OffsetDateTime::now_utc();
+    // The database's clock: the bus decides what is due by it, and this process's may differ (a container).
+    let base = sqlx::query_scalar!(r#"SELECT now() AS "now!""#)
+        .fetch_one(ctx.tx())
+        .await?;
     let requested = request(
         ctx.tx(),
         &s.publisher,
@@ -367,7 +369,7 @@ pub async fn campaign_page(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         .await?;
         let next = due(base, ids.len(), per_second);
         let tag = cursor.map_or_else(|| "start".to_owned(), |u| u.to_string());
-        ctx.publish(page_message(campaign_id, generation, &tag, next))
+        ctx.publish(page_message(campaign_id, generation, &tag, Some(next)))
             .await?;
     }
     Ok(Outcome::done_with(json!({
