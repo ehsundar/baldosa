@@ -164,6 +164,7 @@ config() {
         secrets_file "$user" >/dev/null
     done
     drop_obsolete_secrets
+    cms_link && changed=1
 
     # Gateway: validate the new files together (imports are relative) before they replace the old.
     local staged
@@ -233,28 +234,38 @@ config() {
     done
 }
 
-# --- the messaging link (ADR-0030, ADR-0034) -------------------------------------------------------
+# --- links between apps (ADR-0030, ADR-0034, ADR-0035) -------------------------------------------
+# A secret both sides of a link hold: fills in whichever side is missing (from the other, else a new
+# one) and never changes a value that is set. Succeeds when it set something (the apps must restart).
+link_secret() { # app key other-app other-key label
+    local ours_file theirs_file secret set=1
+    ours_file="$(secrets_file "$1")"
+    theirs_file="$(secrets_file "$3")"
+    secret="$(toml_value "$ours_file" "$2")"
+    [[ -n "$secret" ]] || secret="$(toml_value "$theirs_file" "$4")"
+    [[ -n "$secret" ]] || secret="$(new_secret)"
+    toml_fill "$ours_file" "$2" "$secret" && { log "$5 link: $2 set"; set=0; }
+    toml_fill "$theirs_file" "$4" "$secret" && { log "$5 link: $4 set"; set=0; }
+    [[ "$(toml_value "$ours_file" "$2")" == "$(toml_value "$theirs_file" "$4")" ]] \
+        || log "warning: $2 and $4 differ: that link will refuse requests until they match"
+    return "$set"
+}
+
+# The CMS finds or creates the people it shares restricted pages with (identity's apps.cms.service_secret).
+# Run by every `config`, so the apps restart with it.
+cms_link() {
+    link_secret cms cms.identity.service_secret identity identity.apps.cms.service_secret cms
+}
+
 # Messaging reads people from identity (identity's apps.messaging.service_secret, a secret both sides
 # hold) and signs its unsubscribe links. Identity's and the CMS's events and the apps' message requests
 # come over the one bus and need no secret. This fills in whatever is missing in
 # /etc/baldosa/secrets/*.toml and never changes a value that is set. release.sh runs it before the
 # release when MESSAGING_ENABLED=true, so the apps restart with the secrets.
 messaging_link() {
-    local messaging pair ours other theirs file secret
+    local messaging
     messaging="$(secrets_file messaging)"
-    # messaging's key : the other app : the other app's key
-    for pair in \
-        "messaging.identity.service_secret:identity:identity.apps.messaging.service_secret"; do
-        IFS=: read -r ours other theirs <<<"$pair"
-        file="$(secrets_file "$other")"
-        secret="$(toml_value "$messaging" "$ours")"
-        [[ -n "$secret" ]] || secret="$(toml_value "$file" "$theirs")"
-        [[ -n "$secret" ]] || secret="$(new_secret)"
-        toml_fill "$messaging" "$ours" "$secret" && log "messaging link: $ours set"
-        toml_fill "$file" "$theirs" "$secret" && log "messaging link: $theirs set"
-        [[ "$(toml_value "$messaging" "$ours")" == "$(toml_value "$file" "$theirs")" ]] \
-            || log "warning: $ours and $theirs differ: that link will refuse requests until they match"
-    done
+    link_secret messaging messaging.identity.service_secret identity identity.apps.messaging.service_secret messaging || true
     toml_fill "$messaging" messaging.unsubscribe.secret "$(new_secret)" && log "messaging link: messaging.unsubscribe.secret set"
     [[ -n "$(toml_value "$messaging" messaging.connectors.resend.api_key)" ]] \
         || log "note: no messaging.connectors.resend.api_key in $messaging: email is off, inbox only"

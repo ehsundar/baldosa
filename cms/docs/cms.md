@@ -32,7 +32,7 @@ flowchart LR
 |---|---|---|
 | Server | `cms/server` (crate `cms`) → the `baldosa` binary, `baldosa@cms.service`, `127.0.0.1:8084` | BUI screens and actions, migrations at start-up, `baldosa cms seed`, health `/healthz` |
 | Web app | `cms/web` → `/srv/www/cms` | `createApp({ appId: 'cms', nav: Home, Blog })`; a Vite static build |
-| Sign-in | identity, app id `cms`, path `/c` | Only editors need it; content is public |
+| Sign-in | identity, app id `cms`, path `/c` | Editors, and readers of restricted pages; other content is public |
 | Mounts | `import cms_pages /<app> <app> …` in the Caddyfiles | `/<app>/api/v1/ui/screens/pages/*` → `/v1/ui/screens/mounts/<app>/pages/*` |
 | Data | host PostgreSQL, database `cms` | `migrations/`; editors are platform users, created on first sight |
 
@@ -63,6 +63,10 @@ flowchart LR
   (§5) and `platform run cms seed` in production, or an editor to create it, before readers see the CMS
   version.
 - The CMS's own home embeds `/blog`, so an `embed` also works within one app.
+- **Restricted pages** ([Shared pages and print layout](shared-pages-and-print.md) §1): a page or post whose
+  visibility is `restricted` is shown only to editors and the people it is shared with: signed out it is a
+  401 (the shell signs in and comes back), to anyone else a 404. It is sent `Cache-Control: private,
+  no-store`, never listed (the blog shows public posts only), and works the same through a mount.
 - Only published revisions are shown; anything else (or a malformed path) is a 404. Screens list the key
   `page:<id>` so open screens refresh when an editor publishes.
 
@@ -71,7 +75,8 @@ flowchart LR
 | Table | Holds |
 |---|---|
 | `spaces` | `site`, `baldosa`, `finexito`: name, the app's web path (`base_path`), `mounted` |
-| `pages` | `(space, path)` unique; `kind` `page` · `post` · `fragment`; the draft (title, summary, blocks) and its `version`; the live revision; `first_published_at` (a post's date) |
+| `pages` | `(space, path)` unique; `kind` `page` · `post` · `fragment`; the draft (title, summary, blocks) and its `version`; the live revision; `first_published_at` (a post's date); `visibility` `public` · `restricted` (live, not revisioned) |
+| `page_shares` | Who a restricted page is shared with: `(page_id, user_id)`, the email as typed, who added them |
 | `page_revisions` | Immutable published copies, numbered per page |
 | `audit_log` | Who did what (the admin home's "Recent changes") |
 | `users`, `action_idempotency` | Editors (foreign key only) and replayable action results |
@@ -103,6 +108,8 @@ Screens under `/admin` need `cms.admin.view` (401 signed out, 403 without it):
 | `/admin/spaces/{space}/new` | sheet | Kind, path, title, summary |
 | `/admin/pages/{id}` | push | State, facts, blocks, add a block; menu: details, preview, revisions, unpublish, delete; **Publish** |
 | `/admin/pages/{id}/details` | sheet | Kind, path, title, summary |
+| `/admin/pages/{id}/settings` | sheet | Who can read it: everyone, or only the people it is shared with |
+| `/admin/pages/{id}/people` | push | The people it is shared with: add by email, remove |
 | `/admin/pages/{id}/blocks/{n}`, `/admin/pages/{id}/blocks/new?type=` | sheet | One block (Markdown, BUI JSON or fragment path); menu: move up/down, delete |
 | `/admin/pages/{id}/preview` | push | The draft as readers would see it |
 | `/admin/pages/{id}/revisions`, `/admin/revisions/{id}` | push | Revisions; one revision with **Restore to the draft** |
@@ -122,8 +129,12 @@ Actions each need `cms.<action id>` (`cms.admin.page.publish`…; without it an 
 | `admin.page.unpublish` | `id` | Readers get 404; revisions are kept |
 | `admin.page.delete` | `id` | Deletes the page and its revisions |
 | `admin.revision.restore` | `revision`, `version` | Copies a revision into the draft |
+| `admin.page.settings` | `id`, `visibility` | Public or restricted, at once (no publish) |
+| `admin.share.add` | `id`, `email` | Finds or creates the person through identity and shares the page with them |
+| `admin.share.remove` | `id`, `user_id` | Stops sharing with them |
 
-Input the editor can fix is an `invalid` result naming the field (`path`, `title`, `text`, `json`).
+Input the editor can fix is an `invalid` result naming the field (`path`, `title`, `text`, `json`, `email`,
+`visibility`).
 
 ## 5. Showcase content and operations
 
@@ -163,7 +174,9 @@ gateway: `http://localhost:8000/c/`, and every app's `/pages/…`. An existing d
 
 Every admin change of a page is published on the CMS's bus in the same transaction ([Bus](../../bus/docs/bus.md) §7):
 `cms.page.created`, `cms.page.updated` (details, block edits, a restored revision), `cms.page.published`,
-`cms.page.unpublished`, `cms.page.deleted`, keyed by the page id. Documents publish their own
+`cms.page.unpublished`, `cms.page.deleted`, keyed by the page id; adding someone to a restricted page is
+`cms.page.shared` (the person, the page's URL, who shared it), for Messaging to tell them later. The CMS
+subscribes to `identity.user.erased` (`cms.shares-forget-people`) to forget erased people's shares. Documents publish their own
 ([Templates and documents](content-templates.md) §8).
 
 ## 8. Open questions
@@ -172,5 +185,5 @@ Every admin change of a page is published on the CMS's bus in the same transacti
   needs it; today every view reaches the CMS (with strong `ETag`s).
 - Images: uploads through the media pipeline instead of `https` links.
 - Rich editing (a Markdown preview island) and scheduled publishing.
-- Restricted pages shared with named people, and an A4 print layout: proposed in
-  [Shared pages and print layout](shared-pages-and-print.md) ([ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md)).
+- An A4 print layout and résumé blocks: proposed in [Shared pages and print layout](shared-pages-and-print.md) §2
+  ([ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md)); restricted pages (§1) are built.

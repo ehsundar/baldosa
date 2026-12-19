@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE pages SET visibility = $2, updated_by = $3, updated_at = now()\n          WHERE id = $1 AND visibility <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f6b04716c7460853d7f3d32644f404815c2d61cd6a4a27c6ea597f085386e3dc"
+}

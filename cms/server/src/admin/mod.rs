@@ -6,6 +6,7 @@
 pub mod actions;
 pub mod documents;
 pub mod screens;
+pub mod sharing;
 
 use bui::{FormValue, Key, Params};
 use uuid::Uuid;

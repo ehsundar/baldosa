@@ -7,6 +7,7 @@
 //! | `media-process` | `cms.media.image.submitted` | [`process_image`]: original → variants (public), master (private) |
 //! | `documents-image-settled` | `cms.media.image.settled` | [`image_settled`]: documents using the picture publish `cms.document.saved` again |
 //! | `media-cleanup` | `cms.media.cleanup` (schedule, every `media.cleanup_interval_secs`) | [`cleanup`] |
+//! | `shares-forget-people` | `identity.user.erased` | [`forget_person`]: the pages shared with a person identity erased forget them |
 //!
 //! `cms resend` publishes a document's state again.
 
@@ -35,6 +36,8 @@ use crate::{
 pub const IMAGE_SUBMITTED: &str = "cms.media.image.submitted";
 pub const IMAGE_SETTLED: &str = "cms.media.image.settled";
 pub const CLEANUP: &str = "cms.media.cleanup";
+/// Identity erased a person who never signed in (ADR-0031).
+pub const USER_ERASED: &str = "identity.user.erased";
 
 /// What handlers share.
 pub struct Services {
@@ -72,6 +75,7 @@ pub async fn build(
     .subscribe("media-process", IMAGE_SUBMITTED, process_image)
     .subscribe("documents-image-settled", IMAGE_SETTLED, image_settled)
     .subscribe("media-cleanup", CLEANUP, cleanup)
+    .subscribe("shares-forget-people", USER_ERASED, forget_person)
     .schedule(
         "media-cleanup",
         CLEANUP,
@@ -79,6 +83,18 @@ pub async fn build(
     )
     .build()
     .await
+}
+
+#[derive(Deserialize)]
+struct UserMsg {
+    user_id: Uuid,
+}
+
+/// `identity.user.erased`: removes the person from every page shared with them (their id and email).
+pub async fn forget_person(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let m: UserMsg = msg.payload_as()?;
+    let n = crate::content::repo::erase_shares_of(ctx.tx(), m.user_id).await?;
+    Ok(Outcome::done_with(json!({ "shares": n })))
 }
 
 #[derive(Deserialize)]

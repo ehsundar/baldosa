@@ -1,5 +1,6 @@
-//! Public screens (cms/docs/cms.md §4). Anyone may read published content; nothing here needs a
-//! viewer.
+//! Public screens (cms/docs/cms.md §2). Anyone may read published public content; a restricted page
+//! (cms/docs/shared-pages-and-print.md §1) is 401 signed out, 404 to anyone it is not shared with, and
+//! shown to the people it is shared with and to editors, never stored by a cache.
 //!
 //! | Route | Shows |
 //! |---|---|
@@ -14,7 +15,7 @@ use std::collections::BTreeMap;
 
 use bui::{DateStyle, DisplayValue, Icon, Presentation, Screen, build::*};
 
-use super::{Kind, SITE, check_path, render, repo};
+use super::{Kind, SITE, Visibility, check_path, render, repo};
 use crate::{error::ApiError, ui::Ctx};
 
 pub async fn build(
@@ -83,6 +84,9 @@ async fn page(
         .await?
         .ok_or(ApiError::NotFound)?;
     let kind = Kind::parse(&p.kind).ok_or(ApiError::NotFound)?;
+    if Visibility::parse(&p.visibility) != Some(Visibility::Public) {
+        may_read_restricted(ctx, p.page_id).await?;
+    }
     let includes = render::includes(ctx.db(), &space.id, &p.blocks).await?;
     Ok(render::page_screen(
         config,
@@ -102,6 +106,20 @@ async fn page(
         },
         &includes,
     ))
+}
+
+/// Whether the viewer may read a restricted page: signed out → 401 (the client signs in and asks
+/// again), editors and the people it is shared with → yes, anyone else → 404 (as if it did not exist).
+async fn may_read_restricted(ctx: &Ctx, page: uuid::Uuid) -> Result<(), ApiError> {
+    ctx.mark_no_store();
+    let viewer = ctx.signed_in()?;
+    if viewer.can(crate::auth::ADMIN_VIEW)
+        || repo::is_shared(ctx.db(), page, viewer.user_id).await?
+    {
+        Ok(())
+    } else {
+        Err(ApiError::NotFound)
+    }
 }
 
 /// The blog: published posts of `site`, newest first, a page at a time.

@@ -10,6 +10,7 @@ pub mod config;
 pub mod content;
 pub mod documents;
 pub mod error;
+pub mod identity;
 pub mod internal;
 pub mod jobs;
 pub mod media_routes;
@@ -69,6 +70,11 @@ impl kit::App for App {
         }
         for app in config.disconnected_apps() {
             tracing::warn!(%app, "app not connected (no secret, or a development one in production): no events, no internal calls");
+        }
+        if !config.identity_on() {
+            tracing::warn!(
+                "no identity secret (or a development one in production): sharing restricted pages is off"
+            );
         }
         let state = AppState::new(config, db).context("templates")?;
         Ok(Self { state })

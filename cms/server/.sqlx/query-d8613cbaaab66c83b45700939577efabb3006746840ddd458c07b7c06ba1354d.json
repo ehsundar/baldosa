@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO page_shares (page_id, user_id, email, added_by) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (page_id, user_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d8613cbaaab66c83b45700939577efabb3006746840ddd458c07b7c06ba1354d"
+}

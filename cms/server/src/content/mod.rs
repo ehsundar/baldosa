@@ -55,6 +55,38 @@ impl Kind {
     }
 }
 
+/// Who may read a published page (cms/docs/shared-pages-and-print.md §1). A live setting of the page,
+/// not part of its draft or revisions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Visibility {
+    /// Anyone.
+    Public,
+    /// Editors and the people it is shared with; never listed.
+    Restricted,
+}
+
+impl Visibility {
+    pub const ALL: [Self; 2] = [Self::Public, Self::Restricted];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Restricted => "restricted",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Public => "Everyone",
+            Self::Restricted => "Only people I share with",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|v| v.as_str() == s)
+    }
+}
+
 /// One block of a page's body.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]

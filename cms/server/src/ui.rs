@@ -6,11 +6,14 @@
 //!   Idempotency-Key)`. Input the user can fix is an `invalid` result; transport failures are HTTP errors.
 //! - `GET /v1/ui/theme` → the theme.
 //!
-//! Content screens are public; `/admin/…` screens need `cms.admin.view` and every action
+//! Content screens are public, except restricted pages (editors and the people they are shared with); `/admin/…` screens need `cms.admin.view` and every action
 //! `cms.<action id>` (ADR-0023).
 //! The plumbing (headers, ETags, document checks, idempotency) is `bui_server`, shared with Baldosa.
 
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    sync::atomic::{AtomicBool, Ordering},
+};
 
 use axum::{
     Json,
@@ -36,9 +39,29 @@ use crate::{
 pub struct Ctx {
     pub state: AppState,
     pub viewer: Option<Viewer>,
+    /// Set by a builder whose screen depends on who is asking (a restricted page): the response is
+    /// `Cache-Control: private, no-store`.
+    no_store: AtomicBool,
 }
 
 impl Ctx {
+    pub fn new(state: AppState, viewer: Option<Viewer>) -> Self {
+        Self {
+            state,
+            viewer,
+            no_store: AtomicBool::new(false),
+        }
+    }
+
+    /// Marks the response as never to be stored (restricted content).
+    pub fn mark_no_store(&self) {
+        self.no_store.store(true, Ordering::Relaxed);
+    }
+
+    pub fn is_no_store(&self) -> bool {
+        self.no_store.load(Ordering::Relaxed)
+    }
+
     pub fn config(&self) -> &Config {
         &self.state.config
     }
@@ -91,7 +114,7 @@ pub async fn get_screen(
 ) -> Result<Response, ApiError> {
     let caps = bui_server::http::capabilities(&headers)?;
     let path = format!("/{}", route.trim_matches('/'));
-    let ctx = Ctx { state, viewer };
+    let ctx = Ctx::new(state, viewer);
     let screen = if path == "/admin" || path.starts_with("/admin/") {
         admin::screens::build(&ctx, &path, &query).await?
     } else {
@@ -100,7 +123,14 @@ pub async fn get_screen(
     .for_client(&caps);
     bui_server::documents::check(screen.validate(&policy(ctx.config())), "screen", &screen.id)
         .map_err(|e| ApiError::Internal(e.into()))?;
-    Ok(bui_server::http::screen_json(&headers, &screen)?)
+    let mut resp = bui_server::http::screen_json(&headers, &screen)?;
+    if ctx.is_no_store() {
+        resp.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("private, no-store"),
+        );
+    }
+    Ok(resp)
 }
 
 /// `GET /v1/ui/theme`.
@@ -137,7 +167,7 @@ pub async fn post_action(
     if !admin::actions::exists(&action_id) {
         return Err(ApiError::NotFound);
     }
-    let ctx = Ctx { state, viewer };
+    let ctx = Ctx::new(state, viewer);
     // Every action needs `cms.<action id>` (ADR-0023); without it the user sees a banner.
     let viewer = ctx.signed_in()?;
     if !viewer.can(&bui_server::permissions::for_action(

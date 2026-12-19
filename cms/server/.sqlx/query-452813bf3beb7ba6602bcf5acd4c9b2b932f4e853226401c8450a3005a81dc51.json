@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.space_id, p.path, p.kind, p.title, p.summary,\n                  p.blocks AS \"blocks: Json<Vec<Block>>\", p.version,\n                  p.published_revision_id, p.published_version,\n                  r.number AS \"published_number?\",\n                  (SELECT count(*) FROM page_revisions x WHERE x.page_id = p.id) AS \"revisions!\",\n                  p.updated_at, u.email AS \"updated_by_email?\"\n             FROM pages p\n             LEFT JOIN page_revisions r ON r.id = p.published_revision_id\n             LEFT JOIN users u ON u.id = p.updated_by\n            WHERE p.id = $1",
+  "query": "SELECT p.id, p.space_id, p.path, p.kind, p.title, p.summary,\n                  p.blocks AS \"blocks: Json<Vec<Block>>\", p.version,\n                  p.published_revision_id, p.published_version,\n                  r.number AS \"published_number?\",\n                  (SELECT count(*) FROM page_revisions x WHERE x.page_id = p.id) AS \"revisions!\",\n                  p.updated_at, u.email AS \"updated_by_email?\", p.visibility,\n                  (SELECT count(*) FROM page_shares s WHERE s.page_id = p.id) AS \"shares!\"\n             FROM pages p\n             LEFT JOIN page_revisions r ON r.id = p.published_revision_id\n             LEFT JOIN users u ON u.id = p.updated_by\n            WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -151,6 +151,23 @@
             "name": "email"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "shares!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -172,8 +189,10 @@
       true,
       null,
       false,
-      true
+      true,
+      false,
+      null
     ]
   },
-  "hash": "9489e7e25d769947415b6524dfa694525f9e49921098cb1eb713b02b35f06d54"
+  "hash": "452813bf3beb7ba6602bcf5acd4c9b2b932f4e853226401c8450a3005a81dc51"
 }

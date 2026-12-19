@@ -54,6 +54,8 @@ pub struct AppState {
     /// Publishes on the CMS's bus within a caller's transaction.
     pub publisher: bus::Publisher,
     pub buckets: Buckets,
+    /// Identity's internal API (sharing restricted pages).
+    pub identity: crate::identity::Identity,
     /// Users known to exist in `users` with this name, so the row is written once per process.
     known: Arc<Mutex<HashMap<Uuid, Option<String>>>>,
 }
@@ -65,6 +67,7 @@ impl AppState {
         Ok(Self {
             publisher: bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone()),
             buckets: Buckets::new(&config),
+            identity: crate::identity::Identity::new(&config),
             config: Arc::new(config),
             db,
             templates: Arc::new(templates),

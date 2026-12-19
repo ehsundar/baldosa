@@ -1,6 +1,6 @@
 # ADR-0035 · CMS pages shared with named people, and a print layout (BUI 1.3)
 
-- **Status:** Proposed
+- **Status:** Accepted (2026-12-19, the owner); decisions 1–3 built
 - **Date:** 2026-12-19
 
 ## Context

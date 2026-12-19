@@ -853,6 +853,7 @@ dependencies = [
  "kit",
  "media",
  "pulldown-cmark",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",

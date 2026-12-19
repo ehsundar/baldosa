@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{id, int, key, text, version};
 use crate::{
     content::{
-        Block, Kind, Refusal, check_block, check_meta, check_path, events,
+        Block, Kind, Refusal, Visibility, check_block, check_meta, check_path, events,
         render::page_key,
         repo::{self, Meta},
     },
@@ -30,7 +30,9 @@ const ACTIONS: [&str; 9] = [
 ];
 
 pub fn exists(action_id: &str) -> bool {
-    ACTIONS.contains(&action_id) || super::documents::ACTIONS.contains(&action_id)
+    ACTIONS.contains(&action_id)
+        || super::sharing::ACTIONS.contains(&action_id)
+        || super::documents::ACTIONS.contains(&action_id)
 }
 
 fn refused(r: Refusal) -> ActionError {
@@ -68,6 +70,9 @@ fn blog_key() -> Key {
 }
 
 pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, ActionError> {
+    if super::sharing::ACTIONS.contains(&action_id) {
+        return super::sharing::run(ctx, action_id, &p).await;
+    }
     if !ACTIONS.contains(&action_id) {
         return super::documents::run(ctx, action_id, &p).await;
     }
@@ -274,6 +279,12 @@ async fn update(
     let page = id(p, "id")?;
     let locked = lock_at(c, page, version(p)?).await?;
     let kind = Kind::parse(&text(p, "kind")?).ok_or_else(|| invalid("kind", "Pick a kind."))?;
+    if kind == Kind::Fragment && locked.visibility != Visibility::Public.as_str() {
+        return Err(invalid(
+            "kind",
+            "A restricted page cannot be a fragment: make it public first (Settings).",
+        ));
+    }
     let path = text(p, "path")?.trim().to_owned();
     let title = text(p, "title")?.trim().to_owned();
     let summary = text(p, "summary")?.trim().to_owned();

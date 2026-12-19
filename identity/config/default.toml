@@ -161,8 +161,11 @@ path_prefix = "/c"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false
 redirect_uris = []
-# Empty: the CMS does not call the internal API (permissions come in X-Auth-Permissions).
+# Sharing restricted pages finds or creates the person by email (POST /internal/users, ADR-0031,
+# cms/docs/shared-pages-and-print.md). Empty here: production gets it from deploy.sh; config/dev.toml sets
+# the development value.
 service_secret = ""
+create_people = true
 
 # The store and wallet (store/docs/store.md): browsing is public; buying, orders and the wallet need sign-in.
 [apps.store]

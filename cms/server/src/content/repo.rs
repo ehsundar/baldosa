@@ -50,6 +50,8 @@ pub struct Published {
     pub blocks: Json<Vec<Block>>,
     pub first_published_at: Option<OffsetDateTime>,
     pub published_at: OffsetDateTime,
+    /// `public` or `restricted` ([`super::Visibility`]).
+    pub visibility: String,
 }
 
 pub async fn published(
@@ -61,7 +63,7 @@ pub async fn published(
         Published,
         r#"SELECT p.id AS page_id, r.kind, r.title, r.summary,
                   r.blocks AS "blocks: Json<Vec<Block>>",
-                  p.first_published_at, r.published_at
+                  p.first_published_at, r.published_at, p.visibility
              FROM pages p JOIN page_revisions r ON r.id = p.published_revision_id
             WHERE p.space_id = $1 AND p.path = $2"#,
         space,
@@ -97,7 +99,18 @@ pub struct PostSummary {
     pub first_published_at: Option<OffsetDateTime>,
 }
 
-/// Published posts of a space, newest first; one more than `limit` tells there is a next page.
+/// Whether `page` is shared with `user`.
+pub async fn is_shared(db: &PgPool, page: Uuid, user: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM page_shares WHERE page_id = $1 AND user_id = $2) AS "shared!""#,
+        page,
+        user
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// Published public posts of a space, newest first; one more than `limit` tells there is a next page.
 pub async fn posts(
     db: &PgPool,
     space: &str,
@@ -108,7 +121,7 @@ pub async fn posts(
         PostSummary,
         r#"SELECT p.path, r.title, r.summary, p.first_published_at
              FROM pages p JOIN page_revisions r ON r.id = p.published_revision_id
-            WHERE p.space_id = $1 AND r.kind = 'post'
+            WHERE p.space_id = $1 AND r.kind = 'post' AND p.visibility = 'public'
             ORDER BY p.first_published_at DESC NULLS LAST, p.id DESC
             LIMIT $2 OFFSET $3"#,
         space,
@@ -137,6 +150,9 @@ pub struct Page {
     pub revisions: i64,
     pub updated_at: OffsetDateTime,
     pub updated_by_email: Option<String>,
+    pub visibility: String,
+    /// People it is shared with.
+    pub shares: i64,
 }
 
 impl Page {
@@ -158,7 +174,8 @@ pub async fn page(db: &PgPool, id: Uuid) -> Result<Option<Page>, sqlx::Error> {
                   p.published_revision_id, p.published_version,
                   r.number AS "published_number?",
                   (SELECT count(*) FROM page_revisions x WHERE x.page_id = p.id) AS "revisions!",
-                  p.updated_at, u.email AS "updated_by_email?"
+                  p.updated_at, u.email AS "updated_by_email?", p.visibility,
+                  (SELECT count(*) FROM page_shares s WHERE s.page_id = p.id) AS "shares!"
              FROM pages p
              LEFT JOIN page_revisions r ON r.id = p.published_revision_id
              LEFT JOIN users u ON u.id = p.updated_by
@@ -178,6 +195,7 @@ pub struct PageListItem {
     pub version: i32,
     pub published_version: Option<i32>,
     pub updated_at: OffsetDateTime,
+    pub visibility: String,
 }
 
 pub async fn pages_in_space(
@@ -190,7 +208,7 @@ pub async fn pages_in_space(
         r#"SELECT id, path, kind, title, version,
                   CASE WHEN published_revision_id IS NULL THEN NULL ELSE published_version END
                       AS "published_version?",
-                  updated_at
+                  updated_at, visibility
              FROM pages WHERE space_id = $1
             ORDER BY kind, path LIMIT $2"#,
         space,
@@ -256,13 +274,14 @@ pub struct Locked {
     pub version: i32,
     pub blocks: Json<Vec<Block>>,
     pub published_revision_id: Option<Uuid>,
+    pub visibility: String,
 }
 
 pub async fn lock(c: &mut PgConnection, id: Uuid) -> Result<Option<Locked>, sqlx::Error> {
     sqlx::query_as!(
         Locked,
         r#"SELECT space_id, path, kind, title, summary, version,
-                  blocks AS "blocks: Json<Vec<Block>>", published_revision_id
+                  blocks AS "blocks: Json<Vec<Block>>", published_revision_id, visibility
              FROM pages WHERE id = $1 FOR UPDATE"#,
         id
     )
@@ -364,6 +383,103 @@ pub async fn delete(c: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error>
         .await?
         .rows_affected()
         == 1)
+}
+
+/// Sets who may read the page (live: no new version, no publish). `false` when it was already so.
+pub async fn set_visibility(
+    c: &mut PgConnection,
+    id: Uuid,
+    visibility: &str,
+    by: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query!(
+        "UPDATE pages SET visibility = $2, updated_by = $3, updated_at = now()
+          WHERE id = $1 AND visibility <> $2",
+        id,
+        visibility,
+        by
+    )
+    .execute(&mut *c)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// A person a page is shared with (admin).
+pub struct Share {
+    pub user_id: Uuid,
+    pub email: String,
+    pub added_at: OffsetDateTime,
+    pub added_by_email: Option<String>,
+}
+
+pub async fn shares(db: &PgPool, page: Uuid, limit: i64) -> Result<Vec<Share>, sqlx::Error> {
+    sqlx::query_as!(
+        Share,
+        r#"SELECT s.user_id, s.email, s.added_at, u.email AS "added_by_email?"
+             FROM page_shares s LEFT JOIN users u ON u.id = s.added_by
+            WHERE s.page_id = $1 ORDER BY s.email, s.user_id LIMIT $2"#,
+        page,
+        limit
+    )
+    .fetch_all(db)
+    .await
+}
+
+pub async fn share_count(c: &mut PgConnection, page: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM page_shares WHERE page_id = $1"#,
+        page
+    )
+    .fetch_one(&mut *c)
+    .await
+}
+
+/// Shares the page with the person; `false` when it already was.
+pub async fn add_share(
+    c: &mut PgConnection,
+    page: Uuid,
+    user: Uuid,
+    email: &str,
+    by: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query!(
+        "INSERT INTO page_shares (page_id, user_id, email, added_by) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (page_id, user_id) DO NOTHING",
+        page,
+        user,
+        email,
+        by
+    )
+    .execute(&mut *c)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Stops sharing the page with the person; their email, or `None` when it was not shared with them.
+pub async fn remove_share(
+    c: &mut PgConnection,
+    page: Uuid,
+    user: Uuid,
+) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "DELETE FROM page_shares WHERE page_id = $1 AND user_id = $2 RETURNING email",
+        page,
+        user
+    )
+    .fetch_optional(&mut *c)
+    .await
+}
+
+/// Forgets a person identity erased (`identity.user.erased`): how many shares went.
+pub async fn erase_shares_of(c: &mut PgConnection, user: Uuid) -> Result<u64, sqlx::Error> {
+    Ok(
+        sqlx::query!("DELETE FROM page_shares WHERE user_id = $1", user)
+            .execute(&mut *c)
+            .await?
+            .rows_affected(),
+    )
 }
 
 /// A published revision.

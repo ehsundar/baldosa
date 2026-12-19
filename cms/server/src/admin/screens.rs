@@ -7,6 +7,8 @@
 //! | `/admin/spaces/{space}/new` | sheet | a new page: kind, path, title, summary |
 //! | `/admin/pages/{id}` | push | the editor: state, details, blocks, publish |
 //! | `/admin/pages/{id}/details` | sheet | kind, path, title, summary |
+//! | `/admin/pages/{id}/settings` | sheet | who may read it (public or restricted) |
+//! | `/admin/pages/{id}/people` | push | the people it is shared with; add or remove someone |
 //! | `/admin/pages/{id}/blocks/{n}`, `…/blocks/new?type=` | sheet | one block; move, delete |
 //! | `/admin/pages/{id}/preview` | push | the draft as readers would see it |
 //! | `/admin/pages/{id}/revisions` | push | published revisions |
@@ -23,7 +25,7 @@ use uuid::Uuid;
 use super::key;
 use crate::{
     content::{
-        Block, Kind, SITE, excerpt,
+        Block, Kind, SITE, Visibility, excerpt,
         render::{self, PageView, page_key, rfc3339},
         repo,
     },
@@ -48,6 +50,8 @@ pub async fn build(
         ["admin", "spaces", space, "new"] => new_page(ctx, space).await,
         ["admin", "pages", id] => editor(ctx, uuid(id)?).await,
         ["admin", "pages", id, "details"] => details(ctx, uuid(id)?).await,
+        ["admin", "pages", id, "settings"] => settings(ctx, uuid(id)?).await,
+        ["admin", "pages", id, "people"] => people(ctx, uuid(id)?).await,
         ["admin", "pages", id, "blocks", "new"] => {
             let kind = query.get("type").map_or("markdown", String::as_str);
             block_editor(ctx, uuid(id)?, None, kind).await
@@ -139,13 +143,16 @@ async fn space_pages(ctx: &Ctx, space: &str) -> Result<Screen, ApiError> {
         .into_iter()
         .map(|p| {
             let kind = Kind::parse(&p.kind).map_or("Page", Kind::label);
-            row(p.title)
+            let mut r = row(p.title)
                 .subtitle(format!("{kind} · {}", p.path))
                 .badge(state_badge(
                     p.published_version.is_some(),
                     p.published_version != Some(p.version),
-                ))
-                .action(Action::navigate(format!("/admin/pages/{}", p.id)))
+                ));
+            if p.visibility == Visibility::Restricted.as_str() {
+                r = r.badge(badge("Restricted", Tone::Info));
+            }
+            r.action(Action::navigate(format!("/admin/pages/{}", p.id)))
         })
         .collect();
     Ok(
@@ -247,6 +254,16 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         )
         .icon(Icon::Edit),
         menu_item(
+            "Who can read it",
+            Action::navigate_as(format!("/admin/pages/{id}/settings"), Presentation::Sheet),
+        )
+        .icon(Icon::Lock),
+        menu_item(
+            format!("People ({})", p.shares),
+            Action::navigate(format!("/admin/pages/{id}/people")),
+        )
+        .icon(Icon::User),
+        menu_item(
             "Preview draft",
             Action::navigate(format!("/admin/pages/{id}/preview")),
         )
@@ -295,9 +312,20 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         .title("Changed since publishing"),
         (true, false) => banner(Tone::Positive, "Readers see this version.").title("Live"),
     };
+    let restricted = p.visibility == Visibility::Restricted.as_str();
+    let readers = if restricted {
+        format!(
+            "Editors and {} {}",
+            p.shares,
+            if p.shares == 1 { "person" } else { "people" }
+        )
+    } else {
+        "Everyone".to_owned()
+    };
     let mut facts = vec![
         ("Space".to_owned(), DisplayValue::text(space.name.clone())),
         ("Kind".to_owned(), DisplayValue::text(kind.label())),
+        ("Readers".to_owned(), DisplayValue::text(readers)),
         (
             "Address".to_owned(),
             DisplayValue::text(format!("{}{route}", space.base_path)),
@@ -313,7 +341,7 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
     ];
     if let Some(n) = p.published_number {
         facts.insert(
-            4,
+            5,
             ("Live revision".to_owned(), DisplayValue::number(n.into())),
         );
     }
@@ -359,7 +387,22 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         ))
     };
 
-    let mut body = ui![state, key_value(facts)];
+    let mut body = ui![state];
+    if restricted {
+        body.push(
+            banner(
+                Tone::Info,
+                "Only editors and the people it is shared with can read it, after signing in. It is not listed anywhere.",
+            )
+            .title("Restricted")
+            .button(button(
+                "People",
+                Action::navigate(format!("/admin/pages/{id}/people")),
+            ))
+            .into(),
+        );
+    }
+    body.push(key_value(facts).into());
     if !links.is_empty() {
         body.push(list(links).into());
     }
@@ -436,6 +479,144 @@ async fn details(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
                 Action::submit_form("admin.page.update", "details")
             )
             .primary()]),
+    )
+}
+
+async fn settings(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let p = page_or_404(ctx, id).await?;
+    let route = format!("/admin/pages/{id}/settings");
+    let screen = Screen::sheet("cms_admin_settings", route)
+        .title("Who can read it")
+        .refresh_on([page_key(id)]);
+    if Kind::parse(&p.kind) == Some(Kind::Fragment) {
+        return Ok(screen.body(ui![
+            text("Fragments are shown inside other pages, so they are as visible as the page showing them. Restrict that page instead.")
+                .tone(TextTone::Secondary)
+        ]));
+    }
+    let visibility = Visibility::parse(&p.visibility).unwrap_or(Visibility::Public);
+    let options = Visibility::ALL
+        .into_iter()
+        .map(|v| {
+            option(v.as_str(), v.label()).detail(match v {
+                Visibility::Public => "Anyone with the address; posts are listed on the blog.",
+                Visibility::Restricted => {
+                    "Editors and the people you add, after signing in. Not listed anywhere."
+                }
+            })
+        })
+        .collect();
+    Ok(screen
+        .body(ui![
+            form(
+                "settings",
+                ui![
+                    hidden("id", id.to_string()),
+                    choice("visibility", "Readers", options)
+                        .style(ChoiceStyle::List)
+                        .value(visibility.as_str())
+                        .required(),
+                ]
+            )
+            .on_submit(Action::submit("admin.page.settings")),
+            text("Takes effect at once, without publishing.")
+                .style(TextStyle::Caption)
+                .tone(TextTone::Secondary),
+        ])
+        .footer(ui![button(
+            "Save",
+            Action::submit_form("admin.page.settings", "settings")
+        )
+        .primary()]))
+}
+
+async fn people(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+    let config = ctx.config();
+    let p = page_or_404(ctx, id).await?;
+    let limit = config.limits.content.shares_per_page;
+    let shares = repo::shares(ctx.db(), id, limit).await?;
+    let max = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+    let mut body = Vec::new();
+    if p.visibility != Visibility::Restricted.as_str() {
+        body.push(
+            banner(
+                Tone::Neutral,
+                "This page is public: everyone can read it. The people here matter once it is restricted.",
+            )
+            .button(button(
+                "Restrict it",
+                Action::navigate_as(format!("/admin/pages/{id}/settings"), Presentation::Sheet),
+            ))
+            .into(),
+        );
+    }
+    body.push(
+        form(
+            "share",
+            ui![
+                hidden("id", id.to_string()),
+                text_field("email", "Email")
+                    .placeholder("someone@example.com")
+                    .help("They read it after signing in with this email. Someone new gets an account waiting for them.")
+                    .keyboard(bui::Keyboard::Email)
+                    .autocapitalise(bui::Autocapitalise::None)
+                    .required()
+                    .max_len(max(config.limits.content.email_chars)),
+                button("Add", Action::submit("admin.share.add"))
+                    .primary()
+                    .icon(Icon::Add),
+            ],
+        )
+        .on_submit(Action::submit("admin.share.add"))
+        .into(),
+    );
+    let people: Vec<Component> = shares
+        .into_iter()
+        .map(|s| {
+            let by = s.added_by_email.unwrap_or_else(|| "an editor".into());
+            card(ui![hstack(ui![
+                vstack(ui![
+                    text(s.email.clone()),
+                    text(format!("Added by {by}"))
+                        .style(TextStyle::Caption)
+                        .tone(TextTone::Secondary),
+                ])
+                .spacing(bui::Spacing::Xs),
+                spacer(),
+                button(
+                    "Remove",
+                    Action::call("admin.share.remove")
+                        .param("id", id.to_string())
+                        .param("user_id", s.user_id.to_string()),
+                )
+                .destructive()
+                .confirm(
+                    confirm(
+                        format!("Stop sharing with {}?", s.email),
+                        "Remove",
+                        "Cancel"
+                    )
+                    .message("They can no longer read this page.")
+                    .destructive()
+                ),
+            ])
+            .align(bui::Align::Centre)])
+            .into()
+        })
+        .collect();
+    body.push(if people.is_empty() {
+        empty_state("Not shared with anyone")
+            .icon(Icon::User)
+            .message("Add someone by email above.")
+            .into()
+    } else {
+        section(format!("Shared with ({})", people.len()), people).into()
+    });
+    Ok(
+        Screen::push("cms_admin_people", format!("/admin/pages/{id}/people"))
+            .title(format!("People · {}", p.title))
+            .refresh_on([key(), page_key(id)])
+            .body(body),
     )
 }
 

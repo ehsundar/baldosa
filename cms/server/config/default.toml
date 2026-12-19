@@ -25,6 +25,14 @@ max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true
 
+[identity]
+# Identity's internal API: finding (or creating) the person a restricted page is shared with
+# (POST /internal/users, ADR-0031; cms/docs/shared-pages-and-print.md §1.2).
+internal_url = "http://127.0.0.1:8082"
+# Bearer secret (cms.identity.service_secret; identity's identity.apps.cms.service_secret). Empty, or a
+# dev- value in production: sharing is off (reading restricted pages still works).
+service_secret = "dev-cms-service-secret"
+
 [limits.content]
 # Blocks in one page.
 blocks_per_page = 100
@@ -44,6 +52,9 @@ audit_entries = 20
 revisions_listed = 50
 # Characters of a block's excerpt in the admin editor.
 excerpt_chars = 120
+# People one restricted page may be shared with; characters of an email typed to share it.
+shares_per_page = 200
+email_chars = 254
 
 [limits.api]
 # Largest request body, in bytes (a Markdown block of markdown_chars fits).
@@ -56,6 +67,8 @@ idempotency_key_max_bytes = 128
 idempotency_ttl_secs = 86400
 # After this, an unfinished claim is considered abandoned and may be taken over.
 idempotency_claim_secs = 60
+# How long a call to identity's internal API (sharing a page) may take.
+identity_timeout_secs = 5
 
 # ---------------------------------------------------------------------------------------------------
 # Templates and documents (cms/docs/content-templates.md, ADR-0029)

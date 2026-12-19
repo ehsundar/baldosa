@@ -415,7 +415,7 @@ pub async fn post_mounted_action(
     if !ACTIONS.contains(&action_id.as_str()) {
         return Err(ApiError::NotFound);
     }
-    let ctx = Ctx { state, viewer };
+    let ctx = Ctx::new(state, viewer);
     content::repo::space(ctx.db(), &app)
         .await?
         .filter(|s| s.mounted)

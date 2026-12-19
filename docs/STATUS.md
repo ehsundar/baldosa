@@ -1,6 +1,6 @@
 # Build status
 
-**Updated 2026-12-18** (the dated sections below, newest last: up to one binary for every app, 2026-12-18).
+**Updated 2026-12-19** (the dated sections below, newest last: up to restricted CMS pages, 2026-12-19).
 The quality table that follows is from the M0–M4 build of **2026-12-01**; later sections give their own
 verification. Milestones M0–M4 (server + web, "v1 web") are built and verified locally. The real
 deployment is **live** (2026-12-04: API on the Hetzner VM behind the tunnel, R2 buckets from `tiles/infra/r2/buckets.json`, web on Cloudflare; repository `ehsundar/baldosa`, GitHub deploy secrets still to set): everything that needs a human account (GitHub, Hetzner,
@@ -337,6 +337,16 @@ carried over. The `bus` app (`baldosa serve bus`) serves the one Bus admin secti
 it runs on `baldosa` alone and backs it up alone; the per-app databases of the old layout are dropped,
 in production and in development. Left: rehearse the first nightly dump of `baldosa` from R2, then delete
 the cut-over dumps in `/var/backups/adr-0034` on the VM.
+
+## Restricted CMS pages — 2026-12-19 (built locally, not deployed)
+
+[ADR-0035](adr/0035-shared-pages-and-print-layout.md), [Shared pages and print layout](../cms/docs/shared-pages-and-print.md) §1.
+A CMS page or post can be `restricted`: shown only to editors and the people it is shared with (401 signed
+out, 404 to others, `no-store`, never on the blog). Editors share by email from the page's **People**
+screen; the CMS finds or creates the person through identity's `POST /internal/users` (identity's
+`[apps.cms]` now has `create_people`; the secret is filled by `deploy.sh config`), stores their user id
+(`page_shares`, migration `0005`) and publishes `cms.page.shared`. `identity.user.erased` removes their
+shares. Tests: `cms/server/tests/sharing.rs`. Not built yet: the print layout (BUI 1.3) and résumé blocks.
 
 ## Decisions taken
 

@@ -63,7 +63,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 |---|---|
 | [CMS (content)](../cms/docs/cms.md) | The content service at `/c`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
 | [Templates and documents](../cms/docs/content-templates.md) | All content from the CMS (built; §0 lists what differs from the design): templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and Finexito task bodies |
-| [Shared pages and print layout](../cms/docs/shared-pages-and-print.md) | Proposed: restricted pages shared with named people (`cms.page.shared`), an A4 print layout (BUI 1.3), résumé blocks `entry` and `tags` |
+| [Shared pages and print layout](../cms/docs/shared-pages-and-print.md) | Restricted pages shared with named people, `cms.page.shared` (built); an A4 print layout (BUI 1.3) and résumé blocks `entry` and `tags` (proposed) |
 
 ### Messaging (`messaging/docs/`)
 
@@ -142,7 +142,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Accepted; one `baldosa_dev` since 0034 |
 | [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted; databases superseded by 0034 |
 | [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Accepted; steps 1–4 built |
-| [0035](adr/0035-shared-pages-and-print-layout.md) | CMS pages shared with named people, and a print layout (BUI 1.3) | Proposed |
+| [0035](adr/0035-shared-pages-and-print-layout.md) | CMS pages shared with named people, and a print layout (BUI 1.3) | Accepted; sharing built |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

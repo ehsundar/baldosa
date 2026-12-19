@@ -1,7 +1,7 @@
 # Shared pages and print layout
 
-> **Status: proposed (2026-12-19), not built.** Decision: [ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md).
-> Until it is built, [CMS](cms.md) describes what runs.
+> **Status:** §1 (restricted pages) **built** (2026-12-19); §2 (print layout) proposed, not built. Decision:
+> [ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md). [CMS](cms.md) describes what runs.
 
 **Summary.** Two page features for the CMS, first used for the owner's résumé. A page can be **restricted**:
 published, but readable only by editors and the people it is **shared** with, who sign in with the platform
@@ -46,9 +46,17 @@ The editor types an email. The CMS asks identity for that person (`POST /interna
 they ever sign in; their first sign-in with that verified email claims the row. The CMS stores the **user
 id**, so access follows the account, and reads nothing from identity's schema (ADR-0034).
 
-This needs, in identity's `[apps.cms]`: a `service_secret` (today empty) and `create_people = true`, and
-the CMS an `identity` client (`[cms.identity]` URL and secret), as Baldosa's `auth::identity`. While
-identity cannot answer, adding a person fails with a banner; reading pages does not need identity.
+Configuration: identity's `[apps.cms]` has `create_people = true` and a `service_secret`; the CMS's
+`[identity]` has `internal_url` (identity's internal listener) and the same `service_secret`
+(`cms/src/identity.rs`, timeout `limits.api.identity_timeout_secs`). Development: `dev-cms-service-secret`
+on both sides (`config/dev.toml` sets identity's). Production: every `deploy.sh config` fills in whichever
+side is missing (`cms_link`) and restarts the apps when it did. Without a usable secret (empty, or `dev-`
+in production) sharing is off: adding someone is an `error` with code `sharing_off`, logged at start-up.
+While identity cannot answer, adding someone is an `error` (`identity_unavailable`); a bad email is
+`invalid` on `email`; over identity's daily cap, `over_cap`. Reading pages never calls identity.
+
+When identity erases a person who never signed in (`identity.user.erased`, ADR-0031), the subscription
+`cms.shares-forget-people` deletes their shares.
 
 ### 1.3 Data
 
@@ -76,17 +84,17 @@ change them. The number of people per page is capped by `limits.content.shares_p
 
 | Route | Presentation | Shows |
 |---|---|---|
-| `/admin/pages/{id}/settings` | sheet | Visibility (`choice`: *Everyone* / *Only people I share with*) and the print layout (§2.1) |
+| `/admin/pages/{id}/settings` | sheet | Visibility (`choice`: *Everyone* / *Only people I share with*); later the print layout (§2.1). A fragment gets an explanation instead |
 | `/admin/pages/{id}/people` | push | The people it is shared with (email, added when, by whom; **Remove**), **Add someone** (an email) |
 
-The page editor shows a *Restricted* badge and the number of people; its menu gains *Settings* and
-*People*.
+The page editor shows a *Restricted* banner and "Readers: Editors and N people"; its menu gains *Who can
+read it* and *People (N)*. The space's page list badges restricted pages.
 
 | Action | Params | Does |
 |---|---|---|
-| `admin.page.settings` | `id`, `version`, `visibility`, `print`, `look`, `file_name` | Sets visibility (live) and the draft's layout (needs `version`) |
+| `admin.page.settings` | `id`, `visibility` (later also `version`, `print`, `look`, `file_name` for the draft's layout) | Sets visibility (live). A fragment cannot be restricted, nor a restricted page become a fragment (`invalid`) |
 | `admin.share.add` | `id`, `email` | Finds or creates the person, adds them; publishes `cms.page.shared`. Adding someone already there is `ok` and publishes nothing |
-| `admin.share.remove` | `id`, `user_id` | Removes them; publishes `cms.page.updated` |
+| `admin.share.remove` | `id`, `user_id` | Removes them; publishes `cms.page.updated` (with `removed_user_id`) |
 
 Each needs `cms.<action id>`; the `cms.editor` role's `cms.admin.*` already covers them. Every change goes
 to `audit_log`.
@@ -97,8 +105,8 @@ In the same transaction as the change ([Bus](../../bus/docs/bus.md) §7), keyed 
 
 | Topic | When | Payload |
 |---|---|---|
-| `cms.page.shared` (new) | A person is added to a page | `page_id`, `space`, `path`, `title`, `url` (the page's public URL), `published` (bool), `user_id`, `email`, `shared_by` (user id), `shared_by_name` |
-| `cms.page.updated` | Visibility changed, a person removed, layout changed | as today, plus `visibility` |
+| `cms.page.shared` | A person is added to a page | the usual page fields (`page_id`, `space`, `path`, `kind`, `title`, `by`), `url` (the page's public URL), `published` (bool), `visibility`, `user_id`, `email`, `shared_by` (user id), `shared_by_name` |
+| `cms.page.updated` | Visibility changed, a person removed (later: layout changed) | the usual page fields, plus `visibility` (and `removed_user_id` for a removal) |
 
 Nothing subscribes to `cms.page.shared` at first. Messaging can later send "*Amir shared Résumé with you*"
 from it with a template of its own ([Messaging](../../messaging/docs/messaging.md)); it must skip
@@ -157,12 +165,13 @@ A4 output before publishing.
 
 ## 3. Limits
 
-New under `[limits.content]` in `cms/server/config/default.toml`: `shares_per_page`, `file_name_chars`,
-`tags_per_block`, `tag_chars`, `entry_field_chars` ([Limits](../../tiles/docs/limits.md)).
+In `cms/server/config/default.toml` ([Limits](../../tiles/docs/limits.md)): built, `limits.content.shares_per_page`
+(200), `limits.content.email_chars` (254) and `limits.api.identity_timeout_secs` (5); with §2,
+`file_name_chars`, `tags_per_block`, `tag_chars`, `entry_field_chars`.
 
 ## 4. Tests
 
-- Repository and screens (`sqlx::test`): a restricted page is 401 signed out, 404 for a stranger, shown to a
+- Built: `cms/server/tests/sharing.rs`, with identity faked on a loopback port. Repository and screens (`sqlx::test`): a restricted page is 401 signed out, 404 for a stranger, shown to a
   person it is shared with and to an editor, missing from `/blog` and the home embed, `no-store`; removing
   someone takes effect at once; restoring a revision keeps visibility.
 - Actions: `share.add` with identity faked (found, created, unavailable), idempotent re-add, the
@@ -174,7 +183,7 @@ New under `[limits.content]` in `cms/server/config/default.toml`: `shares_per_pa
 
 ## 5. Order of work
 
-1. Migration, visibility and shares in the CMS (reading rules, admin, events), identity client and config.
+1. Migration, visibility and shares in the CMS (reading rules, admin, events), identity client and config. **Done.**
 2. BUI 1.3 (`document`, `print`, `hstack.wrap`) in the crate, schema, fixtures and `@ehsandar/bui`.
 3. Layout on pages and revisions, the settings sheet, `entry` and `tags` blocks, preview.
 4. The résumé itself, restricted and shared.

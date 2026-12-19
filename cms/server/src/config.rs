@@ -43,7 +43,29 @@ pub struct Config {
     pub internal: InternalConfig,
     /// Apps that mount content: their internal-API secret and which templates are theirs.
     pub apps: BTreeMap<String, AppConfig>,
+    /// Identity's internal API: finding people to share restricted pages with.
+    pub identity: IdentityConfig,
     pub limits: Limits,
+}
+
+/// `[identity]`: the CMS's client of identity's internal API (`POST /internal/users`, ADR-0031).
+#[derive(Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdentityConfig {
+    /// Identity's internal listener (loopback).
+    pub internal_url: String,
+    /// Bearer secret: identity's `apps.cms.service_secret`. Empty (or a development value in production):
+    /// sharing pages is off; reading them is not affected.
+    pub service_secret: String,
+}
+
+impl std::fmt::Debug for IdentityConfig {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("IdentityConfig")
+            .field("internal_url", &self.internal_url)
+            .field("service_secret", &"<redacted>")
+            .finish()
+    }
 }
 
 /// `[storage]`: the `media` crate's S3 settings plus the key prefix of the CMS's objects (the buckets
@@ -220,6 +242,10 @@ pub struct ContentLimits {
     pub audit_entries: i64,
     pub revisions_listed: i64,
     pub excerpt_chars: usize,
+    /// People one page may be shared with.
+    pub shares_per_page: i64,
+    /// Characters of an email typed to share a page.
+    pub email_chars: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -230,6 +256,8 @@ pub struct ApiLimits {
     pub idempotency_key_max_bytes: usize,
     pub idempotency_ttl_secs: i64,
     pub idempotency_claim_secs: i64,
+    /// How long a call to identity's internal API may take.
+    pub identity_timeout_secs: u64,
 }
 
 impl Config {
@@ -256,6 +284,13 @@ impl Config {
             .validate()
             .and_then(|()| self.limits.bus.validate())
             .map_err(|e| ConfigError::Invalid(e.to_string()))?;
+        if !self.identity.internal_url.starts_with("http://")
+            && !self.identity.internal_url.starts_with("https://")
+        {
+            return Err(ConfigError::Invalid(
+                "identity.internal_url must be http(s)".into(),
+            ));
+        }
         if !self.storage.key_prefix.ends_with('/') || self.storage.key_prefix.starts_with('/') {
             return Err(ConfigError::Invalid(
                 "storage.key_prefix is `name/` (no leading /, a trailing /)".into(),
@@ -280,6 +315,13 @@ impl Config {
     fn connected(&self, app: &AppConfig) -> bool {
         !app.secret.is_empty()
             && !(self.environment == Environment::Production && app.secret.starts_with("dev-"))
+    }
+
+    /// Whether the identity client may be used: a secret, and in production not a development one.
+    pub fn identity_on(&self) -> bool {
+        let secret = &self.identity.service_secret;
+        !secret.is_empty()
+            && !(self.environment == Environment::Production && secret.starts_with("dev-"))
     }
 
     /// The app connected for `id` ([`Config::connected`]).
