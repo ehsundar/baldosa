@@ -1,0 +1,53 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "apps",
+      "runtimeExecutable": "just",
+      "runtimeArgs": ["serve"],
+      "port": 8081
+    },
+    {
+      "name": "identity-cms",
+      "runtimeExecutable": "just",
+      "runtimeArgs": ["serve", "identity", "cms"],
+      "port": 8084
+    },
+    {
+      "name": "identity-tiles",
+      "runtimeExecutable": "just",
+      "runtimeArgs": ["serve", "identity", "tiles"],
+      "port": 8080
+    },
+    {
+      "name": "cms-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "cms/web", "dev"],
+      "port": 5175
+    },
+    {
+      "name": "baldosa-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "tiles/clients/web", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "finexito-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "finexito/web", "dev"],
+      "port": 5174
+    },
+    {
+      "name": "admin-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "admin/web", "dev"],
+      "port": 5176
+    },
+    {
+      "name": "store-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "store/web", "dev"],
+      "port": 5177
+    }
+  ]
+}

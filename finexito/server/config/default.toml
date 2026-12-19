@@ -16,7 +16,7 @@ environment = "development"
 bind = "127.0.0.1:8083"
 
 [database]
-url = "postgres://finexito_dev:finexito_dev@db.vpn.internal:5432/baldosa_dev"
+url = "postgres://finexito_dev:finexito_dev@localhost:55432/baldosa_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true

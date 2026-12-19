@@ -22,7 +22,7 @@ bind = "127.0.0.1:8088"
 internal_bind = "127.0.0.1:8089"
 
 [database]
-url = "postgres://messaging_dev:messaging_dev@db.vpn.internal:5432/baldosa_dev"
+url = "postgres://messaging_dev:messaging_dev@localhost:55432/baldosa_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true

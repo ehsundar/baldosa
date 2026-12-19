@@ -6,7 +6,7 @@
 # no sqlx-cli is needed (sqlx.toml would need one built with `sqlx-toml`).
 set -euo pipefail
 cd "$(dirname "$0")"
-: "${BUS_DATABASE_URL:?set BUS_DATABASE_URL (dev: postgres://bus_dev:bus_dev@db.vpn.internal:5432/baldosa_dev)}"
+: "${BUS_DATABASE_URL:?set BUS_DATABASE_URL (dev: postgres://bus_dev:bus_dev@localhost:55432/baldosa_dev)}"
 
 command -v psql >/dev/null || { echo "psql is required (brew install libpq / apt install postgresql-client)" >&2; exit 1; }
 scratch="bus_prepare_$$"

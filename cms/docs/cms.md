@@ -167,8 +167,9 @@ Every cap is under `[limits.content]` and `[limits.api]` in `cms/server/config/d
 ## 6. Running it
 
 `just dev` runs everything; `just cms` only the server (:8084) and the web app (:5175). Through the local
-gateway: `http://localhost:8000/c/`, and every app's `/pages/…`. An existing dev volume needs
-`just dev-dbs` once. Tests: `cd cms/server && cargo test` (Postgres through `sqlx::test`).
+gateway: `http://localhost:8000/c/`, and every app's `/pages/…`. Tests: `just test`, or
+`DATABASE_URL=postgres://cms_dev:cms_dev@localhost:55432/baldosa_dev cargo test -p cms` (Postgres through
+`sqlx::test`). To try it signed in: `just dev-user you@example.test cms.editor`, then the dev sign-in.
 
 ## 7. Page events
 

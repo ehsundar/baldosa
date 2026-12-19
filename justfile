@@ -3,12 +3,13 @@
 set dotenv-load := true
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
-# The development database (ADR-0032, ADR-0034): `baldosa_dev` on the VM's PostgreSQL, a schema per app,
-# reached over the WireGuard VPN at db.vpn.internal (10.77.77.1) from every machine, the VM included. Each
-# app logs in as `<app>_dev`. Running apps take their URL from their compiled-in defaults (override in
-# config/secrets.toml); tests take DATABASE_URL, set per crate below. DEV_PG_HOST points everything at
-# another Postgres with the same roles (platform/postgres/dev-dbs.sh). Never a production or staging database.
-pg := env("DEV_PG_HOST", "db.vpn.internal") + ":5432"
+# The development database (ADR-0036, ADR-0034): `baldosa_dev` in the local `postgres` container
+# (`just db-up`), on 127.0.0.1:55432, a schema per app; each app logs in as `<app>_dev`
+# (platform/postgres/dev-local.sh). Running apps take their URL from their compiled-in defaults (override in
+# config/secrets.toml); tests take DATABASE_URL, set per crate below. DEV_PG (host:port) points the recipes
+# at another Postgres with the same roles. Never a production or staging database, and never port 5432 on
+# the VM (production's).
+pg := env("DEV_PG", "localhost:55432")
 
 compose := "docker compose -f tiles/infra/docker-compose.dev.yml"
 web_pkg := "tiles/clients/web/package.json"
@@ -35,7 +36,7 @@ bus_db := "postgres://bus_dev:bus_dev@" + pg + "/baldosa_dev"
 # Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /c/, /store/
 # and /admin/: infra, migrations, every app in one `baldosa serve` process (identity's dev sign-in and
 # Baldosa's dev tools on, config/dev.toml) and the web apps' dev servers.
-dev: db-check infra-up migrate
+dev: infra-up migrate
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
@@ -120,9 +121,8 @@ grant email role:
 identity:
     {{ baldosa }} serve identity
 
-# Create or re-assert baldosa_dev, its schemas and every `<app>_dev` role on the VM's PostgreSQL (ADR-0032,
-# ADR-0034; safe to repeat). Needs root SSH to the VM (on the VM itself: `sudo platform/postgres/dev-dbs.sh`).
-# Add a new app's name to platform/postgres/dev-dbs.sh first.
+# The old development database on the VM's PostgreSQL (ADR-0032, superseded by ADR-0036: development uses
+# the local container now). Kept until that database is dropped; re-asserts its schemas and roles.
 dev-dbs host="hetzner":
     cat platform/postgres/platform-db.sh platform/postgres/dev-dbs.sh | ssh {{ host }} 'sudo bash -s'
     ssh {{ host }} 'sudo bash -s' < platform/postgres/owner-role.sh
@@ -132,9 +132,39 @@ dev-dbs host="hetzner":
 owner-role *args:
     ssh hetzner 'sudo bash -s -- {{ args }}' < platform/postgres/owner-role.sh
 
-# Check that the dev databases answer (the VPN must be up, except on the VM itself).
+# See docs/runbooks/local-development.md.
+# First-time setup of a machine or worktree: web dependencies, infrastructure, every schema, showcase content.
+setup: infra-up migrate
+    pnpm install --frozen-lockfile
+    {{ baldosa }} cms seed
+
+# Start only the development database (127.0.0.1:55432; created with every app's role on first start).
+db-up:
+    {{ compose }} up -d --wait postgres
+
+# Create any missing `<app>_dev` role and schema again (after adding an app to platform/postgres/dev-local.sh).
+db-roles: db-up
+    {{ compose }} exec -T postgres bash /baldosa/postgres/dev-local.sh
+
+# Check that the development database answers.
 db-check:
-    @pg_isready -q -h "{{ replace(pg, ':5432', '') }}" -p 5432 -t 5 || { echo "dev Postgres at {{ pg }} does not answer: connect the WireGuard VPN (docs/development.md §5)"; exit 1; }
+    @pg_isready -q -h "{{ trim_end_match(pg, ':' + replace_regex(pg, '^.*:', '')) }}" -p "{{ replace_regex(pg, '^.*:', '') }}" -t 5 || { echo "dev Postgres at {{ pg }} does not answer: run \`just db-up\`"; exit 1; }
+
+# psql as an app's role on the development database: `just db-psql cms`.
+db-psql app="tiles":
+    psql "postgres://{{ app }}_dev:{{ app }}_dev@{{ pg }}/baldosa_dev"
+
+# Throw the development database away and make it again, empty, with every role and schema (local data only).
+db-recreate:
+    {{ compose }} rm -sf postgres
+    docker volume rm -f baldosa_devdb
+    just db-up migrate
+
+# Then use the dev sign-in with that email (docs/runbooks/local-development.md).
+# A person in the dev identity with a role, before they ever sign in: `just dev-user me@example.test cms.editor`.
+dev-user email role:
+    {{ baldosa }} identity admin invite {{ email }}
+    {{ baldosa }} identity admin grant {{ email }} {{ role }}
 
 # Run only the web client (http://localhost:5173/baldosa/; through the gateway: http://localhost:8000/baldosa/).
 web:
@@ -144,10 +174,9 @@ web:
 gallery:
     pnpm -C bui/web dev
 
-# Start MinIO and the gateway (compose project `baldosa`) and create the buckets. Postgres is not local:
-# the dev databases live on the VM (ADR-0032, `just db-check`).
+# Start the development database, MinIO and the gateway (compose project `baldosa`) and create the buckets.
 infra-up:
-    {{ compose }} up -d --wait minio gateway
+    {{ compose }} up -d --wait postgres minio gateway
     {{ compose }} run --rm minio-init
 
 # Stop the local infrastructure (data volumes are kept).

@@ -110,9 +110,9 @@ Counts only: admins never see what anyone wrote. The screens need `finexito.admi
 ## 7. Running it
 
 `just dev` runs everything; `just finexito` only the server (:8083) and web app (:5174). Through the local
-gateway: `http://localhost:8000/finexito/` (sign in with the identity service's dev sign-in). An existing
-dev volume needs `just dev-dbs` once. Tests: `cd finexito/server && cargo test` (Postgres through
-`sqlx::test`).
+gateway: `http://localhost:8000/finexito/` (sign in with the identity service's dev sign-in). Tests: `just test`, or
+`DATABASE_URL=postgres://finexito_dev:finexito_dev@localhost:55432/baldosa_dev cargo test -p finexito`
+(Postgres through `sqlx::test`).
 
 ## 8. Open questions
 

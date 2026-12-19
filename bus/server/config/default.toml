@@ -18,7 +18,7 @@ bind = "127.0.0.1:8091"
 
 [database]
 # The bus's own role, which owns schema `bus` (platform/postgres/platform-db.sh).
-url = "postgres://bus_dev:bus_dev@db.vpn.internal:5432/baldosa_dev"
+url = "postgres://bus_dev:bus_dev@localhost:55432/baldosa_dev"
 max_connections = 5
 acquire_timeout_secs = 5
 # Applies the bus's migrations at start-up (every app does too; the first to start wins).

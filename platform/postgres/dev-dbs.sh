@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# The development database on the VM's PostgreSQL, next to production and staging (ADR-0032, ADR-0034).
+# RETIRED (ADR-0036): development uses the local container (platform/postgres/dev-local.sh). This made the old
+# development database on the VM's PostgreSQL, next to production and staging (ADR-0032, ADR-0034); it stays
+# until the owner drops that database, its roles and its pg_hba.conf rule.
 # Idempotent: safe to re-run. Run by platform/postgres/setup-host.sh, or from any machine with `just dev-dbs`.
 #
 #   sudo platform/postgres/dev-dbs.sh [--apps "identity tiles finexito cms store messaging"]

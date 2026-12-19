@@ -139,10 +139,11 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0029](adr/0029-cms-templates-and-documents.md) | Content is CMS documents made from templates; apps show it, never serve it | Accepted |
 | [0030](adr/0030-messaging-service.md) | A platform messaging service: templated messages to user ids, through swappable connectors | Accepted |
 | [0031](adr/0031-people-before-sign-in.md) | People can exist in identity before they first sign in | Accepted |
-| [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Accepted; one `baldosa_dev` since 0034 |
+| [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Superseded by 0036 (the owner login, credentials and CI parts still hold) |
 | [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted; databases superseded by 0034 |
 | [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Accepted; steps 1–4 built |
 | [0035](adr/0035-shared-pages-and-print-layout.md) | CMS pages shared with named people, and a print layout (BUI 1.3) | Accepted; sharing built |
+| [0036](adr/0036-local-dev-database-in-docker.md) | The development database runs locally in Docker | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

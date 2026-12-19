@@ -67,8 +67,7 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
   `bui/contracts/bui-fixtures/`. Contracts are generated from the Rust code and committed (`just gen`).
 - Tests: domain → unit tests; repositories, screens, actions → integration tests against real Postgres
   (`sqlx::test`). Web → Vitest (+ Playwright where useful). iOS → XCTest / Swift Testing.
-- Local infra: `tiles/infra/docker-compose.dev.yml` (MinIO as the R2 stand-in, and the gateway); Postgres
-  is the shared dev databases below. Never use real Cloudflare, Hetzner or Google credentials in code, tests
+- Local infra: `tiles/infra/docker-compose.dev.yml` (PostgreSQL, MinIO as the R2 stand-in, and the gateway). Never use real Cloudflare, Hetzner or Google credentials in code, tests
   or commits.
 - Keep docs in step with code: if behaviour differs from a doc, fix the doc in the same commit. Significant,
   hard-to-reverse decisions get a new ADR in `docs/adr/` (next free number) and a row in `docs/README.md`.
@@ -80,26 +79,32 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
 One developer, several machines: the laptop (macOS) and the VM `hetzner` (Ubuntu, as root, where Claude
 Code runs with Remote Control). The same rules hold on each; `hostname` tells you where you are.
 
-- **Databases: the dev database only** (ADR-0032, ADR-0034). Every app uses its schema in `baldosa_dev` on the
-  VM's PostgreSQL at `db.vpn.internal:5432`, over the WireGuard VPN, from every machine, the VM included, as
-  its role: `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/baldosa_dev`. The justfile and
-  `.cargo/config.toml` already use them. `just db-check` says whether they answer; if not, the VPN is down: ask, don't work around it.
-- **Never** connect to the production (`baldosa`) or staging (`baldosa_staging`) database, nor to the
-  per-app databases of the earlier layout (`tiles`, `store`…, until they are dropped), never use the
-  owner's `owner` login (it is for the owner's pgAdmin only), never use the
-  `postgres` superuser or `sudo -u postgres` for development, and never point a dev command at
-  `localhost:5432` on the VM (that is production's port). Never open 5432 beyond the VPN.
-- No Postgres container. A new app gets its schema and dev role by adding its name to
-  `platform/postgres/dev-dbs.sh` and running `just dev-dbs`.
-- `DEV_PG_HOST` points everything at another Postgres with the same `_dev` roles (for example a local one);
-  the names keep the `_dev` suffix wherever they live.
+- **Databases: the local dev database only** (ADR-0036, ADR-0034). Every app uses its schema in `baldosa_dev`
+  in the `postgres` container of `tiles/infra/docker-compose.dev.yml`, on `127.0.0.1:55432`, as its role:
+  `postgres://<app>_dev:<app>_dev@localhost:55432/baldosa_dev`. The apps' defaults, the justfile and
+  `.cargo/config.toml` already use it. Each machine has its own data. `just setup` prepares a new machine or
+  worktree (`pnpm install`, `just infra-up`, `just migrate`, `cms seed`); `just db-check` says whether the
+  database answers (if not: `just db-up`).
+- Apps run natively (`just dev`, or `just serve <app…>` plus a web app's `pnpm -C <app>/web dev`); Docker runs
+  only PostgreSQL, MinIO and the gateway (`just infra-up`). Open apps through the gateway,
+  `http://localhost:8000/<app>/`, and sign in with the dev form; `just dev-user <email> <role>` makes a
+  person with a role before their first sign-in. In the desktop app, `.claude/launch.json` has the same
+  commands for the preview pane ([local development](docs/runbooks/local-development.md)).
+- **Never** connect to the production (`baldosa`) or staging (`baldosa_staging`) database, nor to the VM's
+  old `baldosa_dev` (ADR-0032, retired), never use the owner's `owner` login (it is for the owner's pgAdmin
+  only), never use the `postgres` superuser of the VM or `sudo -u postgres` for development, and never point
+  a dev command at `localhost:5432` on the VM (that is production's port; the local container is on 55432).
+  Never open 5432 beyond the VPN.
+- A new app gets its schema and dev role by adding its name to `platform/postgres/dev-local.sh` and running
+  `just db-roles`.
+- `DEV_PG` (host:port) points the justfile's recipes at another Postgres with the same `_dev` roles.
 - **On the VM, production runs next to you.** Don't touch the live services or their files: the systemd
   units (`baldosa@<app>`, the backup), `/opt/baldosa`, `/opt/platform`, `/etc/baldosa` (its configuration and
   secrets), the Caddy and cloudflared config, `/root/platform-db-credentials`, `/root/*.env`, the firewall, WireGuard. Changes to them
   go through `platform/` in Git and `just deploy` / `just deploy-config`, when the owner says so. The VM has
   2 vCPUs and 4 GB shared with production: one cargo build at a time (one `target/` for the workspace: clean
-it when the disk fills), no `just dev` (it starts every app),
-  and stop anything you started when you are done.
+it when the disk fills), no `just dev` (it starts every app), stop the dev containers (`just infra-down`)
+  when you are done, and stop anything else you started.
 - Work lives in `/root/code/baldosa` on the VM and `~/Work/ehsundar/baldosa` on the laptop.
 
 ## Git
@@ -115,5 +120,6 @@ it when the disk fills), no `just dev` (it starts every app),
 
 ## Commands (once the skeleton exists)
 
-`just dev` · `just test` · `just check` · `just gen` · `just migrate` · `just seed` · `just run <app> …` — see
-`docs/development.md`.
+`just setup` · `just dev` · `just serve <app…>` · `just test` · `just check` · `just gen` · `just migrate` ·
+`just seed` · `just dev-user <email> <role>` · `just run <app> …` — see `docs/development.md` and
+`docs/runbooks/local-development.md`.

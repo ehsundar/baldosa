@@ -47,7 +47,7 @@ user_cache_secs = 60
 user_cache_max_entries = 10_000
 
 [database]
-url = "postgres://tiles_dev:tiles_dev@db.vpn.internal:5432/baldosa_dev"
+url = "postgres://tiles_dev:tiles_dev@localhost:55432/baldosa_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 # Apply pending migrations on `serve` before the listener binds (tiles/docs/data-model.md §4).

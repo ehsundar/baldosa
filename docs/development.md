@@ -4,9 +4,9 @@
 in `tiles/clients/`), the platform identity service, the VM's configuration (`platform/`) and the
 landing page. The server owns every contract: the data API (OpenAPI) and the Baldosa UI protocol (JSON
 Schema). Clients generate their types from those contracts and prove conformance against shared
-fixtures. Every app has its own schema in one database (ADR-0034); in development that is `baldosa_dev` on
-the VM's PostgreSQL, reached over the VPN from every machine (ADR-0032); Docker runs only MinIO (the R2
-stand-in) and the gateway. A `justfile`
+fixtures. Every app has its own schema in one database (ADR-0034); in development that is `baldosa_dev` in
+a local PostgreSQL container (ADR-0036); Docker runs only that, MinIO (the R2 stand-in) and the gateway, and
+the apps run natively. A `justfile`
 at the root wraps common commands.
 
 ---
@@ -170,7 +170,7 @@ See the [local development runbook](runbooks/local-development.md).
 | Bus | server `:8091` (the admin site's Bus section through `/bus/api`, every app's part of the bus; the upkeep: expired leases, pruning); no web app |
 | Messaging | server `:8088` (public: its admin section through `/messaging/api`), `:8089` (internal: apps, the CMS, identity); no web app; each app's inbox through the gateway at `/<app>/inbox` (`messaging_inbox`). Message wording comes from the CMS: on a fresh database, `just cms-seed` then `cms resend --app messaging` |
 | iOS client | Simulator → `http://localhost:8080` |
-| Postgres (the dev database on the VM, over the VPN; [ADR-0032](adr/0032-dev-databases-on-the-vm.md), [ADR-0034](adr/0034-one-database-schema-per-app.md)) | `db.vpn.internal:5432/baldosa_dev`, as `<app>_dev` |
+| Postgres (the local container; [ADR-0036](adr/0036-local-dev-database-in-docker.md), [ADR-0034](adr/0034-one-database-schema-per-app.md)) | `localhost:55432/baldosa_dev`, as `<app>_dev` |
 | MinIO (R2 stand-in) | `http://localhost:9000` (console `:9001`) |
 
 ### Schemas and cross-schema grants

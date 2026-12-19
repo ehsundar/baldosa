@@ -20,7 +20,7 @@ public_origin = "https://ehsandar.dev"
 bind = "127.0.0.1:8084"
 
 [database]
-url = "postgres://cms_dev:cms_dev@db.vpn.internal:5432/baldosa_dev"
+url = "postgres://cms_dev:cms_dev@localhost:55432/baldosa_dev"
 max_connections = 10
 acquire_timeout_secs = 5
 migrate_on_start = true

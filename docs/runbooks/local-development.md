@@ -1,16 +1,17 @@
 # Runbook · Local development
 
 The same steps hold on the laptop and on the VM (`/root/code/baldosa`, where Claude Code runs with Remote
-Control). Databases are not local: every app uses its schema in `baldosa_dev` on the VM's PostgreSQL over the
-WireGuard VPN ([ADR-0032](../adr/0032-dev-databases-on-the-vm.md), [ADR-0034](../adr/0034-one-database-schema-per-app.md)). One branch, `main`; `git pull --ff-only`
-before starting.
+Control). The apps run natively; Docker runs only PostgreSQL (`baldosa_dev`, a schema per app, on
+127.0.0.1:55432), MinIO and the gateway ([ADR-0036](../adr/0036-local-dev-database-in-docker.md),
+[ADR-0034](../adr/0034-one-database-schema-per-app.md)). Each machine has its own data. One branch, `main`;
+`git pull --ff-only` before starting.
 
 > Status: server side is real as of M0. Web client commands work once `tiles/clients/web` exists; iOS from M5.
 
 ## Prerequisites (macOS)
 
-1. The WireGuard VPN connected (`platform/vpn/README.md`); on the VM itself nothing is needed. Docker
-   (Docker Desktop or OrbStack) for MinIO and the gateway only. `psql` / `pg_isready` (`brew install libpq`).
+1. Docker (Docker Desktop or OrbStack) for PostgreSQL, MinIO and the gateway. `psql` / `pg_isready`
+   (`brew install libpq`). No VPN: it is only for the VM and production.
 2. Rust via `rustup` (`tiles/server/rust-toolchain.toml` pins the stable channel).
 3. Node LTS + `pnpm` (`corepack enable`).
 4. Tools:
@@ -28,29 +29,30 @@ before starting.
    ```bash
    cp .env.example .env
    ```
-2. Check the dev databases answer, then start MinIO (the local R2 stand-in) and the gateway:
+2. Set everything up: the web dependencies, PostgreSQL (its roles and schemas are made on its first start),
+   MinIO and the gateway, every app's migrations, and the CMS's showcase content:
    ```bash
-   just db-check
+   just setup
    ```
-   ```bash
-   just infra-up
-   ```
-3. Apply migrations (and, from M1, seed data):
-   ```bash
-   just migrate
-   ```
+3. Seed Baldosa's demo world (optional):
    ```bash
    just seed
    ```
-4. Run the identity service, the API and the web client:
+4. Run every app and web dev server:
    ```bash
    just dev
    ```
-   Or run them separately: `just identity`, `just api` and `just web` in three terminals.
-5. Open http://localhost:8000/baldosa/ (through the gateway, as in production). Sign in with the dev form on
-   the platform sign-in page; list that email in `tiles.auth.admin_emails` (`.env`) to be admin.
-   Load the CMS's showcase content once with `just cms-seed`; make yourself an editor with
-   `just grant you@example.com cms.editor` (after your first dev sign-in).
+   Or only what you need, for example the CMS: `just serve identity cms` and `pnpm -C cms/web dev`
+   (identity is needed to sign in). `just infra-up` must have run (it is idempotent).
+5. Open http://localhost:8000/c/, /baldosa/, /finexito/, /store/ or /admin/ (through the gateway, as in
+   production). Sign in with the dev form on the platform sign-in page (no password). To have a role from
+   the first sign-in, create the person first:
+   ```bash
+   just dev-user you@example.test cms.editor
+   ```
+   Roles: `admin`, `cms.editor`, `baldosa.admin`, `store.admin`, `finexito.admin` (`just run identity admin
+   roles`). A role granted to someone already signed in takes effect after they sign out and in again.
+   List an email in `tiles.auth.admin_emails` (`.env`) to be Baldosa's admin.
    The store (http://localhost:8000/store/) needs its demo catalogue once: `just store-seed`; its admin
    sections need `just grant you@example.com store.admin`. Payments use the dev provider (a *Pay* / *Fail*
    page at `/store/checkout/dev/{order}`); for Stripe test mode put test keys in `.env`
@@ -68,7 +70,8 @@ before starting.
 
 ## Local services
 
-The compose project is named `baldosa`. PostgreSQL is not in it: see the dev databases below.
+The compose project is named `baldosa`, shared by every worktree (`just infra-up` starts it,
+`just infra-down` stops it; data volumes are kept).
 
 | Service | URL | Credentials (local only) |
 |---|---|---|
@@ -77,7 +80,8 @@ The compose project is named `baldosa`. PostgreSQL is not in it: see the dev dat
 | Identity service | http://localhost:8081 (public), :8082 (internal) | — |
 | Web client (Vite) | http://localhost:5173/baldosa/ | — |
 | Store | http://localhost:8000/store/; server :8085 (public), :8086 (internal); Vite :5177 | — |
-| Postgres 17 (on the VM, over the VPN) | `postgres://<app>_dev:<app>_dev@db.vpn.internal:5432/baldosa_dev` for identity, tiles, finexito, cms, store, bus, messaging | role = password (not secrets, ADR-0032); each role owns its schema |
+| Postgres 17 (container `postgres`) | `postgres://<app>_dev:<app>_dev@localhost:55432/baldosa_dev` for identity, tiles, finexito, cms, store, bus, messaging; superuser `postgres`/`postgres` | role = password (not secrets, ADR-0036); each role owns its schema |
+| CMS | http://localhost:8000/c/; server :8084 (public), :8087 (internal); Vite :5175 | — |
 | MinIO S3 API | http://localhost:9000 | `baldosa-dev` / `baldosa-dev-secret` |
 | MinIO console | http://localhost:9001 | same |
 | Local CDN (public bucket) | http://localhost:9000/baldosa-public | anonymous read |
@@ -108,18 +112,22 @@ dev_auth = true` in `config/dev.toml`).
 | `just dev` | Infra up, migrate, `baldosa serve` (every app: identity :8081/:8082, tiles :8080, …), the web dev servers, all behind the gateway on :8000 |
 | `just identity` / `just api` / `just web` | Run one part only (`just api` = `baldosa serve tiles`) |
 | `just serve [app…] [--http] [--bus]` / `just run <app> <command>…` | `baldosa serve …` / one of an app's commands, with `config/dev.toml` (+ `config/secrets.toml`), e.g. `just run tiles admin world` |
-| `just db-check` | Do the dev databases answer? (No: connect the VPN.) |
-| `just owner-role [--rotate]` | The owner's `owner` login for pgAdmin: every database incl. production, full rights, VPN only, host `db.vpn.internal`; password: `ssh hetzner grep owner: /root/platform-db-credentials` (ADR-0032 §6) |
-| `just dev-dbs` | Create or re-assert `baldosa_dev`, its schemas and every `<app>_dev` role on the VM (root SSH; safe to repeat). A new app: add its name to `platform/postgres/dev-dbs.sh` first |
+| `just setup` | First run of a machine or worktree: `pnpm install`, `infra-up`, `migrate`, `cms seed` |
+| `just db-up` / `just db-check` | Start only PostgreSQL / does it answer? |
+| `just db-psql [app]` | `psql` as that app's role (default `tiles`) |
+| `just db-roles` | Create missing `<app>_dev` roles and schemas again. A new app: add its name to `platform/postgres/dev-local.sh` first |
+| `just db-recreate` | Throw the local database away and make it again, migrated and empty |
+| `just dev-user <email> <role>` | Create a person in the local identity and grant a role, before their first dev sign-in |
+| `just owner-role [--rotate]` | The owner's `owner` login for pgAdmin on the VM: every database incl. production, full rights, VPN only, host `db.vpn.internal`; password: `ssh hetzner grep owner: /root/platform-db-credentials` (ADR-0032 §6) |
 | `just cms` / `just cms-seed` | Run only the CMS (:8084, web :5175) / load and publish its showcase content |
 | `just store` / `just store-seed` | Run only the store (:8085/:8086, web :5177) / load its demo catalogue (store/docs/store.md §13) |
 | `just grant <email> <role>` | Grant a role (`admin`, `cms.editor`, `baldosa.admin`, `store.admin`, `member`) in the local identity service; `just run identity admin roles` lists them |
-| `just infra-up` / `just infra-down` | Start / stop MinIO and the gateway (volumes are kept) |
+| `just infra-up` / `just infra-down` | Start / stop PostgreSQL, MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations to every app's dev database |
 | `just migration-add <name>` | New sequential SQL migration in `tiles/server/migrations/` |
 | `just db-reset` | Drop Baldosa's schema (`tiles` in `baldosa_dev`), migrate and seed it |
 | `just seed` | Seed a demo world and publish it to MinIO (`just seed --reset` recreates it), see [Development §6](../development.md#6-seed-data) |
-| `just test` | Rust unit + integration tests against the dev databases (`sqlx::test` makes and drops a database per test), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `REQUIRE_MINIO_TESTS=1` makes that a failure |
+| `just test` | Rust unit + integration tests against the local dev database (`sqlx::test` makes and drops a database per test), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `REQUIRE_MINIO_TESTS=1` makes that a failure |
 | `just check` | fmt + clippy (whole workspace) + every app's sqlx cache check + contracts diff + web typecheck/lint (same as CI) |
 | `just gen` | Regenerate `tiles/contracts/` from the server, then client types when `tiles/clients/web` exists |
 | `just gen-check` | Fail if committed `tiles/contracts/` differ from the generated ones |
@@ -135,9 +143,16 @@ The `baldosa` binary itself: `baldosa [serve]`, `baldosa tiles migrate`, `baldos
 
 ## Troubleshooting
 
-- **A `query!` macro fails to compile:** the dev database must answer and be migrated (`just db-check && just migrate`),
+- **A `query!` macro fails to compile:** the dev database must answer and be migrated (`just db-up && just migrate`),
   or build offline from the committed cache with `SQLX_OFFLINE=true`.
 - **`just check` fails at `sqlx prepare --check`:** run `just sqlx-prepare` and commit `tiles/server/.sqlx/`.
 - **Port already in use:** the shared containers may already run; `just infra-up` reuses them.
-- **`just db-check` fails:** the VPN is down (laptop), or `wg0` is down (VM: `wg show`). Never work around it
-  by pointing at `localhost:5432` on the VM: that is production.
+- **`just db-check` fails:** Docker is not running, or the container is not up: `just db-up`. Never point a
+  dev command at `localhost:5432` on the VM: that is production.
+
+## Claude Code's preview
+
+`.claude/launch.json` names the same commands for the desktop app's preview pane: `apps` (every app),
+`identity-cms`, `identity-tiles`, and each web dev server (`cms-web`, `baldosa-web`, `finexito-web`,
+`admin-web`, `store-web`). Run `just infra-up` first; open the gateway (http://localhost:8000/…), not the
+Vite port, so sign-in and the API work.

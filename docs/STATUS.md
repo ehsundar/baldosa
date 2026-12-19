@@ -348,6 +348,14 @@ screen; the CMS finds or creates the person through identity's `POST /internal/u
 (`page_shares`, migration `0005`) and publishes `cms.page.shared`. `identity.user.erased` removes their
 shares. Tests: `cms/server/tests/sharing.rs`. Not built yet: the print layout (BUI 1.3) and résumé blocks.
 
+## Local development database — 2026-12-19
+
+[ADR-0036](adr/0036-local-dev-database-in-docker.md), [local development](runbooks/local-development.md).
+`baldosa_dev` now runs in the `postgres` container of the dev compose stack (127.0.0.1:55432), built by
+`platform-db.sh` like every other environment; every development default points there. New recipes:
+`just setup`, `db-up`, `db-roles`, `db-psql`, `db-recreate`, `dev-user`; `.claude/launch.json` for the desktop
+app's preview. The VM's old `baldosa_dev` is retired, not yet dropped.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).

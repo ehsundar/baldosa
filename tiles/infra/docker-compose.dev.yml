@@ -1,22 +1,43 @@
-# Local development infrastructure: MinIO (the local
-# stand-in for Cloudflare R2) and the platform gateway (Caddy, platform/caddy/Caddyfile.dev: the production
-# path rules) on
-# http://localhost:8000, in front of the processes you run on the host:
+# Local development infrastructure (docs/runbooks/local-development.md): PostgreSQL (the development
+# database, ADR-0036), MinIO (the local stand-in for Cloudflare R2) and the platform gateway (Caddy,
+# platform/caddy/Caddyfile.dev: the production path rules) on http://localhost:8000, in front of the
+# processes you run on the host (`just dev`, or `just serve <app…>` and a web app's dev server):
 #
-#   identity   cargo run (identity/)            :8081 public, :8082 internal
-#   api        cargo run --bin baldosa -- serve  :8080
-#   web        pnpm -C tiles/clients/web dev          :5173 (base /baldosa/)
+#   postgres   127.0.0.1:55432, baldosa_dev, a `<app>_dev` role per app
+#   identity   :8081 public, :8082 internal       cms      :8084 (+ web :5175 under /c/)
+#   tiles      :8080 (+ web :5173 under /baldosa/) finexito :8083 (+ web :5174)
+#   store      :8085 (+ web :5177)                 admin    web :5176 under /admin/
 #
-# Open http://localhost:8000/baldosa/.
+# Open http://localhost:8000/c/, /baldosa/, /finexito/, /store/, /admin/.
 #
 # The fixed project name means every git worktree shares the same containers and volumes.
-# PostgreSQL is not here: the dev databases (`<app>_dev`) live on the VM, over the VPN (ADR-0032).
 # Credentials here are for local development only; they are not secrets and are never used elsewhere.
 #
 #   docker compose -f tiles/infra/docker-compose.dev.yml up -d     (or: just infra-up)
 name: baldosa
 
 services:
+  # The development database (ADR-0036): PostgreSQL 17 as in production, `baldosa_dev` with a schema and
+  # a `<app>_dev` role per app, made on the first start by platform/postgres/dev-local.sh (again with
+  # `just db-roles`). Port 55432 on 127.0.0.1 only: never 5432, which is production's on the VM.
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      BALDOSA_PG_SCRIPTS: /baldosa/postgres
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - devdb:/var/lib/postgresql/data
+      - ../../platform/postgres:/baldosa/postgres:ro
+      - ../../platform/postgres/dev-local.sh:/docker-entrypoint-initdb.d/10-baldosa-dev.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "baldosa_dev"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
   # MinIO no longer publishes images to Docker Hub (minio/minio) or anonymously to quay.io;
   # pgsty/minio is a maintained community build of the same server and also ships `mc`.
   minio:
@@ -74,4 +95,5 @@ services:
       - ../../platform/caddy/snippets.caddy:/etc/caddy/snippets.caddy:ro
 
 volumes:
+  devdb:
   miniodata:
