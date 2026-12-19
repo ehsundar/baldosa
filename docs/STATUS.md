@@ -322,7 +322,7 @@ compiled-in defaults, then `--config` files (later wins; `config/dev.toml` local
 the brand, URLs, ids and permissions stay `baldosa`), and so are its database, role and OS user. Production
 runs one `baldosa@<app>` unit per app; CI is one `rust.yml` for the workspace.
 
-## One database and one bus — 2026-12-18 (steps 1–3 built, not deployed)
+## One database and one bus — 2026-12-18 (steps 1–4 built, not deployed)
 
 [ADR-0034](adr/0034-one-database-schema-per-app.md). Every app has its schema in one database (`baldosa`;
 `baldosa_dev` in development) and its SQL stays unqualified (`kit::db`). The bus is one, in schema `bus`:
@@ -332,7 +332,9 @@ store's grants (`store.grant.*`, answered on `<app>.grant.result`), identity's `
 `cms.document.*`, and message requests (`<app>.messaging.request`). Gone: every `deliver.*` subscription,
 `/internal/*/events` and their relays, messaging's `POST /internal/messages`, Finexito's internal listener,
 and their secrets and settings (deploy.sh removes them from production's secrets files). Bus history is not
-carried over. Not yet: the `bus` app and its one admin section (step 4), the production cut-over (step 5).
+carried over. The `bus` app (`baldosa serve bus`) serves the one Bus admin section and runs the upkeep
+(step 4). Not yet: the production cut-over (step 5, [platform runbook §9](../platform/docs/runbooks/platform.md#9-one-off-one-database-the-adr-0034-cut-over));
+production still runs one database per app, and the development databases of the old layout are dropped.
 
 ## Decisions taken
 
@@ -366,8 +368,8 @@ carried over. Not yet: the `bus` app and its one admin section (step 4), the pro
 
 ## Suggested next steps
 
-0. ADR-0034 steps 4–5: the `bus` app with one Bus admin section; then the production cut-over (copy each
-   app's schema into `baldosa`, rehearse a restore, drop the old databases).
+0. ADR-0034 step 5: the production cut-over ([platform runbook §9](../platform/docs/runbooks/platform.md#9-one-off-one-database-the-adr-0034-cut-over):
+   rehearse, copy each app's schema into `baldosa`, release, rehearse a restore, drop the old databases).
 0. Messaging: switch it on in production ([Platform runbook §7](../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend):
    Resend account and DNS, `/etc/baldosa/secrets/messaging.toml`, `MESSAGING_ENABLED`); invitations, rental reminders and
    receipts then go out (step 5 is built). Step 6 is campaigns ([§15](../messaging/docs/messaging.md#15-build-order)).
