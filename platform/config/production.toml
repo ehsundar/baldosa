@@ -1,11 +1,13 @@
-# Production configuration (ADR-0033, kit/docs/app-template.md §4, platform/docs/infrastructure.md), installed as
-# /etc/baldosa/production.toml by `deploy.sh config`. Every process reads it, then its app's secrets:
+# Production configuration (ADR-0033, ADR-0040, kit/docs/app-template.md §4, platform/docs/infrastructure.md),
+# installed as /etc/baldosa/production.toml by `deploy.sh config`. The one process reads it, then the one
+# secrets file:
 #
-#   BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets/<app>.toml   (baldosa@.service)
+#   BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets.toml   (baldosa.service)
 #
 # Only what differs from each app's compiled-in defaults (<app>/config/default.toml) is here; secrets
-# never are (platform/config/secrets.example.toml shows what each secrets file holds). Each app has its own
-# schema of `baldosa`, role and OS user, named after it (peer authentication over the Unix socket).
+# never are (platform/config/secrets.example.toml shows what the secrets file holds). Each app has its own
+# schema of `baldosa` and its own role, named after it; the process (OS user `baldosa`) logs in as that
+# role over the Unix socket through the peer map (platform/postgres/peer-map.sh).
 
 environment = "production"
 
@@ -14,8 +16,10 @@ format = "json"
 filter = "info,sqlx=warn,tower_http=info"
 
 [serve]
-# The unit names the app (`baldosa serve %i`); both roles run in its one process.
-apps = []
+# What baldosa.service runs (`baldosa serve`), in start order, each with both roles. Adding an app to
+# production or dropping one is this line (and its routes in the Caddyfile); `deploy.sh config` restarts
+# the process. Messaging joins once its first deploy is done (platform/docs/runbooks/platform.md §7).
+apps = ["identity", "tiles", "todos", "cms", "store", "bus"]
 
 # --- identity: 8081 public (/auth), 8082 internal ----------------------------------------------------
 [identity]

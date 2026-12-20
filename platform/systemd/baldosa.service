@@ -1,0 +1,49 @@
+# Every app of the `baldosa` binary in one process (ADR-0040, kit/docs/app-template.md §6): the apps in
+# `[serve] apps` of /etc/baldosa/production.toml (platform/config/production.toml), each with its HTTP
+# listeners and its bus work. It runs as the OS user `baldosa`; each app still logs in to PostgreSQL as its
+# own role, over the Unix socket, through the peer map `baldosa` (platform/postgres/peer-map.sh). It reads
+# the production configuration and then the one secrets file. One app failing stops the process and
+# systemd restarts it with every app (cli/src/serve.rs).
+[Unit]
+Description=baldosa (every app)
+After=network-online.target postgresql.service
+Wants=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=baldosa
+Group=baldosa
+ExecStart=/opt/baldosa/current/baldosa serve
+Environment=BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets.toml
+Restart=always
+RestartSec=2
+TimeoutStopSec=30
+# The apps' caps added up to about 2.4 GB, most of it head-room for the two image resizers (tiles, cms).
+MemoryHigh=1G
+MemoryMax=1536M
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
