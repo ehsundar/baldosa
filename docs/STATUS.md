@@ -50,7 +50,8 @@ Quality bar at the last commit:
 - Auth: real Google ID-token verification (RS256, JWKS cache, `aud`/`iss`/`exp`, `email_verified`,
   **server-issued single-use nonce**), dev sign-in `POST /v1/auth/dev` only when `[tiles] dev_auth` is on, opaque
   hashed sessions (`__Host-` cookie in production, bearer for native), CSRF via `X-Baldosa-Client`, admin role
-  from `auth.admin_emails` re-checked on every request.
+  from `auth.admin_emails` re-checked on every request (since replaced: admins are the platform permission
+  `baldosa.admin.*`, and no app keeps a users table, ADR-0037).
 - Web: Lit BUI renderer, side panel ≥ 900 px / bottom sheet, History API routing, `/dev/gallery`, tile sheet
   (pre-built public screen from the bucket + per-user actions from the API), sign-in island.
 

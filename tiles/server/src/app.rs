@@ -13,10 +13,7 @@ use sqlx::PgPool;
 use tower_http::{cors::CorsLayer, trace::TraceLayer};
 
 use crate::{
-    auth::{
-        identity::IdentityClient,
-        session::{self, UserCache},
-    },
+    auth::{identity::IdentityClient, session},
     config::Config,
     error::ApiError,
     routes::{auth as auth_routes, config as config_route, health, openapi},
@@ -30,8 +27,6 @@ use crate::{
 pub struct AppState {
     pub db: PgPool,
     pub config: Arc<Config>,
-    /// Baldosa users behind the gateway's identity headers, cached in-process.
-    pub users: Arc<UserCache>,
     /// The platform identity service's internal API.
     pub identity: IdentityClient,
     /// Both buckets (`[storage]`).
@@ -44,7 +39,6 @@ impl AppState {
     /// The state `serve` runs with; fails when a client (the store's) cannot be built.
     pub fn new(db: PgPool, config: Config) -> anyhow::Result<Self> {
         Ok(Self {
-            users: Arc::new(UserCache::new(&config)),
             identity: IdentityClient::new(&config),
             storage: Storage::new(&config.storage),
             wallet: StoreClient::new(&config),

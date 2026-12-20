@@ -144,7 +144,7 @@ pub async fn run<S: ObjectStore>(
     let pattern = format!("%@{EMAIL_DOMAIN}");
     let already = sqlx::query_scalar!(
         r#"SELECT EXISTS (
-               SELECT 1 FROM rentals r JOIN users u ON u.id = r.renter_id WHERE u.email LIKE $1
+               SELECT 1 FROM rentals r JOIN people u ON u.id = r.renter_id WHERE u.email LIKE $1
            ) AS "exists!""#,
         pattern
     )
@@ -183,13 +183,13 @@ pub async fn run<S: ObjectStore>(
 async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> anyhow::Result<()> {
     let pattern = format!("%@{EMAIL_DOMAIN}");
     let images = sqlx::query_scalar!(
-        "SELECT i.id FROM images i JOIN users u ON u.id = i.owner_id WHERE u.email LIKE $1",
+        "SELECT i.id FROM images i JOIN people u ON u.id = i.owner_id WHERE u.email LIKE $1",
         pattern
     )
     .fetch_all(pool)
     .await?;
     let listings = sqlx::query!(
-        "SELECT l.id, l.rev FROM listings l JOIN users u ON u.id = l.owner_id WHERE u.email LIKE $1",
+        "SELECT l.id, l.rev FROM listings l JOIN people u ON u.id = l.owner_id WHERE u.email LIKE $1",
         pattern
     )
     .fetch_all(pool)
@@ -203,36 +203,42 @@ async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> any
     // coins themselves live in the store and are not touched).
     sqlx::query!(
         "DELETE FROM wallet_attention WHERE hold_id IN (
-           SELECT h.hold_id FROM wallet_holds h JOIN users u ON u.id = h.user_id WHERE u.email LIKE $1)",
+           SELECT h.hold_id FROM wallet_holds h JOIN people u ON u.id = h.user_id WHERE u.email LIKE $1)",
         pattern
     )
     .execute(&mut *tx)
     .await?;
     sqlx::query!(
-        "DELETE FROM wallet_holds WHERE user_id IN (SELECT id FROM users WHERE email LIKE $1)",
+        "DELETE FROM wallet_holds WHERE user_id IN (SELECT id FROM people WHERE email LIKE $1)",
         pattern
     )
     .execute(&mut *tx)
     .await?;
     sqlx::query!(
-        "DELETE FROM rentals WHERE renter_id IN (SELECT id FROM users WHERE email LIKE $1)",
+        "DELETE FROM rentals WHERE renter_id IN (SELECT id FROM people WHERE email LIKE $1)",
         pattern
     )
     .execute(&mut *tx)
     .await?;
     sqlx::query!(
-        "DELETE FROM listings WHERE owner_id IN (SELECT id FROM users WHERE email LIKE $1)",
+        "DELETE FROM listings WHERE owner_id IN (SELECT id FROM people WHERE email LIKE $1)",
         pattern
     )
     .execute(&mut *tx)
     .await?;
     sqlx::query!(
-        "DELETE FROM images WHERE owner_id IN (SELECT id FROM users WHERE email LIKE $1)",
+        "DELETE FROM images WHERE owner_id IN (SELECT id FROM people WHERE email LIKE $1)",
         pattern
     )
     .execute(&mut *tx)
     .await?;
-    sqlx::query!("DELETE FROM users WHERE email LIKE $1", pattern)
+    sqlx::query!(
+        "DELETE FROM members WHERE user_id IN (SELECT id FROM people WHERE email LIKE $1)",
+        pattern
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!("DELETE FROM people WHERE email LIKE $1", pattern)
         .execute(&mut *tx)
         .await?;
     // Their tiles changed, so (like any writer) bump every chunk: no key is ever rewritten.
@@ -300,7 +306,7 @@ async fn create<S: ObjectStore>(
     // Seed users kept by an earlier reset (they hold coins) are reused by email.
     let pattern = format!("%@{EMAIL_DOMAIN}");
     let existing: HashMap<String, Uuid> = sqlx::query!(
-        "SELECT DISTINCT ON (email) email, id FROM users WHERE email LIKE $1 ORDER BY email, created_at",
+        "SELECT DISTINCT ON (email) email, id FROM people WHERE email LIKE $1 ORDER BY email, updated_at",
         pattern
     )
     .fetch_all(pool)
@@ -315,7 +321,6 @@ async fn create<S: ObjectStore>(
     let mut user_ids = vec![admin];
     let mut emails = vec![ADMIN_EMAIL.to_owned()];
     let mut names = vec!["Admin".to_owned()];
-    let mut roles = vec!["admin".to_owned()];
     let mut members: Vec<(Uuid, String)> = Vec::new();
     for i in 0..opts.members as usize {
         let base = MEMBER_NAMES[i % MEMBER_NAMES.len()];
@@ -335,7 +340,6 @@ async fn create<S: ObjectStore>(
         user_ids.push(id);
         emails.push(email);
         names.push(name.clone());
-        roles.push("member".to_owned());
         members.push((id, name));
     }
     if members.is_empty() {
@@ -444,14 +448,24 @@ async fn create<S: ObjectStore>(
         }
     }
 
+    // Seed people exist only here (identity has never heard of them): their member rows and their rows
+    // of the people cache. Being an admin is a platform permission, so the seed admin is just a name.
     sqlx::query!(
-        "INSERT INTO users (id, email, display_name, role)
-         SELECT * FROM UNNEST($1::uuid[], $2::text[], $3::text[], $4::text[])
-         ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name, role = EXCLUDED.role",
+        "INSERT INTO members (user_id, display_name)
+         SELECT * FROM UNNEST($1::uuid[], $2::text[])
+         ON CONFLICT (user_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+        &user_ids,
+        &names,
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO people (id, email, name)
+         SELECT * FROM UNNEST($1::uuid[], $2::text[], $3::text[])
+         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name",
         &user_ids,
         &emails,
         &names,
-        &roles
     )
     .execute(&mut *tx)
     .await?;

@@ -108,9 +108,9 @@ platform run tiles admin user reactivate ana@example.com   # alias: reinstate
 platform run tiles admin user show ana@example.com
 ```
 
-A running server may serve a suspended user's cached session for up to `auth.session_cache_secs` after a CLI
-suspension (the in-app action evicts it at once). Roles are not changed here: admins are the emails in
-`auth.admin_emails`.
+A suspension takes effect on the member's next request (Baldosa reads the member row on every request; there
+is no cache). Roles are not changed here: admins are whoever has the platform permission `baldosa.admin.*`
+(`platform run identity admin grant <email> baldosa.admin`; ADR-0037).
 
 ## Check the books
 

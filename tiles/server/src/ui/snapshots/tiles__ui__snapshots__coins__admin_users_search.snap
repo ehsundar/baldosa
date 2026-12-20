@@ -86,8 +86,8 @@ expression: "checked(users::list_screen(&config(), \"a p\", None, &rows,\nSome(f
           },
           "trailing": {
             "type": "badge",
-            "text": "Admin",
-            "tone": "info"
+            "text": "Suspended on the platform",
+            "tone": "warning"
           },
           "action": {
             "type": "navigate",

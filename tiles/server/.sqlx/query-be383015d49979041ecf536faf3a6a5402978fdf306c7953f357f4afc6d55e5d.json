@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO people (id, email, name, picture, status) VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (id) DO UPDATE\n           SET email = EXCLUDED.email, name = EXCLUDED.name, picture = EXCLUDED.picture,\n               status = EXCLUDED.status, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "be383015d49979041ecf536faf3a6a5402978fdf306c7953f357f4afc6d55e5d"
+}

@@ -25,7 +25,6 @@ use uuid::Uuid;
 fn config(dev_auth: bool) -> Config {
     let mut c = Config::defaults().unwrap();
     c.dev_auth = dev_auth;
-    c.auth.admin_emails = vec!["boss@example.com".into()];
     c
 }
 
@@ -357,10 +356,11 @@ async fn profile_update_validates_and_republishes_tiles(pool: PgPool) {
             .contains(&json!("me"))
     );
     assert!(r.body["published"]["chunk:0,-1"].is_i64());
-    let name: String = sqlx::query_scalar!("SELECT display_name FROM users WHERE id = $1", user)
-        .fetch_one(&pool)
-        .await
-        .unwrap();
+    let name: String =
+        sqlx::query_scalar!("SELECT display_name FROM members WHERE user_id = $1", user)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
     assert_eq!(name, "Ana P.");
     // The owner name is in the tile document: the listing is republished in the same transaction.
     let jobs: Vec<String> =

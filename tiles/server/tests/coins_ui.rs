@@ -28,7 +28,6 @@ fn config() -> Config {
     let mut c = Config::defaults().unwrap();
     c.store.internal_url = fake_wallet::current().url;
     c.dev_auth = true;
-    c.auth.admin_emails = vec!["boss@example.com".into()];
     c
 }
 

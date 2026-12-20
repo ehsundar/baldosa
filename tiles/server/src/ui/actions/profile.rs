@@ -7,7 +7,7 @@ use futures::future::BoxFuture;
 use crate::{
     error::ApiError,
     outbox,
-    repo::users,
+    repo::members,
     ui::{
         UiCtx,
         screens::me::{DISPLAY_NAME, profile_form},
@@ -50,12 +50,11 @@ pub fn update<'a>(
             return Ok(ActionResult::ok().toast("Name unchanged.", Tone::Neutral));
         }
         let mut tx = ctx.state.db.begin().await?;
-        if !users::set_display_name(&mut *tx, user.user_id, &name).await? {
+        if !members::set_display_name(&mut *tx, user.user_id, &name).await? {
             return Err(ApiError::Unauthenticated);
         }
         let queued = outbox::owner_profile_changed(&mut tx, user.user_id).await?;
         tx.commit().await?;
-        ctx.state.users.evict(user.user_id);
 
         let mut result = ActionResult::ok()
             .toast("Name updated.", Tone::Positive)

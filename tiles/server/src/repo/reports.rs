@@ -54,12 +54,12 @@ pub async fn open(
     sqlx::query_as!(
         Report,
         r#"SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,
-                  l.owner_id, o.display_name AS owner_name, r.reporter_id,
-                  u.display_name AS reporter_name, r.reason, r.status, r.created_at, r.resolved_at
+                  l.owner_id, coalesce(o.display_name, 'Member') AS "owner_name!", r.reporter_id,
+                  coalesce(u.display_name, 'Member') AS "reporter_name!", r.reason, r.status, r.created_at, r.resolved_at
            FROM reports r
            JOIN listings l ON l.id = r.listing_id
-           JOIN users o ON o.id = l.owner_id
-           JOIN users u ON u.id = r.reporter_id
+           LEFT JOIN members o ON o.user_id = l.owner_id
+           LEFT JOIN members u ON u.user_id = r.reporter_id
            WHERE r.status = 'open' AND ($1::uuid IS NULL OR r.id > $1)
            ORDER BY r.id LIMIT $2"#,
         after,
@@ -73,12 +73,12 @@ pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Report>, sq
     sqlx::query_as!(
         Report,
         r#"SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,
-                  l.owner_id, o.display_name AS owner_name, r.reporter_id,
-                  u.display_name AS reporter_name, r.reason, r.status, r.created_at, r.resolved_at
+                  l.owner_id, coalesce(o.display_name, 'Member') AS "owner_name!", r.reporter_id,
+                  coalesce(u.display_name, 'Member') AS "reporter_name!", r.reason, r.status, r.created_at, r.resolved_at
            FROM reports r
            JOIN listings l ON l.id = r.listing_id
-           JOIN users o ON o.id = l.owner_id
-           JOIN users u ON u.id = r.reporter_id
+           LEFT JOIN members o ON o.user_id = l.owner_id
+           LEFT JOIN members u ON u.user_id = r.reporter_id
            WHERE r.id = $1"#,
         id
     )

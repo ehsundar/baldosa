@@ -1,69 +1,41 @@
-//! Authentication (`tiles/docs/auth.md`): sign-in belongs to the platform identity service and the
-//! gateway; this module maps the gateway's identity onto Baldosa's own user (profile, role, coins).
+//! Authentication (`tiles/docs/auth.md`, ADR-0037): sign-in belongs to the platform identity service and
+//! the gateway; the caller is built from the gateway's `X-Auth-*` headers on every request, plus their
+//! Baldosa member row (the display name they chose here, Baldosa's own suspension).
 //!
-//! Permissions come from the gateway (`X-Auth-Permissions`, ADR-0023): every action needs
-//! `baldosa.<action id>`, the admin screens `baldosa.admin.view`. An email in `auth.admin_emails` gets
-//! `baldosa.*` as a bootstrap. The stored role is `admin` for whoever has `baldosa.admin.view`,
-//! re-read every time the user is resolved; start-up syncs it with the email list, and a
-//! permission-based admin is promoted again on their next request.
-//! Suspended Baldosa users act as visitors.
+//! - **Admins** are whoever has the platform permission `baldosa.admin.view` (screens) and
+//!   `baldosa.admin.*` (actions), from `X-Auth-Permissions` (ADR-0023). Baldosa stores no role.
+//! - **First sight:** a new id gets its member row and the welcome bonus, in one transaction.
+//! - **Suspended** members (in Baldosa) act as visitors. People suspended on the platform never reach
+//!   Baldosa signed in (identity ends their sessions); their tiles leave the wall on
+//!   `identity.user.suspended` ([`people::on_identity`]).
+//! - A write brings the caller's row of the people cache up to date (an avatar change republishes their
+//!   tiles).
 
 pub mod identity;
+pub mod people;
 pub mod session;
 
-use bui_server::permissions::Permissions;
+use bui_server::gateway::Caller;
 use sqlx::PgPool;
 
-pub use session::{Admin, GatewayIdentity, MaybeUser, SessionUser, User};
+pub use session::{Admin, MaybeUser, SessionUser, User};
 
 use crate::{
     coins,
     config::Config,
     error::ApiError,
     outbox,
-    repo::users::{self, Role, User as UserRecord},
+    repo::{
+        members::{self, Member},
+        people as people_repo,
+    },
 };
 
-/// The permissions of a gateway identity here: the gateway's, plus `baldosa.*` for an email in
-/// `auth.admin_emails`.
-pub fn permissions_for(config: &Config, id: &GatewayIdentity) -> Permissions {
-    let mut p = id.permissions.clone();
-    if config.auth.is_admin_email(&id.email) {
-        p.extend(["baldosa.*"]);
-    }
-    p
-}
-
-/// `admin` iff these permissions open the admin screens.
-pub fn role_for(permissions: &Permissions) -> Role {
-    if permissions.allows(session::ADMIN_VIEW) {
-        Role::Admin
-    } else {
-        Role::Member
-    }
-}
-
-/// Start-up: brings stored roles in line with `auth.admin_emails` (see [`users::sync_admin_roles`]).
-pub async fn sync_roles(db: &PgPool, config: &Config) -> Result<(), sqlx::Error> {
-    let (promoted, demoted) = users::sync_admin_roles(db, &config.auth.admin_emails).await?;
-    if promoted + demoted > 0 {
-        tracing::info!(
-            promoted,
-            demoted,
-            "admin roles synced with auth.admin_emails"
-        );
-    }
-    Ok(())
-}
-
-/// A display name for a new user: the provider's name, else the email's local part, cut to
+/// A display name for a new member: the platform name, else the email's local part, cut to
 /// `limits.text.display_name_max` characters.
 pub fn initial_display_name(config: &Config, name: Option<&str>, email: &str) -> String {
     let max = usize::try_from(config.limits.text.display_name_max).unwrap_or(usize::MAX);
-    let candidate = name
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .unwrap_or_else(|| email.split('@').next().unwrap_or(email).trim());
+    let candidate = bui_server::gateway::display_name(name, email);
     let cleaned: String = candidate
         .chars()
         .filter(|c| !c.is_control())
@@ -76,64 +48,65 @@ pub fn initial_display_name(config: &Config, name: Option<&str>, email: &str) ->
     }
 }
 
-/// The Baldosa user behind a platform identity: created on first sight (with the welcome bonus and a
-/// display name from the platform name), else email, avatar and role are brought up to date. The
-/// display name belongs to the user. An avatar change republishes the user's tiles (`owner.avatar`).
-pub async fn upsert_platform_user(
+/// The signed-in member behind the gateway's headers (`None` when suspended in Baldosa): their member row,
+/// created on first sight with the welcome bonus. `write`: the request changes something, so the
+/// caller's row of the people cache is brought up to date first.
+pub async fn resolve(
     db: &PgPool,
     config: &Config,
-    id: &GatewayIdentity,
-) -> Result<UserRecord, ApiError> {
-    let role = role_for(&permissions_for(config, id));
-    // Only https avatars can be shown in BUI documents.
-    let avatar = id
-        .picture
-        .as_deref()
-        .filter(|p| p.to_ascii_lowercase().starts_with("https://"));
-    let mut tx = db.begin().await?;
-    let mut found = users::lock(&mut tx, id.user_id).await?;
-    if found.is_none() {
-        let name = initial_display_name(config, id.name.as_deref(), &id.email);
-        match users::insert(&mut *tx, id.user_id, &id.email, &name, avatar, role).await? {
-            Some(created) => {
-                welcome(&mut tx, config, created.id).await?;
-                tx.commit().await?;
-                tracing::info!(user = %created.id, "new Baldosa user");
-                return Ok(created);
-            }
-            // A concurrent first request for the same user won the insert: refresh that row.
-            None => found = users::lock(&mut tx, id.user_id).await?,
-        }
-    }
-    let Some(existing) = found else {
-        return Err(ApiError::Internal(anyhow::anyhow!(
-            "user vanished while being resolved"
-        )));
+    caller: &Caller,
+    write: bool,
+) -> Result<Option<SessionUser>, ApiError> {
+    let member = match members::get(db, caller.user_id).await? {
+        Some(m) => m,
+        None => join(db, config, caller).await?,
     };
-    if existing.email == id.email
-        && existing.avatar_url.as_deref() == avatar
-        && existing.role == role
-    {
-        tx.commit().await?;
-        return Ok(existing);
+    if write && let Err(e) = remember(db, caller).await {
+        // Only a cache of names and pictures: the request goes on.
+        tracing::warn!(error = %e, user = %caller.user_id, "could not remember the caller");
     }
-    let user = users::update_from_identity(&mut *tx, existing.id, &id.email, avatar, role).await?;
-    if user.avatar_url != existing.avatar_url {
-        outbox::owner_profile_changed(&mut tx, existing.id).await?;
-    }
-    tx.commit().await?;
-    Ok(user)
+    Ok(member.active.then(|| SessionUser {
+        session_id: caller.session_id,
+        user_id: caller.user_id,
+        email: caller.email.clone(),
+        display_name: member.display_name,
+        avatar_url: caller.https_picture().map(str::to_owned),
+        permissions: caller.permissions.clone(),
+    }))
 }
 
-/// The welcome bonus for a user created in this transaction (`coins.welcome_bonus`, 0 = off).
-async fn welcome(
-    conn: &mut sqlx::PgConnection,
-    config: &Config,
-    user: uuid::Uuid,
-) -> Result<(), ApiError> {
-    coins::welcome(conn, config, user)
-        .await
-        .map_err(|e| ApiError::Internal(anyhow::anyhow!("welcome bonus: {e}")))
+/// The member row for someone Baldosa has not seen: created with a display name from the platform name
+/// and the welcome bonus, and their row of the people cache, in one transaction.
+pub async fn join(db: &PgPool, config: &Config, caller: &Caller) -> Result<Member, ApiError> {
+    let name = initial_display_name(config, caller.name.as_deref(), &caller.email);
+    let mut tx = db.begin().await?;
+    match members::insert(&mut *tx, caller.user_id, &name).await? {
+        Some(created) => {
+            coins::welcome(&mut tx, config, created.user_id)
+                .await
+                .map_err(|e| ApiError::Internal(anyhow::anyhow!("welcome bonus: {e}")))?;
+            people_repo::remember(&mut tx, caller).await?;
+            tx.commit().await?;
+            tracing::info!(user = %created.user_id, "new Baldosa member");
+            Ok(created)
+        }
+        // A concurrent first request for the same person won the insert.
+        None => {
+            drop(tx);
+            members::get(db, caller.user_id).await?.ok_or_else(|| {
+                ApiError::Internal(anyhow::anyhow!("member vanished while being created"))
+            })
+        }
+    }
+}
+
+/// Brings the caller's row of the people cache up to date; a new picture republishes their tiles.
+async fn remember(db: &PgPool, caller: &Caller) -> Result<(), sqlx::Error> {
+    let mut tx = db.begin().await?;
+    if people_repo::remember(&mut tx, caller).await? {
+        outbox::owner_profile_changed(&mut tx, caller.user_id).await?;
+    }
+    tx.commit().await
 }
 
 #[cfg(test)]
@@ -155,27 +128,5 @@ mod tests {
                 .count(),
             c.limits.text.display_name_max as usize
         );
-    }
-
-    #[test]
-    fn admin_role_comes_from_config_case_insensitively() {
-        let mut c = Config::defaults().unwrap();
-        c.auth.admin_emails = vec!["Boss@Example.com".into()];
-        let id = |email: &str, perms: &str| GatewayIdentity {
-            user_id: uuid::Uuid::nil(),
-            session_id: uuid::Uuid::nil(),
-            email: email.into(),
-            name: None,
-            picture: None,
-            bearer: false,
-            permissions: Permissions::from_header(Some(perms)),
-        };
-        let role = |email: &str, perms: &str| role_for(&permissions_for(&c, &id(email, perms)));
-        assert_eq!(role("boss@example.com", ""), Role::Admin);
-        assert_eq!(role("other@example.com", ""), Role::Member);
-        assert_eq!(role("other@example.com", "baldosa.admin.*"), Role::Admin);
-        assert_eq!(role("other@example.com", "*"), Role::Admin);
-        assert_eq!(role("other@example.com", "baldosa.rental.*"), Role::Member);
-        assert!(permissions_for(&c, &id("boss@example.com", "")).allows("baldosa.admin.grant"));
     }
 }

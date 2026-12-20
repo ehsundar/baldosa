@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM images WHERE owner_id IN (SELECT id FROM people WHERE email LIKE $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9267a372ba69fd2f71b9a48c3c5ba57ee86fc84ba782aa02ffd8a3f701be9b70"
+}

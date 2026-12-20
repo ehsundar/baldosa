@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM wallet_holds WHERE user_id IN (SELECT id FROM people WHERE email LIKE $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b16d8039eee0d733d6f3c395c2f22f00287486b59843af8b8704788b81496943"
+}

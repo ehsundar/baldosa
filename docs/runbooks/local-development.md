@@ -54,7 +54,7 @@ Control). The apps run natively; Docker runs only PostgreSQL (`baldosa_dev`, a s
    ```
    Roles: `admin`, `cms.editor`, `baldosa.admin`, `store.admin`, `finexito.admin` (`just run identity admin
    roles`). A role granted to someone already signed in takes effect after they sign out and in again.
-   List an email in `tiles.auth.admin_emails` (`.env`) to be Baldosa's admin.
+   Baldosa's admin is the role `baldosa.admin` (or `admin`), like every other app's (ADR-0037).
    The store (http://localhost:8000/store/) needs its demo catalogue once: `just store-seed`; its admin
    sections need `just grant you@example.com store.admin`. Payments use the dev provider (a *Pay* / *Fail*
    page at `/store/checkout/dev/{order}`); for Stripe test mode put test keys in `.env`

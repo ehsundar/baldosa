@@ -27,9 +27,8 @@ use crate::{
     events,
     outbox::{self, Queued},
     repo::{
-        listings, passes,
+        listings, members, passes,
         rentals::{self as repo, NewRental, Rental},
-        users,
         wallet::{self as holds, NewHold},
         world,
     },
@@ -184,7 +183,7 @@ async fn lock_payer(
     hold: Option<&Hold>,
     price: i64,
 ) -> Result<i64, RentError> {
-    users::lock(&mut *conn, user)
+    members::lock(&mut *conn, user)
         .await?
         .ok_or_else(|| anyhow::anyhow!("no user {user}"))?;
     Ok(hold.map_or(0, |h| h.balance_after.saturating_add(price)))

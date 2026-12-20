@@ -8,7 +8,7 @@ use crate::{
     admin,
     coins::{self, Actor},
     config::Config,
-    repo::users,
+    repo::members,
     store::client::StoreClient,
 };
 use anyhow::{Context, bail};
@@ -17,10 +17,10 @@ use uuid::Uuid;
 
 use super::{AdminCommand, UserCommand};
 
-async fn find_user(pool: &PgPool, user: &str) -> anyhow::Result<users::UserSummary> {
+async fn find_user(pool: &PgPool, user: &str) -> anyhow::Result<members::UserSummary> {
     let found = match user.parse::<Uuid>() {
-        Ok(id) => users::summary(pool, id).await?,
-        Err(_) => users::by_email(pool, user).await?,
+        Ok(id) => members::summary(pool, id).await?,
+        Err(_) => members::by_email(pool, user).await?,
     };
     found.with_context(|| format!("no user {user:?} (they must sign in once first)"))
 }
@@ -80,21 +80,19 @@ pub async fn run(
                     u.email,
                     if c.changed { "" } else { " (no change)" }
                 );
-                if c.changed {
-                    println!(
-                        "running servers drop their cached copy of the user within auth.user_cache_secs ({} s)",
-                        config.auth.user_cache_secs
-                    );
-                }
             }
             let u = find_user(pool, user).await?;
             println!(
-                "{} <{}> id {} role {} status {} balance {}",
+                "{} <{}> id {} status {}{} balance {}",
                 u.display_name,
                 u.email,
                 u.id,
-                u.role.as_str(),
                 if u.active { "active" } else { "suspended" },
+                if u.platform_suspended {
+                    " (suspended on the platform)"
+                } else {
+                    ""
+                },
                 match StoreClient::new(config).balance(u.id).await {
                     Ok(b) => b.to_string(),
                     Err(e) => format!("unavailable ({e})"),

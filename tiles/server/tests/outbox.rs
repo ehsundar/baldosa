@@ -194,7 +194,7 @@ async fn an_owner_rename_republishes_every_listing_they_own(pool: PgPool) {
     let q = w
         .change(async |c| {
             sqlx::query!(
-                "UPDATE users SET display_name = 'Ana María' WHERE id = $1",
+                "UPDATE members SET display_name = 'Ana María' WHERE user_id = $1",
                 ana
             )
             .execute(&mut *c)
@@ -224,9 +224,12 @@ async fn suspending_and_reinstating_a_user(pool: PgPool) {
     let ana = w.ana;
     let q = w
         .change(async |c| {
-            sqlx::query!("UPDATE users SET status = 'suspended' WHERE id = $1", ana)
-                .execute(&mut *c)
-                .await?;
+            sqlx::query!(
+                "UPDATE members SET suspended_at = now() WHERE user_id = $1",
+                ana
+            )
+            .execute(&mut *c)
+            .await?;
             outbox::user_suspended(c, ana).await
         })
         .await;
@@ -240,9 +243,12 @@ async fn suspending_and_reinstating_a_user(pool: PgPool) {
     assert!(w.tile_detail(w.flat).is_some());
 
     w.change(async |c| {
-        sqlx::query!("UPDATE users SET status = 'active' WHERE id = $1", ana)
-            .execute(&mut *c)
-            .await?;
+        sqlx::query!(
+            "UPDATE members SET suspended_at = NULL WHERE user_id = $1",
+            ana
+        )
+        .execute(&mut *c)
+        .await?;
         outbox::user_reinstated(c, ana).await
     })
     .await;

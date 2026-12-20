@@ -193,8 +193,9 @@ pub async fn restore_for(db: impl PgExecutor<'_>, listings: &[Uuid]) -> Result<u
            AND i.id IN (
                SELECT li.image_id FROM listing_images li
                JOIN listings l ON l.id = li.listing_id AND l.moderation = 'visible'
-               JOIN users u ON u.id = l.owner_id AND u.status = 'active'
+               JOIN members m ON m.user_id = l.owner_id AND m.suspended_at IS NULL
                WHERE li.listing_id = ANY($1)
+                 AND NOT EXISTS (SELECT 1 FROM people p WHERE p.id = l.owner_id AND p.status = 'suspended')
                  AND EXISTS (SELECT 1 FROM listing_tiles t WHERE t.listing_id = l.id)
            )",
         listings

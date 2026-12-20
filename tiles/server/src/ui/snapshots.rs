@@ -16,22 +16,34 @@ use crate::{
     app::AppState,
     auth::SessionUser,
     config::Config,
-    repo::{chunks::PublicTile, tiles::Occupant, users::Role},
+    repo::{chunks::PublicTile, tiles::Occupant},
 };
 
 fn id(n: u128) -> Uuid {
     Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0000 | n)
 }
 
-fn user(role: Role) -> SessionUser {
+/// Ana, a member, or (`admin`) with the platform permissions of an admin (ADR-0037).
+fn user(admin: bool) -> SessionUser {
+    let permissions = if admin {
+        bui_server::permissions::Permissions::new(["baldosa.*"])
+    } else {
+        bui_server::permissions::Permissions::new([
+            "baldosa.profile.update",
+            "baldosa.session.revoke_all",
+            "baldosa.rental.*",
+            "baldosa.listing.report",
+            "baldosa.media.upload",
+            "baldosa.content.document.*",
+        ])
+    };
     SessionUser {
         session_id: id(100),
         user_id: id(1),
         email: "ana@example.com".into(),
         display_name: "Ana Pérez".into(),
         avatar_url: Some("https://lh3.googleusercontent.com/a/ana".into()),
-        role,
-        permissions: bui_server::permissions::Permissions::new(["baldosa.*"]),
+        permissions,
     }
 }
 
@@ -66,12 +78,12 @@ fn ctx(viewer: Option<SessionUser>) -> UiCtx {
 
 #[test]
 fn me_member() {
-    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(Role::Member))));
+    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(false))));
 }
 
 #[test]
 fn me_admin() {
-    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(Role::Admin))));
+    insta::assert_json_snapshot!(checked(me::screen(&config(), &user(true))));
 }
 
 #[tokio::test]
@@ -87,10 +99,7 @@ async fn sign_in_visitor_baseline_gets_the_fallback() {
 
 #[tokio::test]
 async fn sign_in_member() {
-    insta::assert_json_snapshot!(checked(sign_in::screen(
-        &ctx(Some(user(Role::Member))),
-        None
-    )));
+    insta::assert_json_snapshot!(checked(sign_in::screen(&ctx(Some(user(false))), None)));
 }
 
 fn occupant(owner: Uuid) -> Option<Occupant> {
@@ -107,7 +116,7 @@ fn tile_actions_empty_visitor() {
 
 #[test]
 fn tile_actions_empty_member() {
-    let u = user(Role::Member);
+    let u = user(false);
     insta::assert_json_snapshot!(checked(tile::actions_screen(3, -4, None, Some(&u))));
 }
 
@@ -118,7 +127,7 @@ fn tile_actions_occupied_visitor() {
 
 #[test]
 fn tile_actions_occupied_member() {
-    let u = user(Role::Member);
+    let u = user(false);
     insta::assert_json_snapshot!(checked(tile::actions_screen(
         3,
         -4,
@@ -129,7 +138,7 @@ fn tile_actions_occupied_member() {
 
 #[test]
 fn tile_actions_owner() {
-    let u = user(Role::Member);
+    let u = user(false);
     insta::assert_json_snapshot!(checked(tile::actions_screen(
         3,
         -4,
@@ -140,7 +149,7 @@ fn tile_actions_owner() {
 
 #[test]
 fn tile_actions_admin() {
-    let u = user(Role::Admin);
+    let u = user(true);
     insta::assert_json_snapshot!(checked(tile::actions_screen(
         3,
         -4,
@@ -151,7 +160,7 @@ fn tile_actions_admin() {
 
 #[test]
 fn tile_actions_admin_owner() {
-    let u = user(Role::Admin);
+    let u = user(true);
     insta::assert_json_snapshot!(checked(tile::actions_screen(
         3,
         -4,
@@ -249,10 +258,7 @@ mod coins {
     use super::{checked, config, id};
     use crate::{
         passes::PassBalance,
-        repo::{
-            audit::Entry,
-            users::{Role, UserSummary},
-        },
+        repo::{audit::Entry, members::UserSummary},
         ui::screens::{
             admin::{self, audit, users},
             wallet,
@@ -389,8 +395,8 @@ mod coins {
             id: id(1),
             email: "ana@example.com".into(),
             display_name: "Ana Pérez".into(),
-            role: Role::Member,
             active,
+            platform_suspended: false,
             created_at: datetime!(2026-11-01 09:00 UTC),
         }
     }
@@ -401,7 +407,7 @@ mod coins {
             id: id(2),
             email: "boss@example.com".into(),
             display_name: "Boss".into(),
-            role: Role::Admin,
+            platform_suspended: true,
             ..ana(true)
         };
         let rows = [ana(true), ana(false), boss];
@@ -443,8 +449,7 @@ mod coins {
 
     #[test]
     fn admin_user_self() {
-        let mut me = ana(true);
-        me.role = Role::Admin;
+        let me = ana(true);
         insta::assert_json_snapshot!(checked(users::detail_screen(
             &config(),
             &me,

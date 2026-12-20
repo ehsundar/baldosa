@@ -113,7 +113,7 @@ pub async fn apply_saved(
         return Ok(Applied::Skipped(format!("{} is not an ad", d.template)));
     }
     let owner_known = sqlx::query_scalar!(
-        r#"SELECT EXISTS (SELECT 1 FROM users WHERE id = $1) AS "e!""#,
+        r#"SELECT EXISTS (SELECT 1 FROM members WHERE user_id = $1) AS "e!""#,
         d.owner_id
     )
     .fetch_one(&mut *conn)

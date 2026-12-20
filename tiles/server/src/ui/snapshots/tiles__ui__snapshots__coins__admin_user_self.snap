@@ -26,10 +26,10 @@ expression: "checked(users::detail_screen(&config(), &me, Some(0), &[], true))"
           }
         },
         {
-          "label": "Role",
+          "label": "On the platform",
           "value": {
             "type": "text",
-            "value": "Admin"
+            "value": "Active"
           }
         },
         {

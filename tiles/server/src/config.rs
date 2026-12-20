@@ -174,13 +174,11 @@ pub enum Environment {
     Production,
 }
 
-/// Who is signed in comes from the gateway; roles stay here (`tiles/docs/auth.md`).
+/// Who is signed in comes from the gateway, and admins are whoever has the platform permission
+/// `baldosa.admin.view` (`tiles/docs/auth.md`, ADR-0037).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthConfig {
-    /// Verified emails that act with `role = admin`.
-    #[serde(deserialize_with = "string_list")]
-    pub admin_emails: Vec<String>,
     /// The identity service's internal listener (`http://identity:8082` on the platform network).
     pub identity_internal_url: String,
     /// Baldosa's service secret for the identity service's internal API.
@@ -191,32 +189,15 @@ pub struct AuthConfig {
     pub sign_in_url: String,
     /// Where clients `POST` to sign out (a path on the platform origin).
     pub sign_out_url: String,
-    /// Users seen in gateway headers are cached in-process this long.
-    pub user_cache_secs: u64,
-    pub user_cache_max_entries: usize,
-}
-
-impl AuthConfig {
-    /// `true` when `email` is listed in `admin_emails` (case-insensitive).
-    pub fn is_admin_email(&self, email: &str) -> bool {
-        self.admin_emails
-            .iter()
-            .any(|a| a.trim().eq_ignore_ascii_case(email.trim()))
-    }
 }
 
 impl std::fmt::Debug for AuthConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AuthConfig")
-            .field(
-                "admin_emails",
-                &format_args!("<{} redacted>", self.admin_emails.len()),
-            )
             .field("identity_internal_url", &self.identity_internal_url)
             .field("service_secret", &"<redacted>")
             .field("sign_in_url", &self.sign_in_url)
             .field("sign_out_url", &self.sign_out_url)
-            .field("user_cache_secs", &self.user_cache_secs)
             .finish_non_exhaustive()
     }
 }
@@ -688,10 +669,8 @@ impl Config {
             }
         }
         let auth = &self.auth;
-        if auth.user_cache_max_entries == 0 || auth.identity_timeout_secs == 0 {
-            return invalid(
-                "auth.user_cache_max_entries and identity_timeout_secs must be positive",
-            );
+        if auth.identity_timeout_secs == 0 {
+            return invalid("auth.identity_timeout_secs must be positive");
         }
         if !auth.sign_in_url.starts_with('/') || !auth.sign_out_url.starts_with('/') {
             return invalid(
@@ -1035,26 +1014,6 @@ fn optional_non_empty<'de, D: Deserializer<'de>>(
         .filter(|s| !s.is_empty()))
 }
 
-/// Accepts a list or a comma-separated string, so `BALDOSA_TILES__AUTH__ADMIN_EMAILS=a@x.dev,b@x.dev` works
-/// as well as `["a@x.dev", "b@x.dev"]`. Blank entries are dropped.
-fn string_list<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<String>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum Flexible {
-        List(Vec<String>),
-        Str(String),
-    }
-    let items = match Flexible::deserialize(deserializer)? {
-        Flexible::List(items) => items,
-        Flexible::Str(s) => s.split(',').map(str::to_owned).collect(),
-    };
-    Ok(items
-        .into_iter()
-        .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty())
-        .collect())
-}
-
 #[cfg(test)]
 // figment's `Jail` closures must return `figment::Error`, which is large; that is fine in tests.
 #[allow(clippy::result_large_err)]
@@ -1135,7 +1094,6 @@ mod tests {
         let c = Config::defaults().unwrap();
         assert!(!c.dev_auth);
         assert_eq!(c.environment, Environment::Development);
-        assert!(c.auth.admin_emails.is_empty());
         assert_eq!(c.auth.sign_in_url, "/auth/login?app=baldosa");
         assert_eq!(c.limits.images.max_original_bytes, 25 * 1024 * 1024);
         assert_eq!(c.limits.images.per_listing, 10);
@@ -1248,24 +1206,6 @@ mod tests {
             Err(ConfigError::Invalid(msg)) => msg,
             other => panic!("expected an invalid configuration, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn auth_lists_accept_json_arrays_and_comma_separated_strings() {
-        Jail::expect_with(|jail| {
-            jail.set_env(
-                "BALDOSA_TILES__AUTH__ADMIN_EMAILS",
-                "a@example.com, b@example.com",
-            );
-            jail.set_env("BALDOSA_TILES__AUTH__SERVICE_SECRET", "s3cret");
-            let c = load_in_jail()?;
-            assert_eq!(c.auth.admin_emails, vec!["a@example.com", "b@example.com"]);
-            let shown = format!("{c:?}");
-            assert!(!shown.contains("a@example.com") && !shown.contains("s3cret"));
-            jail.set_env("BALDOSA_TILES__AUTH__ADMIN_EMAILS", r#"["c@example.com"]"#);
-            assert_eq!(load_in_jail()?.auth.admin_emails, vec!["c@example.com"]);
-            Ok(())
-        });
     }
 
     #[test]

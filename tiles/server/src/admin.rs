@@ -11,7 +11,7 @@ use crate::{
     coins::Actor,
     outbox::{self, Queued},
     repo::{
-        audit, listings, reports, users,
+        audit, listings, members, reports,
         world::{self, WorldError},
     },
 };
@@ -255,7 +255,7 @@ async fn set_active(
     active: bool,
 ) -> Result<StatusChange, AdminError> {
     let mut tx = db.begin().await?;
-    let changed = users::set_active(&mut tx, user, active)
+    let changed = members::set_active(&mut tx, user, active, actor.user_id())
         .await?
         .ok_or(AdminError::NoSuchUser)?;
     if !changed {
@@ -266,7 +266,7 @@ async fn set_active(
     } else {
         outbox::user_suspended(&mut tx, user).await?
     };
-    let summary = users::summary(&mut *tx, user)
+    let summary = members::summary(&mut *tx, user)
         .await?
         .ok_or(AdminError::NoSuchUser)?;
     audit::record(

@@ -1,0 +1,75 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.user_id AS id, coalesce(p.email, m.user_id::text) AS \"email!\", m.display_name,\n                  m.suspended_at IS NOT NULL AS \"suspended!\",\n                  coalesce(p.status = 'suspended', false) AS \"platform_suspended!\", m.created_at\n             FROM members m LEFT JOIN people p ON p.id = m.user_id\n            WHERE (lower(coalesce(p.email, '')) LIKE $1 ESCAPE '\\'\n                   OR lower(m.display_name) LIKE $1 ESCAPE '\\')\n              AND ($2::uuid IS NULL OR m.user_id < $2)\n            ORDER BY m.user_id DESC LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "members",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "members",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "suspended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "platform_suspended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "members",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      null,
+      null,
+      false
+    ]
+  },
+  "hash": "005937f241facb20231b832db59a1cfca6ace99391ec242293bddd11521158f6"
+}

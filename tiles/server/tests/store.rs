@@ -23,7 +23,7 @@ use tiles::{
     db::MIGRATOR,
     passes::{self, PassBalance},
     rentals::{self, PayWith, RenewRequest, RentError, RentRequest},
-    repo::{rentals as rentals_repo, users},
+    repo::{members, rentals as rentals_repo},
     store::{self, signature},
 };
 use tiles_core::passes::PassKind;
@@ -417,10 +417,13 @@ async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
     assert!(held(&pool, ana).await.is_empty());
 
     // A suspended member gets nothing.
-    sqlx::query!("UPDATE users SET status = 'suspended' WHERE id = $1", ana)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query!(
+        "UPDATE members SET suspended_at = now() WHERE user_id = $1",
+        ana
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let (_, r) = store.issue(ana, "baldosa.tile_pass", 1, json!(30)).await;
     assert_eq!(
         r.body,
@@ -575,7 +578,7 @@ async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
         .issue(newcomer, "baldosa.tile_pass", 2, json!(14))
         .await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
-    assert!(users::get(&pool, newcomer).await.unwrap().is_none());
+    assert!(members::get(&pool, newcomer).await.unwrap().is_none());
 
     // Identity knows them: the user is created as on first sign-in, then the grant applied.
     let mut c = config();
@@ -589,7 +592,7 @@ async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
         )
         .await;
     assert_eq!(r.body["status"], "applied", "{}", r.body);
-    let u = users::get(&pool, newcomer).await.unwrap().unwrap();
+    let u = members::summary(&pool, newcomer).await.unwrap().unwrap();
     assert_eq!(
         (u.email.as_str(), u.display_name.as_str()),
         ("new@example.com", "Nuria")
@@ -611,7 +614,7 @@ async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
     let store = FakeStore::new(&pool, c);
     let (_, r) = store.issue(other, "baldosa.tile_pass", 1, json!(14)).await;
     assert_eq!(r.body["status"], "rejected");
-    assert!(users::get(&pool, other).await.unwrap().is_none());
+    assert!(members::get(&pool, other).await.unwrap().is_none());
 }
 
 // --- buying and extending with passes -----------------------------------------------------------
@@ -988,10 +991,13 @@ async fn a_rejected_grant_stays_rejected_and_malformed_ones_are_recorded(pool: P
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
-    sqlx::query!("UPDATE users SET status = 'suspended' WHERE id = $1", ana)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query!(
+        "UPDATE members SET suspended_at = now() WHERE user_id = $1",
+        ana
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let grant = Uuid::now_v7();
     let issue = json!({
         "grant_id": grant, "order_id": Uuid::now_v7(), "user_id": ana,
@@ -1000,10 +1006,13 @@ async fn a_rejected_grant_stays_rejected_and_malformed_ones_are_recorded(pool: P
     let r = store.deliver("grant.issued", issue.clone()).await;
     assert_eq!(r.body["status"], "rejected");
     // Reactivated later: a redelivery of the same grant is still rejected, with the same reason.
-    sqlx::query!("UPDATE users SET status = 'active' WHERE id = $1", ana)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query!(
+        "UPDATE members SET suspended_at = NULL WHERE user_id = $1",
+        ana
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let again = store.deliver("grant.issued", issue).await;
     assert_eq!(again.body, r.body);
     assert_eq!(available(&pool, ana, PassKind::Tile, 14).await, 0);

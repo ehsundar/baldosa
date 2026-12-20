@@ -51,10 +51,23 @@ pub fn uid(email: &str) -> Uuid {
 pub const SESSION: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0100);
 
 /// The permissions identity's `member` role grants in Baldosa (identity/config/default.toml): what
-/// every signed-in test user has. Admin tests sign in as an email in `auth.admin_emails`.
+/// every signed-in test user has. Admin tests sign in as [`ADMIN_EMAIL`].
 pub const MEMBER_PERMISSIONS: &str = "baldosa.profile.update,baldosa.session.revoke_all,\
 baldosa.rental.create,baldosa.rental.renew,baldosa.rental.attach_ad,\
 baldosa.listing.report";
+
+/// The fake gateway also grants this person identity's `baldosa.admin` role (`baldosa.admin.*`): Baldosa
+/// recognises admins only by that permission (ADR-0037).
+pub const ADMIN_EMAIL: &str = "boss@example.com";
+
+/// The permissions the fake gateway sends for `email`.
+pub fn permissions_of(email: &str) -> String {
+    if email.trim().eq_ignore_ascii_case(ADMIN_EMAIL) {
+        format!("{MEMBER_PERMISSIONS},baldosa.admin.*")
+    } else {
+        MEMBER_PERMISSIONS.to_owned()
+    }
+}
 
 /// Requests "through the gateway": the `X-Auth-*` headers the identity service adds for a signed-in
 /// person. The credential the tests pass around is simply the email.
@@ -69,7 +82,7 @@ impl SignedInAs for axum::http::request::Builder {
             .header("x-auth-session-id", SESSION.to_string())
             .header("x-auth-email", email)
             .header("x-auth-via", "cookie")
-            .header("x-auth-permissions", MEMBER_PERMISSIONS)
+            .header("x-auth-permissions", permissions_of(email))
     }
 }
 
@@ -97,8 +110,17 @@ pub async fn sign_in(app: &Router, email: &str) -> (String, Uuid) {
 pub async fn user(pool: &PgPool, name: &str) -> Uuid {
     let email = format!("{}@example.com", name.to_lowercase());
     let id = uid(&email);
+    // A member Baldosa has seen, as their first request would leave them (no users table, ADR-0037).
     sqlx::query!(
-        "INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)",
+        "INSERT INTO members (user_id, display_name) VALUES ($1, $2)",
+        id,
+        name
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO people (id, email, name) VALUES ($1, $2, $3)",
         id,
         email,
         name

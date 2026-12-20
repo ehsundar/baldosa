@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE members\n            SET suspended_at = CASE WHEN $2 THEN NULL ELSE now() END,\n                suspended_by = CASE WHEN $2 THEN NULL ELSE $3::uuid END\n          WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c08f54c0978d69ff3f6857ebb454663ba86524b66fea86f5f424f6f9bc7fb43a"
+}

@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::{
     config::Config,
-    repo::{audit, users},
+    repo::{audit, members},
     store::client::{GrantKind, StoreClient, WalletError},
     wallet::{self, GrantPayload},
 };
@@ -131,7 +131,7 @@ pub async fn grant_in(
 ) -> Result<Granted, CoinsError> {
     check_amount(amount, config.limits.coins.admin_grant_max)?;
     let memo = check_memo(config, memo, true)?;
-    let target = users::summary(db, user)
+    let target = members::summary(db, user)
         .await?
         .ok_or(CoinsError::NoSuchUser)?;
     let g = client

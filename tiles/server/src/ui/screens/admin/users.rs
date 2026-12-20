@@ -10,7 +10,7 @@ use crate::{
     config::Config,
     error::ApiError,
     passes::{self, PassBalance},
-    repo::users::{self, Role, UserSummary},
+    repo::members::{self, UserSummary},
     ui::{
         RouteParams, UiCtx,
         screens::{cursor, rfc3339, sign_in::encode_query, split_page},
@@ -96,7 +96,7 @@ pub fn build_list<'a>(
         }
         let before = cursor::<Uuid>(p)?;
         let page = ctx.config().limits.api.list_page_size as usize;
-        let rows = users::search(&ctx.state.db, &q, before, page as i64 + 1).await?;
+        let rows = members::search(&ctx.state.db, &q, before, page as i64 + 1).await?;
         let (rows, more) = split_page(rows, page);
         let next = more
             .then(|| rows.last().map(|u| users_route(&q, Some(u.id))))
@@ -115,10 +115,10 @@ fn user_row(u: &UserSummary) -> Row {
             text: "Suspended".into(),
             tone: Tone::Warning,
         })
-    } else if u.role == Role::Admin {
+    } else if u.platform_suspended {
         r.trailing(RowTrailing::Badge {
-            text: "Admin".into(),
-            tone: Tone::Info,
+            text: "Suspended on the platform".into(),
+            tone: Tone::Warning,
         })
     } else {
         r
@@ -164,7 +164,7 @@ pub fn build_detail<'a>(
     Box::pin(async move {
         let id = uuid_param(p, "id")?;
         let db = &ctx.state.db;
-        let user = users::summary(db, id).await?.ok_or(ApiError::NotFound)?;
+        let user = members::summary(db, id).await?.ok_or(ApiError::NotFound)?;
         let balance = match ctx.state.wallet.balance(id).await {
             Ok(b) => Some(b),
             Err(e) => {
@@ -207,9 +207,10 @@ pub fn detail_screen(
 ) -> Screen {
     let route = format!("/admin/users/{}", user.id);
     let status = if user.active { "Active" } else { "Suspended" };
-    let role = match user.role {
-        Role::Admin => "Admin",
-        Role::Member => "Member",
+    let platform = if user.platform_suspended {
+        "Suspended"
+    } else {
+        "Active"
     };
     let mut account: Vec<Component> = Vec::new();
     if !is_self {
@@ -251,7 +252,7 @@ pub fn detail_screen(
     let mut body = vec![
         key_value([
             ("Email".to_owned(), DisplayValue::text(user.email.clone())),
-            ("Role".to_owned(), DisplayValue::text(role)),
+            ("On the platform".to_owned(), DisplayValue::text(platform)),
             ("Status".to_owned(), DisplayValue::text(status)),
             (
                 "Joined".to_owned(),

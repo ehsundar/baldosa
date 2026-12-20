@@ -38,7 +38,7 @@ impl Permissions {
         &self.0
     }
 
-    /// Adds patterns (an app's own bootstrap grants, e.g. Baldosa's `auth.admin_emails`).
+    /// Adds patterns (an app's own grants, in tests and tools).
     pub fn extend<S: Into<String>>(&mut self, patterns: impl IntoIterator<Item = S>) {
         self.0.extend(patterns.into_iter().map(Into::into));
     }

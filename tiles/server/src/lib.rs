@@ -65,10 +65,6 @@ impl kit::App for App {
                 "migrations applied"
             );
         }
-        // Removing an email from auth.admin_emails demotes at once (sessions also re-check it).
-        auth::sync_roles(&pool, &config)
-            .await
-            .context("syncing admin roles")?;
         if world::ensure_from_config(&pool, &config).await? {
             tracing::info!("created the initial world");
         }

@@ -29,10 +29,8 @@ trust_cf_connecting_ip = false
 
 [auth]
 # Sign-in belongs to the platform identity service (identity/docs/identity.md); the gateway (Caddy) checks
-# the person's session and sends who they are as X-Auth-* headers (tiles/docs/auth.md). Baldosa keeps
-# roles: in env vars, lists take a JSON array or a comma-separated string,
-# e.g. tiles.auth.admin_emails = ["a@example.com", "b@example.com"] in the secrets file.
-admin_emails = []
+# the person's session and sends who they are as X-Auth-* headers (tiles/docs/auth.md). Admins are
+# whoever has the platform permission baldosa.admin.view (identity's roles; ADR-0037).
 # The identity service's internal listener (production: http://identity:8082 on the platform network).
 identity_internal_url = "http://localhost:8082"
 # Baldosa's secret for the identity service's internal API (tiles.auth.service_secret; the same
@@ -42,9 +40,6 @@ identity_timeout_secs = 5
 # Paths on the platform origin, published in GET /v1/config for the clients.
 sign_in_url = "/auth/login?app=baldosa"
 sign_out_url = "/auth/logout"
-# Users seen in gateway headers are cached in-process this long (profile edits evict at once).
-user_cache_secs = 60
-user_cache_max_entries = 10_000
 
 [database]
 url = "postgres://tiles_dev:tiles_dev@localhost:55432/baldosa_dev"

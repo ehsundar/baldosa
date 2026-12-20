@@ -228,7 +228,8 @@ baldosa tiles admin publish --all          # rebuild every bucket object from th
 baldosa tiles admin publish --restore-missing  # bucket accident: write only the missing current objects
 ```
 
-There is no `user role` command: roles come only from `auth.admin_emails` (decision log).
+There is no `user role` command: admins are the platform permission `baldosa.admin.*`, granted with identity's
+roles (`baldosa identity admin grant <email> baldosa.admin`; ADR-0037).
 
 ## 5. Rate limits
 

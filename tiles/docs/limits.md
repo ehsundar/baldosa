@@ -97,7 +97,6 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Ids per page of `GET /internal/users` | **1 000** (identity `limits.internal_users_page`) |
 | People who never signed in are erased after | **365 days** (identity `people.never_signed_in_erase_days`; 0 keeps them) |
 | Platform session lifetime | 30 days sliding (browser), 60 days (native refresh); access tokens 15 min |
-| Signed-in user cache | 60 s (`auth.user_cache_secs`), 10 000 entries |
 | BUI screen document | < 100 KB (paginate lists beyond) |
 | List page size | 50 items |
 | `Idempotency-Key` | ≤ **200** bytes, visible ASCII |

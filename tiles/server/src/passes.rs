@@ -12,11 +12,11 @@ use uuid::Uuid;
 
 use crate::{
     app::AppState,
-    auth::{self, GatewayIdentity},
+    auth,
     config::Config,
     repo::{
+        members,
         passes::{self as repo, NewPassGrant, Rejection},
-        users,
     },
 };
 
@@ -226,7 +226,7 @@ async fn check_issued(
         Ok(g) => g,
         Err(e) => return Ok(Err(e.to_string())),
     };
-    match users::get(&state.db, ev.user_id).await? {
+    match members::get(&state.db, ev.user_id).await? {
         Some(u) if u.active => Ok(Ok(grant)),
         Some(_) => Ok(Err("the account is suspended in Baldosa".to_owned())),
         None => match create_user(state, ev.user_id).await? {
@@ -236,9 +236,9 @@ async fn check_issued(
     }
 }
 
-/// Creates the Baldosa user for a platform id from the identity service's profile, exactly as their
+/// Creates the Baldosa member for a platform id from the identity service's profile, exactly as their
 /// first request through the gateway would (welcome bonus included). `Err(reason)` when identity
-/// knows no such active user.
+/// knows no such active person.
 async fn create_user(state: &AppState, user: Uuid) -> Result<Result<(), String>, EventError> {
     let profile = match state.identity.user(user).await {
         Ok(Some(p)) => p,
@@ -251,18 +251,16 @@ async fn create_user(state: &AppState, user: Uuid) -> Result<Result<(), String>,
     if profile.status != "active" || profile.id != user {
         return Ok(Err("the platform account is not active".to_owned()));
     }
-    let id = GatewayIdentity {
-        user_id: user,
-        session_id: Uuid::nil(),
-        email: profile.email,
-        name: profile.name,
-        picture: profile.picture,
-        bearer: false,
-        permissions: bui_server::permissions::Permissions::from_header(None),
-    };
-    auth::upsert_platform_user(&state.db, &state.config, &id)
+    let mut caller = bui_server::gateway::Caller::new(
+        user,
+        profile.email,
+        bui_server::permissions::Permissions::default(),
+    );
+    caller.name = profile.name;
+    caller.picture = profile.picture;
+    auth::join(&state.db, &state.config, &caller)
         .await
-        .map_err(|e| anyhow::anyhow!("creating the user for a store grant: {e}"))?;
+        .map_err(|e| anyhow::anyhow!("creating the member for a store grant: {e}"))?;
     Ok(Ok(()))
 }
 

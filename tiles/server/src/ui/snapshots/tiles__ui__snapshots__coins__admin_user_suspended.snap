@@ -26,10 +26,10 @@ expression: "checked(users::detail_screen(&config(), &ana(false), None, &[], fal
           }
         },
         {
-          "label": "Role",
+          "label": "On the platform",
           "value": {
             "type": "text",
-            "value": "Member"
+            "value": "Active"
           }
         },
         {

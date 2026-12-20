@@ -249,14 +249,13 @@ async fn listing_images_belong_to_the_listing_owner(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn deleting_a_user_removes_their_content_but_tile_images_stay_required(pool: PgPool) {
+async fn tile_images_stay_required(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let tile = ready_image(&pool, ana, "#3B82F6").await;
     let detail = ready_image(&pool, ana, "#F59E0B").await;
-    // A listing on no tile: users who rented (paid) keep their ledger rows and cannot be deleted.
-    let listing = draft_listing(&pool, ana, "Ana's bakery", &[tile, detail]).await;
+    let _listing = draft_listing(&pool, ana, "Ana's bakery", &[tile, detail]).await;
 
     // A detail image can go; the tile image cannot (the listing would have no position 0).
     sqlx::query!("DELETE FROM images WHERE id = $1", detail)
@@ -268,20 +267,6 @@ async fn deleting_a_user_removes_their_content_but_tile_images_stay_required(poo
         .await
         .unwrap_err();
     assert_eq!(sqlstate(&err).as_deref(), Some(CHECK_VIOLATION));
-
-    sqlx::query!("DELETE FROM users WHERE id = $1", ana)
-        .execute(&pool)
-        .await
-        .unwrap();
-    let left = sqlx::query_scalar!(
-        r#"SELECT (SELECT COUNT(*) FROM listings WHERE id = $1)
-                + (SELECT COUNT(*) FROM images) AS "n!""#,
-        listing
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(left, 0);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -362,20 +347,26 @@ async fn public_tiles_show_only_visible_ready_listings_inside_the_world(pool: Pg
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::query!("UPDATE users SET status = 'suspended' WHERE id = $1", ana)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query!(
+        "UPDATE members SET suspended_at = now() WHERE user_id = $1",
+        ana
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     assert!(
         chunks::tile_of_listing(&pool, shown)
             .await
             .unwrap()
             .is_none()
     );
-    sqlx::query!("UPDATE users SET status = 'active' WHERE id = $1", ana)
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query!(
+        "UPDATE members SET suspended_at = NULL WHERE user_id = $1",
+        ana
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let outside = ready_image(&pool, ana, "#22C55E").await;
     let far = placed_listing(&pool, ana, "Far", &[outside], (20, 20)).await;
     assert!(chunks::tile_of_listing(&pool, far).await.unwrap().is_none());

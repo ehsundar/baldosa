@@ -60,6 +60,11 @@ pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
     .state(Arc::new(config.clone()))
     .state(StoreClient::new(config))
     .state(AppState::new(pool, config.clone())?)
+    .subscribe(
+        "people",
+        kit::people::TOPICS,
+        crate::auth::people::on_identity,
+    )
     .subscribe("grants", store::GRANT_EVENTS, store::on_grant)
     .subscribe("rentals-remind", RENTALS_REMIND, remind_rentals)
     .subscribe("rentals-sweep", RENTALS_SWEEP, sweep_rentals)

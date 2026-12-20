@@ -13,30 +13,37 @@ not just by application code.
 
 ```mermaid
 erDiagram
-    users ||--o{ rentals : rents
-    users ||--o{ images : uploads
-    users ||--o{ listings : authors
+    members ||--o{ rentals : rents
+    members ||--o{ images : uploads
+    members ||--o{ listings : authors
+    members ||--o| people : "who they are (cache)"
     rentals }o--o| listings : shows
     listings ||--|{ listing_images : "ordered images (0 = tile)"
     listing_images }o--|| images : uses
-    users ||--o{ uploads : requests
+    members ||--o{ uploads : requests
     uploads ||--o{ images : "original for (crops)"
-    users ||--o{ pass_grants : "holds (store passes)"
+    members ||--o{ pass_grants : "holds (store passes)"
     pass_grants ||--o{ pass_uses : "used as"
     rentals ||--o{ pass_uses : "paid or extended by"
     rentals ||--o{ wallet_holds : "paid or extended by (wallet)"
     wallet_holds ||--o| wallet_attention : "needs an admin"
-    users ||--o{ reports : files
+    members ||--o{ reports : files
     listings ||--o{ reports : "reported in"
 
-    users {
-        uuid id PK "the platform user id (identity service)"
+    members {
+        uuid user_id PK "the platform user id (identity service)"
+        text display_name "chosen in Baldosa"
+        timestamptz suspended_at "suspended in Baldosa"
+        uuid suspended_by
+        timestamptz created_at "first request; welcome bonus"
+    }
+    people {
+        uuid id PK "the platform user id"
         text email
-        text display_name
-        text avatar_url
-        text role "member | admin"
-        text status "active | suspended"
-        timestamptz created_at
+        text name
+        text picture
+        text status "active | suspended (on the platform)"
+        timestamptz updated_at
     }
     world {
         int id PK "always 1"
@@ -267,11 +274,14 @@ taken over can neither overwrite nor delete the newer claim.
 
 ## 3. Design notes
 
-- **IDs** are UUIDv7 (time-ordered, index-friendly), generated in Rust (users: by the identity service).
-- **`users.id` is the platform user id** from the identity service ([Identity](../../identity/docs/identity.md)), not generated
-  here, and there is no foreign key across databases. Sessions, sign-in methods and the sign-in trail live in
-  the `identity` database (migration 0021 dropped Baldosa's own `sessions`, `auth_nonces` and `google_sub`).
-  Email and avatar are copies, refreshed from the gateway's headers.
+- **IDs** are UUIDv7 (time-ordered, index-friendly), generated in Rust (people: by the identity service).
+- **No users table** ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md), migration 0028). Every person column
+  (`owner_id`, `renter_id`, `user_id`, `actor_id`…) is a plain platform user id from the identity service
+  ([Identity](../../identity/docs/identity.md)), with no foreign key. `members` holds what only Baldosa knows
+  (the display name chosen here, Baldosa's suspension), written on the member's first request with the
+  welcome bonus. `people` is a cache of who people are, kept by identity's events (`tiles.people`) and by the
+  person's own writes; a missing row means nothing is known (no avatar). Admins are a platform permission,
+  never stored. Sessions, sign-in methods and the sign-in trail live in identity.
 - **Timestamps** are `timestamptz`, always UTC.
 - **Coins are `bigint` integers.** No fractions, no floats.
 - **Tiles have no table.** "Is `(x, y)` free?" = "is there a non-cancelled rental whose period contains now?".
@@ -321,11 +331,13 @@ taken over can neither overwrite nor delete the newer claim.
 - **Derived values are stored, never recomputed on read**: `images.accent_color`, dimensions, `listings.rev`.
 - **Chunk versions** are bumped in the same transaction as the change that affects the chunk
   (`INSERT … ON CONFLICT (cx, cy) DO UPDATE SET version = chunks.version + 1`).
-- **No soft-delete columns.** Listings leave the wall reversibly with `listings.moderation = 'hidden'`, users
-  with `users.status = 'suspended'`. Deleting a user (account deletion or a privacy request, admin
-  procedure) is a hard delete that cascades to their listings, images and rentals; the same
-  transaction first queues `unpublish_listing` for their listings (`outbox::user_deleting`,
-  [Published content §5.1](published-content.md#51-outbox)). Their coins are in the wallet, not here.
+- **No soft-delete columns.** Listings leave the wall reversibly with `listings.moderation = 'hidden'`, a
+  member's tiles with `members.suspended_at` (Baldosa's suspension) or `people.status = 'suspended'` (the
+  platform's): `public_tiles` shows neither. Deleting a person's content (account deletion or a privacy
+  request, admin procedure) deletes their listings, images and rentals by owner id, after queueing
+  `unpublish_listing` for their listings (`outbox::user_deleting`,
+  [Published content §5.1](published-content.md#51-outbox)); nothing cascades from a person any more. Their
+  coins are in the wallet, not here.
 
 ## 4. Migrations
 
