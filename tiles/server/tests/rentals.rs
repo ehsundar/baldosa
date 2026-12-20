@@ -155,7 +155,7 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     assert!(has_key(&r, "tile:3:-4") && has_key(&r, "wallet") && has_key(&r, "chunk:0:-1"));
     let route = r.body["then"]["route"].as_str().unwrap();
     assert!(
-        route.starts_with("/content/pick/baldosa.ad?then=rental.attach_ad&rental_id="),
+        route.starts_with("/content/pick/tiles.ad?then=rental.attach_ad&rental_id="),
         "{route}"
     );
     assert_eq!(balance(&pool, ana_id).await, 700);
@@ -168,7 +168,7 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     // Attach an ad (a CMS document, projected as a listing) to the new rental: the tile goes on
     // the wall.
     let rental: Uuid = route
-        .trim_start_matches("/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=")
+        .trim_start_matches("/content/pick/tiles.ad?then=rental.attach_ad&rental_id=")
         .parse()
         .unwrap();
     let image = ready_image(&pool, ana_id, "#3B82F6").await;
@@ -704,7 +704,7 @@ async fn ads_from_the_cms_are_attached_to_one_tile(pool: PgPool) {
     let (ad, picture) = (Uuid::now_v7(), Uuid::now_v7());
     let doc = |owner: Uuid, version: i32, status: &str, hidden: bool| -> SavedDoc {
         serde_json::from_value(json!({
-            "document_id": ad, "template": "baldosa.ad", "space": "baldosa", "owner_id": owner,
+            "document_id": ad, "template": "tiles.ad", "space": "tiles", "owner_id": owner,
             "version": version, "hidden": hidden,
             "projection": { "title": " Studio ", "accent": "#aabbcc",
                             "tile_image": { "id": picture, "status": status } },
@@ -931,7 +931,7 @@ fn bus_limits() -> bus::Limits {
     tiles::config::Config::defaults().unwrap().limits.bus
 }
 
-/// `rentals-remind` (tiles/docs/coins-and-rentals.md §6): one `baldosa.rental-expiring` per paid period
+/// `rentals-remind` (tiles/docs/coins-and-rentals.md §6): one `tiles.rental-expiring` per paid period
 /// end, a day before it, with the tile's link and its ad's title; a renewal re-arms it.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPool) {
@@ -966,13 +966,13 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
     let expected = messaging_client::request(
         "tiles",
         &messaging_client::MessageRequest::new(
-            "baldosa.rental-expiring",
+            "tiles.rental-expiring",
             vec![ben],
             json!({
                 "x": 5, "y": 6,
                 "ends_at": end.format(&time::format_description::well_known::Rfc3339).unwrap(),
                 "grace_days": 3,
-                "tile_url": "https://ehsandar.dev/baldosa/@5,6",
+                "tile_url": "https://ehsandar.dev/tiles/@5,6",
             })
             .as_object()
             .unwrap()
@@ -998,7 +998,7 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
         .await
         .unwrap();
     let mut params = json!({ "x": 3, "y": 1, "grace_days": 3,
-                             "tile_url": "https://ehsandar.dev/baldosa/@3,1",
+                             "tile_url": "https://ehsandar.dev/tiles/@3,1",
                              "ad_title": "Ana's bakery" });
     let ends = sqlx::query_scalar!(
         r#"SELECT upper(period) AS "e!" FROM rentals WHERE id = $1"#,
@@ -1016,7 +1016,7 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
         messaging_client::request(
             "tiles",
             &messaging_client::MessageRequest::new(
-                "baldosa.rental-expiring",
+                "tiles.rental-expiring",
                 vec![ana],
                 params.as_object().unwrap().clone()
             )

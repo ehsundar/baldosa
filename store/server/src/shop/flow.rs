@@ -767,20 +767,16 @@ mod tests {
     #[test]
     fn only_the_owning_app_answers_for_a_grant_type() {
         let c = crate::config::Config::defaults().unwrap();
-        // Baldosa's grant types are answered by its bus app, `tiles`.
-        assert!(answers_for(&c, "tiles.grant.result", "baldosa.tile_pass"));
-        assert!(!answers_for(
-            &c,
-            "baldosa.grant.result",
-            "baldosa.tile_pass"
-        ));
-        assert!(!answers_for(&c, "cms.grant.result", "baldosa.tile_pass"));
+        // Baldosa's grant types (`tiles.*`) are answered by its bus app, `tiles`, only.
+        assert!(answers_for(&c, "tiles.grant.result", "tiles.tile_pass"));
+        assert!(!answers_for(&c, "todos.grant.result", "tiles.tile_pass"));
+        assert!(!answers_for(&c, "cms.grant.result", "tiles.tile_pass"));
         // The store's own, only by the store.
         assert!(answers_for(&c, "store.grant.result", WALLET_COINS));
         assert!(!answers_for(&c, "tiles.grant.result", WALLET_COINS));
         // Unknown subscribers and malformed names never.
         assert!(!answers_for(&c, "demo.grant.result", "demo.badge"));
-        assert!(!answers_for(&c, "tiles.grant.results", "baldosa.tile_pass"));
+        assert!(!answers_for(&c, "tiles.grant.results", "tiles.tile_pass"));
         assert!(!answers_for(&c, "tiles.grant.result", "nodot"));
     }
 }

@@ -13,12 +13,12 @@ use crate::config::DocumentLimits;
 /// Every template file, compiled in. A new file needs its line here (a test checks the directory).
 pub const FILES: &[(&str, &str)] = &[
     (
-        "baldosa.ad.toml",
-        include_str!("../../templates/baldosa.ad.toml"),
+        "tiles.ad.toml",
+        include_str!("../../templates/tiles.ad.toml"),
     ),
     (
-        "finexito.task-body.toml",
-        include_str!("../../templates/finexito.task-body.toml"),
+        "todos.task-body.toml",
+        include_str!("../../templates/todos.task-body.toml"),
     ),
     (
         "messaging.copy.toml",
@@ -595,7 +595,7 @@ mod tests {
         compiled.sort();
         assert_eq!(on_disk, compiled);
         let t = Templates::load(&limits()).unwrap();
-        let ad = t.get("baldosa.ad").unwrap();
+        let ad = t.get("tiles.ad").unwrap();
         assert_eq!(ad.policy.read, Read::Public);
         assert_eq!(ad.title_field().unwrap().name, "title");
         assert_eq!(ad.image_field().unwrap().name, "images");
@@ -608,7 +608,7 @@ mod tests {
                 ("title".into(), Projected::Field("title".into())),
             ]
         );
-        let body = t.get("finexito.task-body").unwrap();
+        let body = t.get("todos.task-body").unwrap();
         assert_eq!(body.policy.create, Create::App);
         assert_eq!(
             body.projection,
@@ -639,8 +639,8 @@ mod tests {
     #[test]
     fn bad_templates_are_refused() {
         let base = r#"
-id = "baldosa.x"
-space = "baldosa"
+id = "tiles.x"
+space = "tiles"
 name = "X"
 plural = "Xs"
 [policy]
@@ -653,17 +653,17 @@ type = "text"
 label = "Title"
 "#;
         let ok = format!("{base}[[view]]\nnode = \"title\"\nfield = \"title\"\n");
-        assert!(Templates::from_files(&[("baldosa.x.toml", &ok)], &limits()).is_ok());
+        assert!(Templates::from_files(&[("tiles.x.toml", &ok)], &limits()).is_ok());
         // Wrong file name, view of the wrong type, unknown projection field, too long a field.
         assert!(Templates::from_files(&[("other.toml", &ok)], &limits()).is_err());
         let bad_view = format!("{base}[[view]]\nnode = \"hero\"\nfield = \"title\"\n");
-        assert!(Templates::from_files(&[("baldosa.x.toml", &bad_view)], &limits()).is_err());
+        assert!(Templates::from_files(&[("tiles.x.toml", &bad_view)], &limits()).is_err());
         let bad_proj = format!("{ok}[projection]\nx = \"nope\"\n");
-        assert!(Templates::from_files(&[("baldosa.x.toml", &bad_proj)], &limits()).is_err());
+        assert!(Templates::from_files(&[("tiles.x.toml", &bad_proj)], &limits()).is_err());
         let long = ok.replace("label = \"Title\"", "label = \"Title\"\nmax_len = 99999999");
-        assert!(Templates::from_files(&[("baldosa.x.toml", &long)], &limits()).is_err());
+        assert!(Templates::from_files(&[("tiles.x.toml", &long)], &limits()).is_err());
         let unknown = ok.replace("label = \"Title\"", "label = \"Title\"\ncolour = 1");
-        assert!(Templates::from_files(&[("baldosa.x.toml", &unknown)], &limits()).is_err());
+        assert!(Templates::from_files(&[("tiles.x.toml", &unknown)], &limits()).is_err());
     }
 
     #[test]

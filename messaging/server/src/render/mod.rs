@@ -246,7 +246,7 @@ mod tests {
             let values = t.check_params(&t.sample, SITE.host).unwrap();
             render(t, &copy, &values, &BTreeMap::new(), SITE)
         };
-        let r = rendered("baldosa.rental-expiring");
+        let r = rendered("tiles.rental-expiring");
         let e = r.email.unwrap();
         assert_eq!(
             e.subject,
@@ -255,13 +255,13 @@ mod tests {
         assert!(e.text.contains("3 more days"), "{}", e.text);
         assert!(
             e.text
-                .contains("Open the tile: https://ehsandar.dev/baldosa/@12,40"),
+                .contains("Open the tile: https://ehsandar.dev/tiles/@12,40"),
             "{}",
             e.text
         );
         assert_eq!(
             r.inbox.link.as_deref(),
-            Some("https://ehsandar.dev/baldosa/@12,40")
+            Some("https://ehsandar.dev/tiles/@12,40")
         );
 
         let r = rendered("store.receipt");

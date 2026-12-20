@@ -119,7 +119,7 @@ fn config() -> Config {
 fn internal_config() -> Config {
     let mut c = config();
     c.subscribers.insert(
-        "baldosa".into(),
+        "tiles".into(),
         SubscriberConfig {
             internal_url: "http://127.0.0.1:9/internal/store".into(),
             secret: SECRET.into(),
@@ -240,7 +240,7 @@ async fn internal(
     let req = Request::builder()
         .method(method)
         .uri(path)
-        .header(signing::SUBSCRIBER_HEADER, "baldosa")
+        .header(signing::SUBSCRIBER_HEADER, "tiles")
         .header(
             signing::SIGNATURE_HEADER,
             signing::sign_request(SECRET, t, method, path, raw.as_bytes()),
@@ -282,9 +282,9 @@ async fn visitors_browse_and_only_web_clients_can_buy(pool: PgPool) {
     let home = screen(&pool, &VISITOR, "/").await;
     assert!(has(&home, "100 coins") && has(&home, "Coins"), "{home}");
 
-    let plan = screen(&pool, &VISITOR, "/plans/coins?return=/baldosa/wallet").await;
+    let plan = screen(&pool, &VISITOR, "/plans/coins?return=/tiles/wallet").await;
     assert!(
-        has(&plan, "/products/coins-550?return=/baldosa/wallet"),
+        has(&plan, "/products/coins-550?return=/tiles/wallet"),
         "{plan}"
     );
 
@@ -343,7 +343,7 @@ async fn a_money_order_is_paid_invoiced_and_fulfilled(pool: PgPool) {
         &pool,
         &m,
         "shop.checkout",
-        json!({ "sku": "coins-100", "currency": "eur", "consent": true, "return": "/baldosa/wallet" }),
+        json!({ "sku": "coins-100", "currency": "eur", "consent": true, "return": "/tiles/wallet" }),
     )
     .await;
     assert!(has(&started, "/checkout/dev/"), "{started}");
@@ -380,7 +380,7 @@ async fn a_money_order_is_paid_invoiced_and_fulfilled(pool: PgPool) {
 
     let o = screen(&pool, &m, &format!("/orders/{order}")).await;
     assert!(
-        has(&o, "Delivered") && has(&o, "EHS-") && has(&o, "/baldosa/wallet"),
+        has(&o, "Delivered") && has(&o, "EHS-") && has(&o, "/tiles/wallet"),
         "{o}"
     );
     let wallet = screen(&pool, &m, "/wallet").await;
@@ -763,7 +763,7 @@ async fn the_repository_catalogue_is_valid(pool: PgPool) {
     let state = AppState::new(config(), pool.clone());
     let r = apply::apply(&state, apply::CATALOGUE, true).await.unwrap();
     for line in &r.lines {
-        let ok = line.ends_with(": created") || line.contains("no app baldosa");
+        let ok = line.ends_with(": created") || line.contains("no app tiles");
         assert!(ok, "unexpected: {line}");
     }
     assert!(r.to_string().contains("product coins-100: created"), "{r}");
@@ -834,7 +834,7 @@ async fn an_app_imports_its_ledger_and_vouchers(pool: PgPool) {
         &pool,
         "POST",
         "/internal/wallet/import",
-        Some(json!({ "source": "baldosa", "transfers": [item("t1", 100, "credit"), item("t2", 30, "debit")] })),
+        Some(json!({ "source": "tiles", "transfers": [item("t1", 100, "credit"), item("t2", 30, "debit")] })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -848,7 +848,7 @@ async fn an_app_imports_its_ledger_and_vouchers(pool: PgPool) {
         &pool,
         "POST",
         "/internal/wallet/import",
-        Some(json!({ "source": "baldosa", "transfers": [item("t1", 100, "credit"), item("t3", 5, "credit"), item("t4", 500, "debit")] })),
+        Some(json!({ "source": "tiles", "transfers": [item("t1", 100, "credit"), item("t3", 5, "credit"), item("t4", 500, "debit")] })),
     )
     .await;
     assert_eq!(
@@ -859,7 +859,7 @@ async fn an_app_imports_its_ledger_and_vouchers(pool: PgPool) {
         &pool,
         "POST",
         "/internal/wallet/import",
-        Some(json!({ "source": "finexito", "transfers": [] })),
+        Some(json!({ "source": "todos", "transfers": [] })),
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
@@ -875,7 +875,7 @@ async fn an_app_imports_its_ledger_and_vouchers(pool: PgPool) {
         &pool,
         "POST",
         "/internal/wallet/import-vouchers",
-        Some(json!({ "source": "baldosa", "vouchers": [voucher.clone()] })),
+        Some(json!({ "source": "tiles", "vouchers": [voucher.clone()] })),
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{body}");
@@ -884,7 +884,7 @@ async fn an_app_imports_its_ledger_and_vouchers(pool: PgPool) {
         &pool,
         "POST",
         "/internal/wallet/import-vouchers",
-        Some(json!({ "source": "baldosa", "vouchers": [voucher] })),
+        Some(json!({ "source": "tiles", "vouchers": [voucher] })),
     )
     .await;
     assert_eq!(body, json!({ "imported": 0, "already": 1 }));
@@ -908,7 +908,7 @@ async fn an_app_imports_its_ledger_and_vouchers(pool: PgPool) {
 
     // A wrong signature is refused.
     let req = Request::get("/internal/wallet/check")
-        .header(signing::SUBSCRIBER_HEADER, "baldosa")
+        .header(signing::SUBSCRIBER_HEADER, "tiles")
         .header(signing::SIGNATURE_HEADER, "t=1,v1=00")
         .body(Body::empty())
         .unwrap();
@@ -930,7 +930,7 @@ async fn buyers_are_named_from_the_people_cache(pool: PgPool) {
         &pool,
         &m,
         "shop.checkout",
-        json!({ "sku": "coins-100", "currency": "eur", "consent": true, "return": "/baldosa/wallet" }),
+        json!({ "sku": "coins-100", "currency": "eur", "consent": true, "return": "/tiles/wallet" }),
     )
     .await;
     let order = order_id(&started);

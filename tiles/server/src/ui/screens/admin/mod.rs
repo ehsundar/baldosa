@@ -33,7 +33,7 @@ pub fn uuid_param(p: &RouteParams, name: &str) -> Result<Uuid, ApiError> {
 /// Baldosa's section of the admin site (ADR-0024, `bui_server::admin`): what its navigation offers.
 /// A new admin screen gets its entry here, next to the screen.
 pub fn admin_section() -> bui_server::admin::Section {
-    bui_server::admin::Section::new("baldosa", "Baldosa")
+    bui_server::admin::Section::new("tiles", "Baldosa")
         .icon(Icon::Grid)
         .entry("Overview", "/admin", Icon::Admin)
         .entry("Users", "/admin/users", Icon::User)

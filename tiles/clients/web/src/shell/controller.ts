@@ -6,7 +6,7 @@
  * Development and profiling:
  * - `?fixture=N` swaps the server for a synthetic N × N world (no API or bucket needed).
  * - `?bench=N` runs a scripted pan-and-zoom over N frames once the wall has loaded and logs the
- *   timings (also `window.__baldosaBench`).
+ *   timings (also `window.__tilesBench`).
  * - `/dev/gallery` (development builds only) renders every BUI conformance fixture.
  */
 import type { ComponentType } from 'react';
@@ -45,7 +45,7 @@ import { Router } from './router';
 import { DEFAULT_THEME, storeTheme, storedTheme } from './theme';
 import { buiMajor, loadTileSheet } from './tile-sheet';
 
-/** `location` and `history` as the shell sees them: paths inside the app, without `/baldosa`. */
+/** `location` and `history` as the shell sees them: paths inside the app, without `/tiles`. */
 const appLocation = scopedLocation(location);
 const appHistory = scopedHistory(history);
 
@@ -195,7 +195,7 @@ export class ShellController {
       config = await loadClientConfig(fetchFn, apiBase, abort.signal);
     } catch (err) {
       if (abort.signal.aborted) return;
-      console.warn('baldosa: /v1/config failed', err);
+      console.warn('tiles: /v1/config failed', err);
       this.showError(
         'Baldosa could not reach its server. Check your connection and try again.',
         true,
@@ -365,7 +365,7 @@ export class ShellController {
         }
       })
       .catch((err: unknown) => {
-        console.warn('baldosa: theme failed', err);
+        console.warn('tiles: theme failed', err);
       });
 
     this.wideQuery = matchMedia(`(min-width: ${SIDE_PANEL_MIN_WIDTH_PX}px)`);
@@ -578,8 +578,8 @@ export class ShellController {
     await wall.idle(10_000);
     const summary = await wall.benchmark(frames);
     const report = { ...summary, path: appLocation.pathname, fixture: location.search };
-    (window as unknown as { __baldosaBench?: unknown }).__baldosaBench = report;
-    console.info('baldosa bench', JSON.stringify(report));
+    (window as unknown as { __tilesBench?: unknown }).__tilesBench = report;
+    console.info('tiles bench', JSON.stringify(report));
   }
 
   private showError(message: string | null, canRetry = false): void {

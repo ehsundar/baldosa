@@ -8,7 +8,7 @@ import { LogIn } from 'lucide-react';
 import { Button } from '@ehsandar/bui/components/ui/button';
 
 export interface SignInServices {
-  /** `/v1/config` `auth.sign_in_url`, e.g. `/auth/login?app=baldosa`. */
+  /** `/v1/config` `auth.sign_in_url`, e.g. `/auth/login?app=tiles`. */
   readonly signInUrl: string;
   /** The browser path (with base and query) to come back to. */
   readonly returnTo: () => string;

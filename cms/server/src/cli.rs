@@ -24,7 +24,7 @@ pub enum Command {
         /// Only this document.
         #[arg(long)]
         document: Option<Uuid>,
-        /// Only documents of this template (e.g. baldosa.ad).
+        /// Only documents of this template (e.g. tiles.ad).
         #[arg(long)]
         template: Option<String>,
         /// Only documents of the templates this app receives (`apps.<app>.templates`), e.g.

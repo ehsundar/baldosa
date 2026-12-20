@@ -1,5 +1,5 @@
 # One app of the `baldosa` binary (ADR-0033, kit/docs/app-template.md §5): baldosa@identity, baldosa@tiles,
-# baldosa@finexito, baldosa@cms, baldosa@store, baldosa@messaging, baldosa@bus. Each runs as its own OS user, which is
+# baldosa@todos, baldosa@cms, baldosa@store, baldosa@messaging, baldosa@bus. Each runs as its own OS user, which is
 # also its database role (peer authentication over the Unix socket), and reads the shared production
 # configuration and then its own secrets file. Drop-ins (baldosa@<app>.service.d/) change what one app
 # needs: start order and memory.

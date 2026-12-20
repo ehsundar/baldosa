@@ -178,17 +178,11 @@ mod tests {
     #[test]
     fn signs_and_verifies() {
         let body = br#"{"a":1}"#;
-        let h = sign("dev-baldosa-store-secret", 1_700_000_000, body);
+        let h = sign("dev-tiles-store-secret", 1_700_000_000, body);
         assert!(h.starts_with("t=1700000000,v1="));
         assert_eq!(h.len(), "t=1700000000,v1=".len() + 64);
         assert_eq!(
-            verify(
-                "dev-baldosa-store-secret",
-                Some(&h),
-                body,
-                1_700_000_100,
-                300
-            ),
+            verify("dev-tiles-store-secret", Some(&h), body, 1_700_000_100, 300),
             Ok(())
         );
         assert_eq!(
@@ -197,7 +191,7 @@ mod tests {
         );
         assert_eq!(
             verify(
-                "dev-baldosa-store-secret",
+                "dev-tiles-store-secret",
                 Some(&h),
                 b"{}",
                 1_700_000_000,
@@ -206,13 +200,7 @@ mod tests {
             Err(SignatureError::Mismatch)
         );
         assert_eq!(
-            verify(
-                "dev-baldosa-store-secret",
-                Some(&h),
-                body,
-                1_700_000_301,
-                300
-            ),
+            verify("dev-tiles-store-secret", Some(&h), body, 1_700_000_301, 300),
             Err(SignatureError::Stale)
         );
         for bad in [

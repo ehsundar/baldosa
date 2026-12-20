@@ -2,7 +2,7 @@
   "name": "@ehsandar/tiles-web",
   "version": "0.0.0",
   "private": true,
-  "description": "Baldosa web client: the hand-written WebGL2 wall under BUI screens drawn by @ehsandar/bui (React, shadcn/ui). Static build served at /baldosa/.",
+  "description": "Baldosa web client: the hand-written WebGL2 wall under BUI screens drawn by @ehsandar/bui (React, shadcn/ui). Static build served at /tiles/.",
   "type": "module",
   "engines": {
     "node": ">=24"

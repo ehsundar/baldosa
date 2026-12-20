@@ -26,4 +26,4 @@ required = false
 [sample]
 headline = "Finexito now has shared lists"
 message = "Share a list with anyone on ehsandar.dev and tick things off together."
-link_url = "https://ehsandar.dev/finexito/pages/shared-lists"
+link_url = "https://ehsandar.dev/todos/pages/shared-lists"

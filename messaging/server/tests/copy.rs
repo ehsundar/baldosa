@@ -243,7 +243,7 @@ async fn copy_for_no_template_is_shown_and_other_documents_are_skipped(pool: PgP
         json!({}),
         false,
     );
-    other["template"] = json!("baldosa.ad");
+    other["template"] = json!("tiles.ad");
     deliver(&pool, "document.saved", other).await;
     bus.drain().await.unwrap();
     let rows: Vec<(String, String)> = sqlx::query_as("SELECT template, status FROM copies")

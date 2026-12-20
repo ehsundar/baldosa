@@ -138,7 +138,7 @@ async fn the_reminder_schedule_asks_messaging(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].payload["template"], "baldosa.rental-expiring");
+    assert_eq!(sent[0].payload["template"], "tiles.rental-expiring");
     assert_eq!(
         sent[0].key.as_deref(),
         Some(format!("tiles:{ana}").as_str())
@@ -176,12 +176,12 @@ async fn get(app: &axum::Router, route: &str, perms: &str) -> (StatusCode, Value
 
 /// The bus's screens are the bus app's (ADR-0034, `baldosa serve bus`), not Baldosa's.
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn the_bus_admin_screens_are_not_baldosas(pool: PgPool) {
+async fn the_bus_admin_screens_are_not_tiles(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     jobs::build(pool.clone(), &config()).await.unwrap();
     let app = router(AppState::new(pool.clone(), config()).unwrap()).unwrap();
     for route in ["/admin/bus", "/admin/bus/schedules"] {
-        let (status, body) = get(&app, route, "baldosa.admin.*").await;
+        let (status, body) = get(&app, route, "tiles.admin.*").await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{route}: {body}");
     }
 }

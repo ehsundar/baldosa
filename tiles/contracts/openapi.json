@@ -6,7 +6,7 @@
         "properties": {
           "sign_in_url": {
             "description": "Navigate here to sign in; append `&return_to=<path inside the app>` to come back.",
-            "example": "/auth/login?app=baldosa",
+            "example": "/auth/login?app=tiles",
             "type": "string"
           },
           "sign_out_url": {
@@ -447,7 +447,7 @@
             "type": "string"
           },
           "role": {
-            "description": "`admin` with the platform permission `baldosa.admin.view`, else `member`.",
+            "description": "`admin` with the platform permission `tiles.admin.view`, else `member`.",
             "example": "member",
             "type": "string"
           }

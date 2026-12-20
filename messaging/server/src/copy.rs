@@ -184,8 +184,8 @@ pub fn parse_seed(text: &str) -> Result<CopyFields, String> {
 /// Every copy seed, compiled in: `(template id, file)`. The CMS's `cms seed` reads the same files.
 pub const SEEDS: &[(&str, &str)] = &[
     (
-        "baldosa.rental-expiring",
-        include_str!("../copy/baldosa.rental-expiring.md"),
+        "tiles.rental-expiring",
+        include_str!("../copy/tiles.rental-expiring.md"),
     ),
     (
         "platform.invitation",

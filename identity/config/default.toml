@@ -115,7 +115,7 @@ retry_base_ms        = 5_000
 retry_max_ms         = 3_600_000
 max_attempts         = 30
 
-# Registered apps (identity/docs/identity.md §3). The key is the app id used in URLs (?app=baldosa).
+# Registered apps (identity/docs/identity.md §3). The key is the app id used in URLs (?app=tiles).
 #   path_prefix       browser sign-in may only return to same-origin paths under it
 #   sign_in_methods   offered on the chooser, in order ("google", and "dev" when dev_auth is on)
 #   skip_chooser      go straight to the first available method
@@ -138,17 +138,17 @@ redirect_uris = []
 service_secret = ""
 api = "/auth/admin"
 
-[apps.baldosa]
+[apps.tiles]
 name = "Baldosa"
-path_prefix = "/baldosa"
+path_prefix = "/tiles"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false
-redirect_uris = ["dev.ehsandar.baldosa:/auth/callback"]
-service_secret = "dev-baldosa-service-secret"
+redirect_uris = ["dev.ehsandar.tiles:/auth/callback"]
+service_secret = "dev-tiles-service-secret"
 
-[apps.finexito]
+[apps.todos]
 name = "Finexito"
-path_prefix = "/finexito"
+path_prefix = "/todos"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false
 redirect_uris = []
@@ -212,23 +212,23 @@ service_secret = ""
 [roles.member]
 description = "Everyone who signs in: the customer-facing actions of every app."
 permissions = [
-    "baldosa.profile.update",
-    "baldosa.session.revoke_all",
-    "baldosa.rental.create",
-    "baldosa.rental.renew",
-    "baldosa.rental.attach_ad",
-    "baldosa.listing.report",
-    "baldosa.media.upload",
-    "baldosa.content.document.*",
-    "finexito.todos.*",
-    "finexito.content.document.*",
-    "finexito.media.upload",
+    "tiles.profile.update",
+    "tiles.session.revoke_all",
+    "tiles.rental.create",
+    "tiles.rental.renew",
+    "tiles.rental.attach_ad",
+    "tiles.listing.report",
+    "tiles.media.upload",
+    "tiles.content.document.*",
+    "todos.todos.*",
+    "todos.content.document.*",
+    "todos.media.upload",
     "store.shop.checkout",
     "store.shop.buy_with_coins",
     "store.wallet.voucher.redeem",
     # Messaging's inbox where it is mounted (messaging/docs/messaging.md §8): read, archive, preferences.
-    "baldosa.inbox.*",
-    "finexito.inbox.*",
+    "tiles.inbox.*",
+    "todos.inbox.*",
     "store.inbox.*",
 ]
 
@@ -240,13 +240,13 @@ permissions = ["*"]
 description = "Edit and publish content in the CMS."
 permissions = ["cms.admin.*"]
 
-[roles."baldosa.admin"]
+[roles."tiles.admin"]
 description = "Baldosa's admin: users, coin grants, wallet attention, moderation, the world."
-permissions = ["baldosa.admin.*"]
+permissions = ["tiles.admin.*"]
 
-[roles."finexito.admin"]
+[roles."todos.admin"]
 description = "Finexito's admin: how the app is used (counts only)."
-permissions = ["finexito.admin.*"]
+permissions = ["todos.admin.*"]
 
 [roles."store.admin"]
 description = "The store's and wallet's admin: catalogue, orders and refunds, coin grants, vouchers."

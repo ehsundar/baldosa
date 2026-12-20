@@ -70,13 +70,13 @@ export interface NavItem {
 }
 
 export interface AppConfig {
-  /** The app's id at the identity service (`[apps.<id>]`), e.g. `finexito`. */
+  /** The app's id at the identity service (`[apps.<id>]`), e.g. `todos`. */
   readonly appId: string;
   /** Shown in the chrome and the document title. */
   readonly name: string;
-  /** The app's path on the origin, normally `import.meta.env.BASE_URL` (`/finexito/`). */
+  /** The app's path on the origin, normally `import.meta.env.BASE_URL` (`/todos/`). */
   readonly basePath: string;
-  /** The app's API through the gateway, e.g. `/finexito/api` (routes outside every mount). */
+  /** The app's API through the gateway, e.g. `/todos/api` (routes outside every mount). */
   readonly apiBaseUrl: string;
   /** Other apps' screens under this shell's routes (`shell/mounts.ts`). */
   readonly mounts?: readonly Mount[];

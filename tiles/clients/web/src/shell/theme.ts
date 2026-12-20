@@ -15,7 +15,7 @@ export const DEFAULT_THEME: Theme = {
   coin: { symbol: '¢', name_singular: 'coin', name_plural: 'coins' },
 };
 
-const STORAGE_KEY = 'baldosa.theme';
+const STORAGE_KEY = 'tiles.theme';
 
 export function storedTheme(storage: Pick<Storage, 'getItem'> | null): Theme | null {
   try {

@@ -33,7 +33,7 @@ const VISITOR: Who = Who {
 fn member() -> Who {
     Who {
         id: Some(Uuid::now_v7()),
-        permissions: "baldosa.admin.*",
+        permissions: "tiles.admin.*",
     }
 }
 
@@ -153,21 +153,21 @@ async fn seeded_content_is_public_and_mounted_with_the_hosts_route(pool: PgPool)
     assert_eq!(post["route"], "/blog/hello-world");
 
     // Baldosa's /pages/listing/features, as the gateway rewrites it.
-    let mounted = screen(&pool, &VISITOR, "/mounts/baldosa/pages/listing/features").await;
+    let mounted = screen(&pool, &VISITOR, "/mounts/tiles/pages/listing/features").await;
     assert_eq!(mounted["route"], "/pages/listing/features");
     assert_eq!(mounted["title"], "What a listing gets you");
     // The fragment block was included in place.
     assert!(texts(&mounted).contains("A good tile is read from afar."));
     assert_eq!(
         mounted["toolbar"][0]["action"]["url"],
-        "https://ehsandar.dev/baldosa/pages/listing/features"
+        "https://ehsandar.dev/tiles/pages/listing/features"
     );
-    let tips = screen(&pool, &VISITOR, "/mounts/baldosa/pages/blocks/listing-tips").await;
+    let tips = screen(&pool, &VISITOR, "/mounts/tiles/pages/blocks/listing-tips").await;
     assert_eq!(tips["id"], "cms_fragment");
     assert!(tips.get("toolbar").is_none());
 
     // Standalone in the CMS too; the site space is not mounted; unknown and malformed paths are 404.
-    screen(&pool, &VISITOR, "/spaces/finexito/help/quick-add").await;
+    screen(&pool, &VISITOR, "/spaces/todos/help/quick-add").await;
     for missing in [
         "/mounts/site/pages/about",
         "/mounts/nope/pages/x",
@@ -199,7 +199,7 @@ async fn admin_needs_an_editor_role(pool: PgPool) {
             .unwrap()
             .len(),
         4,
-        "site, baldosa, finexito, messaging"
+        "site, tiles, todos, messaging"
     );
 
     let body = json!({"space": "site", "kind": "page", "path": "x", "title": "X"});
@@ -236,7 +236,7 @@ async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
         &pool,
         &ed,
         "admin.page.create",
-        json!({"space": "baldosa", "kind": "page", "path": "help/coins", "title": "Coins", "summary": ""}),
+        json!({"space": "tiles", "kind": "page", "path": "help/coins", "title": "Coins", "summary": ""}),
     )
     .await;
     let route = created["then"]["route"].as_str().unwrap().to_owned();
@@ -247,7 +247,7 @@ async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
         &pool,
         &ed,
         "admin.page.create",
-        json!({"space": "baldosa", "kind": "page", "path": "help/coins", "title": "Again"}),
+        json!({"space": "tiles", "kind": "page", "path": "help/coins", "title": "Again"}),
     )
     .await;
     assert_eq!(again["status"], "invalid");
@@ -262,7 +262,7 @@ async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
     assert_eq!(bad["status"], "invalid");
 
     // Not published yet: readers get 404.
-    let (status, _) = get(&pool, &VISITOR, "/mounts/baldosa/pages/help/coins", "1.2").await;
+    let (status, _) = get(&pool, &VISITOR, "/mounts/tiles/pages/help/coins", "1.2").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     act(
@@ -323,7 +323,7 @@ async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
     )
     .await;
     assert_eq!(published["toast"]["text"], "Published revision 1");
-    let live = screen(&pool, &VISITOR, "/mounts/baldosa/pages/help/coins").await;
+    let live = screen(&pool, &VISITOR, "/mounts/tiles/pages/help/coins").await;
     assert_eq!(live["body"][0]["type"], "divider");
     assert_eq!(live["body"][1]["text"], "Coins");
 
@@ -335,7 +335,7 @@ async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
         json!({"id": id, "version": 4, "index": 0}),
     )
     .await;
-    let live = screen(&pool, &VISITOR, "/mounts/baldosa/pages/help/coins").await;
+    let live = screen(&pool, &VISITOR, "/mounts/tiles/pages/help/coins").await;
     assert_eq!(live["body"][0]["type"], "divider");
     act(
         &pool,
@@ -366,18 +366,18 @@ async fn editors_write_blocks_publish_and_restore(pool: PgPool) {
         json!({"id": id, "version": 6}),
     )
     .await;
-    let live = screen(&pool, &VISITOR, "/mounts/baldosa/pages/help/coins").await;
+    let live = screen(&pool, &VISITOR, "/mounts/tiles/pages/help/coins").await;
     assert_eq!(live["body"][0]["type"], "divider");
 
     act(&pool, &ed, "admin.page.unpublish", json!({"id": id})).await;
-    let (status, _) = get(&pool, &VISITOR, "/mounts/baldosa/pages/help/coins", "1.2").await;
+    let (status, _) = get(&pool, &VISITOR, "/mounts/tiles/pages/help/coins", "1.2").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let deleted = act(&pool, &ed, "admin.page.delete", json!({"id": id})).await;
-    assert_eq!(deleted["then"]["route"], "/admin/spaces/baldosa");
+    assert_eq!(deleted["then"]["route"], "/admin/spaces/tiles");
     let (status, _) = get(&pool, &ed, &route, "1.2").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     let home = screen(&pool, &ed, "/admin").await;
-    assert!(texts(&home).contains("Deleted baldosa/help/coins"));
+    assert!(texts(&home).contains("Deleted tiles/help/coins"));
 }
 
 /// The admin site asks the CMS for its section (ADR-0024): editors get it, others a 403, visitors 401.
@@ -501,7 +501,7 @@ async fn message_wording_is_seeded_and_edited_by_editors(pool: PgPool) {
     assert!(texts(&edit).contains("admin.document.save"));
     let new = screen(&pool, &ed, "/admin/documents/new/messaging.copy").await;
     assert!(texts(&new).contains("external_ref"));
-    let (status, _) = get(&pool, &ed, "/admin/documents/new/baldosa.ad", "1.2").await;
+    let (status, _) = get(&pool, &ed, "/admin/documents/new/tiles.ad", "1.2").await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
     let r = act(
@@ -550,7 +550,7 @@ async fn message_wording_is_seeded_and_edited_by_editors(pool: PgPool) {
         &pool,
         &ed,
         "admin.document.create",
-        json!({"template": "baldosa.ad", "title": "No"}),
+        json!({"template": "tiles.ad", "title": "No"}),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -737,7 +737,7 @@ async fn other_peoples_names_come_from_the_people_cache(pool: PgPool) {
         &pool,
         &ana,
         "admin.page.create",
-        json!({"space": "baldosa", "kind": "page", "path": "help/names", "title": "Names", "summary": ""}),
+        json!({"space": "tiles", "kind": "page", "path": "help/names", "title": "Names", "summary": ""}),
     )
     .await;
     let route = created["then"]["route"].as_str().unwrap().to_owned();

@@ -139,7 +139,7 @@ export class Wall {
         renderer.releaseChunk(entry.key);
       },
       onError: (key, err) => {
-        console.warn(`baldosa: chunk ${key} failed to load`, err);
+        console.warn(`tiles: chunk ${key} failed to load`, err);
       },
     });
     this.images = new ImageLoader<ImageBitmap>({
@@ -158,7 +158,7 @@ export class Wall {
         this.setWorld(doc);
       },
       onError: (err) => {
-        console.warn('baldosa: world.json failed to load', err);
+        console.warn('tiles: world.json failed to load', err);
         if (!this.world) this.opts.onStatus?.('The wall could not be loaded. Retrying shortly…');
       },
     });

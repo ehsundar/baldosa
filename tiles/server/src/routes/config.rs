@@ -48,7 +48,7 @@ pub struct Features {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AuthSettings {
     /// Navigate here to sign in; append `&return_to=<path inside the app>` to come back.
-    #[schema(example = "/auth/login?app=baldosa")]
+    #[schema(example = "/auth/login?app=tiles")]
     pub sign_in_url: String,
     /// `POST` here (same origin, credentials included) to sign out.
     #[schema(example = "/auth/logout")]

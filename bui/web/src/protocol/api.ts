@@ -40,7 +40,7 @@ export class DocumentError extends Error {
 }
 
 export interface ApiClientOptions {
-  /** The app's API on the same origin, e.g. `/finexito/api`. */
+  /** The app's API on the same origin, e.g. `/todos/api`. */
   readonly apiBaseUrl: string;
   /** `Baldosa-Client` value, e.g. `web/1.0.0`. */
   readonly clientId: string;

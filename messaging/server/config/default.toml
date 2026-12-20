@@ -44,7 +44,7 @@ secret = "dev-messaging-unsubscribe-secret"
 # `templates` are patterns of the message templates it may ask for (a template's own `senders` must
 # name the app too). An app not listed here has its requests refused (dead deliveries).
 [apps.tiles]
-templates = ["baldosa.*"]
+templates = ["tiles.*"]
 
 [apps.store]
 templates = ["store.*"]
@@ -67,8 +67,8 @@ bulk_per_second = 1
 
 [channels.email.senders]
 platform = "ehsandar.dev <hello@ehsandar.dev>"
-baldosa = "Baldosa <baldosa@ehsandar.dev>"
-finexito = "Finexito <finexito@ehsandar.dev>"
+tiles = "Baldosa <baldosa@ehsandar.dev>"
+todos = "Finexito <finexito@ehsandar.dev>"
 store = "ehsandar.dev store <store@ehsandar.dev>"
 
 # Connectors by name. Kinds: "dev" (keeps what would be sent in dev_outbox, shown in the admin's Outbox)

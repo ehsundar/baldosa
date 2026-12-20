@@ -17,7 +17,7 @@
 #                                   each one already enabled, check health; a failed check points
 #                                   `current` back and restarts them all again
 #   deploy.sh release <web> <id> <tarball>
-#                                   the same for a static site (tiles-web, finexito-web, cms-web,
+#                                   the same for a static site (tiles-web, todos-web, cms-web,
 #                                   store-web, admin-web, landing)
 #   deploy.sh rollback <baldosa|web> point `current` at the previous release and restart
 #   deploy.sh messaging-link        fill in the secret messaging shares with identity (and its
@@ -28,7 +28,7 @@
 #   deploy.sh status                current release of each, service states
 #
 # Apps of the binary (each its own unit, OS user, database role and schema of `baldosa`, all named after
-# it): identity, tiles, finexito, cms, store, messaging, bus (whose schema is the shared bus). Secrets: /etc/baldosa/secrets/<app>.toml (mode 640,
+# it): identity, tiles, todos, cms, store, messaging, bus (whose schema is the shared bus). Secrets: /etc/baldosa/secrets/<app>.toml (mode 640,
 # root:<app>, flat dotted keys; platform/config/secrets.example.toml). Releases live in
 # <root>/releases/<id> (id = commit sha); the newest five are kept.
 set -euo pipefail
@@ -40,7 +40,7 @@ die() { log "error: $*"; exit 1; }
 keep_releases=5
 gateway=http://127.0.0.1:8000
 public_host=ehsandar.dev
-apps=(identity tiles finexito cms store messaging bus) # start order
+apps=(identity tiles todos cms store messaging bus) # start order
 bin_root=/opt/baldosa
 config_dir=/etc/baldosa
 secrets_dir=/etc/baldosa/secrets
@@ -52,7 +52,7 @@ app_health() {
     case "$1" in
         identity) echo http://127.0.0.1:8081/auth/readyz ;;
         tiles) echo http://127.0.0.1:8080/readyz ;;
-        finexito) echo http://127.0.0.1:8083/healthz ;;
+        todos) echo http://127.0.0.1:8083/healthz ;;
         cms) echo http://127.0.0.1:8084/healthz ;;
         store) echo http://127.0.0.1:8085/healthz ;;
         messaging) echo http://127.0.0.1:8088/healthz ;;
@@ -66,12 +66,12 @@ release_root() {
     case "$1" in
         baldosa) echo "$bin_root" ;;
         tiles-web) echo /srv/www/tiles ;;
-        finexito-web) echo /srv/www/finexito ;;
+        todos-web) echo /srv/www/todos ;;
         cms-web) echo /srv/www/cms ;;
         store-web) echo /srv/www/store ;;
         admin-web) echo /srv/www/admin ;;
         landing) echo /srv/www/landing ;;
-        *) die "unknown release '$1' (baldosa | tiles-web | finexito-web | cms-web | store-web | admin-web | landing)" ;;
+        *) die "unknown release '$1' (baldosa | tiles-web | todos-web | cms-web | store-web | admin-web | landing)" ;;
     esac
 }
 
@@ -395,7 +395,7 @@ rollback() {
 }
 
 run() {
-    local app="${1:?usage: deploy.sh run <identity|tiles|finexito|cms|store|messaging|bus> <args…>}"
+    local app="${1:?usage: deploy.sh run <identity|tiles|todos|cms|store|messaging|bus> <args…>}"
     shift
     app_known "$app" || die "unknown app '$app' (${apps[*]})"
     [[ -e "$bin_root/current/baldosa" ]] || die "no release of the binary yet"
@@ -405,7 +405,7 @@ run() {
 
 smoke() {
     local path failed=0
-    local -a paths=(/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /)
+    local -a paths=(/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /)
     if app_enabled bus; then paths+=(/bus/api/healthz); fi
     # The store and messaging are checked once they run (release.sh leaves them out with
     # STORE_ENABLED=false / without MESSAGING_ENABLED=true).
@@ -424,7 +424,7 @@ smoke() {
 
 status() {
     local what root app
-    for what in baldosa tiles-web finexito-web cms-web store-web admin-web landing; do
+    for what in baldosa tiles-web todos-web cms-web store-web admin-web landing; do
         root="$(release_root "$what")"
         printf '%-12s %s\n' "$what" "$(readlink "$root/current" 2>/dev/null || echo '(none)')"
     done

@@ -40,9 +40,9 @@ export interface AdminConfig {
 export interface RegisteredApp {
   readonly id: string;
   readonly name: string;
-  /** Where the app lives on the origin (`/baldosa`). */
+  /** Where the app lives on the origin (`/tiles`). */
   readonly path: string;
-  /** Its API through the gateway (`/baldosa/api`). */
+  /** Its API through the gateway (`/tiles/api`). */
   readonly api: string;
 }
 

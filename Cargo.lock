@@ -553,7 +553,6 @@ dependencies = [
  "clap",
  "cms",
  "figment",
- "finexito",
  "identity",
  "kit",
  "messaging",
@@ -561,6 +560,7 @@ dependencies = [
  "store",
  "tempfile",
  "tiles",
+ "todos",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -1183,33 +1183,6 @@ name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1"
-
-[[package]]
-name = "finexito"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "bui",
- "bui-server",
- "bus",
- "clap",
- "figment",
- "http-body-util",
- "kit",
- "reqwest",
- "serde",
- "serde_json",
- "sha2",
- "sqlx",
- "thiserror",
- "time",
- "tokio",
- "tower",
- "tower-http",
- "tracing",
- "uuid",
-]
 
 [[package]]
 name = "flate2"
@@ -3802,6 +3775,33 @@ name = "tinyvec"
 version = "1.13.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee"
+
+[[package]]
+name = "todos"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "bui",
+ "bui-server",
+ "bus",
+ "clap",
+ "figment",
+ "http-body-util",
+ "kit",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sqlx",
+ "thiserror",
+ "time",
+ "tokio",
+ "tower",
+ "tower-http",
+ "tracing",
+ "uuid",
+]
 
 [[package]]
 name = "tokio"

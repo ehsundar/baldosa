@@ -31,7 +31,7 @@ use time::OffsetDateTime;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-const SECRET: &str = "dev-baldosa-store-secret";
+const SECRET: &str = "dev-tiles-store-secret";
 
 /// The test's configuration, paying coins from its fake wallet ([`fake_wallet::start_current`]).
 fn config() -> Config {
@@ -275,9 +275,9 @@ async fn grant_types_are_declared_with_their_schema(pool: PgPool) {
     assert_eq!(
         r.body,
         json!([
-            { "type": "baldosa.tile_pass", "name": "Tile pass", "unit": "pass", "revocable": true,
+            { "type": "tiles.tile_pass", "name": "Tile pass", "unit": "pass", "revocable": true,
               "params_schema": schema },
-            { "type": "baldosa.renewal_pass", "name": "Renewal pass", "unit": "pass",
+            { "type": "tiles.renewal_pass", "name": "Renewal pass", "unit": "pass",
               "revocable": true, "params_schema": schema },
         ])
     );
@@ -292,8 +292,8 @@ async fn grants_are_described_in_order_or_refused_by_index(pool: PgPool) {
         .post(
             "/grants/describe",
             &json!({ "grants": [
-                { "type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } },
-                { "type": "baldosa.renewal_pass", "quantity": 1, "params": { "days": 7 } },
+                { "type": "tiles.tile_pass", "quantity": 3, "params": { "days": 30 } },
+                { "type": "tiles.renewal_pass", "quantity": 1, "params": { "days": 7 } },
             ] }),
         )
         .await;
@@ -312,11 +312,11 @@ async fn grants_are_described_in_order_or_refused_by_index(pool: PgPool) {
         .post(
             "/grants/describe",
             &json!({ "grants": [
-                { "type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } },
-                { "type": "baldosa.tile_pass", "quantity": 1, "params": { "days": 61 } },
-                { "type": "baldosa.gold", "quantity": 1, "params": { "days": 7 } },
-                { "type": "baldosa.renewal_pass", "quantity": 0, "params": { "days": 7 } },
-                { "type": "baldosa.renewal_pass", "quantity": 1, "params": {} },
+                { "type": "tiles.tile_pass", "quantity": 3, "params": { "days": 30 } },
+                { "type": "tiles.tile_pass", "quantity": 1, "params": { "days": 61 } },
+                { "type": "tiles.gold", "quantity": 1, "params": { "days": 7 } },
+                { "type": "tiles.renewal_pass", "quantity": 0, "params": { "days": 7 } },
+                { "type": "tiles.renewal_pass", "quantity": 1, "params": {} },
             ] }),
         )
         .await;
@@ -338,7 +338,7 @@ async fn a_grant_delivered_twice_is_applied_once(pool: PgPool) {
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
-    let (grant, r) = store.issue(ana, "baldosa.tile_pass", 3, json!(30)).await;
+    let (grant, r) = store.issue(ana, "tiles.tile_pass", 3, json!(30)).await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(
         r.body,
@@ -357,13 +357,13 @@ async fn a_grant_delivered_twice_is_applied_once(pool: PgPool) {
         .publish(
             "grant.issued",
             &json!({ "grant_id": grant, "order_id": Uuid::now_v7(), "user_id": ana,
-                "grant_type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } }),
+                "grant_type": "tiles.tile_pass", "quantity": 3, "params": { "days": 30 } }),
         )
         .await;
     assert_eq!(replay.body["status"], "applied");
     assert_eq!(available(&pool, ana, PassKind::Tile, 30).await, 3);
 
-    let (_, r) = store.issue(ana, "baldosa.renewal_pass", 1, json!(7)).await;
+    let (_, r) = store.issue(ana, "tiles.renewal_pass", 1, json!(7)).await;
     assert_eq!(r.body["summary"], "1 renewal pass of 7 days added");
     assert_eq!(held(&pool, ana).await.len(), 2);
 }
@@ -375,12 +375,12 @@ async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
     for (grant_type, quantity, days) in [
-        ("baldosa.tile_pass", 1, json!(0)),
-        ("baldosa.tile_pass", 1, json!(61)),
-        ("baldosa.tile_pass", 1, json!("30")),
-        ("baldosa.tile_pass", 0, json!(30)),
-        ("baldosa.tile_pass", 1_001, json!(30)),
-        ("baldosa.gold_pass", 1, json!(30)),
+        ("tiles.tile_pass", 1, json!(0)),
+        ("tiles.tile_pass", 1, json!(61)),
+        ("tiles.tile_pass", 1, json!("30")),
+        ("tiles.tile_pass", 0, json!(30)),
+        ("tiles.tile_pass", 1_001, json!(30)),
+        ("tiles.gold_pass", 1, json!(30)),
     ] {
         let (grant, r) = store.issue(ana, grant_type, quantity, days.clone()).await;
         assert_eq!(r.status, StatusCode::OK);
@@ -400,7 +400,7 @@ async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
         .deliver(
             "grant.issued",
             json!({ "grant_id": Uuid::now_v7(), "order_id": Uuid::now_v7(), "user_id": ana,
-                "grant_type": "baldosa.tile_pass", "quantity": 1,
+                "grant_type": "tiles.tile_pass", "quantity": 1,
                 "params": { "days": 30, "colour": "gold" } }),
         )
         .await;
@@ -410,7 +410,7 @@ async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
     let r = store
         .deliver(
             "grant.issued",
-            json!({ "grant_id": "nope", "grant_type": "baldosa.tile_pass" }),
+            json!({ "grant_id": "nope", "grant_type": "tiles.tile_pass" }),
         )
         .await;
     assert_eq!(r.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.body);
@@ -424,7 +424,7 @@ async fn invalid_grants_and_suspended_users_are_rejected(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let (_, r) = store.issue(ana, "baldosa.tile_pass", 1, json!(30)).await;
+    let (_, r) = store.issue(ana, "tiles.tile_pass", 1, json!(30)).await;
     assert_eq!(
         r.body,
         json!({ "status": "rejected", "reason": "the account is suspended in Baldosa" })
@@ -452,7 +452,7 @@ async fn other_topics_are_skipped_and_unknown_revokes_retried(pool: PgPool) {
     assert_eq!(r.body, json!({ "status": "skipped" }));
 
     // The issue may still be on its way: 409, so the store retries.
-    let r = store.revoke(ana, Uuid::now_v7(), "baldosa.tile_pass").await;
+    let r = store.revoke(ana, Uuid::now_v7(), "tiles.tile_pass").await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
 }
 
@@ -462,8 +462,8 @@ async fn a_full_revoke_takes_everything_back_once(pool: PgPool) {
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
-    let (grant, _) = store.issue(ana, "baldosa.renewal_pass", 3, json!(7)).await;
-    let r = store.revoke(ana, grant, "baldosa.renewal_pass").await;
+    let (grant, _) = store.issue(ana, "tiles.renewal_pass", 3, json!(7)).await;
+    let r = store.revoke(ana, grant, "tiles.renewal_pass").await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(
         r.body,
@@ -488,7 +488,7 @@ async fn a_revoke_after_partial_use_keeps_what_was_used(pool: PgPool) {
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
-    let (grant, _) = store.issue(ana, "baldosa.tile_pass", 3, json!(30)).await;
+    let (grant, _) = store.issue(ana, "tiles.tile_pass", 3, json!(30)).await;
     for x in [1, 2] {
         let r = rentals::create(
             &pool,
@@ -505,7 +505,7 @@ async fn a_revoke_after_partial_use_keeps_what_was_used(pool: PgPool) {
     }
     assert_eq!(available(&pool, ana, PassKind::Tile, 30).await, 1);
 
-    let r = store.revoke(ana, grant, "baldosa.tile_pass").await;
+    let r = store.revoke(ana, grant, "tiles.tile_pass").await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(
         r.body,
@@ -574,9 +574,7 @@ async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
     let newcomer = Uuid::now_v7();
     // Identity unreachable: retried, nothing written.
     let store = FakeStore::new(&pool, config());
-    let (grant, r) = store
-        .issue(newcomer, "baldosa.tile_pass", 2, json!(14))
-        .await;
+    let (grant, r) = store.issue(newcomer, "tiles.tile_pass", 2, json!(14)).await;
     assert_eq!(r.status, StatusCode::CONFLICT, "{}", r.body);
     assert!(members::get(&pool, newcomer).await.unwrap().is_none());
 
@@ -588,7 +586,7 @@ async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
         .deliver(
             "grant.issued",
             json!({ "grant_id": grant, "order_id": Uuid::now_v7(), "user_id": newcomer,
-                "grant_type": "baldosa.tile_pass", "quantity": 2, "params": { "days": 14 } }),
+                "grant_type": "tiles.tile_pass", "quantity": 2, "params": { "days": 14 } }),
         )
         .await;
     assert_eq!(r.body["status"], "applied", "{}", r.body);
@@ -601,7 +599,7 @@ async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
 
     // Nobody identity knows: rejected for good.
     let (_, r) = store
-        .issue(Uuid::now_v7(), "baldosa.tile_pass", 1, json!(14))
+        .issue(Uuid::now_v7(), "tiles.tile_pass", 1, json!(14))
         .await;
     assert_eq!(
         r.body,
@@ -612,7 +610,7 @@ async fn a_grant_for_a_new_user_creates_them_or_is_retried(pool: PgPool) {
     let other = Uuid::now_v7();
     c.auth.identity_internal_url = fake_identity(other, "suspended").await;
     let store = FakeStore::new(&pool, c);
-    let (_, r) = store.issue(other, "baldosa.tile_pass", 1, json!(14)).await;
+    let (_, r) = store.issue(other, "tiles.tile_pass", 1, json!(14)).await;
     assert_eq!(r.body["status"], "rejected");
     assert!(members::get(&pool, other).await.unwrap().is_none());
 }
@@ -674,10 +672,8 @@ async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
     grant_coins(&pool, ana_id, 500).await;
     let store = FakeStore::new(&pool, config());
     // 14 days is not an offered duration: a pass buys exactly its days.
-    store.issue(ana_id, "baldosa.tile_pass", 2, json!(14)).await;
-    store
-        .issue(ana_id, "baldosa.renewal_pass", 1, json!(7))
-        .await;
+    store.issue(ana_id, "tiles.tile_pass", 2, json!(14)).await;
+    store.issue(ana_id, "tiles.renewal_pass", 1, json!(7)).await;
 
     let s = screen(&app, "/rent/3/-4", &ana).await.to_string();
     assert!(s.contains("Use a tile pass (2 left)"), "{s}");
@@ -787,8 +783,8 @@ async fn a_failed_purchase_uses_no_pass(pool: PgPool) {
     let ana = user(&pool, "Ana").await;
     let bo = user(&pool, "Bo").await;
     let store = FakeStore::new(&pool, config());
-    store.issue(ana, "baldosa.tile_pass", 1, json!(14)).await;
-    store.issue(ana, "baldosa.renewal_pass", 1, json!(60)).await;
+    store.issue(ana, "tiles.tile_pass", 1, json!(14)).await;
+    store.issue(ana, "tiles.renewal_pass", 1, json!(60)).await;
     grant_coins(&pool, bo, 1_000).await;
     rentals::create(
         &pool,
@@ -865,7 +861,7 @@ async fn a_failed_purchase_uses_no_pass(pool: PgPool) {
     )
     .await
     .unwrap();
-    store.issue(ana, "baldosa.tile_pass", 1, json!(7)).await;
+    store.issue(ana, "tiles.tile_pass", 1, json!(7)).await;
     let err = rentals::create(
         &pool,
         &config(),
@@ -886,7 +882,7 @@ async fn the_database_refuses_an_unpaid_rental_and_overused_passes(pool: PgPool)
     fake_wallet::start_current(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
-    let (grant, _) = store.issue(ana, "baldosa.tile_pass", 1, json!(14)).await;
+    let (grant, _) = store.issue(ana, "tiles.tile_pass", 1, json!(14)).await;
     let mut tx = pool.begin().await.unwrap();
     let rental = Uuid::now_v7();
     sqlx::query!(
@@ -1001,7 +997,7 @@ async fn a_rejected_grant_stays_rejected_and_malformed_ones_are_recorded(pool: P
     let grant = Uuid::now_v7();
     let issue = json!({
         "grant_id": grant, "order_id": Uuid::now_v7(), "user_id": ana,
-        "grant_type": "baldosa.tile_pass", "quantity": 1, "params": { "days": 14 },
+        "grant_type": "tiles.tile_pass", "quantity": 1, "params": { "days": 14 },
     });
     let r = store.deliver("grant.issued", issue.clone()).await;
     assert_eq!(r.body["status"], "rejected");
@@ -1039,11 +1035,11 @@ async fn a_rejected_grant_stays_rejected_and_malformed_ones_are_recorded(pool: P
         .deliver(
             "grant.issued",
             json!({ "grant_id": bad, "order_id": Uuid::now_v7(), "user_id": ana,
-                    "grant_type": "baldosa.tile_pass", "quantity": "lots" }),
+                    "grant_type": "tiles.tile_pass", "quantity": "lots" }),
         )
         .await;
     assert_eq!(r.body["status"], "rejected", "{}", r.body);
-    let revoke = store.revoke(ana, bad, "baldosa.tile_pass").await;
+    let revoke = store.revoke(ana, bad, "tiles.tile_pass").await;
     assert_eq!(revoke.status, StatusCode::OK);
     assert_eq!(revoke.body["status"], "not_revocable");
     assert_eq!(revoke.body["used"], 0);
@@ -1057,7 +1053,7 @@ async fn a_retry_after_the_last_pass_replays_instead_of_no_pass_left(pool: PgPoo
     let app = router(AppState::new(pool.clone(), config()).unwrap()).unwrap();
     let (email, ana) = sign_in(&app, "ana@example.com").await;
     let store = FakeStore::new(&pool, config());
-    store.issue(ana, "baldosa.tile_pass", 1, json!(14)).await;
+    store.issue(ana, "tiles.tile_pass", 1, json!(14)).await;
     let body = json!({ "x": 2, "y": 2, "days": "14", "pay_with": "pass" });
     let first = action_keyed(&app, "rental.create", &email, "once", body.clone()).await;
     assert_eq!(first.body["status"], "ok", "{}", first.body);
@@ -1080,7 +1076,7 @@ async fn deleting_a_pass_rental_gives_the_pass_back_and_passes_belong_to_the_ren
     let ana = user(&pool, "Ana").await;
     let bo = user(&pool, "Bo").await;
     let store = FakeStore::new(&pool, config());
-    let (grant, _) = store.issue(ana, "baldosa.tile_pass", 1, json!(14)).await;
+    let (grant, _) = store.issue(ana, "tiles.tile_pass", 1, json!(14)).await;
     let req = RentRequest {
         x: 1,
         y: 1,
@@ -1136,8 +1132,8 @@ async fn a_pass_use_racing_a_revoke_of_the_oldest_lot_takes_the_next(pool: PgPoo
     world(&pool).await;
     let ana = user(&pool, "Ana").await;
     let store = FakeStore::new(&pool, config());
-    let (old, _) = store.issue(ana, "baldosa.tile_pass", 1, json!(14)).await;
-    let (young, _) = store.issue(ana, "baldosa.tile_pass", 1, json!(14)).await;
+    let (old, _) = store.issue(ana, "tiles.tile_pass", 1, json!(14)).await;
+    let (young, _) = store.issue(ana, "tiles.tile_pass", 1, json!(14)).await;
     // A revoke of the oldest lot holds its lock …
     let mut revoke = pool.begin().await.unwrap();
     sqlx::query!(

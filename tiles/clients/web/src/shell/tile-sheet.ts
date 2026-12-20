@@ -173,7 +173,7 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
       const res = await deps.api.screen(actionsRoute);
       return res.kind === 'screen' ? res.screen : null;
     } catch (err) {
-      console.warn('baldosa: tile actions failed', err);
+      console.warn('tiles: tile actions failed', err);
       return null;
     }
   };
@@ -183,7 +183,7 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
     fetchPublicScreen(deps.fetchFn, publicTileUrl(deps.cdnBaseUrl, tile, deps.major)).catch(
       (err: unknown) => {
         if (err instanceof HttpError && err.status === 404) {
-          console.warn('baldosa: no published tile sheet; showing the chunk tile', tile.listing);
+          console.warn('tiles: no published tile sheet; showing the chunk tile', tile.listing);
           return fallbackTileSheet(ref.x, ref.y, tile, deps.cdnBaseUrl, deps.imagePx);
         }
         throw err;
@@ -196,7 +196,7 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
       return asTileSheet(ref.x, ref.y, tile, res.screen);
     })
     .catch((err: unknown) => {
-      console.warn('baldosa: the ad could not be loaded from the CMS', tile.listing, err);
+      console.warn('tiles: the ad could not be loaded from the CMS', tile.listing, err);
       return bucket();
     });
   const [loaded, actions] = await Promise.all([

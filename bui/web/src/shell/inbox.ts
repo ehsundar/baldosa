@@ -22,7 +22,7 @@ export interface InboxOptions {
 export type Unread = number | null;
 
 export interface UnreadPollerOptions {
-  /** The app's API through the gateway, e.g. `/finexito/api`. */
+  /** The app's API through the gateway, e.g. `/todos/api`. */
   readonly apiBaseUrl: string;
   readonly clientId: string;
   readonly fetchFn: typeof fetch;

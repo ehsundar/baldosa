@@ -934,12 +934,12 @@ fn paid_with_name(p: PayWith) -> &'static str {
     }
 }
 
-/// The longest `ad_title` the reminder's template takes (`baldosa.rental-expiring`).
+/// The longest `ad_title` the reminder's template takes (`tiles.rental-expiring`).
 const REMINDER_AD_TITLE_CHARS: usize = 60;
 
 /// One pass of the `rentals-remind` schedule at `now`, in the caller's transaction: marks the rentals
 /// whose paid period ends within `limits.rentals.expiry_reminder_secs` as reminded of that end
-/// ([`repo::remind`]) and returns one `baldosa.rental-expiring` request per rental, for the caller to
+/// ([`repo::remind`]) and returns one `tiles.rental-expiring` request per rental, for the caller to
 /// publish in the same transaction as `tiles.messaging.request`, which messaging takes from the bus. A renewal moves the end, so
 /// the renter is reminded again before the new one.
 pub async fn remind(
@@ -958,7 +958,7 @@ pub async fn remind(
     Ok(due.into_iter().map(|r| reminder(config, &r)).collect())
 }
 
-/// The `baldosa.rental-expiring` request for `r`, correlated with the rental.
+/// The `tiles.rental-expiring` request for `r`, correlated with the rental.
 fn reminder(config: &Config, r: &repo::Reminder) -> bus::Message {
     let ends_at = r
         .ends_at
@@ -990,7 +990,7 @@ fn reminder(config: &Config, r: &repo::Reminder) -> bus::Message {
 }
 
 /// The message template of the rental reminder.
-pub const TEMPLATE_RENTAL_EXPIRING: &str = "baldosa.rental-expiring";
+pub const TEMPLATE_RENTAL_EXPIRING: &str = "tiles.rental-expiring";
 
 /// What one sweep did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

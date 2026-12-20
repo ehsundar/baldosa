@@ -98,7 +98,7 @@ export interface components {
         AuthSettings: {
             /**
              * @description Navigate here to sign in; append `&return_to=<path inside the app>` to come back.
-             * @example /auth/login?app=baldosa
+             * @example /auth/login?app=tiles
              */
             sign_in_url: string;
             /**
@@ -290,7 +290,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description `admin` with the platform permission `baldosa.admin.view`, else `member`.
+             * @description `admin` with the platform permission `tiles.admin.view`, else `member`.
              * @example member
              */
             role: string;

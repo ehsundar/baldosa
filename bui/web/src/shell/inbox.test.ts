@@ -20,7 +20,7 @@ function setup(replies: (() => Response | Promise<Response>)[]) {
     return Promise.resolve(next());
   });
   const poller = new UnreadPoller({
-    apiBaseUrl: '/finexito/api/',
+    apiBaseUrl: '/todos/api/',
     clientId: 'web/1.0.0',
     fetchFn: fetchFn as unknown as typeof fetch,
     onChange: (u) => seen.push(u),
@@ -46,7 +46,7 @@ describe('UnreadPoller', () => {
     ]);
     poller.start();
     await flush();
-    expect(urls[0]).toBe('/finexito/api/v1/inbox/unread');
+    expect(urls[0]).toBe('/todos/api/v1/inbox/unread');
     expect(seen).toEqual([3]);
 
     await vi.advanceTimersByTimeAsync(29_000);

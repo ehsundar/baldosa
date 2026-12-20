@@ -34,7 +34,7 @@ pub fn list_key(template: &str) -> Key {
 }
 
 /// The permission for a content action in a mount: `<app>.content.<action>` (`content.document.save`
-/// in Baldosa → `baldosa.content.document.save`), as the gateway filters permissions per app.
+/// in Baldosa → `tiles.content.document.save`), as the gateway filters permissions per app.
 pub fn permission(app: &str, action_id: &str) -> String {
     format!("{app}.{action_id}")
 }

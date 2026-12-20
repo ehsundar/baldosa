@@ -1,0 +1,30 @@
+{
+  "name": "@todos/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Finexito's web app: the shared BUI shell with Finexito's nav. Built statically, served by Caddy at /todos/.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5174 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "lint": "prettier --check .",
+    "format": "prettier --write .",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4174 --strictPort"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "prettier": "3.10.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.1"
+  },
+  "dependencies": {
+    "@ehsandar/bui": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

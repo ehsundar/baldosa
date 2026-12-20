@@ -2,8 +2,8 @@
 //! the gateway; the caller is built from the gateway's `X-Auth-*` headers on every request, plus their
 //! Baldosa member row (the display name they chose here, Baldosa's own suspension).
 //!
-//! - **Admins** are whoever has the platform permission `baldosa.admin.view` (screens) and
-//!   `baldosa.admin.*` (actions), from `X-Auth-Permissions` (ADR-0023). Baldosa stores no role.
+//! - **Admins** are whoever has the platform permission `tiles.admin.view` (screens) and
+//!   `tiles.admin.*` (actions), from `X-Auth-Permissions` (ADR-0023). Baldosa stores no role.
 //! - **First sight:** a new id gets its member row and the welcome bonus, in one transaction.
 //! - **Suspended** members (in Baldosa) act as visitors. People suspended on the platform never reach
 //!   Baldosa signed in (identity ends their sessions); their tiles leave the wall on

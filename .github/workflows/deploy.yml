@@ -59,10 +59,10 @@ jobs:
     needs: ref-guard
     uses: ./.github/workflows/bui.yml
 
-  finexito-checks:
-    name: finexito web checks
+  todos-checks:
+    name: todos web checks
     needs: ref-guard
-    uses: ./.github/workflows/finexito.yml
+    uses: ./.github/workflows/todos.yml
 
   cms-checks:
     name: cms web checks
@@ -128,9 +128,9 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: Build (served at /baldosa/, API on the same origin)
+      - name: Build (served at /tiles/, API on the same origin)
         env:
-          VITE_API_BASE_URL: /baldosa/api
+          VITE_API_BASE_URL: /tiles/api
         run: pnpm build
       - name: Release tarball
         run: tar -czf "$GITHUB_WORKSPACE/tiles-web.tar.gz" -C dist .
@@ -141,14 +141,14 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  finexito-web:
-    name: build finexito-web
+  todos-web:
+    name: build todos-web
     needs: ref-guard
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: finexito/web
+        working-directory: todos/web
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -160,14 +160,14 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: Build (served at /finexito/, API on the same origin)
+      - name: Build (served at /todos/, API on the same origin)
         run: pnpm build
       - name: Release tarball
-        run: tar -czf "$GITHUB_WORKSPACE/finexito-web.tar.gz" -C dist .
+        run: tar -czf "$GITHUB_WORKSPACE/todos-web.tar.gz" -C dist .
       - uses: actions/upload-artifact@v4
         with:
-          name: release-finexito-web
-          path: finexito-web.tar.gz
+          name: release-todos-web
+          path: todos-web.tar.gz
           retention-days: 7
           if-no-files-found: error
 
@@ -265,7 +265,7 @@ jobs:
 
   deploy:
     name: deploy to the VM + smoke test
-    needs: [rust-checks, bui-checks, finexito-checks, cms-checks, store-checks, web-checks, binary, tiles-web, finexito-web, cms-web, store-web, admin-web]
+    needs: [rust-checks, bui-checks, todos-checks, cms-checks, store-checks, web-checks, binary, tiles-web, todos-web, cms-web, store-web, admin-web]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
@@ -316,13 +316,13 @@ jobs:
             \$d config /opt/platform/src --releases-follow
             # Messaging's shared secrets first, so the apps restart with them.
             if [ '$MESSAGING_ENABLED' = true ]; then \$d messaging-link; fi
-            apps='identity tiles finexito cms bus'
+            apps='identity tiles todos cms bus'
             if [ '$STORE_ENABLED' = true ]; then apps=\"\$apps store\"; fi
             if [ '$MESSAGING_ENABLED' = true ]; then apps=\"\$apps messaging\"; fi
             \$d release baldosa $GITHUB_SHA \$r/baldosa.tar.gz \$apps
             \$d release tiles-web $GITHUB_SHA \$r/tiles-web.tar.gz
             \$d release landing $GITHUB_SHA \$r/landing.tar.gz
-            \$d release finexito-web $GITHUB_SHA \$r/finexito-web.tar.gz
+            \$d release todos-web $GITHUB_SHA \$r/todos-web.tar.gz
             \$d release cms-web $GITHUB_SHA \$r/cms-web.tar.gz
             if [ '$STORE_ENABLED' = true ]; then
               \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
@@ -341,7 +341,7 @@ jobs:
 
       - name: Public check
         run: |
-          paths="/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /bus/api/healthz /"
+          paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /"
           if [ "$STORE_ENABLED" = true ]; then paths="$paths /store/api/healthz /store/"; fi
           if [ "$MESSAGING_ENABLED" = true ]; then paths="$paths /messaging/api/healthz"; fi
           for p in $paths; do

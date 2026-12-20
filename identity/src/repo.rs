@@ -786,7 +786,7 @@ mod role_tests {
 
     #[test]
     fn role_names() {
-        for ok in ["admin", "cms.editor", "baldosa.admin", "a1_b"] {
+        for ok in ["admin", "cms.editor", "tiles.admin", "a1_b"] {
             assert!(is_role_name(ok), "{ok}");
         }
         for bad in [

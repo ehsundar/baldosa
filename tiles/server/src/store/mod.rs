@@ -6,7 +6,7 @@
 //!
 //! | Route | |
 //! |---|---|
-//! | `GET /internal/store/grant-types` | `baldosa.tile_pass {days}`, `baldosa.renewal_pass {days}` |
+//! | `GET /internal/store/grant-types` | `tiles.tile_pass {days}`, `tiles.renewal_pass {days}` |
 //! | `POST /internal/store/grants/describe` | How grants read in the store (`422` for one Baldosa refuses) |
 //!
 //! Grant events come from the one bus (ADR-0034): the subscription `tiles.grants` takes

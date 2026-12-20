@@ -617,9 +617,9 @@ mod tests {
         assert_eq!(c.server.bind, "127.0.0.1:8085");
         assert_eq!(c.server.internal_bind, "127.0.0.1:8086");
         assert_eq!(c.payments.provider, ProviderKind::Dev);
-        assert_eq!(c.subscribers["baldosa"].secret, "dev-baldosa-store-secret");
+        assert_eq!(c.subscribers["tiles"].secret, "dev-tiles-store-secret");
         // Baldosa's grants are applied by its app on the bus, `tiles`.
-        assert_eq!(c.subscribers["baldosa"].bus_app("baldosa"), "tiles");
+        assert_eq!(c.subscribers["tiles"].bus_app("tiles"), "tiles");
     }
 
     #[test]
@@ -629,7 +629,7 @@ mod tests {
             environment = "production"
             [payments]
             provider = "dev"
-            [subscribers.baldosa]
+            [subscribers.tiles]
             secret = "short"
             [coins.per_major_unit]
             usd = "nope"
@@ -637,7 +637,7 @@ mod tests {
         )
         .unwrap();
         assert!(!c.payments_available());
-        assert!(c.subscriber_problem("baldosa").is_some());
+        assert!(c.subscriber_problem("tiles").is_some());
         assert!(!c.coins.per_major_unit.contains_key("usd"));
         assert!(c.problems().len() >= 3, "{:?}", c.problems());
     }

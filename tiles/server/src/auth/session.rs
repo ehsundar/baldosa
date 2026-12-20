@@ -27,12 +27,12 @@ use crate::{app::AppState, error::ApiError, routes::health::DATABASE_UNAVAILABLE
 
 /// The CSRF header every non-bearer state-changing request must carry (`tiles/docs/auth.md` §2).
 pub const CSRF_HEADER: &str = gateway::CSRF;
-/// This app's id: every action needs `baldosa.<action id>` (ADR-0023).
-pub const APP: &str = "baldosa";
+/// This app's id: every action needs `tiles.<action id>` (ADR-0023).
+pub const APP: &str = "tiles";
 /// Opening the admin screens; whoever has it is a Baldosa admin.
-pub const ADMIN_VIEW: &str = "baldosa.admin.view";
+pub const ADMIN_VIEW: &str = "tiles.admin.view";
 /// Uploading and re-cropping pictures (`/v1/media/…`).
-pub const MEDIA_UPLOAD: &str = "baldosa.media.upload";
+pub const MEDIA_UPLOAD: &str = "tiles.media.upload";
 
 /// The signed-in member behind a request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,7 +51,7 @@ pub struct SessionUser {
 }
 
 impl SessionUser {
-    /// A Baldosa admin: has the platform permission `baldosa.admin.view`.
+    /// A Baldosa admin: has the platform permission `tiles.admin.view`.
     pub fn is_admin(&self) -> bool {
         self.can(ADMIN_VIEW)
     }
@@ -95,7 +95,7 @@ pub struct MaybeUser(pub Option<SessionUser>);
 #[derive(Debug, Clone)]
 pub struct User(pub SessionUser);
 
-/// A signed-in admin (401 when signed out, 403 without `baldosa.admin.view`).
+/// A signed-in admin (401 when signed out, 403 without `tiles.admin.view`).
 #[derive(Debug, Clone)]
 pub struct Admin(pub SessionUser);
 
@@ -138,7 +138,7 @@ pub struct UserView {
     pub email: String,
     pub display_name: String,
     pub avatar_url: Option<String>,
-    /// `admin` with the platform permission `baldosa.admin.view`, else `member`.
+    /// `admin` with the platform permission `tiles.admin.view`, else `member`.
     #[schema(example = "member")]
     pub role: String,
 }

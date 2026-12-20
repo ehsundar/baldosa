@@ -28,7 +28,7 @@ fn broken() -> Config {
         provider = "dev"
         [coins.per_major_unit]
         eur = "-1"
-        [subscribers.baldosa]
+        [subscribers.tiles]
         internal_url = "http://127.0.0.1:9/internal/store"
         secret = "short"
         [subscribers.good]
@@ -127,7 +127,7 @@ async fn a_broken_part_fails_alone(pool: PgPool) {
     let report = seed::run(&AppState::new(c.clone(), pool.clone()))
         .await
         .unwrap();
-    assert!(report.contains("baldosa"), "{report}");
+    assert!(report.contains("tiles"), "{report}");
     let (s, _) = send(
         router(AppState::new(c.clone(), pool.clone())),
         Request::get("/healthz").body(Body::empty()).unwrap(),
@@ -156,14 +156,14 @@ async fn a_broken_part_fails_alone(pool: PgPool) {
 
     // The misconfigured app: unhealthy, its products not savable, its calls refused. The other app's
     // calls still work.
-    let healthy: bool = sqlx::query_scalar!("SELECT healthy FROM subscribers WHERE id = 'baldosa'")
+    let healthy: bool = sqlx::query_scalar!("SELECT healthy FROM subscribers WHERE id = 'tiles'")
         .fetch_one(&pool)
         .await
         .unwrap();
     assert!(!healthy);
     let path = format!("/internal/wallet/users/{member}");
     assert_eq!(
-        internal(&c, &pool, "baldosa", "short", &path).await,
+        internal(&c, &pool, "tiles", "short", &path).await,
         StatusCode::UNAUTHORIZED
     );
     assert_eq!(
@@ -189,7 +189,7 @@ async fn a_broken_part_fails_alone(pool: PgPool) {
         )
     };
     let r = save(json!({ "sku": "pass", "plan": "coins", "name": "Pass", "prices": { "usd": 100 },
-                        "grants": [ { "type": "baldosa.tile_pass", "quantity": 1, "params": { "days": 30 } } ] }))
+                        "grants": [ { "type": "tiles.tile_pass", "quantity": 1, "params": { "days": 30 } } ] }))
     .await;
     assert!(
         r["status"] == "invalid" && r.to_string().contains("configuration problem"),
@@ -214,7 +214,7 @@ async fn a_broken_part_fails_alone(pool: PgPool) {
         text.contains("Configuration problems") && text.contains("Payments unavailable"),
         "{text}"
     );
-    assert!(text.contains("App baldosa switched off"), "{text}");
+    assert!(text.contains("App tiles switched off"), "{text}");
 }
 
 #[sqlx::test(migrations = false)]

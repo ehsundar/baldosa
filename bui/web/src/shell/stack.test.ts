@@ -48,12 +48,12 @@ describe('stack', () => {
 
 describe('base path', () => {
   it('maps routes to URLs and back', () => {
-    const base = normaliseBase('/finexito/');
-    expect(base).toBe('/finexito');
-    expect(stripBase('/finexito', base)).toBe('/');
-    expect(stripBase('/finexito/todos/1', base)).toBe('/todos/1');
-    expect(withBase('/', base)).toBe('/finexito/');
-    expect(withBase('/todos?x=1', base)).toBe('/finexito/todos?x=1');
+    const base = normaliseBase('/todos/');
+    expect(base).toBe('/todos');
+    expect(stripBase('/todos', base)).toBe('/');
+    expect(stripBase('/todos/todos/1', base)).toBe('/todos/1');
+    expect(withBase('/', base)).toBe('/todos/');
+    expect(withBase('/todos?x=1', base)).toBe('/todos/todos?x=1');
     expect(withBase('https://example.org', base)).toBe('https://example.org');
   });
 });

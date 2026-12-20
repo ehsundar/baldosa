@@ -4,9 +4,9 @@ import { AdminApp, navFor, parseRegistry, parseSection, probe, type RegisteredAp
 
 const apps: RegisteredApp[] = [
   { id: 'platform', name: 'Platform', path: '/admin', api: '/auth/admin' },
-  { id: 'baldosa', name: 'Baldosa', path: '/baldosa', api: '/baldosa/api' },
+  { id: 'tiles', name: 'Baldosa', path: '/tiles', api: '/tiles/api' },
   { id: 'cms', name: 'CMS', path: '/c', api: '/c/api' },
-  { id: 'finexito', name: 'Finexito', path: '/finexito', api: '/finexito/api' },
+  { id: 'todos', name: 'Finexito', path: '/todos', api: '/todos/api' },
 ];
 
 const section = (app: string, name: string, routes: string[]) => ({
@@ -31,12 +31,12 @@ function fakeFetch(calls: string[]): typeof fetch {
       return Promise.resolve(
         json(200, section('platform', 'Platform', ['/admin', '/admin/users'])),
       );
-    if (url === '/baldosa/api/v1/admin')
+    if (url === '/tiles/api/v1/admin')
       return Promise.resolve(
-        json(200, section('baldosa', 'Baldosa', ['/admin/vouchers', '/tile/1/2'])),
+        json(200, section('tiles', 'Baldosa', ['/admin/vouchers', '/tile/1/2'])),
       );
     if (url === '/c/api/v1/admin') return Promise.resolve(json(403, { error: 'forbidden' }));
-    if (url === '/finexito/api/v1/admin') return Promise.resolve(new Response('', { status: 502 }));
+    if (url === '/todos/api/v1/admin') return Promise.resolve(new Response('', { status: 502 }));
     if (url.startsWith('/auth/admin/v1/ui/screens/admin'))
       return Promise.resolve(
         json(200, {
@@ -73,16 +73,16 @@ describe('admin site', () => {
         app: apps[1]!,
         kind: 'section',
         section: parseSection(
-          section('baldosa', 'Baldosa', ['/admin', '/admin/users', '/elsewhere']),
+          section('tiles', 'Baldosa', ['/admin', '/admin/users', '/elsewhere']),
         )!,
       },
       { app: apps[2]!, kind: 'none' },
       { app: apps[3]!, kind: 'offline' },
     ]);
     expect(nav.map((n) => [n.group, n.route, n.note])).toEqual([
-      ['Baldosa', '/baldosa', undefined],
-      ['Baldosa', '/baldosa/users', undefined],
-      ['Finexito', '/finexito', 'Offline'],
+      ['Baldosa', '/tiles', undefined],
+      ['Baldosa', '/tiles/users', undefined],
+      ['Finexito', '/todos', 'Offline'],
     ]);
   });
 

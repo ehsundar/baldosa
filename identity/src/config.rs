@@ -58,7 +58,7 @@ pub struct PeopleConfig {
     pub erase_interval_secs: u64,
 }
 
-/// A role: what it is for, and the permission patterns it grants (`baldosa.rental.create`,
+/// A role: what it is for, and the permission patterns it grants (`tiles.rental.create`,
 /// `cms.admin.*`, `*`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -426,20 +426,20 @@ mod tests {
     fn roles_grant_permission_patterns_per_app() {
         let c = Config::defaults().unwrap();
         assert_eq!(c.default_roles, ["member"]);
-        let member = c.permissions_for(&["member".into()], "baldosa");
-        assert!(member.contains(&"baldosa.rental.create".to_owned()));
-        assert!(member.iter().all(|p| p.starts_with("baldosa.")));
+        let member = c.permissions_for(&["member".into()], "tiles");
+        assert!(member.contains(&"tiles.rental.create".to_owned()));
+        assert!(member.iter().all(|p| p.starts_with("tiles.")));
         assert_eq!(c.permissions_for(&["admin".into()], "cms"), ["*"]);
         assert_eq!(
             c.permissions_for(&["cms.editor".into(), "gone".into()], "cms"),
             ["cms.admin.*"]
         );
         assert!(
-            c.permissions_for(&["cms.editor".into()], "baldosa")
+            c.permissions_for(&["cms.editor".into()], "tiles")
                 .is_empty()
         );
-        assert!(is_permission_pattern("baldosa.admin.*"));
-        assert!(!is_permission_pattern("baldosa.*.x"));
+        assert!(is_permission_pattern("tiles.admin.*"));
+        assert!(!is_permission_pattern("tiles.*.x"));
     }
 
     use super::*;
@@ -447,7 +447,7 @@ mod tests {
     #[test]
     fn defaults_load_and_offer_no_method_until_configured() {
         let mut c = Config::defaults().unwrap();
-        let app = c.app("baldosa").unwrap().clone();
+        let app = c.app("tiles").unwrap().clone();
         assert!(c.methods_for(&app).is_empty());
         c.dev_auth = true;
         c.google.client_id = "id".into();
@@ -464,10 +464,10 @@ mod tests {
         c.server.public_origin = "https://ehsandar.dev".into();
         c.signing.private_key = "x".into();
         assert!(c.validate().is_err(), "the dev service secret is refused");
-        c.apps.get_mut("baldosa").unwrap().service_secret = "s".repeat(40);
+        c.apps.get_mut("tiles").unwrap().service_secret = "s".repeat(40);
         c.validate().unwrap();
         // Finexito has no internal API access, so no secret.
-        assert!(c.app("finexito").unwrap().service_secret.is_empty());
+        assert!(c.app("todos").unwrap().service_secret.is_empty());
         c.dev_auth = true;
         assert!(c.validate().is_err());
     }

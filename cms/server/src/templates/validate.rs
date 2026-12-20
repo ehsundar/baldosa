@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn an_ad_is_checked_field_by_field() {
         let (t, l) = setup();
-        let ad = t.get("baldosa.ad").unwrap();
+        let ad = t.get("tiles.ad").unwrap();
         let id = Uuid::now_v7();
         let ok = check(
             ad,
@@ -455,7 +455,7 @@ mod tests {
     #[test]
     fn a_body_projects_as_plain_text() {
         let (t, l) = setup();
-        let body = t.get("finexito.task-body").unwrap();
+        let body = t.get("todos.task-body").unwrap();
         let c = check(
             body,
             &params(&[("body", "# Plan\n\n- *one*\n- two".into())]),
@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn the_tile_image_projects_its_facts() {
         let (t, l) = setup();
-        let ad = t.get("baldosa.ad").unwrap();
+        let ad = t.get("tiles.ad").unwrap();
         let id = Uuid::now_v7();
         let c = check(
             ad,

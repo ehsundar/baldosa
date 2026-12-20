@@ -278,7 +278,7 @@ async fn an_invitation_reaches_the_inbox_and_the_dev_outbox(pool: PgPool) {
     let b = res.into_body().collect().await.unwrap().to_bytes();
     assert!(String::from_utf8_lossy(&b).contains("Ben Ortiz"));
     let res = router(w.state.clone())
-        .oneshot(html("baldosa.admin.view"))
+        .oneshot(html("tiles.admin.view"))
         .await
         .unwrap();
     assert_eq!(res.status(), StatusCode::FORBIDDEN);

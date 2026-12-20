@@ -19,7 +19,7 @@ import {
 } from '@ehsandar/bui';
 
 /** `Baldosa-Client` value for this build. */
-export const CLIENT_ID = `web/${__BALDOSA_VERSION__}`;
+export const CLIENT_ID = `web/${__TILES_VERSION__}`;
 
 export class HttpError extends Error {
   constructor(

@@ -370,7 +370,7 @@ async fn plan_form(ctx: &Ctx, slug: Option<&str>) -> Result<Screen, ApiError> {
     let slug_field: Component = match e {
         Some(p) => hidden("slug", p.slug.clone()).into(),
         None => text_field("slug", "Slug")
-            .placeholder("baldosa-tiles")
+            .placeholder("tiles-passes")
             .autocapitalise(bui::Autocapitalise::None)
             .required()
             .max_len(max(l.slug_chars))

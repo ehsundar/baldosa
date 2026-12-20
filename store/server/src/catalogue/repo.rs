@@ -83,7 +83,7 @@ pub fn check_plan(p: &PlanInput, config: &Config) -> Vec<FieldError> {
     {
         e.push(err(
             "cms_fragment",
-            "The name of a CMS fragment, like baldosa-tiles.",
+            "The name of a CMS fragment, like tiles-passes.",
         ));
     }
     e

@@ -144,7 +144,7 @@ async fn an_invited_person_gets_the_invitation_end_to_end(pool: PgPool) {
     let cleo = w.add(person("cleo@example.com", None, true));
     let dan = w.add(person("dan@example.com", None, false));
 
-    w.created(ana, "invited", Some("baldosa"), Some(ben)).await;
+    w.created(ana, "invited", Some("tiles"), Some(ben)).await;
     // Signed in on their own, or invited by nobody (identity's CLI): no invitation.
     w.created(cleo, "sign_in", None, None).await;
     w.created(dan, "invited", Some("platform"), None).await;
@@ -163,7 +163,7 @@ async fn an_invited_person_gets_the_invitation_end_to_end(pool: PgPool) {
         (ana, "platform.invitation", "messaging", "planned")
     );
     assert_eq!(inviter.as_deref(), Some(ben.to_string().as_str()));
-    assert_eq!(params["join_url"], "https://ehsandar.dev/baldosa/");
+    assert_eq!(params["join_url"], "https://ehsandar.dev/tiles/");
 
     let (title, link): (String, Option<String>) =
         sqlx::query_as("SELECT title, link FROM inbox_items WHERE user_id = $1")
@@ -175,7 +175,7 @@ async fn an_invited_person_gets_the_invitation_end_to_end(pool: PgPool) {
         (title.as_str(), link.as_deref()),
         (
             "Welcome to ehsandar.dev",
-            Some("https://ehsandar.dev/baldosa/")
+            Some("https://ehsandar.dev/tiles/")
         )
     );
     let (masked, content): (String, Value) = sqlx::query_as(
@@ -192,7 +192,7 @@ async fn an_invited_person_gets_the_invitation_end_to_end(pool: PgPool) {
     assert_eq!(content["subject"], "Ben Ortiz invited you to ehsandar.dev");
 
     // Re-delivered by identity under a new bus message: still one invitation (key invitation:<id>).
-    w.created(ana, "invited", Some("baldosa"), Some(ben)).await;
+    w.created(ana, "invited", Some("tiles"), Some(ben)).await;
     w.settle().await;
     assert_eq!(
         count(
@@ -220,7 +220,7 @@ async fn an_erased_person_is_forgotten(pool: PgPool) {
     let w = world(&pool).await;
     let ana = w.add(person("ana.lopez@example.com", None, false));
     let ben = w.add(person("ben@example.com", Some("Ben Ortiz"), true));
-    w.created(ana, "invited", Some("baldosa"), Some(ben)).await;
+    w.created(ana, "invited", Some("tiles"), Some(ben)).await;
     w.settle().await;
     sqlx::query(
         "INSERT INTO preferences (user_id, category, channel, enabled, source)

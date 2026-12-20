@@ -15,8 +15,8 @@ pub use params::{Param, ParamType, Value as ParamValue, Values};
 /// Every template file, compiled in. A new file needs its line here (a test checks the directory).
 pub const FILES: &[(&str, &str)] = &[
     (
-        "baldosa.rental-expiring.toml",
-        include_str!("../../templates/baldosa.rental-expiring.toml"),
+        "tiles.rental-expiring.toml",
+        include_str!("../../templates/tiles.rental-expiring.toml"),
     ),
     (
         "platform.invitation.toml",
@@ -128,7 +128,7 @@ struct File {
 /// A loaded, checked message template.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Template {
-    /// `<app>.<name>`, e.g. `baldosa.rental-expiring`.
+    /// `<app>.<name>`, e.g. `tiles.rental-expiring`.
     pub id: String,
     /// Shown in the admin only.
     pub name: String,
@@ -428,7 +428,7 @@ mod tests {
     }
 
     const BASE: &str = r#"
-id = "baldosa.rental-expiring"
+id = "tiles.rental-expiring"
 name = "Rental about to expire"
 category = "transactional"
 channels = ["inbox", "email"]
@@ -447,18 +447,18 @@ max_len = 60
 required = false
 [sample]
 x = 12
-tile_url = "https://ehsandar.dev/baldosa/@12,40"
+tile_url = "https://ehsandar.dev/tiles/@12,40"
 "#;
 
     fn one(text: &str) -> Result<Template, TemplateError> {
-        Templates::from_files(&[("baldosa.rental-expiring.toml", text)], &limits())
-            .map(|t| t.get("baldosa.rental-expiring").cloned().unwrap())
+        Templates::from_files(&[("tiles.rental-expiring.toml", text)], &limits())
+            .map(|t| t.get("tiles.rental-expiring").cloned().unwrap())
     }
 
     #[test]
     fn bad_templates_are_refused() {
         let ok = one(BASE).unwrap();
-        assert_eq!(ok.senders, vec!["baldosa"]);
+        assert_eq!(ok.senders, vec!["tiles"]);
         for (what, text) in [
             (
                 "unknown key",
@@ -474,7 +474,7 @@ tile_url = "https://ehsandar.dev/baldosa/@12,40"
             ("twice", BASE.replace("name = \"tile_url\"", "name = \"x\"")),
             (
                 "bad id",
-                BASE.replace("baldosa.rental-expiring\"", "Baldosa.x\""),
+                BASE.replace("tiles.rental-expiring\"", "Baldosa.x\""),
             ),
             (
                 "invitation for members",

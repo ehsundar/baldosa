@@ -290,7 +290,7 @@ pub async fn post_action(
     }
     let entry = actions::find(&action_id).ok_or(ApiError::NotFound)?;
     check_access(entry.access, viewer.as_ref(), &state.config)?;
-    // Every action needs `baldosa.<action id>` (ADR-0023); without it the user sees a banner.
+    // Every action needs `tiles.<action id>` (ADR-0023); without it the user sees a banner.
     if let Some(u) = &viewer
         && !u.can(&bui_server::permissions::for_action(
             crate::auth::session::APP,

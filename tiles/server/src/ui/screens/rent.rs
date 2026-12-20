@@ -569,5 +569,5 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
 
 /// The CMS's ad picker for `rental`: picking (or making) an ad runs `rental.attach_ad`.
 pub fn ad_picker_route(rental: uuid::Uuid) -> String {
-    format!("/content/pick/baldosa.ad?then=rental.attach_ad&rental_id={rental}")
+    format!("/content/pick/tiles.ad?then=rental.attach_ad&rental_id={rental}")
 }

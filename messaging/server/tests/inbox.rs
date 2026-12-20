@@ -17,7 +17,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-const MEMBER: &str = "baldosa.inbox.*";
+const MEMBER: &str = "tiles.inbox.*";
 
 async fn state(pool: &PgPool) -> AppState {
     migrate(pool).await.unwrap();
@@ -79,7 +79,7 @@ fn as_user(
 
 async fn screen(s: &AppState, user: Uuid, perms: &str, route: &str) -> (StatusCode, Value) {
     let req = as_user(
-        Request::get(format!("/v1/mounts/baldosa/ui/screens{route}")),
+        Request::get(format!("/v1/mounts/tiles/ui/screens{route}")),
         user,
         perms,
     )
@@ -91,7 +91,7 @@ async fn screen(s: &AppState, user: Uuid, perms: &str, route: &str) -> (StatusCo
 
 async fn act(s: &AppState, user: Uuid, perms: &str, action: &str, params: Value) -> Value {
     let req = as_user(
-        Request::post(format!("/v1/mounts/baldosa/ui/actions/{action}")),
+        Request::post(format!("/v1/mounts/tiles/ui/actions/{action}")),
         user,
         perms,
     )
@@ -105,13 +105,9 @@ async fn act(s: &AppState, user: Uuid, perms: &str, action: &str, params: Value)
 }
 
 async fn unread(s: &AppState, user: Uuid) -> (i64, String) {
-    let req = as_user(
-        Request::get("/v1/mounts/baldosa/inbox/unread"),
-        user,
-        MEMBER,
-    )
-    .body(Body::empty())
-    .unwrap();
+    let req = as_user(Request::get("/v1/mounts/tiles/inbox/unread"), user, MEMBER)
+        .body(Body::empty())
+        .unwrap();
     let (status, v, etag) = call(s, req).await;
     assert_eq!(status, StatusCode::OK, "{v}");
     assert_eq!(
@@ -129,12 +125,12 @@ async fn the_inbox_is_the_persons_and_needs_the_hosts_permission(pool: PgPool) {
     item(&pool, ana, "Your rental ends tomorrow", false).await;
     let his = item(&pool, ben, "Ben's message", false).await;
 
-    let req = Request::get("/v1/mounts/baldosa/ui/screens/inbox")
+    let req = Request::get("/v1/mounts/tiles/ui/screens/inbox")
         .body(Body::empty())
         .unwrap();
     assert_eq!(call(&s, req).await.0, StatusCode::UNAUTHORIZED);
     assert_eq!(
-        screen(&s, ana, "finexito.inbox.*", "/inbox").await.0,
+        screen(&s, ana, "todos.inbox.*", "/inbox").await.0,
         StatusCode::FORBIDDEN,
         "another app's permission does not open Baldosa's inbox"
     );
@@ -160,7 +156,7 @@ async fn the_inbox_is_the_persons_and_needs_the_hosts_permission(pool: PgPool) {
     // The bell: a count with an ETag; the same count is 304.
     let (n, etag) = unread(&s, ana).await;
     assert_eq!(n, 2);
-    let req = as_user(Request::get("/v1/mounts/baldosa/inbox/unread"), ana, MEMBER)
+    let req = as_user(Request::get("/v1/mounts/tiles/inbox/unread"), ana, MEMBER)
         .header("if-none-match", &etag)
         .body(Body::empty())
         .unwrap();
@@ -182,7 +178,7 @@ async fn the_inbox_is_the_persons_and_needs_the_hosts_permission(pool: PgPool) {
 
     // Someone else's item cannot be touched.
     let req = as_user(
-        Request::post("/v1/mounts/baldosa/ui/actions/inbox.archive"),
+        Request::post("/v1/mounts/tiles/ui/actions/inbox.archive"),
         ana,
         MEMBER,
     )
@@ -204,7 +200,7 @@ async fn archiving_hides_items(pool: PgPool) {
     let r = act(
         &s,
         ana,
-        "baldosa.inbox.read",
+        "tiles.inbox.read",
         "inbox.archive",
         json!({"id": first}),
     )
@@ -230,7 +226,7 @@ async fn archiving_hides_items(pool: PgPool) {
 
     // Writes need the CSRF header, as every write from a browser.
     let req = as_user(
-        Request::post("/v1/mounts/baldosa/ui/actions/inbox.archive_all"),
+        Request::post("/v1/mounts/tiles/ui/actions/inbox.archive_all"),
         ana,
         MEMBER,
     )
@@ -263,7 +259,7 @@ async fn preferences_are_shown_and_saved(pool: PgPool) {
         text.contains(r#""name":"marketing.email","type":"toggle","value":false"#),
         "{text}"
     );
-    let (status, _) = screen(&s, ana, "baldosa.inbox.read", "/inbox/preferences").await;
+    let (status, _) = screen(&s, ana, "tiles.inbox.read", "/inbox/preferences").await;
     assert_eq!(
         status,
         StatusCode::FORBIDDEN,
@@ -301,7 +297,7 @@ async fn preferences_are_shown_and_saved(pool: PgPool) {
     let forbidden = act(
         &s,
         ana,
-        "baldosa.inbox.read",
+        "tiles.inbox.read",
         "inbox.preferences.save",
         json!({ "service.email": true }),
     )

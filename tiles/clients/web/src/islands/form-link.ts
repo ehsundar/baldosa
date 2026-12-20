@@ -5,7 +5,7 @@
  * the enclosing form (or, outside a form, the screen's shadow root) — no shared state.
  */
 
-export const ISLAND_FIELD_EVENT = 'baldosa-island-field';
+export const ISLAND_FIELD_EVENT = 'tiles-island-field';
 
 /** The tile picture as `image_upload` currently has it. */
 export interface TileImage {

@@ -26,15 +26,15 @@ fn id(n: u128) -> Uuid {
 /// Ana, a member, or (`admin`) with the platform permissions of an admin (ADR-0037).
 fn user(admin: bool) -> SessionUser {
     let permissions = if admin {
-        bui_server::permissions::Permissions::new(["baldosa.*"])
+        bui_server::permissions::Permissions::new(["tiles.*"])
     } else {
         bui_server::permissions::Permissions::new([
-            "baldosa.profile.update",
-            "baldosa.session.revoke_all",
-            "baldosa.rental.*",
-            "baldosa.listing.report",
-            "baldosa.media.upload",
-            "baldosa.content.document.*",
+            "tiles.profile.update",
+            "tiles.session.revoke_all",
+            "tiles.rental.*",
+            "tiles.listing.report",
+            "tiles.media.upload",
+            "tiles.content.document.*",
         ])
     };
     SessionUser {
@@ -283,13 +283,13 @@ mod coins {
     #[test]
     fn wallet_with_passes_on_the_web() {
         let mut c = config();
-        c.public.web_base_url = "https://ehsandar.dev/baldosa".into();
+        c.public.web_base_url = "https://ehsandar.dev/tiles".into();
         let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
         let ios = bui::Capabilities::from_headers(None, None, Some("ios/1.0.0")).unwrap();
         let buy = wallet::buy_passes_url(&c, &web, "/wallet");
         assert_eq!(
             buy.as_deref(),
-            Some("https://ehsandar.dev/store/plans/baldosa-tiles?return=/baldosa/wallet")
+            Some("https://ehsandar.dev/store/plans/tiles-passes?return=/tiles/wallet")
         );
         let url = wallet::store_wallet_url(&c, &web);
         assert_eq!(url.as_deref(), Some("https://ehsandar.dev/store/wallet"));
@@ -317,7 +317,7 @@ mod coins {
     #[test]
     fn wallet_empty_on_the_web() {
         let mut c = config();
-        c.public.web_base_url = "https://ehsandar.dev/baldosa".into();
+        c.public.web_base_url = "https://ehsandar.dev/tiles".into();
         let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
         insta::assert_json_snapshot!(checked(wallet::screen(
             Some(0),
@@ -364,7 +364,7 @@ mod coins {
         c.public.web_base_url = "https://x.example".into();
         assert_eq!(
             wallet::buy_passes_url(&c, &web, "/wallet").as_deref(),
-            Some("https://x.example/store/plans/baldosa-tiles?return=/wallet")
+            Some("https://x.example/store/plans/tiles-passes?return=/wallet")
         );
         assert_eq!(wallet::buy_passes_url(&c, &ios, "/wallet"), None);
         assert_eq!(

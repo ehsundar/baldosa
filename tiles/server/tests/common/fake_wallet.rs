@@ -21,7 +21,7 @@ use tiles::{config::Config, store::signature};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub const SECRET: &str = "dev-baldosa-store-secret";
+pub const SECRET: &str = "dev-tiles-store-secret";
 
 // --- the fake store wallet -----------------------------------------------------------------------
 
@@ -141,7 +141,7 @@ fn guard(
 ) -> Option<Response> {
     let get = |n: &str| headers.get(n).and_then(|v| v.to_str().ok());
     s.lock().unwrap().calls.push(path.to_owned());
-    if get(signature::SUBSCRIBER_HEADER) != Some("baldosa") {
+    if get(signature::SUBSCRIBER_HEADER) != Some("tiles") {
         return Some(answer(
             StatusCode::UNAUTHORIZED,
             json!({"error": "unauthorized"}),

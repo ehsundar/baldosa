@@ -464,7 +464,7 @@ async fn sign_out_everywhere_ends_every_platform_session(pool: PgPool) {
     assert_eq!(r.body["then"]["type"], "sign_out");
     assert_eq!(
         seen.lock().unwrap().as_slice(),
-        [format!("{ana_id} Bearer dev-baldosa-service-secret")]
+        [format!("{ana_id} Bearer dev-tiles-service-secret")]
     );
 }
 
@@ -554,7 +554,7 @@ async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        send(&app, admin_screen("baldosa.admin.*")).await.status,
+        send(&app, admin_screen("tiles.admin.*")).await.status,
         StatusCode::OK
     );
     // Losing the permission demotes on the next request (the cache compares permissions).
@@ -573,10 +573,10 @@ async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
             .body(Body::from(r#"{"listing_id":"not-a-listing"}"#))
             .unwrap()
     };
-    let refused = send(&app, report("baldosa.rental.create")).await;
+    let refused = send(&app, report("tiles.rental.create")).await;
     assert_eq!(refused.status, StatusCode::OK);
     assert_eq!(refused.body["code"], "forbidden");
-    let tried = send(&app, report("baldosa.listing.report")).await;
+    let tried = send(&app, report("tiles.listing.report")).await;
     assert_ne!(tried.body["code"], "forbidden", "{}", tried.body);
 
     // Uploads are the CMS's now (ADR-0029): Baldosa has no media routes.

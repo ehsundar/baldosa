@@ -518,9 +518,9 @@ mod tests {
 
     fn registry() -> Registry {
         Registry::for_tests(
-            "baldosa",
+            "tiles",
             vec![GrantType {
-                kind: "baldosa.tile_pass".into(),
+                kind: "tiles.tile_pass".into(),
                 name: "Tile pass".into(),
                 unit: Some("pass".into()),
                 revocable: true,
@@ -541,9 +541,9 @@ mod tests {
     #[test]
     fn a_good_product_resolves_auto_coins() {
         let j = json!({
-            "sku": "tiles-3-renew-2", "plan": "baldosa-tiles", "name": "Starter pack",
+            "sku": "tiles-3-renew-2", "plan": "tiles-passes", "name": "Starter pack",
             "prices": { "usd": 1000, "eur": 950, "coin": "auto:eur", "jpy": 1500 },
-            "grants": [ { "type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } } ],
+            "grants": [ { "type": "tiles.tile_pass", "quantity": 3, "params": { "days": 30 } } ],
             "max_per_user": null
         });
         let v = validate(&j.to_string(), &config(), &registry()).unwrap();
@@ -561,7 +561,7 @@ mod tests {
         assert!(v.source.find("\"sku\"") < v.source.find("\"prices\""));
         // "auto" picks the first currency with a factor.
         let j2 = json!({ "sku": "a", "plan": "p", "name": "n", "prices": { "jpy": 100, "usd": 400, "coin": "auto" },
-            "grants": [ { "type": "baldosa.tile_pass", "quantity": 1, "params": { "days": 30 } } ] });
+            "grants": [ { "type": "tiles.tile_pass", "quantity": 1, "params": { "days": 30 } } ] });
         let v2 = validate(&j2.to_string(), &config(), &registry()).unwrap();
         assert_eq!(
             v2.prices[2],
@@ -575,13 +575,13 @@ mod tests {
     #[test]
     fn schema_errors_name_the_field() {
         let j = json!({ "sku": "x", "plan": "p", "name": "n", "prices": { "usd": 100 },
-            "grants": [ { "type": "baldosa.tile_pass", "quantity": 1, "params": { "days": 0 } } ] });
+            "grants": [ { "type": "tiles.tile_pass", "quantity": 1, "params": { "days": 0 } } ] });
         let e = validate(&j.to_string(), &config(), &registry()).unwrap_err();
         assert_eq!(e.len(), 1);
         assert_eq!(e[0].path, "grants[0].params.days");
         assert!(e[0].message.contains("minimum"), "{}", e[0].message);
         let j = json!({ "sku": "x", "plan": "p", "name": "n", "prices": { "usd": 100 },
-            "grants": [ { "type": "baldosa.tile_pass", "quantity": 1, "params": { "hours": 3 } } ] });
+            "grants": [ { "type": "tiles.tile_pass", "quantity": 1, "params": { "hours": 3 } } ] });
         assert_eq!(
             paths(validate(&j.to_string(), &config(), &registry())),
             ["grants[0].params", "grants[0].params"]
@@ -592,7 +592,7 @@ mod tests {
     fn refuses_what_is_wrong() {
         let j = json!({ "sku": "Bad SKU", "plan": "p", "name": "", "colour": 1,
             "prices": { "usd": 0, "xyz": 5, "coin": "auto:gbp" },
-            "grants": [ { "type": "finexito.plan", "quantity": 1 }, { "type": "wallet.coins", "quantity": 0 } ] });
+            "grants": [ { "type": "todos.plan", "quantity": 1 }, { "type": "wallet.coins", "quantity": 0 } ] });
         let mut p = paths(validate(&j.to_string(), &config(), &registry()));
         p.sort();
         assert_eq!(

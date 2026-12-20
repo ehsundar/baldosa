@@ -46,8 +46,8 @@ pub fn pkce_matches(verifier: &str, challenge: &str) -> bool {
     valid_verifier(verifier) && hash(&pkce_challenge(verifier)) == hash(challenge)
 }
 
-/// `value` if it is a same-origin path inside the app's `prefix` (`/baldosa`, `/baldosa/…`,
-/// `/baldosa?…`, `/baldosa#…`): no scheme, no `//host`, no backslashes or control characters, so the
+/// `value` if it is a same-origin path inside the app's `prefix` (`/tiles`, `/tiles/…`,
+/// `/tiles?…`, `/tiles#…`): no scheme, no `//host`, no backslashes or control characters, so the
 /// browser can never be sent off-site after signing in.
 pub fn safe_return_to(prefix: &str, value: &str, max: usize) -> Option<String> {
     if value.len() > max
@@ -60,7 +60,7 @@ pub fn safe_return_to(prefix: &str, value: &str, max: usize) -> Option<String> {
     }
     let rest = value.strip_prefix(prefix)?;
     let inside = rest.is_empty() || rest.starts_with(['/', '?', '#']);
-    // `/baldosa/../auth` would leave the prefix once normalised.
+    // `/tiles/../auth` would leave the prefix once normalised.
     let climbs = value.split(['?', '#']).next().is_some_and(|p| {
         p.split('/')
             .any(|seg| seg == ".." || seg == "." || seg.eq_ignore_ascii_case("%2e%2e"))
@@ -108,28 +108,28 @@ mod tests {
 
     #[test]
     fn return_paths_stay_inside_the_app() {
-        let ok = |v: &str| safe_return_to("/baldosa", v, 2048);
-        assert_eq!(ok("/baldosa").as_deref(), Some("/baldosa"));
+        let ok = |v: &str| safe_return_to("/tiles", v, 2048);
+        assert_eq!(ok("/tiles").as_deref(), Some("/tiles"));
         assert_eq!(
-            ok("/baldosa/@12,-4?z=3").as_deref(),
-            Some("/baldosa/@12,-4?z=3")
+            ok("/tiles/@12,-4?z=3").as_deref(),
+            Some("/tiles/@12,-4?z=3")
         );
-        assert_eq!(ok("/baldosa?x#y").as_deref(), Some("/baldosa?x#y"));
+        assert_eq!(ok("/tiles?x#y").as_deref(), Some("/tiles?x#y"));
         for bad in [
-            "https://evil.example/baldosa",
-            "//evil.example/baldosa",
-            "/baldosax",
-            "/finexito",
-            "/baldosa/../auth/logout",
-            "/baldosa/\\evil",
-            "/baldosa/\nx",
-            "baldosa",
+            "https://evil.example/tiles",
+            "//evil.example/tiles",
+            "/tilesx",
+            "/todos",
+            "/tiles/../auth/logout",
+            "/tiles/\\evil",
+            "/tiles/\nx",
+            "tiles",
             "",
         ] {
             assert_eq!(ok(bad), None, "{bad:?}");
         }
         assert_eq!(
-            safe_return_to("/baldosa", &format!("/baldosa/{}", "x".repeat(50)), 20),
+            safe_return_to("/tiles", &format!("/tiles/{}", "x".repeat(50)), 20),
             None
         );
     }

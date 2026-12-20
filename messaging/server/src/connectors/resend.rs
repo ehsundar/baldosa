@@ -396,7 +396,7 @@ mod tests {
             from: "Baldosa <baldosa@ehsandar.dev>".into(),
             reply_to: Some("help@ehsandar.dev".into()),
         };
-        let tags = [("template", "baldosa.rental-expiring".to_owned())];
+        let tags = [("template", "tiles.rental-expiring".to_owned())];
         let b = body(&Outgoing {
             dispatch_id: Uuid::now_v7(),
             address: &address,
@@ -411,7 +411,7 @@ mod tests {
         assert_eq!(b["headers"]["List-Unsubscribe"], "<https://x/u>");
         assert_eq!(
             b["tags"][0],
-            json!({ "name": "template", "value": "baldosa_rental-expiring" })
+            json!({ "name": "template", "value": "tiles_rental-expiring" })
         );
     }
 

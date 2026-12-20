@@ -143,13 +143,13 @@ mod tests {
         let c: Created = serde_json::from_value(json!({
             "user_id": "01930000-0000-7000-8000-000000000002",
             "origin": "invited",
-            "created_by_app": "baldosa",
+            "created_by_app": "tiles",
             "created_by_user": null,
             "signed_in": false,
         }))
         .unwrap();
         assert_eq!(c.origin, "invited");
         assert!(c.created_by_user.is_none());
-        assert_eq!(c.created_by_app.as_deref(), Some("baldosa"));
+        assert_eq!(c.created_by_app.as_deref(), Some("tiles"));
     }
 }

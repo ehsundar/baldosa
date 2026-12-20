@@ -54,7 +54,7 @@ expression: "checked(my_tiles::screen(&urls, &[], &[], NOW))"
       "style": "secondary",
       "action": {
         "type": "navigate",
-        "route": "/content/mine/baldosa.ad"
+        "route": "/content/mine/tiles.ad"
       },
       "icon": "image"
     }

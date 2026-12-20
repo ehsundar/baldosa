@@ -26,14 +26,14 @@ default:
 # Each app's role on the dev database, for its tests (`sqlx::test` makes a throwaway database per test).
 identity_db := "postgres://identity_dev:identity_dev@" + pg + "/baldosa_dev"
 tiles_db := "postgres://tiles_dev:tiles_dev@" + pg + "/baldosa_dev"
-finexito_db := "postgres://finexito_dev:finexito_dev@" + pg + "/baldosa_dev"
+todos_db := "postgres://todos_dev:todos_dev@" + pg + "/baldosa_dev"
 cms_db := "postgres://cms_dev:cms_dev@" + pg + "/baldosa_dev"
 store_db := "postgres://store_dev:store_dev@" + pg + "/baldosa_dev"
 messaging_db := "postgres://messaging_dev:messaging_dev@" + pg + "/baldosa_dev"
 # The bus's role: its tests start from baldosa_dev; its offline cache is prepared in a scratch database.
 bus_db := "postgres://bus_dev:bus_dev@" + pg + "/baldosa_dev"
 
-# Run everything locally behind the gateway on http://localhost:8000/baldosa/, /finexito/, /c/, /store/
+# Run everything locally behind the gateway on http://localhost:8000/tiles/, /todos/, /c/, /store/
 # and /admin/: infra, migrations, every app in one `baldosa serve` process (identity's dev sign-in and
 # Baldosa's dev tools on, config/dev.toml) and the web apps' dev servers.
 dev: infra-up migrate
@@ -41,7 +41,7 @@ dev: infra-up migrate
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
     {{ baldosa }} serve &
-    pnpm -C finexito/web dev &
+    pnpm -C todos/web dev &
     pnpm -C cms/web dev &
     pnpm -C store/web dev &
     pnpm -C admin/web dev &
@@ -60,13 +60,13 @@ run *args:
 api:
     {{ baldosa }} serve tiles
 
-# Run only Finexito's server (:8083) and web app (:5174); through the gateway: http://localhost:8000/finexito/.
-finexito:
+# Run only Finexito's server (:8083) and web app (:5174); through the gateway: http://localhost:8000/todos/.
+todos:
     #!/usr/bin/env bash
     set -euo pipefail
     trap 'trap - INT TERM EXIT; kill 0 2>/dev/null || true' INT TERM EXIT
-    {{ baldosa }} serve finexito &
-    pnpm -C finexito/web dev &
+    {{ baldosa }} serve todos &
+    pnpm -C todos/web dev &
     wait
 
 # Run only the CMS's server (:8084) and web app (:5175); through the gateway: http://localhost:8000/c/
@@ -112,7 +112,7 @@ cms-seed *args:
 store-seed *args:
     {{ baldosa }} store seed {{ args }}
 
-# Grant a role (admin, platform.admin, cms.editor, baldosa.admin, finexito.admin, store.admin,
+# Grant a role (admin, platform.admin, cms.editor, tiles.admin, todos.admin, store.admin,
 # messaging.admin, bus.admin, member; identity/config/default.toml) to a local user.
 grant email role:
     {{ baldosa }} identity admin grant {{ email }} {{ role }}
@@ -171,7 +171,7 @@ dev-user email role:
     {{ baldosa }} identity admin invite {{ email }}
     {{ baldosa }} identity admin grant {{ email }} {{ role }}
 
-# Run only the web client (http://localhost:5173/baldosa/; through the gateway: http://localhost:8000/baldosa/).
+# Run only the web client (http://localhost:5173/tiles/; through the gateway: http://localhost:8000/tiles/).
 web:
     @if [ -f {{ web_pkg }} ]; then pnpm -C tiles/clients/web dev; else echo "tiles/clients/web does not exist yet"; exit 1; fi
 
@@ -197,7 +197,7 @@ infra-down:
 # queries against them).
 migrate:
     # Offline build: the query cache must not depend on the migrations this recipe is about to apply.
-    for app in identity tiles finexito cms store messaging bus; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
+    for app in identity tiles todos cms store messaging bus; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
 
 # New sequential SQL migration for Baldosa: just migration-add create_rentals
 migration-add name:
@@ -235,9 +235,9 @@ sqlx-prepare *args:
     set -euo pipefail
     check=0; apps=()
     for a in {{ args }}; do if [ "$a" = --check ]; then check=1; else apps+=("$a"); fi; done
-    [ ${#apps[@]} -gt 0 ] || apps=(identity tiles finexito cms store messaging)
+    [ ${#apps[@]} -gt 0 ] || apps=(identity tiles todos cms store messaging)
     # A case, not an associative array: macOS ships bash 3.2.
-    dir_of() { case "$1" in identity) echo identity ;; tiles|finexito|cms|store|messaging) echo "$1/server" ;; *) echo "unknown app $1" >&2; return 1 ;; esac; }
+    dir_of() { case "$1" in identity) echo identity ;; tiles|todos|cms|store|messaging) echo "$1/server" ;; *) echo "unknown app $1" >&2; return 1 ;; esac; }
     for app in "${apps[@]}"; do
         d="$(dir_of "$app")"
         out="$(mktemp -d)"
@@ -270,7 +270,7 @@ check:
     BUS_DATABASE_URL="{{ bus_db }}" bus/prepare.sh --check
     just sqlx-prepare --check
     pnpm -C bui/web typecheck && pnpm -C bui/web lint
-    pnpm -C finexito/web typecheck && pnpm -C finexito/web lint
+    pnpm -C todos/web typecheck && pnpm -C todos/web lint
     pnpm -C cms/web typecheck && pnpm -C cms/web lint
     pnpm -C store/web typecheck && pnpm -C store/web lint
     pnpm -C admin/web typecheck && pnpm -C admin/web lint
@@ -286,7 +286,7 @@ test:
     DATABASE_URL="{{ bus_db }}" cargo test -p bus-app
     DATABASE_URL="{{ identity_db }}" cargo test -p identity
     DATABASE_URL="{{ tiles_db }}" cargo test -p tiles
-    DATABASE_URL="{{ finexito_db }}" cargo test -p finexito
+    DATABASE_URL="{{ todos_db }}" cargo test -p todos
     DATABASE_URL="{{ cms_db }}" cargo test -p cms
     DATABASE_URL="{{ store_db }}" cargo test -p store
     DATABASE_URL="{{ messaging_db }}" cargo test -p messaging
@@ -301,7 +301,7 @@ fmt:
 build-web:
     pnpm -C bui/web build
     pnpm -C tiles/clients/web build
-    pnpm -C finexito/web build
+    pnpm -C todos/web build
     pnpm -C cms/web build
     pnpm -C store/web build
     pnpm -C admin/web build
@@ -349,7 +349,7 @@ deploy-config host="hetzner":
 vm-status host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh status
 
-# Point a release (baldosa, the binary of every app | tiles-web | finexito-web | cms-web | store-web |
+# Point a release (baldosa, the binary of every app | tiles-web | todos-web | cms-web | store-web |
 # admin-web | landing) back at its previous one.
 rollback app host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh rollback {{ app }}

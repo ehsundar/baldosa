@@ -60,8 +60,8 @@ web() { # <dir> <release name> [ENV=value…]
     tar --no-xattrs -czf "$out/releases/$name.tar.gz" -C "$dir/dist" .
 }
 pnpm -C bui/web install --frozen-lockfile && pnpm -C bui/web build
-web tiles/clients/web tiles-web VITE_API_BASE_URL=/baldosa/api
-web finexito/web finexito-web
+web tiles/clients/web tiles-web VITE_API_BASE_URL=/tiles/api
+web todos/web todos-web
 web cms/web cms-web
 web store/web store-web
 web admin/web admin-web
@@ -85,13 +85,13 @@ rm -rf /opt/platform/src && mv /opt/platform/src.next /opt/platform/src
 d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
 \$d config /opt/platform/src --releases-follow
 if [ '$messaging' = true ]; then \$d messaging-link; fi
-apps='identity tiles finexito cms bus'
+apps='identity tiles todos cms bus'
 if [ '$store' = true ]; then apps="\$apps store"; fi
 if [ '$messaging' = true ]; then apps="\$apps messaging"; fi
 \$d release baldosa $id \$r/baldosa.tar.gz \$apps
 \$d release tiles-web $id \$r/tiles-web.tar.gz
 \$d release landing $id \$r/landing.tar.gz
-\$d release finexito-web $id \$r/finexito-web.tar.gz
+\$d release todos-web $id \$r/todos-web.tar.gz
 \$d release cms-web $id \$r/cms-web.tar.gz
 if [ '$store' = true ]; then
   \$d release store-web $id \$r/store-web.tar.gz
@@ -103,7 +103,7 @@ rm -rf \$r
 EOF
 
 log "public check"
-paths="/auth/readyz /baldosa/api/readyz /baldosa/ /finexito/api/healthz /finexito/ /c/api/healthz /c/ /admin/ /bus/api/healthz /"
+paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /"
 if [[ "$store" == true ]]; then paths="$paths /store/api/healthz /store/"; fi
 if [[ "$messaging" == true ]]; then paths="$paths /messaging/api/healthz"; fi
 for p in $paths; do

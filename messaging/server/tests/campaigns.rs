@@ -533,7 +533,7 @@ async fn a_test_reaches_the_admin_marked_whatever_their_preferences(pool: PgPool
         .create(json!({
             "template": "platform.news", "name": "Shared lists",
             "p_headline": "Shared lists", "p_message": "Tick things off together.",
-            "p_link_url": "https://ehsandar.dev/finexito/",
+            "p_link_url": "https://ehsandar.dev/todos/",
             "audience": "ids", "ids": p.to_string(),
         }))
         .await;

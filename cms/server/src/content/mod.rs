@@ -201,7 +201,7 @@ pub struct Space {
     pub id: String,
     pub name: String,
     pub description: String,
-    /// The web path of the app that shows it (`/c`, `/baldosa`).
+    /// The web path of the app that shows it (`/c`, `/tiles`).
     pub base_path: String,
     /// Shown inside its app under `/pages/…` through the gateway mount.
     pub mounted: bool,
@@ -477,7 +477,7 @@ mod tests {
     fn paths() {
         let l = &config().limits.content;
         for ok in ["home", "listing/features", "blog/hello-world-2", "a/b/c"] {
-            assert!(check_path(l, "baldosa", ok).is_ok(), "{ok}");
+            assert!(check_path(l, "tiles", ok).is_ok(), "{ok}");
         }
         for bad in [
             "",
@@ -490,12 +490,12 @@ mod tests {
             "-a",
             "a/b/c/d/e/f/g",
         ] {
-            assert!(check_path(l, "baldosa", bad).is_err(), "{bad}");
+            assert!(check_path(l, "tiles", bad).is_err(), "{bad}");
         }
         assert!(check_path(l, SITE, "admin/x").is_err());
         assert!(check_path(l, SITE, "blog").is_err());
         assert!(check_path(l, SITE, "blog/hello").is_ok());
-        assert!(check_path(l, "baldosa", "admin").is_ok());
+        assert!(check_path(l, "tiles", "admin").is_ok());
     }
 
     #[test]
@@ -506,36 +506,36 @@ mod tests {
         let blocks: Vec<Block> = serde_json::from_str(json).unwrap();
         assert_eq!(blocks.len(), 3);
         for b in &blocks {
-            check_block(&c, "baldosa", b).unwrap();
+            check_block(&c, "tiles", b).unwrap();
         }
         assert!(serde_json::from_str::<Block>(r#"{"type":"html","text":"<b>"}"#).is_err());
         let form: Block = serde_json::from_str(
             r#"{"type":"bui","component":{"type":"form","id":"f","children":[]}}"#,
         )
         .unwrap();
-        assert_eq!(check_block(&c, "baldosa", &form).unwrap_err().field, "json");
+        assert_eq!(check_block(&c, "tiles", &form).unwrap_err().field, "json");
         let bad_route: Block = serde_json::from_str(
             r#"{"type":"bui","component":{"type":"link","label":"x","action":{"type":"navigate","route":"x"}}}"#,
         )
         .unwrap();
-        assert!(check_block(&c, "baldosa", &bad_route).is_err());
-        assert!(check_block(&c, "baldosa", &Block::Markdown { text: " ".into() }).is_err());
+        assert!(check_block(&c, "tiles", &bad_route).is_err());
+        assert!(check_block(&c, "tiles", &Block::Markdown { text: " ".into() }).is_err());
     }
 
     #[test]
     fn routes_and_urls() {
         let c = config();
         let s = Space {
-            id: "baldosa".into(),
+            id: "tiles".into(),
             name: "Baldosa".into(),
             description: String::new(),
-            base_path: "/baldosa".into(),
+            base_path: "/tiles".into(),
             mounted: true,
         };
         assert_eq!(s.route_of("listing/features"), "/pages/listing/features");
         assert_eq!(
             s.url_of(&c, "listing/features"),
-            "https://ehsandar.dev/baldosa/pages/listing/features"
+            "https://ehsandar.dev/tiles/pages/listing/features"
         );
         let site = Space {
             mounted: false,

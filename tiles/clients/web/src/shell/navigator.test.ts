@@ -121,7 +121,7 @@ describe('Navigator', () => {
     await nav.navigate('/me', null);
     expect(nav.stack.map((e) => e.route)).toEqual(['/wallet', '/me']);
     expect(history.url).toBe('/me');
-    expect(history.state).toEqual({ baldosa: 'screen', depth: 2 });
+    expect(history.state).toEqual({ tiles: 'screen', depth: 2 });
     nav.dismiss();
     expect(nav.stack.map((e) => e.route)).toEqual(['/wallet']);
     expect(history.url).toBe('/wallet');

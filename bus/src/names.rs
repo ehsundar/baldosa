@@ -50,7 +50,7 @@ pub fn matches(pattern: &str, topic: &str) -> bool {
     p.len() == t.len()
 }
 
-/// Subscription and schedule names: a topic-like name (`fulfil`, `deliver.baldosa`, `rentals-sweep`).
+/// Subscription and schedule names: a topic-like name (`fulfil`, `deliver.tiles`, `rentals-sweep`).
 pub fn is_name(s: &str) -> bool {
     is_topic(s)
 }

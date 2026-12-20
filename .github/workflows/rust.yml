@@ -59,14 +59,14 @@ jobs:
       BUS_DATABASE_URL: postgres://bus_ci:bus_ci@localhost:5432/baldosa_ci
       IDENTITY_DATABASE_URL: postgres://identity_ci:identity_ci@localhost:5432/baldosa_ci
       TILES_DATABASE_URL: postgres://tiles_ci:tiles_ci@localhost:5432/baldosa_ci
-      FINEXITO_DATABASE_URL: postgres://finexito_ci:finexito_ci@localhost:5432/baldosa_ci
+      TODOS_DATABASE_URL: postgres://todos_ci:todos_ci@localhost:5432/baldosa_ci
       CMS_DATABASE_URL: postgres://cms_ci:cms_ci@localhost:5432/baldosa_ci
       STORE_DATABASE_URL: postgres://store_ci:store_ci@localhost:5432/baldosa_ci
       MESSAGING_DATABASE_URL: postgres://messaging_ci:messaging_ci@localhost:5432/baldosa_ci
       # The `baldosa <app> migrate` commands read their database from the config tree.
       BALDOSA_IDENTITY__DATABASE__URL: postgres://identity_ci:identity_ci@localhost:5432/baldosa_ci
       BALDOSA_TILES__DATABASE__URL: postgres://tiles_ci:tiles_ci@localhost:5432/baldosa_ci
-      BALDOSA_FINEXITO__DATABASE__URL: postgres://finexito_ci:finexito_ci@localhost:5432/baldosa_ci
+      BALDOSA_TODOS__DATABASE__URL: postgres://todos_ci:todos_ci@localhost:5432/baldosa_ci
       BALDOSA_CMS__DATABASE__URL: postgres://cms_ci:cms_ci@localhost:5432/baldosa_ci
       BALDOSA_STORE__DATABASE__URL: postgres://store_ci:store_ci@localhost:5432/baldosa_ci
       BALDOSA_MESSAGING__DATABASE__URL: postgres://messaging_ci:messaging_ci@localhost:5432/baldosa_ci
@@ -86,15 +86,15 @@ jobs:
           log() { echo "$*"; }
           psql_root() { psql "$PG/ci" -X -q -v ON_ERROR_STOP=1 "$@"; }
           psql_root -c "CREATE ROLE testers NOLOGIN"
-          for r in bus identity tiles finexito cms store messaging; do
+          for r in bus identity tiles todos cms store messaging; do
             psql_root -c "CREATE ROLE ${r}_ci LOGIN CREATEDB PASSWORD '${r}_ci' IN ROLE testers"
           done
           source platform/postgres/platform-db.sh
-          ensure_platform_db baldosa_ci _ci identity tiles finexito cms store messaging
+          ensure_platform_db baldosa_ci _ci identity tiles todos cms store messaging
           ensure_sqlx_test_schema baldosa_ci testers
       - name: Migrations
         run: |
-          for app in identity tiles finexito cms store messaging; do
+          for app in identity tiles todos cms store messaging; do
             SQLX_OFFLINE=true cargo run --locked -q -p baldosa -- "$app" migrate
           done
       - name: The committed sqlx caches match the schemas
@@ -117,7 +117,7 @@ jobs:
         run: |
           DATABASE_URL="$BUS_DATABASE_URL" cargo test --locked -p bus --all-features
           DATABASE_URL="$BUS_DATABASE_URL" cargo test --locked -p bus-app
-          for app in identity tiles finexito cms store messaging; do
+          for app in identity tiles todos cms store messaging; do
             url="${app^^}_DATABASE_URL"
             DATABASE_URL="${!url}" cargo test --locked -p "$app"
           done

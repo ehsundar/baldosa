@@ -101,13 +101,13 @@ async fn headers_alone_sign_people_in_and_admins_are_a_permission(pool: PgPool) 
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        screen(&app, "/admin", "ana@example.com", Some("baldosa.admin.*"))
+        screen(&app, "/admin", "ana@example.com", Some("tiles.admin.*"))
             .await
             .0,
         StatusCode::OK
     );
     assert_eq!(
-        screen(&app, "/admin", ADMIN_EMAIL, Some("baldosa.rental.*"))
+        screen(&app, "/admin", ADMIN_EMAIL, Some("tiles.rental.*"))
             .await
             .0,
         StatusCode::FORBIDDEN,

@@ -75,7 +75,7 @@ pub enum BuyError {
     Bus(#[from] bus::Error),
 }
 
-/// A same-origin app path (`/baldosa/wallet`), or `None` when empty.
+/// A same-origin app path (`/tiles/wallet`), or `None` when empty.
 pub fn check_return_path(p: Option<&str>, max_chars: usize) -> Result<Option<String>, BuyError> {
     let Some(p) = p.map(str::trim).filter(|p| !p.is_empty()) else {
         return Ok(None);
@@ -588,12 +588,12 @@ mod tests {
     #[test]
     fn return_paths_stay_on_our_origin() {
         assert_eq!(
-            check_return_path(Some("/baldosa/wallet"), 50).unwrap(),
-            Some("/baldosa/wallet".into())
+            check_return_path(Some("/tiles/wallet"), 50).unwrap(),
+            Some("/tiles/wallet".into())
         );
         assert_eq!(check_return_path(Some(" "), 50).unwrap(), None);
         assert_eq!(check_return_path(None, 50).unwrap(), None);
-        for bad in ["//evil.com", "https://evil.com", "/a b", "/a\\b", "baldosa"] {
+        for bad in ["//evil.com", "https://evil.com", "/a b", "/a\\b", "tiles"] {
             assert!(check_return_path(Some(bad), 50).is_err(), "{bad}");
         }
         assert!(check_return_path(Some("/abcdef"), 3).is_err());

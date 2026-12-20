@@ -116,7 +116,7 @@ mod tests {
 
     #[test]
     fn stale_reports_missing_files() {
-        let dir = std::env::temp_dir().join(format!("baldosa-contracts-{}", uuid::Uuid::now_v7()));
+        let dir = std::env::temp_dir().join(format!("tiles-contracts-{}", uuid::Uuid::now_v7()));
         let missing = stale(&dir).unwrap();
         assert_eq!(
             missing,

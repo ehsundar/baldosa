@@ -37,8 +37,8 @@ pub const COPY_REF_PREFIX: &str = "message:";
 /// `(message template id, file)` of every message's first wording, from Messaging's directory.
 pub const COPY: [(&str, &str); 5] = [
     (
-        "baldosa.rental-expiring",
-        include_str!("../../../messaging/server/copy/baldosa.rental-expiring.md"),
+        "tiles.rental-expiring",
+        include_str!("../../../messaging/server/copy/tiles.rental-expiring.md"),
     ),
     (
         "platform.invitation",
@@ -83,44 +83,44 @@ pub fn copy_params(file: &str) -> anyhow::Result<Params> {
 /// `(space, path, file)` of every seed page. Fragments come first so pages that include them render.
 pub const SEED: [(&str, &str, &str); 14] = [
     (
-        "baldosa",
+        "tiles",
         "blocks/about-coins",
-        include_str!("../seed/baldosa/blocks/about-coins.md"),
+        include_str!("../seed/tiles/blocks/about-coins.md"),
     ),
     (
-        "baldosa",
+        "tiles",
         "blocks/listing-tips",
-        include_str!("../seed/baldosa/blocks/listing-tips.md"),
+        include_str!("../seed/tiles/blocks/listing-tips.md"),
     ),
     (
-        "baldosa",
+        "tiles",
         "blocks/report-policy",
-        include_str!("../seed/baldosa/blocks/report-policy.md"),
+        include_str!("../seed/tiles/blocks/report-policy.md"),
     ),
     (
-        "baldosa",
+        "tiles",
         "blocks/sign-in-intro",
-        include_str!("../seed/baldosa/blocks/sign-in-intro.md"),
+        include_str!("../seed/tiles/blocks/sign-in-intro.md"),
     ),
     (
-        "baldosa",
+        "tiles",
         "blocks/why-a-tile",
-        include_str!("../seed/baldosa/blocks/why-a-tile.md"),
+        include_str!("../seed/tiles/blocks/why-a-tile.md"),
     ),
     (
-        "baldosa",
+        "tiles",
         "listing/features",
-        include_str!("../seed/baldosa/listing/features.md"),
+        include_str!("../seed/tiles/listing/features.md"),
     ),
     (
-        "finexito",
+        "todos",
         "blocks/quick-add-tip",
-        include_str!("../seed/finexito/blocks/quick-add-tip.md"),
+        include_str!("../seed/todos/blocks/quick-add-tip.md"),
     ),
     (
-        "finexito",
+        "todos",
         "help/quick-add",
-        include_str!("../seed/finexito/help/quick-add.md"),
+        include_str!("../seed/todos/help/quick-add.md"),
     ),
     ("site", "home", include_str!("../seed/site/home.md")),
     ("site", "about", include_str!("../seed/site/about.md")),

@@ -73,10 +73,10 @@ sequence_digits = 6
 # start with `<id>.`. Removing a block takes the app's products off sale.
 # Grant events go on the one bus (store.grant.*, ADR-0034); `app` is the bus app that applies them and
 # answers on `<app>.grant.result`. The internal API (grant types, describe) stays HTTP.
-[subscribers.baldosa]
+[subscribers.tiles]
 internal_url = "http://127.0.0.1:8090/internal/store"
-# HMAC key for the store's calls to the app and the app's calls back (store.subscribers.baldosa.secret).
-secret = "dev-baldosa-store-secret"
+# HMAC key for the store's calls to the app and the app's calls back (store.subscribers.tiles.secret).
+secret = "dev-tiles-store-secret"
 app = "tiles"
 
 [bus]

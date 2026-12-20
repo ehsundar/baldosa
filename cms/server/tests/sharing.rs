@@ -336,14 +336,14 @@ async fn restricted_posts_are_not_listed_and_work_in_mounted_spaces(pool: PgPool
     assert!(!blog.to_string().contains("blog/secret"));
 
     // A page of a mounted space follows the same rules through the app's mount.
-    let page = api.published(&ed, "baldosa", "page", "help/private").await;
+    let page = api.published(&ed, "tiles", "page", "help/private").await;
     api.act(
         &ed,
         "admin.page.settings",
         json!({"id": page, "visibility": "restricted"}),
     )
     .await;
-    let route = "/mounts/baldosa/pages/help/private";
+    let route = "/mounts/tiles/pages/help/private";
     assert_eq!(api.status(&VISITOR, route).await, StatusCode::UNAUTHORIZED);
     assert_eq!(
         api.status(&person(Uuid::now_v7()), route).await,

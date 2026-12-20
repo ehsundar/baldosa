@@ -296,13 +296,13 @@ mod tests {
     fn each_app_has_its_sender() {
         let c = Config::defaults().unwrap();
         assert_eq!(
-            sender(&c, Channel::Email, "baldosa").from,
+            sender(&c, Channel::Email, "tiles").from,
             "Baldosa <baldosa@ehsandar.dev>"
         );
         assert_eq!(
             sender(&c, Channel::Email, "nobody").from,
             "ehsandar.dev <hello@ehsandar.dev>"
         );
-        assert_eq!(sender(&c, Channel::Email, "baldosa").reply_to, None);
+        assert_eq!(sender(&c, Channel::Email, "tiles").reply_to, None);
     }
 }

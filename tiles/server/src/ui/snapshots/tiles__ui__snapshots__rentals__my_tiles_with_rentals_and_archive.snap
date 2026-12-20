@@ -111,7 +111,7 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
       "style": "secondary",
       "action": {
         "type": "navigate",
-        "route": "/content/mine/baldosa.ad"
+        "route": "/content/mine/tiles.ad"
       },
       "icon": "image"
     }

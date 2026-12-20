@@ -12,7 +12,7 @@ environment = "development"
 [log]
 format = "pretty"
 # RUST_LOG, when set, wins.
-filter = "info,identity=debug,tiles=debug,finexito=debug,cms=debug,store=debug,messaging=debug,bus=info,tower_http=info,sqlx=warn"
+filter = "info,identity=debug,tiles=debug,todos=debug,cms=debug,store=debug,messaging=debug,bus=info,tower_http=info,sqlx=warn"
 
 [serve]
 # Every app compiled in; `baldosa serve store cms` (or `just <app>`) runs fewer.

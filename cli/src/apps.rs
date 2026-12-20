@@ -12,7 +12,7 @@ use crate::{config::Tree, serve};
 pub const ALL: [&str; 7] = [
     "identity",
     "tiles",
-    "finexito",
+    "todos",
     "cms",
     "store",
     "messaging",
@@ -28,8 +28,8 @@ pub fn compiled() -> Vec<&'static str> {
     if cfg!(feature = "tiles") {
         apps.push("tiles");
     }
-    if cfg!(feature = "finexito") {
-        apps.push("finexito");
+    if cfg!(feature = "todos") {
+        apps.push("todos");
     }
     if cfg!(feature = "cms") {
         apps.push("cms");
@@ -65,9 +65,9 @@ pub enum Command {
     #[command(subcommand)]
     Tiles(tiles::cli::Command),
     /// Finexito: the task manager.
-    #[cfg(feature = "finexito")]
+    #[cfg(feature = "todos")]
     #[command(subcommand)]
-    Finexito(finexito::cli::Command),
+    Todos(todos::cli::Command),
     /// The CMS: pages, posts and content other apps show.
     #[cfg(feature = "cms")]
     #[command(subcommand)]
@@ -94,8 +94,8 @@ pub async fn run(tree: &Tree, command: Command) -> anyhow::Result<ExitCode> {
         Command::Identity(c) => one::<identity::App>(tree, c).await,
         #[cfg(feature = "tiles")]
         Command::Tiles(c) => one::<tiles::App>(tree, c).await,
-        #[cfg(feature = "finexito")]
-        Command::Finexito(c) => one::<finexito::App>(tree, c).await,
+        #[cfg(feature = "todos")]
+        Command::Todos(c) => one::<todos::App>(tree, c).await,
         #[cfg(feature = "cms")]
         Command::Cms(c) => one::<cms::App>(tree, c).await,
         #[cfg(feature = "store")]
@@ -130,8 +130,8 @@ fn check_one(name: &str, tree: &Tree) -> anyhow::Result<()> {
         "identity" => tree.app::<identity::App>().map(drop),
         #[cfg(feature = "tiles")]
         "tiles" => tree.app::<tiles::App>().map(drop),
-        #[cfg(feature = "finexito")]
-        "finexito" => tree.app::<finexito::App>().map(drop),
+        #[cfg(feature = "todos")]
+        "todos" => tree.app::<todos::App>().map(drop),
         #[cfg(feature = "cms")]
         "cms" => tree.app::<cms::App>().map(drop),
         #[cfg(feature = "store")]
@@ -152,8 +152,8 @@ pub async fn start(name: &str, tree: &Tree, ctx: &mut serve::Running) -> anyhow:
         "identity" => ctx.start::<identity::App>(tree).await,
         #[cfg(feature = "tiles")]
         "tiles" => ctx.start::<tiles::App>(tree).await,
-        #[cfg(feature = "finexito")]
-        "finexito" => ctx.start::<finexito::App>(tree).await,
+        #[cfg(feature = "todos")]
+        "todos" => ctx.start::<todos::App>(tree).await,
         #[cfg(feature = "cms")]
         "cms" => ctx.start::<cms::App>(tree).await,
         #[cfg(feature = "store")]

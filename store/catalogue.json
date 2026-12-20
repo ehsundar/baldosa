@@ -1,7 +1,7 @@
 {
   "plans": [
     {
-      "slug": "baldosa-tiles",
+      "slug": "tiles-passes",
       "name": "Baldosa tiles",
       "description": "Passes to rent and renew tiles on the wall, each for a month.",
       "position": 0,
@@ -18,21 +18,21 @@
   "products": [
     {
       "sku": "tile-1",
-      "plan": "baldosa-tiles",
+      "plan": "tiles-passes",
       "name": "One tile",
       "description": "A tile pass: rent any free tile for 30 days.",
       "prices": { "usd": 400, "eur": 380, "coin": "auto:usd" },
-      "grants": [ { "type": "baldosa.tile_pass", "quantity": 1, "params": { "days": 30 } } ]
+      "grants": [ { "type": "tiles.tile_pass", "quantity": 1, "params": { "days": 30 } } ]
     },
     {
       "sku": "tiles-3-renew-2",
-      "plan": "baldosa-tiles",
+      "plan": "tiles-passes",
       "name": "Starter pack",
       "description": "Three tiles for a month, and two extra months.",
       "prices": { "usd": 1000, "eur": 950, "gbp": 800, "coin": "auto:usd" },
       "grants": [
-        { "type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } },
-        { "type": "baldosa.renewal_pass", "quantity": 2, "params": { "days": 30 } }
+        { "type": "tiles.tile_pass", "quantity": 3, "params": { "days": 30 } },
+        { "type": "tiles.renewal_pass", "quantity": 2, "params": { "days": 30 } }
       ]
     },
     {

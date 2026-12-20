@@ -32,7 +32,7 @@ pub struct LoginQuery {
     pub prompt: Option<String>,
 }
 
-/// `GET /auth/login?app=baldosa&return_to=/baldosa/@3,4`: signs the browser in, then returns to a
+/// `GET /auth/login?app=tiles&return_to=/tiles/@3,4`: signs the browser in, then returns to a
 /// path inside the app. Already signed in: straight back.
 pub async fn login(
     State(state): State<AppState>,

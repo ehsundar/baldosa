@@ -1,5 +1,5 @@
 //! Passes sold by the platform store (`tiles/docs/coins-and-rentals.md` §8, `store/docs/store.md` §14): what
-//! the grant types `baldosa.tile_pass {days}` and `baldosa.renewal_pass {days}` mean, which grants
+//! the grant types `tiles.tile_pass {days}` and `tiles.renewal_pass {days}` mean, which grants
 //! Baldosa accepts, how they read in the store, and what a revoke can take back.
 //!
 //! - A **tile pass** buys one free tile for exactly its `days`, without coins.
@@ -29,8 +29,8 @@ impl PassKind {
     /// The store's grant type.
     pub fn grant_type(self) -> &'static str {
         match self {
-            Self::Tile => "baldosa.tile_pass",
-            Self::Renewal => "baldosa.renewal_pass",
+            Self::Tile => "tiles.tile_pass",
+            Self::Renewal => "tiles.renewal_pass",
         }
     }
 
@@ -227,48 +227,48 @@ mod tests {
         for k in PassKind::ALL {
             assert_eq!(PassKind::from_grant_type(k.grant_type()), Some(k));
             assert_eq!(PassKind::parse(k.as_str()), Some(k));
-            assert!(k.grant_type().starts_with("baldosa."));
+            assert!(k.grant_type().starts_with("tiles."));
         }
-        assert_eq!(PassKind::from_grant_type("baldosa.coins"), None);
-        assert_eq!(PassKind::from_grant_type("finexito.tile_pass"), None);
+        assert_eq!(PassKind::from_grant_type("tiles.coins"), None);
+        assert_eq!(PassKind::from_grant_type("todos.tile_pass"), None);
         assert_eq!(PassKind::parse("gold"), None);
     }
 
     #[test]
     fn grants_are_checked_against_the_caps() {
         assert_eq!(
-            check_grant("baldosa.tile_pass", 3, 30, &CAPS),
+            check_grant("tiles.tile_pass", 3, 30, &CAPS),
             Ok(PassGrant {
                 kind: PassKind::Tile,
                 quantity: 3,
                 days: 30
             })
         );
-        assert!(check_grant("baldosa.renewal_pass", 1_000, 60, &CAPS).is_ok());
-        assert!(check_grant("baldosa.renewal_pass", 1, 1, &CAPS).is_ok());
+        assert!(check_grant("tiles.renewal_pass", 1_000, 60, &CAPS).is_ok());
+        assert!(check_grant("tiles.renewal_pass", 1, 1, &CAPS).is_ok());
         for days in [0, -1, 61, i64::MAX] {
             assert_eq!(
-                check_grant("baldosa.tile_pass", 1, days, &CAPS),
+                check_grant("tiles.tile_pass", 1, days, &CAPS),
                 Err(PassError::Days { max: 60 }),
                 "{days}"
             );
         }
         for q in [0, -3, 1_001, i64::MIN] {
             assert_eq!(
-                check_grant("baldosa.tile_pass", q, 30, &CAPS),
+                check_grant("tiles.tile_pass", q, 30, &CAPS),
                 Err(PassError::Quantity { max: 1_000 }),
                 "{q}"
             );
         }
         assert_eq!(
-            check_grant("baldosa.gold", 1, 30, &CAPS),
-            Err(PassError::UnknownType("baldosa.gold".into()))
+            check_grant("tiles.gold", 1, 30, &CAPS),
+            Err(PassError::UnknownType("tiles.gold".into()))
         );
     }
 
     #[test]
     fn descriptions_use_the_buy_screen_words() {
-        let g = check_grant("baldosa.tile_pass", 3, 30, &CAPS).unwrap();
+        let g = check_grant("tiles.tile_pass", 3, 30, &CAPS).unwrap();
         assert_eq!(
             describe(&g),
             Description {
@@ -277,7 +277,7 @@ mod tests {
                 icon: "grid",
             }
         );
-        let g = check_grant("baldosa.renewal_pass", 1, 1, &CAPS).unwrap();
+        let g = check_grant("tiles.renewal_pass", 1, 1, &CAPS).unwrap();
         let d = describe(&g);
         assert_eq!(d.title, "1 renewal pass");
         assert_eq!(d.lines, ["Extend one of your tiles by 1 day without coins"]);

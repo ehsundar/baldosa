@@ -9,4 +9,4 @@ interface ImportMeta {
 }
 
 /** `package.json` version, injected by Vite (`Baldosa-Client: web/<version>`). */
-declare const __BALDOSA_VERSION__: string;
+declare const __TILES_VERSION__: string;

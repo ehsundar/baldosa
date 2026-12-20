@@ -9,7 +9,7 @@
 //!
 //! ```text
 //! // In a handler or action, in its transaction:
-//! publisher.publish(&mut tx, messaging_client::send("tiles", "baldosa.rental-expiring", user, json!({…}))).await?;
+//! publisher.publish(&mut tx, messaging_client::send("tiles", "tiles.rental-expiring", user, json!({…}))).await?;
 //! ```
 
 use serde::{Deserialize, Serialize};
@@ -39,7 +39,7 @@ pub fn app_of(topic: &str) -> Option<&str> {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessageRequest {
-    /// `<app>.<name>`, e.g. `baldosa.rental-expiring`.
+    /// `<app>.<name>`, e.g. `tiles.rental-expiring`.
     pub template: String,
     /// Identity user ids (1 … `limits.messaging.recipients_per_request`).
     pub to: Vec<Uuid>,
@@ -138,8 +138,8 @@ mod tests {
     #[test]
     fn requests_round_trip_and_become_bus_messages() {
         let user = Uuid::now_v7();
-        let m = send("tiles", "baldosa.x", user, json!({"x": 1}));
-        let wire = json!({"template": "baldosa.x", "to": [user], "params": {"x": 1}});
+        let m = send("tiles", "tiles.x", user, json!({"x": 1}));
+        let wire = json!({"template": "tiles.x", "to": [user], "params": {"x": 1}});
         assert_eq!(
             m,
             bus::Message::new("tiles.messaging.request", wire.clone()).key(format!("tiles:{user}"))
@@ -148,7 +148,7 @@ mod tests {
         assert_eq!(
             req,
             MessageRequest::new(
-                "baldosa.x",
+                "tiles.x",
                 vec![user],
                 json!({"x": 1}).as_object().unwrap().clone()
             )
@@ -156,7 +156,7 @@ mod tests {
         // No optional fields on the wire unless set; send_at is RFC 3339.
         assert_eq!(
             serde_json::to_value(&req).unwrap(),
-            json!({"template": "baldosa.x", "to": [user], "params": {"x": 1}})
+            json!({"template": "tiles.x", "to": [user], "params": {"x": 1}})
         );
         let at = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
         let v = serde_json::to_value(req.send_at(at)).unwrap();

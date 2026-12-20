@@ -101,7 +101,7 @@ impl Section {
         self
     }
 
-    /// An entry shown only to callers with `permission` as well (e.g. `baldosa.admin.voucher.create`
+    /// An entry shown only to callers with `permission` as well (e.g. `tiles.admin.voucher.create`
     /// for a screen that is only useful to people who may create vouchers).
     #[must_use]
     pub fn entry_needing(mut self, label: &str, route: &str, icon: Icon, permission: &str) -> Self {

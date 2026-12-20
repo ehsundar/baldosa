@@ -45,7 +45,7 @@ pub async fn remember(db: impl PgExecutor<'_>, c: &Caller) -> Result<(), sqlx::E
     Ok(())
 }
 
-/// `identity.user.*` → `finexito.people`.
+/// `identity.user.*` → `todos.people`.
 pub async fn on_identity(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     match kit::people::event(&msg.topic, &msg.payload).map_err(HandlerError::Fatal)? {
         Event::Changed { user_id, profile } => {

@@ -4,7 +4,7 @@
 # until the owner drops that database, its roles and its pg_hba.conf rule.
 # Idempotent: safe to re-run. Run by platform/postgres/setup-host.sh, or from any machine with `just dev-dbs`.
 #
-#   sudo platform/postgres/dev-dbs.sh [--apps "identity tiles finexito cms store messaging"]
+#   sudo platform/postgres/dev-dbs.sh [--apps "identity tiles todos cms store messaging"]
 #
 # One database, `baldosa_dev`, with a schema per app and the shared `bus` schema (platform-db.sh). Each app
 # has a login role `<app>_dev` with the password `<app>_dev`, owning its schema; `bus_dev` owns the bus.
@@ -21,7 +21,7 @@
 # It only adds to pg_hba.conf and reloads PostgreSQL; it never restarts it, and never drops anything.
 set -euo pipefail
 
-apps="identity tiles finexito cms store messaging"
+apps="identity tiles todos cms store messaging"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --apps) apps="${2:?--apps needs a list}"; shift 2 ;;

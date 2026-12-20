@@ -52,18 +52,18 @@ pub const SESSION: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0
 
 /// The permissions identity's `member` role grants in Baldosa (identity/config/default.toml): what
 /// every signed-in test user has. Admin tests sign in as [`ADMIN_EMAIL`].
-pub const MEMBER_PERMISSIONS: &str = "baldosa.profile.update,baldosa.session.revoke_all,\
-baldosa.rental.create,baldosa.rental.renew,baldosa.rental.attach_ad,\
-baldosa.listing.report";
+pub const MEMBER_PERMISSIONS: &str = "tiles.profile.update,tiles.session.revoke_all,\
+tiles.rental.create,tiles.rental.renew,tiles.rental.attach_ad,\
+tiles.listing.report";
 
-/// The fake gateway also grants this person identity's `baldosa.admin` role (`baldosa.admin.*`): Baldosa
+/// The fake gateway also grants this person identity's `tiles.admin` role (`tiles.admin.*`): Baldosa
 /// recognises admins only by that permission (ADR-0037).
 pub const ADMIN_EMAIL: &str = "boss@example.com";
 
 /// The permissions the fake gateway sends for `email`.
 pub fn permissions_of(email: &str) -> String {
     if email.trim().eq_ignore_ascii_case(ADMIN_EMAIL) {
-        format!("{MEMBER_PERMISSIONS},baldosa.admin.*")
+        format!("{MEMBER_PERMISSIONS},tiles.admin.*")
     } else {
         MEMBER_PERMISSIONS.to_owned()
     }

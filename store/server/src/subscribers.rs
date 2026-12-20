@@ -434,10 +434,10 @@ mod tests {
 
     #[test]
     fn owners_come_from_the_prefix() {
-        assert_eq!(owner("baldosa.tile_pass"), Some("baldosa"));
+        assert_eq!(owner("tiles.tile_pass"), Some("tiles"));
         assert_eq!(owner("wallet.coins"), Some("wallet"));
-        assert_eq!(owner("baldosa"), None);
+        assert_eq!(owner("tiles"), None);
         assert_eq!(owner("Baldosa.x"), None);
-        assert_eq!(owner("baldosa..x"), None);
+        assert_eq!(owner("tiles..x"), None);
     }
 }

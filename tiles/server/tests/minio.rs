@@ -20,7 +20,7 @@ use uuid::Uuid;
 
 /// A fresh bucket on the local MinIO, or `None` (skip) when MinIO is unreachable.
 async fn test_bucket(storage: &Storage) -> Option<(String, S3Bucket)> {
-    let name = format!("baldosa-test-{}", Uuid::now_v7().simple());
+    let name = format!("tiles-test-{}", Uuid::now_v7().simple());
     match storage.create_bucket(&name).await {
         Ok(bucket) => Some((name, bucket)),
         Err(err) => {

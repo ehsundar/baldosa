@@ -16,9 +16,9 @@ export interface Env {
 
 /**
  * The API through the platform gateway, on the same origin as the app (ADR-0017): Caddy strips
- * `/baldosa/api` and adds the identity headers. Override for tools that talk to the API directly.
+ * `/tiles/api` and adds the identity headers. Override for tools that talk to the API directly.
  */
-export const DEFAULT_API_BASE_URL = '/baldosa/api';
+export const DEFAULT_API_BASE_URL = '/tiles/api';
 
 /** The subset of `import.meta.env` this module reads. */
 export interface ConfigEnv {
@@ -110,7 +110,7 @@ export interface AuthUrls {
   readonly signOutUrl: string;
 }
 
-export const DEFAULT_SIGN_IN_URL = '/auth/login?app=baldosa';
+export const DEFAULT_SIGN_IN_URL = '/auth/login?app=tiles';
 export const DEFAULT_SIGN_OUT_URL = '/auth/logout';
 
 /** `auth.sign_in_url` and `auth.sign_out_url`, read defensively (older servers omit the block). */

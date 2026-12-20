@@ -6,7 +6,7 @@
  * - `/@x,y` — the wall (the existing `Router`); with a tile selected, the tile sheet is the base of
  *   the stack. `/tile/x/y` opens the same sheet (and focuses the wall on the tile).
  * - Every other screen route (`/me`, `/wallet`, `/sign-in`, `/dev/gallery`…) is pushed with history
- *   state `{ baldosa: 'screen', depth }`, `depth` = its 1-based position among screen entries, so
+ *   state `{ tiles: 'screen', depth }`, `depth` = its 1-based position among screen entries, so
  *   Back pops it and Forward / reload restores it.
  */
 import {
@@ -91,7 +91,7 @@ export interface NavigatorDeps {
 }
 
 interface HistoryState {
-  baldosa?: string;
+  tiles?: string;
   depth?: number;
 }
 
@@ -221,7 +221,7 @@ export class Navigator implements BuiHost {
   }
 
   private stateFor(depth: number): HistoryState {
-    return { baldosa: 'screen', depth };
+    return { tiles: 'screen', depth };
   }
 
   // --- Routing -------------------------------------------------------------------------------
@@ -251,7 +251,7 @@ export class Navigator implements BuiHost {
     }
     const state = this.deps.history.state as HistoryState | null;
     const depth =
-      state?.baldosa === 'screen' && Number.isInteger(state.depth) ? (state.depth ?? 1) : 1;
+      state?.tiles === 'screen' && Number.isInteger(state.depth) ? (state.depth ?? 1) : 1;
     // Back: pop entries above `depth`.
     let popped = false;
     while (this.screenDepth() > depth) {
@@ -315,7 +315,7 @@ export class Navigator implements BuiHost {
     const hadTile = this.entries.some((e) => e.kind === 'tile');
     this.entries = [];
     if (hadTile) this.wall?.deselect();
-    this.deps.history.replaceState({ baldosa: 'view' }, '', this.homeUrl());
+    this.deps.history.replaceState({ tiles: 'view' }, '', this.homeUrl());
     this.changed();
   }
 
@@ -437,7 +437,7 @@ export class Navigator implements BuiHost {
     try {
       await this.deps.auth.signOut();
     } catch (err) {
-      console.warn('baldosa: sign-out failed', err);
+      console.warn('tiles: sign-out failed', err);
       this.toast({ text: GENERIC_ERROR, tone: 'danger' });
       return;
     }
@@ -493,7 +493,7 @@ export class Navigator implements BuiHost {
         this.signIn({ type: 'navigate', route: entry.route });
         return;
       }
-      console.warn(`baldosa: ${entry.route} failed`, err);
+      console.warn(`tiles: ${entry.route} failed`, err);
       if (!entry.screen) {
         entry.status = 'error';
         entry.error = LOAD_ERROR;
@@ -552,12 +552,12 @@ export class Navigator implements BuiHost {
       this.deps.history.replaceState(this.stateFor(this.screenDepth()), '', this.url(top.route));
     } else if (top?.kind === 'tile' && top.tile) {
       this.deps.history.replaceState(
-        { baldosa: 'tile' },
+        { tiles: 'tile' },
         '',
         this.url(`/@${top.tile.x},${top.tile.y}`),
       );
     } else {
-      this.deps.history.replaceState({ baldosa: 'view' }, '', this.homeUrl());
+      this.deps.history.replaceState({ tiles: 'view' }, '', this.homeUrl());
     }
   }
 
@@ -585,7 +585,7 @@ export class Navigator implements BuiHost {
         this.signIn({ type: 'navigate', route, ...(override ? { presentation: override } : {}) });
         return;
       }
-      console.warn(`baldosa: ${route} failed`, err);
+      console.warn(`tiles: ${route} failed`, err);
       this.toast({
         text:
           err instanceof HttpError && err.status === 403

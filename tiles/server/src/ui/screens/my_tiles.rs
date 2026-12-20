@@ -149,7 +149,7 @@ pub fn screen(
         ])
         .footer(ui![button(
             "My ads",
-            Action::navigate("/content/mine/baldosa.ad")
+            Action::navigate("/content/mine/tiles.ad")
         )
         .icon(Icon::Image)])
 }

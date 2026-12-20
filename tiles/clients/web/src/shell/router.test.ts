@@ -28,7 +28,7 @@ describe('readRoute', () => {
       kind: 'tile',
       zoom: null,
     });
-    hist.state = { baldosa: 'view' };
+    hist.state = { tiles: 'view' };
     expect(readRoute({ location: loc, history: hist })?.kind).toBe('view');
   });
 
@@ -129,7 +129,7 @@ describe('Router', () => {
     expect(t.log).toEqual(['replace /@0,0']);
     t.advance(URL_UPDATE_THROTTLE_MS);
     expect(t.log).toEqual(['replace /@0,0', 'replace /@2,0']);
-    expect(t.hist.state).toEqual({ baldosa: 'view' });
+    expect(t.hist.state).toEqual({ tiles: 'view' });
   });
 
   it('clearing the selection turns the route into a view without a new entry', () => {

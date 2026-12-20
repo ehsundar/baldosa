@@ -44,7 +44,7 @@ use crate::{
 
 /// Moves ended rentals into their grace window and expires those past it.
 pub const RENTALS_SWEEP: &str = "tiles.rentals.sweep";
-/// Asks messaging to remind renters whose paid period ends soon (`baldosa.rental-expiring`).
+/// Asks messaging to remind renters whose paid period ends soon (`tiles.rental-expiring`).
 pub const RENTALS_REMIND: &str = "tiles.rentals.remind";
 /// Deletes action results older than `limits.api.idempotency_ttl_secs`.
 pub const IDEMPOTENCY_SWEEP: &str = "tiles.idempotency.sweep";

@@ -11,7 +11,7 @@ const repo = join(__dirname, '..', '..', '..');
 const roots = [
   'bui/web/src',
   'tiles/clients/web/src',
-  'finexito/web/src',
+  'todos/web/src',
   'cms/web/src',
   'admin/web/src',
 ];

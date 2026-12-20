@@ -245,7 +245,7 @@ async fn apps_ask_on_the_one_bus(pool: PgPool) {
     let ok = publish(&pool, &s, "messaging", &invite).await;
     // An app not allowed the template, and an app not listed at all: dead, with the reason.
     let not_allowed = publish(&pool, &s, "tiles", &invite).await;
-    let unknown = publish(&pool, &s, "finexito", &invite).await;
+    let unknown = publish(&pool, &s, "todos", &invite).await;
     bus.drain().await.unwrap();
 
     let (status, _) = delivery(&pool, ok).await;
@@ -261,7 +261,7 @@ async fn apps_ask_on_the_one_bus(pool: PgPool) {
     assert!(error.unwrap().contains("template_not_allowed"));
     let (status, error) = delivery(&pool, unknown).await;
     assert_eq!(status, "dead");
-    assert!(error.unwrap().contains("finexito may not request messages"));
+    assert!(error.unwrap().contains("todos may not request messages"));
     let n: i64 = sqlx::query_scalar("SELECT count(*) FROM messages")
         .fetch_one(&pool)
         .await

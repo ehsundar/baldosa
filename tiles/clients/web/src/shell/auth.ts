@@ -43,7 +43,7 @@ export class AuthController {
     try {
       this.set(await this.api.session());
     } catch (err) {
-      console.warn('baldosa: session check failed', err);
+      console.warn('tiles: session check failed', err);
       this.set(null);
     }
   }

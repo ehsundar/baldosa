@@ -401,7 +401,7 @@ async fn a_capture_after_expiry_needs_the_admin(pool: PgPool) {
 
     // Admins see it on /admin/wallet and resolve it.
     let app = router(AppState::new(pool.clone(), c.clone()).unwrap()).unwrap();
-    let (status, body) = screen(&app, "/admin/wallet", "boss@example.com", "baldosa.admin.*").await;
+    let (status, body) = screen(&app, "/admin/wallet", "boss@example.com", "tiles.admin.*").await;
     assert_eq!(status, StatusCode::OK);
     assert!(
         body.to_string().contains("70 coins not collected"),
@@ -413,7 +413,7 @@ async fn a_capture_after_expiry_needs_the_admin(pool: PgPool) {
         &app,
         "admin.wallet.resolve",
         "boss@example.com",
-        "baldosa.admin.*",
+        "tiles.admin.*",
         "res",
         json!({ "attention_id": a.id.to_string() }),
     )
@@ -763,13 +763,7 @@ async fn a_misconfigured_wallet_fails_only_where_it_is_used(pool: PgPool) {
     assert_eq!(rentals, 0);
 
     // The admin sees why.
-    let (status, body) = screen(
-        &app,
-        "/admin/wallet",
-        "ana@example.com",
-        "baldosa.admin.view",
-    )
-    .await;
+    let (status, body) = screen(&app, "/admin/wallet", "ana@example.com", "tiles.admin.view").await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert!(
         body.to_string().contains("Configuration problems"),

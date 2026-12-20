@@ -84,7 +84,7 @@ expression: "checked(wallet::screen(Some(525), &wallet::Passes\n{ held: &held, b
           "style": "secondary",
           "action": {
             "type": "open_url",
-            "url": "https://ehsandar.dev/store/plans/baldosa-tiles?return=/baldosa/wallet",
+            "url": "https://ehsandar.dev/store/plans/tiles-passes?return=/tiles/wallet",
             "trusted": true
           },
           "icon": "ticket"

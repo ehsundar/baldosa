@@ -76,7 +76,7 @@ expression: "checked(rent::screen(&config(),\n&view(Availability::Yours(Phase::A
           },
           "action": {
             "type": "navigate",
-            "route": "/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=01930000-0000-7000-8000-0000000002bc"
+            "route": "/content/pick/tiles.ad?then=rental.attach_ad&rental_id=01930000-0000-7000-8000-0000000002bc"
           }
         }
       ]

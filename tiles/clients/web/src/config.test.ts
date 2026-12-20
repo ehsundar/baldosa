@@ -10,7 +10,7 @@ import { FIXTURE_CONFIG } from './grid/fixture';
 
 describe('resolveEnv', () => {
   it('falls back to the API behind the gateway', () => {
-    expect(resolveEnv({})).toEqual({ apiBaseUrl: '/baldosa/api' });
+    expect(resolveEnv({})).toEqual({ apiBaseUrl: '/tiles/api' });
   });
 
   it('treats blank values as missing', () => {

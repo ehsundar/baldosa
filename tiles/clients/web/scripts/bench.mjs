@@ -4,7 +4,7 @@
 //   pnpm bench [--size 256] [--frames 600] [--width 1440] [--height 900] [--dpr 2] [--screenshot out.png]
 //
 // Starts a Vite dev server, opens `/@0,0?fixture=SIZE&bench=FRAMES`, waits for the wall to load and
-// prints the `baldosa bench` report (CPU + GPU time per frame along a scripted pan-and-zoom path).
+// prints the `tiles bench` report (CPU + GPU time per frame along a scripted pan-and-zoom path).
 // Chrome: $CHROME_PATH, else the standard macOS / Linux install locations.
 /* global window, document */
 import { existsSync } from 'node:fs';
@@ -86,8 +86,8 @@ try {
     const ext = gl?.getExtension('WEBGL_debug_renderer_info');
     return ext && gl ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
   });
-  await page.waitForFunction(() => '__baldosaBench' in window, null, { timeout: 120_000 });
-  const report = await page.evaluate(() => window.__baldosaBench);
+  await page.waitForFunction(() => '__tilesBench' in window, null, { timeout: 120_000 });
+  const report = await page.evaluate(() => window.__tilesBench);
   console.log(JSON.stringify({ url, renderer, ...report }, null, 2));
   if (values.screenshot) {
     await page.goto(url.replace(/&bench=\d+/, ''));

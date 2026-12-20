@@ -138,7 +138,7 @@ impl Storage {
             &config.secret_access_key,
             None,
             None,
-            "baldosa-config",
+            "tiles-config",
         );
         let s3 = aws_sdk_s3::Config::builder()
             .behavior_version(BehaviorVersion::latest())

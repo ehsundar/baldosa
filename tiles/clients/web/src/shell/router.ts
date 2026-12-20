@@ -31,7 +31,7 @@ export interface View {
 }
 
 interface HistoryState {
-  baldosa?: RouteKind;
+  tiles?: RouteKind;
 }
 
 export interface RouterDeps {
@@ -49,7 +49,7 @@ export function readRoute(deps: Pick<RouterDeps, 'location' | 'history'>): Route
   const state = deps.history.state as HistoryState | null;
   return {
     tile: { x: link.x, y: link.y },
-    kind: state?.baldosa === 'view' ? 'view' : 'tile',
+    kind: state?.tiles === 'view' ? 'view' : 'tile',
     zoom: link.zoom_dp,
   };
 }
@@ -70,7 +70,7 @@ export class Router {
     this.cancelPending();
     const path = formatDeepLink(tile.x, tile.y, zoom);
     const cur = this.current();
-    const state: HistoryState = { baldosa: 'tile' };
+    const state: HistoryState = { tiles: 'tile' };
     if (cur?.kind === 'tile' && cur.tile.x === tile.x && cur.tile.y === tile.y) return;
     this.deps.history.pushState(state, '', path + this.suffix());
   }
@@ -113,7 +113,7 @@ export class Router {
     this.lastWrite = (this.deps.now ?? Date.now)();
     const path = formatDeepLink(tile.x, tile.y, zoom);
     if (this.deps.location.pathname === path && this.current()?.kind === 'view') return;
-    const state: HistoryState = { baldosa: 'view' };
+    const state: HistoryState = { tiles: 'view' };
     this.deps.history.replaceState(state, '', path + this.suffix());
   }
 

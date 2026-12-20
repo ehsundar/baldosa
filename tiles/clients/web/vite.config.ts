@@ -8,15 +8,15 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 };
 
 export default defineConfig({
-  // The app's path on the platform origin (ADR-0017): https://ehsandar.dev/baldosa/. The gateway strips
+  // The app's path on the platform origin (ADR-0017): https://ehsandar.dev/tiles/. The gateway strips
   // it before nginx; the shell strips it before routing (src/base-path.ts).
-  base: '/baldosa/',
+  base: '/tiles/',
   plugins: [react(), tailwindcss()],
-  // SPA: the dev and preview servers answer deep links (`/baldosa/@12,-4`) with index.html.
+  // SPA: the dev and preview servers answer deep links (`/tiles/@12,-4`) with index.html.
   appType: 'spa',
   // `Baldosa-Client: web/<version>` (bui/docs/server-driven-ui.md §9).
   define: {
-    __BALDOSA_VERSION__: JSON.stringify(pkg.version),
+    __TILES_VERSION__: JSON.stringify(pkg.version),
   },
   server: {
     // IPv4 loopback: the local gateway container reaches the host's 127.0.0.1, not ::1.

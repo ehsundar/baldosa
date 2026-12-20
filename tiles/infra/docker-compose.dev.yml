@@ -5,10 +5,10 @@
 #
 #   postgres   127.0.0.1:55432, baldosa_dev, a `<app>_dev` role per app
 #   identity   :8081 public, :8082 internal       cms      :8084 (+ web :5175 under /c/)
-#   tiles      :8080 (+ web :5173 under /baldosa/) finexito :8083 (+ web :5174)
+#   tiles      :8080 (+ web :5173 under /tiles/) todos :8083 (+ web :5174)
 #   store      :8085 (+ web :5177)                 admin    web :5176 under /admin/
 #
-# Open http://localhost:8000/c/, /baldosa/, /finexito/, /store/, /admin/.
+# Open http://localhost:8000/c/, /tiles/, /todos/, /store/, /admin/.
 #
 # The fixed project name means every git worktree shares the same containers and volumes.
 # Credentials here are for local development only; they are not secrets and are never used elsewhere.
@@ -74,7 +74,7 @@ services:
       - ./minio/init.sh:/init/init.sh:ro
     restart: "no"
 
-  # The platform gateway: /auth → identity, /baldosa/api → API (after forward_auth), /baldosa → Vite,
+  # The platform gateway: /auth → identity, /tiles/api → API (after forward_auth), /tiles → Vite,
   # anything else → Finexito's dev server if one runs on :3000.
   gateway:
     image: caddy:2.10
@@ -89,7 +89,7 @@ services:
       IDENTITY_INTERNAL_UPSTREAM: "host.docker.internal:8082"
       BALDOSA_API_UPSTREAM: "host.docker.internal:8080"
       BALDOSA_WEB_UPSTREAM: "host.docker.internal:5173"
-      FINEXITO_UPSTREAM: "host.docker.internal:3000"
+      TODOS_UPSTREAM: "host.docker.internal:3000"
     volumes:
       - ../../platform/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
       - ../../platform/caddy/snippets.caddy:/etc/caddy/snippets.caddy:ro

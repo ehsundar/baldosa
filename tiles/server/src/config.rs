@@ -62,7 +62,7 @@ pub struct Config {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagingConfig {
-    /// Where links in messages point (`https://ehsandar.dev/baldosa`); `/@x,y` is appended.
+    /// Where links in messages point (`https://ehsandar.dev/tiles`); `/@x,y` is appended.
     pub links_base_url: String,
 }
 
@@ -77,7 +77,7 @@ impl MessagingConfig {
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CmsConfig {
-    /// HMAC key shared with the CMS (`[tiles.cms] secret`, the CMS's `[cms.apps.baldosa] secret`):
+    /// HMAC key shared with the CMS (`[tiles.cms] secret`, the CMS's `[cms.apps.tiles] secret`):
     /// signs calls to it (ad documents themselves arrive on the bus as `cms.document.*`). Empty
     /// switches the link off; a development value in production does too (and is logged).
     pub secret: String,
@@ -133,7 +133,7 @@ pub struct StoreConfig {
     /// The store's internal API (the wallet's holds and grants; used from phase 2).
     pub internal_url: String,
     /// HMAC-SHA256 key shared with the store (`[tiles.store] secret`, the same value as the store's
-    /// `[store.subscribers.baldosa] secret`). Empty switches the store link off (see
+    /// `[store.subscribers.tiles] secret`). Empty switches the store link off (see
     /// [`StoreConfig::enabled`]): no internal listener, no "Buy passes", and no coins (balances,
     /// grants and coin payments answer that the wallet is unavailable).
     pub secret: String,
@@ -175,7 +175,7 @@ pub enum Environment {
 }
 
 /// Who is signed in comes from the gateway, and admins are whoever has the platform permission
-/// `baldosa.admin.view` (`tiles/docs/auth.md`, ADR-0037).
+/// `tiles.admin.view` (`tiles/docs/auth.md`, ADR-0037).
 #[derive(Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AuthConfig {
@@ -690,7 +690,7 @@ impl Config {
         if !is_base_url(&self.public.web_base_url) {
             return Err(ConfigError::Invalid(format!(
                 "public.web_base_url must be an http(s) origin, optionally with a path such as \
-                 /baldosa (no trailing slash, query or fragment), got {:?}",
+                 /tiles (no trailing slash, query or fragment), got {:?}",
                 self.public.web_base_url
             )));
         }
@@ -949,7 +949,7 @@ fn is_origin(value: &str) -> bool {
         && value == format!("{scheme}://{authority}")
 }
 
-/// An origin optionally followed by a path (`https://ehsandar.dev/baldosa`): no trailing slash, query
+/// An origin optionally followed by a path (`https://ehsandar.dev/tiles`): no trailing slash, query
 /// or fragment, so `{base}/@x,y` links work.
 fn is_base_url(value: &str) -> bool {
     let rest = value
@@ -1094,7 +1094,7 @@ mod tests {
         let c = Config::defaults().unwrap();
         assert!(!c.dev_auth);
         assert_eq!(c.environment, Environment::Development);
-        assert_eq!(c.auth.sign_in_url, "/auth/login?app=baldosa");
+        assert_eq!(c.auth.sign_in_url, "/auth/login?app=tiles");
         assert_eq!(c.limits.images.max_original_bytes, 25 * 1024 * 1024);
         assert_eq!(c.limits.images.per_listing, 10);
         assert_eq!(c.limits.images.min_crop_px, 256);
@@ -1212,17 +1212,17 @@ mod tests {
     fn web_base_urls_may_carry_a_path() {
         let mut c = Config::defaults().unwrap();
         for good in [
-            "https://ehsandar.dev/baldosa",
-            "http://localhost:8000/baldosa",
+            "https://ehsandar.dev/tiles",
+            "http://localhost:8000/tiles",
             "https://x.example",
         ] {
             c.public.web_base_url = good.into();
             assert!(c.validate().is_ok(), "{good}");
         }
         for bad in [
-            "https://ehsandar.dev/baldosa/",
+            "https://ehsandar.dev/tiles/",
             "https://ehsandar.dev/a?b",
-            "ehsandar.dev/baldosa",
+            "ehsandar.dev/tiles",
             "https://ehsandar.dev//x",
         ] {
             c.public.web_base_url = bad.into();
@@ -1310,10 +1310,10 @@ mod tests {
         let c = Config::defaults().unwrap();
         assert_eq!(c.store.internal_listen, "127.0.0.1:8090");
         assert_eq!(c.store.internal_url, "http://127.0.0.1:8086");
-        assert_eq!(c.store.secret, "dev-baldosa-store-secret");
+        assert_eq!(c.store.secret, "dev-tiles-store-secret");
         assert_eq!(c.store.public_path, "/store");
-        assert_eq!(c.store.subscriber_id, "baldosa");
-        assert_eq!(c.store.plan_slug, "baldosa-tiles");
+        assert_eq!(c.store.subscriber_id, "tiles");
+        assert_eq!(c.store.plan_slug, "tiles-passes");
         assert_eq!(c.limits.store.signature_tolerance_secs, 300);
         assert_eq!(c.limits.store.pass_days_max, 60);
         let broken: [fn(&mut Config); 10] = [
@@ -1336,12 +1336,12 @@ mod tests {
             assert!(c.validate().is_ok(), "case {i}");
             assert_ne!(c.store_problems(), StoreProblems::default(), "case {i}");
         }
-        assert!(!format!("{c:?}").contains("dev-baldosa-store-secret"));
+        assert!(!format!("{c:?}").contains("dev-tiles-store-secret"));
     }
 
     #[test]
     fn production_switches_off_a_store_link_with_a_weak_secret_or_an_open_listener() {
-        for bad in ["dev-baldosa-store-secret", "short"] {
+        for bad in ["dev-tiles-store-secret", "short"] {
             let mut c = production();
             c.store.secret = bad.into();
             assert!(c.validate().is_ok(), "{bad:?}");
@@ -1459,7 +1459,7 @@ mod tests {
         let mut c = Config::defaults().unwrap();
         c.environment = Environment::Production;
         assert!(invalid_message(&c).contains("production"));
-        c.auth.service_secret = "dev-baldosa-service-secret".into();
+        c.auth.service_secret = "dev-tiles-service-secret".into();
         let m = format!("{:?}", c.validate_production());
         assert!(m.contains("service_secret"), "{m}");
     }

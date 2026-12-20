@@ -30,15 +30,15 @@ trust_cf_connecting_ip = false
 [auth]
 # Sign-in belongs to the platform identity service (identity/docs/identity.md); the gateway (Caddy) checks
 # the person's session and sends who they are as X-Auth-* headers (tiles/docs/auth.md). Admins are
-# whoever has the platform permission baldosa.admin.view (identity's roles; ADR-0037).
+# whoever has the platform permission tiles.admin.view (identity's roles; ADR-0037).
 # The identity service's internal listener (production: http://identity:8082 on the platform network).
 identity_internal_url = "http://localhost:8082"
 # Baldosa's secret for the identity service's internal API (tiles.auth.service_secret; the same
-# value as identity.apps.baldosa.service_secret). Production refuses this development value.
-service_secret = "dev-baldosa-service-secret"
+# value as identity.apps.tiles.service_secret). Production refuses this development value.
+service_secret = "dev-tiles-service-secret"
 identity_timeout_secs = 5
 # Paths on the platform origin, published in GET /v1/config for the clients.
-sign_in_url = "/auth/login?app=baldosa"
+sign_in_url = "/auth/login?app=tiles"
 sign_out_url = "/auth/logout"
 
 [database]
@@ -68,8 +68,8 @@ request_timeout_secs = 30
 cdn_base_url = "http://localhost:9000/baldosa-public"
 # The web app: the platform origin plus Baldosa's path. Share links (`/@x,y`) are built from it and only
 # offered when it is https. Locally the gateway (Caddy) serves everything on :8000.
-# Production: https://ehsandar.dev/baldosa
-web_base_url = "http://localhost:8000/baldosa"
+# Production: https://ehsandar.dev/tiles
+web_base_url = "http://localhost:8000/tiles"
 # App Store page for the update_required screen on iOS; unset until the app ships.
 # ios_app_url = "https://apps.apple.com/app/id0000000000"
 
@@ -183,22 +183,22 @@ welcome_bonus = 0
 internal_listen = "127.0.0.1:8090"
 # The store's internal API: the platform wallet (holds, captures, grants, balances).
 internal_url    = "http://127.0.0.1:8086"
-# Shared HMAC key (tiles.store.secret; the store's store.subscribers.baldosa.secret). Production
+# Shared HMAC key (tiles.store.secret; the store's store.subscribers.tiles.secret). Production
 # refuses this development value.
-secret          = "dev-baldosa-store-secret"
+secret          = "dev-tiles-store-secret"
 # The store's web app on the platform origin; "Buy passes" (web clients only) links to
-# {public_path}/plans/{plan_slug}?return=/baldosa/wallet.
+# {public_path}/plans/{plan_slug}?return=/tiles/wallet.
 public_path     = "/store"
-subscriber_id   = "baldosa"
-plan_slug       = "baldosa-tiles"
+subscriber_id   = "tiles"
+plan_slug       = "tiles-passes"
 
 [cms]
 # The CMS (cms/docs/content-templates.md, ADR-0029): ads are CMS documents, shown and edited through the
 # gateway's cms_content mount. Baldosa subscribes to the CMS's cms.document.* events on the one bus
 # (ADR-0034), keeps a projection (listings) and renders tile pictures from the CMS's masters
 # (GET {internal_url}/internal/media/images/{id}/master, Cms-Signature).
-# Shared HMAC key (tiles.cms.secret; the CMS's cms.apps.baldosa.secret). Empty: no link.
-secret            = "dev-baldosa-cms-secret"
+# Shared HMAC key (tiles.cms.secret; the CMS's cms.apps.tiles.secret). Empty: no link.
+secret            = "dev-tiles-cms-secret"
 internal_url      = "http://127.0.0.1:8087"
 # Pictures still waiting for their sizes are queued again this often (bus schedule tile-images-sweep).
 render_sweep_secs = 5
@@ -209,7 +209,7 @@ render_sweep_secs = 5
 # (ADR-0034); messaging takes it from there. Nothing to connect.
 # Links in messages point at the public site (messaging accepts https links on its own origin only),
 # whatever web_base_url is: /@x,y is appended.
-links_base_url = "https://ehsandar.dev/baldosa"
+links_base_url = "https://ehsandar.dev/tiles"
 
 # ---------------------------------------------------------------------------------------------------
 # Limits (tiles/docs/limits.md). Generous defaults; raise freely.
@@ -248,7 +248,7 @@ active_per_user     = 50
 max_days            = 365
 # Nobody can buy or extend a tile so that it resets more than this many days from now.
 max_paid_ahead_days = 60
-# The renter is reminded (baldosa.rental-expiring, the `rentals-remind` schedule) this long before the
+# The renter is reminded (tiles.rental-expiring, the `rentals-remind` schedule) this long before the
 # paid period ends, once per period end; a period no longer than this gets no reminder.
 expiry_reminder_secs = 86_400
 # Rentals reminded per pass of the schedule (the next pass takes the rest).

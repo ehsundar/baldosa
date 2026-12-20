@@ -221,10 +221,10 @@ mod tests {
 
     fn space() -> Space {
         Space {
-            id: "baldosa".into(),
+            id: "tiles".into(),
             name: "Baldosa".into(),
             description: String::new(),
-            base_path: "/baldosa".into(),
+            base_path: "/tiles".into(),
             mounted: true,
         }
     }
@@ -286,7 +286,7 @@ mod tests {
         assert_eq!(json["route"], "/pages/listing/features");
         assert_eq!(
             json["toolbar"][0]["action"]["url"],
-            "https://ehsandar.dev/baldosa/pages/listing/features"
+            "https://ehsandar.dev/tiles/pages/listing/features"
         );
         assert_eq!(json["refresh"]["keys"][0], format!("page:{}", Uuid::nil()));
         let empty = PageView {

@@ -198,33 +198,33 @@ mod tests {
         })
         .unwrap();
         let iss = "https://ehsandar.dev/auth";
-        let by_old = old.sign(&claims("baldosa", now() + 60)).unwrap();
-        let by_new = new.sign(&claims("baldosa", now() + 60)).unwrap();
+        let by_old = old.sign(&claims("tiles", now() + 60)).unwrap();
+        let by_new = new.sign(&claims("tiles", now() + 60)).unwrap();
         assert!(
-            new.verify(&by_old, iss, "baldosa", 0).is_some(),
+            new.verify(&by_old, iss, "tiles", 0).is_some(),
             "retired keys still verify"
         );
-        assert!(new.verify(&by_new, iss, "baldosa", 0).is_some());
+        assert!(new.verify(&by_new, iss, "tiles", 0).is_some());
         assert!(
-            old.verify(&by_new, iss, "baldosa", 0).is_none(),
+            old.verify(&by_new, iss, "tiles", 0).is_none(),
             "unknown kid"
         );
         assert!(
-            new.verify(&by_new, iss, "finexito", 0).is_none(),
+            new.verify(&by_new, iss, "todos", 0).is_none(),
             "wrong audience"
         );
         assert!(
-            new.verify(&by_new, "https://evil/auth", "baldosa", 0)
+            new.verify(&by_new, "https://evil/auth", "tiles", 0)
                 .is_none()
         );
-        let expired = new.sign(&claims("baldosa", now() - 120)).unwrap();
-        assert!(new.verify(&expired, iss, "baldosa", 0).is_none());
+        let expired = new.sign(&claims("tiles", now() - 120)).unwrap();
+        assert!(new.verify(&expired, iss, "tiles", 0).is_none());
         assert_eq!(new.jwks()["keys"].as_array().unwrap().len(), 2);
         // A tampered payload fails the signature.
         let mut parts: Vec<&str> = by_new.split('.').collect();
         let forged =
-            URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims("baldosa", now() + 9999)).unwrap());
+            URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims("tiles", now() + 9999)).unwrap());
         parts[1] = &forged;
-        assert!(new.verify(&parts.join("."), iss, "baldosa", 0).is_none());
+        assert!(new.verify(&parts.join("."), iss, "tiles", 0).is_none());
     }
 }

@@ -2,7 +2,7 @@
 packages:
   - bui/web
   - tiles/clients/web
-  - finexito/web
+  - todos/web
   - cms/web
   - store/web
   - admin/web

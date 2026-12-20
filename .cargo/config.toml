@@ -5,7 +5,7 @@
 [env]
 IDENTITY_DATABASE_URL = { value = "postgres://identity_dev:identity_dev@localhost:55432/baldosa_dev", force = false }
 TILES_DATABASE_URL = { value = "postgres://tiles_dev:tiles_dev@localhost:55432/baldosa_dev", force = false }
-FINEXITO_DATABASE_URL = { value = "postgres://finexito_dev:finexito_dev@localhost:55432/baldosa_dev", force = false }
+TODOS_DATABASE_URL = { value = "postgres://todos_dev:todos_dev@localhost:55432/baldosa_dev", force = false }
 CMS_DATABASE_URL = { value = "postgres://cms_dev:cms_dev@localhost:55432/baldosa_dev", force = false }
 STORE_DATABASE_URL = { value = "postgres://store_dev:store_dev@localhost:55432/baldosa_dev", force = false }
 MESSAGING_DATABASE_URL = { value = "postgres://messaging_dev:messaging_dev@localhost:55432/baldosa_dev", force = false }

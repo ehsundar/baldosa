@@ -34,7 +34,7 @@ pub const DOCUMENT_DELETED: &str = "cms.document.deleted";
 pub const RENDER: &str = "tiles.tile-images.render";
 pub const SWEEP: &str = "tiles.tile-images.sweep";
 /// The CMS template of ads.
-pub const TEMPLATE: &str = "baldosa.ad";
+pub const TEMPLATE: &str = "tiles.ad";
 pub const SIGNATURE_HEADER: &str = "cms-signature";
 pub const APP_HEADER: &str = "cms-app";
 
@@ -314,7 +314,7 @@ pub async fn call(
     let res = http
         .request(method, url)
         .header(SIGNATURE_HEADER, sig)
-        .header(APP_HEADER, "baldosa")
+        .header(APP_HEADER, "tiles")
         .send()
         .await
         .map_err(|e| CmsError::Unavailable(e.to_string()))?;

@@ -39,7 +39,7 @@ psql_root -c "ALTER ROLE owner NOSUPERUSER NOCREATEROLE"
 # Every app's role in every environment (they own the schemas of baldosa, baldosa_staging and baldosa_dev,
 # ADR-0034), and every role that owns a database other than the built-in ones (test databases, and the
 # databases of the earlier layout until they are dropped).
-apps="identity tiles finexito cms store messaging bus"
+apps="identity tiles todos cms store messaging bus"
 roles="$(psql_root -At -c "SELECT rolname FROM pg_roles
     WHERE rolname ~ '^($(echo $apps | tr ' ' '|'))(_staging|_dev)?\$'
     UNION SELECT DISTINCT pg_get_userbyid(datdba) FROM pg_database

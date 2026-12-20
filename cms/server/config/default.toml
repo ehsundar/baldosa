@@ -116,14 +116,14 @@ bind = "127.0.0.1:8087"
 
 # Apps of the internal API (signed, Cms-Signature) and the templates each owns. Document events need no
 # link: they are on the one bus as cms.document.* (ADR-0034).
-[apps.baldosa]
-# Shared HMAC key (cms.apps.baldosa.secret; Baldosa's tiles.cms.secret). Empty: not connected.
-secret = "dev-baldosa-cms-secret"
-templates = ["baldosa.ad"]
+[apps.tiles]
+# Shared HMAC key (cms.apps.tiles.secret; Baldosa's tiles.cms.secret). Empty: not connected.
+secret = "dev-tiles-cms-secret"
+templates = ["tiles.ad"]
 
-[apps.finexito]
-secret = "dev-finexito-cms-secret"
-templates = ["finexito.task-body"]
+[apps.todos]
+secret = "dev-todos-cms-secret"
+templates = ["todos.task-body"]
 
 [apps.messaging]
 # Messaging (messaging/docs/messaging.md §5) owns the wording of messages (messaging.copy) and takes their

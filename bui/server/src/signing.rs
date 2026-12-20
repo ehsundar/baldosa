@@ -147,7 +147,7 @@ pub fn verify(
 mod tests {
     use super::*;
 
-    const SECRET: &str = "dev-baldosa-store-secret";
+    const SECRET: &str = "dev-tiles-store-secret";
     const NOW: i64 = 1_800_000_000;
     const BODY: &[u8] = br#"{"message_id":"m","topic":"grant.issued","payload":{}}"#;
     const M: &str = "POST";

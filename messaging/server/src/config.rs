@@ -221,7 +221,7 @@ impl std::fmt::Debug for ResendConfig {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppConfig {
-    /// Patterns of the message templates it may request (`baldosa.*`).
+    /// Patterns of the message templates it may request (`tiles.*`).
     pub templates: Vec<String>,
 }
 
@@ -601,11 +601,7 @@ mod tests {
         assert_eq!(c.server.internal_bind, "127.0.0.1:8089");
         assert_eq!(c.public_host(), "ehsandar.dev");
         assert!(c.problems().is_empty(), "{:?}", c.problems());
-        assert!(
-            c.app("tiles")
-                .unwrap()
-                .may_request("baldosa.rental-expiring")
-        );
+        assert!(c.app("tiles").unwrap().may_request("tiles.rental-expiring"));
         assert!(!c.app("tiles").unwrap().may_request("platform.invitation"));
     }
 
@@ -689,7 +685,7 @@ mod tests {
             "public_origin = \"http://localhost:8000\"",
             "environment = \"production\"\n[server]\nbind = \"0.0.0.0:8088\"",
             "[channels.email.senders]\nBaldosa = \"x <x@y.z>\"",
-            "[channels.email.senders]\nbaldosa = \"\"",
+            "[channels.email.senders]\ntiles = \"\"",
         ] {
             assert!(Config::with_overrides(bad).is_err(), "{bad}");
         }
