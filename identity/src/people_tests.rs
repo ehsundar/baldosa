@@ -217,7 +217,12 @@ async fn apps_create_people_who_later_claim_their_account(db: PgPool) {
     assert_eq!(events[1].1["origin"], "invited");
     assert_eq!(events[1].1["created_by_app"], "baldosa");
     assert_eq!(events[1].1["created_by_user"], ben.to_string());
-    assert_eq!(events[2].1, json!({ "user_id": id, "origin": "invited" }));
+    assert_eq!(events[2].1["user_id"], id);
+    assert_eq!(events[2].1["origin"], "invited");
+    // Every event carries the person as they are after it (ADR-0037).
+    assert_eq!(events[1].1["profile"]["email"], "Ana@Example.com");
+    assert_eq!(events[2].1["profile"]["name"], "ana Pérez");
+    assert_eq!(events[2].1["profile"]["status"], "active");
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
@@ -445,4 +450,27 @@ async fn people_events_go_on_the_one_bus_in_order(db: PgPool) {
             .all(|e| e.1.as_deref() == Some(ana.to_string().as_str()))
     );
     assert_eq!(events[0].2["user_id"], ana.to_string());
+    assert_eq!(events[1].2["profile"]["status"], "suspended");
+}
+
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn a_sign_in_that_changes_the_profile_is_published(db: PgPool) {
+    let h = harness(db.clone(), |_| {}).await;
+    browser_sign_in(&h, "ana", "/baldosa").await;
+    let ana = user_id(&db, "ana@example.com").await;
+    // The same sign-in again changes nothing.
+    browser_sign_in(&h, "ana", "/baldosa").await;
+    // The provider's name differs from the stored one: the next sign-in brings it back and says so.
+    sqlx::query("UPDATE users SET name = 'Old name' WHERE id = $1")
+        .bind(ana)
+        .execute(&db)
+        .await
+        .unwrap();
+    browser_sign_in(&h, "ana", "/baldosa").await;
+    let events = topics(&db).await;
+    let names: Vec<&str> = events.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(names, ["identity.user.created", "identity.user.updated"]);
+    assert_eq!(events[1].1["user_id"], ana.to_string());
+    assert_eq!(events[1].1["profile"]["name"], "ana Pérez");
+    assert_eq!(events[1].1["profile"]["email"], "ana@example.com");
 }

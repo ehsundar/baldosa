@@ -221,7 +221,7 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 
 | Topic | Published by (what) | Subscriptions |
 |---|---|---|
-| `identity.user.created`, `.first_sign_in`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync` (`identity.user.*`) |
+| `identity.user.created`, `.first_sign_in`, `.updated`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction, with the person's `profile` ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync`, `tiles.people`, `cms.people`, `store.people` (each `identity.user.*`; ADR-0037) |
 | `identity.people.erase` | identity's schedule `people-erase` (people who never signed in) | `identity.people-erase` |
 | `tiles.rental.started`, `.renewed`, `.listing_changed`, `.ended`; `tiles.listing.hidden`, `.unhidden`, `.reported`; `tiles.report.resolved` | Baldosa (`tiles::events`); key = the renter or the listing | none yet (history in the bus admin) |
 | `tiles.rentals.sweep`, `tiles.rentals.remind` | Baldosa's schedules (sweeper on) | `tiles.rentals-sweep`, `tiles.rentals-remind` (asks messaging for rental reminders, [Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)) |

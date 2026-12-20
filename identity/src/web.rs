@@ -374,6 +374,10 @@ pub async fn complete(
         events::first_sign_in(&state.publisher, &mut tx, user.id, &user.origin)
             .await
             .map_err(|e| PageError::Internal(e.into()))?;
+    } else if signed_in.profile_changed {
+        events::updated(&state.publisher, &mut tx, user.id)
+            .await
+            .map_err(|e| PageError::Internal(e.into()))?;
     }
     let ev = |outcome| Event {
         user_id: Some(user.id),

@@ -43,6 +43,8 @@ pub struct SignedIn {
     pub created: bool,
     /// The first sign-in of a person created before (ADR-0031): `user.first_sign_in`.
     pub first_sign_in: bool,
+    /// An existing person whose email, name or picture this sign-in changed: `user.updated` (ADR-0037).
+    pub profile_changed: bool,
 }
 
 /// The user behind an external account: by provider subject, else the user with that (verified)
@@ -110,12 +112,14 @@ pub async fn upsert_user(
     )
     .execute(&mut *conn)
     .await?;
-    let first = sqlx::query_scalar!(
-        "SELECT first_sign_in_at IS NULL AS \"first!\" FROM users WHERE id = $1 FOR UPDATE",
+    let before = sqlx::query!(
+        r#"SELECT first_sign_in_at IS NULL AS "first!", email, name, picture_url
+             FROM users WHERE id = $1 FOR UPDATE"#,
         user_id,
     )
     .fetch_one(&mut *conn)
     .await?;
+    let first = before.first;
     let user = sqlx::query_as!(
         User,
         r#"UPDATE users
@@ -133,10 +137,15 @@ pub async fn upsert_user(
     )
     .fetch_one(&mut *conn)
     .await?;
+    let profile_changed = !created
+        && (before.email != user.email
+            || before.name != user.name
+            || before.picture_url != user.picture_url);
     Ok(SignedIn {
         user,
         created,
         first_sign_in: first && !created,
+        profile_changed,
     })
 }
 

@@ -4,7 +4,8 @@
 ([ADR-0016](../../docs/adr/0016-platform-identity-service-and-gateway.md)). Browsers get one platform session
 cookie; native apps get short-lived access JWTs and rotating refresh tokens. The Caddy gateway asks the
 identity service who is calling (`forward_auth`) and hands apps a user id in `X-Auth-*` headers
-([ADR-0017](../../docs/adr/0017-single-origin-path-routing.md)). Apps keep only that id plus their own data.
+([ADR-0017](../../docs/adr/0017-single-origin-path-routing.md)). Apps keep only that id plus their own data:
+no app but this one has a users table ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)).
 
 ---
 
@@ -121,7 +122,10 @@ Browser sessions slide: a session used after `session_renew_after_secs` is exten
 `session_lifetime_days`.
 
 Apps must be reachable only through the gateway (no published ports), and must treat the headers as the
-only proof of identity. Cookie-authenticated writes still need a CSRF defence in the app (Baldosa: the
+only proof of identity. They read them with `bui_server::gateway::Caller` and keep no users table
+([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)). There is no status header: suspension ends every
+session, so a suspended person never reaches an app signed in; apps that show other people learn of it
+from `identity.user.suspended` (§14). Cookie-authenticated writes still need a CSRF defence in the app (Baldosa: the
 `X-Baldosa-Client` header, [Auth §2](../../tiles/docs/auth.md#2-the-gateway-contract)).
 
 ## 6. Native apps
@@ -204,7 +208,7 @@ Finexito ([Finexito](../../finexito/docs/finexito.md)) is the worked example.
    releases in `platform/deploy.sh` and `.github/workflows/deploy.yml`.
 5. To show CMS content under `/<id>/pages/…`, add `import cms_pages /<id> <id> 127.0.0.1:8082 127.0.0.1:8084`
    before the app's `authed_api` line, and a space for it in the CMS ([CMS](../../cms/docs/cms.md)).
-6. Store the platform user id as the app's user key. The web app is `createApp({ appId: '<id>', … })` from
+6. Store the platform user id as the app's user key (a plain `uuid`, no users table; ADR-0037). The web app is `createApp({ appId: '<id>', … })` from
    `@ehsandar/bui` ([BUI](../../bui/README.md)), which sends people to `/auth/login?app=<id>&return_to=/<id>/…`.
 7. Every action checks `<id>.<action id>` against `X-Auth-Permissions` (`bui_server::permissions`); add the
    customer-facing ones to `member` and the rest to an admin role (§12).
@@ -314,11 +318,17 @@ user ids only, so someone who has never signed in must exist first.
   |---|---|
   | `identity.user.created` | `{user_id, origin, created_by_app, created_by_user, signed_in}` (also for people who simply signed in) |
   | `identity.user.first_sign_in` | `{user_id, origin}` (people created before they signed in) |
+  | `identity.user.updated` | `{user_id}`: a sign-in changed their email, name or picture |
   | `identity.user.suspended` · `identity.user.restored` | `{user_id}` (admin site or CLI) |
   | `identity.user.erased` | `{user_id}`: forget this id |
 
+  Every payload but `erased`'s also carries `profile: {email, name, picture, status}`, the person as
+  they are after the change ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)), so an app can keep
+  a cache of the people it shows from the events alone (`kit::people`).
+
 - **Subscribers.** Other apps subscribe to `identity.user.*` on the bus themselves; identity knows nothing
-  of them. Messaging is the first (`messaging.people-sync`), with `[apps.messaging]` here for its calls to
+  of them. Baldosa, the CMS and the store keep their `people` caches with it (`<app>.people`, ADR-0037).
+  Messaging is the first (`messaging.people-sync`), with `[apps.messaging]` here for its calls to
   the internal API (its `service_secret` is empty by default; `just` sets the development one) and the role
   `messaging.admin`. A delivery that keeps failing is dead in that app's subscription, replayable in the
   admin site's Bus section (the `bus` app, `[apps.bus]` here, role `bus.admin`).

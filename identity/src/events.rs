@@ -6,23 +6,28 @@
 //! |---|---|---|
 //! | `identity.user.created` | `{user_id, origin, created_by_app, created_by_user, signed_in}` | A person is created: by signing in (`origin` `sign_in`, `signed_in` true) or before (`invited`, `imported`) |
 //! | `identity.user.first_sign_in` | `{user_id, origin}` | A person created before signing in signs in for the first time |
+//! | `identity.user.updated` | `{user_id}` | A sign-in changed their email, name or picture |
 //! | `identity.user.suspended` · `identity.user.restored` | `{user_id}` | Status changes (admin site or CLI) |
 //! | `identity.user.erased` | `{user_id}` | A person who never signed in is deleted: subscribers forget the id |
 //!
-//! Every message's key is the user id, so one person's events are handled in order.
+//! Every payload but `erased`'s also carries `profile: {email, name, picture, status}` as it is after
+//! the change, read in the same transaction, so apps keep their `people` caches from the events alone
+//! (ADR-0037, `kit::people`). Every message's key is the user id, so one person's events are handled in
+//! order.
 
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::PgConnection;
 use uuid::Uuid;
 
 pub const CREATED: &str = "identity.user.created";
 pub const FIRST_SIGN_IN: &str = "identity.user.first_sign_in";
+pub const UPDATED: &str = "identity.user.updated";
 pub const SUSPENDED: &str = "identity.user.suspended";
 pub const RESTORED: &str = "identity.user.restored";
 pub const ERASED: &str = "identity.user.erased";
 
 /// Every topic identity publishes about people.
-pub const ALL: &[&str] = &[CREATED, FIRST_SIGN_IN, SUSPENDED, RESTORED, ERASED];
+pub const ALL: &[&str] = &[CREATED, FIRST_SIGN_IN, UPDATED, SUSPENDED, RESTORED, ERASED];
 
 /// Why a person row exists ([`crate::repo`]'s `users.origin`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,13 +63,33 @@ pub struct CreatedBy<'a> {
     pub user: Option<Uuid>,
 }
 
+/// The person as they are now, for an event's `profile` (`None` once they are gone).
+async fn profile(conn: &mut PgConnection, user: Uuid) -> Result<Option<Value>, bus::Error> {
+    let row = sqlx::query!(
+        "SELECT email, name, picture_url, status FROM users WHERE id = $1",
+        user
+    )
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(bus::Error::from)?;
+    Ok(row.map(|r| {
+        json!({ "email": r.email, "name": r.name, "picture": r.picture_url, "status": r.status })
+    }))
+}
+
 async fn publish(
     publisher: &bus::Publisher,
     conn: &mut PgConnection,
     topic: &str,
     user: Uuid,
-    payload: serde_json::Value,
+    mut payload: Value,
 ) -> Result<(), bus::Error> {
+    if topic != ERASED
+        && let Some(p) = profile(&mut *conn, user).await?
+        && let Some(obj) = payload.as_object_mut()
+    {
+        obj.insert("profile".to_owned(), p);
+    }
     publisher
         .publish(
             conn,
@@ -113,6 +138,15 @@ pub async fn first_sign_in(
         json!({ "user_id": user, "origin": origin }),
     )
     .await
+}
+
+/// `user.updated`: a sign-in changed the person's email, name or picture.
+pub async fn updated(
+    publisher: &bus::Publisher,
+    conn: &mut PgConnection,
+    user: Uuid,
+) -> Result<(), bus::Error> {
+    publish(publisher, conn, UPDATED, user, json!({ "user_id": user })).await
 }
 
 /// `user.suspended` or `user.restored`, for a status that changed.
