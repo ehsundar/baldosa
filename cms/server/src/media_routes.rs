@@ -145,9 +145,13 @@ fn json_body<T: for<'de> Deserialize<'de> + Default>(body: &[u8]) -> Result<T, A
 
 /// Serialises a person's uploads (caps are counted under this lock).
 async fn lock_owner(conn: &mut PgConnection, owner: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query!("SELECT id FROM users WHERE id = $1 FOR UPDATE", owner)
-        .fetch_optional(&mut *conn)
-        .await?;
+    // No users table (ADR-0037): a transaction-level advisory lock on the person, named for this use.
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('cms.media:' || $1::text, 0))",
+        owner.to_string()
+    )
+    .execute(&mut *conn)
+    .await?;
     Ok(())
 }
 

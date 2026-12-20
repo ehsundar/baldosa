@@ -715,3 +715,52 @@ async fn pages_print_as_a4_documents(pool: PgPool) {
     let (_, preview) = get(&pool, &ed, &format!("{route}/preview"), "1.3").await;
     assert_eq!(preview["document"]["look"], "paper");
 }
+
+/// No users table (ADR-0037): a request with headers alone works, and other people's names on screens
+/// come from the people cache, which identity's events keep.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn other_peoples_names_come_from_the_people_cache(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let state = AppState::new(config(), pool.clone()).unwrap();
+    let bus = cms::jobs::build(
+        pool.clone(),
+        state.config.clone(),
+        state.templates.clone(),
+        state.buckets.clone(),
+    )
+    .await
+    .unwrap();
+    // Ana edits a page (her headers name her); Ben, another editor, opens it.
+    let ana = editor();
+    let ben = editor();
+    let created = act(
+        &pool,
+        &ana,
+        "admin.page.create",
+        json!({"space": "baldosa", "kind": "page", "path": "help/names", "title": "Names", "summary": ""}),
+    )
+    .await;
+    let route = created["then"]["route"].as_str().unwrap().to_owned();
+    assert!(texts(&screen(&pool, &ben, &route).await).contains("ana@example.com"));
+
+    // Identity says Ana changed her email: Ben sees the new one.
+    let mut c = pool.acquire().await.unwrap();
+    let ana_id = ana.id.unwrap();
+    bus::Publisher::new("identity", config().limits.bus)
+        .publish(
+            &mut c,
+            bus::Message::new(
+                "identity.user.updated",
+                json!({ "user_id": ana_id, "profile": {
+                    "email": "ana.p@example.com", "name": "Ana", "picture": null, "status": "active"
+                }}),
+            )
+            .key(ana_id.to_string()),
+        )
+        .await
+        .unwrap();
+    drop(c);
+    assert!(bus.drain().await.unwrap() >= 1);
+    let page = texts(&screen(&pool, &ben, &route).await);
+    assert!(page.contains("ana.p@example.com"), "{page}");
+}

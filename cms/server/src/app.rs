@@ -2,10 +2,7 @@
 //! prefix, so routes start at `/v1`. It also sends other apps' `/pages/` screens here as
 //! `/v1/ui/screens/mounts/<app>/pages/…` (ADR-0021).
 
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 
 use axum::{
     Router,
@@ -16,10 +13,9 @@ use axum::{
 use media::storage::{Prefixed, S3Bucket, Storage};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
-use uuid::Uuid;
 
 use crate::{
-    auth::{self, Viewer},
+    auth,
     config::Config,
     documents,
     error::ApiError,
@@ -56,8 +52,6 @@ pub struct AppState {
     pub buckets: Buckets,
     /// Identity's internal API (sharing restricted pages).
     pub identity: crate::identity::Identity,
-    /// Users known to exist in `users` with this name, so the row is written once per process.
-    known: Arc<Mutex<HashMap<Uuid, Option<String>>>>,
 }
 
 impl AppState {
@@ -71,35 +65,7 @@ impl AppState {
             config: Arc::new(config),
             db,
             templates: Arc::new(templates),
-            known: Arc::default(),
         })
-    }
-
-    /// Creates the user on first sight (the platform owns identity; this is only the foreign key).
-    pub async fn ensure_user(&self, v: &Viewer) -> Result<(), ApiError> {
-        let known = self
-            .known
-            .lock()
-            .map(|k| k.get(&v.user_id) == Some(&v.name))
-            .unwrap_or(false);
-        if known {
-            return Ok(());
-        }
-        sqlx::query!(
-            "INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)
-             ON CONFLICT (id) DO UPDATE
-               SET email = EXCLUDED.email,
-                   display_name = coalesce(EXCLUDED.display_name, users.display_name)",
-            v.user_id,
-            v.email,
-            v.name
-        )
-        .execute(&self.db)
-        .await?;
-        if let Ok(mut k) = self.known.lock() {
-            k.insert(v.user_id, v.name.clone());
-        }
-        Ok(())
     }
 }
 

@@ -69,7 +69,7 @@ CREATE TABLE page_shares (
     page_id  uuid        NOT NULL REFERENCES pages (id) ON DELETE CASCADE,
     user_id  uuid        NOT NULL,          -- the platform user (identity); no foreign key across schemas
     email    text        NOT NULL,          -- as identity answered, shown to editors only
-    added_by uuid        REFERENCES users (id),
+    added_by uuid,                         -- a platform user id (no users table, ADR-0037)
     added_at timestamptz NOT NULL DEFAULT now(),
     PRIMARY KEY (page_id, user_id)
 );

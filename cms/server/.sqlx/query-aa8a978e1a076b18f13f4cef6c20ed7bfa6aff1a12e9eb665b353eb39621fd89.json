@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.summary, u.email AS \"email?\", a.page_id, a.at\n             FROM audit_log a LEFT JOIN users u ON u.id = a.user_id\n            ORDER BY a.at DESC, a.id DESC LIMIT $1",
+  "query": "SELECT a.summary, u.email AS \"email?\", a.page_id, a.at\n             FROM audit_log a LEFT JOIN people u ON u.id = a.user_id\n            ORDER BY a.at DESC, a.id DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "email"
           }
         }
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "232e75df4d441b431f5fa48f9c5a9f68c14bed81a93d0ddfae1517c0ee414452"
+  "hash": "aa8a978e1a076b18f13f4cef6c20ed7bfa6aff1a12e9eb665b353eb39621fd89"
 }

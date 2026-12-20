@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.user_id, s.email, s.added_at, u.email AS \"added_by_email?\"\n             FROM page_shares s LEFT JOIN users u ON u.id = s.added_by\n            WHERE s.page_id = $1 ORDER BY s.email, s.user_id LIMIT $2",
+  "query": "SELECT s.user_id, s.email, s.added_at, u.email AS \"added_by_email?\"\n             FROM page_shares s LEFT JOIN people u ON u.id = s.added_by\n            WHERE s.page_id = $1 ORDER BY s.email, s.user_id LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -42,7 +42,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "email"
           }
         }
@@ -61,5 +61,5 @@
       false
     ]
   },
-  "hash": "1f85b3ec8ea7a81b12c76e89d54f1c6116c510f16e5e661a7d09343bb30f60fb"
+  "hash": "711c6944fe157d534fb6701832d3838f2854b52c90fa8539ec57351aa7f49dfb"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.layout AS \"layout: Json<Layout>\",\n                  r.published_at,\n                  u.email AS \"published_by_email?\",\n                  (p.published_revision_id IS NOT DISTINCT FROM r.id) AS \"live!\"\n             FROM page_revisions r JOIN pages p ON p.id = r.page_id\n             LEFT JOIN users u ON u.id = r.published_by\n            WHERE r.id = $1",
+  "query": "SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.layout AS \"layout: Json<Layout>\",\n                  r.published_at,\n                  u.email AS \"published_by_email?\",\n                  (p.published_revision_id IS NOT DISTINCT FROM r.id) AS \"live!\"\n             FROM page_revisions r JOIN pages p ON p.id = r.page_id\n             LEFT JOIN people u ON u.id = r.published_by\n            WHERE r.page_id = $1 ORDER BY r.number DESC LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -108,7 +108,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "email"
           }
         }
@@ -122,7 +122,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
@@ -135,9 +136,9 @@
       false,
       false,
       false,
-      true,
+      false,
       null
     ]
   },
-  "hash": "21ee00cbb817590aa252e4605859e0ad890201885253cae754e3209ff61b089a"
+  "hash": "ec7cca171e85045cc9f9329d90cc1198dd4ef131bc30f0962588d54482594055"
 }

@@ -262,7 +262,7 @@ CREATE TABLE documents (
   id            uuid PRIMARY KEY,                    -- v7
   template      text NOT NULL,                       -- 'baldosa.ad'
   space         text NOT NULL REFERENCES spaces (name),
-  owner_id      uuid REFERENCES users (id),          -- null: editor content
+  owner_id      uuid,                                -- a platform user id; null: editor content
   external_ref  text,                                -- set by the creating app: 'task:<uuid>'
   fields        jsonb NOT NULL,                      -- the draft, valid for the template
   version       int  NOT NULL DEFAULT 1,             -- optimistic concurrency, as pages
@@ -276,7 +276,7 @@ CREATE TABLE document_revisions (
   document_id uuid NOT NULL REFERENCES documents (id) ON DELETE CASCADE,
   rev         int  NOT NULL,
   fields      jsonb NOT NULL,
-  created_by  uuid REFERENCES users (id),
+  created_by  uuid,
   created_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (document_id, rev)
 );
@@ -293,8 +293,8 @@ CREATE TABLE document_images (                       -- which images a document'
 - **Who reads.** `public`: anyone, live revision only. `owner`: only `X-Auth-User-Id = owner_id`. In both,
   the owner also sees the draft and its state on the edit screen. Editors with `cms.admin.view` see everything
   in the admin. Not found and not allowed are the same 404.
-- **Users.** The CMS's `users` gain `display_name` and `avatar`, refreshed from the gateway headers on every
-  signed-in request (the `owner` node needs them).
+- **People.** The `owner` node names the owner from the CMS's `people` cache (identity's events and the
+  owner's own writes; [ADR-0037](../../docs/adr/0037-no-app-users-tables.md)); the CMS keeps no users table.
 
 ## 4. Validation
 

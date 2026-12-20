@@ -149,12 +149,9 @@ fn params_of(data: &Map<String, Value>) -> Result<bui::Params, Response> {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Owner {
+    /// The platform user id. Older callers also sent `email` and `name`; they are ignored (ADR-0037).
     id: Uuid,
-    email: String,
-    #[serde(default)]
-    name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -184,19 +181,6 @@ async fn create(State(state): State<AppState>, headers: HeaderMap, body: Bytes) 
         Ok(p) => p,
         Err(r) => return r,
     };
-    if let Err(e) = sqlx::query!(
-        "INSERT INTO users (id, email, display_name) VALUES ($1, $2, $3)
-         ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email,
-           display_name = coalesce(EXCLUDED.display_name, users.display_name)",
-        b.owner.id,
-        b.owner.email,
-        b.owner.name
-    )
-    .execute(&state.db)
-    .await
-    {
-        return internal(e);
-    }
     match actions::create(&state, t, Some(b.owner.id), None, &params).await {
         Ok(id) => (
             StatusCode::CREATED,

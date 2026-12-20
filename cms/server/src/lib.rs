@@ -14,6 +14,7 @@ pub mod identity;
 pub mod internal;
 pub mod jobs;
 pub mod media_routes;
+pub mod people;
 pub mod seed;
 pub mod templates;
 pub mod ui;

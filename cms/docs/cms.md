@@ -34,7 +34,7 @@ flowchart LR
 | Web app | `cms/web` → `/srv/www/cms` | `createApp({ appId: 'cms', nav: Home, Blog })`; a Vite static build |
 | Sign-in | identity, app id `cms`, path `/c` | Editors, and readers of restricted pages; other content is public |
 | Mounts | `import cms_pages /<app> <app> …` in the Caddyfiles | `/<app>/api/v1/ui/screens/pages/*` → `/v1/ui/screens/mounts/<app>/pages/*` |
-| Data | host PostgreSQL, database `cms` | `migrations/`; editors are platform users, created on first sight |
+| Data | host PostgreSQL, database `cms` | `migrations/`; no users table: the caller comes from the gateway headers and person columns are plain platform ids ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)) |
 
 ## 2. Showing content
 
@@ -79,7 +79,7 @@ flowchart LR
 | `page_shares` | Who a restricted page is shared with: `(page_id, user_id)`, the email as typed, who added them |
 | `page_revisions` | Immutable published copies, numbered per page |
 | `audit_log` | Who did what (the admin home's "Recent changes") |
-| `users`, `action_idempotency` | Editors (foreign key only) and replayable action results |
+| `people`, `action_idempotency` | Who people are (email, name, picture, status), a cache kept by `cms.people` from identity's events and by people's own writes, for showing owners, editors and who shared a page (ADR-0037); replayable action results |
 
 **Paths** are lower-case words joined by `-`, segments by `/` (`listing/features`), within
 `limits.content.path_chars` / `path_segments`. In `site`, `admin`, `mounts` and `spaces` are reserved and

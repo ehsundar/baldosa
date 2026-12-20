@@ -181,7 +181,7 @@ pub async fn page(db: &PgPool, id: Uuid) -> Result<Option<Page>, sqlx::Error> {
                   (SELECT count(*) FROM page_shares s WHERE s.page_id = p.id) AS "shares!"
              FROM pages p
              LEFT JOIN page_revisions r ON r.id = p.published_revision_id
-             LEFT JOIN users u ON u.id = p.updated_by
+             LEFT JOIN people u ON u.id = p.updated_by
             WHERE p.id = $1"#,
         id
     )
@@ -425,7 +425,7 @@ pub async fn shares(db: &PgPool, page: Uuid, limit: i64) -> Result<Vec<Share>, s
     sqlx::query_as!(
         Share,
         r#"SELECT s.user_id, s.email, s.added_at, u.email AS "added_by_email?"
-             FROM page_shares s LEFT JOIN users u ON u.id = s.added_by
+             FROM page_shares s LEFT JOIN people u ON u.id = s.added_by
             WHERE s.page_id = $1 ORDER BY s.email, s.user_id LIMIT $2"#,
         page,
         limit
@@ -514,7 +514,7 @@ pub async fn revisions(db: &PgPool, page: Uuid, limit: i64) -> Result<Vec<Revisi
                   u.email AS "published_by_email?",
                   (p.published_revision_id IS NOT DISTINCT FROM r.id) AS "live!"
              FROM page_revisions r JOIN pages p ON p.id = r.page_id
-             LEFT JOIN users u ON u.id = r.published_by
+             LEFT JOIN people u ON u.id = r.published_by
             WHERE r.page_id = $1 ORDER BY r.number DESC LIMIT $2"#,
         page,
         limit
@@ -532,7 +532,7 @@ pub async fn revision(db: &PgPool, id: Uuid) -> Result<Option<Revision>, sqlx::E
                   u.email AS "published_by_email?",
                   (p.published_revision_id IS NOT DISTINCT FROM r.id) AS "live!"
              FROM page_revisions r JOIN pages p ON p.id = r.page_id
-             LEFT JOIN users u ON u.id = r.published_by
+             LEFT JOIN people u ON u.id = r.published_by
             WHERE r.id = $1"#,
         id
     )
@@ -571,7 +571,7 @@ pub async fn recent_audit(db: &PgPool, limit: i64) -> Result<Vec<AuditEntry>, sq
     sqlx::query_as!(
         AuditEntry,
         r#"SELECT a.summary, u.email AS "email?", a.page_id, a.at
-             FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+             FROM audit_log a LEFT JOIN people u ON u.id = a.user_id
             ORDER BY a.at DESC, a.id DESC LIMIT $1"#,
         limit
     )

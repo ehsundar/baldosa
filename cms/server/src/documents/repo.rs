@@ -64,10 +64,10 @@ impl From<DocRow> for Doc {
 pub async fn get(db: &PgPool, id: Uuid) -> Result<Option<Doc>, sqlx::Error> {
     let r = sqlx::query_as!(
         DocRow,
-        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.display_name AS "owner_name?",
+        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.name AS "owner_name?",
                   d.external_ref, d.data,
                   d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at
-           FROM documents d LEFT JOIN users u ON u.id = d.owner_id
+           FROM documents d LEFT JOIN people u ON u.id = d.owner_id
            WHERE d.id = $1"#,
         id
     )
@@ -80,10 +80,10 @@ pub async fn get(db: &PgPool, id: Uuid) -> Result<Option<Doc>, sqlx::Error> {
 pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<Doc>, sqlx::Error> {
     let r = sqlx::query_as!(
         DocRow,
-        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.display_name AS "owner_name?",
+        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.name AS "owner_name?",
                   d.external_ref, d.data,
                   d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at
-           FROM documents d LEFT JOIN users u ON u.id = d.owner_id
+           FROM documents d LEFT JOIN people u ON u.id = d.owner_id
            WHERE d.id = $1
            FOR UPDATE OF d"#,
         id
@@ -235,10 +235,10 @@ pub async fn list_owned(
 ) -> Result<Vec<Doc>, sqlx::Error> {
     let rows = sqlx::query_as!(
         DocRow,
-        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.display_name AS "owner_name?",
+        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.name AS "owner_name?",
                   d.external_ref, d.data,
                   d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at
-           FROM documents d LEFT JOIN users u ON u.id = d.owner_id
+           FROM documents d LEFT JOIN people u ON u.id = d.owner_id
            WHERE d.owner_id = $1 AND d.template = $2
            ORDER BY d.updated_at DESC, d.id
            LIMIT $3 OFFSET $4"#,
@@ -261,10 +261,10 @@ pub async fn list_all(
 ) -> Result<Vec<Doc>, sqlx::Error> {
     let rows = sqlx::query_as!(
         DocRow,
-        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.display_name AS "owner_name?",
+        r#"SELECT d.id, d.template, d.space, d.owner_id AS "owner_id?", u.name AS "owner_name?",
                   d.external_ref, d.data,
                   d.version, d.hidden_at, d.hidden_reason, d.created_at, d.updated_at
-           FROM documents d LEFT JOIN users u ON u.id = d.owner_id
+           FROM documents d LEFT JOIN people u ON u.id = d.owner_id
            WHERE $1::text IS NULL OR d.template = $1
            ORDER BY d.updated_at DESC, d.id
            LIMIT $2 OFFSET $3"#,

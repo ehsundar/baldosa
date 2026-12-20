@@ -72,6 +72,7 @@ pub async fn build(
         buckets,
         publisher: bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone()),
     }))
+    .subscribe("people", kit::people::TOPICS, crate::people::on_identity)
     .subscribe("media-process", IMAGE_SUBMITTED, process_image)
     .subscribe("documents-image-settled", IMAGE_SETTLED, image_settled)
     .subscribe("media-cleanup", CLEANUP, cleanup)
