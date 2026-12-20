@@ -447,7 +447,7 @@
             "type": "string"
           },
           "role": {
-            "description": "`member` or `admin`.",
+            "description": "`admin` with the platform permission `baldosa.admin.view`, else `member`.",
             "example": "member",
             "type": "string"
           }

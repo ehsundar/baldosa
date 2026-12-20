@@ -290,7 +290,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             /**
-             * @description `member` or `admin`.
+             * @description `admin` with the platform permission `baldosa.admin.view`, else `member`.
              * @example member
              */
             role: string;
