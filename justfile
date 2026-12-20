@@ -133,10 +133,15 @@ owner-role *args:
     ssh hetzner 'sudo bash -s -- {{ args }}' < platform/postgres/owner-role.sh
 
 # See docs/runbooks/local-development.md.
-# First-time setup of a machine or worktree: web dependencies, infrastructure, every schema, showcase content.
-setup: infra-up migrate
+# First-time setup of a machine or worktree: Git hooks, web dependencies, infrastructure, every schema,
+# showcase content.
+setup: hooks infra-up migrate
     pnpm install --frozen-lockfile
     {{ baldosa }} cms seed
+
+# Use the repository's Git hooks (.githooks): pre-commit scans staged changes for secrets with gitleaks.
+hooks:
+    git config core.hooksPath .githooks
 
 # Start only the development database (127.0.0.1:55432; created with every app's role on first start).
 db-up:

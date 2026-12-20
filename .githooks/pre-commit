@@ -1,0 +1,10 @@
+#!/bin/sh
+# Refuse a commit whose staged changes contain a secret (gitleaks). Installed by `just hooks` (part of
+# `just setup`), which points core.hooksPath at .githooks. Known test values are listed in .gitleaksignore;
+# a false positive on a new line can be marked with a `gitleaks:allow` comment on that line.
+if ! command -v gitleaks >/dev/null 2>&1; then
+    echo "pre-commit: gitleaks is not installed, so staged changes were not scanned for secrets." >&2
+    echo "pre-commit: install it (macOS: brew install gitleaks) to turn the check on." >&2
+    exit 0
+fi
+exec gitleaks git --pre-commit --staged --redact --no-banner --verbose

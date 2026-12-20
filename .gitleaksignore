@@ -1,0 +1,8 @@
+# Known gitleaks findings that are not secrets (see .githooks/pre-commit).
+# identity/src/signing.rs:1 is the module's doc comment, a false positive;
+# identity/src/signing.rs:168 is a throwaway Ed25519 key generated for a unit test, used nowhere else.
+# Commit fingerprints cover history scans (`gitleaks git`); the plain ones cover `gitleaks dir`.
+51e7dae86be5a3937b74b08cd689536d4fc6333e:identity/src/signing.rs:generic-api-key:1
+88cdae66b97c5a5b04e5f2406c7f0501772674fa:identity/src/signing.rs:generic-api-key:168
+identity/src/signing.rs:generic-api-key:1
+identity/src/signing.rs:generic-api-key:168

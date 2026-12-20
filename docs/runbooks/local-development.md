@@ -22,6 +22,8 @@ Control). The apps run natively; Docker runs only PostgreSQL (`baldosa_dev`, a s
    brew install just
    ```
 5. For iOS (M5): Xcode (latest stable) + iOS Simulator; `brew install swiftlint`.
+6. gitleaks, for the pre-commit secret scan (`brew install gitleaks`). Without it the hook warns and lets
+   the commit through.
 
 ## First run
 
@@ -29,8 +31,8 @@ Control). The apps run natively; Docker runs only PostgreSQL (`baldosa_dev`, a s
    ```bash
    cp .env.example .env
    ```
-2. Set everything up: the web dependencies, PostgreSQL (its roles and schemas are made on its first start),
-   MinIO and the gateway, every app's migrations, and the CMS's showcase content:
+2. Set everything up: the Git hooks, the web dependencies, PostgreSQL (its roles and schemas are made on
+   its first start), MinIO and the gateway, every app's migrations, and the CMS's showcase content:
    ```bash
    just setup
    ```
@@ -112,7 +114,8 @@ dev_auth = true` in `config/dev.toml`).
 | `just dev` | Infra up, migrate, `baldosa serve` (every app: identity :8081/:8082, tiles :8080, …), the web dev servers, all behind the gateway on :8000 |
 | `just identity` / `just api` / `just web` | Run one part only (`just api` = `baldosa serve tiles`) |
 | `just serve [app…] [--http] [--bus]` / `just run <app> <command>…` | `baldosa serve …` / one of an app's commands, with `config/dev.toml` (+ `config/secrets.toml`), e.g. `just run tiles admin world` |
-| `just setup` | First run of a machine or worktree: `pnpm install`, `infra-up`, `migrate`, `cms seed` |
+| `just setup` | First run of a machine or worktree: `hooks`, `pnpm install`, `infra-up`, `migrate`, `cms seed` |
+| `just hooks` | Use `.githooks`: pre-commit refuses staged secrets (gitleaks); known test values are in `.gitleaksignore` |
 | `just db-up` / `just db-check` | Start only PostgreSQL / does it answer? |
 | `just db-psql [app]` | `psql` as that app's role (default `tiles`) |
 | `just db-roles` | Create missing `<app>_dev` roles and schemas again. A new app: add its name to `platform/postgres/dev-local.sh` first |
