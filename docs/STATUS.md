@@ -368,6 +368,23 @@ part of `just ci`). Left: the résumé itself (step 4).
 `just setup`, `db-up`, `db-roles`, `db-psql`, `db-recreate`, `dev-user`; `.claude/launch.json` for the desktop
 app's preview. The VM's old `baldosa_dev` is retired, not yet dropped.
 
+## One process in production — 2026-12-20 (built, not switched over)
+
+[ADR-0040](adr/0040-one-process-in-production.md), [One process](../platform/docs/runbooks/one-process.md).
+Production runs every app in one unit, `baldosa.service` (`baldosa serve`, the apps in `[serve] apps` of
+`platform/config/production.toml`), as the OS user `baldosa`. Each app still logs in as its own role
+through the peer map `baldosa` (`platform/postgres/peer-map.sh`, `pg_ident.conf`). Secrets are in one file,
+`/etc/baldosa/secrets.toml`. Listeners and Caddy are unchanged. `baldosa check` now defaults to the served
+apps. `deploy.sh` restarts one unit and checks each served app through the gateway (stopping at the first
+failure), and runs `run` as `baldosa`. It also has the one-off commands `one-process` and
+`one-process-rollback`. `release.sh` no longer takes `STORE_ENABLED` / `MESSAGING_ENABLED`, and
+`baldosa@.service` is gone from Git. Verified: `just check`, `just test` (701), `bash -n`, the peer map
+against a throwaway PostgreSQL 17 (`baldosa` may log in as each app role and as nothing else; per-app
+users still log in as their own role), `deploy.sh` against stubbed systemd in Ubuntu 24.04 (config,
+install-only release, switch, release, failed release, bad config, rollback, switch rollback,
+messaging-link), the production configuration with `baldosa check`, and every app served by one local
+process through the gateway. Not done: shellcheck (not installed), and the VM switch-over (the owner's).
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).
