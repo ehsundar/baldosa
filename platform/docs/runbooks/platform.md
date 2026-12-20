@@ -256,7 +256,7 @@ Fix anything here before touching production. Note how long step 5 took.
    `/opt/platform/src` is replaced by the release in step 8.
 
 2. **Stop every app** (start of the downtime). Close any other session on the old databases first (the
-   owner's pgAdmin): step 6 copies them with `CREATE DATABASE … TEMPLATE`, which needs them idle.
+   owner's own): step 6 copies them with `CREATE DATABASE … TEMPLATE`, which needs them idle.
    ```bash
    systemctl stop 'baldosa@*'
    systemctl stop platform-backup.timer     # no backup of half-moved databases tonight

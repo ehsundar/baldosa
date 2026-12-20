@@ -96,8 +96,8 @@ Code runs with Remote Control). The same rules hold on each; `hostname` tells yo
   person with a role before their first sign-in. In the desktop app, `.claude/launch.json` has the same
   commands for the preview pane ([local development](docs/runbooks/local-development.md)).
 - **Never** connect to the production (`baldosa`) or staging (`baldosa_staging`) database, nor to the VM's
-  old `baldosa_dev` (ADR-0032, retired), never use the owner's `owner` login (it is for the owner's pgAdmin
-  only), never use the `postgres` superuser of the VM or `sudo -u postgres` for development, and never point
+  old `baldosa_dev` (ADR-0032, retired), never use the owner's `owner` login (it is the owner's own, for
+  debugging), never use the `postgres` superuser of the VM or `sudo -u postgres` for development, and never point
   a dev command at `localhost:5432` on the VM (that is production's port; the local container is on 55432).
   Never open 5432 beyond the VPN.
 - A new app gets its schema and dev role by adding its name to `platform/postgres/dev-local.sh` and running

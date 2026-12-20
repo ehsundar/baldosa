@@ -59,8 +59,7 @@ cd / && rm -rf /root/code-names-postgres
 
 Check: `sudo -u todos psql baldosa -c 'SELECT count(*) FROM _sqlx_migrations'` answers (the release adds the rest; 2 before it on 2026-12-20), and
 `sudo -u postgres psql baldosa -Atc "SELECT nspname FROM pg_namespace WHERE nspname IN ('finexito','todos')"`
-prints only `todos`. The owner's pgAdmin connection and `/root/platform-db-credentials` still say
-`finexito`: update them by hand.
+prints only `todos`. `/root/platform-db-credentials` still says `finexito`: update it by hand.
 
 ## 3. Secrets: file and keys
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The owner's own login on the VM's PostgreSQL, for pgAdmin and psql over the VPN (ADR-0032 §6).
+# The owner's own login on the VM's PostgreSQL, for debugging with psql over the VPN (ADR-0032 §6).
 # Idempotent: safe to re-run; run by setup-host.sh and dev-dbs.sh, or with `just owner-role`.
 #
 #   sudo platform/postgres/owner-role.sh [--rotate]
@@ -58,7 +58,7 @@ psql_root -c "SELECT pg_reload_conf()" >/dev/null
 
 if [[ -n "$password" ]]; then
     umask 077
-    printf '%s  postgres://owner:%s@db.vpn.internal:5432/<database>   (pgAdmin, VPN only)\n' \
+    printf '%s  postgres://owner:%s@db.vpn.internal:5432/<database>   (VPN only)\n' \
         "$(date -u +%FT%TZ)" "$password" >>"$creds"
     log "password appended to $creds"
 fi

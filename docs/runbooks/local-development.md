@@ -121,7 +121,7 @@ dev_auth = true` in `config/dev.toml`).
 | `just db-roles` | Create missing `<app>_dev` roles and schemas again. A new app: add its name to `platform/postgres/dev-local.sh` first |
 | `just db-recreate` | Throw the local database away and make it again, migrated and empty |
 | `just dev-user <email> <role>` | Create a person in the local identity and grant a role, before their first dev sign-in |
-| `just owner-role [--rotate]` | The owner's `owner` login for pgAdmin on the VM: every database incl. production, full rights, VPN only, host `db.vpn.internal`; password: `ssh hetzner grep owner: /root/platform-db-credentials` (ADR-0032 §6) |
+| `just owner-role [--rotate]` | The owner's `owner` login on the VM, for debugging: every database incl. production, full rights, VPN only, host `db.vpn.internal`; password: `ssh hetzner grep owner: /root/platform-db-credentials` (ADR-0032 §6) |
 | `just cms` / `just cms-seed` | Run only the CMS (:8084, web :5175) / load and publish its showcase content |
 | `just store` / `just store-seed` | Run only the store (:8085/:8086, web :5177) / load its demo catalogue (store/docs/store.md §13) |
 | `just grant <email> <role>` | Grant a role (`admin`, `cms.editor`, `tiles.admin`, `store.admin`, `member`) in the local identity service; `just run identity admin roles` lists them |
