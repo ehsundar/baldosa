@@ -7,8 +7,9 @@
 #
 # What it does (Ubuntu 24.04 or later):
 #   - installs postgresql-17 from the PostgreSQL apt repository (PGDG);
-#   - native services (each baldosa@<app> unit, the backup) connect over the Unix socket with `peer`
-#     authentication: the OS user of the service is the role, so they hold no database password;
+#   - native services connect over the Unix socket with `peer` authentication, so they hold no database
+#     password: the backup as OS user and role `backup`; baldosa.service as OS user `baldosa`, which the
+#     peer map lets log in as each app's own role (platform/postgres/peer-map.sh, ADR-0040);
 #   - listens on every address, but pg_hba.conf admits over TCP only the container network
 #     (172.30.0.0/24, for containers when an app needs them), the WireGuard VPN (10.77.77.0/24) and loopback, with a
 #     password; ufw keeps 5432 closed to the internet;
@@ -77,12 +78,13 @@ hba="$conf_dir/pg_hba.conf"
 cat >"$hba" <<HBA
 # Managed by platform/postgres/setup-host.sh (ADR-0018, ADR-0019, ADR-0034). One database per environment;
 # who may open it is decided by CONNECT (only the app roles), what they see inside by schema ownership.
-# Native services use the socket as the OS user of the same name (peer); containers and the VPN use TCP
-# with a password.
+# Native services use the socket (peer): an OS user as the role of its own name, and the one process
+# (OS user baldosa) as each app's role, through the map `baldosa` (pg_ident.conf, peer-map.sh, ADR-0040).
+# Containers and the VPN use TCP with a password.
 # TYPE  DATABASE                  USER      ADDRESS             METHOD
 local   all                       postgres                      peer
 local   all                       backup                        peer
-local   baldosa,baldosa_staging   all                           peer
+local   baldosa,baldosa_staging   all                           peer map=baldosa
 host    baldosa,baldosa_staging   all       $platform_subnet    scram-sha-256
 host    baldosa,baldosa_staging   all       $vpn_subnet         scram-sha-256
 host    baldosa,baldosa_staging   all       127.0.0.1/32        scram-sha-256
@@ -148,6 +150,9 @@ ensure_platform_db baldosa "" $apps
 # shellcheck disable=SC2086
 ensure_platform_db baldosa_staging _staging $apps
 psql_root -c "GRANT CONNECT ON DATABASE baldosa TO backup"
+
+# The one process (OS user baldosa) as each app's role (ADR-0040).
+"$(dirname "$0")/peer-map.sh" --apps "$apps"
 
 # Development databases next to production and staging (ADR-0032).
 "$(dirname "$0")/dev-dbs.sh" --apps "$apps"
