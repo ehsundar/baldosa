@@ -4,11 +4,11 @@
 #
 #   sudo platform/setup.sh
 #
-# It installs Caddy, cloudflared, rclone and PostgreSQL 17 (platform/postgres/setup-host.sh), creates a
-# system user per app of the `baldosa` binary (identity, tiles, todos, cms, store, messaging, bus) and for
-# cloudflared (`backup` already exists), the release and web directories, the secret files of cloudflared
-# and the backup from the templates in platform/env/ (never overwriting real ones; each app's
-# /etc/baldosa/secrets/<app>.toml is made empty by deploy.sh config: fill it in from
+# It installs Caddy, cloudflared, rclone and PostgreSQL 17 (platform/postgres/setup-host.sh, with the peer
+# map that lets the one process log in as each app's role), creates the system users `baldosa` (the one
+# process, baldosa.service, ADR-0040) and `cloudflared` (`backup` already exists), the release and web
+# directories, the secret files of cloudflared and the backup from the templates in platform/env/ (never
+# overwriting real ones; /etc/baldosa/secrets.toml is made empty by deploy.sh config: fill it in from
 # platform/config/secrets.example.toml), closes HTTP(S) in ufw (Cloudflare Tunnel is the only way in), and
 # finally runs `platform/deploy.sh config` to install the gateway, tunnel, units and configuration. Releases (binaries, web builds)
 # arrive with the deploy workflow.
@@ -40,7 +40,7 @@ apt-get install -y -q caddy cloudflared rclone curl ca-certificates
 "$here/postgres/setup-host.sh"
 
 # --- users and directories ------------------------------------------------------------------------
-for user in identity tiles todos cms store messaging bus cloudflared; do
+for user in baldosa cloudflared; do
     if ! id "$user" >/dev/null 2>&1; then
         useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
         log "created system user $user"

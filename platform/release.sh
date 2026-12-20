@@ -8,17 +8,16 @@
 #
 # Environment:
 #   SKIP_LOCAL_CI=1          skip `just ci` (only when it has just passed on this very commit)
-#   STORE_ENABLED=false      leave the store out (default true: it runs in production)
-#   MESSAGING_ENABLED=true   start messaging too (default false)
 #   PLATFORM_URL             the public origin to check afterwards (default https://ehsandar.dev)
 #   RELEASE_ONLY=build       build the bundle and stop (it is left in target/release-bundle)
 #   RELEASE_ONLY=deploy      deploy the bundle a RELEASE_ONLY=build run left, for this same commit, without
 #                            checking or building again (a short downtime: build first, then deploy)
+#
+# Which apps run is not a switch here: baldosa.service runs `[serve] apps` of
+# platform/config/production.toml (ADR-0040), and `deploy.sh smoke` checks each of them.
 set -euo pipefail
 
 host="${1:-hetzner}"
-store="${STORE_ENABLED:-true}"
-messaging="${MESSAGING_ENABLED:-false}"
 platform_url="${PLATFORM_URL:-https://ehsandar.dev}"
 cdn_url=https://baldosa-cdn.ehsandar.dev
 target=x86_64-unknown-linux-gnu
@@ -75,7 +74,7 @@ if [[ "${RELEASE_ONLY:-}" == build ]]; then log "built $out/bundle.tar.gz; not d
 
 log "deploy"
 scp -q "$out/bundle.tar.gz" "$host:/tmp/deploy-$id.tar.gz"
-# shellcheck disable=SC2087 # expanded here on purpose: id and the switches
+# shellcheck disable=SC2087 # expanded here on purpose: the id
 ssh "$host" bash -s <<EOF
 set -euo pipefail
 b=/tmp/deploy-$id.tar.gz; trap 'rm -f \$b' EXIT
@@ -84,28 +83,21 @@ tar -xzf \$b -C /opt/platform/src.next --no-same-owner
 rm -rf /opt/platform/src && mv /opt/platform/src.next /opt/platform/src
 d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
 \$d config /opt/platform/src --releases-follow
-if [ '$messaging' = true ]; then \$d messaging-link; fi
-apps='identity tiles todos cms bus'
-if [ '$store' = true ]; then apps="\$apps store"; fi
-if [ '$messaging' = true ]; then apps="\$apps messaging"; fi
-\$d release baldosa $id \$r/baldosa.tar.gz \$apps
+\$d release baldosa $id \$r/baldosa.tar.gz
 \$d release tiles-web $id \$r/tiles-web.tar.gz
 \$d release landing $id \$r/landing.tar.gz
 \$d release todos-web $id \$r/todos-web.tar.gz
 \$d release cms-web $id \$r/cms-web.tar.gz
-if [ '$store' = true ]; then
-  \$d release store-web $id \$r/store-web.tar.gz
-  \$d run store catalogue apply
-fi
+\$d release store-web $id \$r/store-web.tar.gz
+\$d run store catalogue apply
 \$d release admin-web $id \$r/admin-web.tar.gz
 rm -rf \$r
 \$d smoke
 EOF
 
 log "public check"
-paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /"
-if [[ "$store" == true ]]; then paths="$paths /store/api/healthz /store/"; fi
-if [[ "$messaging" == true ]]; then paths="$paths /messaging/api/healthz"; fi
+# The sites and the apps production has always served; `deploy.sh smoke` above checked every served app.
+paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /"
 for p in $paths; do
     curl -fsS -o /dev/null "$platform_url$p" || die "$platform_url$p failed"
 done

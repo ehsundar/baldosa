@@ -6,23 +6,16 @@
 # compiles the one `baldosa` binary natively (ADR-0033; warm rust-cache) and builds the web apps. Once
 # everything is green it copies one bundle to the VM — platform/, landing/ and the release tarballs — and
 # runs platform/deploy.sh there: `config` (gateway, tunnel, units, /etc/baldosa/production.toml; only what
-# changed reloads), then a release of the binary (checks each app's configuration, points `current` at it,
-# restarts every baldosa@<app> unit, checks health and rolls back on failure), then the web builds and
-# landing, then a smoke test through the gateway.
+# changed reloads), then a release of the binary (checks the served apps' configuration, points `current`
+# at it, restarts baldosa.service, checks each app's health and rolls back on failure; ADR-0040), then the
+# web builds and landing, then a smoke test through the gateway.
 #
 # No images and no containers: binaries and static files only.
 #
 # Needs (set by a human, platform/docs/runbooks/server-setup.md §4) in the `production` environment:
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
 #   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check;
-#                    STORE_ENABLED = "true" to run the store (baldosa@store, store-web). Leave it unset
-#                    until the VM has the store's database and /etc/baldosa/secrets/store.toml
-#                    (platform/docs/runbooks/platform.md §6): until then the store is built and checked but not
-#                    started, and the smoke tests skip it.
-#                    MESSAGING_ENABLED = "true" to run messaging (baldosa@messaging). Leave it unset until
-#                    the VM has messaging's database and the Resend key in /etc/baldosa/secrets/messaging.toml
-#                    (platform/docs/runbooks/platform.md §7): until then it is built and checked but not started,
-#                    the apps' inbox bells stay hidden, and identity keeps its events for it.
+#                    Which apps run is `[serve] apps` in platform/config/production.toml, not a variable.
 name: deploy
 
 # Not triggered by tags any more: production is released from a local build (`just release`,
@@ -272,8 +265,6 @@ jobs:
     env:
       PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
       CDN_URL: https://baldosa-cdn.ehsandar.dev
-      STORE_ENABLED: ${{ vars.STORE_ENABLED || 'false' }}
-      MESSAGING_ENABLED: ${{ vars.MESSAGING_ENABLED || 'false' }}
     steps:
       - uses: actions/checkout@v5
 
@@ -314,36 +305,23 @@ jobs:
             rm -rf /opt/platform/src && mv /opt/platform/src.next /opt/platform/src
             d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
             \$d config /opt/platform/src --releases-follow
-            # Messaging's shared secrets first, so the apps restart with them.
-            if [ '$MESSAGING_ENABLED' = true ]; then \$d messaging-link; fi
-            apps='identity tiles todos cms bus'
-            if [ '$STORE_ENABLED' = true ]; then apps=\"\$apps store\"; fi
-            if [ '$MESSAGING_ENABLED' = true ]; then apps=\"\$apps messaging\"; fi
-            \$d release baldosa $GITHUB_SHA \$r/baldosa.tar.gz \$apps
+            # baldosa.service runs [serve] apps of platform/config/production.toml (ADR-0040).
+            \$d release baldosa $GITHUB_SHA \$r/baldosa.tar.gz
             \$d release tiles-web $GITHUB_SHA \$r/tiles-web.tar.gz
             \$d release landing $GITHUB_SHA \$r/landing.tar.gz
             \$d release todos-web $GITHUB_SHA \$r/todos-web.tar.gz
             \$d release cms-web $GITHUB_SHA \$r/cms-web.tar.gz
-            if [ '$STORE_ENABLED' = true ]; then
-              \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
-              # Plans and products from the repository (store/catalogue.json, compiled in); fails the
-              # deploy when one cannot be applied (store/docs/store.md §3.2).
-              \$d run store catalogue apply
-            else
-              echo 'store not started (vars.STORE_ENABLED is not true)'
-            fi
-            if [ '$MESSAGING_ENABLED' != true ]; then
-              echo 'messaging not started (vars.MESSAGING_ENABLED is not true)'
-            fi
+            \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
+            # Plans and products from the repository (store/catalogue.json, compiled in); fails the
+            # deploy when one cannot be applied (store/docs/store.md §3.2).
+            \$d run store catalogue apply
             \$d release admin-web $GITHUB_SHA \$r/admin-web.tar.gz
             rm -rf \$r
             \$d smoke"
 
       - name: Public check
         run: |
-          paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /"
-          if [ "$STORE_ENABLED" = true ]; then paths="$paths /store/api/healthz /store/"; fi
-          if [ "$MESSAGING_ENABLED" = true ]; then paths="$paths /messaging/api/healthz"; fi
+          paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /"
           for p in $paths; do
             curl -fsS -o /dev/null "$PLATFORM_URL$p" || { echo "::error::$PLATFORM_URL$p failed"; exit 1; }
           done

@@ -59,15 +59,20 @@ cp -p "$hba" "$backup/pg_hba.conf"
         valid_name "$name" || die "refusing odd name '$name'"
         printf '%-9s %-16s %s\n' "$map" "$os_user" "$name"
     done
-} >"$ident.next"
-chown postgres:postgres "$ident.next"
-chmod 640 "$ident.next"
-mv "$ident.next" "$ident"
+} >"$backup/pg_ident.conf.new"
 
 # The socket rule for the platform's databases: peer, through the map.
-sed -i -E "s/^(local[[:space:]]+baldosa,baldosa_staging[[:space:]]+all[[:space:]]+peer)[[:space:]]*\$/\\1 map=$map/" "$hba"
-grep -qE "^local[[:space:]]+baldosa,baldosa_staging[[:space:]]+all[[:space:]]+peer map=$map[[:space:]]*\$" "$hba" \
+sed -E "s/^(local[[:space:]]+baldosa,baldosa_staging[[:space:]]+all[[:space:]]+peer)[[:space:]]*\$/\\1 map=$map/" \
+    "$hba" >"$backup/pg_hba.conf.new"
+grep -qE "^local[[:space:]]+baldosa,baldosa_staging[[:space:]]+all[[:space:]]+peer map=$map[[:space:]]*\$" "$backup/pg_hba.conf.new" \
     || die "no 'local baldosa,baldosa_staging all peer' rule in $hba to put the map on"
+
+if cmp -s "$backup/pg_hba.conf.new" "$hba" && [[ -f "$ident" ]] && cmp -s "$backup/pg_ident.conf.new" "$ident"; then
+    log "unchanged: OS user $os_user may log in as: $(echo $apps bus)"
+    exit 0
+fi
+install -m 640 -o postgres -g postgres "$backup/pg_ident.conf.new" "$ident"
+cat "$backup/pg_hba.conf.new" >"$hba" # keeps the file's owner and mode
 
 # PostgreSQL reads both files as the views below show them; refuse to reload into an error.
 errors="$(psql_root -At -c "SELECT 'pg_hba.conf line ' || line_number || ': ' || error FROM pg_hba_file_rules WHERE error IS NOT NULL

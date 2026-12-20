@@ -6,31 +6,37 @@
 #
 #   deploy.sh config <repo dir> [--releases-follow]
 #                                   gateway (Caddy), tunnel ingress, systemd units, the production
-#                                   configuration (/etc/baldosa/production.toml), backup scripts; removes
-#                                   secrets of links that no longer exist (obsolete_secrets); reloads
-#                                   only what changed. With --releases-follow (the deploy workflow, which
-#                                   releases the binary next) apps are not restarted here: they restart
-#                                   with the new binary, never the old binary under a new configuration
-#   deploy.sh release baldosa <id> <tarball> [app…]
-#                                   unpack the binary, check each app's configuration with it, point
-#                                   `current` at it, enable and restart baldosa@<app> for each app named and
-#                                   each one already enabled, check health; a failed check points
-#                                   `current` back and restarts them all again
+#                                   configuration (/etc/baldosa/production.toml), the peer map
+#                                   (platform/postgres/peer-map.sh), backup scripts; removes secrets of
+#                                   links that no longer exist (obsolete_secrets); reloads only what
+#                                   changed. With --releases-follow (release.sh, which releases the binary
+#                                   next) baldosa.service is not restarted here: it restarts with the new
+#                                   binary, never the old binary under a new configuration
+#   deploy.sh release baldosa <id> <tarball>
+#                                   unpack the binary, check the configuration of every app it will serve
+#                                   (`baldosa check`: [serve] apps), point `current` at it, restart
+#                                   baldosa.service, check each served app's health through the gateway; a
+#                                   failed check points `current` back and restarts again
 #   deploy.sh release <web> <id> <tarball>
 #                                   the same for a static site (tiles-web, todos-web, cms-web,
 #                                   store-web, admin-web, landing)
 #   deploy.sh rollback <baldosa|web> point `current` at the previous release and restart
-#   deploy.sh messaging-link        fill in the secret messaging shares with identity (and its
+#   deploy.sh messaging-link        fill in the secrets messaging shares with identity (and its
 #                                   unsubscribe secret) where missing; never changes a value that is set
-#   deploy.sh run <app> <args…>     one of the app's commands, as its service user with its unit's
+#   deploy.sh run <app> <args…>     one of the app's commands, as the user `baldosa` with the unit's
 #                                   configuration (e.g. run tiles admin publish --all)
-#   deploy.sh smoke                 check every app through the gateway
+#   deploy.sh smoke                 check every served app and site through the gateway
 #   deploy.sh status                current release of each, service states
+#   deploy.sh one-process           one-off (ADR-0040, platform/docs/runbooks/one-process.md): stop and
+#                                   disable the baldosa@<app> units and start baldosa.service instead;
+#                                   puts the old units back if a served app is not healthy
+#   deploy.sh one-process-rollback  one-off: back to the baldosa@<app> units that one-process stopped
 #
-# Apps of the binary (each its own unit, OS user, database role and schema of `baldosa`, all named after
-# it): identity, tiles, todos, cms, store, messaging, bus (whose schema is the shared bus). Secrets: /etc/baldosa/secrets/<app>.toml (mode 640,
-# root:<app>, flat dotted keys; platform/config/secrets.example.toml). Releases live in
-# <root>/releases/<id> (id = commit sha); the newest five are kept.
+# Every app of the binary runs in one process, baldosa.service, as the OS user `baldosa` (ADR-0040);
+# which apps is `[serve] apps` in /etc/baldosa/production.toml. Each app logs in to PostgreSQL as its own
+# role (named after it, owning its schema of `baldosa`) through the peer map. Secrets:
+# /etc/baldosa/secrets.toml (mode 640, root:baldosa, flat dotted keys; platform/config/secrets.example.toml).
+# Releases live in <root>/releases/<id> (id = commit sha); the newest five are kept.
 set -euo pipefail
 
 [[ $EUID -eq 0 ]] || { echo "run as root" >&2; exit 1; }
@@ -40,26 +46,36 @@ die() { log "error: $*"; exit 1; }
 keep_releases=5
 gateway=http://127.0.0.1:8000
 public_host=ehsandar.dev
-apps=(identity tiles todos cms store messaging bus) # start order
+service_user=baldosa
+unit=baldosa.service
 bin_root=/opt/baldosa
 config_dir=/etc/baldosa
-secrets_dir=/etc/baldosa/secrets
+secrets="$config_dir/secrets.toml"
+baldosa_config="$config_dir/production.toml:$secrets"
+# Until the switch to one process (ADR-0040): each app's own unit and secrets file. one-process and its
+# rollback use them; nothing else does.
+legacy_apps=(identity tiles todos cms store messaging bus)
+legacy_secrets_dir="$config_dir/secrets"
+legacy_unit() { echo "baldosa@$1.service"; }
+legacy_active() { # the baldosa@<app> units that are active or enabled
+    local app
+    for app in "${legacy_apps[@]}"; do
+        if systemctl is-active -q "$(legacy_unit "$app")" 2>/dev/null \
+            || systemctl is-enabled -q "$(legacy_unit "$app")" 2>/dev/null; then echo "$app"; fi
+    done
+}
 
-app_known() { local a; for a in "${apps[@]}"; do [[ "$a" == "$1" ]] && return 0; done; return 1; }
-app_unit() { echo "baldosa@$1.service"; }
-app_config() { echo "$config_dir/production.toml:$secrets_dir/$1.toml"; }
+unit_enabled() { systemctl is-enabled -q "$unit" 2>/dev/null; }
+# Each app's health, through the gateway as Cloudflare would ask: /<app>/api/healthz unless it says
+# otherwise here. A new app that follows the convention needs nothing.
 app_health() {
     case "$1" in
-        identity) echo http://127.0.0.1:8081/auth/readyz ;;
-        tiles) echo http://127.0.0.1:8080/readyz ;;
-        todos) echo http://127.0.0.1:8083/healthz ;;
-        cms) echo http://127.0.0.1:8084/healthz ;;
-        store) echo http://127.0.0.1:8085/healthz ;;
-        messaging) echo http://127.0.0.1:8088/healthz ;;
-        bus) echo http://127.0.0.1:8091/healthz ;;
+        identity) echo /auth/readyz ;;
+        tiles) echo /tiles/api/readyz ;;
+        cms) echo /c/api/healthz ;;
+        *) echo "/$1/api/healthz" ;;
     esac
 }
-app_enabled() { systemctl is-enabled -q "$(app_unit "$1")" 2>/dev/null; }
 
 # release → root dir (the binary, or a static site)
 release_root() {
@@ -93,18 +109,34 @@ wait_http() { # url [host header] [seconds]
 
 new_secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 
-# --- secrets files: flat `dotted.key = "value"` lines ----------------------------------------------
-secrets_file() { # app → its path; creates it (640 root:app) when missing
-    local f="$secrets_dir/$1.toml"
+# --- the secrets file: flat `dotted.key = "value"` lines ---------------------------------------------
+secrets_file() { # → its path; creates it (640 root:baldosa) when missing, from the old per-app files if any
     install -d -m 755 "$config_dir"
-    install -d -m 751 "$secrets_dir"
-    if [[ ! -e "$f" ]]; then
-        printf '# Secrets of %s (platform/config/secrets.example.toml). Flat dotted keys only.\n' "$1" >"$f"
-        log "created $f"
+    if [[ ! -e "$secrets" ]]; then
+        merge_legacy_secrets >"$secrets.next"
+        chown "root:$service_user" "$secrets.next"
+        chmod 640 "$secrets.next"
+        mv "$secrets.next" "$secrets"
+        log "created $secrets"
     fi
-    chown "root:$1" "$f"
-    chmod 640 "$f"
-    echo "$f"
+    chown "root:$service_user" "$secrets"
+    chmod 640 "$secrets"
+    echo "$secrets"
+}
+# The new file's text: a header, then each old /etc/baldosa/secrets/<app>.toml in turn (ADR-0040). Their
+# keys start with the app's name, so they cannot collide; a key twice is refused. The old files stay
+# for one-process-rollback.
+merge_legacy_secrets() {
+    local f dupes
+    printf '# Secrets of every app (platform/config/secrets.example.toml, ADR-0040). Flat dotted keys only.\n'
+    [[ -d "$legacy_secrets_dir" ]] || return 0
+    dupes="$(cat "$legacy_secrets_dir"/*.toml 2>/dev/null | sed -nE 's/^([A-Za-z0-9_.-]+)[[:space:]]*=.*/\1/p' | sort | uniq -d)"
+    [[ -z "$dupes" ]] || die "keys in more than one of $legacy_secrets_dir/*.toml: $dupes"
+    for f in "$legacy_secrets_dir"/*.toml; do
+        [[ -e "$f" ]] || continue
+        printf '\n# ---- from %s\n' "$f"
+        grep -vE '^# Secrets of [a-z]+ \(platform/config/secrets.example.toml\)' "$f" || true
+    done
 }
 toml_escape() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
 toml_value() { # file key → the string value of the last `key = "…"` line, or nothing
@@ -125,23 +157,23 @@ toml_drop() { # file key: removes the key's lines; fails when there were none
 }
 
 # Secrets of links that no longer exist. Each app refuses keys it does not know, so a release that drops
-# a setting must not start with it still in a secrets file. "app:key" pairs.
+# a setting must not start with it still in the secrets file.
 obsolete_secrets=(
     # ADR-0034: events and message requests go on the one bus, not signed HTTP.
-    "identity:identity.subscribers.messaging.secret"
-    "tiles:tiles.messaging.secret"
-    "store:store.messaging.secret"
-    "messaging:messaging.identity.events_secret"
-    "messaging:messaging.cms.secret"
-    "messaging:messaging.apps.baldosa.secret"
-    "messaging:messaging.apps.store.secret"
-    "cms:cms.apps.messaging.secret"
+    identity.subscribers.messaging.secret
+    tiles.messaging.secret
+    store.messaging.secret
+    messaging.identity.events_secret
+    messaging.cms.secret
+    messaging.apps.baldosa.secret
+    messaging.apps.store.secret
+    cms.apps.messaging.secret
 )
 drop_obsolete_secrets() {
-    local pair app key
-    for pair in "${obsolete_secrets[@]}"; do
-        IFS=: read -r app key <<<"$pair"
-        toml_drop "$(secrets_file "$app")" "$key" && log "removed obsolete secret $key ($app)"
+    local key file
+    file="$(secrets_file)"
+    for key in "${obsolete_secrets[@]}"; do
+        toml_drop "$file" "$key" && log "removed obsolete secret $key"
     done
     return 0
 }
@@ -152,19 +184,18 @@ config() {
     local releases_follow=0
     [[ "${2:-}" == "--releases-follow" ]] && releases_follow=1
 
-
-    # Service users (peer authentication: each OS user is its database role) and their secrets files.
-    # setup.sh makes them too; here so a new app needs no manual step.
-    local user
-    for user in "${apps[@]}"; do
-        if ! id "$user" >/dev/null 2>&1; then
-            useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$user"
-            log "created system user $user"
-        fi
-        secrets_file "$user" >/dev/null
-    done
+    # The service user and the secrets file (made from the old per-app files the first time). setup.sh
+    # makes the user too; here so the switch to one process needs no manual step.
+    if ! id "$service_user" >/dev/null 2>&1; then
+        useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$service_user"
+        log "created system user $service_user"
+    fi
+    secrets_file >/dev/null
     drop_obsolete_secrets
     cms_link && changed=1
+
+    # PostgreSQL: OS user baldosa may log in as each app's role (reloads only when it changed).
+    "$p/postgres/peer-map.sh"
 
     # Gateway: validate the new files together (imports are relative) before they replace the old.
     local staged
@@ -186,12 +217,14 @@ config() {
     # The production configuration (no secrets in it).
     install_changed "$p/config/production.toml" "$config_dir/production.toml" 644 && changed=1
 
-    # Units and drop-ins.
+    # Units and drop-ins. Units that left Git stay on disk until a person removes them (the old
+    # baldosa@.service: one-process-rollback needs it).
     local changed_units=0 d
     for f in "$p"/systemd/*.service "$p"/systemd/*.timer; do
         install_changed "$f" "/etc/systemd/system/$(basename "$f")" 644 && changed_units=1
     done
     for d in "$p"/systemd/*.service.d; do
+        [[ -d "$d" ]] || continue
         for f in "$d"/*.conf; do
             install_changed "$f" "/etc/systemd/system/$(basename "$d")/$(basename "$f")" 644 && changed_units=1
         done
@@ -216,59 +249,54 @@ config() {
         log "cloudflared (re)started"
     fi
 
-    # Enabled apps pick up a changed configuration or unit. When a release follows, it restarts them.
+    # The process picks up a changed configuration or unit. When a release follows, it restarts it.
     if [[ "$releases_follow" == 1 ]]; then
-        [[ "$changed" == 1 ]] && log "configuration changed: apps restart with the release"
+        [[ "$changed" == 1 ]] && log "configuration changed: $unit restarts with the release"
         return 0
     fi
-    [[ -e "$bin_root/current" ]] || return 0
-    local app unit
-    for app in "${apps[@]}"; do
-        app_enabled "$app" || continue
-        unit="$(app_unit "$app")"
-        if ! systemctl is-active -q "$unit" || [[ "$changed" == 1 ]]; then
-            check_config "$bin_root/current/baldosa" "$app"
-            systemctl restart "$unit"
-            wait_http "$(app_health "$app")" || die "$unit is not healthy after a restart"
-        fi
-    done
+    [[ -e "$bin_root/current" ]] && unit_enabled || return 0
+    if ! systemctl is-active -q "$unit" || [[ "$changed" == 1 ]]; then
+        local list
+        local -a served
+        list="$(served_apps "$bin_root/current/baldosa")"
+        read -ra served <<<"$list"
+        restart_and_check "${served[@]}" || die "$unit is not healthy after a restart"
+    fi
 }
 
 # --- links between apps (ADR-0030, ADR-0034, ADR-0035) -------------------------------------------
 # A secret both sides of a link hold: fills in whichever side is missing (from the other, else a new
 # one) and never changes a value that is set. Succeeds when it set something (the apps must restart).
-link_secret() { # app key other-app other-key label
-    local ours_file theirs_file secret set=1
-    ours_file="$(secrets_file "$1")"
-    theirs_file="$(secrets_file "$3")"
-    secret="$(toml_value "$ours_file" "$2")"
-    [[ -n "$secret" ]] || secret="$(toml_value "$theirs_file" "$4")"
+link_secret() { # key other-key label
+    local file secret set=1
+    file="$(secrets_file)"
+    secret="$(toml_value "$file" "$1")"
+    [[ -n "$secret" ]] || secret="$(toml_value "$file" "$2")"
     [[ -n "$secret" ]] || secret="$(new_secret)"
-    toml_fill "$ours_file" "$2" "$secret" && { log "$5 link: $2 set"; set=0; }
-    toml_fill "$theirs_file" "$4" "$secret" && { log "$5 link: $4 set"; set=0; }
-    [[ "$(toml_value "$ours_file" "$2")" == "$(toml_value "$theirs_file" "$4")" ]] \
-        || log "warning: $2 and $4 differ: that link will refuse requests until they match"
+    toml_fill "$file" "$1" "$secret" && { log "$3 link: $1 set"; set=0; }
+    toml_fill "$file" "$2" "$secret" && { log "$3 link: $2 set"; set=0; }
+    [[ "$(toml_value "$file" "$1")" == "$(toml_value "$file" "$2")" ]] \
+        || log "warning: $1 and $2 differ: that link will refuse requests until they match"
     return "$set"
 }
 
 # The CMS finds or creates the people it shares restricted pages with (identity's apps.cms.service_secret).
 # Run by every `config`, so the apps restart with it.
 cms_link() {
-    link_secret cms cms.identity.service_secret identity identity.apps.cms.service_secret cms
+    link_secret cms.identity.service_secret identity.apps.cms.service_secret cms
 }
 
 # Messaging reads people from identity (identity's apps.messaging.service_secret, a secret both sides
 # hold) and signs its unsubscribe links. Identity's and the CMS's events and the apps' message requests
-# come over the one bus and need no secret. This fills in whatever is missing in
-# /etc/baldosa/secrets/*.toml and never changes a value that is set. release.sh runs it before the
-# release when MESSAGING_ENABLED=true, so the apps restart with the secrets.
+# come over the one bus and need no secret. This fills in whatever is missing in /etc/baldosa/secrets.toml
+# and never changes a value that is set; run it before messaging joins `[serve] apps`.
 messaging_link() {
-    local messaging
-    messaging="$(secrets_file messaging)"
-    link_secret messaging messaging.identity.service_secret identity identity.apps.messaging.service_secret messaging || true
-    toml_fill "$messaging" messaging.unsubscribe.secret "$(new_secret)" && log "messaging link: messaging.unsubscribe.secret set"
-    [[ -n "$(toml_value "$messaging" messaging.connectors.resend.api_key)" ]] \
-        || log "note: no messaging.connectors.resend.api_key in $messaging: email is off, inbox only"
+    local file
+    file="$(secrets_file)"
+    link_secret messaging.identity.service_secret identity.apps.messaging.service_secret messaging || true
+    toml_fill "$file" messaging.unsubscribe.secret "$(new_secret)" && log "messaging link: messaging.unsubscribe.secret set"
+    [[ -n "$(toml_value "$file" messaging.connectors.resend.api_key)" ]] \
+        || log "note: no messaging.connectors.resend.api_key in $file: email is off, inbox only"
 }
 
 # --- releases -------------------------------------------------------------------------------------
@@ -277,24 +305,39 @@ point_current() { # root id
     mv -T "$1/current.next" "$1/current"
 }
 
-check_config() { # binary app: the app's configuration as its unit loads it
-    BALDOSA_CONFIG="$(app_config "$2")" "$1" check "$2" >/dev/null \
-        || die "$2's configuration does not load with $1 (above); nothing was restarted"
+# The apps a binary will serve under the unit's configuration, on one line, once their configuration
+# loads with it (`baldosa check`: `[serve] apps`, else every app compiled in). Callers assign it first
+# (`list="$(served_apps …)"`, so a failure stops the script) and then split it.
+served_apps() { # binary
+    local out
+    out="$(BALDOSA_CONFIG="$baldosa_config" "$1" check)" \
+        || die "the configuration does not load with $1 (above); nothing was restarted"
+    sed -n 's/: configuration ok$//p' <<<"$out" | tr '\n' ' '
 }
 
-restart_and_check() { # app…
-    local app unit
+check_health() { # app…: each through the gateway
+    local app path failed=0
     for app in "$@"; do
-        unit="$(app_unit "$app")"
-        systemctl enable -q "$unit"
-        systemctl restart "$unit"
-        if ! wait_http "$(app_health "$app")"; then
-            log "$unit failed its health check"
-            journalctl -u "$unit" -n 40 --no-pager >&2 || true
-            return 1
+        path="$(app_health "$app")"
+        if wait_http "$gateway$path" "$public_host" 60; then
+            log "$app healthy ($path)"
+        else
+            log "$app failed its health check ($path)"
+            failed=1
         fi
-        log "$unit healthy"
     done
+    return "$failed"
+}
+
+restart_and_check() { # served app…
+    [[ $# -gt 0 ]] || die "no apps to serve: [serve] apps in $config_dir/production.toml"
+    systemctl enable -q "$unit"
+    systemctl restart "$unit"
+    if ! check_health "$@"; then
+        journalctl -u "$unit" -n 60 --no-pager >&2 || true
+        return 1
+    fi
+    log "$unit healthy: $*"
 }
 
 prune() { # root
@@ -309,35 +352,16 @@ prune() { # root
     done
 }
 
-# The apps a binary release restarts: those named and every other one already enabled, in start order.
-release_apps() {
-    local app named
-    for app in "${apps[@]}"; do
-        for named in "$@"; do
-            if [[ "$named" == "$app" ]]; then
-                echo "$app"
-                continue 2
-            fi
-        done
-        if app_enabled "$app"; then echo "$app"; fi
-    done
-}
-
 release() {
-    local what="${1:?usage: deploy.sh release <baldosa|web> <id> <tarball> [app…]}" id="${2:?release id}" tarball="${3:?tarball}"
+    local what="${1:?usage: deploy.sh release <baldosa|web> <id> <tarball>}" id="${2:?release id}" tarball="${3:?tarball}"
     shift 3
+    [[ $# -eq 0 ]] || die "a release takes no apps: $unit runs [serve] apps of $config_dir/production.toml (ADR-0040)"
     [[ "$id" =~ ^[A-Za-z0-9._-]+$ ]] || die "odd release id '$id'"
     [[ -f "$tarball" ]] || die "no tarball at $tarball"
-    local root dir previous app
+    local root dir previous list restart=0
+    local -a served=()
     root="$(release_root "$what")"
     dir="$root/releases/$id"
-    local -a restart=()
-    if [[ "$what" == baldosa ]]; then
-        for app in "$@"; do app_known "$app" || die "unknown app '$app' (${apps[*]})"; done
-        mapfile -t restart < <(release_apps "$@")
-    else
-        [[ $# -eq 0 ]] || die "a web release takes no apps"
-    fi
 
     install -d -m 755 "$root/releases"
     rm -rf "$dir.unpack"
@@ -346,10 +370,16 @@ release() {
     if [[ "$what" == baldosa ]]; then
         [[ -f "$dir.unpack/baldosa" ]] || die "$tarball has no baldosa"
         chmod 755 "$dir.unpack/baldosa"
-        for app in "${restart[@]}"; do
-            secrets_file "$app" >/dev/null
-            check_config "$dir.unpack/baldosa" "$app"
-        done
+        secrets_file >/dev/null
+        list="$(served_apps "$dir.unpack/baldosa")"
+        read -ra served <<<"$list"
+        [[ ${#served[@]} -gt 0 ]] || die "no apps to serve: [serve] apps in $config_dir/production.toml"
+        restart=1
+        # Before the switch to one process the old units keep running; one-process starts the new one.
+        if [[ -n "$(legacy_active)" ]]; then
+            log "the baldosa@<app> units still run: installing only; \`deploy.sh one-process\` switches over"
+            restart=0
+        fi
     else
         [[ -f "$dir.unpack/index.html" ]] || die "$tarball has no index.html"
         find "$dir.unpack" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
@@ -363,13 +393,13 @@ release() {
         printf '%s\n' "$previous" >"$root/.previous"
     fi
     point_current "$root" "$id"
-    log "$what → $id${restart[*]:+ (${restart[*]})}"
+    log "$what → $id${served[*]:+ (${served[*]})}"
 
-    if [[ ${#restart[@]} -gt 0 ]] && ! restart_and_check "${restart[@]}"; then
+    if [[ "$restart" == 1 ]] && ! restart_and_check "${served[@]}"; then
         log "$what $id failed"
         if [[ -n "$previous" && "$previous" != "releases/$id" ]]; then
             point_current "$root" "${previous#releases/}"
-            restart_and_check "${restart[@]}" && log "rolled back to ${previous#releases/}"
+            restart_and_check "${served[@]}" && log "rolled back to ${previous#releases/}"
         fi
         exit 1
     fi
@@ -377,40 +407,46 @@ release() {
 }
 
 rollback() {
-    local what="${1:?usage: deploy.sh rollback <baldosa|web>}" root previous current app
+    local what="${1:?usage: deploy.sh rollback <baldosa|web>}" root previous current
     root="$(release_root "$what")"
     previous="$(cat "$root/.previous" 2>/dev/null || true)"
     [[ -n "$previous" && -d "$root/$previous" ]] || die "no previous release of $what"
     current="$(readlink "$root/current")"
-    point_current "$root" "${previous#releases/}"
-    printf '%s\n' "$current" >"$root/.previous"
     if [[ "$what" == baldosa ]]; then
-        local -a restart=()
-        for app in "${apps[@]}"; do
-            if app_enabled "$app"; then restart+=("$app"); fi
-        done
-        [[ ${#restart[@]} -eq 0 ]] || restart_and_check "${restart[@]}" || die "not healthy after the rollback"
+        # What to check is what the configuration serves; asked of the current binary, whose `check`
+        # reads [serve] apps (binaries before ADR-0040 checked every compiled-in app).
+        local list
+        local -a served
+        list="$(served_apps "$root/current/baldosa")"
+        read -ra served <<<"$list"
+        point_current "$root" "${previous#releases/}"
+        printf '%s\n' "$current" >"$root/.previous"
+        if unit_enabled; then restart_and_check "${served[@]}" || die "not healthy after the rollback"; fi
+    else
+        point_current "$root" "${previous#releases/}"
+        printf '%s\n' "$current" >"$root/.previous"
     fi
     log "$what → ${previous#releases/}"
 }
 
 run() {
-    local app="${1:?usage: deploy.sh run <identity|tiles|todos|cms|store|messaging|bus> <args…>}"
+    local app="${1:?usage: deploy.sh run <app> <args…>}"
     shift
-    app_known "$app" || die "unknown app '$app' (${apps[*]})"
     [[ -e "$bin_root/current/baldosa" ]] || die "no release of the binary yet"
-    exec systemd-run --quiet --wait --pipe --collect -p "User=$app" -p "Group=$app" \
-        -E "BALDOSA_CONFIG=$(app_config "$app")" "$bin_root/current/baldosa" "$app" "$@"
+    exec systemd-run --quiet --wait --pipe --collect -p "User=$service_user" -p "Group=$service_user" \
+        -E "BALDOSA_CONFIG=$baldosa_config" "$bin_root/current/baldosa" "$app" "$@"
 }
 
 smoke() {
-    local path failed=0
-    local -a paths=(/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /)
-    if app_enabled bus; then paths+=(/bus/api/healthz); fi
-    # The store and messaging are checked once they run (release.sh leaves them out with
-    # STORE_ENABLED=false / without MESSAGING_ENABLED=true).
-    if app_enabled store; then paths+=(/store/api/healthz /store/); fi
-    if app_enabled messaging; then paths+=(/messaging/api/healthz); fi
+    local path failed=0 app list
+    local -a served paths=(/tiles/ /todos/ /c/ /admin/ /)
+    [[ -e "$bin_root/current/baldosa" ]] || die "no release of the binary yet"
+    list="$(served_apps "$bin_root/current/baldosa")"
+    read -ra served <<<"$list"
+    for app in "${served[@]}"; do
+        paths+=("$(app_health "$app")")
+        if [[ "$app" == store ]]; then paths+=(/store/); fi
+    done
     for path in "${paths[@]}"; do
         if wait_http "$gateway$path" "$public_host" 30; then
             log "ok   $path"
@@ -423,15 +459,68 @@ smoke() {
 }
 
 status() {
-    local what root app
+    local what root
     for what in baldosa tiles-web todos-web cms-web store-web admin-web landing; do
         root="$(release_root "$what")"
         printf '%-12s %s\n' "$what" "$(readlink "$root/current" 2>/dev/null || echo '(none)')"
     done
-    local -a units=()
-    for app in "${apps[@]}"; do units+=("$(app_unit "$app")"); done
-    systemctl --no-pager --plain list-units --all caddy.service cloudflared.service "${units[@]}" \
+    systemctl --no-pager --plain list-units --all caddy.service cloudflared.service "$unit" 'baldosa@*' \
         postgresql@17-main.service platform-backup.timer
+}
+
+# --- one-off: the switch to one process (ADR-0040, platform/docs/runbooks/one-process.md) ------------
+one_process_state="$config_dir/one-process-legacy-units" # the old units one-process stopped
+
+# Each served app's role answers to the OS user baldosa over the socket (the peer map).
+check_roles() { # app…
+    local app role
+    for app in "$@"; do
+        role="$(runuser -u "$service_user" -- psql -X -At -h /var/run/postgresql -U "$app" -d baldosa \
+            -c 'SELECT current_user' 2>&1)" || die "$service_user cannot log in as $app: $role"
+        [[ "$role" == "$app" ]] || die "$service_user logged in as '$role', not $app"
+        log "$service_user logs in as $app"
+    done
+}
+
+one_process() {
+    [[ -e "$bin_root/current/baldosa" ]] || die "no release of the binary yet"
+    id "$service_user" >/dev/null 2>&1 || die "no user $service_user: run \`deploy.sh config\` first"
+    [[ -f /etc/systemd/system/$unit ]] || die "no $unit: run \`deploy.sh config\` first"
+    secrets_file >/dev/null
+    local list
+    local -a served legacy
+    list="$(served_apps "$bin_root/current/baldosa")"
+    read -ra served <<<"$list"
+    [[ ${#served[@]} -gt 0 ]] || die "no apps to serve: [serve] apps in $config_dir/production.toml"
+    check_roles "${served[@]}"
+    mapfile -t legacy < <(legacy_active)
+    if [[ ${#legacy[@]} -gt 0 ]]; then
+        printf '%s\n' "${legacy[@]}" >"$one_process_state"
+        log "stopping and disabling: ${legacy[*]}"
+        local app
+        for app in "${legacy[@]}"; do systemctl disable -q --now "$(legacy_unit "$app")"; done
+    fi
+    if ! restart_and_check "${served[@]}"; then
+        log "$unit is not healthy: back to the old units"
+        one_process_rollback
+        exit 1
+    fi
+    log "switched: $unit serves ${served[*]}; old users, files and units are kept for one-process-rollback"
+}
+
+one_process_rollback() {
+    [[ -s "$one_process_state" ]] || die "no $one_process_state: one-process stopped no units"
+    local -a legacy
+    mapfile -t legacy < "$one_process_state"
+    systemctl disable -q --now "$unit" || true
+    local app failed=0
+    for app in "${legacy[@]}"; do
+        systemctl enable -q --now "$(legacy_unit "$app")" || failed=1
+    done
+    # Each old unit's own health, on loopback, as before the switch.
+    check_health "${legacy[@]}" || failed=1
+    [[ "$failed" == 0 ]] || die "not every old unit is healthy (journalctl -u 'baldosa@*')"
+    log "back on the old units: ${legacy[*]}"
 }
 
 cmd="${1:-}"
@@ -444,5 +533,7 @@ case "$cmd" in
     run) run "$@" ;;
     smoke) smoke ;;
     status) status ;;
-    *) die "usage: deploy.sh config|release|rollback|messaging-link|run|smoke|status (see the header)" ;;
+    one-process) one_process ;;
+    one-process-rollback) one_process_rollback ;;
+    *) die "usage: deploy.sh config|release|rollback|messaging-link|run|smoke|status|one-process|one-process-rollback (see the header)" ;;
 esac
