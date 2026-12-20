@@ -50,8 +50,9 @@ pub fn compiled() -> Vec<&'static str> {
 pub enum Command {
     /// Run apps: their HTTP listeners and their bus and background work, until SIGTERM or Ctrl-C.
     Serve(serve::Args),
-    /// Load and validate the configuration of the named apps (every compiled-in app by default) without
-    /// starting them; deploys run it before a restart.
+    /// Load and validate the configuration of the named apps (by default those `serve` would run:
+    /// `[serve] apps`, else every app compiled in) without starting them, printing `<app>: configuration
+    /// ok` for each; deploys run it before a restart.
     Check {
         /// Apps to check (default: every app compiled in).
         apps: Vec<String>,
@@ -112,12 +113,7 @@ async fn one<A: kit::App>(tree: &Tree, command: A::Command) -> anyhow::Result<Ex
 }
 
 fn check(tree: &Tree, apps: &[String]) -> anyhow::Result<ExitCode> {
-    let names: Vec<String> = if apps.is_empty() {
-        compiled().into_iter().map(String::from).collect()
-    } else {
-        apps.to_vec()
-    };
-    for name in &names {
+    for name in &serve::chosen(tree, apps) {
         check_one(name, tree)?;
         println!("{name}: configuration ok");
     }

@@ -106,7 +106,7 @@ impl Tree {
         Self::from_figment(figment.merge(Env::prefixed(ENV_PREFIX).ignore(&["CONFIG"]).split("__")))
     }
 
-    fn from_figment(figment: Figment) -> anyhow::Result<Self> {
+    pub(crate) fn from_figment(figment: Figment) -> anyhow::Result<Self> {
         let top: BTreeMap<String, Value> =
             figment.extract().context("reading the configuration")?;
         for key in top.keys() {

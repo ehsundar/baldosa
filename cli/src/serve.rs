@@ -78,9 +78,11 @@ impl Running {
     }
 }
 
-pub async fn run(tree: &Tree, args: Args) -> anyhow::Result<ExitCode> {
-    let mut names: Vec<String> = if !args.apps.is_empty() {
-        args.apps
+/// The apps `serve` runs: those named, else `[serve] apps`, else every app compiled in; each once, in
+/// the order given. `check` defaults to the same list, so a deploy checks what it is about to run.
+pub fn chosen(tree: &Tree, named: &[String]) -> Vec<String> {
+    let mut names: Vec<String> = if !named.is_empty() {
+        named.to_vec()
     } else if !tree.process.serve.apps.is_empty() {
         tree.process.serve.apps.clone()
     } else {
@@ -88,6 +90,11 @@ pub async fn run(tree: &Tree, args: Args) -> anyhow::Result<ExitCode> {
     };
     let mut seen = std::collections::HashSet::new();
     names.retain(|n| seen.insert(n.clone()));
+    names
+}
+
+pub async fn run(tree: &Tree, args: Args) -> anyhow::Result<ExitCode> {
+    let names = chosen(tree, &args.apps);
     let (http, bus) = if args.http || args.bus {
         (args.http, args.bus)
     } else {
@@ -174,4 +181,26 @@ async fn signal() {
     #[cfg(not(unix))]
     let term = std::future::pending::<()>();
     tokio::select! { () = ctrl_c => {}, () = term => {} }
+}
+
+#[cfg(test)]
+mod tests {
+    use figment::{
+        Figment,
+        providers::{Format, Toml},
+    };
+
+    use super::*;
+
+    fn tree(toml: &str) -> Tree {
+        Tree::from_figment(Figment::from(Toml::string(toml))).unwrap()
+    }
+
+    #[test]
+    fn named_apps_win_then_the_configured_list_then_every_compiled_app() {
+        let configured = tree("[serve]\napps = [\"tiles\", \"identity\", \"tiles\"]");
+        assert_eq!(chosen(&configured, &["cms".to_owned()]), ["cms"]);
+        assert_eq!(chosen(&configured, &[]), ["tiles", "identity"]);
+        assert_eq!(chosen(&tree(""), &[]), apps::compiled());
+    }
 }

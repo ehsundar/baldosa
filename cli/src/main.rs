@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! baldosa [--config FILE]… serve [APP]… [--http] [--bus]   run apps (every app compiled in by default)
-//! baldosa [--config FILE]… check [APP]…                     validate apps' configuration, start nothing
+//! baldosa [--config FILE]… check [APP]…                     validate the configuration of the apps
+//!                                                          serve would run (or those named), start nothing
 //! baldosa [--config FILE]… <app> <command>…                 one of an app's commands
 //! ```
 //!
