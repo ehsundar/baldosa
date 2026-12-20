@@ -1,0 +1,35 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+assertion_line: 105
+expression: "checked(tile::actions_screen(3, -4, None, None))"
+---
+{
+  "bui": "1.3",
+  "id": "tile_actions",
+  "route": "/tile/3/-4/actions",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "tile:3:-4"
+    ]
+  },
+  "footer": [
+    {
+      "type": "button",
+      "label": "Sign in to buy",
+      "style": "primary",
+      "action": {
+        "type": "sign_in",
+        "then": {
+          "type": "navigate",
+          "route": "/rent/3/-4"
+        }
+      },
+      "icon": "sign_in"
+    }
+  ]
+}

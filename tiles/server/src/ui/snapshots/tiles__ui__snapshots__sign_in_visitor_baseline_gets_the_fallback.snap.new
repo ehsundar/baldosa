@@ -1,0 +1,40 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+assertion_line: 85
+expression: "s.for_client(&Capabilities::baseline())"
+---
+{
+  "bui": "1.3",
+  "id": "sign_in",
+  "route": "/sign-in",
+  "title": "Sign in",
+  "presentation": "sheet",
+  "detents": [
+    "medium",
+    "large"
+  ],
+  "refresh": {
+    "keys": [
+      "me"
+    ]
+  },
+  "body": [
+    {
+      "type": "text",
+      "text": "Sign in to Baldosa",
+      "style": "title",
+      "tone": "default"
+    },
+    {
+      "type": "text",
+      "text": "Sign in to buy tiles, edit your listings and see your wallet. Browsing the wall needs no account.",
+      "style": "body",
+      "tone": "default"
+    },
+    {
+      "type": "banner",
+      "tone": "warning",
+      "text": "Update the app to sign in."
+    }
+  ]
+}

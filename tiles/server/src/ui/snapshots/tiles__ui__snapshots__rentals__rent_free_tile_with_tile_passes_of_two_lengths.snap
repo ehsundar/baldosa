@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: s
 ---
 {
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "rent",
   "route": "/rent/3/-4",
   "title": "Tile 3, -4",

@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(reports::list_screen(\"/admin/reports\", &[], None))"
 ---
 {
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "admin_reports",
   "route": "/admin/reports",
   "title": "Reports",

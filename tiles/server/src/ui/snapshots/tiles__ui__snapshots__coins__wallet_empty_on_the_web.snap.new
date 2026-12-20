@@ -1,0 +1,65 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+assertion_line: 316
+expression: "checked(wallet::screen(Some(0), &wallet::Passes::default(),\nwallet::store_wallet_url(&c, &web).as_deref(),))"
+---
+{
+  "bui": "1.3",
+  "id": "wallet",
+  "route": "/wallet",
+  "title": "Wallet",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "wallet"
+    ]
+  },
+  "body": [
+    {
+      "type": "section",
+      "title": "Balance",
+      "children": [
+        {
+          "type": "coin_amount",
+          "amount": 0,
+          "style": "title",
+          "tone": "default"
+        },
+        {
+          "type": "embed",
+          "id": "cms-blocks-about-coins",
+          "route": "/pages/blocks/about-coins",
+          "fallback": {
+            "type": "text",
+            "text": "Coins have no cash value. They can only be spent on tiles.",
+            "style": "caption",
+            "tone": "secondary"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "History and vouchers",
+      "children": [
+        {
+          "type": "text",
+          "text": "Your coin history and voucher codes are in your wallet in the store.",
+          "style": "caption",
+          "tone": "secondary"
+        },
+        {
+          "type": "button",
+          "label": "Open wallet",
+          "style": "secondary",
+          "action": {
+            "type": "open_url",
+            "url": "https://ehsandar.dev/store/wallet",
+            "trusted": true
+          },
+          "icon": "coin"
+        }
+      ]
+    }
+  ]
+}

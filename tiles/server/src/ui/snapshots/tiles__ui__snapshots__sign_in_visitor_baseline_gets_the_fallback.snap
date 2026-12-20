@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "s.for_client(&Capabilities::baseline())"
 ---
 {
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "sign_in",
   "route": "/sign-in",
   "title": "Sign in",

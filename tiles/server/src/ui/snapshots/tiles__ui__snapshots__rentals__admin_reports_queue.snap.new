@@ -1,0 +1,45 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+assertion_line: 772
+expression: "checked(reports::list_screen(\"/admin/reports\",\n&[report_row(\"open\", \"visible\")],\nSome(format!(\"/admin/reports?after={}\", id(600)))))"
+---
+{
+  "bui": "1.3",
+  "id": "admin_reports",
+  "route": "/admin/reports",
+  "title": "Reports",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "admin:reports"
+    ]
+  },
+  "body": [
+    {
+      "type": "list",
+      "id": "reports",
+      "rows": [
+        {
+          "title": "Ana's bakery",
+          "subtitle": "30 Nov 2026 · Ben · The link goes to a spam site.",
+          "leading": {
+            "type": "icon",
+            "icon": "flag"
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/reports/01930000-0000-7000-8000-000000000258"
+          }
+        }
+      ],
+      "next": "/admin/reports?after=01930000-0000-7000-8000-000000000258",
+      "placeholder_rows": 3,
+      "empty": {
+        "type": "empty_state",
+        "icon": "check",
+        "title": "No open reports",
+        "message": "Reports from members appear here."
+      }
+    }
+  ]
+}

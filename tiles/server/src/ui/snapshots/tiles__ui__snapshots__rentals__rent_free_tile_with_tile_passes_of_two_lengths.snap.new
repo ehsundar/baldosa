@@ -1,0 +1,232 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+assertion_line: 626
+expression: s
+---
+{
+  "bui": "1.3",
+  "id": "rent",
+  "route": "/rent/3/-4",
+  "title": "Tile 3, -4",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "key_value",
+      "items": [
+        {
+          "label": "Tile",
+          "value": {
+            "type": "text",
+            "value": "3, -4"
+          }
+        },
+        {
+          "label": "Your balance",
+          "value": {
+            "type": "coins",
+            "value": 1200
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Use a pass",
+      "footer": "A tile pass buys the tile for exactly its days, without coins.",
+      "children": [
+        {
+          "type": "form",
+          "id": "rent_pass",
+          "children": [
+            {
+              "type": "choice",
+              "name": "days",
+              "label": "How long",
+              "options": [
+                {
+                  "value": "14",
+                  "label": "14 days · resets on 15 Dec 2026",
+                  "detail": "Tile pass (2 left)"
+                },
+                {
+                  "value": "30",
+                  "label": "30 days · resets on 31 Dec 2026",
+                  "detail": "Tile pass (1 left)"
+                }
+              ],
+              "style": "list",
+              "value": "14",
+              "required": true
+            },
+            {
+              "type": "hidden",
+              "name": "x",
+              "value": 3
+            },
+            {
+              "type": "hidden",
+              "name": "y",
+              "value": -4
+            },
+            {
+              "type": "hidden",
+              "name": "pay_with",
+              "value": "pass"
+            },
+            {
+              "type": "choice",
+              "name": "listing_id",
+              "label": "Show on the tile",
+              "options": [
+                {
+                  "value": "",
+                  "label": "Choose after buying",
+                  "detail": "Pick an ad or make a new one"
+                },
+                {
+                  "value": "01930000-0000-7000-8000-0000000001f5",
+                  "label": "Old studio"
+                },
+                {
+                  "value": "01930000-0000-7000-8000-0000000001f6",
+                  "label": "Choir",
+                  "detail": "Hidden by a moderator"
+                }
+              ],
+              "style": "menu",
+              "value": ""
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "rental.create"
+          }
+        },
+        {
+          "type": "button",
+          "label": "Use a tile pass",
+          "style": "secondary",
+          "action": {
+            "type": "submit",
+            "action_id": "rental.create",
+            "form": "rent_pass"
+          },
+          "icon": "ticket"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "Buy",
+      "children": [
+        {
+          "type": "form",
+          "id": "rent",
+          "children": [
+            {
+              "type": "choice",
+              "name": "days",
+              "label": "How long",
+              "options": [
+                {
+                  "value": "7",
+                  "label": "7 days · resets on 8 Dec 2026",
+                  "detail": "7 coins"
+                },
+                {
+                  "value": "30",
+                  "label": "30 days · resets on 31 Dec 2026",
+                  "detail": "30 coins"
+                },
+                {
+                  "value": "60",
+                  "label": "60 days · resets on 30 Jan 2027",
+                  "detail": "60 coins"
+                }
+              ],
+              "style": "list",
+              "value": "7",
+              "required": true
+            },
+            {
+              "type": "hidden",
+              "name": "x",
+              "value": 3
+            },
+            {
+              "type": "hidden",
+              "name": "y",
+              "value": -4
+            },
+            {
+              "type": "choice",
+              "name": "listing_id",
+              "label": "Show on the tile",
+              "options": [
+                {
+                  "value": "",
+                  "label": "Choose after buying",
+                  "detail": "Pick an ad or make a new one"
+                },
+                {
+                  "value": "01930000-0000-7000-8000-0000000001f5",
+                  "label": "Old studio"
+                },
+                {
+                  "value": "01930000-0000-7000-8000-0000000001f6",
+                  "label": "Choir",
+                  "detail": "Hidden by a moderator"
+                }
+              ],
+              "style": "menu",
+              "value": ""
+            }
+          ],
+          "submit": {
+            "type": "submit",
+            "action_id": "rental.create"
+          }
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "text": "You pay now and the tile is yours at once. On its reset date it leaves the wall; you then have 3 days to extend before anyone else can buy it. Coins are not refunded.",
+      "style": "caption",
+      "tone": "secondary"
+    },
+    {
+      "type": "embed",
+      "id": "cms-blocks-why-a-tile",
+      "route": "/pages/blocks/why-a-tile",
+      "fallback": {
+        "type": "link",
+        "label": "What a listing gets you",
+        "action": {
+          "type": "navigate",
+          "route": "/pages/listing/features"
+        }
+      }
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Buy",
+      "style": "primary",
+      "action": {
+        "type": "submit",
+        "action_id": "rental.create",
+        "form": "rent"
+      },
+      "icon": "coin"
+    }
+  ]
+}

@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(wallet::screen(None, &wallet::Passes::default(), None,))"
 ---
 {
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "wallet",
   "route": "/wallet",
   "title": "Wallet",

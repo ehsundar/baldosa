@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(my_tiles::screen(&urls, &[], &[], NOW))"
 ---
 {
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "my_tiles",
   "route": "/me/tiles",
   "title": "My tiles",

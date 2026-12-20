@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(world::screen(&config(), before, 3))"
 ---
 {
-  "bui": "1.2",
+  "bui": "1.3",
   "id": "admin_world",
   "route": "/admin/world",
   "title": "World",
