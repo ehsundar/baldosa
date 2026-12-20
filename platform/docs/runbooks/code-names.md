@@ -4,7 +4,7 @@
 and URLs from `baldosa` to `tiles`, and Finexito's everything from `finexito` to `todos`. The code and
 its migrations do most of it on the first start of the new release. This runbook does what they cannot:
 the database role, schema and OS user `finexito`, the secrets' keys, the static site and the old unit.
-**Not run yet.** Run it once, with the owner, from a root shell on the VM. Nothing here is needed in
+**Run on 2026-12-20** (release `90a032b`), as written below; what differed is noted in each step. Nothing here is needed in
 development (`just db-roles` renames the dev role and schema; `just migrate` does the rest).
 
 What the release changes by itself (forward migrations, on start): identity's roles (`baldosa.admin` →
@@ -19,6 +19,9 @@ are gone (no redirects: no real users).
 
 - A fresh backup: `systemctl start platform-backup` and check `journalctl -u platform-backup` (dump of
   `baldosa` uploaded). Note its key for a restore.
+  The bucket lock refuses a second upload on the same day (409), so after the nightly run take a local
+  dump instead: `sudo -u postgres pg_dump -Fc baldosa > /var/backups/code-names/baldosa-before-adr-0038.dump`
+  (directory mode 700). On 2026-12-20 that dump is the way back.
 - The release to deploy is built and checked (`RELEASE_ONLY=build just release`), from the commit with
   ADR-0038.
 
@@ -48,12 +51,13 @@ bash -c '
   source ./platform-db.sh
   rename_platform_app baldosa "" finexito todos
   rename_platform_app baldosa_staging _staging finexito todos
+  ensure_platform_db baldosa "" todos                 # search_path, grants
+  ensure_platform_db baldosa_staging _staging todos   # if baldosa_staging exists
 '
-./setup-host.sh --apps "identity tiles todos cms store messaging"   # search_path, grants
 cd / && rm -rf /root/code-names-postgres
 ```
 
-Check: `sudo -u todos psql baldosa -c 'SELECT count(*) FROM _sqlx_migrations'` answers (3 or more), and
+Check: `sudo -u todos psql baldosa -c 'SELECT count(*) FROM _sqlx_migrations'` answers (the release adds the rest; 2 before it on 2026-12-20), and
 `sudo -u postgres psql baldosa -Atc "SELECT nspname FROM pg_namespace WHERE nspname IN ('finexito','todos')"`
 prints only `todos`. The owner's pgAdmin connection and `/root/platform-db-credentials` still say
 `finexito`: update them by hand.
@@ -92,6 +96,8 @@ rclone lsf -R --files-only r2:baldosa-public/tiles | grep -c . ; rclone cat r2:b
 `Cache-Control`.) The root copies stay until step 5 passes; then delete them:
 `rclone delete r2:baldosa-public --exclude 'cms/**' --exclude 'tiles/**'` (and the same for
 `baldosa-private`). Apply the per-folder lifecycle rules from the laptop with `just r2-apply`.
+On 2026-12-20 the root held only `world.json` (the private bucket was empty); it was copied, and
+`just r2-apply` applied the rules. The root `world.json` is still there, for the owner to delete.
 
 ## 4. Static site, old unit, configuration and release
 
