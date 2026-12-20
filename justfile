@@ -174,6 +174,11 @@ web:
 gallery:
     pnpm -C bui/web dev
 
+# Print a BUI document screen to PDF in headless Chrome and check it is one clean A4 page (ADR-0035);
+# `just print-check --out /tmp/print` keeps the PDF and a picture. Needs Chrome ($CHROME_PATH).
+print-check *args:
+    pnpm -C bui/web print-check {{ args }}
+
 # Start the development database, MinIO and the gateway (compose project `baldosa`) and create the buckets.
 infra-up:
     {{ compose }} up -d --wait postgres minio gateway
@@ -303,6 +308,7 @@ ci: db-check infra-up
     just check
     REQUIRE_MINIO_TESTS=1 just test
     just build-web
+    just print-check --if-chrome
 
 # --- Production (platform/docs/infrastructure.md, platform/docs/runbooks/deploy.md) ---------------------------------
 

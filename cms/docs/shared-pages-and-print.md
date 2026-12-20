@@ -188,8 +188,10 @@ In `cms/server/config/default.toml` ([Limits](../../tiles/docs/limits.md)): buil
   1.3) and unit tests in `content/mod.rs`.
 - Built: fixtures `screen.document`, `action.print` and `component.hstack_wrap` in
   `bui/contracts/bui-fixtures/`; `bui` tests for `for_client` and `file_name`; Vitest for the `<html>`
-  marks, the title swap and `print`. The print output was checked by hand with headless Chrome's
-  `--print-to-pdf` (one A4 page, no chrome); a Playwright snapshot is still to come.
+  marks, the title swap and `print`.
+- Built: `just print-check` (`bui/web/scripts/print-check.mjs`, part of `just ci` where Chrome is installed)
+  prints the whole web shell showing `screen.document` to PDF with Playwright and headless Chrome, and
+  checks one A4 page, no shell, white, only the document's text, and the file name as the title.
 
 ## 5. Order of work
 

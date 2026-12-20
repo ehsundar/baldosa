@@ -516,6 +516,7 @@ tiles/server/
 | `bui/contracts/bui.schema.json` | Single contract; committed, diffed in PRs |
 | **Conformance fixtures** (`bui/contracts/bui-fixtures/*.json`) | Every component and action in every state; each client has a test that decodes and renders all fixtures (format below) |
 | **Gallery screen** (`/dev/gallery`, admin/dev only) | All components on one screen — open on web and iOS side by side to compare. The web development build also answers `/dev/gallery` locally from the fixtures (every fixture as a screen; actions answer with a toast instead of reaching the API) |
+| **Print check** (`just print-check`, `bui/web/scripts/print-check.mjs`) | The web shell showing the `screen.document` fixture (`bui/web/document.html`), printed to PDF in headless Chrome (Playwright): on screen the A4 sheet and the shell; in print no shell, white, the document's text only, the file name as title; the PDF one A4 page. Run by `just ci` where Chrome is installed |
 | Snapshot tests (Rust) | JSON of each production screen for representative inputs |
 | Snapshot tests (clients) | Rendered images of fixtures (iOS: swift-snapshot-testing; web: Playwright screenshots) |
 | `just ui-preview <route>` | Prints the JSON for a route against the local database |

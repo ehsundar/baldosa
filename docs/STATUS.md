@@ -356,7 +356,8 @@ the `print` action, `hstack.wrap` and the `print` icon; `@ehsandar/bui` prints o
 (no shell, light colours, A4 margins) and draws `look: paper` as the sheet on screen. The CMS stores a
 page's `layout` with its draft and revisions (migration `0006`, set in the Details sheet) and adds two
 blocks, `entry` and `tags`, for a résumé. Tests: `pages_print_as_a4_documents` in `cms/server/tests/api.rs`,
-the 1.3 fixtures and Vitest. Left: a Playwright print-to-PDF snapshot, and the résumé itself (step 4).
+the 1.3 fixtures and Vitest, and `just print-check` (the web shell printed to PDF in headless Chrome,
+part of `just ci`). Left: the résumé itself (step 4).
 
 ## Local development database — 2026-12-19
 
