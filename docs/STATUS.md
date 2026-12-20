@@ -340,7 +340,7 @@ the cut-over dumps in `/var/backups/adr-0034` on the VM.
 
 ## Restricted CMS pages and a print layout — 2026-12-19
 
-Restricted pages are deployed (release `5cc2182`); the print layout is built locally, not deployed.
+Deployed: restricted pages in release `5cc2182`, the print layout in release `a1eeb00` (2026-12-20).
 
 
 [ADR-0035](adr/0035-shared-pages-and-print-layout.md), [Shared pages and print layout](../cms/docs/shared-pages-and-print.md) §1.
