@@ -137,6 +137,7 @@ merge_legacy_secrets() {
         printf '\n# ---- from %s\n' "$f"
         grep -vE '^# Secrets of [a-z]+ \(platform/config/secrets.example.toml\)' "$f" || true
     done
+    printf '\n# ---- set by deploy.sh since (links between apps)\n'
 }
 toml_escape() { local v="${1//\\/\\\\}"; printf '%s' "${v//\"/\\\"}"; }
 toml_value() { # file key → the string value of the last `key = "…"` line, or nothing
@@ -315,18 +316,16 @@ served_apps() { # binary
     sed -n 's/: configuration ok$//p' <<<"$out" | tr '\n' ' '
 }
 
-check_health() { # app…: each through the gateway
-    local app path failed=0
+check_health() { # app…: each through the gateway; stops at the first that fails (one process: one is enough)
+    local app path
     for app in "$@"; do
         path="$(app_health "$app")"
-        if wait_http "$gateway$path" "$public_host" 60; then
-            log "$app healthy ($path)"
-        else
+        if ! wait_http "$gateway$path" "$public_host" 60; then
             log "$app failed its health check ($path)"
-            failed=1
+            return 1
         fi
+        log "$app healthy ($path)"
     done
-    return "$failed"
 }
 
 restart_and_check() { # served app…
@@ -358,7 +357,7 @@ release() {
     [[ $# -eq 0 ]] || die "a release takes no apps: $unit runs [serve] apps of $config_dir/production.toml (ADR-0040)"
     [[ "$id" =~ ^[A-Za-z0-9._-]+$ ]] || die "odd release id '$id'"
     [[ -f "$tarball" ]] || die "no tarball at $tarball"
-    local root dir previous list restart=0
+    local root dir previous previous_note list restart=0
     local -a served=()
     root="$(release_root "$what")"
     dir="$root/releases/$id"
@@ -389,6 +388,7 @@ release() {
     mv "$dir.unpack" "$dir"
 
     previous="$(readlink "$root/current" 2>/dev/null || true)"
+    previous_note="$(cat "$root/.previous" 2>/dev/null || true)"
     if [[ "$previous" != "releases/$id" ]]; then
         printf '%s\n' "$previous" >"$root/.previous"
     fi
@@ -399,6 +399,7 @@ release() {
         log "$what $id failed"
         if [[ -n "$previous" && "$previous" != "releases/$id" ]]; then
             point_current "$root" "${previous#releases/}"
+            printf '%s\n' "$previous_note" >"$root/.previous" # `rollback` still goes one further back
             restart_and_check "${served[@]}" && log "rolled back to ${previous#releases/}"
         fi
         exit 1
