@@ -482,7 +482,7 @@ Refunds arrive with phase 2; the order screen already replays stuck grants.
 
 | Table | Holds |
 |---|---|
-| `users` | Platform users seen (id, email, name for invoices) |
+| `people` | Who people are (email, name, picture, status), a cache kept by `store.people` from identity's events and by people's own writes (a checkout writes the buyer's row), for orders, invoices, accounts and the audit log. The store keeps no users table; checkouts by one person serialise on an advisory lock ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)) |
 | `plans`, `products`, `product_revisions` | Catalogue; a revision is the validated JSON, its hash and the app displays |
 | `orders`, `order_lines` | One order per purchase (no basket), its revision, price (`currency` text, `amount` bigint minor units), provider ref; one line per grant with its state |
 | `payments` | Provider payments and refunds with charged currency + amount and settled currency + amount + fee (raw webhook events are `stripe.event` bus messages) |

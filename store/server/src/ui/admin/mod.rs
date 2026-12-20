@@ -920,10 +920,12 @@ async fn accounts(ctx: &Ctx, q: Option<&str>) -> Result<Screen, ApiError> {
     let found = match &like {
         Some(like) => {
             sqlx::query!(
-                r#"SELECT u.id, u.email, u.name, coalesce(a.balance, 0) AS "balance!"
-                     FROM users u LEFT JOIN wallet_accounts a ON a.user_id = u.id
-                    WHERE u.email ILIKE $1 OR u.id::text = $2
-                    ORDER BY u.email LIMIT $3"#,
+                r#"SELECT coalesce(u.id, a.user_id) AS "id!",
+                          coalesce(u.email, a.user_id::text) AS "email!", u.name AS "name?",
+                          coalesce(a.balance, 0) AS "balance!"
+                     FROM people u FULL JOIN wallet_accounts a ON a.user_id = u.id
+                    WHERE u.email ILIKE $1 OR coalesce(u.id, a.user_id)::text = $2
+                    ORDER BY 2 LIMIT $3"#,
                 like,
                 q.unwrap_or_default(),
                 ctx.config().limits.admin.page_size
@@ -971,10 +973,11 @@ async fn accounts(ctx: &Ctx, q: Option<&str>) -> Result<Screen, ApiError> {
 }
 
 async fn account(ctx: &Ctx, user: Uuid) -> Result<Screen, ApiError> {
-    let u = sqlx::query!("SELECT email, name FROM users WHERE id = $1", user)
+    // Someone the people cache does not know yet still has an account: shown by id (ADR-0037).
+    let (email, name) = sqlx::query!("SELECT email, name FROM people WHERE id = $1", user)
         .fetch_optional(ctx.db())
         .await?
-        .ok_or(ApiError::NotFound)?;
+        .map_or_else(|| (user.to_string(), None), |u| (u.email, u.name));
     let l = &ctx.config().limits.wallet;
     let (balance, history) =
         wallet::history(ctx.db(), user, ctx.config().limits.admin.page_size).await?;
@@ -987,7 +990,7 @@ async fn account(ctx: &Ctx, user: Uuid) -> Result<Screen, ApiError> {
         })
         .collect();
     let mut body: Vec<Component> = ui![key_value([
-        ("Email".to_owned(), DisplayValue::text(u.email.clone())),
+        ("Email".to_owned(), DisplayValue::text(email.clone())),
         ("Balance".to_owned(), DisplayValue::coins(balance)),
     ]),];
     if ctx
@@ -1028,7 +1031,7 @@ async fn account(ctx: &Ctx, user: Uuid) -> Result<Screen, ApiError> {
         "store_admin_account",
         format!("/admin/wallet/accounts/{user}"),
     )
-    .title(u.name.unwrap_or(u.email))
+    .title(name.unwrap_or(email))
     .refresh_on([key()])
     .body(body))
 }

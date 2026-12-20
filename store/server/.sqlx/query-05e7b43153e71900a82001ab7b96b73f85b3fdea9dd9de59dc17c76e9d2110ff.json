@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT email, name FROM users WHERE id = $1",
+  "query": "SELECT email, name FROM people WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "email"
           }
         }
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "name"
           }
         }
@@ -36,5 +36,5 @@
       true
     ]
   },
-  "hash": "6cf61a7a2b9273388bfdff8f4f2b31cc57d56c4b63b48359914bd082b334f61b"
+  "hash": "05e7b43153e71900a82001ab7b96b73f85b3fdea9dd9de59dc17c76e9d2110ff"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.action, a.details, u.email AS \"actor_email?\", a.created_at\n             FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id\n            ORDER BY a.id DESC LIMIT $1",
+  "query": "SELECT a.action, a.details, u.email AS \"actor_email?\", a.created_at\n             FROM audit_log a LEFT JOIN people u ON u.id = a.actor_id\n            ORDER BY a.id DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -31,7 +31,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "email"
           }
         }
@@ -60,5 +60,5 @@
       false
     ]
   },
-  "hash": "eca57b80ae62afc12e4c429156216daff033efde46569ed024b2423d53be9c7a"
+  "hash": "90dab7c6ee6326648e20f13b882db1f6f7c7ac549b8cb6e12bc51de7b99abced"
 }

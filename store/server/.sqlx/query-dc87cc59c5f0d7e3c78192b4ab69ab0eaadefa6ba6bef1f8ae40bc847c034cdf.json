@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.id, o.user_id, o.product_id, o.revision_id, p.sku, r.name AS product_name,\n                  o.currency, o.amount, o.provider, o.status, o.attention, o.return_path,\n                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at, u.email\n             FROM orders o\n             JOIN products p ON p.id = o.product_id\n             JOIN product_revisions r ON r.id = o.revision_id\n             JOIN users u ON u.id = o.user_id\n            WHERE o.id = $1",
+  "query": "SELECT o.id, o.user_id, o.product_id, o.revision_id, p.sku, r.name AS product_name,\n                  o.currency, o.amount, o.provider, o.status, o.attention, o.return_path,\n                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at,\n                  coalesce(u.email, o.user_id::text) AS \"email!\"\n             FROM orders o\n             JOIN products p ON p.id = o.product_id\n             JOIN product_revisions r ON r.id = o.revision_id\n             LEFT JOIN people u ON u.id = o.user_id\n            WHERE o.id = $1",
   "describe": {
     "columns": [
       {
@@ -181,14 +181,9 @@
       },
       {
         "ordinal": 16,
-        "name": "email",
+        "name": "email!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "email"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -213,8 +208,8 @@
       true,
       true,
       false,
-      false
+      null
     ]
   },
-  "hash": "75abd9a6531a607f00d6331523f90e160197a647216d9cec12222e1777700910"
+  "hash": "dc87cc59c5f0d7e3c78192b4ab69ab0eaadefa6ba6bef1f8ae40bc847c034cdf"
 }

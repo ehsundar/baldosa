@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.id, i.number, u.email, i.currency, i.total, i.issued_at\n           FROM invoices i JOIN orders o ON o.id = i.order_id JOIN users u ON u.id = o.user_id\n          ORDER BY i.issued_at DESC LIMIT $1",
+  "query": "SELECT i.id, i.number, coalesce(u.email, o.user_id::text) AS \"email!\", i.currency, i.total,\n                  i.issued_at\n           FROM invoices i JOIN orders o ON o.id = i.order_id LEFT JOIN people u ON u.id = o.user_id\n          ORDER BY i.issued_at DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -27,14 +27,9 @@
       },
       {
         "ordinal": 2,
-        "name": "email",
+        "name": "email!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "email"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 3,
@@ -78,11 +73,11 @@
     "nullable": [
       false,
       false,
-      false,
+      null,
       false,
       false,
       false
     ]
   },
-  "hash": "f386ee13f1602902d6d0cd16ea386f90dde49d6b9b3055cbb67f8653e47ef0a8"
+  "hash": "4899703afdf3e202d1ec78b451e74444de8c89429c488a0b92936f049ca21612"
 }

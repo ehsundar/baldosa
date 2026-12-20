@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.currency, o.amount, r.name AS product, r.displays, u.email, u.name AS \"buyer_name?\"\n             FROM orders o\n             JOIN product_revisions r ON r.id = o.revision_id\n             JOIN users u ON u.id = o.user_id\n            WHERE o.id = $1",
+  "query": "SELECT o.currency, o.amount, r.name AS product, r.displays, u.email AS \"email?\", u.name AS \"buyer_name?\"\n             FROM orders o\n             JOIN product_revisions r ON r.id = o.revision_id\n             LEFT JOIN people u ON u.id = o.user_id\n            WHERE o.id = $1",
   "describe": {
     "columns": [
       {
@@ -49,11 +49,11 @@
       },
       {
         "ordinal": 4,
-        "name": "email",
+        "name": "email?",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "email"
           }
         }
@@ -64,7 +64,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "name"
           }
         }
@@ -80,9 +80,9 @@
       false,
       false,
       false,
-      false,
+      true,
       true
     ]
   },
-  "hash": "1f5cf820fdb17669d373203d21581dad1988539df3602fe0ac38fc81c039c8a1"
+  "hash": "4f9d48f45f349c14b8f615c6afc343290ed138789bd821369acbdfc3b7808817"
 }

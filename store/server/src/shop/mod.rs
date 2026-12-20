@@ -144,11 +144,12 @@ pub async fn order(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Order>, s
         Order,
         r#"SELECT o.id, o.user_id, o.product_id, o.revision_id, p.sku, r.name AS product_name,
                   o.currency, o.amount, o.provider, o.status, o.attention, o.return_path,
-                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at, u.email
+                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at,
+                  coalesce(u.email, o.user_id::text) AS "email!"
              FROM orders o
              JOIN products p ON p.id = o.product_id
              JOIN product_revisions r ON r.id = o.revision_id
-             JOIN users u ON u.id = o.user_id
+             LEFT JOIN people u ON u.id = o.user_id
             WHERE o.id = $1"#,
         id
     )
@@ -162,11 +163,12 @@ pub async fn orders_of(db: &PgPool, user: Uuid, limit: i64) -> Result<Vec<Order>
         Order,
         r#"SELECT o.id, o.user_id, o.product_id, o.revision_id, p.sku, r.name AS product_name,
                   o.currency, o.amount, o.provider, o.status, o.attention, o.return_path,
-                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at, u.email
+                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at,
+                  coalesce(u.email, o.user_id::text) AS "email!"
              FROM orders o
              JOIN products p ON p.id = o.product_id
              JOIN product_revisions r ON r.id = o.revision_id
-             JOIN users u ON u.id = o.user_id
+             LEFT JOIN people u ON u.id = o.user_id
             WHERE o.user_id = $1
             ORDER BY o.created_at DESC
             LIMIT $2"#,
@@ -192,11 +194,12 @@ pub async fn search(
         Order,
         r#"SELECT o.id, o.user_id, o.product_id, o.revision_id, p.sku, r.name AS product_name,
                   o.currency, o.amount, o.provider, o.status, o.attention, o.return_path,
-                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at, u.email
+                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at,
+                  coalesce(u.email, o.user_id::text) AS "email!"
              FROM orders o
              JOIN products p ON p.id = o.product_id
              JOIN product_revisions r ON r.id = o.revision_id
-             JOIN users u ON u.id = o.user_id
+             LEFT JOIN people u ON u.id = o.user_id
             WHERE ($1::text IS NULL OR o.status = $1)
               AND ($2::uuid IS NULL OR o.id = $2)
               AND ($3::text IS NULL OR u.email ILIKE $3)
@@ -272,8 +275,9 @@ async fn prepare(
     Ok(Prepared { product, amount })
 }
 
-/// The per-person caps, checked inside the transaction that writes the order, after locking the buyer's
-/// `users` row: two purchases by one person run one after the other, so neither can slip past a cap.
+/// The per-person caps, checked inside the transaction that writes the order, under a transaction-level
+/// advisory lock on the buyer (no users table, ADR-0037): two purchases by one person run one after the
+/// other, so neither can slip past a cap.
 async fn check_caps(
     conn: &mut PgConnection,
     config: &Config,
@@ -281,11 +285,11 @@ async fn check_caps(
     p: &Prepared,
     money: bool,
 ) -> Result<(), BuyError> {
-    sqlx::query_scalar!(
-        "SELECT 1 AS \"one!\" FROM users WHERE id = $1 FOR UPDATE",
-        user
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('store.buyer:' || $1::text, 0))",
+        user.to_string()
     )
-    .fetch_optional(&mut *conn)
+    .execute(&mut *conn)
     .await?;
     if let Some(max) = p.product.revision.max_per_user {
         let bought = sqlx::query_scalar!(

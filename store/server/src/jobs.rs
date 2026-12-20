@@ -94,6 +94,7 @@ pub async fn build(
         config.limits.stripe.retry(),
         stripe::on_payment_settle,
     )
+    .subscribe("people", kit::people::TOPICS, crate::people::on_identity)
     .subscribe("stripe-reconcile", STRIPE_RECONCILE, stripe::reconcile)
     .schedule(
         "stripe-reconcile",

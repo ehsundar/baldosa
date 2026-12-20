@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.id, o.user_id, o.product_id, o.revision_id, p.sku, r.name AS product_name,\n                  o.currency, o.amount, o.provider, o.status, o.attention, o.return_path,\n                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at, u.email\n             FROM orders o\n             JOIN products p ON p.id = o.product_id\n             JOIN product_revisions r ON r.id = o.revision_id\n             JOIN users u ON u.id = o.user_id\n            WHERE o.user_id = $1\n            ORDER BY o.created_at DESC\n            LIMIT $2",
+  "query": "SELECT o.id, o.user_id, o.product_id, o.revision_id, p.sku, r.name AS product_name,\n                  o.currency, o.amount, o.provider, o.status, o.attention, o.return_path,\n                  o.consented_at, o.paid_at, o.fulfilled_at, o.created_at,\n                  coalesce(u.email, o.user_id::text) AS \"email!\"\n             FROM orders o\n             JOIN products p ON p.id = o.product_id\n             JOIN product_revisions r ON r.id = o.revision_id\n             LEFT JOIN people u ON u.id = o.user_id\n            WHERE ($1::text IS NULL OR o.status = $1)\n              AND ($2::uuid IS NULL OR o.id = $2)\n              AND ($3::text IS NULL OR u.email ILIKE $3)\n            ORDER BY o.created_at DESC\n            LIMIT $4",
   "describe": {
     "columns": [
       {
@@ -181,19 +181,16 @@
       },
       {
         "ordinal": 16,
-        "name": "email",
+        "name": "email!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "email"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Uuid",
+        "Text",
         "Int8"
       ]
     },
@@ -214,8 +211,8 @@
       true,
       true,
       false,
-      false
+      null
     ]
   },
-  "hash": "a0f50f8a4e9d90505b25f0f23db27ba8bec1fc91670d591094ff0aaff27a3be3"
+  "hash": "13655a2b2fd71abd9f318c7c624749836b8cd190a59852f00bbc96ec168b9081"
 }

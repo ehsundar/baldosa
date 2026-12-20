@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.n, r.created_at, u.email AS \"email?\"\n             FROM product_revisions r LEFT JOIN users u ON u.id = r.created_by\n            WHERE r.product_id = $1 ORDER BY r.n DESC",
+  "query": "SELECT r.id, r.n, r.created_at, u.email AS \"email?\"\n             FROM product_revisions r LEFT JOIN people u ON u.id = r.created_by\n            WHERE r.product_id = $1 ORDER BY r.n DESC",
   "describe": {
     "columns": [
       {
@@ -42,7 +42,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "users",
+            "table": "people",
             "name": "email"
           }
         }
@@ -60,5 +60,5 @@
       true
     ]
   },
-  "hash": "0388267ea611673611f6d204d0c89a3636b179da7590582f5ecf8e5192eab971"
+  "hash": "08123e7dfa166bf36121d4f3ce9a3848eab49365e58c962fc4651a4379758f73"
 }

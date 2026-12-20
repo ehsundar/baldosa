@@ -919,3 +919,44 @@ async fn an_app_imports_its_ledger_and_vouchers(pool: PgPool) {
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+/// No users table (ADR-0037): the buyer is named on the admin's order from the people cache, which the
+/// checkout fills from the buyer's headers and identity's events keep up to date.
+#[sqlx::test(migrations = false)]
+async fn buyers_are_named_from_the_people_cache(pool: PgPool) {
+    setup(&pool).await;
+    let m = member();
+    let started = act(
+        &pool,
+        &m,
+        "shop.checkout",
+        json!({ "sku": "coins-100", "currency": "eur", "consent": true, "return": "/baldosa/wallet" }),
+    )
+    .await;
+    let order = order_id(&started);
+    let route = format!("/admin/orders/{order}");
+    assert!(has(
+        &screen(&pool, &admin(), &route).await,
+        "ana@example.com"
+    ));
+
+    let id = m.id.unwrap();
+    let mut c = pool.acquire().await.unwrap();
+    bus::Publisher::new("identity", config().limits.bus)
+        .publish(
+            &mut c,
+            bus::Message::new(
+                "identity.user.updated",
+                json!({ "user_id": id, "profile": {
+                    "email": "ana.p@example.com", "name": "Ana", "picture": null, "status": "active"
+                }}),
+            )
+            .key(id.to_string()),
+        )
+        .await
+        .unwrap();
+    drop(c);
+    drain(&pool).await;
+    let a = screen(&pool, &admin(), &route).await;
+    assert!(has(&a, "ana.p@example.com"), "{a}");
+}

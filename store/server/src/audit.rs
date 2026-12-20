@@ -36,7 +36,7 @@ pub async fn recent(db: &sqlx::PgPool, limit: i64) -> Result<Vec<Entry>, sqlx::E
     sqlx::query_as!(
         Entry,
         r#"SELECT a.action, a.details, u.email AS "actor_email?", a.created_at
-             FROM audit_log a LEFT JOIN users u ON u.id = a.actor_id
+             FROM audit_log a LEFT JOIN people u ON u.id = a.actor_id
             ORDER BY a.id DESC LIMIT $1"#,
         limit
     )

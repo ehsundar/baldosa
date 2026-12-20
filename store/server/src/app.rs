@@ -2,10 +2,7 @@
 //! that prefix, so its routes start at `/v1`; the internal API (`/internal/…`, [`crate::internal`]) has
 //! its own listener, never routed by the gateway.
 
-use std::{
-    collections::HashSet,
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 
 use axum::{
     Router,
@@ -15,10 +12,9 @@ use axum::{
 };
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
-use uuid::Uuid;
 
 use crate::{
-    auth::{self, Viewer},
+    auth,
     config::Config,
     error::ApiError,
     internal,
@@ -29,9 +25,6 @@ use crate::{
     },
     subscribers, ui,
 };
-
-/// `(id, email, name)` of a user already written to `users`.
-type KnownUser = (Uuid, String, Option<String>);
 
 #[derive(Clone)]
 pub struct AppState {
@@ -47,8 +40,6 @@ pub struct AppState {
     /// `wallet.voucher.redeem` attempts per client address (`limits.rate.voucher_redeem_per_ip`),
     /// keyed by [`crate::ratelimit::ip_key`].
     pub voucher_redeem_ip_limit: Arc<RateLimiter<std::net::IpAddr>>,
-    /// Users known to exist in `users` with their current email and name.
-    known: Arc<Mutex<HashSet<KnownUser>>>,
 }
 
 impl AppState {
@@ -64,35 +55,7 @@ impl AppState {
             provider,
             voucher_redeem_limit: Arc::new(RateLimiter::new(rate.voucher_redeem_per_user)),
             voucher_redeem_ip_limit: Arc::new(RateLimiter::new(rate.voucher_redeem_per_ip)),
-            known: Arc::default(),
         }
-    }
-
-    /// Creates or updates the user on first sight (the platform owns identity; this is the foreign key
-    /// and the buyer's name and email for invoices).
-    pub async fn ensure_user(&self, v: &Viewer) -> Result<(), ApiError> {
-        let entry = (v.user_id, v.email.clone(), v.name.clone());
-        let known = self
-            .known
-            .lock()
-            .map(|k| k.contains(&entry))
-            .unwrap_or(false);
-        if known {
-            return Ok(());
-        }
-        sqlx::query!(
-            "INSERT INTO users (id, email, name) VALUES ($1, $2, $3)
-             ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email, name = EXCLUDED.name, updated_at = now()",
-            v.user_id,
-            v.email,
-            v.name
-        )
-        .execute(&self.db)
-        .await?;
-        if let Ok(mut k) = self.known.lock() {
-            k.insert(entry);
-        }
-        Ok(())
     }
 }
 

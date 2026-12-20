@@ -12,6 +12,7 @@ pub mod currency;
 pub mod error;
 pub mod internal;
 pub mod jobs;
+pub mod people;
 pub mod ratelimit;
 pub mod seed;
 pub mod shop;

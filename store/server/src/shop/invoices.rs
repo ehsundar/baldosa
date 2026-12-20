@@ -49,10 +49,10 @@ pub async fn issue(
         return Ok(id);
     }
     let o = sqlx::query!(
-        r#"SELECT o.currency, o.amount, r.name AS product, r.displays, u.email, u.name AS "buyer_name?"
+        r#"SELECT o.currency, o.amount, r.name AS product, r.displays, u.email AS "email?", u.name AS "buyer_name?"
              FROM orders o
              JOIN product_revisions r ON r.id = o.revision_id
-             JOIN users u ON u.id = o.user_id
+             LEFT JOIN people u ON u.id = o.user_id
             WHERE o.id = $1"#,
         order
     )
@@ -244,9 +244,10 @@ pub async fn recent(
     limit: i64,
 ) -> Result<Vec<(Uuid, String, String, String, i64, OffsetDateTime)>, sqlx::Error> {
     Ok(sqlx::query!(
-        "SELECT i.id, i.number, u.email, i.currency, i.total, i.issued_at
-           FROM invoices i JOIN orders o ON o.id = i.order_id JOIN users u ON u.id = o.user_id
-          ORDER BY i.issued_at DESC LIMIT $1",
+        r#"SELECT i.id, i.number, coalesce(u.email, o.user_id::text) AS "email!", i.currency, i.total,
+                  i.issued_at
+           FROM invoices i JOIN orders o ON o.id = i.order_id LEFT JOIN people u ON u.id = o.user_id
+          ORDER BY i.issued_at DESC LIMIT $1"#,
         limit
     )
     .fetch_all(db)

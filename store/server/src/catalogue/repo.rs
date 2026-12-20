@@ -301,7 +301,7 @@ pub async fn revisions(
 ) -> Result<Vec<(Uuid, i32, OffsetDateTime, Option<String>)>, sqlx::Error> {
     Ok(sqlx::query!(
         r#"SELECT r.id, r.n, r.created_at, u.email AS "email?"
-             FROM product_revisions r LEFT JOIN users u ON u.id = r.created_by
+             FROM product_revisions r LEFT JOIN people u ON u.id = r.created_by
             WHERE r.product_id = $1 ORDER BY r.n DESC"#,
         product
     )
