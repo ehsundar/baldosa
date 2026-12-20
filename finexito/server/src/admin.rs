@@ -122,16 +122,16 @@ async fn people(ctx: &Ctx) -> Result<Screen, ApiError> {
         .body(body))
 }
 
+/// Someone the people cache does not know yet (ADR-0037): the end of their id.
+fn short_id(id: uuid::Uuid) -> String {
+    let s = id.simple().to_string();
+    format!("Person {}", &s[s.len() - 8..])
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn the_admin_section_is_well_formed() {
         super::admin_section().check().unwrap();
     }
-}
-
-/// Someone the people cache does not know yet (ADR-0037): the start of their id.
-fn short_id(id: uuid::Uuid) -> String {
-    let s = id.simple().to_string();
-    format!("Person {}", &s[s.len() - 8..])
 }
