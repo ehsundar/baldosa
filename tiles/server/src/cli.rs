@@ -227,7 +227,7 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
                 "published {} objects from {} jobs: {}/{}",
                 report.publish.objects,
                 report.publish.claimed,
-                config.public.cdn_base_url.trim_end_matches('/'),
+                config.public_base_url(),
                 crate::published::WORLD_KEY
             );
         }

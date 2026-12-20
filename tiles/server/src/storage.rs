@@ -129,6 +129,8 @@ pub struct Storage {
     client: Client,
     public_bucket: String,
     private_bucket: String,
+    /// This app's folder in the shared platform buckets (`tiles/`, ADR-0039).
+    key_prefix: String,
 }
 
 impl Storage {
@@ -159,27 +161,34 @@ impl Storage {
             client: Client::from_conf(s3),
             public_bucket: config.public_bucket.clone(),
             private_bucket: config.private_bucket.clone(),
+            key_prefix: config.key_prefix.clone(),
         }
     }
 
-    /// `baldosa-public`: the published projection, served by the CDN.
+    /// The platform's public bucket (`baldosa-public`), under this app's folder: the published
+    /// projection, served by the CDN.
     pub fn public(&self) -> S3Bucket {
         S3Bucket {
-            client: self.client.clone(),
-            bucket: self.public_bucket.clone(),
+            prefix: self.key_prefix.clone(),
+            ..self.bucket(&self.public_bucket)
         }
     }
 
-    /// `baldosa-private`: uploads and originals, never public.
+    /// The platform's private bucket (`baldosa-private`), under this app's folder: uploads and
+    /// originals, never public.
     pub fn private(&self) -> S3Bucket {
-        self.bucket(&self.private_bucket)
+        S3Bucket {
+            prefix: self.key_prefix.clone(),
+            ..self.bucket(&self.private_bucket)
+        }
     }
 
-    /// Any bucket by name (tests and tooling).
+    /// Any bucket by name, from its root (tests and tooling).
     pub fn bucket(&self, name: &str) -> S3Bucket {
         S3Bucket {
             client: self.client.clone(),
             bucket: name.to_owned(),
+            prefix: String::new(),
         }
     }
 
@@ -208,16 +217,32 @@ impl Storage {
     }
 }
 
-/// One S3 bucket.
+/// One S3 bucket, or one folder of it: keys given to and returned by it are relative to `prefix`.
 #[derive(Clone)]
 pub struct S3Bucket {
     client: Client,
     bucket: String,
+    prefix: String,
 }
 
 impl S3Bucket {
     pub fn name(&self) -> &str {
         &self.bucket
+    }
+
+    /// The folder every key lives under (`tiles/`, or empty for the whole bucket).
+    pub fn prefix(&self) -> &str {
+        &self.prefix
+    }
+
+    /// The object's key in the bucket.
+    fn full(&self, key: &str) -> String {
+        format!("{}{key}", self.prefix)
+    }
+
+    /// A key from the bucket, relative to the folder again.
+    fn relative(&self, key: &str) -> Option<String> {
+        key.strip_prefix(self.prefix.as_str()).map(str::to_owned)
     }
 
     /// A presigned `PUT` for `key`, bound to `content_type` (and to `content_length` when given: the
@@ -235,7 +260,7 @@ impl S3Bucket {
             .client
             .put_object()
             .bucket(&self.bucket)
-            .key(key)
+            .key(self.full(key))
             .content_type(content_type);
         if let Some(len) = content_length {
             put = put.content_length(
@@ -269,7 +294,7 @@ impl S3Bucket {
             .client
             .get_object()
             .bucket(&self.bucket)
-            .key(key)
+            .key(self.full(key))
             .presigned(presigning)
             .await
             .map_err(StorageError::from_sdk)?;
@@ -288,7 +313,7 @@ impl ObjectStore for S3Bucket {
         self.client
             .put_object()
             .bucket(&self.bucket)
-            .key(key)
+            .key(self.full(key))
             .content_type(content_type)
             .cache_control(cache_control)
             .body(ByteStream::from(body))
@@ -303,7 +328,7 @@ impl ObjectStore for S3Bucket {
             .client
             .get_object()
             .bucket(&self.bucket)
-            .key(key)
+            .key(self.full(key))
             .send()
             .await
         {
@@ -330,7 +355,7 @@ impl ObjectStore for S3Bucket {
             .client
             .get_object()
             .bucket(&self.bucket)
-            .key(key)
+            .key(self.full(key))
             .range(format!("bytes=0-{}", len - 1))
             .send()
             .await
@@ -354,8 +379,8 @@ impl ObjectStore for S3Bucket {
         self.client
             .copy_object()
             .bucket(&self.bucket)
-            .key(to)
-            .copy_source(format!("{}/{from}", self.bucket))
+            .key(self.full(to))
+            .copy_source(format!("{}/{}", self.bucket, self.full(from)))
             .send()
             .await
             .map_err(StorageError::from_sdk)?;
@@ -371,7 +396,7 @@ impl ObjectStore for S3Bucket {
             .client
             .list_objects_v2()
             .bucket(&self.bucket)
-            .prefix(prefix)
+            .prefix(self.full(prefix))
             .into_paginator()
             .send();
         while let Some(page) = pages.next().await {
@@ -382,7 +407,9 @@ impl ObjectStore for S3Bucket {
                 };
                 let at = OffsetDateTime::from_unix_timestamp(modified.secs())
                     .map_err(|e| StorageError::Request(e.to_string()))?;
-                out.push((key.to_owned(), at));
+                if let Some(key) = self.relative(key) {
+                    out.push((key, at));
+                }
             }
         }
         out.sort();
@@ -394,7 +421,7 @@ impl ObjectStore for S3Bucket {
             .client
             .head_object()
             .bucket(&self.bucket)
-            .key(key)
+            .key(self.full(key))
             .send()
             .await
         {
@@ -415,7 +442,7 @@ impl ObjectStore for S3Bucket {
         for batch in keys.chunks(DELETE_BATCH) {
             let objects = batch
                 .iter()
-                .map(|k| ObjectIdentifier::builder().key(k).build())
+                .map(|k| ObjectIdentifier::builder().key(self.full(k)).build())
                 .collect::<Result<Vec<_>, _>>()
                 .map_err(StorageError::from_sdk)?;
             let delete = Delete::builder()
@@ -448,7 +475,7 @@ impl ObjectStore for S3Bucket {
             .client
             .list_objects_v2()
             .bucket(&self.bucket)
-            .prefix(prefix)
+            .prefix(self.full(prefix))
             .into_paginator()
             .send();
         while let Some(page) = pages.next().await {
@@ -456,7 +483,7 @@ impl ObjectStore for S3Bucket {
             keys.extend(
                 page.contents()
                     .iter()
-                    .filter_map(|o| o.key().map(str::to_owned)),
+                    .filter_map(|o| o.key().and_then(|k| self.relative(k))),
             );
         }
         keys.sort();
@@ -733,7 +760,7 @@ mod tests {
             .unwrap();
         assert!(
             put.url
-                .starts_with("http://localhost:9000/baldosa-private/incoming/abc?"),
+                .starts_with("http://localhost:9000/baldosa-private/tiles/incoming/abc?"),
             "{}",
             put.url
         );

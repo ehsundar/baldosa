@@ -113,7 +113,10 @@ async fn config_publishes_client_limits_with_caching(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CACHE_CONTROL], "public, max-age=300");
     assert_eq!(body["bui_version"], bui::BUI_VERSION);
-    assert_eq!(body["cdn_base_url"], "http://localhost:9000/baldosa-public");
+    assert_eq!(
+        body["cdn_base_url"],
+        "http://localhost:9000/baldosa-public/tiles"
+    );
     assert_eq!(body["features"]["dev_auth"], false);
     assert_eq!(body["grid"]["chunk_size"], 32);
     assert_eq!(

@@ -1,5 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
+assertion_line: 207
 expression: public_checked(s)
 ---
 {
@@ -33,7 +34,7 @@ expression: public_checked(s)
   "body": [
     {
       "type": "image",
-      "url": "https://baldosa-cdn.ehsandar.dev/i/01930000-0000-7000-8000-000000000384/1024.webp",
+      "url": "https://baldosa-cdn.ehsandar.dev/tiles/i/01930000-0000-7000-8000-000000000384/1024.webp",
       "aspect": "square",
       "alt": "Ana's bakery",
       "placeholder": "#3B82F6"
@@ -110,13 +111,13 @@ expression: public_checked(s)
       "children": [
         {
           "type": "image",
-          "url": "https://baldosa-cdn.ehsandar.dev/i/01930000-0000-7000-8000-000000000385/256.webp",
+          "url": "https://baldosa-cdn.ehsandar.dev/tiles/i/01930000-0000-7000-8000-000000000385/256.webp",
           "aspect": "square",
           "alt": "Ana's bakery picture"
         },
         {
           "type": "image",
-          "url": "https://baldosa-cdn.ehsandar.dev/i/01930000-0000-7000-8000-000000000386/256.webp",
+          "url": "https://baldosa-cdn.ehsandar.dev/tiles/i/01930000-0000-7000-8000-000000000386/256.webp",
           "aspect": "square",
           "alt": "Ana's bakery picture"
         }

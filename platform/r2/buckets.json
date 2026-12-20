@@ -1,7 +1,8 @@
 {
   "$comment": [
-    "Baldosa's Cloudflare R2 buckets: the single, reviewed description of every bucket and its settings.",
-    "Apply with `just r2-apply` (infra/r2/apply.sh, needs `wrangler login`). Idempotent: re-running it",
+    "The platform's Cloudflare R2 buckets (ADR-0039): the single, reviewed description of every bucket and its settings.",
+    "The buckets are shared by every app; each app keeps its objects under its code name as a folder (`tiles/`, `cms/`). The backups live under `pg/`.",
+    "Apply with `just r2-apply` (platform/r2/apply.sh, needs `wrangler login`). Idempotent: re-running it",
     "re-asserts CORS, lifecycle, lock and domain settings from this file. Never delete a bucket from here",
     "without a migration plan; the script never deletes buckets.",
     "Docs: media/docs/media-pipeline.md (prefixes), tiles/docs/published-content.md §8 (CDN), platform/docs/infrastructure.md §5 (tokens).",
@@ -15,7 +16,7 @@
   "buckets": [
     {
       "name": "baldosa-public",
-      "purpose": "Public projection read by every client: world.json, chunks, tile documents, image variants (i/).",
+      "purpose": "Public objects of every app, one folder each: tiles/ (world.json, chunks, tile documents, image variants i/), cms/ (picture variants i/).",
       "access": "public via custom domain only; r2.dev URL disabled",
       "domain": "baldosa-cdn.ehsandar.dev",
       "cors": {
@@ -34,7 +35,7 @@
     },
     {
       "name": "baldosa-private",
-      "purpose": "Uploads (incoming/{upload_id}, presigned PUT from clients) and processed originals (originals/{upload_id}).",
+      "purpose": "Private objects of every app, one folder each: <app>/incoming/{upload_id} (presigned PUT from clients) and <app>/originals/{upload_id}.",
       "access": "private; API token only",
       "domain": null,
       "cors": {
@@ -52,9 +53,16 @@
       "lifecycle": {
         "rules": [
           {
-            "id": "expire-incoming",
+            "id": "expire-tiles-incoming",
             "enabled": true,
-            "conditions": { "prefix": "incoming/" },
+            "conditions": { "prefix": "tiles/incoming/" },
+            "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 86400 } },
+            "abortMultipartUploadsTransition": { "condition": { "type": "Age", "maxAge": 86400 } }
+          },
+          {
+            "id": "expire-cms-incoming",
+            "enabled": true,
+            "conditions": { "prefix": "cms/incoming/" },
             "deleteObjectsTransition": { "condition": { "type": "Age", "maxAge": 86400 } },
             "abortMultipartUploadsTransition": { "condition": { "type": "Age", "maxAge": 86400 } }
           }

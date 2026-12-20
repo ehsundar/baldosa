@@ -137,7 +137,7 @@ impl From<&Config> for SheetUrls {
         let sizes = &c.limits.images.variant_sizes_px;
         let largest = sizes.last().copied().unwrap_or_default();
         Self {
-            cdn_base_url: c.public.cdn_base_url.trim_end_matches('/').to_owned(),
+            cdn_base_url: c.public_base_url(),
             web_base_url: c.public.web_base_url.trim_end_matches('/').to_owned(),
             image_px: largest,
             detail_px: sizes

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Apply tiles/infra/r2/buckets.json to Cloudflare R2 with wrangler (needs `wrangler login`, or
+# Apply platform/r2/buckets.json to Cloudflare R2 with wrangler (needs `wrangler login`, or
 # CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID). Idempotent and declarative per bucket:
 #   - creates missing buckets (with the location hint), never deletes any
 #   - disables the r2.dev URL on every bucket
 #   - replaces CORS, lifecycle and lock rules with exactly what the file says
 #   - attaches the custom domain when one is named and not yet attached
 #
-#   tiles/infra/r2/apply.sh    (or: just r2-apply)
-#   tiles/infra/r2/apply.sh --dry-run  print the wrangler commands instead of running them
+#   platform/r2/apply.sh    (or: just r2-apply)
+#   platform/r2/apply.sh --dry-run  print the wrangler commands instead of running them
 #
 # R2 API tokens (S3 access keys) cannot be created by wrangler; see platform/docs/runbooks/server-setup.md §1.
 set -euo pipefail

@@ -1,5 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
+assertion_line: 749
 expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
 ---
 {
@@ -26,7 +27,7 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
               "subtitle": "Tile 3, -4 · until 28 Dec 2026",
               "leading": {
                 "type": "image",
-                "url": "http://localhost:9000/baldosa-public/i/01930000-0000-7000-8000-000000000258/256.webp",
+                "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000258/256.webp",
                 "alt": "Ana's bakery"
               },
               "action": {
@@ -85,7 +86,7 @@ expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
               "subtitle": "Not on the wall: pick it when you buy a tile",
               "leading": {
                 "type": "image",
-                "url": "http://localhost:9000/baldosa-public/i/01930000-0000-7000-8000-000000000259/256.webp",
+                "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000259/256.webp",
                 "alt": "Old studio"
               },
               "action": {

@@ -52,7 +52,8 @@ migrate_on_start = true
 deadlock_retries = 3
 
 [storage]
-# S3-compatible object storage: MinIO locally, Cloudflare R2 in production.
+# S3-compatible object storage: MinIO locally, Cloudflare R2 in production. The buckets are the
+# platform's (ADR-0039), shared by every app; this app keeps everything under key_prefix, in both.
 endpoint = "http://localhost:9000"
 region = "auto"
 access_key_id = "baldosa-dev"
@@ -62,9 +63,11 @@ private_bucket = "baldosa-private"
 force_path_style = true
 # Upper bound on one storage request (including SDK retries).
 request_timeout_secs = 30
+key_prefix = "tiles/"
 
 [public]
-# Base URL of the public bucket (the CDN). Production: https://baldosa-cdn.ehsandar.dev
+# Base URL of the public bucket (the CDN), without this app's folder: clients get
+# `{cdn_base_url}/tiles`. Production: https://baldosa-cdn.ehsandar.dev
 cdn_base_url = "http://localhost:9000/baldosa-public"
 # The web app: the platform origin plus Baldosa's path. Share links (`/@x,y`) are built from it and only
 # offered when it is https. Locally the gateway (Caddy) serves everything on :8000.

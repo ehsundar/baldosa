@@ -318,9 +318,9 @@ ci: db-check infra-up
 # --- Production (platform/docs/infrastructure.md, platform/docs/runbooks/deploy.md) ---------------------------------
 
 # `just r2-apply --dry-run` prints the wrangler commands instead of running them.
-# Create / re-assert the Cloudflare R2 buckets described in tiles/infra/r2/buckets.json (needs `wrangler login`).
+# Create / re-assert the Cloudflare R2 buckets described in platform/r2/buckets.json (needs `wrangler login`).
 r2-apply *args:
-    tiles/infra/r2/apply.sh {{ args }}
+    platform/r2/apply.sh {{ args }}
 
 # Validate the gateway configuration (production and local) with Caddy in Docker.
 caddy-check:

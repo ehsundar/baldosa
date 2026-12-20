@@ -1,5 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
+assertion_line: 221
 expression: public_checked(s)
 ---
 {
@@ -21,7 +22,7 @@ expression: public_checked(s)
   "body": [
     {
       "type": "image",
-      "url": "http://localhost:9000/baldosa-public/i/01930000-0000-7000-8000-000000000384/1024.webp",
+      "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-000000000384/1024.webp",
       "aspect": "square",
       "alt": "Ana's bakery",
       "placeholder": "#3B82F6"

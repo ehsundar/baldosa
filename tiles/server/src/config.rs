@@ -252,6 +252,9 @@ pub struct StorageConfig {
     pub force_path_style: bool,
     /// Upper bound on one storage operation, retries included.
     pub request_timeout_secs: u64,
+    /// This app's folder in the platform's buckets (ADR-0039): `tiles/`. Every key goes under it, and
+    /// so do the public URLs clients are given ([`Config::public_base_url`]).
+    pub key_prefix: String,
 }
 
 impl std::fmt::Debug for StorageConfig {
@@ -265,6 +268,7 @@ impl std::fmt::Debug for StorageConfig {
             .field("private_bucket", &self.private_bucket)
             .field("force_path_style", &self.force_path_style)
             .field("request_timeout_secs", &self.request_timeout_secs)
+            .field("key_prefix", &self.key_prefix)
             .finish()
     }
 }
@@ -541,9 +545,29 @@ impl Config {
         Ok(config)
     }
 
+    /// The public bucket's URL for this app's folder: `{cdn_base_url}/{key_prefix}` without the
+    /// trailing slash. Clients append keys (`world.json`, `i/{id}/64.webp`) to it.
+    pub fn public_base_url(&self) -> String {
+        let cdn = self.public.cdn_base_url.trim_end_matches('/');
+        match self.storage.key_prefix.trim_end_matches('/') {
+            "" => cdn.to_owned(),
+            folder => format!("{cdn}/{folder}"),
+        }
+    }
+
     /// Cross-field checks that types alone cannot express.
     pub fn validate(&self) -> Result<(), ConfigError> {
         let invalid = |msg: &str| Err(ConfigError::Invalid(msg.to_owned()));
+
+        let prefix = &self.storage.key_prefix;
+        if !prefix.ends_with('/')
+            || prefix.starts_with('/')
+            || !prefix[..prefix.len().saturating_sub(1)]
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        {
+            return invalid("storage.key_prefix is the app's folder, `name/` (a-z, 0-9, -)");
+        }
 
         let lod = &self.grid.lod_thresholds_px;
         if lod.is_empty() || lod.windows(2).any(|w| w[0] >= w[1]) {
@@ -1412,6 +1436,22 @@ mod tests {
         let mut c = production();
         c.storage.secret_access_key = dev.secret_access_key;
         assert!(invalid_message(&c).contains("storage"));
+    }
+
+    #[test]
+    fn clients_get_the_public_url_of_this_apps_folder() {
+        let mut c = Config::defaults().unwrap();
+        assert_eq!(c.storage.key_prefix, "tiles/");
+        assert_eq!(
+            c.public_base_url(),
+            "http://localhost:9000/baldosa-public/tiles"
+        );
+        c.public.cdn_base_url = "https://cdn.example.com/".to_owned();
+        assert_eq!(c.public_base_url(), "https://cdn.example.com/tiles");
+        for bad in ["", "tiles", "/tiles/", "Tiles/", "a/b/"] {
+            c.storage.key_prefix = bad.to_owned();
+            assert!(invalid_message(&c).contains("key_prefix"), "{bad:?}");
+        }
     }
 
     #[test]

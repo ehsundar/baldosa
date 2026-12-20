@@ -101,7 +101,7 @@ impl From<&Config> for ClientConfig {
         let images = &c.limits.images;
         Self {
             bui_version: bui::BUI_VERSION.to_owned(),
-            cdn_base_url: c.public.cdn_base_url.trim_end_matches('/').to_owned(),
+            cdn_base_url: c.public_base_url(),
             min_client_versions: c.public.min_client_versions.clone(),
             features: Features {
                 dev_auth: c.dev_auth,
