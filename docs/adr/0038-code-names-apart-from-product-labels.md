@@ -57,8 +57,10 @@ configuration for naming. Labels and copy will come later through translation.
 - Old URLs (`/baldosa/…`, `/finexito/…`) stop working; there are no real users, so no redirects.
 - Production needs a one-off step for the schema, role and OS user `finexito` → `todos`, the static site
   directories and the units ([runbook](../../platform/docs/runbooks/code-names.md)).
-- Left for the owner: the R2 buckets `baldosa-public`, `baldosa-private`, `baldosa-backups`, the CDN host
-  `baldosa-cdn.ehsandar.dev`, the iOS project name `Baldosa.xcodeproj` and the From addresses
+- The R2 buckets `baldosa-public`, `baldosa-private`, `baldosa-backups` and the CDN host
+  `baldosa-cdn.ehsandar.dev` are the platform's and keep their names; each app has a folder in them
+  ([ADR-0039](0039-platform-buckets-with-a-folder-per-app.md)).
+- Left for the owner: the iOS project name `Baldosa.xcodeproj` and the From addresses
   `baldosa@ehsandar.dev` and `finexito@ehsandar.dev` still say the old names. They are external names,
   kept until the owner decides.
 - Migrations and ADRs written before this one keep the old names as history.

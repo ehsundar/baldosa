@@ -146,6 +146,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0036](adr/0036-local-dev-database-in-docker.md) | The development database runs locally in Docker | Accepted |
 | [0037](adr/0037-no-app-users-tables.md) | Apps keep no users tables: the caller from the gateway, others from a people cache | Accepted |
 | [0038](adr/0038-code-names-apart-from-product-labels.md) | Code names are fixed and apart from product labels: `tiles`, `todos`; `baldosa` is the platform | Accepted |
+| [0039](adr/0039-platform-buckets-with-a-folder-per-app.md) | The R2 buckets are the platform's, with a folder per app | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

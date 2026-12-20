@@ -71,6 +71,28 @@ grep -rn 'baldosa\.\|finexito' . || echo "no old keys left"
 
 (`messaging.apps.baldosa.secret` is an obsolete link; `platform config` removes it.)
 
+## 3b. Baldosa's objects into the folder `tiles/` (ADR-0039)
+
+The release reads and writes `baldosa-public` and `baldosa-private` under `tiles/` only, and clients
+fetch `https://baldosa-cdn.ehsandar.dev/tiles/…`. Copy what Baldosa wrote at the root (never `cms/`)
+server-side, with the R2 key from `tiles.toml` (nothing is printed or written to disk):
+
+```bash
+k() { sed -n "s/^tiles\.storage\.$1 = \"\(.*\)\"$/\1/p" /etc/baldosa/secrets/tiles.toml; }
+export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare \
+  RCLONE_CONFIG_R2_ENDPOINT="$(k endpoint)" RCLONE_CONFIG_R2_ACCESS_KEY_ID="$(k access_key_id)" \
+  RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="$(k secret_access_key)" RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
+for b in baldosa-public baldosa-private; do
+  rclone copy "r2:$b" "r2:$b/tiles" --exclude 'cms/**' --exclude 'tiles/**' --metadata --checksum -v
+done
+rclone lsf -R --files-only r2:baldosa-public/tiles | grep -c . ; rclone cat r2:baldosa-public/tiles/world.json | head -c 200
+```
+
+(`rclone` is in the backup image if the VM has none; `--metadata` keeps `Content-Type` and
+`Cache-Control`.) The root copies stay until step 5 passes; then delete them:
+`rclone delete r2:baldosa-public --exclude 'cms/**' --exclude 'tiles/**'` (and the same for
+`baldosa-private`). Apply the per-folder lifecycle rules from the laptop with `just r2-apply`.
+
 ## 4. Static site, old unit, configuration and release
 
 ```bash
@@ -92,6 +114,7 @@ Then from the laptop, on the commit with ADR-0038: `RELEASE_ONLY=deploy just rel
 - `sudo -u identity psql baldosa -Atc "SELECT DISTINCT role FROM user_roles"`: no `baldosa.*` or
   `finexito.*` left. `sudo -u cms psql baldosa -Atc 'SELECT id, base_path FROM spaces'`: `tiles`, `todos`.
 - Admin site → Bus: subscriptions `todos.*`, none `finexito.*`, nothing dead.
+- The wall at `/tiles/` loads `world.json`, chunks and pictures from `https://baldosa-cdn.ehsandar.dev/tiles/…` (browser network tab); then delete the root copies (step 3b).
 
 ## Going back
 

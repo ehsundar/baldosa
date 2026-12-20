@@ -39,7 +39,11 @@ flowchart LR
 | Pictures | `i/{image_id}/{64,256,1024}.webp` (bucket) | 1 year, immutable |
 | Wallet, own rentals, owner/admin buttons, rent flow | API | private |
 
-## 2. Bucket layout (`baldosa-public`)
+## 2. Bucket layout (`baldosa-public`, folder `tiles/`)
+
+The bucket is the platform's; Baldosa's objects live under its folder `tiles/` (`storage.key_prefix`,
+[ADR-0039](../../docs/adr/0039-platform-buckets-with-a-folder-per-app.md)). The keys below are relative to
+it, and so is the `cdn_base_url` clients get from `/v1/config` (`{public.cdn_base_url}/tiles`).
 
 | Key | Content | Mutable? | `Cache-Control` |
 |---|---|---|---|

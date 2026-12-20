@@ -30,7 +30,7 @@ R2. The deploy workflow builds binaries and web builds, copies them to the VM as
 | `ehsandar.dev/messaging/hooks/*`, `ehsandar.dev/messaging/u/*` | `messaging` on `127.0.0.1:8088` as `/hooks/…`, `/u/…`, **no `forward_auth`** (`messaging_public`: the provider's signature, or the link's token, is the check) | Resend's webhooks; unsubscribe links |
 | `ehsandar.dev/*` (anything else) | static `/srv/www/landing/current` | The personal landing page ([`landing/`](../../landing)) |
 | `www.ehsandar.dev` | `308` to `ehsandar.dev` | |
-| `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads: `world.json`, chunks, tile documents, images |
+| `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads, a folder per app ([ADR-0039](../../docs/adr/0039-platform-buckets-with-a-folder-per-app.md)): `tiles/` (`world.json`, chunks, tile documents, images), `cms/` (pictures) |
 | `vpn.ehsandar.dev` | VM public IP, **DNS only** (not proxied) | Owner's personal WireGuard VPN, UDP 51820; see [`platform/vpn/`](../vpn/README.md) and [ADR-0014](../../docs/adr/0014-wireguard-vpn-on-the-vm.md) |
 
 DNS: every web hostname is a proxied CNAME to the tunnel (`<tunnel id>.cfargotunnel.com`; `cloudflared
@@ -151,7 +151,7 @@ An app never sees another app's secrets. `dev_auth` must never be on in producti
 secrets, `http` URLs).
 
 The buckets — names, public domain, CORS, lifecycle and lock rules — are described in
-[`tiles/infra/r2/buckets.json`](../../tiles/infra/r2/buckets.json) and applied with `just r2-apply`
+[`platform/r2/buckets.json`](../r2/buckets.json) and applied with `just r2-apply`
 (wrangler); change the file, never the dashboard. CORS allows `https://ehsandar.dev` (and the local origins).
 R2 API tokens are scoped per bucket with the least privilege. The backup bucket has a **bucket lock** on
 `pg/` for slightly less than the daily window, so a leaked token or a pruning bug cannot destroy recent

@@ -24,8 +24,12 @@ images. Decision: [ADR-0012](../../docs/adr/0012-direct-private-uploads-and-asyn
 
 | Bucket | Access | Prefixes | Lifecycle |
 |---|---|---|---|
-| `baldosa-private` | Private; API token only; presigned `PUT` for clients | `incoming/{upload_id}` · `originals/{upload_id}` | `incoming/` deleted after 1 day; `originals/` deleted by cleanup job 30 days after last reference |
-| `baldosa-public` | Public via `baldosa-cdn.ehsandar.dev` | `i/{image_id}/{64,256,1024}.webp` (+ published documents, see [13](../../tiles/docs/published-content.md)) | Deleted by cleanup job 30 days after last reference, or immediately on moderation |
+| `baldosa-private` | Private; API token only; presigned `PUT` for clients | `<app>/incoming/{upload_id}` · `<app>/originals/{upload_id}` | `<app>/incoming/` deleted after 1 day; `originals/` deleted by cleanup job 30 days after last reference |
+| `baldosa-public` | Public via `baldosa-cdn.ehsandar.dev` | `<app>/i/{image_id}/{64,256,1024}.webp` (+ Baldosa's published documents under `tiles/`, see [13](../../tiles/docs/published-content.md)) | Deleted by cleanup job 30 days after last reference, or immediately on moderation |
+
+Both buckets are the platform's, shared by every app; each app keeps its objects under its code name as a
+folder (`cms/`, `tiles/`), [ADR-0039](../../docs/adr/0039-platform-buckets-with-a-folder-per-app.md). Keys
+below are relative to that folder.
 
 ## 2. Flow
 

@@ -16,7 +16,7 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
 ## 1. Cloudflare [human]
 
 1. **R2 buckets** — from the CLI, not the dashboard. Every bucket and its settings are described in
-   [`tiles/infra/r2/buckets.json`](../../../tiles/infra/r2/buckets.json): `baldosa-public` (custom domain
+   [`platform/r2/buckets.json`](../../r2/buckets.json): `baldosa-public` (custom domain
    `baldosa-cdn.ehsandar.dev`, `r2.dev` disabled, CORS `GET`/`HEAD` from the web origins), `baldosa-private`
    (CORS `PUT` with `Content-Type`; `incoming/` expires after 1 day) and `baldosa-backups` (expire after
    400 days; bucket lock on `pg/` for 28 days, shorter than `BACKUP_KEEP_DAILY`, or pruning fails).
