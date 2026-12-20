@@ -7,6 +7,7 @@
 //! - [`idempotency`]: running an action at most once per `(user, action, key)` (§4.3), over a
 //!   [`idempotency::Store`] the app implements with its own SQL.
 //! - [`permissions`]: the caller's permissions from `X-Auth-Permissions` (ADR-0023).
+//! - [`gateway`]: the caller from the gateway's `X-Auth-*` headers (ADR-0037), and the CSRF rule.
 //!
 //! - [`admin`]: the admin kit, an app's section of the admin site (ADR-0024).
 //! - `markdown` (feature `markdown`): Markdown → BUI components, on the server.
@@ -16,6 +17,7 @@
 
 pub mod admin;
 pub mod documents;
+pub mod gateway;
 pub mod http;
 pub mod idempotency;
 #[cfg(feature = "markdown")]

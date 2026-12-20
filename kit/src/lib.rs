@@ -6,6 +6,7 @@
 //! binary does, and tells them to stop through [`Shutdown`].
 
 pub mod db;
+pub mod people;
 
 use std::{future::Future, process::ExitCode};
 
