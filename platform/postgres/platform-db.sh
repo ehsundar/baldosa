@@ -46,6 +46,36 @@ ensure_platform_db() {
     log "$db: schemas ${apps[*]} and bus"
 }
 
+# An app whose code name changed (ADR-0038: `finexito` → `todos`) keeps its data: its login role and its
+# schema are renamed, with the migrations' record inside the schema, before ensure_platform_db would make
+# empty new ones. Run it first; idempotent (nothing to do once the old names are gone, or if both exist,
+# which it reports and leaves to a person). Renaming a role clears an MD5 password; SCRAM ones survive,
+# and the callers set the password again anyway.
+#
+#   rename_platform_app <database> <role suffix> <old app> <new app>
+rename_platform_app() {
+    local db="$1" suffix="$2" old="$3" new="$4"
+    local old_role="$old$suffix" new_role="$new$suffix"
+    local has_old has_new
+    has_old="$(psql_root -At -c "SELECT 1 FROM pg_roles WHERE rolname = '$old_role'")"
+    has_new="$(psql_root -At -c "SELECT 1 FROM pg_roles WHERE rolname = '$new_role'")"
+    if [[ -n "$has_old" && -z "$has_new" ]]; then
+        psql_root -c "ALTER ROLE \"$old_role\" RENAME TO \"$new_role\""
+        log "renamed role $old_role to $new_role"
+    elif [[ -n "$has_old" ]]; then
+        log "both roles $old_role and $new_role exist: left as they are"
+    fi
+    [[ -n "$(psql_root -At -c "SELECT 1 FROM pg_database WHERE datname = '$db'")" ]] || return 0
+    has_old="$(psql_root -d "$db" -At -c "SELECT 1 FROM pg_namespace WHERE nspname = '$old'")"
+    has_new="$(psql_root -d "$db" -At -c "SELECT 1 FROM pg_namespace WHERE nspname = '$new'")"
+    if [[ -n "$has_old" && -z "$has_new" ]]; then
+        psql_root -d "$db" -c "ALTER SCHEMA \"$old\" RENAME TO \"$new\""
+        log "$db: renamed schema $old to $new"
+    elif [[ -n "$has_old" ]]; then
+        log "$db: both schemas $old and $new exist: left as they are"
+    fi
+}
+
 # sqlx::test keeps its list of throwaway databases in a schema of the database it starts from. Every app
 # role starts from the same one, so the schema belongs to a group they share (the statements are sqlx's own,
 # which then find everything in place).

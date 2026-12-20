@@ -13,11 +13,18 @@
 set -euo pipefail
 
 # A new app: add its name here and run `just db-roles`.
-apps="identity tiles finexito cms store messaging"
+apps="identity tiles todos cms store messaging"
 
 log() { printf 'dev-local: %s\n' "$*" >&2; }
 # Inside the container, as its superuser over the socket (the entrypoint's own server while initialising).
 psql_root() { psql -X -q -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d postgres "$@"; }
+
+# The compose file mounts this directory at $BALDOSA_PG_SCRIPTS (the init hook is a single file).
+# shellcheck source=platform/postgres/platform-db.sh
+source "${BALDOSA_PG_SCRIPTS:-$(dirname "${BASH_SOURCE[0]}")}/platform-db.sh"
+
+# Code names that changed (ADR-0038): the old role and schema keep their data under the new name.
+rename_platform_app baldosa_dev _dev finexito todos
 
 if [[ -z "$(psql_root -At -c "SELECT 1 FROM pg_roles WHERE rolname = 'dev'")" ]]; then
     psql_root -c "CREATE ROLE dev NOLOGIN"
@@ -34,9 +41,6 @@ for name in $apps bus; do
         -c "GRANT dev TO \"$role\""
 done
 
-# The compose file mounts this directory at $BALDOSA_PG_SCRIPTS (the init hook is a single file).
-# shellcheck source=platform/postgres/platform-db.sh
-source "${BALDOSA_PG_SCRIPTS:-$(dirname "${BASH_SOURCE[0]}")}/platform-db.sh"
 # shellcheck disable=SC2086
 ensure_platform_db baldosa_dev _dev $apps
 ensure_sqlx_test_schema baldosa_dev dev
