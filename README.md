@@ -1,95 +1,60 @@
-# Baldosa
+# ehsandar.dev
 
-> *baldosa* (Spanish): a floor tile.
+One repository for everything served on [ehsandar.dev](https://ehsandar.dev): a small platform of
+self-hosted apps, and the apps on it. The repository and its binary are called **Baldosa**, after the
+first app, a wall of rentable tiles.
 
-Baldosa is a small, invite-friendly **tile wall**: a two-dimensional grid of square tiles
-("baldosas") where each tile can be rented with an internal coin and filled with a picture,
-a short description, a link and contact details. Visitors pan and zoom around the wall; from
-far away they see a mosaic of accent colours, and up close they see the real pictures and can
-open any tile to read more.
+## Goals
 
-It is a hobby project for the author, friends, colleagues and family — not a commercial
-advertising platform (yet).
+- **Build and drop apps fast.** A new app is a crate on a shared template, gets sign-in, permissions,
+  content, payments, messaging and an admin section from the platform, and ships without a client release.
+- **Keep it cheap and simple to run.** One VM, one binary, one database, one gateway; no containers for our
+  own code, no server rendering, no ORM.
+- **Apps stay decoupled.** Each owns its schema and talks to the others only through events on a shared bus.
 
-- **Live:** https://ehsandar.dev/baldosa/
-- **Status:** design phase — documentation only, no code yet.
+## What is in place
 
-```
-        x →
-  y   ┌────┬────┬────┬────┬────┐
-  ↓   │ 🟦 │ 🟨 │    │ 🟥 │    │      zoomed out: accent colours
-      ├────┼────┼────┼────┼────┤      zoomed in:  real pictures
-      │    │ 🟩 │(0,0)│   │ 🟪 │      tap a tile: details + contact
-      ├────┼────┼────┼────┼────┤
-      │ 🟧 │    │ 🟫 │    │ 🟦 │      edges wrap around (torus)
-      └────┴────┴────┴────┴────┘
-```
-
-## Key ideas
-
-| Idea | Summary | Read more |
+| Piece | What it does | Docs |
 |---|---|---|
-| Finite world that wraps | A rectangle of tiles around `(0, 0)`; walking off one edge brings you back on the other. The admin grows each edge independently. | [Grid & rendering](tiles/docs/grid-and-rendering.md) |
-| Level of detail | Far away → one colour per tile; closer → thumbnails; closest → full pictures. | [Grid & rendering](tiles/docs/grid-and-rendering.md) |
-| Coins, not money | A closed-loop internal coin, gifted by the admin or via voucher codes. No real payments in v1. | [Coins & rentals](tiles/docs/coins-and-rentals.md) |
-| Rent a tile | Spend coins to rent a tile for a period; put up a picture, text, link and contact. | [Coins & rentals](tiles/docs/coins-and-rentals.md) |
-| Native clients | Web (TypeScript + WebGL2; React + shadcn/ui from the shared BUI package, static builds only) and iOS (Swift + SwiftUI + Metal). | [ADR-0007](docs/adr/0007-native-clients.md), [ADR-0020](docs/adr/0020-shared-bui-react-shadcn-static-web.md) |
-| Server-driven UI | Every screen around the grid is described by the server (our own *Baldosa UI* protocol) and rendered natively by each client. | [Server-driven UI](bui/docs/server-driven-ui.md) |
-| Rust backend | `axum` + PostgreSQL on a Hetzner VM, behind Cloudflare. | [Architecture](tiles/docs/architecture.md) |
-| Process on write, read from the bucket | Images, accent colours, chunks and tile details are computed once when they change and published to R2; browsing never hits the server. | [Published content](tiles/docs/published-content.md) |
-| Google login | Sign in with Google on both platforms; the server issues its own sessions. | [Auth](tiles/docs/auth.md) |
+| **One binary** (`cli/`, `kit/`) | `baldosa` runs every app: `baldosa serve [app…]`, `baldosa <app> <command>`. Every app implements `kit::App`; one config tree, `[<app>]` per app. | [App template](kit/docs/app-template.md), [ADR-0033](docs/adr/0033-one-binary.md) |
+| **One database** | PostgreSQL 17, a schema per app, owned by that app's role. No cross-schema reads without an approved grant. | [ADR-0034](docs/adr/0034-one-database-schema-per-app.md) |
+| **Bus** (`bus/`) | Pub/sub, retries, dead letters and schedules in Postgres. Topics are `<app>.<event>`. | [Bus](bus/docs/bus.md) |
+| **Identity & gateway** (`identity/`) | Platform sign-in; Caddy authenticates each request and passes the caller and their permissions to apps. Every action needs a permission; roles are sets of them. | [Identity](identity/docs/identity.md), [ADR-0023](docs/adr/0023-permissions-per-action.md) |
+| **BUI** (`bui/`) | Our server-driven UI: the server sends screens as data, clients (React + shadcn/ui, SwiftUI) render them. | [Server-driven UI](bui/docs/server-driven-ui.md) |
+| **CMS** (`cms/`) | Pages, blog and templated documents that apps mount at `/<app>/pages/` or embed in screens. | [CMS](cms/docs/cms.md) |
+| **Media** (`media/`) | Direct uploads to a private bucket, square crops, published variants. | [Media pipeline](media/docs/media-pipeline.md) |
+| **Store & wallet** (`store/`) | Products sold as grants to apps, Stripe, invoices; the platform coin ledger. *Built, not deployed.* | [Store](store/docs/store.md) |
+| **Messaging** (`messaging/`) | Templated messages to people over inbox and email. *Built, not switched on.* | [Messaging](messaging/docs/messaging.md) |
+| **Admin site** (`admin/`) | One admin at `/admin/`, assembled from a section each app declares. | [Admin](admin/docs/admin.md) |
+| **Platform** (`platform/`) | Hetzner VM → Cloudflare Tunnel → one Caddy; each app a `baldosa@<app>` systemd unit; static web builds; nightly backups to R2; releases from a local build. | [Infrastructure](platform/docs/infrastructure.md) |
 
-## Tech stack (proposed)
+### Apps
 
-| Layer | Choice |
-|---|---|
-| Server | Rust, `axum`, `tokio`, `sqlx` (plain SQL, no ORM), `utoipa` (OpenAPI), `schemars` (BUI schema), `tracing` |
-| Database | PostgreSQL 17 |
-| Object storage | Cloudflare R2 (free tier) at `baldosa-cdn.ehsandar.dev`: images and published JSON documents |
-| Web client | TypeScript, Vite, hand-written WebGL2 grid renderer; screens drawn by `@ehsandar/bui` (React, shadcn/ui) |
-| iOS client | Swift 6, SwiftUI (iOS 17+), Metal grid renderer |
-| UI delivery | Baldosa UI (BUI): server-driven JSON screens rendered natively; grid and platform features as native islands |
-| Hosting | Hetzner Cloud VM (native Caddy, one binary run as a systemd unit per app, host PostgreSQL), Cloudflare Tunnel, Cloudflare CDN cache, R2 |
-| Auth | Google ID tokens verified by the server → server-side sessions |
+- **Baldosa** (`tiles/`) — a wrapping, zoomable wall of square tiles people rent with coins. Hand-written
+  WebGL2 on the web, Metal on iOS. [Product](tiles/docs/product.md)
+- **Finexito** (`finexito/`) — a task manager. [Finexito](finexito/docs/finexito.md)
+- **Landing page** (`landing/`) — the site's front page.
 
-## Repository layout
+## Stack
 
-One repository for everything served on `ehsandar.dev` ([ADR-0019](docs/adr/0019-native-processes-one-caddy-monorepo.md)):
+Rust (`axum`, `tokio`, `sqlx` with hand-written SQL) · PostgreSQL 17 · React + Vite + Tailwind v4 +
+shadcn/ui, static builds only · Swift 6 + SwiftUI · Cloudflare (tunnel, CDN, R2) · Hetzner.
 
+## Getting started
+
+```bash
+just setup   # install, start Postgres + MinIO + gateway, migrate, seed the CMS
+just dev     # run every app; open http://localhost:8000/<app>/
 ```
-./
-├── README.md              ← you are here
-├── docs/                  ← the index of every doc, ADRs, decision log, development guide (shared)
-├── cli/  kit/            ← the one binary `baldosa` that runs every app, and the app template (kit/docs/app-template.md)
-├── config/                ← development configuration (dev.toml) and your local secrets
-├── tiles/                 ← Baldosa's code
-│   ├── core/  server/     ← Rust: domain logic; the app (API, screens, migrations)
-│   ├── clients/web/       ← TypeScript + WebGL2 wall, React + @ehsandar/bui around it
-│   ├── clients/ios/       ← Swift + SwiftUI + Metal
-│   ├── contracts/         ← generated API / BUI contracts and test vectors
-│   └── infra/             ← local dev stack (Postgres, MinIO, gateway), R2 bucket rules
-├── bui/                   ← BUI, shared by every app: protocol crate, contracts, React + shadcn/ui package
-├── finexito/              ← the task manager: server (Rust) and web app (on @ehsandar/bui)
-├── cms/                   ← content: pages, blog, what apps mount at /pages/ and embed (Rust + @ehsandar/bui)
-├── store/                 ← the store and the platform coin wallet: server (Rust) and web app (on @ehsandar/bui)
-├── identity/              ← platform sign-in service (Rust)
-├── platform/              ← the VM: Caddy gateway, tunnel, systemd units, PostgreSQL, backups, VPN, deploy
-│
-│   every module keeps its own design docs in <module>/docs/ (runbooks in <module>/docs/runbooks/)
-├── landing/               ← the personal landing page
-└── .github/workflows/     ← CI / CD
-```
+
+Then `just check` and `just test`. More in [local development](docs/runbooks/local-development.md) and
+the [development guide](docs/development.md).
 
 ## Documentation
 
-Start at the [documentation index](docs/README.md). Suggested reading order:
-
-1. [Product definition](tiles/docs/product.md) — what Baldosa is and what v1 includes
-2. [Architecture](tiles/docs/architecture.md) — the big picture
-3. [Grid & rendering](tiles/docs/grid-and-rendering.md) — the heart of the project
-4. [Server-driven UI](bui/docs/server-driven-ui.md) — how screens reach every native client
-5. [Published content](tiles/docs/published-content.md) — why reads come from the bucket
-6. [Roadmap](tiles/docs/roadmap.md) — what gets built in which order
+The docs are the source of truth. Start at the [index](docs/README.md); each module keeps its own docs in
+`<module>/docs/`. Decisions are in [ADRs](docs/adr/) and the [decision log](docs/decision-log.md); what is
+built and deployed is in [STATUS](docs/STATUS.md).
 
 ## Licence
 
