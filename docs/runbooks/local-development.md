@@ -46,15 +46,15 @@ Control). The apps run natively; Docker runs only PostgreSQL (`baldosa_dev`, a s
    ```
    Or only what you need, for example the CMS: `just serve identity cms` and `pnpm -C cms/web dev`
    (identity is needed to sign in). `just infra-up` must have run (it is idempotent).
-5. Open http://localhost:8000/c/, /baldosa/, /finexito/, /store/ or /admin/ (through the gateway, as in
+5. Open http://localhost:8000/c/, /tiles/, /todos/, /store/ or /admin/ (through the gateway, as in
    production). Sign in with the dev form on the platform sign-in page (no password). To have a role from
    the first sign-in, create the person first:
    ```bash
    just dev-user you@example.test cms.editor
    ```
-   Roles: `admin`, `cms.editor`, `baldosa.admin`, `store.admin`, `finexito.admin` (`just run identity admin
+   Roles: `admin`, `cms.editor`, `tiles.admin`, `store.admin`, `todos.admin` (`just run identity admin
    roles`). A role granted to someone already signed in takes effect after they sign out and in again.
-   Baldosa's admin is the role `baldosa.admin` (or `admin`), like every other app's (ADR-0037).
+   Baldosa's admin is the role `tiles.admin` (or `admin`), like every other app's (ADR-0037).
    The store (http://localhost:8000/store/) needs its demo catalogue once: `just store-seed`; its admin
    sections need `just grant you@example.com store.admin`. Payments use the dev provider (a *Pay* / *Fail*
    page at `/store/checkout/dev/{order}`); for Stripe test mode put test keys in `.env`
@@ -77,12 +77,12 @@ The compose project is named `baldosa`, shared by every worktree (`just infra-up
 
 | Service | URL | Credentials (local only) |
 |---|---|---|
-| Gateway (Caddy) | http://localhost:8000 → `/auth`, `/baldosa/api`, `/baldosa/` | — |
+| Gateway (Caddy) | http://localhost:8000 → `/auth`, `/tiles/api`, `/tiles/` | — |
 | API (direct; no identity headers, so everyone is a visitor) | http://localhost:8080 | — |
 | Identity service | http://localhost:8081 (public), :8082 (internal) | — |
-| Web client (Vite) | http://localhost:5173/baldosa/ | — |
+| Web client (Vite) | http://localhost:5173/tiles/ | — |
 | Store | http://localhost:8000/store/; server :8085 (public), :8086 (internal); Vite :5177 | — |
-| Postgres 17 (container `postgres`) | `postgres://<app>_dev:<app>_dev@localhost:55432/baldosa_dev` for identity, tiles, finexito, cms, store, bus, messaging; superuser `postgres`/`postgres` | role = password (not secrets, ADR-0036); each role owns its schema |
+| Postgres 17 (container `postgres`) | `postgres://<app>_dev:<app>_dev@localhost:55432/baldosa_dev` for identity, tiles, todos, cms, store, bus, messaging; superuser `postgres`/`postgres` | role = password (not secrets, ADR-0036); each role owns its schema |
 | CMS | http://localhost:8000/c/; server :8084 (public), :8087 (internal); Vite :5175 | — |
 | MinIO S3 API | http://localhost:9000 | `baldosa-dev` / `baldosa-dev-secret` |
 | MinIO console | http://localhost:9001 | same |
@@ -124,7 +124,7 @@ dev_auth = true` in `config/dev.toml`).
 | `just owner-role [--rotate]` | The owner's `owner` login for pgAdmin on the VM: every database incl. production, full rights, VPN only, host `db.vpn.internal`; password: `ssh hetzner grep owner: /root/platform-db-credentials` (ADR-0032 §6) |
 | `just cms` / `just cms-seed` | Run only the CMS (:8084, web :5175) / load and publish its showcase content |
 | `just store` / `just store-seed` | Run only the store (:8085/:8086, web :5177) / load its demo catalogue (store/docs/store.md §13) |
-| `just grant <email> <role>` | Grant a role (`admin`, `cms.editor`, `baldosa.admin`, `store.admin`, `member`) in the local identity service; `just run identity admin roles` lists them |
+| `just grant <email> <role>` | Grant a role (`admin`, `cms.editor`, `tiles.admin`, `store.admin`, `member`) in the local identity service; `just run identity admin roles` lists them |
 | `just infra-up` / `just infra-down` | Start / stop PostgreSQL, MinIO and the gateway (volumes are kept) |
 | `just migrate` | Apply pending migrations to every app's dev database |
 | `just migration-add <name>` | New sequential SQL migration in `tiles/server/migrations/` |
@@ -156,6 +156,6 @@ The `baldosa` binary itself: `baldosa [serve]`, `baldosa tiles migrate`, `baldos
 ## Claude Code's preview
 
 `.claude/launch.json` names the same commands for the desktop app's preview pane: `apps` (every app),
-`identity-cms`, `identity-tiles`, and each web dev server (`cms-web`, `baldosa-web`, `finexito-web`,
+`identity-cms`, `identity-tiles`, and each web dev server (`cms-web`, `tiles-web`, `todos-web`,
 `admin-web`, `store-web`). Run `just infra-up` first; open the gateway (http://localhost:8000/…), not the
 Vite port, so sign-in and the API work.

@@ -41,8 +41,8 @@ the bus ([ADR-0027](0027-postgres-bus.md)).
 
 ## Decision
 
-1. **Templates are code.** A template is a TOML file under `cms/server/templates/` (`baldosa.ad.toml`,
-   `finexito.task-body.toml`), compiled into the binary and checked by tests. It names its **space**, its
+1. **Templates are code.** A template is a TOML file under `cms/server/templates/` (`tiles.ad.toml`,
+   `todos.task-body.toml`), compiled into the binary and checked by tests. It names its **space**, its
    **fields** (typed: `text`, `long_text`, `markdown`, `url`, `email`, `colour`, `choice`, `number`,
    `boolean`, `image`, `images`) with **rules** (required, lengths, patterns, ranges, item counts, all capped by
    `[limits.content]`), a **view** (an ordered list of display nodes that place fields, with no expressions),
@@ -83,7 +83,7 @@ the bus ([ADR-0027](0027-postgres-bus.md)).
    come from Baldosa's `/tile/{x}/{y}/actions`. This changes [ADR-0011](0011-bucket-first-public-reads.md) for
    tile detail: chunks, `world.json` and tile pictures stay in the bucket, the sheet is read from the CMS API
    (with `ETag`s) until the CMS publishes documents to a bucket.
-8. **Finexito's description is a `finexito.task-body` document**, created through the internal API the first
+8. **Finexito's description is a `todos.task-body` document**, created through the internal API the first
    time someone writes one, readable only by its owner, embedded in the task screen and edited with the
    CMS's form.
 9. **Baldosa's publisher outbox moves onto the bus** too (`publish.*` topics instead of `publish_jobs`), keeping

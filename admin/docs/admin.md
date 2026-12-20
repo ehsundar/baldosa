@@ -35,7 +35,7 @@ sequenceDiagram
 ## 2. Routes
 
 The site shows an app's route `/admin/<rest>` at `/admin/<app id>/<rest>`: Baldosa's `/admin/users/7` is
-`/admin/baldosa/users/7`. Screens never know they are mounted; the shell translates their routes both ways,
+`/admin/tiles/users/7`. Screens never know they are mounted; the shell translates their routes both ways,
 sends their actions to their own API and keeps their invalidation keys to themselves. A link from an admin
 screen to a route outside `/admin` (a tile on the wall, a page) opens in the app itself, in a new tab. `/`
 opens the first section the person may see (the platform's overview for admins).
@@ -45,16 +45,16 @@ opens the first section the person may see (the platform's overview for admins).
 | App | Section | Entries | Permission to see it |
 |---|---|---|---|
 | Platform (identity) | Platform | Overview, People, Roles, Sign-ins | `platform.admin.view` |
-| Baldosa | Baldosa | Overview, Users, Wallet (holds and attention), Reports, World, Audit log | `baldosa.admin.view` |
+| Baldosa | Baldosa | Overview, Users, Wallet (holds and attention), Reports, World, Audit log | `tiles.admin.view` |
 | CMS | CMS | Content | `cms.admin.view` |
-| Finexito | Finexito | Overview, People (counts only) | `finexito.admin.view` |
+| Finexito | Finexito | Overview, People (counts only) | `todos.admin.view` |
 | Store (proposed, [Store §10](../../store/docs/store.md#10-admin)) | Store | Overview, Plans, Products (JSON editor, revisions), Orders (refund, replay a grant), Invoices | `store.admin.view` |
 | Messaging | Messaging | Overview, Messages, Templates, Campaigns, Suppressions (search by address, lift with a note), Outbox | `messaging.admin.view` |
 | Bus (the `bus` app, [Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)) | Bus | Overview, Messages, Dead letters, Schedules, Admin log: every app's part of the one bus, filterable by app; timelines across apps | `bus.admin.view` |
 | Store (proposed) | Wallet | Overview (issued, held, spent; ledger check), Accounts (grant coins), Vouchers, Holds | `store.admin.view` |
 
-Roles (identity's configuration): `admin` (everything), `platform.admin`, `baldosa.admin`, `cms.editor`,
-`finexito.admin`, `store.admin`, `messaging.admin`, `bus.admin`. No app has bus screens of its own: the
+Roles (identity's configuration): `admin` (everything), `platform.admin`, `tiles.admin`, `cms.editor`,
+`todos.admin`, `store.admin`, `messaging.admin`, `bus.admin`. No app has bus screens of its own: the
 bus is one (ADR-0034), so it has one section. Someone with only `cms.editor` sees only the CMS; someone with no admin role sees
 "Nothing to administer". The kit serves one section per app (`GET /v1/admin`), so until it can serve two the
 store's Wallet entries sit in its Store section.
@@ -67,7 +67,7 @@ store's Wallet entries sit in its Store section.
 
    ```rust
    pub fn admin_section() -> bui_server::admin::Section {
-       bui_server::admin::Section::new("finexito", "Finexito")
+       bui_server::admin::Section::new("todos", "Finexito")
            .icon(Icon::Check)
            .entry("Overview", "/admin", Icon::Admin)
            .entry("People", "/admin/people", Icon::User)

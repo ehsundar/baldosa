@@ -8,8 +8,8 @@ is a new template id.
 
 When a template first reaches production, copy its file here (`cp ../<id>.toml .`); after an additive
 change has shipped, copy it again. Step 5 (2026-12-17) released the first three: `platform.invitation`,
-`baldosa.rental-expiring` and `store.receipt`.
+`tiles.rental-expiring` and `store.receipt`.
 
 ADR-0034 (2026-12-18) made Baldosa's sender its app on the one bus, `tiles` (its requests arrive as
-`tiles.messaging.request`), so `baldosa.rental-expiring`'s copy here was updated with `senders = ["tiles"]`:
+`tiles.messaging.request`), so `tiles.rental-expiring`'s copy here was updated with `senders = ["tiles"]`:
 a rename of the asking app, not a change an app or a stored message could notice.

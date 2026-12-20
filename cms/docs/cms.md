@@ -2,9 +2,9 @@
 
 **Summary.** The CMS is the platform's content service ([ADR-0021](../../docs/adr/0021-cms-content-service-mounts-and-embeds.md)):
 the site's pages and blog at `https://ehsandar.dev/c/`, and pages and snippets that other apps show as
-their own. Content lives in **spaces** (`site`, `baldosa`, `finexito`); a page is Markdown and BUI blocks,
+their own. Content lives in **spaces** (`site`, `tiles`, `todos`); a page is Markdown and BUI blocks,
 edited as a draft and published as immutable revisions. Apps show a CMS page at their own path through a
-**gateway mount** (`/baldosa/pages/listing/features`) and a piece of one inside their screens with the BUI
+**gateway mount** (`/tiles/pages/listing/features`) and a piece of one inside their screens with the BUI
 1.2 **`embed`** component. Admin screens and actions are BUI on the same API, for people with the
 permissions: every action needs `cms.<action id>` and the admin screens `cms.admin.view`
 ([ADR-0023](../../docs/adr/0023-permissions-per-action.md); the role `cms.editor` grants `cms.admin.*`). The admin site's own look
@@ -23,8 +23,8 @@ flowchart LR
     b[Browser] --> gw[Caddy]
     gw -- /c/* --> web[/srv/www/cms: static build/]
     gw -- /c/api/* → forward_auth --> srv[cms :8084]
-    gw -- /baldosa/api/v1/ui/screens/pages/* → forward_auth --> srv
-    gw -- /finexito/api/v1/ui/screens/pages/* --> srv
+    gw -- /tiles/api/v1/ui/screens/pages/* → forward_auth --> srv
+    gw -- /todos/api/v1/ui/screens/pages/* --> srv
     srv -- socket, peer --> pg[(PostgreSQL cms)]
 ```
 
@@ -43,8 +43,8 @@ flowchart LR
 | CMS home | `/c/` → `/` | `/` (the `site` page `home`) | `/` |
 | Blog | `/c/blog` | `/blog[?page=N]` | `/blog` |
 | A site page or post | `/c/about`, `/c/blog/hello-world` | `/{path}` | `/{path}` |
-| A page in an app | `/baldosa/pages/listing/features` | `/mounts/baldosa/pages/listing/features` | `/pages/listing/features` |
-| Any space, standalone | `/c/spaces/baldosa/listing/features` | `/spaces/{space}/{path}` | the same |
+| A page in an app | `/tiles/pages/listing/features` | `/mounts/tiles/pages/listing/features` | `/pages/listing/features` |
+| Any space, standalone | `/c/spaces/tiles/listing/features` | `/spaces/{space}/{path}` | the same |
 
 - **Whole pages in an app.** Every app that mounts the CMS reserves `/pages/` (it must not define its own
   screens there). The host's server needs no code; its client shows the screen like its own, with its own
@@ -74,7 +74,7 @@ flowchart LR
 
 | Table | Holds |
 |---|---|
-| `spaces` | `site`, `baldosa`, `finexito`: name, the app's web path (`base_path`), `mounted` |
+| `spaces` | `site`, `tiles`, `todos`: name, the app's web path (`base_path`), `mounted` |
 | `pages` | `(space, path)` unique; `kind` `page` · `post` · `fragment`; the draft (title, summary, blocks, `layout`) and its `version`; the live revision; `first_published_at` (a post's date); `visibility` `public` · `restricted` (live, not revisioned) |
 | `page_shares` | Who a restricted page is shared with: `(page_id, user_id)`, the email as typed, who added them |
 | `page_revisions` | Immutable published copies, numbered per page |

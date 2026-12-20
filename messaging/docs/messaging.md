@@ -67,11 +67,11 @@ and its seeded copy. Templates change additively (a new optional parameter, anot
 rule); anything else is a new id, and a test compares each file with `templates/.released/` as the CMS does.
 
 ```toml
-id = "baldosa.rental-expiring"
+id = "tiles.rental-expiring"
 name = "Rental about to expire"          # admin only
 category = "transactional"               # transactional | service | invitation | marketing
 channels = ["inbox", "email"]            # inbox is always implied; the rest are sent if allowed
-senders = ["baldosa"]                    # apps allowed to request it (default: the id's prefix)
+senders = ["tiles"]                         # apps allowed to request it (default: the id's prefix)
 reach_never_signed_in = false            # may it go to someone who has never signed in? (§6)
 link = "{{tile_url}}"                    # the inbox item's and email button's target (a url parameter)
 
@@ -99,7 +99,7 @@ required = false
 x = 12
 y = 40
 ends_at = "2026-12-22T18:00:00Z"
-tile_url = "https://ehsandar.dev/baldosa/@12,40"
+tile_url = "https://ehsandar.dev/tiles/@12,40"
 ad_title = "Ehsan's bakery"
 ```
 
@@ -289,7 +289,7 @@ topic `<app>.messaging.request` (`messaging_client::send` / `request` build it):
 ```text
 topic   tiles.messaging.request          (the prefix is the asking app)
 key     tiles:0193…                      (the app and the first recipient)
-payload { "template": "baldosa.rental-expiring",
+payload { "template": "tiles.rental-expiring",
           "to": ["0193…"],               // 1 … limits.messaging.recipients_per_request user ids
           "params": { "x": 12, "y": 40, "ends_at": "…", "tile_url": "…" },
           "correlation_id": "0193…",     // optional: the app's story (the rental)
@@ -313,7 +313,7 @@ payload { "template": "baldosa.rental-expiring",
 **`messaging-client`** (`messaging/client`, a path dependency like `bus`) holds the wire types
 (`MessageRequest`, `Accepted`, `Refusal`, `Queued`), `topic(app)` / `app_of(topic)`, and
 `send(app, template, user, params)` / `request(app, &MessageRequest)`, which return the `bus::Message` an
-app publishes: `publisher.publish(tx, messaging_client::send("tiles", "baldosa.rental-expiring", user, params))`.
+app publishes: `publisher.publish(tx, messaging_client::send("tiles", "tiles.rental-expiring", user, params))`.
 
 ### 7.2 Inside messaging
 
@@ -423,7 +423,7 @@ like the CMS's `/content/`:
   and `{args[0]}/api/v1/inbox/ → /v1/mounts/{args[1]}/inbox/`. Unread items carry a "New" badge (BUI rows
   have no bold); `inbox.archive_all` is a confirmed toolbar button; an archived item still opens from a
   link. Actions are idempotent per `Idempotency-Key` under `<app>:<action>`.
-- The `member` role gains `*.inbox.*` for each app that mounts it (`baldosa.inbox.*`, `finexito.inbox.*`,
+- The `member` role gains `*.inbox.*` for each app that mounts it (`tiles.inbox.*`, `todos.inbox.*`,
   `store.inbox.*`).
 - **One inbox across apps.** Items from every app appear in every app's inbox, each labelled with its app
   (a person has one platform account); the item's link opens in the app it belongs to.
@@ -567,7 +567,7 @@ internal_url = "http://127.0.0.1:8082"
 service_secret = ""                  # messaging.identity.service_secret
 
 [apps.tiles]                         # who may request messages (by their app on the bus) and which
-templates = ["baldosa.*"]            # templates; no secret: requests are bus messages (ADR-0034)
+templates = ["tiles.*"]            # templates; no secret: requests are bus messages (ADR-0034)
 [apps.store]
 templates = ["store.*"]
 
@@ -637,7 +637,7 @@ Every cap is also listed in [Limits](../../tiles/docs/limits.md#8-configuration)
    DNS records; staging sends to the owner only (`[channels.email] allow_only = ["<owner id>"]`). **Built
    2026-12-17** (§15c); the production switch-on (Resend account, DNS, `MESSAGING_ENABLED`) is the owner's,
    [Platform runbook §7](../../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend).
-5. **First real messages**: `baldosa.rental-expiring` (a bus schedule in Baldosa, a day before grace),
+5. **First real messages**: `tiles.rental-expiring` (a bus schedule in Baldosa, a day before grace),
    `store.receipt`, `platform.invitation` live. **Built 2026-12-17** (§15d).
 6. **Campaigns**. **Built 2026-12-18** (§15e).
 7. Later, each on its own: SMS / WhatsApp (phone numbers in identity first), Telegram (link a chat from the
@@ -699,7 +699,7 @@ invitation from identity's CLI (no inviter) is not sent.
    rewrite, `<app>/api/v1/ → /v1/mounts/<app>/`, under a named matcher per app as `cms_content` does).
    `Caddyfile.dev` imports it for Baldosa, Finexito and the store; production's `Caddyfile` imports it with
    messaging's deploy (step 4), together with `/messaging/api`.
-2. **Permissions**: `member` has `baldosa.inbox.*`, `finexito.inbox.*` and `store.inbox.*`.
+2. **Permissions**: `member` has `tiles.inbox.*`, `todos.inbox.*` and `store.inbox.*`.
 3. **The bell**: `inbox: true` in Finexito's and the store's `createApp`; Baldosa's dock has an Inbox tab.
    The interval is `limits.messaging.inbox_poll_secs`, sent with the count; a `404` (no mount, as in
    production until step 4) hides the bell (§8).
@@ -707,7 +707,7 @@ invitation from identity's CLI (no inviter) is not sent.
    `just cms-seed` on a fresh database, run `cms resend --app messaging` (or the CMS must be running while
    it seeds), else `message-plan` retries with "no valid copy".
 5. Verified end to end on the local gateway: dev sign-in → the count, the list, an item and `inbox.*`
-   actions through `/baldosa/api`, `/finexito/api` and `/store/api`; an admin's Invite → the invitee's first
+   actions through `/tiles/api`, `/todos/api` and `/store/api`; an admin's Invite → the invitee's first
    sign-in → `platform.invitation` in their inbox, the bell's count 1.
 
 The "Before you joined" grouping (§8) was already drawn in step 2; the preferences screen is step 4.
@@ -724,7 +724,7 @@ Decisions: the provider is **Resend**; the sender is **per app**.
    Config `[connectors.resend] api_key, webhook_secret, base_url`; an empty key switches the channel off
    (a configuration problem on the admin overview); production sets `connector = "resend"` in the unit.
 2. **Senders per app**: `[channels.email.senders]` maps the template's app (its prefix: `platform`,
-   `baldosa`, `finexito`, `store`) to a From; `from` is the fallback. Checked at start-up (app ids, no empty
+   `tiles`, `todos`, `store`) to a From; `from` is the fallback. Checked at start-up (app ids, no empty
    values).
 3. **Webhooks**: `POST /messaging/hooks/{connector}` (gateway `messaging_public`, no sign-in) checks the
    Svix signature (`svix-id`, `svix-timestamp`, `svix-signature`; key = base64 after `whsec_`; timestamp
@@ -771,14 +771,14 @@ Step 5 (the first real messages) follows.
 
 The first apps ask messaging for messages, through `messaging-client` on their own bus (§7.1).
 
-1. **`baldosa.rental-expiring`** (transactional; inbox and email): parameters `x`, `y`, `ends_at` (the end
+1. **`tiles.rental-expiring`** (transactional; inbox and email): parameters `x`, `y`, `ends_at` (the end
    of the paid period), `grace_days`, `tile_url` (the tile on the wall, where its sheet offers Renew) and
    the optional `ad_title`. Baldosa's schedule `rentals-remind` (every `sweeper.interval_secs`) marks the
    active rentals whose paid period ends within `limits.rentals.expiry_reminder_secs` (a day; a period no
    longer than that gets none) as reminded of that end (`rentals.reminded_until`) and publishes the
    request in the same transaction, correlated with the rental. A renewal moves the end and re-arms it
    ([Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)). Links always point at the public site
-   (`[messaging] links_base_url`, `https://ehsandar.dev/baldosa`), since messaging takes `https` links on
+   (`[messaging] links_base_url`, `https://ehsandar.dev/tiles`), since messaging takes `https` links on
    its own origin only, whatever Baldosa's `web_base_url` is in development.
 2. **`store.receipt`** (transactional; inbox and email): `product`, `amount` (formatted in the currency
    charged: "£4.50", "120 coins"), `paid_at`, `order_number` (the short number the order page shows) and
@@ -786,7 +786,7 @@ The first apps ask messaging for messages, through `messaging-client` on their o
    store's `receipt` subscription on `order.paid` publishes it in its delivery's transaction, so money and
    coin orders alike ask once ([Store §6](../../store/docs/store.md#6-invoices-receipts-refunds)).
 3. **Apps' links**: `[messaging] secret, internal_url, timeout_secs` in Baldosa and the store
-   (`tiles.messaging.secret`, `store.messaging.secret`), messaging's `[apps.baldosa]` and new
+   (`tiles.messaging.secret`, `store.messaging.secret`), messaging's `[apps.tiles]` and new
    `[apps.store]` (`templates = ["store.*"]`). An empty secret, or a `dev-` one in production, switches the
    link off: no `deliver.messaging`, no reminders or receipts (the store lists it as a configuration
    problem). `deploy.sh messaging-link` fills both sides in, before the apps are released.

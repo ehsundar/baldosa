@@ -13,7 +13,7 @@ none of them is easy to reach for maintenance.
 
 - **PostgreSQL 17 runs on the VM itself** (PGDG packages, systemd), set up by `platform/postgres/setup-host.sh`.
   No database runs in a container in production.
-- **One role and one database per app**, plus `<app>_staging`: `identity`, `baldosa`, `finexito`. Each role
+- **One role and one database per app**, plus `<app>_staging`: `identity`, `baldosa`, `todos`. Each role
   owns its database; `CONNECT` is revoked from `PUBLIC`; `pg_hba.conf` admits a role only into the database
   of the same name (`sameuser`), and only from the Docker network `platform` (172.30.0.0/24), the WireGuard
   VPN and localhost. A `backup` role has `pg_read_all_data`.

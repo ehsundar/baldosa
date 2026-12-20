@@ -4,7 +4,7 @@
 ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md)). Cloudflare is the only way in: the
 Cloudflare Tunnel carries every hostname to **one native Caddy** on `127.0.0.1:8000`, which routes each path
 to **a process on loopback or a static directory** ([ADR-0017](../../docs/adr/0017-single-origin-path-routing.md)). The
-Rust apps (identity, tiles, finexito, cms, store, messaging, bus) are **one binary, `baldosa`**, run as one systemd
+Rust apps (identity, tiles, todos, cms, store, messaging, bus) are **one binary, `baldosa`**, run as one systemd
 unit per app (`baldosa@<app>`, [ADR-0033](../../docs/adr/0033-one-binary.md)), not containers; web builds are
 directories Caddy serves itself; **only Python would run in containers**, and today nothing does. PostgreSQL 17 runs on
 the host, one database (`baldosa`) with a schema per app and the shared bus ([ADR-0018](../../docs/adr/0018-shared-host-postgresql.md),
@@ -19,8 +19,8 @@ R2. The deploy workflow builds binaries and web builds, copies them to the VM as
 | Hostname / path | Goes to | Purpose |
 |---|---|---|
 | `ehsandar.dev/auth/*` | `identity` on `127.0.0.1:8081` | Platform sign-in ([Identity](../../identity/docs/identity.md)) |
-| `ehsandar.dev/baldosa/api/*` | `forward_auth` → `identity` `:8082/verify`, then `tiles` on `127.0.0.1:8080`, prefix stripped | Baldosa API (HTTP and WebSocket) |
-| `ehsandar.dev/baldosa/*` | static `/srv/www/tiles/current` (SPA: unknown paths such as `/baldosa/@12,-4` serve `index.html`; `/baldosa/assets/*` immutable for a year, the shell `no-cache`) | Baldosa web app |
+| `ehsandar.dev/tiles/api/*` | `forward_auth` → `identity` `:8082/verify`, then `tiles` on `127.0.0.1:8080`, prefix stripped | Baldosa API (HTTP and WebSocket) |
+| `ehsandar.dev/tiles/*` | static `/srv/www/tiles/current` (SPA: unknown paths such as `/tiles/@12,-4` serve `index.html`; `/tiles/assets/*` immutable for a year, the shell `no-cache`) | Baldosa web app |
 | `ehsandar.dev/store/api/webhooks/stripe` | `store` on `127.0.0.1:8085` as `/webhooks/stripe`, **no `forward_auth`** (the store checks Stripe's signature) | Stripe's webhook ([Store](../../store/docs/store.md)) |
 | `ehsandar.dev/store/api/*` | `forward_auth` → `identity` `:8082/verify`, then `store` on `127.0.0.1:8085`, prefix stripped | Store and wallet API |
 | `ehsandar.dev/store/*` | static `/srv/www/store/current` (SPA, like Baldosa's; `/store/checkout/dev/{order}` is a screen route like any other) | Store web app |
@@ -59,12 +59,12 @@ flowchart TB
         gw[Caddy :8000<br/>systemd]
         idp[identity :8081/:8082<br/>systemd]
         api[tiles :8080<br/>baldosa@tiles]
-        fx[finexito :8083<br/>systemd]
+        fx[todos :8083<br/>systemd]
         cms[cms :8084<br/>systemd]
         st[store :8085 / :8086 internal<br/>systemd]
-        www[/srv/www/tiles · finexito · cms · store · landing/]
+        www[/srv/www/tiles · todos · cms · store · landing/]
         bk[platform-backup.timer]
-        pg[(PostgreSQL 17<br/>baldosa: identity · tiles · finexito · cms · store · messaging · bus)]
+        pg[(PostgreSQL 17<br/>baldosa: identity · tiles · todos · cms · store · messaging · bus)]
     end
 
     ci -- ssh: bundle → platform/deploy.sh --> vm
@@ -108,13 +108,13 @@ flowchart TB
 | `cloudflared.service` | Tunnel `hetzner` ([unit](../systemd/cloudflared.service)) | Locally managed ingress `/etc/cloudflared/config.yml`; `TUNNEL_TOKEN` in `/etc/cloudflared/env`; metrics on `127.0.0.1:20241` |
 | `baldosa@identity.service` | `baldosa serve identity` ([template](../systemd/baldosa@.service)) | User `identity`; `127.0.0.1:8081` public, `:8082` internal; health `/auth/readyz` |
 | `baldosa@tiles.service` | `baldosa serve tiles` ([drop-in](../systemd/baldosa@tiles.service.d/override.conf)) | User `tiles`; `127.0.0.1:8080`, `:8090` internal (the store's signed grant-type and describe calls, never routed); health `/readyz`; migrations (its own and the bus's) at start-up, then the one-off start-up tasks (`warmup.rs`); publisher and the bus (sweepers, ad projection, tile pictures) in-process; `tiles.cms.secret` pairs it with the CMS |
-| `baldosa@finexito.service` | `baldosa serve finexito` | User `finexito`; `127.0.0.1:8083`, no internal listener (the CMS's events come on the bus); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (task descriptions to and from the CMS); `finexito.cms.secret` pairs it with the CMS ([Finexito](../../finexito/docs/finexito.md)) |
+| `baldosa@todos.service` | `baldosa serve todos` | User `todos`; `127.0.0.1:8083`, no internal listener (the CMS's events come on the bus); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (task descriptions to and from the CMS); `todos.cms.secret` pairs it with the CMS ([Finexito](../../todos/docs/todos.md)) |
 | `baldosa@cms.service` | `baldosa serve cms` | User `cms`; `127.0.0.1:8084`, `:8087` internal (the apps' signed document calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (picture processing; its `cms.document.*` events); answers every app's `/pages/` and `/content/` mounts and picture uploads; secrets: storage (Baldosa's buckets, prefix `cms/`) and one shared secret per app ([CMS](../../cms/docs/cms.md), [Templates and documents](../../cms/docs/content-templates.md)) |
 | `baldosa@store.service` | `baldosa serve store` | User `store`; `127.0.0.1:8085` public, `:8086` internal (the apps' wallet calls, never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus (payments, grants for apps, schedules) in-process; calls Stripe ([Store](../../store/docs/store.md)) |
 | `baldosa@messaging.service` | `baldosa serve messaging` | User `messaging`; `127.0.0.1:8088` public, `:8089` internal (a health check only: identity's and the CMS's events and the apps' message requests come on the bus; never routed); health `/healthz`; migrations (its own and the bus's) at start-up; the bus in-process (requests, planning, sending through Resend, provider events, campaigns); reads people from identity's internal API (`messaging.identity.service_secret`); not started until a release with `MESSAGING_ENABLED=true` ([platform runbook §7](runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend)) ([Messaging](../../messaging/docs/messaging.md)) |
 | `baldosa@bus.service` | `baldosa serve bus` ([drop-in](../systemd/baldosa@bus.service.d/override.conf)) | User `bus` (peer → role `bus`, owner of schema `bus`); `127.0.0.1:8091`; health `/healthz`; the bus's migrations at start-up; the admin site's one Bus section for every app, and the bus's upkeep (expired leases, pruning), run here only ([Bus](../../bus/docs/bus.md)) |
 | `platform-backup.timer` → `.service` | [`platform/backup/`](../backup) scripts, 03:00 UTC daily | OS user `backup` (peer → role `backup`, `pg_read_all_data`); `pg_dump -Fc` of each database in `BACKUP_DATABASES` (`baldosa`; one app: `pg_restore -n <app>`) → `baldosa-backups/pg/<db>/YYYY/MM/DD.dump`; keeps 30 daily + 12 monthly |
-| `postgresql@17-main` | The database server; database `baldosa`, schemas `identity`, `tiles`, `finexito`, `cms`, `store`, `messaging`, `bus` | see §3 |
+| `postgresql@17-main` | The database server; database `baldosa`, schemas `identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `bus` | see §3 |
 
 Every `baldosa@<app>` unit is the template [`baldosa@.service`](../systemd/baldosa@.service) with
 the app as its instance: `ExecStart=/opt/baldosa/current/baldosa serve %i`, `User=%i`, and
@@ -124,7 +124,7 @@ units run hardened: their own user, `ProtectSystem=strict`, `PrivateTmp`, `NoNew
 capabilities, `@system-service` syscall filter, `MemoryDenyWriteExecute`, a `MemoryMax`. Logs go to the
 journal (`journalctl -u baldosa@tiles`). Docker is installed but disabled: no containers run.
 
-**Releases.** The binary lives in `/opt/baldosa/releases/<sha>/baldosa`, web builds in
+**Releases.** The binary lives in `/opt/baldosa/releases/<sha>/tiles`, web builds in
 `/srv/www/<app>/releases/<sha>/`; `current` is a symlink. `platform/deploy.sh release baldosa` unpacks, checks
 each app's configuration with the new binary (`baldosa check <app>`), switches the symlink, restarts every
 enabled `baldosa@<app>` unit in start order and checks each one's health, and switches back (restarting them
@@ -163,7 +163,7 @@ dumps — which also means a second backup on the same day cannot overwrite that
 flowchart LR
     trig[just release, on the laptop] --> dchk[just ci<br/>fmt · clippy · sqlx caches · tests · contracts<br/>tsc · lint · tests · web builds]
     dchk --> bin[cross-compile baldosa<br/>cargo zigbuild, x86_64 Linux, glibc 2.39]
-    bin --> web[build tiles-web · finexito-web · cms-web · store-web · admin-web]
+    bin --> web[build tiles-web · todos-web · cms-web · store-web · admin-web]
     web --> dep[bundle: platform/ landing/ + tarballs<br/>scp → /opt/platform/src]
     dep --> cfg[deploy.sh config<br/>gateway · tunnel · units]
     cfg --> rel[deploy.sh release baldosa<br/>then each web build and landing]
@@ -184,7 +184,7 @@ flowchart LR
   The deploy workflow runs it with `--releases-follow`: changed units are only reloaded, and the apps restart
   with the new binary in the release step, so a setting only the new binary knows never reaches the old one
   (that took the store down on 2026-12-12).
-- **Web** is built with `VITE_API_BASE_URL=/baldosa/api` (same origin) and Vite `base: '/baldosa/'`.
+- **Web** is built with `VITE_API_BASE_URL=/tiles/api` (same origin) and Vite `base: '/tiles/'`.
 - **Without Actions**: `just deploy-config` pushes `platform/` and `landing/` from a clean
   checkout and applies them, without a new binary.
 - **Rollback**: `just rollback <app>` (or `platform rollback <app>` on the VM) — see the
@@ -195,7 +195,7 @@ flowchart LR
 | Need | v1 approach |
 |---|---|
 | Logs | `tracing` JSON to the journal (`journalctl -u 'baldosa@*'`) |
-| Uptime | Free external check (e.g. UptimeRobot / Better Stack) on `/baldosa/api/readyz`, alerts by email |
+| Uptime | Free external check (e.g. UptimeRobot / Better Stack) on `/tiles/api/readyz`, alerts by email |
 | Backups | `systemctl list-timers platform-backup.timer`, `journalctl -u platform-backup`; alerting on failure is a follow-up |
 | Errors | Optional: Sentry free tier for both server and app |
 | Metrics | Later: Prometheus endpoint `/metrics` if needed |

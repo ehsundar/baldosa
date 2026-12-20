@@ -11,19 +11,19 @@ on the one bus (ADR-0034, [Bus §7](../../bus/docs/bus.md#7-users-and-topics)).
 |---|---|---|
 | store | `127.0.0.1:8085` | public API, behind the gateway at `/store/api/*` |
 | store | `127.0.0.1:8086` | internal API (`/internal/...`), never routed by Caddy |
-| baldosa | `127.0.0.1:8090` | Baldosa's internal listener; the store calls `http://127.0.0.1:8090/internal/store/...` |
+| tiles | `127.0.0.1:8090` | Baldosa's internal listener; the store calls `http://127.0.0.1:8090/internal/store/...` |
 
 Store config: `[subscribers.<id>] internal_url = "http://127.0.0.1:8090/internal/store"`, `secret = "…"`
-(env `store.subscribers.baldosa.secret`), `app = "tiles"` (the app on the bus that answers for the
+(env `store.subscribers.tiles.secret`), `app = "tiles"` (the app on the bus that answers for the
 subscriber's grant types; empty: the subscriber id). App config (Baldosa): `[store] internal_url =
 "http://127.0.0.1:8086"`, `secret = "…"` (env `tiles.store.secret`), `public_path = "/store"`,
-`subscriber_id = "baldosa"`. Local dev secret on both sides: `dev-baldosa-store-secret`.
+`subscriber_id = "tiles"`. Local dev secret on both sides: `dev-tiles-store-secret`.
 
 ## Signing (both directions)
 
 Every internal request carries:
 
-- `Store-Subscriber: <id>` (e.g. `baldosa`) — on app → store calls, so the store knows which secret to use.
+- `Store-Subscriber: <id>` (e.g. `tiles`) — on app → store calls, so the store knows which secret to use.
 - `Store-Signature: t=<unix seconds>,v1=<lowercase hex HMAC-SHA256(secret, "<t>.<METHOD>.<path>.<raw body>")>`,
   where `METHOD` is upper case (`GET`, `POST`) and `path` is the request target as sent, path plus `?query` if
   any, starting with `/` and including the listener's prefix (e.g. `/internal/store/grant-types`,
@@ -39,7 +39,7 @@ All under `{internal_url}`; JSON bodies; `Content-Type: application/json`.
 ### `GET /grant-types` → 200
 
 ```json
-[{ "type": "baldosa.tile_pass", "name": "Tile pass", "unit": "pass", "revocable": true,
+[{ "type": "tiles.tile_pass", "name": "Tile pass", "unit": "pass", "revocable": true,
    "params_schema": { "type": "object", "required": ["days"], "additionalProperties": false,
      "properties": { "days": { "type": "integer", "minimum": 1, "maximum": 60 } } } }]
 ```
@@ -48,7 +48,7 @@ Each `type` must start with `<subscriber id>.`; the store ignores (and logs) oth
 
 ### `POST /grants/describe` → 200
 
-Request: `{ "grants": [ { "type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } } ] }`
+Request: `{ "grants": [ { "type": "tiles.tile_pass", "quantity": 3, "params": { "days": 30 } } ] }`
 Response, same length and order: `[ { "title": "3 tile passes", "lines": ["Rent any free tile for 30 days"], "icon": "grid" } ]`
 A grant the app cannot accept → `422 { "errors": [ { "index": 0, "message": "…" } ] }`.
 
@@ -58,13 +58,13 @@ The store publishes, per order line, in the transaction that decides it (key = t
 
 ```json
 { "topic": "store.grant.issued",
-  "payload": { "grant_id": "uuid", "order_id": "uuid", "user_id": "uuid", "grant_type": "baldosa.tile_pass",
+  "payload": { "grant_id": "uuid", "order_id": "uuid", "user_id": "uuid", "grant_type": "tiles.tile_pass",
                "quantity": 3, "params": { "days": 30 } } }
 ```
 
 ```json
 { "topic": "store.grant.revoke_requested",
-  "payload": { "grant_id": "uuid", "order_id": "uuid", "user_id": "uuid", "grant_type": "baldosa.tile_pass",
+  "payload": { "grant_id": "uuid", "order_id": "uuid", "user_id": "uuid", "grant_type": "tiles.tile_pass",
                "quantity": 3, "reason": "refund" } }
 ```
 
@@ -110,9 +110,9 @@ Amounts are integer coins. `user_id` is the platform user id.
 ### Ledger migration (one-off, ADR-0026 §4)
 
 ```
-POST /internal/wallet/import   (signed, Store-Subscriber: baldosa)
-{ "source": "baldosa",
-  "transfers": [ { "source_id": "<baldosa transfer id>", "kind": "<original kind>", "created_at": "RFC 3339",
+POST /internal/wallet/import   (signed, Store-Subscriber: tiles)
+{ "source": "tiles",
+  "transfers": [ { "source_id": "<tiles transfer id>", "kind": "<original kind>", "created_at": "RFC 3339",
                    "user_id": "<platform user id>", "amount": 120, "direction": "credit" | "debit",
                    "memo": "…" } ] }
 → 200 { "imported": 10, "already": 2, "balances": { "<user_id>": 340 } }
@@ -123,7 +123,7 @@ POST /internal/wallet/import   (signed, Store-Subscriber: baldosa)
   in its metadata; a repeated item counts as `already`. Batches of at most `limits.wallet.import_batch_max`.
   Items are applied in the order given; a debit that would make a balance negative fails the whole batch
   with `422 { "error": "negative_balance", "source_id": … }`.
-- Vouchers: `POST /internal/wallet/import-vouchers { "source": "baldosa", "vouchers": [ { "source_id",
+- Vouchers: `POST /internal/wallet/import-vouchers { "source": "tiles", "vouchers": [ { "source_id",
   "code_hash", "amount", "max_redemptions", "expires_at", "disabled", "redemptions": [ { "user_id",
   "redeemed_at" } ] } ] }` → `200 { "imported", "already" }`; `code_hash` = lowercase hex SHA-256 of
   the code after Baldosa's former voucher normalisation (trim, upper case, runs of space/`_`/`-` → one `-`),

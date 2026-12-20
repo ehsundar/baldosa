@@ -21,7 +21,7 @@ the API with `X-Auth-*` headers. The caller is built from those headers on every
 ## 2. The gateway contract
 
 Requests reach the API only through the gateway (no published port; [Infrastructure](../../platform/docs/infrastructure.md)):
-`https://ehsandar.dev/baldosa/api/<path>` → `http://127.0.0.1:8080/<path>` (tiles).
+`https://ehsandar.dev/tiles/api/<path>` → `http://127.0.0.1:8080/<path>` (tiles).
 
 | Header | Meaning |
 |---|---|
@@ -50,12 +50,12 @@ are (`bui_server::gateway::Caller`, `src/auth/session.rs`).
 
 ## 3. Web
 
-The web app lives at `https://ehsandar.dev/baldosa/` and calls `/baldosa/api` on the same origin with
+The web app lives at `https://ehsandar.dev/tiles/` and calls `/tiles/api` on the same origin with
 `credentials: 'include'`. `GET /v1/config` publishes:
 
 | Field | Value |
 |---|---|
-| `auth.sign_in_url` | `/auth/login?app=baldosa`; the `sign_in` island appends `&return_to=/baldosa/<route>` |
+| `auth.sign_in_url` | `/auth/login?app=tiles`; the `sign_in` island appends `&return_to=/tiles/<route>` |
 | `auth.sign_out_url` | `/auth/logout`; the shell `POST`s it with `Accept: application/json` |
 
 At start-up the shell asks `GET /v1/auth/session` (the user, or `401`). After the platform sign-in page sends
@@ -77,13 +77,13 @@ token lives in the Keychain. Sign-in stays a **native island** (`sign_in`) in se
 | Grant coins, manage vouchers | | | ✅ |
 | Grow world, moderate, cancel rentals | | | ✅ |
 
-- **Permissions** ([ADR-0023](../../docs/adr/0023-permissions-per-action.md)): every action needs `baldosa.<action id>`
-  (`baldosa.rental.create`…), the admin screens `baldosa.admin.view`, uploads `baldosa.media.upload` and ads `baldosa.content.document.*` (both answered by the CMS under Baldosa's
+- **Permissions** ([ADR-0023](../../docs/adr/0023-permissions-per-action.md)): every action needs `tiles.<action id>`
+  (`tiles.rental.create`…), the admin screens `tiles.admin.view`, uploads `tiles.media.upload` and ads `tiles.content.document.*` (both answered by the CMS under Baldosa's
   identity, ADR-0029), from the
   gateway's `X-Auth-Permissions`. Members get theirs from identity's `member` role. Without it an action answers
   an `error` banner (`forbidden`).
-- **Admins** are people with `baldosa.admin.view` (screens) and `baldosa.admin.*` (actions): roles `admin` or
-  `baldosa.admin` (`baldosa identity admin grant <email> baldosa.admin`, or the admin site's People screen).
+- **Admins** are people with `tiles.admin.view` (screens) and `tiles.admin.*` (actions): roles `admin` or
+  `tiles.admin` (`baldosa identity admin grant <email> tiles.admin`, or the admin site's People screen).
   Nothing else makes an admin: there is no email list and no stored role, so a revoked role demotes on the
   next request (within the gateway's 30 s cache). Locally: `just dev-user you@example.com admin`.
 - **Suspension** (admin screen or `baldosa tiles admin suspend`) is Baldosa's own (`members.suspended_at`): a
@@ -104,7 +104,7 @@ Server config keys (TOML in `tiles/server/config/default.toml`; environment over
 | `auth.service_secret` (`tiles.auth.service_secret`) | Bearer secret for the internal API; production refuses the development one or anything under 32 characters |
 | `auth.identity_timeout_secs` | Timeout of internal API calls |
 | `auth.sign_in_url`, `auth.sign_out_url` | Published in `/v1/config` |
-| `public.web_base_url` (`tiles.public.web_base_url`) | The web app's base URL, path included (`https://ehsandar.dev/baldosa`); `https` in production |
+| `public.web_base_url` (`tiles.public.web_base_url`) | The web app's base URL, path included (`https://ehsandar.dev/tiles`); `https` in production |
 | `server.cors_origins` (`tiles.server.cors_origins`) | Unused in production (same origin); local tools only |
 | `dev_auth` (`[tiles] dev_auth`) | Local development tools (gallery, fixtures). Refused in production. Dev **sign-in** is the identity service's `dev_auth` |
 | `environment` (top level) | `development` (default) or `production` ([Infrastructure §5](../../platform/docs/infrastructure.md#5-configuration-and-secrets)) |

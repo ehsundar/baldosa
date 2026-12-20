@@ -22,17 +22,17 @@ commit) without checking or building again; `STORE_ENABLED=false` leaves the sto
 1. **Checks and builds, in order.** `just ci` (fmt, clippy, the sqlx caches, every crate's tests, the web
    checks and builds); the one binary `baldosa` is cross-compiled for the VM
    (`cargo zigbuild --release --target x86_64-unknown-linux-gnu.2.39`, so any glibc from 2.39 runs it) into
-   `baldosa.tar.gz`; the web apps build into `tiles-web.tar.gz`, `finexito-web.tar.gz`, … Nothing touches
+   `baldosa.tar.gz`; the web apps build into `tiles-web.tar.gz`, `todos-web.tar.gz`, … Nothing touches
    the VM until all of them are done.
 2. **One bundle to the VM.** `platform/`, `landing/` and the tarballs are copied to
    `/opt/platform/src` (replaced whole), and the script runs there:
    ```bash
    platform config /opt/platform/src --releases-follow   # gateway, tunnel, units, production.toml, backup
-   platform release baldosa <sha> baldosa.tar.gz identity tiles finexito cms store   # + messaging when enabled
+   platform release baldosa <sha> baldosa.tar.gz identity tiles todos cms store   # + messaging when enabled
    platform release tiles-web <sha> tiles-web.tar.gz
    platform release landing   <sha> landing.tar.gz
-   # then finexito-web, cms-web, store-web, `platform run store catalogue apply`, admin-web
-   platform smoke                              # /auth/readyz, /baldosa/api/readyz, /baldosa/, / via the gateway
+   # then todos-web, cms-web, store-web, `platform run store catalogue apply`, admin-web
+   platform smoke                              # /auth/readyz, /tiles/api/readyz, /tiles/, / via the gateway
    ```
    `config` reloads Caddy only when the Caddyfile changed (after `caddy validate`) and restarts cloudflared
    only when its unit or ingress changed. `release baldosa` unpacks into `/opt/baldosa/releases/<sha>`, runs
@@ -52,7 +52,7 @@ The first deploy with one binary moves the VM over by itself: `platform config` 
 `one_binary_migration` ([`deploy.sh`](../../deploy.sh)), and every step checks whether it is still
 needed, so it is safe on every deploy:
 
-1. stops, disables and removes the old units (`identity`, `baldosa-api`, `finexito`, `cms`, `store`,
+1. stops, disables and removes the old units (`identity`, `baldosa-api`, `todos`, `cms`, `store`,
    `messaging`): the apps are down until the release starts `baldosa@<app>`;
 2. renames the OS user `baldosa` to `tiles`, and the databases and roles `baldosa` and `baldosa_staging` to
    `tiles` and `tiles_staging` (peer authentication follows the OS user), in `/root/platform-db-credentials`
@@ -73,8 +73,8 @@ Once every VM has run it, delete `one_binary_migration` and its call in `config(
 Nothing to do by hand: the normal deploy sets it up, and every step is safe to run again.
 
 1. The deploy of ADR-0029 filled in the CMS's storage keys (Baldosa's buckets, under `cms/`) and one shared
-   secret per app (`cms.apps.baldosa.secret` = `tiles.cms.secret`, `cms.apps.finexito.secret` =
-   `finexito.cms.secret`); they are now in `/etc/baldosa/secrets/`.
+   secret per app (`cms.apps.tiles.secret` = `tiles.cms.secret`, `cms.apps.todos.secret` =
+   `todos.cms.secret`); they are now in `/etc/baldosa/secrets/`.
 2. The migrations drop the old listings, pictures, uploads and Finexito descriptions (a fresh start, agreed
    for this release).
 3. Tiles runs its one-off start-up task `2026-12-ads-from-the-cms` before the bus starts

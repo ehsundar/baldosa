@@ -15,13 +15,13 @@ tiles and whatever comes next.
 
 1. **Roles live in the identity service.** Table `user_roles (user_id, role, granted_at, granted_by)`.
    A role is a lower-case name, either platform-wide (`admin`) or scoped to an app (`<app>.<role>`:
-   `cms.editor`, `baldosa.admin`).
+   `cms.editor`, `tiles.admin`).
 2. **The gateway carries them.** `/verify` adds `X-Auth-Roles` (comma-separated, sorted) for a signed-in
    user with roles; Caddy strips the header from clients like every other `X-Auth-*` header and copies it
    from `/verify`. `GET /auth/session` and `GET /internal/users/{id}` include `roles`.
 3. **Apps map roles to permissions** and check them in every admin screen and action. `admin` means
    everything everywhere. The CMS lets `admin` and `cms.editor` edit content; Baldosa treats `admin` and
-   `baldosa.admin` like an email in `auth.admin_emails` (which stays as a bootstrap).
+   `tiles.admin` like an email in `auth.admin_emails` (which stays as a bootstrap).
 4. **Granting is an operator command for now:** `identity grant <email> <role>` / `identity revoke …` /
    `identity roles <email>`. No UI can grant a role yet; an admin screen for it comes with the admin site.
 5. Changes reach apps within `limits.verify_cache_secs` (30 s): the CLI cannot evict the running

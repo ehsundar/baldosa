@@ -142,7 +142,7 @@ Implementation notes:
 - **Reminder** (messaging step 5, [Messaging §15d](../../messaging/docs/messaging.md#15d-step-5-as-built-2026-12-17)): the bus
   schedule `tiles.rentals-remind` (every `sweeper.interval_secs`, while the sweeper is on) marks the `active` rentals whose paid period ends within `limits.rentals.expiry_reminder_secs` (a day)
   as reminded of that end (`rentals.reminded_until`, migration 0027) and, in the same transaction, asks
-  messaging for `baldosa.rental-expiring` to the renter (`tiles.messaging.request` on the bus):
+  messaging for `tiles.rental-expiring` to the renter (`tiles.messaging.request` on the bus):
   the tile, the end, `pricing.grace_days`, a link to the tile on the wall (`[messaging] links_base_url` +
   `/@x,y`) and the ad's title. A renewal moves the end, so the renter is reminded again before the new
   one; a period no longer than the lead (a short pass) gets none; at most
@@ -221,8 +221,8 @@ contract in [../../store/docs/store-contract.md](../../store/docs/store-contract
 
 | Grant type | One pass… |
 |---|---|
-| `baldosa.tile_pass {days}` | buys one free tile for **exactly** `days`, without coins |
-| `baldosa.renewal_pass {days}` | extends one of the holder's tiles by **exactly** `days`, without coins |
+| `tiles.tile_pass {days}` | buys one free tile for **exactly** `days`, without coins |
+| `tiles.renewal_pass {days}` | extends one of the holder's tiles by **exactly** `days`, without coins |
 
 - `days` is 1..=`limits.store.pass_days_max` (60, at most `max_days` and `max_paid_ahead_days`). It need
   not be one of `pricing.durations_days`: a pass is a product, not a price. A tile pass still obeys the
@@ -244,7 +244,7 @@ contract in [../../store/docs/store-contract.md](../../store/docs/store-contract
 - **Screens:** the rent screen offers "Use a tile pass (2 left)" (free tile) or "Use a renewal pass" (own
   tile) next to paying with coins, listing only the lengths the caps allow; the wallet shows "Your passes"
   (count per kind and length) and, for web clients on an `https` origin only, "Buy passes", which opens
-  `{store.public_path}/plans/{store.plan_slug}?return=/baldosa/wallet`. iOS gets no buy button (App Store
+  `{store.public_path}/plans/{store.plan_slug}?return=/tiles/wallet`. iOS gets no buy button (App Store
   rules on digital goods). Admins see a user's passes on `/admin/users/{id}`.
 - **Store grants** (the bus subscription `tiles.grants` on `store.grant.*`; Baldosa answers on
   `tiles.grant.result`, [store contract](../../store/docs/store-contract.md#grants-on-the-bus)):
@@ -257,7 +257,7 @@ contract in [../../store/docs/store-contract.md](../../store/docs/store-contract
     else `not_revocable` with `used`. Repeating it takes nothing more and answers the same. A revoke of a
     grant Baldosa refused → `not_revocable`, `used: 0`; of a grant it has never heard of → a retry (its issue
     may still be on the way).
-  - Grant types that are not `baldosa.*`, and any other topic → skipped.
+  - Grant types that are not `tiles.*`, and any other topic → skipped.
 
 ## 9. Later: real money (options only)
 

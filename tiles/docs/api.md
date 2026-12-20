@@ -1,6 +1,6 @@
 # API (draft)
 
-**Summary.** One versioned HTTP API at `https://ehsandar.dev/baldosa/api/v1` (through the platform gateway) with two faces:
+**Summary.** One versioned HTTP API at `https://ehsandar.dev/tiles/api/v1` (through the platform gateway) with two faces:
 
 1. **Data API** — small, JSON, OpenAPI-described (`utoipa`): auth, image upload, config and health.
    **Public grid data is not served by the API at all**: clients read `world.json`, chunk and tile documents
@@ -20,7 +20,7 @@ plus a server-side CLI for automation.
 - JSON bodies, `snake_case` fields, UTF-8.
 - Coordinates in paths are integers and may be outside the world; the server canonicalises them.
 - Times are RFC 3339 UTC strings. Coin amounts are integers.
-- Base URL: `https://ehsandar.dev/baldosa/api` through the gateway. Auth: the platform session cookie (web) or `Authorization: Bearer <access JWT>` (native), checked by the gateway. See [Auth](auth.md).
+- Base URL: `https://ehsandar.dev/tiles/api` through the gateway. Auth: the platform session cookie (web) or `Authorization: Bearer <access JWT>` (native), checked by the gateway. See [Auth](auth.md).
 - Every UI action (`call` / `submit`) sends an `Idempotency-Key` header (visible ASCII, at most
   `limits.api.idempotency_key_max_bytes`); anything that moves coins requires it (400 without). See §3.
 - Every request sends `Baldosa-Client: <platform>/<version>`; UI API requests also send `Baldosa-UI` and
@@ -66,7 +66,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
   "cdn_base_url": "https://baldosa-cdn.ehsandar.dev",
   "min_client_versions": { "web": "0.0.0", "ios": "0.0.0" },
   "features": { "dev_auth": false },
-  "auth": { "sign_in_url": "/auth/login?app=baldosa", "sign_out_url": "/auth/logout" },
+  "auth": { "sign_in_url": "/auth/login?app=tiles", "sign_out_url": "/auth/logout" },
   "grid": { "chunk_size": 32, "lod_thresholds_px": [24, 96, 384], "lod_hysteresis_percent": 10,
             "zoom_out_floor_dp": 4, "zoom_in_max_viewport_percent": 90 },
   "limits": {
@@ -113,8 +113,8 @@ Signing in and out happens at the platform identity service (`/auth/login`, `/au
 
 ### 2.3 Media (signed in, answered by the CMS)
 
-Since ADR-0029 these paths are the CMS's: the gateway's `cms_content` mount sends `/baldosa/api/v1/media/*` to the
-CMS as `/v1/mounts/baldosa/media/*`, with Baldosa's identity and permission `baldosa.media.upload`
+Since ADR-0029 these paths are the CMS's: the gateway's `cms_content` mount sends `/tiles/api/v1/media/*` to the
+CMS as `/v1/mounts/tiles/media/*`, with Baldosa's identity and permission `tiles.media.upload`
 ([Content templates §7](../../cms/docs/content-templates.md#7-media)). Baldosa itself no longer answers them (`404` straight to
 the API).
 
@@ -151,7 +151,7 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 |---|---|---|
 | `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Buy, Extend, Edit, Report, admin Hide); visitors get "Sign in to buy" on empty tiles | public |
 | `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance | member |
-| `/content/…` | An ad's sheet, editor, list and picker: CMS screens through the gateway's `cms_content` mount (`/content/documents/{id}`, `…/edit`, `/content/new/baldosa.ad`, `/content/mine/baldosa.ad`, `/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=…`), [Content templates §6](../../cms/docs/content-templates.md#6-mounts) | per template |
+| `/content/…` | An ad's sheet, editor, list and picker: CMS screens through the gateway's `cms_content` mount (`/content/documents/{id}`, `…/edit`, `/content/new/tiles.ad`, `/content/mine/tiles.ad`, `/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`), [Content templates §6](../../cms/docs/content-templates.md#6-mounts) | per template |
 | `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
 | `/wallet` | The platform wallet's balance, your passes ("Buy passes" for web clients), and a link to `/store/wallet` for history and vouchers (web clients) | member |
 | `/me` | Profile, platform account, sign out (here or everywhere); links to "My tiles" and the wallet | member |
@@ -175,9 +175,9 @@ is served from M4.
 
 | Action id | Params | Effect | Coins? |
 |---|---|---|:-:|
-| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` one of the member's ads not on a tile). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](coins-and-rentals.md#8-passes-from-the-store)). Then the ad picker (`/content/pick/baldosa.ad?then=rental.attach_ad&rental_id=…`) when no ad | ✅ |
+| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` one of the member's ads not on a tile). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](coins-and-rentals.md#8-passes-from-the-store)). Then the ad picker (`/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`) when no ad | ✅ |
 | `rental.renew` | `rental_id, days, pay_with?` | Debits price (`store` mode: holds it in the platform wallet and captures after commit, [Coins §6.1](coins-and-rentals.md#61-paying-from-the-platform-wallet-storewallet--store); the wallet unreachable is `wallet_unavailable`) (or, with `pay_with: "pass"`, uses a renewal pass of exactly `days`), extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
-| `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `baldosa.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use` | |
+| `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `tiles.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use` | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `profile.update` | `display_name` | | |
 | `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |
@@ -228,8 +228,8 @@ baldosa tiles admin publish --all          # rebuild every bucket object from th
 baldosa tiles admin publish --restore-missing  # bucket accident: write only the missing current objects
 ```
 
-There is no `user role` command: admins are the platform permission `baldosa.admin.*`, granted with identity's
-roles (`baldosa identity admin grant <email> baldosa.admin`; ADR-0037).
+There is no `user role` command: admins are the platform permission `tiles.admin.*`, granted with identity's
+roles (`baldosa identity admin grant <email> tiles.admin`; ADR-0037).
 
 ## 5. Rate limits
 

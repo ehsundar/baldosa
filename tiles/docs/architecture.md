@@ -3,7 +3,7 @@
 **Summary.** One Rust API server runs in Docker on a Hetzner VM, behind the platform's Caddy gateway and
 identity service ([Identity & gateway](../../identity/docs/identity.md)); its database lives on the VM's own PostgreSQL. The VM
 has no open inbound ports: Cloudflare Tunnel carries `https://ehsandar.dev` to the gateway, which routes
-`/auth` to the identity service and `/baldosa/…` to Baldosa. Pictures live in a Cloudflare
+`/auth` to the identity service and `/tiles/…` to Baldosa. Pictures live in a Cloudflare
 R2 bucket and are served straight from Cloudflare's edge. Each client is native to its platform: a
 TypeScript + React web app (the WebGL2 wall plus the shared `@ehsandar/bui`) (static, on Cloudflare) and a Swift + SwiftUI iOS app. The grid is
 hand-drawn on the GPU (WebGL2 / Metal); every screen around it (sheets, forms, wallet, admin) is
@@ -29,8 +29,8 @@ flowchart LR
         tunnel[cloudflared]
         gw[Caddy gateway<br/>127.0.0.1:8000]
         idp[identity<br/>baldosa@identity]
-        web[/srv/www/tiles<br/>static · /baldosa/]
-        api[tiles<br/>baldosa@tiles · Rust / axum · /baldosa/api]
+        web[/srv/www/tiles<br/>static · /tiles/]
+        api[tiles<br/>baldosa@tiles · Rust / axum · /tiles/api]
         db[(host PostgreSQL<br/>identity · tiles · …)]
         backup[backup timer]
     end
@@ -47,8 +47,8 @@ flowchart LR
     tunnel --> gw
     gw -->|/auth| idp
     gw -->|forward_auth| idp
-    gw -->|/baldosa/api + X-Auth-*| api
-    gw -->|/baldosa| web
+    gw -->|/tiles/api + X-Auth-*| api
+    gw -->|/tiles| web
     api --> db
     idp --> db
     api -- S3 API --> img
@@ -70,7 +70,7 @@ flowchart LR
 | **Public bucket** | Published projection: `world.json`, chunk and tile documents, image variants. Serves all anonymous reads | Cloudflare R2 + custom domain `baldosa-cdn` |
 | **Backup bucket** | Nightly database dumps, private | Cloudflare R2 (separate bucket) |
 | **cloudflared** | Outbound-only tunnel from the VM to Cloudflare | Cloudflare Tunnel |
-| **Web build** | The web client's static files under `/baldosa/` | A release directory (`/srv/www/tiles/current`) served by the gateway itself; Cloudflare's CDN caches the hashed assets |
+| **Web build** | The web client's static files under `/tiles/` | A release directory (`/srv/www/tiles/current`) served by the gateway itself; Cloudflare's CDN caches the hashed assets |
 
 ## 3. Server internals
 

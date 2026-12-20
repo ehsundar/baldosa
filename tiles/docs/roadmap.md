@@ -52,7 +52,7 @@ gantt
 - [x] Backup container (nightly `pg_dump`, retention) and **one restore rehearsed locally** against MinIO
 - [ ] Nightly backups running against R2 — *needs a human (R2 bucket + token)*
 
-**Done when:** `https://ehsandar.dev/baldosa/` shows seeded tiles at 60 fps on the author's phone and laptop.
+**Done when:** `https://ehsandar.dev/tiles/` shows seeded tiles at 60 fps on the author's phone and laptop.
 
 ## M2 · Server-driven UI core + sign-in
 
@@ -88,7 +88,7 @@ gantt
 ## M5 · Native iOS
 
 - [ ] Apple Developer account, bundle id, iOS Google client id, Universal Links (`apple-app-site-association`)
-- [ ] Swift packages: `BaldosaAPI` (generated), `BaldosaGrid` (Metal), `BaldosaBUI` (SwiftUI renderer)
+- [ ] Swift packages: `TilesAPI` (generated), `TilesGrid` (Metal), `TilesBUI` (SwiftUI renderer)
 - [ ] Grid vectors + BUI fixtures passing on iOS
 - [ ] Metal renderer matching the WebGL2 design; gestures with UIKit recognisers
 - [ ] iOS islands: `sign_in` (GoogleSignIn-iOS), `image_upload` (PhotosPicker + ImageIO), `colour_picker`, `tile_preview`

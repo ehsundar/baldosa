@@ -1,45 +1,45 @@
 # Finexito
 
-**Summary.** Finexito is a personal task manager at `https://ehsandar.dev/finexito/`: an Inbox, projects,
+**Summary.** Finexito is a personal task manager at `https://ehsandar.dev/todos/`: an Inbox, projects,
 sections, tasks and sub-tasks, priorities, labels, built-in filters, search, and one-line quick add. It is
 the second app on BUI ([ADR-0020](../../docs/adr/0020-shared-bui-react-shadcn-static-web.md)) and the first built
-on it from scratch: the server (`finexito/server`, Rust, axum, hand-written SQL) describes every screen as a
-BUI document; the web app (`finexito/web`) is a few lines that start the shared `@ehsandar/bui` shell with
+on it from scratch: the server (`todos/server`, Rust, axum, hand-written SQL) describes every screen as a
+BUI document; the web app (`todos/web`) is a few lines that start the shared `@ehsandar/bui` shell with
 Finexito's name and nav. It replaces the earlier Python/A2UI Finexito, whose todo app it ports; the rest of
 that codebase (its own sign-in, live updates, content, jobs) is not carried over.
 
-> **Built (ADR-0029):** a task's description is a CMS document of the `finexito.task-body` template. Finexito
-> keeps the text as the fallback and for search, sends edits to the CMS through the bus (`finexito.task-body.sync`), takes the
-> CMS's `cms.document.*` events from the one bus (ADR-0034), and shows the CMS's view with `embed` — [Templates and documents §10](../../cms/docs/content-templates.md#10-finexito-as-built),
+> **Built (ADR-0029):** a task's description is a CMS document of the `todos.task-body` template. Finexito
+> keeps the text as the fallback and for search, sends edits to the CMS through the bus (`todos.task-body.sync`), takes the
+> CMS's `cms.document.*` events from the one bus (ADR-0034), and shows the CMS's view with `embed` — [Templates and documents §10](../../cms/docs/content-templates.md#10-todos-as-built),
 > [ADR-0029](../../docs/adr/0029-cms-templates-and-documents.md).
 
 ## 1. Pieces
 
 ```mermaid
 flowchart LR
-    b[Browser] --> gw[Caddy /finexito]
-    gw -- /finexito/* --> web[/srv/www/finexito: static build/]
-    gw -- /finexito/api/* → forward_auth --> id[identity /verify]
-    gw -- /v1/... + X-Auth-* --> srv[finexito :8083]
-    srv -- socket, peer --> pg[(PostgreSQL finexito)]
+    b[Browser] --> gw[Caddy /todos]
+    gw -- /todos/* --> web[/srv/www/todos: static build/]
+    gw -- /todos/api/* → forward_auth --> id[identity /verify]
+    gw -- /v1/... + X-Auth-* --> srv[todos :8083]
+    srv -- socket, peer --> pg[(PostgreSQL todos)]
 ```
 
 | Piece | Where | What |
 |---|---|---|
-| Server | `finexito/server` (crate `finexito`) → the `baldosa` binary, `baldosa@finexito.service`, `127.0.0.1:8083` | BUI screens and actions, migrations at start-up, health `/healthz` |
-| Web app | `finexito/web` → `/srv/www/finexito` | `createApp({ appId: 'finexito', nav: Inbox, Browse })`; a Vite static build |
-| Sign-in | the platform identity service ([Identity](../../identity/docs/identity.md)) | App id `finexito`, path `/finexito`; no service secret (Finexito never calls the internal API) |
-| Data | host PostgreSQL, database `finexito` | `migrations/`; no users table: the caller comes from the gateway headers, `user_id` columns are platform ids, and the admin screens name people from a `people` cache kept by `finexito.people` (`identity.user.*`; ADR-0037) |
+| Server | `todos/server` (crate `todos`) → the `baldosa` binary, `baldosa@todos.service`, `127.0.0.1:8083` | BUI screens and actions, migrations at start-up, health `/healthz` |
+| Web app | `todos/web` → `/srv/www/todos` | `createApp({ appId: 'todos', nav: Inbox, Browse })`; a Vite static build |
+| Sign-in | the platform identity service ([Identity](../../identity/docs/identity.md)) | App id `todos`, path `/todos`; no service secret (Finexito never calls the internal API) |
+| Data | host PostgreSQL, database `todos` | `migrations/`; no users table: the caller comes from the gateway headers, `user_id` columns are platform ids, and the admin screens name people from a `people` cache kept by `todos.people` (`identity.user.*`; ADR-0037) |
 
 ## 2. API
 
-Through the gateway at `/finexito/api` (prefix stripped), the same shape as every BUI app
+Through the gateway at `/todos/api` (prefix stripped), the same shape as every BUI app
 ([BUI](../../bui/docs/server-driven-ui.md)):
 
 | Route | What |
 |---|---|
 | `GET /v1/ui/screens{route}` | A screen adapted to the client (`Baldosa-UI`), with `ETag`; every screen needs sign-in (401 otherwise) |
-| `POST /v1/ui/actions/{id}` | An action; needs the permission `finexito.<id>` (`member` grants `finexito.todos.*`, [ADR-0023](../../docs/adr/0023-permissions-per-action.md)); idempotent per `(user, action, Idempotency-Key)`; writes need `X-Baldosa-Client` (CSRF) |
+| `POST /v1/ui/actions/{id}` | An action; needs the permission `todos.<id>` (`member` grants `todos.todos.*`, [ADR-0023](../../docs/adr/0023-permissions-per-action.md)); idempotent per `(user, action, Idempotency-Key)`; writes need `X-Baldosa-Client` (CSRF) |
 | `GET /v1/ui/theme` | Indigo accent, 10 dp radius |
 | `GET /healthz` | Database reachable |
 
@@ -87,7 +87,7 @@ From the todos PRD of the earlier Finexito, phase 1:
 - **Colours** are BUI tone names (`neutral`, `info`, `positive`, `warning`, `danger`), drawn as Grey, Blue,
   Green, Orange, Red.
 
-Every cap is in `[limits]` (`finexito/server/config/default.toml`): projects, sections, open tasks per
+Every cap is in `[limits]` (`todos/server/config/default.toml`): projects, sections, open tasks per
 project, labels, nesting depths, text lengths, body and document sizes, idempotency windows.
 
 ## 5. Not carried over from the earlier Finexito
@@ -104,14 +104,14 @@ project, labels, nesting depths, text lengths, body and document sizes, idempote
 Finexito's section of the admin site ([Admin site](../../admin/docs/admin.md)) is `src/admin.rs`: `/admin` (people, tasks
 open and completed, this week's activity, projects) and `/admin/people` (each person's email, when they
 joined and how many tasks they have open and completed, newest first, at most `limits.admin.people_shown`).
-Counts only: admins never see what anyone wrote. The screens need `finexito.admin.view` (role
-`finexito.admin`); there are no admin actions yet.
+Counts only: admins never see what anyone wrote. The screens need `todos.admin.view` (role
+`todos.admin`); there are no admin actions yet.
 
 ## 7. Running it
 
-`just dev` runs everything; `just finexito` only the server (:8083) and web app (:5174). Through the local
-gateway: `http://localhost:8000/finexito/` (sign in with the identity service's dev sign-in). Tests: `just test`, or
-`DATABASE_URL=postgres://finexito_dev:finexito_dev@localhost:55432/baldosa_dev cargo test -p finexito`
+`just dev` runs everything; `just todos` only the server (:8083) and web app (:5174). Through the local
+gateway: `http://localhost:8000/todos/` (sign in with the identity service's dev sign-in). Tests: `just test`, or
+`DATABASE_URL=postgres://todos_dev:todos_dev@localhost:55432/baldosa_dev cargo test -p todos`
 (Postgres through `sqlx::test`).
 
 ## 8. Open questions

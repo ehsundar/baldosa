@@ -11,7 +11,7 @@ service, PostgreSQL on the host and the backups ([ADR-0016](../../../docs/adr/00
 | `/opt/platform/src` | The deployed `platform/` and `landing/`; `platform` = `platform/deploy.sh` |
 | `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/baldosa@.service` (+ `baldosa@<app>.service.d/`), `/etc/baldosa/production.toml` | Installed by `platform config` |
 | `/etc/baldosa/secrets/<app>.toml` (640, `root:<app>`), `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets ([`secrets.example.toml`](../../config/secrets.example.toml)) |
-| `/opt/baldosa` (the binary of every app), `/srv/www/{tiles,finexito,cms,store,admin,landing}` | Releases and `current` |
+| `/opt/baldosa` (the binary of every app), `/srv/www/{tiles,todos,cms,store,admin,landing}` | Releases and `current` |
 | host PostgreSQL 17 | One database, `baldosa` (and `baldosa_staging`): a schema per app and the shared `bus` ([ADR-0034](../../../docs/adr/0034-one-database-schema-per-app.md); until the cut-over of §9, one database per app); container/VPN passwords in `/root/platform-db-credentials` |
 
 ## 1. A new VM
@@ -52,10 +52,10 @@ removes it there.
 | Secret | How |
 |---|---|
 | Signing key | [Identity §7](../../../identity/docs/identity.md#7-signing-keys) |
-| Service secret of an app | New `openssl rand -hex 32` in `/etc/baldosa/secrets/identity.toml` (`identity.apps.baldosa.service_secret`) and `/etc/baldosa/secrets/tiles.toml` (`tiles.auth.service_secret`); `systemctl restart baldosa@identity baldosa@tiles` |
+| Service secret of an app | New `openssl rand -hex 32` in `/etc/baldosa/secrets/identity.toml` (`identity.apps.tiles.service_secret`) and `/etc/baldosa/secrets/tiles.toml` (`tiles.auth.service_secret`); `systemctl restart baldosa@identity baldosa@tiles` |
 | Google client secret | Google Cloud console → new secret → `/etc/baldosa/secrets/identity.toml` → `systemctl restart baldosa@identity` |
 | Tunnel token | Zero Trust → Networks → Tunnels → `hetzner` → refresh → `/etc/cloudflared/env` → `systemctl restart cloudflared` |
-| Store ↔ Baldosa secret | New `openssl rand -hex 32` in `/etc/baldosa/secrets/store.toml` (`store.subscribers.baldosa.secret`) and `/etc/baldosa/secrets/tiles.toml` (`tiles.store.secret`); `systemctl restart baldosa@store baldosa@tiles` |
+| Store ↔ Baldosa secret | New `openssl rand -hex 32` in `/etc/baldosa/secrets/store.toml` (`store.subscribers.tiles.secret`) and `/etc/baldosa/secrets/tiles.toml` (`tiles.store.secret`); `systemctl restart baldosa@store baldosa@tiles` |
 | Stripe keys | Stripe dashboard → new restricted key / roll the webhook signing secret → `/etc/baldosa/secrets/store.toml` (`store.stripe.secret_key`, `store.stripe.webhook_secret`) → `systemctl restart baldosa@store` |
 | R2 keys | `/etc/baldosa/secrets/tiles.toml` or `/etc/platform/backup.env`; `systemctl restart baldosa@tiles` (the backup reads its file at each run) |
 | Database password (containers, VPN) | `sudo platform/postgres/setup-host.sh --rotate <role>`, then the app's `.env`. Native services have none (peer) |
@@ -73,13 +73,13 @@ showcase seed, so nothing is migrated: the new service starts empty and is seede
 1. **Before pushing**, on the VM, give the CMS its database (idempotent; the old checkout's script takes any
    name): `sudo /opt/platform/src/platform/postgres/setup-host.sh --databases cms`, then stop the old
    service, which holds port 8084 that `baldosa@cms.service` needs: `systemctl disable --now crm.service`.
-2. Edit `/etc/platform/backup.env`: `BACKUP_DATABASES="identity baldosa finexito cms"`.
+2. Edit `/etc/platform/backup.env`: `BACKUP_DATABASES="identity baldosa todos cms"`.
 3. Push `main` and let `deploy` run. Its `platform config` step creates the `cms` user,
    `/opt/cms/releases`, installs `baldosa@cms.service` and the new Caddyfile (`/cms/`, `cms_pages`); the releases put
    `cms-api` and `cms-web` in place, and identity's migration `0004_cms_roles.sql` renames granted `crm.*`
    roles to `cms.*`. `platform smoke` must pass `/cms/api/healthz` and `/cms/`.
 4. Seed the content: `platform run cms seed` (the VM's `just cms-seed`), then check a page, e.g.
-   `/baldosa/pages/…`.
+   `/tiles/pages/…`.
 5. Retire the old service and its leftovers (`platform config` never removes units):
    ```sh
    rm /etc/systemd/system/crm.service; systemctl daemon-reload   # stopped in step 1
@@ -142,7 +142,7 @@ To switch it on:
 3. On the VM, put the key and the webhook secret in `/etc/baldosa/secrets/messaging.toml`
    (`messaging.connectors.resend.api_key`, `messaging.connectors.resend.webhook_secret`;
    [`secrets.example.toml`](../../config/secrets.example.toml); `platform config` creates the file). The
-   senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `finexito@`, `store@` on
+   senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `todos@`, `store@` on
    `ehsandar.dev`); Resend sends from any address of a verified domain, so nothing else is needed. Messaging's
    schema and role in `baldosa` already exist (ADR-0034's cut-over; `setup-host.sh` lists `messaging` and is
    safe to run again), and the nightly dump of `baldosa` covers it.
@@ -200,13 +200,13 @@ release still runs on its own ledger, untouched by the migration.
 **Hold TTL:** Baldosa's `limits.store.hold_ttl_secs` must equal the store's `limits.wallet.hold_ttl_secs`
 (600 s by default on both sides); change both together.
 
-**Permissions:** identity's `[roles.member]` no longer has `baldosa.voucher.redeem` (members redeem with
-`store.wallet.voucher.redeem`); `baldosa.admin.wallet.resolve` is covered by `baldosa.admin.*`.
+**Permissions:** identity's `[roles.member]` no longer has `tiles.voucher.redeem` (members redeem with
+`store.wallet.voucher.redeem`); `tiles.admin.wallet.resolve` is covered by `tiles.admin.*`.
 
 ## 9. One-off: one database (the ADR-0034 cut-over)
 
 [ADR-0034](../../../docs/adr/0034-one-database-schema-per-app.md). Production still runs the release before
-ADR-0034: one database per app (`identity`, `tiles`, `finexito`, `cms`, `store`, and `messaging` if it was
+ADR-0034: one database per app (`identity`, `tiles`, `todos`, `cms`, `store`, and `messaging` if it was
 ever switched on), each with the app's tables in `public` and its own copy of the bus in `bus`. `main` since
 ADR-0034 reads and writes only `baldosa` (a schema per app, one bus) and runs a new app, `bus`. So the first
 release of `main` needs this cut-over first: **do not tag `main` before it**. It is the owner's to run,
@@ -233,11 +233,11 @@ On the laptop, with last night's dumps (read credentials for `baldosa-backups` i
 file; [backup & restore](backup-restore.md)):
 
 1. Start a throwaway `postgres:17` container and create the production roles in it, as plain logins:
-   `identity`, `tiles`, `finexito`, `cms`, `store`, `messaging`, `bus`, and `backup`.
+   `identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `bus`, and `backup`.
 2. Restore each app's dump into a database of its name, owned by the app's role (`pg_restore --no-owner
    --role=<app> -d <app>`).
 3. Build `baldosa` in it with the same script as production: in the container, source
-   `platform/postgres/platform-db.sh` and run `ensure_platform_db baldosa "" identity tiles finexito cms store
+   `platform/postgres/platform-db.sh` and run `ensure_platform_db baldosa "" identity tiles todos cms store
    messaging` (with `psql_root` and `log` defined as in `setup-host.sh`).
 4. Run steps 4–6 below against the container (`psql -h localhost -U postgres` instead of `sudo -u postgres
    psql`).
@@ -262,10 +262,10 @@ Fix anything here before touching production. Note how long step 5 took.
    systemctl stop platform-backup.timer     # no backup of half-moved databases tonight
    ```
 
-3. **Nothing waiting on the old buses.** For each old database (`identity tiles finexito cms store`, and
+3. **Nothing waiting on the old buses.** For each old database (`identity tiles todos cms store`, and
    `messaging` if it exists):
    ```bash
-   for db in identity tiles finexito cms store messaging; do
+   for db in identity tiles todos cms store messaging; do
      sudo -u postgres psql -X -At -d "$db" -c "SELECT '$db', status, count(*) FROM bus.deliveries
        WHERE status IN ('pending','running','failed','dead') GROUP BY status" 2>/dev/null
    done
@@ -280,7 +280,7 @@ Fix anything here before touching production. Note how long step 5 took.
    ```bash
    install -d -m 700 -o backup /var/backups/adr-0034
    install -d -m 700 -o postgres /var/backups/adr-0034-schemas   # step 6 writes here as postgres
-   for db in identity tiles finexito cms store messaging; do
+   for db in identity tiles todos cms store messaging; do
      sudo -u postgres psql -X -At -c "SELECT 1 FROM pg_database WHERE datname = '$db'" | grep -q 1 || continue
      sudo -u backup pg_dump -Fc -d "$db" -f "/var/backups/adr-0034/$db.dump"
    done
@@ -300,7 +300,7 @@ Fix anything here before touching production. Note how long step 5 took.
    lives in `baldosa`); then a dump of schema `<app>` alone, restored into `baldosa` with its owners. The
    old bus is left behind with the scratch copy.
    ```bash
-   for app in identity tiles finexito cms store messaging; do
+   for app in identity tiles todos cms store messaging; do
      sudo -u postgres psql -X -At -c "SELECT 1 FROM pg_database WHERE datname = '$app'" | grep -q 1 || continue
      tmp="adr0034_$app"
      sudo -u postgres psql -X -q -v ON_ERROR_STOP=1 \
@@ -334,7 +334,7 @@ Fix anything here before touching production. Note how long step 5 took.
        schemaname, tablename) FROM pg_tables WHERE schemaname = '$2' ORDER BY 1" \
        | sudo -u postgres psql -X -At -d "$1" -F ' ' | sort
    }
-   for app in identity tiles finexito cms store; do
+   for app in identity tiles todos cms store; do
      diff <(count "$app" public) <(count baldosa "$app") >/dev/null && echo "$app: same" || echo "$app: DIFFERENT"
    done
    ```
@@ -368,7 +368,7 @@ Fix anything here before touching production. Note how long step 5 took.
    backup-rehearse pg/baldosa/YYYY/MM/DD.dump` with read credentials) and add a line to its rehearsal log.
    Only then drop the old databases (and their staging copies, if any), and the cut-over dumps:
    ```bash
-   for db in identity tiles finexito cms store messaging; do
+   for db in identity tiles todos cms store messaging; do
      sudo -u postgres dropdb --if-exists "$db"; sudo -u postgres dropdb --if-exists "${db}_staging"
    done
    rm -r /var/backups/adr-0034 /var/backups/adr-0034-schemas

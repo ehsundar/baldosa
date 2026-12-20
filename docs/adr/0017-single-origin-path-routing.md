@@ -18,8 +18,8 @@ Everything is served from **`https://ehsandar.dev`**, routed by path in one Cadd
 | Path | Upstream |
 |---|---|
 | `/auth/*` | identity service (public port) |
-| `/baldosa/api/*` | Baldosa API, after `forward_auth`, prefix stripped |
-| `/baldosa/*` | Baldosa web app (built with Vite `base: '/baldosa/'`) |
+| `/tiles/api/*` | Baldosa API, after `forward_auth`, prefix stripped |
+| `/tiles/*` | Baldosa web app (built with Vite `base: '/tiles/'`) |
 | everything else | Finexito, until it moves under its own path |
 
 The Cloudflare Tunnel (ADR-0006) carries every hostname to `caddy:80`; TLS ends at Cloudflare and no port
@@ -36,7 +36,7 @@ Static objects stay on the R2 custom domain `baldosa-cdn.ehsandar.dev` (it is a 
 
 ## Consequences
 
-- Session cookies are host-only `__Host-` cookies on `ehsandar.dev`; the web app calls `/baldosa/api` on
+- Session cookies are host-only `__Host-` cookies on `ehsandar.dev`; the web app calls `/tiles/api` on
   its own origin, so CORS is unused in production.
 - Apps must be built for a path prefix (Vite `base`, Next.js `basePath`) and must not set cookies or
   storage that another app could misuse; HttpOnly cookies are set only by the identity service.

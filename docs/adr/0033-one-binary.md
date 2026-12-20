@@ -1,12 +1,12 @@
 # ADR-0033 · One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles`
 
-- **Status:** Accepted; "each app keeps its own database" superseded by [ADR-0034](0034-one-database-schema-per-app.md) (its own schema and role)
+- **Status:** Accepted; "each app keeps its own database" superseded by [ADR-0034](0034-one-database-schema-per-app.md) (its own schema and role); the naming in point 7 (what stays `baldosa`) superseded by [ADR-0038](0038-code-names-apart-from-product-labels.md)
 - **Date:** 2026-12-18
 
 ## Context
 
 Every server app was its own Cargo workspace with its own binary, lockfile, toolchain file, `target/`
-directory and command line: `identity`, `baldosa` (the wall), `finexito`, `cms`, `store`, `messaging`. Each
+directory and command line: `identity`, `baldosa` (the wall), `todos`, `cms`, `store`, `messaging`. Each
 `main.rs` did the same three things in its own way: load its config (`<APP>_` environment variables over a
 compiled-in `default.toml`), set up logging, and run HTTP listeners and its bus together in one `serve`.
 
@@ -18,7 +18,7 @@ That cost us twice:
 - **Shape.** Nothing said what an app is. Adding one meant copying another app's `main.rs`, and moving an
   app's bus work to another process, or several apps into one, was not possible without code changes.
 
-Also, "Baldosa" names both the product (the wall at `/baldosa`) and, in code, only one of the six apps
+Also, "Baldosa" names both the product (the wall at `/tiles`) and, in code, only one of the six apps
 inside a repository that is itself called `baldosa`.
 
 ## Decision
@@ -80,6 +80,6 @@ inside a repository that is itself called `baldosa`.
 - sqlx's macros need each crate's own dev database: each crate has a `sqlx.toml` naming its variable
   (`TILES_DATABASE_URL`, `STORE_DATABASE_URL`…, set in `.cargo/config.toml`); tests still read
   `DATABASE_URL` and run per crate (`just test`).
-- The VM's old units (`identity`, `baldosa-api`, `finexito`, `cms`, `store`, `messaging`), `/etc/<app>/env`
+- The VM's old units (`identity`, `baldosa-api`, `todos`, `cms`, `store`, `messaging`), `/etc/<app>/env`
   files and `/opt/<app>` directories were replaced in place on 2026-12-18 (`platform migrate-one-binary`,
   a one-off); the `baldosa` role, database and OS user were renamed `tiles`.

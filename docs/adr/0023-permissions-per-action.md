@@ -15,9 +15,9 @@ people later. And it must stay small.
 
 ## Decision
 
-1. **Every action needs a permission named after it:** `<app>.<action id>` (`baldosa.rental.create`,
-   `finexito.todos.quick_add`, `cms.admin.page.publish`). Admin screens need `<app>.admin.view`; a write
-   endpoint outside BUI names its own (`baldosa.media.upload`). The check is in each app's one action
+1. **Every action needs a permission named after it:** `<app>.<action id>` (`tiles.rental.create`,
+   `todos.todos.quick_add`, `cms.admin.page.publish`). Admin screens need `<app>.admin.view`; a write
+   endpoint outside BUI names its own (`tiles.media.upload`). The check is in each app's one action
    dispatcher, so a new action is covered without anyone remembering to add a check. Without the permission an
    action answers a BUI `error` (`forbidden`, "You don't have permission to do this."); a screen answers 403.
    Reading public content needs no permission.
@@ -32,8 +32,8 @@ people later. And it must stay small.
    that concern that app (`*` or `<id>.…`) and sends them as `X-Auth-Permissions`. Caddy strips the header
    from clients. Apps only ever ask "is this permission allowed" (`bui_server::permissions`); they never see
    role names.
-5. Roles from ADR-0022 keep their names: `admin` (`*`), `cms.editor` (`cms.admin.*`), `baldosa.admin`
-   (`baldosa.admin.*`). Baldosa's `auth.admin_emails` stays a bootstrap that grants `baldosa.*`.
+5. Roles from ADR-0022 keep their names: `admin` (`*`), `cms.editor` (`cms.admin.*`), `tiles.admin`
+   (`tiles.admin.*`). Baldosa's `auth.admin_emails` stays a bootstrap that grants `tiles.*`.
 
 ## Alternatives considered
 
@@ -42,7 +42,7 @@ people later. And it must stay small.
 | Roles only, apps map them (ADR-0022) | Fewest concepts | Rules scattered across apps; members uncontrolled |
 | Roles and their permissions in database tables | Editable without a deploy; ready for an admin screen | More tables and commands now; role changes unreviewed |
 | Per-user allow/deny overrides | Fine control per person | A second mechanism next to roles; harder to reason about |
-| Permission per resource group (`baldosa.rentals`) | Fewer names | Not "every action has a permission"; splitting later means renaming |
+| Permission per resource group (`tiles.rentals`) | Fewer names | Not "every action has a permission"; splitting later means renaming |
 | Every permission expanded in the header | Apps need no pattern matching | Identity would need every app's catalogue; long headers |
 
 ## Consequences

@@ -33,7 +33,7 @@ library meant to grow with each app. Finexito, the next app, already ran a React
    - the web package `@ehsandar/bui`: shadcn/ui components, the BUI renderer (one React component per BUI
      component), the app shell (routing, sheets, toasts, sign-in redirect) and an extension point for an
      app's own components and islands.
-   Apps (`baldosa/`, `finexito/`, …) depend on both. A component two apps need moves into BUI.
+   Apps (`baldosa/`, `todos/`, …) depend on both. A component two apps need moves into BUI.
 2. **Web stack for every app:** TypeScript (strict), React, Vite, Tailwind CSS v4 and **shadcn/ui** (copied
    into `@ehsandar/bui` the shadcn way, on Radix). Our own components live next to them in the same package.
 3. **Static builds only.** Every web app is `vite build` → static files served by Caddy from

@@ -45,8 +45,8 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
    Put the new tunnel id in [`platform/cloudflared/config.yml`](../../cloudflared/config.yml)
    (every hostname → `http://127.0.0.1:8000`; the id is not secret, the token is). `route dns` refuses a
    name that already has an A/AAAA record: delete that record in the dashboard first.
-4. **Web app** — no Cloudflare product to create: the gateway serves it at `https://ehsandar.dev/baldosa/`.
-   Cloudflare caches the hashed `/baldosa/assets/` files by their `Cache-Control`; no cache rule is needed.
+4. **Web app** — no Cloudflare product to create: the gateway serves it at `https://ehsandar.dev/tiles/`.
+   Cloudflare caches the hashed `/tiles/assets/` files by their `Cache-Control`; no cache rule is needed.
 5. **Cache rule** for `baldosa-cdn.ehsandar.dev`: eligible for cache, respect origin `Cache-Control`, do not cache 404.
    From M4: create an API token with *Zone → Cache Purge* only, for the publisher (`tiles.cloudflare.purge_token`).
 
@@ -106,14 +106,14 @@ is a follow-up), `SSH_DEPLOY_KEY` (a dedicated key, its public half in that user
 ## 5. Final checks [human]
 
 - [ ] `platform smoke` on the VM passes; `https://ehsandar.dev/` shows the landing page and
-      `https://ehsandar.dev/baldosa/` loads the app.
-- [ ] Sign-in works (Google, through `/auth/login?app=baldosa`); your account is admin.
+      `https://ehsandar.dev/tiles/` loads the app.
+- [ ] Sign-in works (Google, through `/auth/login?app=tiles`); your account is admin.
 - [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served with `access-control-allow-origin: https://ehsandar.dev` (else `just r2-apply`); an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.
 - [ ] `systemctl stop baldosa@tiles`: the wall still loads and browses (read-only); start it again.
 - [ ] `nmap` from outside shows only TCP 22 open (UDP 51820 shows `open|filtered` if the VPN is set up).
 - [ ] The next day `journalctl -u platform-backup` shows a successful run and the dumps are in
       `baldosa-backups`; then run the restore rehearsal ([backup & restore](backup-restore.md)).
-- [ ] External uptime check on `/baldosa/api/readyz` configured.
+- [ ] External uptime check on `/tiles/api/readyz` configured.
 
 ## 6. Maintenance
 

@@ -1,6 +1,6 @@
 # The app template
 
-Every server app (identity, tiles, finexito, cms, store, messaging, bus) is a library crate that implements
+Every server app (identity, tiles, todos, cms, store, messaging, bus) is a library crate that implements
 `kit::App`, and the one binary `baldosa` (`cli/`) runs it ([ADR-0033](../../docs/adr/0033-one-binary.md)). This page is
 the template: follow it for a new app, and when an app differs, fix the app or this page.
 
@@ -100,7 +100,7 @@ Git, optional; `config/secrets.example.toml` shows its shape), `platform/config/
 |---|---|---|---|
 | identity | `identity` | 8081 | 8082 |
 | tiles (Baldosa) | `tiles` | 8080 | 8090 |
-| finexito | `finexito` | 8083 | — |
+| todos | `todos` | 8083 | — |
 | cms | `cms` | 8084 | 8087 |
 | store | `store` | 8085 | 8086 |
 | messaging | `messaging` | 8088 | 8089 |

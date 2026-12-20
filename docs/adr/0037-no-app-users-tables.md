@@ -20,7 +20,7 @@ What each one used it for (the inventory this decision was made from):
 | App | Reads and writes of `users` | What they need |
 |---|---|---|
 | tiles | created on first request (`auth::upsert_platform_user`, with the **welcome bonus** in the same transaction); email, avatar and **role** refreshed from the headers and from `auth.admin_emails` (`sync_roles` at start-up); `display_name` edited by `profile.update`; **status** set by Baldosa's own suspend / restore (admin screen and CLI); an in-process `UserCache`; a store grant for an unseen id created the user from identity's internal API; `ads::apply_saved` skipped owners never seen | the caller's profile and permissions; the Baldosa display name and suspension; the welcome bonus once; tile owners' names and avatars in published tiles; owners' and reporters' names in admin reports, the audit log and the users screen; a row to lock so one member's rentals serialise |
-| finexito | `ensure_user` on first request; admin counts of people and new people, a per-person usage list with emails; a join for a task body's owner email | the caller's id; who uses Finexito (counts) |
+| todos | `ensure_user` on first request; admin counts of people and new people, a per-person usage list with emails; a join for a task body's owner email | the caller's id; who uses Finexito (counts) |
 | cms | `ensure_user` with the display name; documents' owners, pages' editors and publishers, shares' adders and the audit log show names; the media route locks the owner's row; the internal API creates rows for documents made on someone's behalf | the caller; other people's names |
 | store | `ensure_user` with email and name; orders, invoices, the wallet accounts list, the audit log and product revisions show email and name; checkout locks the buyer's row so two purchases serialise | the caller; buyers' and admins' names and emails |
 
@@ -55,8 +55,8 @@ cross-schema reads, shared tables or cross-app transactions.
    chooses, `suspended_at`, `suspended_by`, `created_at`): its row is created on the member's first
    request, in one transaction with the welcome bonus, which is how the bonus stays once per person. A
    request reads it by primary key (suspension in Baldosa still makes the caller a visitor).
-6. **Baldosa admins are recognised only by platform permissions** (`baldosa.admin.view` for the screens,
-   `baldosa.admin.*` for the actions). `auth.admin_emails`, `auth::sync_roles`, the `role` column and
+6. **Baldosa admins are recognised only by platform permissions** (`tiles.admin.view` for the screens,
+   `tiles.admin.*` for the actions). `auth.admin_emails`, `auth::sync_roles`, the `role` column and
    `UserCache` (`auth.user_cache_secs`, `auth.user_cache_max_entries`) are removed. `UserView.role` stays in
    the API, derived from the permission.
 7. **Foreign keys to `users(id)` become plain `uuid` columns.** The migrations drop each foreign key and the

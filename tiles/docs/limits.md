@@ -64,7 +64,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Active rentals per user | **50** tiles |
 | Max single rental / renewal | **365** days |
 | Max total paid-up period ahead of now (`max_paid_ahead_days`): no purchase or extension may make a tile reset later than this | **60** days |
-| Rental reminder lead (`expiry_reminder_secs`): `baldosa.rental-expiring` goes this long before a paid period ends, once per end; a shorter period gets none | **86 400** s (a day) |
+| Rental reminder lead (`expiry_reminder_secs`): `tiles.rental-expiring` goes this long before a paid period ends, once per end; a shorter period gets none | **86 400** s (a day) |
 | Rentals reminded per pass of `rentals-remind` (`reminders_per_pass`) | **200** |
 | Admin grant per action (`limits.coins.admin_grant_max`; also caps `coins.welcome_bonus`) | **1 000 000** coins |
 | Grant memo (`limits.coins.memo_max`) | ≤ **200** chars |
@@ -210,7 +210,7 @@ Content links (ADR-0029, [Templates and documents](../../cms/docs/content-templa
   CMS's document events arrive on the bus.
 - Finexito `[limits.cms]`: `request_timeout_secs`, `sweep_batch` (descriptions
   re-sent per sweep) and `resync_after_secs` (how old a pending description must be before the sweep re-sends
-  it); plus `[limits.bus]`. Override with `finexito.limits.cms.<KEY>`.
+  it); plus `[limits.bus]`. Override with `todos.limits.cms.<KEY>`.
 - The CMS: `[limits.documents]` (fields per template, text and Markdown sizes, items per list field,
   documents per owner, document size, projection text, page size, revisions kept, signature tolerance), `[limits.images]` (as §2) and `[limits.bus]`; override with `cms.limits.<GROUP>.<KEY>`.
 

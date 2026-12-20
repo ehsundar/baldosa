@@ -7,7 +7,7 @@
 
 ## Context
 
-Every app has its own database (`identity`, `tiles`, `finexito`, `cms`, `store`, `messaging`), its own role,
+Every app has its own database (`identity`, `tiles`, `todos`, `cms`, `store`, `messaging`), its own role,
 and its own copy of the bus in a `bus` schema inside that database (ADR-0027). Apps talk to each other over
 signed HTTP on loopback, and every event that crosses apps is carried by hand:
 
@@ -16,7 +16,7 @@ CMS: document.saved on the CMS bus → subscription deliver.tiles → POST /inte
 tiles: check signature → publish cms.document.saved on the tiles bus (dedup cms:<id>) → ads-project
 ```
 
-That is five such links today (CMS → tiles, CMS → finexito, CMS → messaging, identity → messaging,
+That is five such links today (CMS → tiles, CMS → todos, CMS → messaging, identity → messaging,
 store → apps), each with its own endpoint, signing, dedup key and tests. One story is split across two or
 three buses, linked only by ids, so following it means opening several admin sections and matching ids by
 hand. A single bus admin section would have to fan out to six databases. Cross-database joins are impossible
@@ -29,7 +29,7 @@ PostgreSQL schemas and roles give the same boundary inside one database.
 ## Decision
 
 1. **One database per environment:** `baldosa` (production), `baldosa_staging`, `baldosa_dev`.
-2. **A schema per app**, named after the app: `identity`, `tiles`, `finexito`, `cms`, `store`,
+2. **A schema per app**, named after the app: `identity`, `tiles`, `todos`, `cms`, `store`,
    `messaging`. Schema names are the same in every environment; only the database and role names
    differ. Each app keeps its own login role (production `<app>`, peer over the socket as today;
    staging `<app>_staging`; dev `<app>_dev`), which **owns its schema**; the app's connections set
@@ -83,7 +83,7 @@ PostgreSQL schemas and roles give the same boundary inside one database.
   been rehearsed from the new backup. **Bus history is not carried over** (the owner, 2026-12-18: the
   apps are new); the old buses are dropped with the old databases.
 - Development started fresh: `baldosa_dev` holds no data from the per-app `_dev` databases, which the
-  owner dropped on 2026-12-19 (`identity_dev`, `tiles_dev`, `finexito_dev`, `cms_dev`, `store_dev`,
+  owner dropped on 2026-12-19 (`identity_dev`, `tiles_dev`, `todos_dev`, `cms_dev`, `store_dev`,
   `messaging_dev`, `bus_dev`); no script creates them any more.
 
 ## Steps
@@ -110,6 +110,6 @@ PostgreSQL schemas and roles give the same boundary inside one database.
    rehearsed. **Done on 2026-12-19** (release `453c62f`, from the laptop, `just release`): rehearsed on the
    laptop with that day's dumps, the apps were down for about five minutes, every table's row count matched,
    a dump of `baldosa` was restored into a scratch database and matched (108 tables), and the old
-   databases (`identity`, `tiles`, `finexito`, `cms`, `store` and their empty `_staging` copies) were
+   databases (`identity`, `tiles`, `todos`, `cms`, `store` and their empty `_staging` copies) were
    dropped. Their last dumps stay in `/var/backups/adr-0034` on the VM until the first nightly backup of
    `baldosa` has been rehearsed from R2.

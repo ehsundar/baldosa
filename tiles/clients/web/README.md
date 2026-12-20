@@ -2,11 +2,11 @@
 
 TypeScript (strict) + Vite + a hand-written WebGL2 wall, with everything around it drawn by the shared
 `@ehsandar/bui` (React, shadcn/ui; [ADR-0020](../../../docs/adr/0020-shared-bui-react-shadcn-static-web.md)). A static
-build served at `/baldosa/`.
+build served at `/tiles/`.
 
 ```sh
 pnpm install    # from the repository root: one workspace for every web package
-pnpm dev        # http://127.0.0.1:5173/baldosa/ (needs the API for /v1/config; or open /?fixture=64)
+pnpm dev        # http://127.0.0.1:5173/tiles/ (needs the API for /v1/config; or open /?fixture=64)
 pnpm typecheck  # tsc --noEmit
 pnpm lint       # eslint + prettier --check
 pnpm test       # vitest run (every case of contracts/grid_vectors.json, the shell, the islands)
@@ -45,5 +45,5 @@ Requests send `Baldosa-UI: 1.1`, `Baldosa-Client: web/<version>` and
 `/dev/gallery` shows every fixture (add `?fixture=64` to run without a server).
 
 Development without a server: `/?fixture=N` serves a synthetic N × N world through a fake `fetch`.
-Profiling: `/?fixture=256&bench=600` runs a scripted pan-and-zoom and logs `baldosa bench` (also
-`window.__baldosaBench`); `pnpm bench` automates this in headless Chrome (`CHROME_PATH` to override).
+Profiling: `/?fixture=256&bench=600` runs a scripted pan-and-zoom and logs `tiles bench` (also
+`window.__tilesBench`); `pnpm bench` automates this in headless Chrome (`CHROME_PATH` to override).

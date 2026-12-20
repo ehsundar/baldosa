@@ -22,7 +22,7 @@ which every app already has; no broker process.
 
 | Term | Meaning |
 |---|---|
-| **App** | Who owns a topic, subscription or schedule: `identity`, `tiles`, `finexito`, `cms`, `store`, `messaging` |
+| **App** | Who owns a topic, subscription or schedule: `identity`, `tiles`, `todos`, `cms`, `store`, `messaging` |
 | **Topic** | `<app>.<event>`, dotted: `store.order.paid`, `store.grant.issued`, `identity.user.created`. Only `<app>` publishes it |
 | **Message** | `topic`, JSON `payload`, optional `key` (ordering), `dedup_key`, `correlation_id`, `causation_id`, `available_at` |
 | **Subscription** | `<app>.<name>`: an app's consumer of a topic pattern (any app's: `store.grant.*`, `*.grant.result`), with its retry policy. Each gets its own copy (fan-out) |
@@ -228,14 +228,14 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `tiles.wallet.capture`, `.release`, `.grant`, `.reconcile` | Baldosa's coin calls to the store's wallet | `tiles.wallet-*` |
 | `tiles.tile-images.render`, `.sweep` | Baldosa (CMS link on) | `tiles.tile-images-render`, `tiles.tile-images-sweep` |
 | `tiles.idempotency.sweep` | Baldosa's schedule | `tiles.idempotency-sweep` |
-| `tiles.grant.result` | Baldosa's answer to a `baldosa.*` grant | `store.lines` (`*.grant.result`) |
+| `tiles.grant.result` | Baldosa's answer to a `tiles.*` grant | `store.lines` (`*.grant.result`) |
 | `tiles.messaging.request` | Baldosa asks for a message (`messaging_client::request`) | `messaging.requests` (`*.messaging.request`) |
-| `finexito.task-body.sync`, `finexito.task-bodies.sweep` | Finexito: a description to the CMS | `finexito.task-body-sync`, `finexito.task-bodies-sweep` |
-| `cms.document.saved`, `cms.document.deleted` | the CMS, in the document's transaction ([Templates and documents](../../cms/docs/content-templates.md) §8) | `tiles.ads-project`, `finexito.task-body-project`, `messaging.copy-check` (each `cms.document.*`, filtering on template) |
+| `todos.task-body.sync`, `todos.task-bodies.sweep` | Finexito: a description to the CMS | `todos.task-body-sync`, `todos.task-bodies-sweep` |
+| `cms.document.saved`, `cms.document.deleted` | the CMS, in the document's transaction ([Templates and documents](../../cms/docs/content-templates.md) §8) | `tiles.ads-project`, `todos.task-body-project`, `messaging.copy-check` (each `cms.document.*`, filtering on template) |
 | `cms.page.created`, `.updated`, `.published`, `.unpublished`, `.deleted` | the CMS (`cms::content::events`); key = page id | none yet |
 | `cms.media.image.submitted`, `cms.media.image.settled`, `cms.media.cleanup` | the CMS's picture processing and daily cleanup | `cms.media-process`, `cms.documents-image-settled`, `cms.media-cleanup` |
 | `store.stripe.event`, `store.payment.result`, `store.payment.settle`, `store.order.paid`, `store.order.refunded` | the store's checkout ([Store §5](../../store/docs/store.md#5-events-the-pubsub-interface)) | `store.payments`, `store.settlement`, `store.orders`, `store.fulfil`, `store.receipt` |
-| `store.grant.issued`, `store.grant.revoke_requested` | the store, per order line ([Store contract](../../store/docs/store-contract.md)) | `store.wallet` (coin grants), `tiles.grants` (`baldosa.*` grant types) |
+| `store.grant.issued`, `store.grant.revoke_requested` | the store, per order line ([Store contract](../../store/docs/store-contract.md)) | `store.wallet` (coin grants), `tiles.grants` (`tiles.*` grant types) |
 | `store.grant.result` | the store's answer for its own (`wallet`) grants | `store.lines` |
 | `store.wallet.hold.expire`, `store.stripe.reconcile`, `store.subscribers.refresh`, `store.lines.dead_scan`, `store.idempotency.sweep` | the store's delayed messages and schedules | `store.holds`, `store.stripe-reconcile`, `store.subscribers-refresh`, `store.dead-scan`, `store.idempotency-sweep` |
 | `store.messaging.request` | the store asks for receipts | `messaging.requests` |

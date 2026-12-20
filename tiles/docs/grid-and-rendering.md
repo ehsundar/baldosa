@@ -277,7 +277,7 @@ to `[s_min, s_max]` first.
 
 ### 7.2 Deep links
 
-A tile is shared as `https://ehsandar.dev/baldosa/@{x},{y}` (e.g. `/@12,-4`), optionally with the zoom as
+A tile is shared as `https://ehsandar.dev/tiles/@{x},{y}` (e.g. `/@12,-4`), optionally with the zoom as
 `/@{x},{y},{z}z` (e.g. `/@12,-4,48z`). The path is exactly `/@`, an integer, `,`, an integer, and
 optionally `,` and the zoom; each integer is an optional `-` and one or more ASCII digits (leading zeros
 allowed) whose value fits in `i32`. The zoom is the tile size in dp: one or more ASCII digits followed by a

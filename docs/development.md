@@ -47,16 +47,16 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   │   ├── sqlx.toml                # the macros read TILES_DATABASE_URL
 │   │   └── .sqlx/                   # sqlx offline query cache (checked in)
 │   ├── clients/
-│   │   ├── web/                     # TypeScript + Vite + WebGL2 wall, React + @ehsandar/bui (served under /baldosa/)
+│   │   ├── web/                     # TypeScript + Vite + WebGL2 wall, React + @ehsandar/bui (served under /tiles/)
 │   │   │   └── src/                 # shell/ grid/ bui/ islands/ gen/ (generated, do not edit)
 │   │   └── ios/                     # Swift + SwiftUI + Metal
 │   └── infra/
 │       ├── docker-compose.dev.yml   # local: minio + gateway (Caddy on :8000), project `baldosa`
 │       ├── minio/init.sh            # creates baldosa-public (anonymous read) and baldosa-private
 │       └── r2/                      # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
-├── finexito/                        # the task manager (finexito/docs/finexito.md)
-│   ├── server/                      # crate `finexito`: axum, hand-written SQL, BUI screens and actions
-│   └── web/                         # createApp from @ehsandar/bui (served under /finexito/)
+├── todos/                        # the task manager (todos/docs/todos.md)
+│   ├── server/                      # crate `todos`: axum, hand-written SQL, BUI screens and actions
+│   └── web/                         # createApp from @ehsandar/bui (served under /todos/)
 ├── cms/                             # content: pages, blog, mounts and embeds (cms/docs/cms.md)
 │   ├── server/                      # crate `cms`: axum, hand-written SQL, templates and documents, admin screens
 │   │   └── seed/                    # showcase content (`just cms-seed`)
@@ -99,7 +99,7 @@ flowchart LR
     core[tiles-core::grid] -- gen-contracts --> gv[tiles/contracts/grid_vectors.json]
 
     bui -- quicktype --> ts[web: src/gen/*.ts]
-    bui -- quicktype --> sw[ios: BaldosaBUI/Generated/*.swift]
+    bui -- quicktype --> sw[ios: TilesBUI/Generated/*.swift]
     oas -- openapi-typescript --> ts
     pub[tiles/contracts/public/*.schema.json] -- json-schema-to-typescript --> ts
     oas -- swift-openapi-generator --> sw
@@ -162,10 +162,10 @@ See the [local development runbook](runbooks/local-development.md).
 
 | Service | Local URL |
 |---|---|
-| **Gateway (use this)** | `http://localhost:8000/baldosa/` (web), `/baldosa/api` (API), `/auth` (identity) |
+| **Gateway (use this)** | `http://localhost:8000/tiles/` (web), `/tiles/api` (API), `/auth` (identity) |
 | API (direct, no identity headers) | `http://localhost:8080` |
 | Identity service | `http://localhost:8081` (public), `:8082` (internal) |
-| Web client (Vite, direct) | `http://localhost:5173/baldosa/` |
+| Web client (Vite, direct) | `http://localhost:5173/tiles/` |
 | Store | `http://localhost:8000/store/` (gateway); server `:8085` (public), `:8086` (internal); Vite `:5177`; Baldosa's internal listener `:8090` |
 | Bus | server `:8091` (the admin site's Bus section through `/bus/api`, every app's part of the bus; the upkeep: expired leases, pruning); no web app |
 | Messaging | server `:8088` (public: its admin section through `/messaging/api`), `:8089` (internal: apps, the CMS, identity); no web app; each app's inbox through the gateway at `/<app>/inbox` (`messaging_inbox`). Message wording comes from the CMS: on a fresh database, `just cms-seed` then `cms resend --app messaging` |

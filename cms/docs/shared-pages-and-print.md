@@ -30,7 +30,7 @@ include public fragments.
 
 The CMS already receives `X-Auth-User-Id` on every screen route, through `/c/api` and every app's
 `/pages/…` mount (`forward_auth` in `cms_pages`); public screens just ignore it today. A restricted page
-works the same in the `site` space and in a mounted space (`/baldosa/pages/…`).
+works the same in the `site` space and in a mounted space (`/tiles/pages/…`).
 
 - Restricted screens are sent with `Cache-Control: private, no-store` (their `ETag`s stay).
 - Restricted pages are never listed: not on `/blog`, not in the home's blog embed, nor in any later list,

@@ -1,6 +1,6 @@
 +++
-# The wording of baldosa.rental-expiring (messaging/server/templates/baldosa.rental-expiring.toml). `cms seed`
-# creates the CMS document `messaging.copy` with external_ref message:baldosa.rental-expiring from these
+# The wording of tiles.rental-expiring (messaging/server/templates/tiles.rental-expiring.toml). `cms seed`
+# creates the CMS document `messaging.copy` with external_ref message:tiles.rental-expiring from these
 # fields; after that, editors change it in the CMS. Parameters: {{x}}, {{y}}, {{ends_at}} (a date and time),
 # {{grace_days}}, {{tile_url}} (a link) and {{ad_title}} (may be empty).
 email_subject = "Your tile at {{x}}, {{y}} is paid until {{ends_at}}"

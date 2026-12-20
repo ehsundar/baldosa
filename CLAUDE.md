@@ -2,7 +2,7 @@
 
 This repository holds everything served on `ehsandar.dev` (ADR-0019): **Baldosa** (`tiles/`, its code name: a wrapping,
 zoomable wall of square tiles that people rent with internal coins), the platform sign-in service
-(`identity/`), **Finexito** (`finexito/`: a task manager, `finexito/docs/finexito.md`), the **CMS** (`cms/`: pages, the
+(`identity/`), **Finexito** (`todos/`: a task manager, `todos/docs/todos.md`), the **CMS** (`cms/`: pages, the
 blog and content other apps mount or embed, `cms/docs/cms.md`), the **store** (`store/`: products sold as
 grants to apps, Stripe, invoices, refunds, and the platform coin wallet, `store/docs/store.md`; its wire contract
 with apps is `store/docs/store-contract.md`), the shared server-driven
@@ -21,8 +21,13 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
   start, serve, consume, its own commands in `<app>::cli`), compiled into the `baldosa` binary
   (`baldosa serve [app…]`, `baldosa <app> <command>`). One configuration tree, `[<app>]` per app; each app
   keeps its own role and OS user, named after it. — ADR-0033, `kit/docs/app-template.md`
+- **Code names are fixed and apart from product labels.** Each app has one code name for everything in
+  code and operations (crate, folder, schema, config, app id, URL, permissions, CMS space, templates, bus):
+  the tile wall is `tiles`, the task manager `todos`. `baldosa` names only the platform (the binary, the
+  databases, `BALDOSA_*`, `baldosa@<app>`, the BUI protocol's headers). "Baldosa" and "Finexito" are
+  product labels: plain text where people read them, no brand configuration. — ADR-0038
 - **One database, a schema per app** (`baldosa`; `baldosa_dev` in development): each app's role owns its
-  schema (`identity`, `tiles`, `finexito`, `cms`, `store`, `messaging`) and its SQL stays unqualified (the
+  schema (`identity`, `tiles`, `todos`, `cms`, `store`, `messaging`) and its SQL stays unqualified (the
   app's connections put its schema first, `kit::db`). **No reads, writes, joins or foreign keys across
   app schemas** unless the owner has approved that specific grant; it is then a migration of the owning
   app, listed in `docs/development.md` ("Cross-schema grants"). — ADR-0034

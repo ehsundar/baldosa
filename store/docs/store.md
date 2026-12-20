@@ -13,7 +13,7 @@
 products** for every app, for money in any currency (Stripe) or for coins. It owns everything about a sale: the catalogue,
 orders, payments, invoices, refunds, history and, later, subscriptions. It does **not** know what a product
 *means*. A product is a price plus a list of **grants**, small JSON payloads addressed to an app
-(`baldosa.tile_pass × 3`). When an order is paid the store **publishes grant events**; the app that owns
+(`tiles.tile_pass × 3`). When an order is paid the store **publishes grant events**; the app that owns
 the grant type subscribes, turns the JSON into something real (passes, a plan, a feature) and answers with
 an acknowledgement. Payments and fulfilment run on the shared Postgres [bus](../../bus/docs/bus.md): deliveries are retried with
 back-off, land in a dead-letter list the admin can see and replay, and every step is kept as history. Next to the shop, in the same service and database, lives the **wallet**: the
@@ -54,7 +54,7 @@ flowchart LR
     stripe[[Stripe]] -- webhook /store/api/webhooks/stripe --> gw
     st -- Checkout Sessions, refunds --> stripe
     st -- socket, peer --> pg[(PostgreSQL baldosa<br/>schema store, schema bus)]
-    st -- store.grant.* on the bus --> ba[baldosa]
+    st -- store.grant.* on the bus --> ba[tiles]
     ba -- tiles.grant.result on the bus --> st
     st -- grant types, describe: signed HTTP --> ba
     ba -- holds / capture / release --> st
@@ -72,15 +72,15 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    plan[Plan<br/>baldosa-tiles] --> p1[Product<br/>tiles-3-renew-2]
+    plan[Plan<br/>tiles-passes] --> p1[Product<br/>tiles-3-renew-2]
     p1 --> rev[Revision 3<br/>immutable JSON + app displays]
     rev --> price1[Price 10.00 USD]
     rev --> price2[Price 45 coins]
-    rev --> g1[Grant baldosa.tile_pass × 3]
-    rev --> g2[Grant baldosa.renewal_pass × 2]
+    rev --> g1[Grant tiles.tile_pass × 3]
+    rev --> g2[Grant tiles.renewal_pass × 2]
 ```
 
-- A **plan** groups products for one page (`/store/plans/baldosa-tiles`): slug, name, description (or a CMS
+- A **plan** groups products for one page (`/store/plans/tiles-passes`): slug, name, description (or a CMS
   fragment), order, visibility. Apps link straight to a plan, optionally with `?return=` (their own path).
 - A **product** has a stable `sku` and a series of immutable **revisions**. Saving the JSON creates a new
   revision; orders point at the revision they were bought from, so history, invoices and refunds never change
@@ -111,13 +111,13 @@ flowchart LR
 ```json
 {
   "sku": "tiles-3-renew-2",
-  "plan": "baldosa-tiles",
+  "plan": "tiles-passes",
   "name": "Starter pack",
   "description": "Three tiles for a month, and two extra months.",
   "prices": { "usd": 1000, "eur": 950, "gbp": 800, "jpy": 1500, "coin": "auto:usd" },
   "grants": [
-    { "type": "baldosa.tile_pass", "quantity": 3, "params": { "days": 30 } },
-    { "type": "baldosa.renewal_pass", "quantity": 2, "params": { "days": 30 } }
+    { "type": "tiles.tile_pass", "quantity": 3, "params": { "days": 30 } },
+    { "type": "tiles.renewal_pass", "quantity": 2, "params": { "days": 30 } }
   ],
   "max_per_user": null
 }
@@ -261,21 +261,21 @@ their grant types are and how to describe one. Nothing about Baldosa or Finexito
 Each app is registered in the store's config, not in code:
 
 ```toml
-[subscribers.baldosa]
+[subscribers.tiles]
 internal_url = "http://127.0.0.1:8090/internal/store"   # the app's internal listener
-secret = ""          # HMAC key for the store's calls and the app's calls back (store.subscribers.baldosa.secret)
+secret = ""          # HMAC key for the store's calls and the app's calls back (store.subscribers.tiles.secret)
 app = "tiles"        # the app on the bus that answers for its grant types (empty: the subscriber id)
 ```
 
 On start-up and every few minutes the store calls `GET {internal_url}/grant-types` and caches the answer:
 
 ```json
-[{ "type": "baldosa.tile_pass", "name": "Tile pass", "unit": "pass",
+[{ "type": "tiles.tile_pass", "name": "Tile pass", "unit": "pass",
    "revocable": true, "params_schema": { "type": "object", "required": ["days"],
      "properties": { "days": { "type": "integer", "minimum": 1, "maximum": 60 } } } }]
 ```
 
-A type must start with the subscriber's id (`baldosa.`), so apps cannot claim each other's grants.
+A type must start with the subscriber's id (`tiles.`), so apps cannot claim each other's grants.
 `wallet.*` belongs to the store.
 
 ### 5.2 Describing a grant (display)
@@ -552,8 +552,8 @@ Today's `store/catalogue.json`:
 
 | Plan | SKU | Price | Grants |
 |---|---|---|---|
-| Baldosa tiles | `tile-1` | 4.00 USD, 3.80 EUR or auto | `baldosa.tile_pass × 1 {days: 30}` |
-| Baldosa tiles | `tiles-3-renew-2` | 10.00 USD, 9.50 EUR, 8.00 GBP or auto | `baldosa.tile_pass × 3 {days: 30}`, `baldosa.renewal_pass × 2 {days: 30}` |
+| Baldosa tiles | `tile-1` | 4.00 USD, 3.80 EUR or auto | `tiles.tile_pass × 1 {days: 30}` |
+| Baldosa tiles | `tiles-3-renew-2` | 10.00 USD, 9.50 EUR, 8.00 GBP or auto | `tiles.tile_pass × 3 {days: 30}`, `tiles.renewal_pass × 2 {days: 30}` |
 | Coins | `coins-100` | 20.00 USD, 19.00 EUR | `wallet.coins × 100` |
 | Coins | `coins-550` | 100.00 USD, 95.00 EUR | `wallet.coins × 550` |
 
@@ -571,11 +571,11 @@ Today's `store/catalogue.json`:
 Nothing else changes in the store. Removing an app: delete its block; its products go off sale, its
 unanswered grants wait (or are dead-lettered) and its history stays.
 
-**Baldosa** (first subscriber, phase 1 built 2026-12-12): `baldosa.tile_pass {days}` and
-`baldosa.renewal_pass {days}`, kept as per-user pass lots (`pass_grants`, a small ledger of its own, keyed by
+**Baldosa** (first subscriber, phase 1 built 2026-12-12): `tiles.tile_pass {days}` and
+`tiles.renewal_pass {days}`, kept as per-user pass lots (`pass_grants`, a small ledger of its own, keyed by
 `grant_id`); rent and renew screens offer "Use a tile pass (2 left)" / "Use a renewal pass" next to paying
 with coins (`pay_with: "pass"` on `rental.create` / `rental.renew`, no new permission); the wallet shows
-"Your passes" and, on the web, "Buy passes" (`/store/plans/baldosa-tiles?return=/baldosa/wallet`); revoke
+"Your passes" and, on the web, "Buy passes" (`/store/plans/tiles-passes?return=/tiles/wallet`); revoke
 takes back unused passes and reports `used`. Internal listener `127.0.0.1:8090` (`[store]`,
 `tiles.store.internal_listen`, `tiles.store.secret`). A grant for a user Baldosa has never seen
 creates the user from identity's profile first (identity unreachable → `409`). An empty
@@ -587,7 +587,7 @@ and only coin payments, balances and grants fail (`wallet_unavailable`). Details
 the store, balances from the wallet ([Coins §6.1](../../tiles/docs/coins-and-rentals.md#61-paying-from-the-platform-wallet)).
 Baldosa's own ledger is retired ([ADR-0028](../../docs/adr/0028-baldosa-local-ledger-retired.md)); a database that held
 coins moves them first ([Platform runbook §7](../../platform/docs/runbooks/platform.md)).
-**Finexito** later: e.g. `finexito.plan {plan, days}` extending a Plus period, with limits per tier in its
+**Finexito** later: e.g. `todos.plan {plan, days}` extending a Plus period, with limits per tier in its
 config. The store needs no change for it.
 
 ## 15. Build order

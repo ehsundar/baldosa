@@ -51,7 +51,7 @@ Quality bar at the last commit:
   **server-issued single-use nonce**), dev sign-in `POST /v1/auth/dev` only when `[tiles] dev_auth` is on, opaque
   hashed sessions (`__Host-` cookie in production, bearer for native), CSRF via `X-Baldosa-Client`, admin role
   from `auth.admin_emails` re-checked on every request (since replaced: admins are the platform permission
-  `baldosa.admin.*`, and no app keeps a users table, ADR-0037).
+  `tiles.admin.*`, and no app keeps a users table, ADR-0037).
 - Web: Lit BUI renderer, side panel ≥ 900 px / bottom sheet, History API routing, `/dev/gallery`, tile sheet
   (pre-built public screen from the bucket + per-user actions from the API), sign-in island.
 
@@ -108,7 +108,7 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
 Live at `https://ehsandar.dev` ([Infrastructure](../platform/docs/infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
 Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and Baldosa's API as systemd
 units (since 2026-12-18 one binary, `baldosa@<app>`), Baldosa's web build and the landing page (`/`) as static directories. No containers. Finexito's
-rewrite (Rust server + `@ehsandar/bui` web app at `/finexito`, [Finexito](../finexito/docs/finexito.md)) is in the
+rewrite (Rust server + `@ehsandar/bui` web app at `/todos`, [Finexito](../todos/docs/todos.md)) is in the
 repository and deploys with the rest; live since 2026-12-06. One PostgreSQL on the host; Rust services use the Unix socket with `peer` authentication; the
 nightly backup is a systemd timer. Verified on 2026-12-05: every public route, the redirects of the old
 hostnames, cache headers, release / rollback on the VM, admin commands through `platform run`, and a backup
@@ -138,10 +138,10 @@ Still open for a human:
 contracts (`bui/rust`, `bui/contracts`), the axum plumbing `bui-server` (`bui/server`), and the web package
 `@ehsandar/bui` (`bui/web`: shadcn/ui, the renderer, an app shell; `just gallery`). BUI 1.1 adds `menu`,
 checkbox rows, row badges and indent; 1.0 clients get fallbacks from the server. Finexito's todo app is
-rewritten on it ([Finexito](../finexito/docs/finexito.md)), and Baldosa's web client moved from Lit to it: the wall is
-unchanged, the shell, panel, dock and islands are React. Live since 2026-12-06: Finexito at `/finexito`
+rewritten on it ([Finexito](../todos/docs/todos.md)), and Baldosa's web client moved from Lit to it: the wall is
+unchanged, the shell, panel, dock and islands are React. Live since 2026-12-06: Finexito at `/todos`
 (its migration created its tables next to the old app's, which are left in place), Baldosa's React client at
-`/baldosa`.
+`/tiles`.
 
 ## CMS and platform roles — 2026-12-06
 
@@ -166,13 +166,13 @@ service registers, each serving its own section with the admin kit (`bui_server:
 Sections: Platform (identity at `/auth/admin`: people, suspend/restore/sign out, grant/revoke roles within the
 admin's own access, roles, sign-ins, `admin_audit`), Baldosa, the CMS and Finexito (new: usage counts). The
 shared shell can mount other apps' routes; a stopped app shows as offline, a removed one disappears. New roles
-`platform.admin` and `finexito.admin`. Fixed on the way: the gateway's verify cache was re-stamped on every hit,
+`platform.admin` and `todos.admin`. Fixed on the way: the gateway's verify cache was re-stamped on every hit,
 so role changes from `baldosa identity admin grant` never reached someone using the site continuously.
 Verified locally end to end through the gateway (sections per role, mounted routes, search, suspend → sessions
 end → restore, audit, an app stopped → offline, the narrow-screen menu). **Live since 2026-12-09**: the deploy of
 `9738b67` released `admin-web` to `/srv/www/admin` (`https://ehsandar.dev/admin/` answers) and identity runs its
 migration `0005_admin_audit` on start. The owner needs nothing new (`admin` already sees every section); grant
-others `platform.admin`, `finexito.admin`… as needed.
+others `platform.admin`, `todos.admin`… as needed.
 
 ## Store, wallet and Baldosa passes — 2026-12-12 (built locally, not deployed)
 
@@ -186,7 +186,7 @@ the [bus](../bus/docs/bus.md) with signed, retried deliveries to apps and dead l
 (Wallet entries inside it). `store seed` loads plans *Baldosa tiles* and *Coins* with `tile-1`, `tiles-3-renew-2`,
 `coins-100`, `coins-550`.
 
-Baldosa is the first subscriber (internal listener `:8090`): `baldosa.tile_pass` / `baldosa.renewal_pass`, "use a
+Baldosa is the first subscriber (internal listener `:8090`): `tiles.tile_pass` / `tiles.renewal_pass`, "use a
 pass" when renting and renewing, passes on the wallet and admin user screens. Its coins run only on the store
 wallet (hold → write → capture through the bus, with reconcile and an attention list): Baldosa's own ledger and
 vouchers are retired by migration 0025 ([ADR-0028](adr/0028-baldosa-local-ledger-retired.md)), which refuses to
@@ -206,7 +206,7 @@ voucher redemption there is rate-limited per member and per address.
 ## Content from the CMS — 2026-12-13
 
 [ADR-0029](adr/0029-cms-templates-and-documents.md), [Templates and documents](../cms/docs/content-templates.md) (§0 lists
-what differs from the proposal). The CMS has templates (repo files: `baldosa.ad`, `finexito.task-body`), people's
+what differs from the proposal). The CMS has templates (repo files: `tiles.ad`, `todos.task-body`), people's
 documents with generated BUI forms, picture uploads through the shared `media` crate on its bus, an internal API
 (`:8087`) and signed events to apps; every app gets a `/content/` mount at the gateway. Baldosa's ads are CMS
 documents: the listing editor and Baldosa's upload routes and image worker are gone, a new rental opens the CMS's
@@ -283,7 +283,7 @@ it on: [Platform runbook §7](../platform/docs/runbooks/platform.md#7-one-off-me
 
 ## First real messages — 2026-12-17 (built, not switched on in production)
 
-Step 5 of [Messaging](../messaging/docs/messaging.md) (§15d). **`baldosa.rental-expiring`**: Baldosa's bus schedule
+Step 5 of [Messaging](../messaging/docs/messaging.md) (§15d). **`tiles.rental-expiring`**: Baldosa's bus schedule
 `rentals-remind` reminds each renter once per paid-period end, a day before it
 (`limits.rentals.expiry_reminder_secs`; `rentals.reminded_until`, migration 0027; a renewal re-arms it).
 **`store.receipt`**: the store's `receipt` subscription on `order.paid`, for money and coin orders. Both apps
@@ -320,7 +320,7 @@ One Cargo workspace at the root (one `Cargo.lock`, toolchain, `target/`). One co
 compiled-in defaults, then `--config` files (later wins; `config/dev.toml` locally,
 `/etc/baldosa/production.toml` plus `/etc/baldosa/secrets/<app>.toml` in production), then
 `BALDOSA_<APP>__…`; logging is the process's. Baldosa's code is now `tiles` (`tiles/core`, `tiles/server`;
-the brand, URLs, ids and permissions stay `baldosa`), and so are its database, role and OS user. Production
+since ADR-0038 its URLs, ids and permissions are `tiles` too), and so are its database, role and OS user. Production
 runs one `baldosa@<app>` unit per app; CI is one `rust.yml` for the workspace.
 
 ## One database and one bus — 2026-12-18, in production since 2026-12-19
@@ -410,8 +410,8 @@ app's preview. The VM's old `baldosa_dev` is retired, not yet dropped.
    then step 7 (other channels).
 1. Do the human steps above, deploy, and invite the first friends (M1/M4 "done when").
 2. Enforce the remaining rate limits (`tower_governor` or the existing in-process limiter) before public sign-up.
-3. **M5 · Native iOS** (not started): Swift packages `BaldosaAPI` (generated from `tiles/contracts/openapi.json`),
-   `BaldosaGrid` (Metal, must pass `grid_vectors.json`), `BaldosaBUI` (SwiftUI, must pass `bui-fixtures/`), iOS
+3. **M5 · Native iOS** (not started): Swift packages `TilesAPI` (generated from `tiles/contracts/openapi.json`),
+   `TilesGrid` (Metal, must pass `grid_vectors.json`), `TilesBUI` (SwiftUI, must pass `bui-fixtures/`), iOS
    islands, Sign in with Apple, TestFlight. The server already serves bearer sessions, `client: "ios"` sign-in
    and platform-neutral contracts.
 4. M6 candidates: server-side chunk atlases for zoomed-out views, admin rental cancellation/refunds, CDN purge on

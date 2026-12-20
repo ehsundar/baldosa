@@ -35,10 +35,10 @@ import { createApp } from '@ehsandar/bui';
 import './main.css';
 
 createApp({
-  appId: 'finexito',
+  appId: 'todos',
   name: 'Finexito',
   basePath: import.meta.env.BASE_URL,
-  apiBaseUrl: '/finexito/api',
+  apiBaseUrl: '/todos/api',
   version: '0.1.0',
   nav: [{ label: 'Inbox', route: '/todos', icon: 'check' }],
   // Optional: the bell for messaging's inbox (messaging/docs/messaging.md §8), hidden where it is not mounted.

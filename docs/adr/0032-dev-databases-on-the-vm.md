@@ -21,7 +21,7 @@ VPN (10.77.77.0/24) and the container bridge.
 ## Decision
 
 1. **Every app has a dev database `<app>_dev` on the VM's PostgreSQL**, owned by a login role of the same
-   name, next to `<app>` (production) and `<app>_staging`: `identity_dev`, `baldosa_dev`, `finexito_dev`,
+   name, next to `<app>` (production) and `<app>_staging`: `identity_dev`, `baldosa_dev`, `todos_dev`,
    `cms_dev`, `store_dev`, `bus_dev`, `messaging_dev`. `platform/postgres/dev-dbs.sh` creates them
    (idempotent; `setup-host.sh` runs it, `just dev-dbs` runs it over SSH). A new app adds its name there.
 2. **Reached only over the VPN, at `db.vpn.internal:5432` (10.77.77.1, the VM's VPN address; IPv4 only), from

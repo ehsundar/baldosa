@@ -12,7 +12,7 @@ to add a listing; Finexito's help). Until now every word lived in Rust screen bu
 The owner wants one content system (called the CMS) that:
 
 - has its own path and serves its pages itself (`/cms/`, the blog);
-- lets another app show a **whole page** at the app's own path (`/baldosa/pages/listing/features`) and
+- lets another app show a **whole page** at the app's own path (`/tiles/pages/listing/features`) and
   **embed** a piece of content inside one of its own screens (the listing editor), both as BUI;
 - is administered through BUI screens and actions built like every other API, by the same people signed in
   the same way, with extra access ([ADR-0022](0022-platform-roles.md)).
@@ -26,7 +26,7 @@ Constraints: BUI carries data, never code ([ADR-0008](0008-own-sdui-protocol.md)
 
 1. **A new app, `cms/`** (Rust server `cms` on `127.0.0.1:8084`, database `cms`, a thin `@ehsandar/bui` web
    app at `/cms/`). It owns content in **spaces**: `site` (its own pages and the blog), `baldosa`,
-   `finexito`. A page is addressed by `(space, path)`, has a kind (`page`, `post`, `fragment`), a draft and
+   `todos`. A page is addressed by `(space, path)`, has a kind (`page`, `post`, `fragment`), a draft and
    immutable published **revisions**. Its body is a list of **blocks** stored as JSON: `markdown` (converted
    to BUI on the server; clients never parse Markdown), `bui` (one BUI component, validated by the `bui`
    types) and `fragment` (another fragment of the same space, included on the server).

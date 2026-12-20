@@ -2,18 +2,18 @@
 
 - **Status:** Accepted (supersedes the hosting parts of ADR-0017 and ADR-0018)
 - **Date:** 2026-12-05
-- **Update 2026-12-05:** the old Finexito build could not move under `/finexito/` (root paths compiled in), so it
-  was taken offline until its rewrite in this repository; `finexito/` was removed, the landing page serves `/`, and
+- **Update 2026-12-05:** the old Finexito build could not move under `/todos/` (root paths compiled in), so it
+  was taken offline until its rewrite in this repository; `todos/` was removed, the landing page serves `/`, and
   no containers run. Rule 5 stands for any future Python service.
 
 ## Context
 
 The VM (2 vCPU, 4 GB) ran 15 containers in three Compose projects, with two front doors: Finexito's own
 Caddy on public 80/443 with its own certificate and database container, and the platform's Caddy behind
-the Cloudflare Tunnel. The apex DNS still pointed at Finexito's Caddy, so `/baldosa/` and `/auth/` never
+the Cloudflare Tunnel. The apex DNS still pointed at Finexito's Caddy, so `/tiles/` and `/auth/` never
 reached the platform gateway and Baldosa was unreachable; the platform gateway in turn could not reach
 Finexito (different Docker network). About 12 GB of disk went to images, build caches and a buildx
-builder; the platform backup dumped an empty `finexito` database while the real one lived in a container.
+builder; the platform backup dumped an empty `todos` database while the real one lived in a container.
 
 The owner wants, in their words: everything HTTP and WebSocket behind Cloudflare; one native PostgreSQL;
 **one native Caddy and no nginx**; "path rule → process or static dir"; **processes for Rust, containers
@@ -43,12 +43,12 @@ unchanged.
    `current` symlink at it, restarts, health-checks and points back on failure. Rollback is a symlink.
 5. **Containers only for Python** (today: Finexito's Django backend, worker, cron, and its Next.js frontend
    until the rewrite). They publish on `127.0.0.1` only, use the host PostgreSQL over the bridge
-   `finexito` (172.30.0.0/24, gateway 172.30.0.1), and their images are pinned in `finexito/compose.yml`.
+   `todos` (172.30.0.0/24, gateway 172.30.0.1), and their images are pinned in `todos/compose.yml`.
 6. **One native PostgreSQL.** Native services connect over the Unix socket with **`peer`** authentication
    (OS user = role), so they hold no database password; containers and the VPN use TCP with a password.
    The nightly backup is a systemd timer running the same scripts as the OS user `backup`.
 7. **One repository**: `baldosa/` (server, clients, contracts, dev infra), `identity/`, `platform/` (gateway,
-   tunnel, units, PostgreSQL, backup, VPN, setup and deploy scripts), `finexito/` (deploy only, until the
+   tunnel, units, PostgreSQL, backup, VPN, setup and deploy scripts), `todos/` (deploy only, until the
    rewrite), `landing/` (static). `docs/` stays shared at the root.
 
 ## Alternatives considered
@@ -70,6 +70,6 @@ unchanged.
   container's; the units must stay hardened.
 - There is no local "production-like" image build any more; production builds happen only in CI
   (`just deploy` runs the workflow). The dev gateway (`platform/caddy/Caddyfile.dev`) mirrors the routes.
-- Follow-up: move Finexito under `/finexito/` when it is rewritten, then route `/` to `landing/`; a
+- Follow-up: move Finexito under `/todos/` when it is rewritten, then route `/` to `landing/`; a
   non-root `deploy` user with a narrow sudo rule; alerting when the backup timer fails; reconcile the web
   stack and design system across apps (may revisit ADR-0007 / ADR-0015).

@@ -109,8 +109,8 @@ platform run tiles admin user show ana@example.com
 ```
 
 A suspension takes effect on the member's next request (Baldosa reads the member row on every request; there
-is no cache). Roles are not changed here: admins are whoever has the platform permission `baldosa.admin.*`
-(`platform run identity admin grant <email> baldosa.admin`; ADR-0037).
+is no cache). Roles are not changed here: admins are whoever has the platform permission `tiles.admin.*`
+(`platform run identity admin grant <email> tiles.admin`; ADR-0037).
 
 ## Check the books
 

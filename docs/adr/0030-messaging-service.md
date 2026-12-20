@@ -38,7 +38,7 @@ native processes behind one Caddy ([ADR-0019](0019-native-processes-one-caddy-mo
    definitions, every message and its dispatches, the inbox, preferences and consent, suppressions,
    campaigns, connectors and provider webhooks. Apps own none of that.
 2. **Message templates are code.** One TOML file per template in `messaging/server/templates/`
-   (`baldosa.rental-expiring.toml`), compiled in and checked by tests: id, **category** (`transactional`,
+   (`tiles.rental-expiring.toml`), compiled in and checked by tests: id, **category** (`transactional`,
    `service`, `invitation`, `marketing`), the **channels** it may use, typed **parameters** with rules
    capped by `[limits.messaging]`, which **apps may request** it, and whether it may reach someone who has
    **never signed in**. A breaking change is a new id, as with CMS templates.

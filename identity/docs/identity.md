@@ -17,8 +17,8 @@ flowchart LR
     CF -->|tunnel| C[Caddy gateway]
     C -->|/auth/*| IP[identity :8081 public]
     C -->|forward_auth /verify| II[identity :8082 internal]
-    C -->|/baldosa/api/* + X-Auth-*| API[Baldosa API]
-    C -->|/baldosa/*| WEB[Baldosa web]
+    C -->|/tiles/api/* + X-Auth-*| API[Baldosa API]
+    C -->|/tiles/*| WEB[Baldosa web]
     C -->|everything else| FX[landing page]
     API -->|/internal/users/…| II
     IP & II --> DB[(host PostgreSQL: identity)]
@@ -55,10 +55,10 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 | Key | Meaning |
 |---|---|
 | `name` | Shown on the sign-in page ("Sign in to Baldosa") |
-| `path_prefix` | Browser sign-in may only return to same-origin paths under it (`/baldosa`, `/baldosa/@3,4`) |
+| `path_prefix` | Browser sign-in may only return to same-origin paths under it (`/tiles`, `/tiles/@3,4`) |
 | `sign_in_methods` | Offered on the chooser, in order: `google`, and `dev` while `dev_auth` is on |
 | `skip_chooser` | Go straight to the first available method; also implied when only one method is available |
-| `redirect_uris` | Native redirect URIs, exact match (`dev.ehsandar.baldosa:/auth/callback`) |
+| `redirect_uris` | Native redirect URIs, exact match (`dev.ehsandar.tiles:/auth/callback`) |
 | `service_secret` | Bearer secret the app uses for `/internal/*`; empty means no internal access (Finexito); production refuses a short or `dev-` one |
 | `api` | The app's API through the gateway, for the admin site (§13); default `<path_prefix>/api` |
 | `create_people` | May create people before they sign in, `POST /internal/users` (§14); default false |
@@ -75,7 +75,7 @@ sequenceDiagram
     participant B as Browser
     participant I as identity (/auth)
     participant G as Google
-    B->>I: GET /auth/login?app=baldosa&return_to=/baldosa/@3,4
+    B->>I: GET /auth/login?app=tiles&return_to=/tiles/@3,4
     I->>I: check app and return_to; store login flow; Set-Cookie ehsandar_flow
     I-->>B: chooser (or 303 to the only method)
     B->>I: GET /auth/google/start
@@ -195,7 +195,7 @@ In production: `platform run identity admin suspend someone@example.com`.
 
 ## 11. Adding an app
 
-Finexito ([Finexito](../../finexito/docs/finexito.md)) is the worked example.
+Finexito ([Finexito](../../todos/docs/todos.md)) is the worked example.
 
 1. Register it in `identity/config/default.toml` (`[apps.<id>]`). Only if it calls the internal API, give it
    a service secret (`identity.apps.<ID>.service_secret` in `/etc/baldosa/secrets/identity.toml`); otherwise leave it empty.
@@ -219,8 +219,8 @@ Finexito ([Finexito](../../finexito/docs/finexito.md)) is the worked example.
 
 What each person can do ([ADR-0023](../../docs/adr/0023-permissions-per-action.md)):
 
-- **Every action needs a permission** named after it, `<app>.<action id>` (`baldosa.rental.create`,
-  `finexito.todos.quick_add`, `cms.admin.page.publish`); admin screens need `<app>.admin.view`. Apps check it
+- **Every action needs a permission** named after it, `<app>.<action id>` (`tiles.rental.create`,
+  `todos.todos.quick_add`, `cms.admin.page.publish`); admin screens need `<app>.admin.view`. Apps check it
   in their action dispatcher, so new actions are covered automatically.
 - **Roles are sets of permission patterns**, in `[roles.<name>]` of `config/default.toml`: a permission,
   a prefix with `.*`, or `*`.
@@ -228,11 +228,11 @@ What each person can do ([ADR-0023](../../docs/adr/0023-permissions-per-action.m
 
 | Role | Permissions | Who |
 |---|---|---|
-| `member` (default) | the customer-facing actions: `baldosa.profile.update`, `.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.attach_ad`, `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `finexito.todos.*`, `finexito.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem` | everyone who signs in |
+| `member` (default) | the customer-facing actions: `tiles.profile.update`, `.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.attach_ad`, `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem` | everyone who signs in |
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
-| `baldosa.admin` | `baldosa.admin.*` | Baldosa's moderators |
-| `finexito.admin` | `finexito.admin.*` | who may see how Finexito is used (counts only) |
+| `tiles.admin` | `tiles.admin.*` | Baldosa's moderators |
+| `todos.admin` | `todos.admin.*` | who may see how Finexito is used (counts only) |
 | `store.admin` | `store.admin.*` | the store's and wallet's admin: catalogue, orders and refunds, the bus, coin grants, vouchers ([Store §9](../../store/docs/store.md#9-permissions-adr-0023)) |
 | `platform.admin` | `platform.admin.*` | who may manage people and roles on the admin site (§13) |
 
