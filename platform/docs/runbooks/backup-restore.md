@@ -15,7 +15,7 @@ from `/etc/platform/backup.env` ([ADR-0019](../../../docs/adr/0019-native-proces
 | Image originals | Objects in R2 (Cloudflare-durable); variants can be regenerated from them | `baldosa-private` `originals/…` | While referenced + 30 days |
 | Image variants | Immutable objects in R2; re-creatable from originals | `baldosa-public` `i/…` | While referenced + 30 days |
 | Published documents | Not backed up — regenerated from the database with `baldosa tiles admin publish --all` (after a database restore) or `--restore-missing` (objects lost from the bucket) | `baldosa-public` | — |
-| Config | `/etc/baldosa/secrets/*.toml`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Password manager (manual copy after each change) | — |
+| Config | `/etc/baldosa/secrets.toml`, `/etc/cloudflared/env`, `/etc/platform/backup.env` | Password manager (manual copy after each change) | — |
 | VM | Hetzner snapshot weekly | Hetzner | 4 |
 
 ## Commands (on the VM)
@@ -47,13 +47,14 @@ A failed run shows as a failed unit (`systemctl --failed`); alerting on it is a 
 > Stop writes first so nothing is lost or duplicated. One database, `baldosa`, holds every app's schema
 > and the bus ([ADR-0034](../../../docs/adr/0034-one-database-schema-per-app.md)): restore **one app's schema**
 > (`pg_restore -n <app>`) when only that app is wrong, or the whole database. Example: `tiles`; the same
-> for any app (stop `baldosa@<app>`). Dumps before the cut-over ([platform runbook §9](platform.md#9-one-off-one-database-the-adr-0034-cut-over))
+> for any app. Every app runs in one process (`baldosa.service`, ADR-0040), so stopping it stops them all
+> for the restore. Dumps before the cut-over ([platform runbook §9](platform.md#9-one-off-one-database-the-adr-0034-cut-over))
 > are per app (`pg/<app>/…`), with the app's tables in `public`: restore those as that runbook copies them.
 
-1. Fetch the dump and stop the app:
+1. Fetch the dump and stop the apps:
    ```bash
    r2 fetch pg/baldosa/2026/12/24.dump /tmp/baldosa.dump
-   systemctl stop baldosa@tiles
+   systemctl stop baldosa
    ```
 2. Replace the app's schema with the dump's, **as its own role**, so the app still owns every object
    (its messages on the bus stay as they are now; the bus is restored only with the whole database):
@@ -63,15 +64,15 @@ A failed run shows as a failed unit (`systemctl --failed`); alerting on it is a 
    /opt/platform/src/platform/postgres/setup-host.sh   # re-applies ownership, CONNECT and search paths
    rm /tmp/baldosa.dump
    ```
-   The whole database instead: stop every app (`systemctl stop 'baldosa@*'`), `dropdb --force baldosa`,
+   The whole database instead (the apps already stopped), `dropdb --force baldosa`,
    run `setup-host.sh` (it recreates `baldosa`, its schemas and the bus's), drop each empty schema it made,
    `pg_restore --exit-on-error -d baldosa` as `postgres` (owners as in the dump), `setup-host.sh` again,
    then start every app.
-3. Start the app (migrations newer than the dump apply automatically) and republish the bucket so it matches
+3. Start the apps (migrations newer than the dump apply automatically) and republish the bucket so it matches
    the restored database (new versions are numbered above every key already in the bucket, so nothing
    written after the dump is overwritten):
    ```bash
-   systemctl start baldosa@tiles
+   systemctl start baldosa
    platform run tiles admin publish --all
    ```
 4. Check `platform smoke`, open the wall, check your wallet balance (it comes from the store; restore the

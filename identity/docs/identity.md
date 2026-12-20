@@ -158,9 +158,9 @@ key per process. To rotate: generate a new key (`baldosa identity keygen` also p
 
 `identity/config/default.toml` documents every key; it is the `[identity]` section of the tree
 ([Apps §4](../../kit/docs/app-template.md)). Production (`environment = "production"`, in `platform/config/production.toml`) refuses
-`dev_auth`, an http `public_origin`, a missing signing key and weak service secrets. Secrets come from `/etc/baldosa/secrets/identity.toml`: `identity.google.client_secret`,
+`dev_auth`, an http `public_origin`, a missing signing key and weak service secrets. Secrets come from `/etc/baldosa/secrets.toml` (its `identity.*` keys): `identity.google.client_secret`,
 `identity.signing.private_key`, and the service secrets. The database is reached over the Unix socket with `peer` authentication
-(`[identity.database] url` in `production.toml`), so there is no database password ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md)).
+(`[identity.database] url` in `production.toml`; the one process logs in as role `identity` through the peer map), so there is no database password ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md), [ADR-0040](../../docs/adr/0040-one-process-in-production.md)).
 
 Google Cloud console: one **Web** OAuth client with the authorised redirect URI
 `https://ehsandar.dev/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
@@ -198,11 +198,11 @@ In production: `platform run identity admin suspend someone@example.com`.
 Finexito ([Finexito](../../todos/docs/todos.md)) is the worked example.
 
 1. Register it in `identity/config/default.toml` (`[apps.<id>]`). Only if it calls the internal API, give it
-   a service secret (`identity.apps.<ID>.service_secret` in `/etc/baldosa/secrets/identity.toml`); otherwise leave it empty.
+   a service secret (`identity.apps.<ID>.service_secret` in `/etc/baldosa/secrets.toml`); otherwise leave it empty.
 2. Give it a database: `sudo platform/postgres/setup-host.sh --databases "<id>"` (adds `<id>` and `<id>_staging`).
-3. Run it on loopback: a native systemd unit in `platform/systemd/` (Rust; an OS user named like its
-   database role, so `peer` authentication works; `deploy.sh config` creates the users it knows), or
-   containers publishing on `127.0.0.1` only (Python) ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md)).
+3. Run it on loopback: a Rust app is an app of the one binary and runs in `baldosa.service` once it is in
+   `[serve] apps` of `platform/config/production.toml` ([Apps §7](../../kit/docs/app-template.md#7-a-new-app),
+   ADR-0040); a Python service runs in containers publishing on `127.0.0.1` only ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md)).
 4. In `platform/caddy/Caddyfile` (and `Caddyfile.dev`) add `import authed_api /<id>/api <id> 127.0.0.1:8082 127.0.0.1:<port>` and a
    `handle_path /<id>/* { import spa /srv/www/<id>/current }` block; add the binary and the web build as
    releases in `platform/deploy.sh` and `.github/workflows/deploy.yml`.

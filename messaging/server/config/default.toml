@@ -74,7 +74,7 @@ store = "ehsandar.dev store <store@ehsandar.dev>"
 # Connectors by name. Kinds: "dev" (keeps what would be sent in dev_outbox, shown in the admin's Outbox)
 # and "resend" (Resend's API; webhooks at /messaging/hooks/<name>). Production sets
 # connector = "resend" (platform/config/production.toml) and the key and webhook secret in
-# /etc/baldosa/secrets/messaging.toml.
+# /etc/baldosa/secrets.toml.
 [connectors.dev]
 kind = "dev"
 

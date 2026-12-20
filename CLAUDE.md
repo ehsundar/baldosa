@@ -20,11 +20,13 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
 - **One binary, one app template.** Every server app is a library crate implementing `kit::App` (config,
   start, serve, consume, its own commands in `<app>::cli`), compiled into the `baldosa` binary
   (`baldosa serve [app…]`, `baldosa <app> <command>`). One configuration tree, `[<app>]` per app; each app
-  keeps its own role and OS user, named after it. — ADR-0033, `kit/docs/app-template.md`
+  keeps its own Postgres role, named after it. Production runs every app in one process, `baldosa.service`
+  (`[serve] apps` says which), as the OS user `baldosa`, which a peer map lets log in as each app's role.
+  — ADR-0033, ADR-0040, `kit/docs/app-template.md`
 - **Code names are fixed and apart from product labels.** Each app has one code name for everything in
   code and operations (crate, folder, schema, config, app id, URL, permissions, CMS space, templates, bus):
   the tile wall is `tiles`, the task manager `todos`. `baldosa` names only the platform (the binary, the
-  databases, `BALDOSA_*`, `baldosa@<app>`, the BUI protocol's headers). "Baldosa" and "Finexito" are
+  databases, `BALDOSA_*`, `baldosa.service`, the BUI protocol's headers). "Baldosa" and "Finexito" are
   product labels: plain text where people read them, no brand configuration. — ADR-0038
 - **One database, a schema per app** (`baldosa`; `baldosa_dev` in development): each app's role owns its
   schema (`identity`, `tiles`, `todos`, `cms`, `store`, `messaging`) and its SQL stays unqualified (the
@@ -58,10 +60,12 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
 - **Coins** are a closed-loop, double-entry ledger with integer amounts and idempotency keys. No real payments. — ADR-0004
 - **All caps** live in the `[limits]` config, per `tiles/docs/limits.md`. No magic numbers in code.
 - **Hosting (all apps):** Cloudflare → tunnel → one native Caddy (`platform/caddy/Caddyfile`); each path goes
-  to a process on `127.0.0.1` or a static directory. Each app runs as `baldosa@<app>` (`platform/systemd/`),
-  web builds are static releases, **containers only for Python**; no nginx, no images of our own code. One host
-  PostgreSQL; native services use the Unix socket with `peer` auth. Deploys are releases via
-  `platform/deploy.sh`. — ADR-0019, `platform/docs/infrastructure.md`
+  to a process on `127.0.0.1` or a static directory. Every app runs in one process, `baldosa.service`
+  (`platform/systemd/`), each on its own loopback ports; web builds are static releases, **containers only for
+  Python**; no nginx, no images of our own code. One host PostgreSQL; native services use the Unix socket with
+  `peer` auth (the peer map `baldosa`: the one process as each app's role). Secrets in one file,
+  `/etc/baldosa/secrets.toml`. Deploys are releases via `platform/deploy.sh`. — ADR-0019, ADR-0040,
+  `platform/docs/infrastructure.md`
 
 ## Engineering rules
 
@@ -104,8 +108,9 @@ Code runs with Remote Control). The same rules hold on each; `hostname` tells yo
   `just db-roles`.
 - `DEV_PG` (host:port) points the justfile's recipes at another Postgres with the same `_dev` roles.
 - **On the VM, production runs next to you.** Don't touch the live services or their files: the systemd
-  units (`baldosa@<app>`, the backup), `/opt/baldosa`, `/opt/platform`, `/etc/baldosa` (its configuration and
-  secrets), the Caddy and cloudflared config, `/root/platform-db-credentials`, `/root/*.env`, the firewall, WireGuard. Changes to them
+  units (`baldosa.service`, the old `baldosa@<app>` until they are removed, the backup), `/opt/baldosa`,
+  `/opt/platform`, `/etc/baldosa` (its configuration and secrets), PostgreSQL's `pg_hba.conf` and
+  `pg_ident.conf`, the Caddy and cloudflared config, `/root/platform-db-credentials`, `/root/*.env`, the firewall, WireGuard. Changes to them
   go through `platform/` in Git and `just deploy` / `just deploy-config`, when the owner says so. The VM has
   2 vCPUs and 4 GB shared with production: one cargo build at a time (one `target/` for the workspace: clean
 it when the disk fills), no `just dev` (it starts every app), stop the dev containers (`just infra-down`)

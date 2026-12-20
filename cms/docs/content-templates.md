@@ -39,7 +39,7 @@ less to change at once):
 ### 0.1 First deploy
 
 `platform/deploy.sh config` runs `cms_link_setup` on every deploy: it copies `BALDOSA_STORAGE__*` to
-`/etc/baldosa/secrets/cms.toml` as `CMS_STORAGE__*` and generates the shared secrets (`cms.apps.tiles.secret` =
+`/etc/baldosa/secrets/cms.toml` (since ADR-0040 `/etc/baldosa/secrets.toml`) as `CMS_STORAGE__*` and generates the shared secrets (`cms.apps.tiles.secret` =
 `tiles.cms.secret`, `cms.apps.todos.secret` = `todos.cms.secret`), only where a value is
 missing. Baldosa's start-up runs the one-off warm-up `2026-12-ads-from-the-cms` (`tiles::warmup`,
 recorded in table `warmups`): it rebuilds every chunk and `world.json` and deletes the dropped listings'

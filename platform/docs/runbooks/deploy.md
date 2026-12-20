@@ -5,7 +5,8 @@ Files: [`.github/workflows/deploy.yml`](../../../.github/workflows/deploy.yml),
 [`platform/caddy/Caddyfile`](../../caddy/Caddyfile), [`platform/systemd/`](../../systemd),
 [`platform/config/production.toml`](../../config/production.toml). Layout and reasons:
 [Infrastructure](../infrastructure.md), [ADR-0019](../../../docs/adr/0019-native-processes-one-caddy-monorepo.md),
-[ADR-0033](../../../docs/adr/0033-one-binary.md). One-time prerequisites: [server setup](server-setup.md).
+[ADR-0033](../../../docs/adr/0033-one-binary.md), [ADR-0040](../../../docs/adr/0040-one-process-in-production.md).
+One-time prerequisites: [server setup](server-setup.md).
 
 ## Normal deploy (`just release`, from the laptop)
 
@@ -16,8 +17,8 @@ Production is released from a local build of the checked-out `main`
 `just ci`, `cargo-zigbuild` with `zig`, the Rust target `x86_64-unknown-linux-gnu`, and pnpm.
 `SKIP_LOCAL_CI=1` skips `just ci` (right after a green run on the same commit); `RELEASE_ONLY=build` builds
 the bundle into `target/release-bundle` and stops, and `RELEASE_ONLY=deploy` then deploys that bundle (same
-commit) without checking or building again; `STORE_ENABLED=false` leaves the store out,
-`MESSAGING_ENABLED=true` starts messaging. The release id is the commit's sha. Then:
+commit) without checking or building again. Which apps run is not a switch of the release: it is
+`[serve] apps` in `platform/config/production.toml`. The release id is the commit's sha. Then:
 
 1. **Checks and builds, in order.** `just ci` (fmt, clippy, the sqlx caches, every crate's tests, the web
    checks and builds); the one binary `baldosa` is cross-compiled for the VM
@@ -27,24 +28,31 @@ commit) without checking or building again; `STORE_ENABLED=false` leaves the sto
 2. **One bundle to the VM.** `platform/`, `landing/` and the tarballs are copied to
    `/opt/platform/src` (replaced whole), and the script runs there:
    ```bash
-   platform config /opt/platform/src --releases-follow   # gateway, tunnel, units, production.toml, backup
-   platform release baldosa <sha> baldosa.tar.gz identity tiles todos cms store   # + messaging when enabled
+   platform config /opt/platform/src --releases-follow   # gateway, tunnel, units, production.toml, peer map, backup
+   platform release baldosa <sha> baldosa.tar.gz
    platform release tiles-web <sha> tiles-web.tar.gz
    platform release landing   <sha> landing.tar.gz
    # then todos-web, cms-web, store-web, `platform run store catalogue apply`, admin-web
-   platform smoke                              # /auth/readyz, /tiles/api/readyz, /tiles/, / via the gateway
+   platform smoke                              # every served app's health and the sites, via the gateway
    ```
-   `config` reloads Caddy only when the Caddyfile changed (after `caddy validate`) and restarts cloudflared
-   only when its unit or ingress changed. `release baldosa` unpacks into `/opt/baldosa/releases/<sha>`, runs
-   `baldosa check <app>` with each app's production configuration (a broken configuration fails here, before
-   anything restarts), points `current` at it, then enables and restarts `baldosa@<app>` for each app named
-   and each already enabled, in start order, waiting for each one's health check (up to 60 s). On a failure
-   it points `current` back, restarts them all on the old release and fails the job. A web `release` only
-   switches `current`.
+   `config` reloads Caddy only when the Caddyfile changed (after `caddy validate`), PostgreSQL only when the
+   peer map changed, and restarts cloudflared only when its unit or ingress changed. `release baldosa`
+   unpacks into `/opt/baldosa/releases/<sha>`, runs `baldosa check` with the production configuration (the
+   apps in `[serve] apps`; a broken configuration fails here, before anything restarts), points `current`
+   at it, then enables and restarts `baldosa.service` and waits for each served app's health check through
+   the gateway (up to 60 s each: `/auth/readyz`, `/tiles/api/readyz`, `/c/api/healthz`, else
+   `/<app>/api/healthz`). On a failure it points `current` back, restarts on the old release and fails the
+   job. A web `release` only switches `current`.
 3. **Public check** of the same paths on `https://ehsandar.dev`.
 
 Migrations run when each app starts. To rebuild the whole bucket projection (e.g. after a fresh database),
 on the VM: `platform run tiles admin publish --all`.
+
+## One process (ADR-0040)
+
+The switch from the `baldosa@<app>` units to `baldosa.service` is a one-off with its own runbook,
+[One process](one-process.md): a normal `just release` installs everything but restarts nothing while the
+old units run, then `platform one-process` switches over (and `platform one-process-rollback` goes back).
 
 ## One binary (ADR-0033)
 
@@ -64,7 +72,8 @@ needed, so it is safe on every deploy:
 4. removes the old binaries (`/opt/<app>`, and the old `/opt/baldosa`, which held Baldosa's own binary of the
    same name) and moves `/srv/www/baldosa` to `/srv/www/tiles`.
 
-Afterwards: `platform status` lists only `baldosa@*` units, and `ls /etc/baldosa/secrets` one file per app.
+Afterwards: `platform status` listed only `baldosa@*` units, and `ls /etc/baldosa/secrets` one file per app
+(both replaced since by ADR-0040's one unit and one file).
 Once every VM has run it, delete `one_binary_migration` and its call in `config()`, and the backups in
 `/root/env-backup-*` when nothing is missing.
 
@@ -74,7 +83,7 @@ Nothing to do by hand: the normal deploy sets it up, and every step is safe to r
 
 1. The deploy of ADR-0029 filled in the CMS's storage keys (Baldosa's buckets, under `cms/`) and one shared
    secret per app (`cms.apps.tiles.secret` = `tiles.cms.secret`, `cms.apps.todos.secret` =
-   `todos.cms.secret`); they are now in `/etc/baldosa/secrets/`.
+   `todos.cms.secret`); they are now in `/etc/baldosa/secrets.toml`.
 2. The migrations drop the old listings, pictures, uploads and Finexito descriptions (a fresh start, agreed
    for this release).
 3. Tiles runs its one-off start-up task `2026-12-ads-from-the-cms` before the bus starts
@@ -86,8 +95,8 @@ Nothing to do by hand: the normal deploy sets it up, and every step is safe to r
 To check afterwards, on the VM:
 
 ```bash
-journalctl -u baldosa@tiles -b | grep -E 'warm-up|internal listener'   # "warm-up done", "cms:true"
-journalctl -u baldosa@cms -b | grep -iE 'disconnected|listening'              # no "disconnected" app
+journalctl -u baldosa -b | grep -E 'warm-up|internal listener'   # "warm-up done", "cms:true"
+journalctl -u baldosa -b | grep -iE 'disconnected|listening'      # no "disconnected" app
 ```
 
 A missing secret never stops a service: that link is off and says so at start-up, and the work waits on the
@@ -111,10 +120,10 @@ just rollback baldosa              # every app's binary; or tiles-web | store-we
 just vm-status                     # current release of each app
 ```
 
-`rollback` points `current` at the previous release (kept in `<root>/.previous`) and restarts every enabled
-app; running it again goes forward again. Older releases are in `/opt/baldosa/releases/` and
-`/srv/www/<app>/releases/` (the newest five); to go further back, on the VM: `ln -sfn releases/<sha>
-/opt/baldosa/current && systemctl restart 'baldosa@*'`.
+`rollback` points `current` at the previous release (kept in `<root>/.previous`) and restarts
+`baldosa.service` (every app); running it again goes forward again. Older releases are in
+`/opt/baldosa/releases/` and `/srv/www/<app>/releases/` (the newest five); to go further back, on the VM:
+`ln -sfn releases/<sha> /opt/baldosa/current && systemctl restart baldosa`.
 
 **If the bad release ran a migration**, the old code must be compatible with the new schema. Our rule —
 *migrations are additive and backwards-compatible for one release* — makes this safe. If not, restore from

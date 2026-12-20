@@ -120,13 +120,16 @@ shows as "CLI"); Admin → Wallet lists rentals whose hold could not be captured
 
 ## Emergency: take the site read-only
 
-There is no read-only switch yet. Stop tiles:
+There is no read-only switch yet. Tiles runs in the one process with every other app (ADR-0040), so either
+stop them all:
 
 ```bash
-systemctl stop baldosa@tiles
+systemctl stop baldosa
 ```
 
-The wall keeps loading and browsing from the bucket; everything that writes fails until it starts again.
+or take only tiles out: drop `"tiles"` from `[serve] apps` in `/etc/baldosa/production.toml` and
+`systemctl restart baldosa` (the next `platform config` puts Git's file back). The wall keeps loading and
+browsing from the bucket; everything that writes fails until it starts again.
 
 ## The bucket looks wrong or stale
 

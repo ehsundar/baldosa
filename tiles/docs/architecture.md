@@ -28,9 +28,9 @@ flowchart LR
     subgraph hz[Hetzner VM]
         tunnel[cloudflared]
         gw[Caddy gateway<br/>127.0.0.1:8000]
-        idp[identity<br/>baldosa@identity]
+        idp[identity<br/>baldosa.service]
         web[/srv/www/tiles<br/>static · /tiles/]
-        api[tiles<br/>baldosa@tiles · Rust / axum · /tiles/api]
+        api[tiles<br/>baldosa.service · Rust / axum · /tiles/api]
         db[(host PostgreSQL<br/>identity · tiles · …)]
         backup[backup timer]
     end

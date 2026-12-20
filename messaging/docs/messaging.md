@@ -233,7 +233,7 @@ pub trait WebhookVerifier: Send + Sync {
 
   [connectors.resend]
   kind = "resend"
-  api_key = ""                             # messaging.connectors.resend.api_key in /etc/baldosa/secrets/messaging.toml
+  api_key = ""                             # messaging.connectors.resend.api_key in /etc/baldosa/secrets.toml
   webhook_secret = ""                      # messaging.connectors.resend.webhook_secret
   base_url = "https://api.resend.com"
 
@@ -602,12 +602,12 @@ Every cap is also listed in [Limits](../../tiles/docs/limits.md#8-configuration)
 
 | Piece | Where |
 |---|---|
-| Process | `baldosa@messaging` (`baldosa serve messaging`), OS user and role `messaging`, schema `messaging` in `baldosa` (`setup-host.sh`, ADR-0034), `peer` auth; started by a release with `MESSAGING_ENABLED=true` |
+| Process | One of the apps of `baldosa.service` (ADR-0040) once `messaging` is in `[serve] apps` of `platform/config/production.toml`; role `messaging` (through the peer map), schema `messaging` in `baldosa` (`setup-host.sh`, ADR-0034) |
 | Public listener `:8088` | Caddy: `/messaging/api/*` (`authed_api`, its admin section), `/messaging/hooks/*` (no auth; signatures checked by the connector), `/messaging/u/*` (unsubscribe, no auth) |
 | Internal listener `:8089` | `/healthz` only, on loopback; never routed. Requests and identity's and the CMS's events come on the bus (ADR-0034) |
 | Mounts | `import messaging_inbox /<app> <app> 127.0.0.1:8082 127.0.0.1:8088` in each app's block, before its `authed_api` |
 | Web | None of its own at first: the inbox lives in apps, the admin in the admin site; the unsubscribe page is a server-rendered static HTML response (no Node) |
-| Secrets | `/etc/baldosa/secrets/messaging.toml`: Resend's API key and webhook secret, the identity service secret (shared with identity) and the unsubscribe secret; `platform messaging-link` fills in the last two where missing |
+| Secrets | `/etc/baldosa/secrets.toml`, its `messaging.*` keys: Resend's API key and webhook secret, the identity service secret (shared with identity) and the unsubscribe secret; `platform messaging-link` fills in the last two where missing |
 | DNS (Cloudflare) | SPF and DKIM records the provider gives, DMARC `p=none` then `quarantine`, a return-path subdomain; [Platform runbook §7](../../platform/docs/runbooks/platform.md#7-one-off-messagings-first-deploy-email-through-resend) |
 | Backups | In the nightly dump of `baldosa` (one schema: `pg_restore -n messaging`) |
 

@@ -30,7 +30,7 @@ flowchart LR
 
 | Piece | Where | What |
 |---|---|---|
-| Server | `cms/server` (crate `cms`) → the `baldosa` binary, `baldosa@cms.service`, `127.0.0.1:8084` | BUI screens and actions, migrations at start-up, `baldosa cms seed`, health `/healthz` |
+| Server | `cms/server` (crate `cms`) → the `baldosa` binary, `baldosa.service`, `127.0.0.1:8084` | BUI screens and actions, migrations at start-up, `baldosa cms seed`, health `/healthz` |
 | Web app | `cms/web` → `/srv/www/cms` | `createApp({ appId: 'cms', nav: Home, Blog })`; a Vite static build |
 | Sign-in | identity, app id `cms`, path `/c` | Editors, and readers of restricted pages; other content is public |
 | Mounts | `import cms_pages /<app> <app> …` in the Caddyfiles | `/<app>/api/v1/ui/screens/pages/*` → `/v1/ui/screens/mounts/<app>/pages/*` |

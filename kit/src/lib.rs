@@ -16,7 +16,7 @@ use tokio::sync::watch;
 /// One server app.
 pub trait App: Sized + Send + Sync + 'static {
     /// The app's name: its config section (`[store]`, `BALDOSA_STORE__…`), its command (`baldosa
-    /// store …`), and in production its OS user, database and unit (`baldosa@store`).
+    /// store …`), its schema and database role, and its entry in `[serve] apps`.
     const NAME: &'static str;
     /// The compiled-in `config/default.toml`: every key, with its development value.
     const DEFAULTS: &'static str;

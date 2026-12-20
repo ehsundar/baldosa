@@ -3,14 +3,14 @@
 The platform is what every app on `ehsandar.dev` shares: the tunnel, the Caddy gateway, the identity
 service, PostgreSQL on the host and the backups ([ADR-0016](../../../docs/adr/0016-platform-identity-service-and-gateway.md),
 [ADR-0017](../../../docs/adr/0017-single-origin-path-routing.md), [ADR-0018](../../../docs/adr/0018-shared-host-postgresql.md),
-[ADR-0019](../../../docs/adr/0019-native-processes-one-caddy-monorepo.md), [Infrastructure](../infrastructure.md),
+[ADR-0019](../../../docs/adr/0019-native-processes-one-caddy-monorepo.md), [ADR-0040](../../../docs/adr/0040-one-process-in-production.md), [Infrastructure](../infrastructure.md),
 [Identity & gateway](../../../identity/docs/identity.md)).
 
 | Where (on the VM) | What |
 |---|---|
 | `/opt/platform/src` | The deployed `platform/` and `landing/`; `platform` = `platform/deploy.sh` |
-| `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/baldosa@.service` (+ `baldosa@<app>.service.d/`), `/etc/baldosa/production.toml` | Installed by `platform config` |
-| `/etc/baldosa/secrets/<app>.toml` (640, `root:<app>`), `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets ([`secrets.example.toml`](../../config/secrets.example.toml)) |
+| `/etc/caddy/`, `/etc/cloudflared/config.yml`, `/etc/systemd/system/baldosa.service`, `/etc/baldosa/production.toml` (`[serve] apps`: what runs), the peer map in `/etc/postgresql/17/main/pg_ident.conf` | Installed by `platform config` |
+| `/etc/baldosa/secrets.toml` (640, `root:baldosa`), `/etc/cloudflared/env`, `/etc/platform/backup.env` | Secrets ([`secrets.example.toml`](../../config/secrets.example.toml)) |
 | `/opt/baldosa` (the binary of every app), `/srv/www/{tiles,todos,cms,store,admin,landing}` | Releases and `current` |
 | host PostgreSQL 17 | One database, `baldosa` (and `baldosa_staging`): a schema per app and the shared `bus` ([ADR-0034](../../../docs/adr/0034-one-database-schema-per-app.md); until the cut-over of §9, one database per app); container/VPN passwords in `/root/platform-db-credentials` |
 
@@ -25,24 +25,28 @@ files, point DNS at the tunnel, run the deploy workflow.
 |---|---|
 | What runs | `platform status` (or `just vm-status` from a laptop) |
 | Check every route | `platform smoke` |
-| Logs | `journalctl -u baldosa@tiles -u baldosa@identity -f` (every app: `-u 'baldosa@*'`); `journalctl -u caddy -u cloudflared` |
-| Restart an app | `systemctl restart baldosa@tiles` (or `baldosa@identity`, …, `caddy`, `cloudflared`) |
-| Check the configuration | `BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets/tiles.toml /opt/baldosa/current/baldosa check tiles` |
+| Logs | `journalctl -u baldosa -f` (every app; one app: `journalctl -u baldosa -o cat \| grep '"app":"tiles"'`); `journalctl -u caddy -u cloudflared` |
+| Restart the apps | `systemctl restart baldosa` (every app at once: they are one process; or `caddy`, `cloudflared`) |
+| Take an app out (crash loop) | Drop it from `[serve] apps` in `platform/config/production.toml`, `just deploy-config`; on the VM in a hurry: edit `/etc/baldosa/production.toml` and `systemctl restart baldosa` (the next `platform config` puts Git's file back) |
+| Check the configuration | `BALDOSA_CONFIG=/etc/baldosa/production.toml:/etc/baldosa/secrets.toml /opt/baldosa/current/baldosa check` (the served apps; or name one) |
 | Suspend / restore a person everywhere | Admin site → Platform → People ([Admin site](../../../admin/docs/admin.md)), or `platform run identity admin suspend someone@example.com` (`restore`) |
 | Give someone a role | Admin site → Platform → People → **Grant a role** (within your own access), or `platform run identity admin grant someone@example.com cms.editor` |
 | Baldosa admin | `platform run tiles admin …` ([admin operations](../../../tiles/docs/runbooks/admin-operations.md)) |
 | Who signed in | `sudo -u postgres psql baldosa -c "SELECT at, app_id, provider, outcome, ip FROM identity.sign_in_events ORDER BY at DESC LIMIT 50"` |
-| A database shell | `sudo -u tiles psql baldosa` (as the app's role: its schema first on the search path; or, from the VPN, `psql -h 10.77.77.1 -U tiles baldosa`) |
-| The bus of every app | Admin site → Bus (filter by app), or `sudo -u bus psql baldosa` (`SELECT * FROM bus.timeline WHERE correlation_id = '…'`); `platform run bus upkeep` releases expired leases and prunes now |
+| A database shell | `sudo -u baldosa psql -U tiles baldosa` (as the app's role, through the peer map: its schema first on the search path; or, from the VPN, `psql -h 10.77.77.1 -U tiles baldosa`) |
+| The bus of every app | Admin site → Bus (filter by app), or `sudo -u baldosa psql -U bus baldosa` (`SELECT * FROM bus.timeline WHERE correlation_id = '…'`); `platform run bus upkeep` releases expired leases and prunes now |
 | Backups | `systemctl list-timers platform-backup.timer`; `journalctl -u platform-backup` ([backup & restore](backup-restore.md)) |
 
 ## 3. Adding an app
 
-See [Identity §11](../../../identity/docs/identity.md#11-adding-an-app): register it in the identity config, give it a database
-(`sudo platform/postgres/setup-host.sh --databases "<id>"`), build it into the binary as an app crate
-([Apps §7](../../../kit/docs/app-template.md)), give it a section in `platform/config/production.toml`, add it to `apps` in
-`platform/deploy.sh` (with its health URL) and to the app list in `deploy.yml`, add its path rules to
-`platform/caddy/Caddyfile`, and deploy: `baldosa@<id>` and its OS user come with it.
+See [Identity §11](../../../identity/docs/identity.md#11-adding-an-app) and the checklist in
+[Apps §7](../../../kit/docs/app-template.md#7-a-new-app). On the VM: give it its role and schema (its name in
+`apps` of `platform/postgres/setup-host.sh` and `peer-map.sh`, then `sudo platform/postgres/setup-host.sh`
+once, which also writes the peer map), its keys in `/etc/baldosa/secrets.toml`, and release: the app runs
+in `baldosa.service` once it is in `[serve] apps` of `platform/config/production.toml`, and `deploy.sh`
+checks its health at `/<id>/api/healthz` through the gateway (another path: `app_health` in `deploy.sh`).
+No OS user, secrets file or unit of its own (ADR-0040). Dropping an app: take it out of `[serve] apps` and
+the Caddyfile; its schema and role stay until a person drops them.
 Its admin section appears on the admin site by itself once it serves `GET /v1/admin`
 ([Admin site §4](../../../admin/docs/admin.md#4-adding-admin-to-an-app-the-kit)); removing the app's `[apps.<id>]` block
 removes it there.
@@ -52,16 +56,16 @@ removes it there.
 | Secret | How |
 |---|---|
 | Signing key | [Identity §7](../../../identity/docs/identity.md#7-signing-keys) |
-| Service secret of an app | New `openssl rand -hex 32` in `/etc/baldosa/secrets/identity.toml` (`identity.apps.tiles.service_secret`) and `/etc/baldosa/secrets/tiles.toml` (`tiles.auth.service_secret`); `systemctl restart baldosa@identity baldosa@tiles` |
-| Google client secret | Google Cloud console → new secret → `/etc/baldosa/secrets/identity.toml` → `systemctl restart baldosa@identity` |
+| Service secret of an app | New `openssl rand -hex 32` in `/etc/baldosa/secrets.toml` under both keys (`identity.apps.tiles.service_secret`, `tiles.auth.service_secret`); `systemctl restart baldosa` |
+| Google client secret | Google Cloud console → new secret → `/etc/baldosa/secrets.toml` (`identity.google.client_secret`) → `systemctl restart baldosa` |
 | Tunnel token | Zero Trust → Networks → Tunnels → `hetzner` → refresh → `/etc/cloudflared/env` → `systemctl restart cloudflared` |
-| Store ↔ Baldosa secret | New `openssl rand -hex 32` in `/etc/baldosa/secrets/store.toml` (`store.subscribers.tiles.secret`) and `/etc/baldosa/secrets/tiles.toml` (`tiles.store.secret`); `systemctl restart baldosa@store baldosa@tiles` |
-| Stripe keys | Stripe dashboard → new restricted key / roll the webhook signing secret → `/etc/baldosa/secrets/store.toml` (`store.stripe.secret_key`, `store.stripe.webhook_secret`) → `systemctl restart baldosa@store` |
-| R2 keys | `/etc/baldosa/secrets/tiles.toml` or `/etc/platform/backup.env`; `systemctl restart baldosa@tiles` (the backup reads its file at each run) |
+| Store ↔ Baldosa secret | New `openssl rand -hex 32` in `/etc/baldosa/secrets.toml` under both keys (`store.subscribers.tiles.secret`, `tiles.store.secret`); `systemctl restart baldosa` |
+| Stripe keys | Stripe dashboard → new restricted key / roll the webhook signing secret → `/etc/baldosa/secrets.toml` (`store.stripe.secret_key`, `store.stripe.webhook_secret`) → `systemctl restart baldosa` |
+| R2 keys | `/etc/baldosa/secrets.toml` (`tiles.storage.*`, `cms.storage.*`) or `/etc/platform/backup.env`; `systemctl restart baldosa` (the backup reads its file at each run) |
 | Database password (containers, VPN) | `sudo platform/postgres/setup-host.sh --rotate <role>`, then the app's `.env`. Native services have none (peer) |
 
-Each secrets file holds flat dotted keys (`store.stripe.secret_key = "…"`); keep its mode `640` and group the
-app (`platform config` resets both).
+The secrets file holds flat dotted keys (`store.stripe.secret_key = "…"`); keep its mode `640` and group
+`baldosa` (`platform config` resets both).
 
 ## 5. One-off: CRM → CMS switch-over
 
@@ -91,7 +95,8 @@ showcase seed, so nothing is migrated: the new service starts empty and is seede
 
 ## 6. One-off: the store's first deploy
 
-Done on 2026-12-12; kept for the record, with today's names. The store ([Store](../../../store/docs/store.md)) is a new app. Pushing `main` before any of this is safe:
+Done on 2026-12-12; kept for the record, with the names of the time (since ADR-0040 the units, users
+and per-app secrets files below are one `baldosa.service`, user `baldosa` and `/etc/baldosa/secrets.toml`). The store ([Store](../../../store/docs/store.md)) is a new app. Pushing `main` before any of this is safe:
 `deploy` builds and checks the store but releases it only when the repository variable
 `STORE_ENABLED` is `true` (Settings → Secrets and variables → Actions → Variables), and the smoke tests skip
 `/store` until it has a release. Baldosa runs with the store link off while `tiles.store.secret` is empty
@@ -119,7 +124,7 @@ Done on 2026-12-12; kept for the record, with today's names. The store ([Store](
 ## 7. One-off: messaging's first deploy (email through Resend)
 
 Messaging ([Messaging](../../../messaging/docs/messaging.md)) is built into the one binary but not started:
-`just release` leaves it out unless `MESSAGING_ENABLED=true` ([Deploy runbook](deploy.md#normal-deploy-just-release-from-the-laptop)).
+it is not in `[serve] apps` of `platform/config/production.toml` (ADR-0040).
 Until then the apps' inbox mounts answer 502, which the bells treat as "not yet" and stay hidden.
 
 **What is lost until then.** The bus fans a message out when it is published, to the subscriptions that
@@ -139,20 +144,19 @@ To switch it on:
 2. In Resend, create an API key (sending access, this domain only) and a webhook to
    `https://ehsandar.dev/messaging/hooks/resend` for `email.delivered`, `email.bounced`, `email.complained`,
    `email.failed` and `email.suppressed`; copy its signing secret (`whsec_…`).
-3. On the VM, put the key and the webhook secret in `/etc/baldosa/secrets/messaging.toml`
+3. On the VM, put the key and the webhook secret in `/etc/baldosa/secrets.toml`
    (`messaging.connectors.resend.api_key`, `messaging.connectors.resend.webhook_secret`;
-   [`secrets.example.toml`](../../config/secrets.example.toml); `platform config` creates the file). The
+   [`secrets.example.toml`](../../config/secrets.example.toml)). The
    senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `todos@`, `store@` on
    `ehsandar.dev`); Resend sends from any address of a verified domain, so nothing else is needed. Messaging's
    schema and role in `baldosa` already exist (ADR-0034's cut-over; `setup-host.sh` lists `messaging` and is
    safe to run again), and the nightly dump of `baldosa` covers it.
-4. From the laptop, on a clean `main`: `MESSAGING_ENABLED=true just release`. On the VM, `platform
-   messaging-link` fills in the one secret messaging shares with identity
+4. On the VM, `platform messaging-link` fills in the one secret messaging shares with identity
    (`messaging.identity.service_secret` = `identity.apps.messaging.service_secret`, for reading people) and
-   messaging's `messaging.unsubscribe.secret`, never changing a value that is set; the release then
-   restarts the apps and starts `baldosa@messaging`, and `platform smoke` checks `/messaging/api/healthz`.
-   Later releases restart it with the other enabled apps whatever `MESSAGING_ENABLED` says; the variable
-   only adds `messaging-link` and names messaging in the release.
+   messaging's `messaging.unsubscribe.secret`, never changing a value that is set. Then add `"messaging"`
+   to `[serve] apps` in `platform/config/production.toml`, commit, and from the laptop on a clean `main`
+   `just release`: `baldosa.service` restarts with messaging in it, and `platform smoke` checks
+   `/messaging/api/healthz`.
 5. Copy reaches messaging only from the CMS's `cms.document.*` events: run
    `platform run cms resend --app messaging` once. Then check the admin site: Messaging → Overview (no
    configuration problems, every template has copy), and Campaigns → compose `platform.notice` to yourself →

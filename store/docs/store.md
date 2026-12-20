@@ -62,7 +62,7 @@ flowchart LR
 
 | Piece | Where | What |
 |---|---|---|
-| Server | `store/server` (crate `store`) → the `baldosa` binary, `baldosa@store.service`, `127.0.0.1:8085` (public API) and `127.0.0.1:8086` (internal, never routed) | Modules `shop`, `wallet`, `subscribers`; BUI screens and actions; the Stripe webhook; the [bus](../../bus/docs/bus.md) runtime (handlers, deliveries to apps, schedules) |
+| Server | `store/server` (crate `store`) → the `baldosa` binary, `baldosa.service`, `127.0.0.1:8085` (public API) and `127.0.0.1:8086` (internal, never routed) | Modules `shop`, `wallet`, `subscribers`; BUI screens and actions; the Stripe webhook; the [bus](../../bus/docs/bus.md) runtime (handlers, deliveries to apps, schedules) |
 | Web app | `store/web` → `/srv/www/store` | `createApp({ appId: 'store', nav: Shop, Orders, Wallet })` |
 | Sign-in | identity, app id `store`, path `/store` | Browsing is public; buying, history and the wallet need sign-in |
 | Data | host PostgreSQL, database `store` | `store/server/migrations/` |

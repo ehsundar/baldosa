@@ -73,10 +73,11 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 ├── platform/                        # what runs the VM (platform/docs/infrastructure.md)
 │   ├── caddy/                       # Caddyfile (production gateway), Caddyfile.dev, snippets.caddy
 │   ├── cloudflared/config.yml       # tunnel ingress
-│   ├── systemd/                     # baldosa@.service (+ baldosa@<app>.service.d/), cloudflared, platform-backup (+ timer)
+│   ├── systemd/                     # baldosa.service (every app, ADR-0040), cloudflared, platform-backup (+ timer)
 │   ├── config/                      # production.toml (/etc/baldosa/), secrets.example.toml
 │   ├── env/                         # templates of cloudflared's and the backup's secret files
 │   ├── postgres/setup-host.sh       # PostgreSQL 17 on the VM: roles, databases, pg_hba, ufw
+│   ├── postgres/peer-map.sh         # the peer map: OS user baldosa as each app's role (ADR-0040)
 │   ├── backup/                      # nightly pg_dump → R2, retention, restore, local rehearsal
 │   ├── vpn/                         # personal WireGuard VPN (ADR-0014)
 │   ├── setup.sh                     # idempotent host setup

@@ -1,7 +1,9 @@
 # The app template
 
 Every server app (identity, tiles, todos, cms, store, messaging, bus) is a library crate that implements
-`kit::App`, and the one binary `baldosa` (`cli/`) runs it ([ADR-0033](../../docs/adr/0033-one-binary.md)). This page is
+`kit::App`, and the one binary `baldosa` (`cli/`) runs it ([ADR-0033](../../docs/adr/0033-one-binary.md)); in
+production every app runs in one process, `baldosa.service`
+([ADR-0040](../../docs/adr/0040-one-process-in-production.md)). This page is
 the template: follow it for a new app, and when an app differs, fix the app or this page.
 
 ## 1. Layout
@@ -24,7 +26,7 @@ the template: follow it for a new app, and when an app differs, fix the app or t
 
 ```rust
 impl kit::App for App {
-    const NAME: &'static str = "store";              // config section, CLI name, OS user, database
+    const NAME: &'static str = "store";              // config section, CLI name, schema and role
     const DEFAULTS: &'static str = config::DEFAULT_TOML;
     type Config = Config;
     type Command = cli::Command;
@@ -55,7 +57,8 @@ impl kit::App for App {
 
 ```text
 baldosa serve [app…] [--http] [--bus] run apps (all compiled in by default; both roles by default)
-baldosa check [app…]                  load and validate each app's configuration, start nothing
+baldosa check [app…]                  load and validate each app's configuration, start nothing (default:
+                                      the apps serve would run, `[serve] apps`)
 baldosa <app> migrate                 every app: apply migrations and exit
 baldosa <app> <management command>   tooling about the app itself: seed, keygen, gen-contracts, resend…
 baldosa <app> admin <operation>       an operator's change to the app's data: grant, suspend, hide…
@@ -63,8 +66,8 @@ baldosa <app> admin <operation>       an operator's change to the app's data: gr
 
 Commands are clap `Subcommand`s in the app's `cli.rs`, documented with `///` (that is the help). Commands
 that change data take explicit flags and print what they did; checks exit 1 on a problem. In production:
-`platform run <app> <command>…` (as the app's user, with its configuration). Deploys run `baldosa check`
-with the new binary before they restart anything.
+`platform run <app> <command>…` (as the user `baldosa`, with the production configuration). Deploys run
+`baldosa check` with the new binary before they restart anything.
 
 ## 4. Configuration
 
@@ -84,8 +87,9 @@ with the new binary before they restart anything.
 
 Files: `config/dev.toml` (development, committed), `config/secrets.toml` (development secrets, ignored by
 Git, optional; `config/secrets.example.toml` shows its shape), `platform/config/production.toml`
-(production without secrets, installed as `/etc/baldosa/production.toml`), and
-`/etc/baldosa/secrets/<app>.toml` on the VM (mode 640, root:`<app>`; `platform/config/secrets.example.toml`).
+(production without secrets, installed as `/etc/baldosa/production.toml`; its `[serve] apps` is what
+production runs), and `/etc/baldosa/secrets.toml` on the VM, every app's keys (mode 640, root:`baldosa`;
+`platform/config/secrets.example.toml`).
 
 ## 5. Logging and errors
 
@@ -96,7 +100,7 @@ Git, optional; `config/secrets.example.toml` shows its shape), `platform/config/
 
 ## 6. Ports and names
 
-| App | OS user, role, database | Public | Internal (loopback) |
+| App | Role and schema | Public | Internal (loopback) |
 |---|---|---|---|
 | identity | `identity` | 8081 | 8082 |
 | tiles (Baldosa) | `tiles` | 8080 | 8090 |
@@ -109,18 +113,25 @@ Git, optional; `config/secrets.example.toml` shows its shape), `platform/config/
 Every app has a schema named after it in the one database (`baldosa`; `baldosa_dev` in development, as
 `<app>_dev`; [ADR-0034](../../docs/adr/0034-one-database-schema-per-app.md)), and `pub const SCHEMA` next to
 its `connect`, which builds the pool with `kit::db::connect_options` (search path `<app>, public`). Its
-`sqlx.toml` puts its migrations' record in `<app>._sqlx_migrations`. In production each app runs as
-`baldosa@<app>.service`. The bus app is the exception that proves the rule: it has no tables or queries
+`sqlx.toml` puts its migrations' record in `<app>._sqlx_migrations`. In production every app runs in
+`baldosa.service` as the OS user `baldosa`, and its pool logs in as its own role over the Unix socket
+through the peer map `baldosa` (`platform/postgres/peer-map.sh`), so it still sees only its own schema
+and the bus. Each app keeps its own ports: one process, many listeners, the gateway unchanged. The bus app is the exception that proves the rule: it has no tables or queries
 of its own (it works on schema `bus` through the bus crate), so no `sqlx.toml` or `.sqlx`.
 
 ## 7. A new app
 
 1. A crate under `<app>/server/` laid out as in §1, a member of the root `Cargo.toml`.
 2. `impl kit::App`; a feature `<app>` and one line in `cli/src/apps.rs`.
-3. Its section in `platform/config/production.toml`, its secrets in `platform/config/secrets.example.toml`,
-   its name in `platform/postgres/` (its schema and roles) and `platform/deploy.sh` (users, health URLs).
-4. Its port in §6 and in `platform/caddy/Caddyfile`.
-5. **People.** No users table ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)): read the caller with
+3. Its section in `platform/config/production.toml`, and its name in `[serve] apps` there when it should
+   run in production (that is all it takes to start or stop it there, ADR-0040); its secrets in
+   `platform/config/secrets.example.toml` (on the VM: `/etc/baldosa/secrets.toml`, no file of its own).
+4. Its name in `apps` of `platform/postgres/dev-local.sh` (dev role and schema; `just db-roles`),
+   `platform/postgres/setup-host.sh` (production role and schema) and `platform/postgres/peer-map.sh` (the
+   peer map, so the one process may log in as its role). No OS user, unit or secrets file of its own.
+5. Its port in §6 and in `platform/caddy/Caddyfile`; its health at `/<app>/api/healthz` through the gateway,
+   which `platform/deploy.sh` checks by itself (another path: a line in its `app_health`).
+6. **People.** No users table ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)): read the caller with
    `bui_server::gateway::Caller::from_headers` (and refuse writes with `gateway::csrf_refused`); store
    platform user ids as plain `uuid` columns. Only if the app shows other people's names, add the `people`
    table documented in `kit::people`, subscribe `<app>.people` to `kit::people::TOPICS` with a handler that
