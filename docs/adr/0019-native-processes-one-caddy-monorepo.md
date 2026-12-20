@@ -1,6 +1,6 @@
 # ADR-0019 · Native processes behind one Caddy, containers only for Python, one repository
 
-- **Status:** Accepted (supersedes the hosting parts of ADR-0017 and ADR-0018)
+- **Status:** Accepted (supersedes the hosting parts of ADR-0017 and ADR-0018); point 2's unit and user per service amended by [ADR-0040](0040-one-process-in-production.md) (one unit, one user)
 - **Date:** 2026-12-05
 - **Update 2026-12-05:** the old Finexito build could not move under `/todos/` (root paths compiled in), so it
   was taken offline until its rewrite in this repository; `todos/` was removed, the landing page serves `/`, and

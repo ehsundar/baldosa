@@ -140,13 +140,14 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0030](adr/0030-messaging-service.md) | A platform messaging service: templated messages to user ids, through swappable connectors | Accepted |
 | [0031](adr/0031-people-before-sign-in.md) | People can exist in identity before they first sign in | Accepted |
 | [0032](adr/0032-dev-databases-on-the-vm.md) | Development databases live on the VM's PostgreSQL, over the VPN | Superseded by 0036 (the owner login, credentials and CI parts still hold) |
-| [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted; databases superseded by 0034, naming by 0038 |
+| [0033](adr/0033-one-binary.md) | One binary, `baldosa`, runs every app; Baldosa's code becomes `tiles` | Accepted; databases superseded by 0034, naming by 0038, one process per app by 0040 |
 | [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Accepted; steps 1–4 built |
 | [0035](adr/0035-shared-pages-and-print-layout.md) | CMS pages shared with named people, and a print layout (BUI 1.3) | Accepted; built |
 | [0036](adr/0036-local-dev-database-in-docker.md) | The development database runs locally in Docker | Accepted |
 | [0037](adr/0037-no-app-users-tables.md) | Apps keep no users tables: the caller from the gateway, others from a people cache | Accepted |
 | [0038](adr/0038-code-names-apart-from-product-labels.md) | Code names are fixed and apart from product labels: `tiles`, `todos`; `baldosa` is the platform | Accepted |
 | [0039](adr/0039-platform-buckets-with-a-folder-per-app.md) | The R2 buckets are the platform's, with a folder per app | Accepted |
+| [0040](adr/0040-one-process-in-production.md) | Production runs every app in one process, `baldosa.service` (one OS user, a peer map to each app's role) | Accepted; amends 0033 and 0019 |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
@@ -163,6 +164,7 @@ Step-by-step procedures for operating the service.
 | [Backup & restore](../platform/docs/runbooks/backup-restore.md) | Nightly backups; restoring after data loss |
 | [Platform](../platform/docs/runbooks/platform.md) | Moving the VM to the platform layout; adding an app; identity operations |
 | [Code names](../platform/docs/runbooks/code-names.md) | One-off: production's `finexito` role, schema, OS user, secrets and site become `todos` (ADR-0038) |
+| [One process](../platform/docs/runbooks/one-process.md) | One-off: production's `baldosa@<app>` units become one `baldosa.service` (ADR-0040), and its rollback |
 | [Admin operations](../tiles/docs/runbooks/admin-operations.md) | The admin site; granting coins, issuing vouchers, growing the world, hiding a tile |
 | [Personal VPN](../platform/vpn/README.md) | Setting up `vpn.ehsandar.dev` (WireGuard) and adding devices |
 
