@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.description, t.body_document, t.body_pending, u.id AS owner, u.email\n         FROM tasks t JOIN users u ON u.id = t.user_id\n         WHERE t.id = $1 FOR UPDATE OF t",
+  "query": "SELECT t.id, t.description, t.body_document, t.body_pending, t.user_id AS owner\n         FROM tasks t WHERE t.id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -53,19 +53,8 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "users",
-            "name": "id"
-          }
-        }
-      },
-      {
-        "ordinal": 5,
-        "name": "email",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "users",
-            "name": "email"
+            "table": "tasks",
+            "name": "user_id"
           }
         }
       }
@@ -80,9 +69,8 @@
       false,
       true,
       false,
-      false,
       false
     ]
   },
-  "hash": "5d2fed813ccef0dc6f528a15a9fedf65a43e268f1b83517e914cc1a97ed7ccc6"
+  "hash": "11f6af338e86029591cb0f1af69a361fecd31677deb118b7262e0e19d6e38b43"
 }

@@ -29,7 +29,7 @@ flowchart LR
 | Server | `finexito/server` (crate `finexito`) → the `baldosa` binary, `baldosa@finexito.service`, `127.0.0.1:8083` | BUI screens and actions, migrations at start-up, health `/healthz` |
 | Web app | `finexito/web` → `/srv/www/finexito` | `createApp({ appId: 'finexito', nav: Inbox, Browse })`; a Vite static build |
 | Sign-in | the platform identity service ([Identity](../../identity/docs/identity.md)) | App id `finexito`, path `/finexito`; no service secret (Finexito never calls the internal API) |
-| Data | host PostgreSQL, database `finexito` | `migrations/`; users are platform users, created on first sight |
+| Data | host PostgreSQL, database `finexito` | `migrations/`; no users table: the caller comes from the gateway headers, `user_id` columns are platform ids, and the admin screens name people from a `people` cache kept by `finexito.people` (`identity.user.*`; ADR-0037) |
 
 ## 2. API
 

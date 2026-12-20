@@ -7,6 +7,7 @@ pub mod bodies;
 pub mod cli;
 pub mod config;
 pub mod error;
+pub mod people;
 pub mod todos;
 pub mod ui;
 

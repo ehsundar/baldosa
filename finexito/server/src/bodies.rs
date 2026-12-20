@@ -175,9 +175,8 @@ pub async fn sync(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         (s.config.clone(), s.http.clone())
     };
     let Some(t) = sqlx::query!(
-        "SELECT t.id, t.description, t.body_document, t.body_pending, u.id AS owner, u.email
-         FROM tasks t JOIN users u ON u.id = t.user_id
-         WHERE t.id = $1 FOR UPDATE OF t",
+        "SELECT t.id, t.description, t.body_document, t.body_pending, t.user_id AS owner
+         FROM tasks t WHERE t.id = $1 FOR UPDATE",
         m.task_id
     )
     .fetch_optional(ctx.tx())
@@ -232,7 +231,7 @@ pub async fn sync(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
                 "/internal/documents",
                 Some(&json!({
                     "template": TEMPLATE,
-                    "owner": { "id": t.owner, "email": t.email },
+                    "owner": { "id": t.owner },
                     "data": data,
                 })),
             )
@@ -389,7 +388,8 @@ pub async fn build_bus(pool: sqlx::PgPool, config: &Config) -> anyhow::Result<bu
         crate::SCHEMA,
         config.bus.clone(),
         config.limits.bus.clone(),
-    );
+    )
+    .subscribe("people", kit::people::TOPICS, crate::people::on_identity);
     if enabled(config) {
         let shared = std::sync::Arc::new(config.clone());
         b = b

@@ -33,8 +33,9 @@ pub async fn build(ctx: &Ctx, path: &str) -> Result<Screen, ApiError> {
 async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
     let s = sqlx::query!(
         r#"SELECT
-             (SELECT count(*) FROM users) AS "people!",
-             (SELECT count(*) FROM users WHERE created_at > now() - interval '7 days') AS "new_people!",
+             (SELECT count(DISTINCT user_id) FROM projects) AS "people!",
+             (SELECT count(*) FROM (SELECT user_id FROM projects GROUP BY user_id
+                                     HAVING min(created_at) > now() - interval '7 days') j) AS "new_people!",
              (SELECT count(*) FROM projects WHERE NOT is_inbox AND NOT is_archived) AS "projects!",
              (SELECT count(*) FROM tasks WHERE completed_at IS NULL) AS "open!",
              (SELECT count(*) FROM tasks WHERE completed_at IS NOT NULL) AS "done!",
@@ -84,13 +85,15 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
 async fn people(ctx: &Ctx) -> Result<Screen, ApiError> {
     let shown = ctx.config().limits.admin.people_shown;
     let rows = sqlx::query!(
-        r#"SELECT u.email,
-                  to_char(u.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "joined!",
-                  count(t.id) FILTER (WHERE t.completed_at IS NULL) AS "open!",
-                  count(t.id) FILTER (WHERE t.completed_at IS NOT NULL) AS "done!"
-             FROM users u LEFT JOIN tasks t ON t.user_id = u.id
-            GROUP BY u.id
-            ORDER BY u.created_at DESC, u.id
+        r#"WITH who AS (
+               SELECT user_id, min(created_at) AS joined FROM projects GROUP BY user_id
+             )
+           SELECT w.user_id, p.email AS "email?",
+                  to_char(w.joined AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS "joined!",
+                  (SELECT count(*) FROM tasks t WHERE t.user_id = w.user_id AND t.completed_at IS NULL) AS "open!",
+                  (SELECT count(*) FROM tasks t WHERE t.user_id = w.user_id AND t.completed_at IS NOT NULL) AS "done!"
+             FROM who w LEFT JOIN people p ON p.id = w.user_id
+            ORDER BY w.joined DESC, w.user_id
             LIMIT $1"#,
         shown
     )
@@ -103,7 +106,7 @@ async fn people(ctx: &Ctx) -> Result<Screen, ApiError> {
             list(
                 rows.into_iter()
                     .map(|r| {
-                        row(r.email)
+                        row(r.email.unwrap_or_else(|| short_id(r.user_id)))
                             .icon(Icon::User)
                             .subtitle(format!("{} open · {} completed", r.open, r.done))
                             .trailing_value(DisplayValue::datetime(r.joined, DateStyle::Date))
@@ -125,4 +128,10 @@ mod tests {
     fn the_admin_section_is_well_formed() {
         super::admin_section().check().unwrap();
     }
+}
+
+/// Someone the people cache does not know yet (ADR-0037): the start of their id.
+fn short_id(id: uuid::Uuid) -> String {
+    let s = id.simple().to_string();
+    format!("Person {}", &s[s.len() - 8..])
 }

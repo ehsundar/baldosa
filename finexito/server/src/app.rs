@@ -1,11 +1,9 @@
 //! Application state and the router. The gateway mounts this API at `/finexito/api` and strips that
 //! prefix, so routes start at `/v1`.
 
-use std::{
-    collections::HashSet,
-    sync::{Arc, Mutex},
-};
+use std::sync::Arc;
 
+use crate::{auth, config::Config, error::ApiError, ui};
 use axum::{
     Router,
     extract::DefaultBodyLimit,
@@ -14,21 +12,11 @@ use axum::{
 };
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
-use uuid::Uuid;
-
-use crate::{
-    auth::{self, Viewer},
-    config::Config,
-    error::ApiError,
-    ui,
-};
 
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
     pub db: PgPool,
-    /// Users known to exist in `users`, so the row is written once per process, not per request.
-    known: Arc<Mutex<HashSet<Uuid>>>,
 }
 
 impl AppState {
@@ -36,32 +24,7 @@ impl AppState {
         Self {
             config: Arc::new(config),
             db,
-            known: Arc::default(),
         }
-    }
-
-    /// Creates the user on first sight (the platform owns identity; this is only the foreign key).
-    pub async fn ensure_user(&self, v: &Viewer) -> Result<(), ApiError> {
-        let known = self
-            .known
-            .lock()
-            .map(|k| k.contains(&v.user_id))
-            .unwrap_or(false);
-        if known {
-            return Ok(());
-        }
-        sqlx::query!(
-            "INSERT INTO users (id, email) VALUES ($1, $2)
-             ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email",
-            v.user_id,
-            v.email
-        )
-        .execute(&self.db)
-        .await?;
-        if let Ok(mut k) = self.known.lock() {
-            k.insert(v.user_id);
-        }
-        Ok(())
     }
 }
 

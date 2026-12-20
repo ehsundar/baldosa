@@ -2,7 +2,8 @@
 //! platform session and adds `X-Auth-*` headers; Finexito trusts only those (it is reachable only
 //! through the gateway, which drops any `X-Auth-*` header a client sends).
 //!
-//! - The platform user id is `users.id`; the row is created on first sight.
+//! - The caller is built from the headers alone (`bui_server::gateway::Caller`); Finexito keeps no
+//!   users table (ADR-0037). A write also brings the caller's row of the people cache up to date.
 //! - Every action needs the permission `finexito.<action id>` (ADR-0023), from `X-Auth-Permissions`;
 //!   identity's `member` role grants `finexito.todos.*`.
 //! - **CSRF:** a write (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a bearer token must
@@ -10,94 +11,36 @@
 
 use axum::{
     extract::{FromRequestParts, Request, State},
-    http::{HeaderMap, Method, request::Parts},
+    http::{Method, request::Parts},
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use uuid::Uuid;
+use bui_server::gateway;
 
-use bui_server::permissions::{self, Permissions};
+use crate::{app::AppState, error::ApiError, people};
 
-use crate::{app::AppState, error::ApiError};
-
-pub const CSRF_HEADER: &str = "x-baldosa-client";
-pub const USER_ID_HEADER: &str = "x-auth-user-id";
-pub const EMAIL_HEADER: &str = "x-auth-email";
-pub const VIA_HEADER: &str = "x-auth-via";
+/// The signed-in user, from the gateway's headers.
+pub type Viewer = gateway::Caller;
 
 /// This app's id: permissions are `finexito.<…>`.
 pub const APP: &str = "finexito";
-
-/// The signed-in user.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Viewer {
-    pub user_id: Uuid,
-    pub email: String,
-    /// What the gateway says this user may do here.
-    pub permissions: Permissions,
-}
-
-impl Viewer {
-    pub fn can(&self, permission: &str) -> bool {
-        self.permissions.allows(permission)
-    }
-}
-
-fn header<'h>(headers: &'h HeaderMap, name: &str) -> Option<&'h str> {
-    headers
-        .get(name)
-        .and_then(|v| v.to_str().ok())
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-}
-
-/// Reverses the identity service's header encoding (percent-encoded UTF-8).
-fn percent_decode(value: &str) -> String {
-    let bytes = value.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        let hex = |b: u8| char::from(b).to_digit(16);
-        if bytes[i] == b'%'
-            && i + 2 < bytes.len()
-            && let (Some(h), Some(l)) = (hex(bytes[i + 1]), hex(bytes[i + 2]))
-        {
-            out.push(u8::try_from(h * 16 + l).unwrap_or(b'?'));
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-/// The gateway's identity, if present and well formed.
-pub fn gateway_viewer(headers: &HeaderMap) -> Option<Viewer> {
-    Some(Viewer {
-        user_id: header(headers, USER_ID_HEADER)?.parse().ok()?,
-        email: percent_decode(header(headers, EMAIL_HEADER)?),
-        permissions: Permissions::from_header(header(headers, permissions::HEADER)),
-    })
-}
 
 /// Request extension set by [`middleware`].
 #[derive(Debug, Clone, Default)]
 pub struct MaybeViewer(pub Option<Viewer>);
 
-/// Reads the identity headers, creates the user on first sight and checks the CSRF header on writes.
+/// Reads the identity headers and checks the CSRF header on writes.
 pub async fn middleware(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
-    let headers = req.headers();
-    let viewer = gateway_viewer(headers);
-    let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
-    let bearer = header(headers, VIA_HEADER) == Some("bearer");
-    if write && !bearer && header(headers, CSRF_HEADER).is_none() {
+    if gateway::csrf_refused(req.method(), req.headers()) {
         return ApiError::Forbidden.into_response();
     }
+    let viewer = Viewer::from_headers(req.headers());
     if let Some(v) = &viewer
-        && let Err(e) = state.ensure_user(v).await
+        && !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)
+        && let Err(e) = people::remember(&state.db, v).await
     {
-        return e.into_response();
+        // Only a cache of names: the request goes on.
+        tracing::warn!(error = %e, "could not remember the caller");
     }
     req.extensions_mut().insert(MaybeViewer(viewer));
     next.run(req).await
@@ -112,34 +55,5 @@ impl<S: Send + Sync> FromRequestParts<S> for MaybeViewer {
             .get::<MaybeViewer>()
             .cloned()
             .unwrap_or_default())
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use axum::http::HeaderValue;
-
-    #[test]
-    fn reads_and_decodes_the_gateway_headers() {
-        let mut h = HeaderMap::new();
-        assert_eq!(gateway_viewer(&h), None);
-        let id = Uuid::now_v7();
-        h.insert(
-            USER_ID_HEADER,
-            HeaderValue::from_str(&id.to_string()).unwrap(),
-        );
-        h.insert(
-            EMAIL_HEADER,
-            HeaderValue::from_static("ana%2Bx@example.com"),
-        );
-        assert_eq!(
-            gateway_viewer(&h),
-            Some(Viewer {
-                user_id: id,
-                email: "ana+x@example.com".into(),
-                permissions: Permissions::default(),
-            })
-        );
     }
 }

@@ -454,7 +454,14 @@ fn admin_req(route: &str, permissions: Option<&str>) -> Request<Body> {
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_admin_section_shows_counts_to_admins_only(pool: PgPool) {
     let ana = User::new();
-    screen(&pool, &ana, "/todos").await;
+    // A write: her first task makes her someone who uses Finexito, and her headers name her.
+    act(
+        &pool,
+        &ana,
+        "todos.quick_add",
+        json!({ "text": "Buy milk" }),
+    )
+    .await;
     let admin = Some("finexito.todos.*,finexito.admin.*");
     let (status, section) = send(app(pool.clone()), admin_req("/v1/admin", admin)).await;
     assert_eq!(status, StatusCode::OK, "{section}");
@@ -487,4 +494,69 @@ async fn the_admin_section_shows_counts_to_admins_only(pool: PgPool) {
             "{route}"
         );
     }
+}
+
+/// No users table (ADR-0037): a request with headers and nothing stored works; identity's events keep
+/// the people cache the admin screens name people from.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn people_are_named_from_identity_events(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let config = Config::defaults().unwrap();
+    let bus = finexito::bodies::build_bus(pool.clone(), &config)
+        .await
+        .unwrap();
+    let ana = User::new();
+    let (status, _) = send(app(pool.clone()), screen_req(&ana, "/todos", "1.1")).await;
+    assert_eq!(status, StatusCode::OK, "headers alone are enough");
+    act(
+        &pool,
+        &ana,
+        "todos.quick_add",
+        json!({ "text": "Buy milk" }),
+    )
+    .await;
+
+    // Identity says she changed her email.
+    let mut c = pool.acquire().await.unwrap();
+    bus::Publisher::new("identity", config.limits.bus.clone())
+        .publish(
+            &mut c,
+            bus::Message::new(
+                "identity.user.updated",
+                json!({ "user_id": ana.id, "profile": {
+                    "email": "ana.new@example.com", "name": "Ana", "picture": null, "status": "active"
+                }}),
+            )
+            .key(ana.id.to_string()),
+        )
+        .await
+        .unwrap();
+    drop(c);
+    assert!(bus.drain().await.unwrap() >= 1);
+    let admin = Some("finexito.admin.*");
+    let (_, people) = send(
+        app(pool.clone()),
+        admin_req("/v1/ui/screens/admin/people", admin),
+    )
+    .await;
+    assert!(
+        people.to_string().contains("ana.new@example.com"),
+        "{people}"
+    );
+
+    // Erased: the cache forgets her, and the list shows her id's short form instead.
+    let mut c = pool.acquire().await.unwrap();
+    bus::Publisher::new("identity", config.limits.bus.clone())
+        .publish(
+            &mut c,
+            bus::Message::new("identity.user.erased", json!({ "user_id": ana.id }))
+                .key(ana.id.to_string()),
+        )
+        .await
+        .unwrap();
+    drop(c);
+    bus.drain().await.unwrap();
+    let (_, people) = send(app(pool), admin_req("/v1/ui/screens/admin/people", admin)).await;
+    assert!(!people.to_string().contains("ana.new@example.com"));
+    assert!(people.to_string().contains("Person "), "{people}");
 }
