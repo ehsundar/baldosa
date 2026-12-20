@@ -24,3 +24,7 @@ dist/
 
 # Development secrets (kit/docs/app-template.md §4)
 config/secrets.toml
+
+# insta pending snapshots and the IDE folder
+*.snap.new
+.openidea/
