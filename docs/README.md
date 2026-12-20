@@ -144,6 +144,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0034](adr/0034-one-database-schema-per-app.md) | One database, `baldosa`, with a schema per app, and one bus | Accepted; steps 1–4 built |
 | [0035](adr/0035-shared-pages-and-print-layout.md) | CMS pages shared with named people, and a print layout (BUI 1.3) | Accepted; built |
 | [0036](adr/0036-local-dev-database-in-docker.md) | The development database runs locally in Docker | Accepted |
+| [0037](adr/0037-no-app-users-tables.md) | Apps keep no users tables: the caller from the gateway, others from a people cache | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
