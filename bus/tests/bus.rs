@@ -214,6 +214,53 @@ async fn migrations_are_repeatable_and_kept_apart(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn a_superseding_message_skips_the_waiting_ones_of_its_key(pool: PgPool) {
+    setup(&pool).await;
+    let bus = Bus::builder(pool.clone(), APP, config(), limits())
+        .subscribe("index", "shop.index.rebuild", record)
+        .build()
+        .await
+        .unwrap();
+    let rebuild = || {
+        Message::new("shop.index.rebuild", json!({}))
+            .key("index")
+            .supersede()
+    };
+    let first = publish(&pool, rebuild()).await;
+    let second = publish(&pool, rebuild()).await;
+    // Another key, and a message of another topic with the same key, are left alone.
+    let other_key = publish(
+        &pool,
+        Message::new("shop.index.rebuild", json!({}))
+            .key("other")
+            .supersede(),
+    )
+    .await;
+    let third = publish(&pool, rebuild()).await;
+
+    let status_of = |m: bus::Published| {
+        let pool = pool.clone();
+        async move { deliveries_of(&pool, m.id).await[0].2.clone() }
+    };
+    assert_eq!(status_of(first).await, "skipped");
+    assert_eq!(status_of(second).await, "skipped");
+    assert_eq!(status_of(other_key).await, "pending");
+    assert_eq!(status_of(third).await, "pending");
+    let d = deliveries_of(&pool, first.id).await;
+    let detail = inspect::delivery(&pool, d[0].0).await.unwrap().unwrap();
+    assert_eq!(
+        detail.delivery.result,
+        Some(json!({ "superseded_by": second.id }))
+    );
+
+    // One run per key; a delivery already running or done is never superseded.
+    assert_eq!(bus.drain().await.unwrap(), 2);
+    let fourth = publish(&pool, rebuild()).await;
+    assert_eq!(status_of(third).await, "done");
+    assert_eq!(status_of(fourth).await, "pending");
+}
+
+#[sqlx::test(migrations = false)]
 async fn publish_fans_out_to_matching_subscriptions_and_dedups(pool: PgPool) {
     setup(&pool).await;
     let bus = Bus::builder(pool.clone(), APP, config(), limits())

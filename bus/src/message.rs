@@ -21,6 +21,7 @@ pub struct Message {
     pub(crate) headers: Map<String, Value>,
     pub(crate) delay: Option<Duration>,
     pub(crate) at: Option<OffsetDateTime>,
+    pub(crate) supersede: bool,
 }
 
 impl Message {
@@ -35,6 +36,7 @@ impl Message {
             headers: Map::new(),
             delay: None,
             at: None,
+            supersede: false,
         }
     }
 
@@ -43,6 +45,16 @@ impl Message {
     #[must_use]
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
+        self
+    }
+
+    /// Latest wins: publishing this skips the deliveries of earlier messages with the same topic and
+    /// key that have not started yet (status `pending`), so a burst of requests for the same thing
+    /// (rebuild an index, write a manifest) runs once. Needs a [`Message::key`]; the skipped deliveries
+    /// say which message superseded them.
+    #[must_use]
+    pub fn supersede(mut self) -> Self {
+        self.supersede = true;
         self
     }
 

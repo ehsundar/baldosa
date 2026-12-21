@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE bus.deliveries d\n                SET status = 'skipped', finished_at = now(),\n                    result = jsonb_build_object('superseded_by', $1::uuid)\n                FROM bus.messages m\n                WHERE m.id = d.message_id AND m.topic = $2 AND d.key = $3 AND d.status = 'pending'\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ac0dc175f5405bf5f734d755b82ceaae86f7cbfa10e15636d13f94cce9fd5481"
+}

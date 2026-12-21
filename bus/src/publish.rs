@@ -87,6 +87,24 @@ impl Publisher {
                 deliveries: 0,
             });
         };
+        if msg.supersede
+            && let Some(key) = &msg.key
+        {
+            sqlx::query!(
+                r#"
+                UPDATE bus.deliveries d
+                SET status = 'skipped', finished_at = now(),
+                    result = jsonb_build_object('superseded_by', $1::uuid)
+                FROM bus.messages m
+                WHERE m.id = d.message_id AND m.topic = $2 AND d.key = $3 AND d.status = 'pending'
+                "#,
+                id,
+                msg.topic,
+                key,
+            )
+            .execute(&mut *conn)
+            .await?;
+        }
         let deliveries = sqlx::query!(
             r#"
             INSERT INTO bus.deliveries (message_id, subscription, key, next_attempt_at)
