@@ -1,10 +1,21 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT picture, status FROM people WHERE id = $1 FOR UPDATE",
+  "query": "SELECT display_name AS \"display_name!\", picture, status FROM people WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
+        "name": "display_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
         "name": "picture",
         "type_info": "Text",
         "origin": {
@@ -15,7 +26,7 @@
         }
       },
       {
-        "ordinal": 1,
+        "ordinal": 2,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -32,9 +43,10 @@
       ]
     },
     "nullable": [
+      false,
       true,
       false
     ]
   },
-  "hash": "4f194a55e7597788e9708121ed95da68902546193a0852ed83e9fd04a6f89586"
+  "hash": "d12e181c051dfa812125a0559e1fe5632dd402134facbc710651079255dee2b8"
 }

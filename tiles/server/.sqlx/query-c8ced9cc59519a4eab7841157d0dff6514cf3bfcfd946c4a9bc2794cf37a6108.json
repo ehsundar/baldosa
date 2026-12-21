@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT display_name FROM members WHERE user_id = $1",
+  "query": "SELECT rev FROM listings WHERE id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "display_name",
-        "type_info": "Text",
+        "name": "rev",
+        "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "members",
-            "name": "display_name"
+            "table": "listings",
+            "name": "rev"
           }
         }
       }
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "00658f994a7b4383ed6ed7897d7b5fc7337485f627d6fd9f053ef0f42e7fe7bb"
+  "hash": "c8ced9cc59519a4eab7841157d0dff6514cf3bfcfd946c4a9bc2794cf37a6108"
 }

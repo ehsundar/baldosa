@@ -1,5 +1,5 @@
-//! `/me`: profile, display name and sign-out (`tiles/docs/api.md` §3.1). Sessions and devices belong to
-//! the platform account (identity service).
+//! `/me`: profile and sign-out (`tiles/docs/api.md` §3.1). The name, picture, sessions and
+//! devices belong to the platform account (identity service).
 
 use bui::{Screen, build::*};
 use futures::future::BoxFuture;
@@ -10,28 +10,6 @@ use crate::{
     error::ApiError,
     ui::{RouteParams, UiCtx},
 };
-
-/// Id of the display-name form.
-pub const PROFILE_FORM: &str = "profile";
-/// Input name of the display name.
-pub const DISPLAY_NAME: &str = "display_name";
-
-/// The display-name form. The same rules check submissions in `profile.update` (`Form::check`), so
-/// client and server validate identically; caps come from `[limits.text]`.
-pub fn profile_form(config: &Config, value: &str) -> Form {
-    let t = &config.limits.text;
-    form(
-        PROFILE_FORM,
-        ui![text_field(DISPLAY_NAME, "Display name")
-            .value(value)
-            .help("Shown on your tiles.")
-            .autocapitalise(Autocapitalise::Words)
-            .required()
-            .min_len(t.display_name_min)
-            .max_len(t.display_name_max)],
-    )
-    .on_submit(Action::submit("profile.update"))
-}
 
 pub fn build<'a>(ctx: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Screen, ApiError>> {
     Box::pin(async move {
@@ -81,21 +59,10 @@ pub fn screen(config: &Config, user: &SessionUser) -> Screen {
         section("Profile", profile).into(),
         group(places).into(),
         section(
-            "Display name",
-            ui![
-                profile_form(config, &user.display_name),
-                button(
-                    "Save name",
-                    Action::submit_form("profile.update", PROFILE_FORM)
-                ),
-            ],
-        )
-        .into(),
-        section(
             "Account",
             ui![row("Platform account")
                 .icon(Icon::User)
-                .subtitle("You sign in once for every ehsandar.dev app.")],
+                .subtitle("One name, picture and sign-in for every ehsandar.dev app.")],
         )
         .footer("Signing out everywhere ends your sessions on every device and app.")
         .into(),

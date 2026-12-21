@@ -268,10 +268,6 @@ export interface components {
             /** Format: int32 */
             description_max: number;
             /** Format: int32 */
-            display_name_max: number;
-            /** Format: int32 */
-            display_name_min: number;
-            /** Format: int32 */
             link_url_max: number;
             /** Format: int32 */
             listings_per_user: number;

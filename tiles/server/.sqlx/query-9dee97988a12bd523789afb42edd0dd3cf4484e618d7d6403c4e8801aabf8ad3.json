@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE people SET name = 'Ana María' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9dee97988a12bd523789afb42edd0dd3cf4484e618d7d6403c4e8801aabf8ad3"
+}

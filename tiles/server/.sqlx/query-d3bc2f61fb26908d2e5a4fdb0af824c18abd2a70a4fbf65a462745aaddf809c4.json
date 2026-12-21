@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT user_id, display_name, suspended_at IS NOT NULL AS \"suspended!\"\n             FROM members WHERE user_id = $1",
+  "query": "SELECT user_id, suspended_at IS NOT NULL AS \"suspended!\"\n             FROM members WHERE user_id = $1",
   "describe": {
     "columns": [
       {
@@ -16,17 +16,6 @@
       },
       {
         "ordinal": 1,
-        "name": "display_name",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "members",
-            "name": "display_name"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
         "name": "suspended!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -39,9 +28,8 @@
     },
     "nullable": [
       false,
-      false,
       null
     ]
   },
-  "hash": "a00741f880a6c47e17d15921d46cf7bfa2bf4e7a806f03521fc1c0d4f0bbcda4"
+  "hash": "d3bc2f61fb26908d2e5a4fdb0af824c18abd2a70a4fbf65a462745aaddf809c4"
 }

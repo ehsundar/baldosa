@@ -29,7 +29,6 @@ fn user(admin: bool) -> SessionUser {
         bui_server::permissions::Permissions::new(["tiles.*"])
     } else {
         bui_server::permissions::Permissions::new([
-            "tiles.profile.update",
             "tiles.session.revoke_all",
             "tiles.rental.*",
             "tiles.listing.report",

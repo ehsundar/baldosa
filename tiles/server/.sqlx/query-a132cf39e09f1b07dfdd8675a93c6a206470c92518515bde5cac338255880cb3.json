@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,\n                  l.owner_id, coalesce(o.display_name, 'Member') AS \"owner_name!\", r.reporter_id,\n                  coalesce(u.display_name, 'Member') AS \"reporter_name!\", r.reason, r.status, r.created_at, r.resolved_at\n           FROM reports r\n           JOIN listings l ON l.id = r.listing_id\n           LEFT JOIN members o ON o.user_id = l.owner_id\n           LEFT JOIN members u ON u.user_id = r.reporter_id\n           WHERE r.id = $1",
+  "query": "SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,\n                  l.owner_id, coalesce(o.display_name, 'Member') AS \"owner_name!\", r.reporter_id,\n                  coalesce(u.display_name, 'Member') AS \"reporter_name!\", r.reason, r.status, r.created_at, r.resolved_at\n           FROM reports r\n           JOIN listings l ON l.id = r.listing_id\n           LEFT JOIN people o ON o.id = l.owner_id\n           LEFT JOIN people u ON u.id = r.reporter_id\n           WHERE r.status = 'open' AND ($1::uuid IS NULL OR r.id > $1)\n           ORDER BY r.id LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -128,7 +128,8 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
@@ -146,5 +147,5 @@
       true
     ]
   },
-  "hash": "9dcbbd1a55626d71a378061468af891adaf12b2d87928cf48e5ef6e1bcfbdca8"
+  "hash": "a132cf39e09f1b07dfdd8675a93c6a206470c92518515bde5cac338255880cb3"
 }

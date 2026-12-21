@@ -58,8 +58,8 @@ pub async fn open(
                   coalesce(u.display_name, 'Member') AS "reporter_name!", r.reason, r.status, r.created_at, r.resolved_at
            FROM reports r
            JOIN listings l ON l.id = r.listing_id
-           LEFT JOIN members o ON o.user_id = l.owner_id
-           LEFT JOIN members u ON u.user_id = r.reporter_id
+           LEFT JOIN people o ON o.id = l.owner_id
+           LEFT JOIN people u ON u.id = r.reporter_id
            WHERE r.status = 'open' AND ($1::uuid IS NULL OR r.id > $1)
            ORDER BY r.id LIMIT $2"#,
         after,
@@ -77,8 +77,8 @@ pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Report>, sq
                   coalesce(u.display_name, 'Member') AS "reporter_name!", r.reason, r.status, r.created_at, r.resolved_at
            FROM reports r
            JOIN listings l ON l.id = r.listing_id
-           LEFT JOIN members o ON o.user_id = l.owner_id
-           LEFT JOIN members u ON u.user_id = r.reporter_id
+           LEFT JOIN people o ON o.id = l.owner_id
+           LEFT JOIN people u ON u.id = r.reporter_id
            WHERE r.id = $1"#,
         id
     )

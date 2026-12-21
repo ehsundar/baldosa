@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.user_id AS id, coalesce(p.email, m.user_id::text) AS \"email!\", m.display_name,\n                  m.suspended_at IS NOT NULL AS \"suspended!\",\n                  coalesce(p.status = 'suspended', false) AS \"platform_suspended!\", m.created_at\n             FROM members m LEFT JOIN people p ON p.id = m.user_id\n            WHERE (lower(coalesce(p.email, '')) LIKE $1 ESCAPE '\\'\n                   OR lower(m.display_name) LIKE $1 ESCAPE '\\')\n              AND ($2::uuid IS NULL OR m.user_id < $2)\n            ORDER BY m.user_id DESC LIMIT $3",
+  "query": "SELECT m.user_id AS id, coalesce(p.email, m.user_id::text) AS \"email!\",\n                  coalesce(p.display_name, 'Member') AS \"display_name!\",\n                  m.suspended_at IS NOT NULL AS \"suspended!\",\n                  coalesce(p.status = 'suspended', false) AS \"platform_suspended!\", m.created_at\n             FROM members m LEFT JOIN people p ON p.id = m.user_id\n            WHERE (lower(coalesce(p.email, '')) LIKE $1 ESCAPE '\\'\n                   OR lower(coalesce(p.display_name, '')) LIKE $1 ESCAPE '\\')\n              AND ($2::uuid IS NULL OR m.user_id < $2)\n            ORDER BY m.user_id DESC LIMIT $3",
   "describe": {
     "columns": [
       {
@@ -22,14 +22,9 @@
       },
       {
         "ordinal": 2,
-        "name": "display_name",
+        "name": "display_name!",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "members",
-            "name": "display_name"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 3,
@@ -65,11 +60,11 @@
     "nullable": [
       false,
       null,
-      false,
+      null,
       null,
       null,
       false
     ]
   },
-  "hash": "005937f241facb20231b832db59a1cfca6ace99391ec242293bddd11521158f6"
+  "hash": "953b787cb83e059c0f188949a4b61e068730f377a9e41d68059a9ea513ad3649"
 }

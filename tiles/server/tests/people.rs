@@ -86,13 +86,16 @@ async fn headers_alone_sign_people_in_and_admins_are_a_permission(pool: PgPool) 
     bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     let app = app(&pool);
-    // Nothing stored about Ana: her first request makes her a member (with her name from the headers).
+    // Nothing stored about Ana: her first request makes her a member, named by the headers.
     let (_, ana) = sign_in(&app, "ana@example.com").await;
-    let name: String =
-        sqlx::query_scalar!("SELECT display_name FROM members WHERE user_id = $1", ana)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+    let name = sqlx::query_scalar!(
+        r#"SELECT p.display_name AS "n!" FROM members m JOIN people p ON p.id = m.user_id
+            WHERE m.user_id = $1"#,
+        ana
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(name, "ana");
 
     // The admin screens follow the platform permission, whatever the email.
@@ -130,6 +133,13 @@ async fn identity_events_name_people_and_move_their_tiles(pool: PgPool) {
     let image = ready_image(&pool, ana, "#3B82F6").await;
     let listing = placed_listing(&pool, ana, "Ana's bakery", &[image], (1, 1)).await;
     assert!(live(&pool, listing).await);
+    let rev = async || {
+        sqlx::query_scalar!("SELECT rev FROM listings WHERE id = $1", listing)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+    };
+    let before = rev().await;
 
     // Another person (the admin) sees Ana named from the cache; identity's update renames her.
     let (_, list) = screen(&app, "/admin/users?q=ana", ADMIN_EMAIL, None).await;
@@ -144,14 +154,32 @@ async fn identity_events_name_people_and_move_their_tiles(pool: PgPool) {
     assert!(bus.drain().await.unwrap() >= 1);
     let (_, list) = screen(&app, "/admin/users?q=ana.p", ADMIN_EMAIL, None).await;
     assert!(list.to_string().contains("ana.p@example.com"), "{list}");
-    let avatar: Option<String> = sqlx::query_scalar!(
-        "SELECT owner_avatar_url FROM public_tiles WHERE listing_id = $1",
+    // Her tiles carry her platform name and picture, and are published again.
+    let owner = sqlx::query!(
+        "SELECT owner_display_name, owner_avatar_url FROM public_tiles WHERE listing_id = $1",
         listing
     )
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(avatar.as_deref(), Some("https://example.com/a.png"));
+    assert_eq!(owner.owner_display_name.as_deref(), Some("Ana"));
+    assert_eq!(
+        owner.owner_avatar_url.as_deref(),
+        Some("https://example.com/a.png")
+    );
+    assert_eq!(rev().await, before + 1);
+    // A new name alone does it too; the same profile again does not.
+    for _ in 0..2 {
+        identity_event(
+            &pool,
+            "identity.user.updated",
+            ana,
+            json!({ "email": "ana.p@example.com", "name": "Ana P.", "picture": "https://example.com/a.png", "status": "active" }),
+        )
+        .await;
+        bus.drain().await.unwrap();
+        assert_eq!(rev().await, before + 2);
+    }
 
     // Suspended on the platform: her tile leaves the wall; restored, it comes back.
     identity_event(

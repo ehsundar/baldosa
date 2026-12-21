@@ -414,8 +414,6 @@ pub struct TextLimits {
     pub link_url_max: u32,
     pub contact_max: u32,
     pub listings_per_user: u32,
-    pub display_name_min: u32,
-    pub display_name_max: u32,
     pub report_reason_max: u32,
 }
 
@@ -617,7 +615,7 @@ impl Config {
             );
         }
         let text = &self.limits.text;
-        if text.title_min > text.title_max || text.display_name_min > text.display_name_max {
+        if text.title_min > text.title_max {
             return invalid("limits.text minimums must not exceed maximums");
         }
         if self.limits.images.per_listing == 0 {

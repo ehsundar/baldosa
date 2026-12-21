@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT picture FROM people WHERE id = $1",
+  "query": "SELECT p.display_name AS \"n!\" FROM members m JOIN people p ON p.id = m.user_id\n            WHERE m.user_id = $1",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "picture",
+        "name": "n!",
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "people",
-            "name": "picture"
+            "name": "display_name"
           }
         }
       }
@@ -21,8 +21,8 @@
       ]
     },
     "nullable": [
-      true
+      false
     ]
   },
-  "hash": "1f419cd1071145da33ebde68548278b4fb74bcd92e7a8237c2b7b27c1a8cad43"
+  "hash": "06f89fc9d67d6e44930fee20fc681be51d58463df7468e0d98a7102b4f81b5b1"
 }

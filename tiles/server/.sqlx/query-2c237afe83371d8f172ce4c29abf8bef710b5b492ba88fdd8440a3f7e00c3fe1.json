@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO people (id, email, name, picture, status) VALUES ($1, $2, $3, $4, $5)\n           ON CONFLICT (id) DO UPDATE\n             SET email = EXCLUDED.email, name = EXCLUDED.name, picture = EXCLUDED.picture,\n                 status = EXCLUDED.status, updated_at = now()\n           RETURNING display_name AS \"display_name!\", picture",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "display_name!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "picture",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "people",
+            "name": "picture"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "2c237afe83371d8f172ce4c29abf8bef710b5b492ba88fdd8440a3f7e00c3fe1"
+}

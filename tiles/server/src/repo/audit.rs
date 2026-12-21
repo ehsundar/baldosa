@@ -58,7 +58,7 @@ pub async fn list(
     Ok(sqlx::query!(
         r#"SELECT a.id, a.actor_id, u.display_name AS "actor_name?", a.action,
                   a.details AS "details: Json<serde_json::Value>", a.created_at
-           FROM audit_log a LEFT JOIN members u ON u.user_id = a.actor_id
+           FROM audit_log a LEFT JOIN people u ON u.id = a.actor_id
            WHERE ($1::bigint IS NULL OR a.id < $1)
            ORDER BY a.id DESC LIMIT $2"#,
         before,

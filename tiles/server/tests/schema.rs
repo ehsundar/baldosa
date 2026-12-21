@@ -15,22 +15,18 @@ fn sqlstate(err: &sqlx::Error) -> Option<String> {
         .map(|c| c.into_owned())
 }
 
-async fn insert_member(pool: &PgPool, id: Uuid, name: &str) -> Result<(), sqlx::Error> {
-    sqlx::query!(
-        "INSERT INTO members (user_id, display_name) VALUES ($1, $2)",
-        id,
-        name
-    )
-    .execute(pool)
-    .await
-    .map(|_| ())
+async fn insert_member(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("INSERT INTO members (user_id) VALUES ($1)", id)
+        .execute(pool)
+        .await
+        .map(|_| ())
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn new_members_are_not_suspended(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     let id = Uuid::now_v7();
-    insert_member(&pool, id, "Ana").await.unwrap();
+    insert_member(&pool, id).await.unwrap();
     let row = sqlx::query!(
         r#"SELECT suspended_at IS NULL AS "active!" FROM members WHERE user_id = $1"#,
         id
@@ -63,8 +59,8 @@ async fn people_status_is_constrained(pool: PgPool) {
 async fn one_member_row_per_platform_user_and_no_users_table(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     let id = Uuid::now_v7();
-    insert_member(&pool, id, "A").await.unwrap();
-    let dup = insert_member(&pool, id, "B").await.unwrap_err();
+    insert_member(&pool, id).await.unwrap();
+    let dup = insert_member(&pool, id).await.unwrap_err();
     assert_eq!(sqlstate(&dup).as_deref(), Some(UNIQUE_VIOLATION));
     // ADR-0037: Baldosa keeps no users table.
     let users: i64 = sqlx::query_scalar!(

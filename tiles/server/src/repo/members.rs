@@ -1,6 +1,6 @@
 //! Members (`tiles/docs/data-model.md`, `tiles/docs/auth.md`, ADR-0037): what only Baldosa knows about
-//! a person (the display name they chose here, Baldosa's own suspension), keyed by the platform user id.
-//! Who they are (email, picture) is in the people cache ([`super::people`]); Baldosa keeps no users table.
+//! a person (Baldosa's own suspension), keyed by the platform user id. Who they are (email, name,
+//! picture) is in the people cache ([`super::people`]); Baldosa keeps no users table.
 
 use sqlx::{PgConnection, PgExecutor};
 use time::OffsetDateTime;
@@ -10,14 +10,12 @@ use uuid::Uuid;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Member {
     pub user_id: Uuid,
-    pub display_name: String,
     /// Not suspended in Baldosa.
     pub active: bool,
 }
 
 struct Row {
     user_id: Uuid,
-    display_name: String,
     suspended: bool,
 }
 
@@ -25,7 +23,6 @@ impl From<Row> for Member {
     fn from(r: Row) -> Self {
         Self {
             user_id: r.user_id,
-            display_name: r.display_name,
             active: !r.suspended,
         }
     }
@@ -34,7 +31,7 @@ impl From<Row> for Member {
 pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Member>, sqlx::Error> {
     Ok(sqlx::query_as!(
         Row,
-        r#"SELECT user_id, display_name, suspended_at IS NOT NULL AS "suspended!"
+        r#"SELECT user_id, suspended_at IS NOT NULL AS "suspended!"
              FROM members WHERE user_id = $1"#,
         id
     )
@@ -48,7 +45,7 @@ pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Member>, sq
 pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<Member>, sqlx::Error> {
     Ok(sqlx::query_as!(
         Row,
-        r#"SELECT user_id, display_name, suspended_at IS NOT NULL AS "suspended!"
+        r#"SELECT user_id, suspended_at IS NOT NULL AS "suspended!"
              FROM members WHERE user_id = $1 FOR UPDATE"#,
         id
     )
@@ -58,38 +55,17 @@ pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<Member>, s
 }
 
 /// Inserts the member for a platform id, unless a concurrent request created it first (`None`).
-pub async fn insert(
-    db: impl PgExecutor<'_>,
-    id: Uuid,
-    display_name: &str,
-) -> Result<Option<Member>, sqlx::Error> {
+pub async fn insert(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Member>, sqlx::Error> {
     Ok(sqlx::query_as!(
         Row,
-        r#"INSERT INTO members (user_id, display_name) VALUES ($1, $2)
+        r#"INSERT INTO members (user_id) VALUES ($1)
            ON CONFLICT (user_id) DO NOTHING
-           RETURNING user_id, display_name, suspended_at IS NOT NULL AS "suspended!""#,
+           RETURNING user_id, suspended_at IS NOT NULL AS "suspended!""#,
         id,
-        display_name,
     )
     .fetch_optional(db)
     .await?
     .map(Member::from))
-}
-
-/// Sets the display name; `false` if the member does not exist.
-pub async fn set_display_name(
-    db: impl PgExecutor<'_>,
-    id: Uuid,
-    display_name: &str,
-) -> Result<bool, sqlx::Error> {
-    let done = sqlx::query!(
-        "UPDATE members SET display_name = $2 WHERE user_id = $1",
-        id,
-        display_name
-    )
-    .execute(db)
-    .await?;
-    Ok(done.rows_affected() == 1)
 }
 
 /// A member as the admin screens list them.
@@ -98,6 +74,7 @@ pub struct UserSummary {
     pub id: Uuid,
     /// From the people cache; the id when the cache does not know them yet.
     pub email: String,
+    /// The platform name (ADR-0043).
     pub display_name: String,
     /// Not suspended in Baldosa.
     pub active: bool,
@@ -140,7 +117,7 @@ fn like_escape(s: &str) -> String {
     out
 }
 
-/// Members whose email or display name contains `query` (case-insensitive; empty = everyone), newest
+/// Members whose email or name contains `query` (case-insensitive; empty = everyone), newest
 /// first, older than member `before` if given.
 pub async fn search(
     db: impl PgExecutor<'_>,
@@ -151,12 +128,13 @@ pub async fn search(
     let pattern = format!("%{}%", like_escape(&query.to_lowercase()));
     Ok(sqlx::query_as!(
         SummaryRow,
-        r#"SELECT m.user_id AS id, coalesce(p.email, m.user_id::text) AS "email!", m.display_name,
+        r#"SELECT m.user_id AS id, coalesce(p.email, m.user_id::text) AS "email!",
+                  coalesce(p.display_name, 'Member') AS "display_name!",
                   m.suspended_at IS NOT NULL AS "suspended!",
                   coalesce(p.status = 'suspended', false) AS "platform_suspended!", m.created_at
              FROM members m LEFT JOIN people p ON p.id = m.user_id
             WHERE (lower(coalesce(p.email, '')) LIKE $1 ESCAPE '\'
-                   OR lower(m.display_name) LIKE $1 ESCAPE '\')
+                   OR lower(coalesce(p.display_name, '')) LIKE $1 ESCAPE '\')
               AND ($2::uuid IS NULL OR m.user_id < $2)
             ORDER BY m.user_id DESC LIMIT $3"#,
         pattern,
@@ -176,7 +154,8 @@ pub async fn summary(
 ) -> Result<Option<UserSummary>, sqlx::Error> {
     Ok(sqlx::query_as!(
         SummaryRow,
-        r#"SELECT m.user_id AS id, coalesce(p.email, m.user_id::text) AS "email!", m.display_name,
+        r#"SELECT m.user_id AS id, coalesce(p.email, m.user_id::text) AS "email!",
+                  coalesce(p.display_name, 'Member') AS "display_name!",
                   m.suspended_at IS NOT NULL AS "suspended!",
                   coalesce(p.status = 'suspended', false) AS "platform_suspended!", m.created_at
              FROM members m LEFT JOIN people p ON p.id = m.user_id
@@ -196,7 +175,7 @@ pub async fn by_email(
 ) -> Result<Option<UserSummary>, sqlx::Error> {
     Ok(sqlx::query_as!(
         SummaryRow,
-        r#"SELECT m.user_id AS id, p.email, m.display_name,
+        r#"SELECT m.user_id AS id, p.email, p.display_name AS "display_name!",
                   m.suspended_at IS NOT NULL AS "suspended!",
                   p.status = 'suspended' AS "platform_suspended!", m.created_at
              FROM members m JOIN people p ON p.id = m.user_id

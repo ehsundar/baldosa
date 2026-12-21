@@ -1,5 +1,5 @@
 //! `tiles.people`: identity's events about people (`identity.user.*`, ADR-0037) keep Baldosa's people
-//! cache, and move the person's tiles: a new picture republishes them (owners' avatars), a platform
+//! cache, and move the person's tiles: a new name or picture republishes them, a platform
 //! suspension takes them off the wall and a restoration puts them back (unless Baldosa suspended the
 //! member itself).
 
@@ -36,12 +36,12 @@ pub async fn on_identity(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
                 }
                 _ => {}
             }
-            if changed.picture && live && !republished && !profile.suspended() {
+            if changed.profile && live && !republished && !profile.suspended() {
                 outbox::owner_profile_changed(&q, ctx.tx(), user_id).await?;
             }
             Ok(Outcome::Done(Some(json!({
                 "member": member.is_some(),
-                "picture": changed.picture,
+                "profile": changed.profile,
                 "suspended": changed.suspended,
             }))))
         }

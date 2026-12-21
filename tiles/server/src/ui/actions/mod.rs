@@ -6,7 +6,6 @@
 
 pub mod ad;
 pub mod admin;
-pub mod profile;
 pub mod rental;
 pub mod session;
 
@@ -73,11 +72,6 @@ pub fn reused_key() -> ActionResult {
 
 /// Every action the API runs.
 pub static ROUTES: &[ActionRoute] = &[
-    ActionRoute {
-        id: "profile.update",
-        access: Access::Member,
-        run: profile::update,
-    },
     ActionRoute {
         id: "session.revoke_all",
         access: Access::Member,

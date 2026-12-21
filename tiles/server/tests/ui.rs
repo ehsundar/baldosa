@@ -79,7 +79,6 @@ async fn action(app: &Router, id: &str, cookie: &str, body: Value) -> Resp {
         app,
         Request::post(format!("/v1/ui/actions/{id}"))
             .header(header::CONTENT_TYPE, "application/json")
-            .header("x-baldosa-client", "web")
             .header("baldosa-ui", "1.0")
             .header("baldosa-client", "web/0.1.0")
             .header("idempotency-key", Uuid::now_v7().to_string())
@@ -138,7 +137,12 @@ async fn me_needs_sign_in_and_is_etag_cached(pool: PgPool) {
     assert_eq!(r.body["id"], "me");
     assert_eq!(r.body["route"], "/me");
     assert_eq!(r.headers[header::CACHE_CONTROL], "private, no-cache");
-    assert!(r.headers[header::VARY].to_str().unwrap().contains("Cookie"));
+    assert!(
+        r.headers[header::VARY]
+            .to_str()
+            .unwrap()
+            .contains("Authorization")
+    );
     let etag = r.headers.get(header::ETAG).unwrap().clone();
     let again = send(
         &app,
@@ -197,13 +201,7 @@ async fn old_clients_get_update_required(pool: PgPool) {
         let fresh = app_with(&pool, config(true));
         sign_in(&fresh, "ana@example.com").await
     };
-    let r = action(
-        &app,
-        "profile.update",
-        &cookie,
-        json!({ "display_name": "X" }),
-    )
-    .await;
+    let r = action(&app, "session.revoke_all", &cookie, json!({})).await;
     assert_eq!(r.status, StatusCode::UPGRADE_REQUIRED);
     assert_eq!(r.body["error"]["code"], "client_update_required");
 }
@@ -302,90 +300,12 @@ async fn gallery_is_for_admins_or_dev(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn profile_update_validates_and_republishes_tiles(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    common::world(&pool).await;
-    let app = app(&pool);
-    let (cookie, user) = sign_in(&app, "ana@example.com").await;
-    let image = common::ready_image(&pool, user, "#3B82F6").await;
-    let listing = common::placed_listing(&pool, user, "Bakery", &[image], (3, -4)).await;
-    common::forget_publishes(&pool).await;
-
-    let max = Config::defaults().unwrap().limits.text.display_name_max as usize;
-    let r = action(
-        &app,
-        "profile.update",
-        &cookie,
-        json!({ "display_name": "x".repeat(max + 1) }),
-    )
-    .await;
-    assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(r.body["status"], "invalid");
-    assert_eq!(
-        r.body["field_errors"]["display_name"],
-        format!("Display name must be {max} characters or fewer.")
-    );
-    let r = action(
-        &app,
-        "profile.update",
-        &cookie,
-        json!({ "display_name": "   " }),
-    )
-    .await;
-    assert_eq!(r.body["status"], "invalid");
-    assert_eq!(
-        r.body["field_errors"]["display_name"],
-        "Display name is required."
-    );
-
-    let r = action(
-        &app,
-        "profile.update",
-        &cookie,
-        json!({ "display_name": "  Ana P.  " }),
-    )
-    .await;
-    assert_eq!(r.body["status"], "ok", "{}", r.body);
-    assert!(
-        r.body["invalidate"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("me"))
-    );
-    assert!(r.body["published"]["chunk:0,-1"].is_i64());
-    let name: String =
-        sqlx::query_scalar!("SELECT display_name FROM members WHERE user_id = $1", user)
-            .fetch_one(&pool)
-            .await
-            .unwrap();
-    assert_eq!(name, "Ana P.");
-    // The owner name is in the tile document: the listing is republished in the same transaction.
-    let jobs: Vec<String> = common::queued_publishes(&pool)
-        .await
-        .into_iter()
-        .map(|(kind, key)| format!("{kind}:{key}"))
-        .collect();
-    assert!(jobs.contains(&format!("listing:{listing}")), "{jobs:?}");
-    // The cached session sees the new name at once.
-    let me = send(
-        &app,
-        Request::get("/v1/auth/session")
-            .signed_in_as(&cookie)
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(me.body["user"]["display_name"], "Ana P.");
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
 async fn actions_check_access_and_existence(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
     let r = send(
         &app,
-        Request::post("/v1/ui/actions/profile.update")
-            .header("x-baldosa-client", "web")
+        Request::post("/v1/ui/actions/listing.report")
             .body(Body::from("{}"))
             .unwrap(),
     )
@@ -403,8 +323,7 @@ async fn actions_check_access_and_existence(pool: PgPool) {
     assert_eq!(r.status, StatusCode::FORBIDDEN);
     let r = send(
         &app,
-        Request::post("/v1/ui/actions/profile.update")
-            .header("x-baldosa-client", "web")
+        Request::post("/v1/ui/actions/listing.report")
             .signed_in_as(&cookie)
             .body(Body::from("[1, 2]"))
             .unwrap(),
@@ -479,7 +398,6 @@ async fn action_with_key(app: &Router, id: &str, cookie: &str, key: &str, body: 
         app,
         Request::post(format!("/v1/ui/actions/{id}"))
             .header(header::CONTENT_TYPE, "application/json")
-            .header("x-baldosa-client", "web")
             .header("idempotency-key", key)
             .signed_in_as(cookie)
             .body(Body::from(body.to_string()))
@@ -492,21 +410,27 @@ async fn action_with_key(app: &Router, id: &str, cookie: &str, key: &str, body: 
 async fn a_lost_response_retried_with_the_same_key_replays_the_result(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     let app = app(&pool);
+    common::world(&pool).await;
+    let ben = common::user(&pool, "Ben").await;
+    let image = common::ready_image(&pool, ben, "#3B82F6").await;
+    let listing = common::placed_listing(&pool, ben, "Bakery", &[image], (3, -4)).await;
     let (ana, _) = sign_in(&app, "ana@example.com").await;
-    let body = json!({ "display_name": "Ana B" });
-    let first = action_with_key(&app, "profile.update", &ana, "intent-1", body.clone()).await;
+    let body = json!({ "listing_id": listing.to_string(), "reason": "Spam" });
+    let first = action_with_key(&app, "listing.report", &ana, "intent-1", body.clone()).await;
     assert_eq!(first.body["status"], "ok", "{}", first.body);
-    assert_eq!(first.body["toast"]["text"], "Name updated.");
-    // The retry would now say "unchanged"; with the same key it gets the original answer.
-    let retry = action_with_key(&app, "profile.update", &ana, "intent-1", body.clone()).await;
+    // The retry would now say "already reported"; with the same key it gets the original answer.
+    let retry = action_with_key(&app, "listing.report", &ana, "intent-1", body.clone()).await;
     assert_eq!(retry.status, StatusCode::OK);
     assert_eq!(retry.body, first.body);
     // A new intent (new key) runs again.
-    let fresh = action_with_key(&app, "profile.update", &ana, "intent-2", body).await;
-    assert_eq!(fresh.body["toast"]["text"], "Name unchanged.");
+    let fresh = action_with_key(&app, "listing.report", &ana, "intent-2", body).await;
+    assert_eq!(
+        fresh.body["toast"]["text"],
+        "You have already reported this listing."
+    );
     // Reusing a key with a different body is refused.
-    let other = json!({ "display_name": "Someone else" });
-    let reused = action_with_key(&app, "profile.update", &ana, "intent-1", other).await;
+    let other = json!({ "listing_id": listing.to_string(), "reason": "Something else" });
+    let reused = action_with_key(&app, "listing.report", &ana, "intent-1", other).await;
     assert_eq!(reused.body["status"], "error");
     assert_eq!(reused.body["code"], "idempotency_key_reused");
     // Records expire: the sweeper removes them after the TTL.
@@ -561,7 +485,6 @@ async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
     // A customer-facing action without its permission: a banner, nothing done.
     let report = |perms: &'static str| {
         as_user(Request::post("/v1/ui/actions/listing.report"), perms)
-            .header("x-baldosa-client", "web")
             .header("baldosa-ui", "1.0")
             .header("content-type", "application/json")
             .body(Body::from(r#"{"listing_id":"not-a-listing"}"#))
@@ -575,7 +498,6 @@ async fn every_action_and_admin_screen_needs_its_permission(pool: PgPool) {
 
     // Uploads are the CMS's now (ADR-0029): Baldosa has no media routes.
     let upload = as_user(Request::post("/v1/media/uploads"), "*")
-        .header("x-baldosa-client", "web")
         .header("content-type", "application/json")
         .body(Body::from(
             r#"{"content_type":"image/jpeg","size_bytes":1000}"#,

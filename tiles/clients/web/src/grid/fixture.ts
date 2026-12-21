@@ -48,8 +48,6 @@ export const FIXTURE_CONFIG: ClientConfig = {
       link_url_max: 500,
       contact_max: 200,
       listings_per_user: 100,
-      display_name_min: 1,
-      display_name_max: 50,
       report_reason_max: 1000,
     },
     rentals: {

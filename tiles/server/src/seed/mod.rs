@@ -440,11 +440,8 @@ async fn create<S: ObjectStore>(
     // Seed people exist only here (identity has never heard of them): their member rows and their rows
     // of the people cache. Being an admin is a platform permission, so the seed admin is just a name.
     sqlx::query!(
-        "INSERT INTO members (user_id, display_name)
-         SELECT * FROM UNNEST($1::uuid[], $2::text[])
-         ON CONFLICT (user_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+        "INSERT INTO members (user_id) SELECT * FROM UNNEST($1::uuid[]) ON CONFLICT DO NOTHING",
         &user_ids,
-        &names,
     )
     .execute(&mut *tx)
     .await?;

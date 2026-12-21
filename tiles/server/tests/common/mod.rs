@@ -54,7 +54,7 @@ pub const SESSION: Uuid = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0
 
 /// The permissions identity's `member` role grants in Baldosa (identity/config/default.toml): what
 /// every signed-in test user has. Admin tests sign in as [`ADMIN_EMAIL`].
-pub const MEMBER_PERMISSIONS: &str = "tiles.profile.update,tiles.session.revoke_all,\
+pub const MEMBER_PERMISSIONS: &str = "tiles.session.revoke_all,\
 tiles.rental.create,tiles.rental.renew,tiles.rental.attach_ad,\
 tiles.listing.report";
 
@@ -83,7 +83,6 @@ impl SignedInAs for axum::http::request::Builder {
         self.header("x-auth-user-id", uid(email).to_string())
             .header("x-auth-session-id", SESSION.to_string())
             .header("x-auth-email", email)
-            .header("x-auth-via", "cookie")
             .header("x-auth-permissions", permissions_of(email))
     }
 }
@@ -113,14 +112,10 @@ pub async fn user(pool: &PgPool, name: &str) -> Uuid {
     let email = format!("{}@example.com", name.to_lowercase());
     let id = uid(&email);
     // A member Baldosa has seen, as their first request would leave them (no users table, ADR-0037).
-    sqlx::query!(
-        "INSERT INTO members (user_id, display_name) VALUES ($1, $2)",
-        id,
-        name
-    )
-    .execute(pool)
-    .await
-    .unwrap();
+    sqlx::query!("INSERT INTO members (user_id) VALUES ($1)", id)
+        .execute(pool)
+        .await
+        .unwrap();
     sqlx::query!(
         "INSERT INTO people (id, email, name) VALUES ($1, $2, $3)",
         id,

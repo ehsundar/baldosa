@@ -186,12 +186,9 @@ async fn an_owner_rename_republishes_every_listing_they_own(pool: PgPool) {
     let ana = w.ana;
     let q = w
         .change(async |c| {
-            sqlx::query!(
-                "UPDATE members SET display_name = 'Ana María' WHERE user_id = $1",
-                ana
-            )
-            .execute(&mut *c)
-            .await?;
+            sqlx::query!("UPDATE people SET name = 'Ana María' WHERE id = $1", ana)
+                .execute(&mut *c)
+                .await?;
             outbox::owner_profile_changed(&queue(), c, ana).await
         })
         .await;

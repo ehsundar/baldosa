@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.id, a.actor_id, u.display_name AS \"actor_name?\", a.action,\n                  a.details AS \"details: Json<serde_json::Value>\", a.created_at\n           FROM audit_log a LEFT JOIN members u ON u.user_id = a.actor_id\n           WHERE ($1::bigint IS NULL OR a.id < $1)\n           ORDER BY a.id DESC LIMIT $2",
+  "query": "SELECT a.id, a.actor_id, u.display_name AS \"actor_name?\", a.action,\n                  a.details AS \"details: Json<serde_json::Value>\", a.created_at\n           FROM audit_log a LEFT JOIN people u ON u.id = a.actor_id\n           WHERE ($1::bigint IS NULL OR a.id < $1)\n           ORDER BY a.id DESC LIMIT $2",
   "describe": {
     "columns": [
       {
@@ -31,7 +31,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "members",
+            "table": "people",
             "name": "display_name"
           }
         }
@@ -85,5 +85,5 @@
       false
     ]
   },
-  "hash": "a8a3d8e4c863307a2100f08a554813787d54d2491aa9a3f7dc6ff844329442e1"
+  "hash": "ce23ee6b9869988277d6c9b6cf3d37012e4f7132c651ec85b30756d05f48d375"
 }

@@ -32,7 +32,7 @@ erDiagram
 
     members {
         uuid user_id PK "the platform user id (identity service)"
-        text display_name "chosen in Baldosa"
+        text display_name "unread, dropped after one release (ADR-0043)"
         timestamptz suspended_at "suspended in Baldosa"
         uuid suspended_by
         timestamptz created_at "first request; welcome bonus"
@@ -41,6 +41,7 @@ erDiagram
         uuid id PK "the platform user id"
         text email
         text name
+        text display_name "generated: name, else the email's local part"
         text picture
         text status "active | suspended (on the platform)"
         timestamptz updated_at

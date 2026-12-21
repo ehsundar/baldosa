@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT m.user_id AS id, p.email, m.display_name,\n                  m.suspended_at IS NOT NULL AS \"suspended!\",\n                  p.status = 'suspended' AS \"platform_suspended!\", m.created_at\n             FROM members m JOIN people p ON p.id = m.user_id\n            WHERE lower(p.email) = lower($1)\n            ORDER BY m.created_at, m.user_id LIMIT 1",
+  "query": "SELECT m.user_id AS id, p.email, p.display_name AS \"display_name!\",\n                  m.suspended_at IS NOT NULL AS \"suspended!\",\n                  p.status = 'suspended' AS \"platform_suspended!\", m.created_at\n             FROM members m JOIN people p ON p.id = m.user_id\n            WHERE lower(p.email) = lower($1)\n            ORDER BY m.created_at, m.user_id LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -27,11 +27,11 @@
       },
       {
         "ordinal": 2,
-        "name": "display_name",
+        "name": "display_name!",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "members",
+            "table": "people",
             "name": "display_name"
           }
         }
@@ -74,5 +74,5 @@
       false
     ]
   },
-  "hash": "2e79d8aaa802adea160d34665db32eed1173b76659632dbcc977f058f2283465"
+  "hash": "4bf147113989ce2f5425cc443b0425e13e7466939cf698b3ed0cfa39952284b2"
 }
