@@ -27,7 +27,7 @@ Downtime: the seconds between the old units stopping and the new one answering (
   mode 700). Nothing in this runbook touches the data; the dump is for an accident.
 - On the VM, note which old units run: `platform status`. `[serve] apps` in
   `platform/config/production.toml` must list the same apps (it says identity, tiles, todos, cms, store,
-  bus; add `messaging` there first if `baldosa@messaging` is enabled).
+  messaging, bus).
 
 ## 1. Release as usual
 

@@ -18,8 +18,8 @@ filter = "info,sqlx=warn,tower_http=info"
 [serve]
 # What baldosa.service runs (`baldosa serve`), in start order, each with both roles. Adding an app to
 # production or dropping one is this line (and its routes in the Caddyfile); `deploy.sh config` restarts
-# the process. Messaging joins once its first deploy is done (platform/docs/runbooks/platform.md §7).
-apps = ["identity", "tiles", "todos", "cms", "store", "bus"]
+# the process.
+apps = ["identity", "tiles", "todos", "cms", "store", "messaging", "bus"]
 
 # --- identity: 8081 public (/auth), 8082 internal ----------------------------------------------------
 [identity]
