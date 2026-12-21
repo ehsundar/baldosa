@@ -78,7 +78,9 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
         "todos.task.move" => task_move(ctx, c, &p).await?,
         "todos.task.delete" => {
             let t = found(repo::task_ref(c, user, id(&p, "id")?).await?)?;
+            let before = crate::bodies::bodies_of(c, user).await?;
             repo::delete_task(c, t.id).await?;
+            forget_bodies(ctx, c, &before).await?;
             // From the task's own page: back to where it was.
             changed(Some("Deleted")).then(Action::dismiss())
         }
@@ -99,7 +101,9 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
         }
         "todos.project.delete" => {
             let project = editable_project(c, user, &p).await?;
+            let before = crate::bodies::bodies_of(c, user).await?;
             repo::delete_project(c, project.id).await?;
+            forget_bodies(ctx, c, &before).await?;
             changed(Some("Deleted")).then(Action::navigate_as("/todos/browse", Presentation::Root))
         }
         "todos.section.add" => {
@@ -127,7 +131,9 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
         }
         "todos.section.delete" => {
             let s = found(repo::section(c, user, id(&p, "id")?).await?)?;
+            let before = crate::bodies::bodies_of(c, user).await?;
             repo::delete_section(c, s.id).await?;
+            forget_bodies(ctx, c, &before).await?;
             done(&p, Some("Deleted"))
         }
         "todos.label.add" => label_add(ctx, c, &p).await?,
@@ -569,6 +575,18 @@ async fn label_update(
         .then(|| todos::flag(p, "is_favourite"));
     repo::update_label(c, label.id, name.as_deref(), colour, favourite).await?;
     Ok(done(p, Some("Saved")))
+}
+
+/// Asks the CMS to delete the bodies of the tasks a deletion removed (ADR-0029, ADR-0041).
+async fn forget_bodies(
+    ctx: &Ctx,
+    c: &mut PgConnection,
+    before: &[(i64, Uuid)],
+) -> Result<(), ActionError> {
+    crate::bodies::forget_deleted(c, ctx.config(), before)
+        .await
+        .map(drop)
+        .map_err(|e| ActionError::Api(crate::error::ApiError::Internal(anyhow::anyhow!(e))))
 }
 
 #[cfg(test)]

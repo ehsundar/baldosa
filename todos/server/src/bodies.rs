@@ -10,10 +10,12 @@
 //! cms.document.saved / deleted (the CMS's own topics) ──▶ `todos.task-body-project` ([`project`]):
 //!     description from the CMS (edited in the CMS's own form), unless an edit made here is still on its
 //!     way; other templates' documents are skipped
-//! todos.task-bodies.sweep ──▶ `todos.task-bodies-sweep` ([`sweep`], every cms.sweep_secs):
-//!     descriptions still waiting are queued again; documents of deleted tasks (cms_deletions) are
-//!     deleted in the CMS
+//! task / project / section deleted ── publish todos.task-body.delete per body ──▶
+//!     `todos.task-body-delete` ([`delete_body`]): the document is deleted in the CMS
 //! ```
+//!
+//! The bus retries what fails and dead-letters what keeps failing (the Bus admin section replays it);
+//! nothing here sweeps or re-queues by itself (ADR-0041).
 
 use std::time::Duration;
 
@@ -27,7 +29,7 @@ use uuid::Uuid;
 use crate::config::{Config, Environment};
 
 pub const SYNC: &str = "todos.task-body.sync";
-pub const SWEEP: &str = "todos.task-bodies.sweep";
+pub const DELETE: &str = "todos.task-body.delete";
 pub const DOCUMENT_SAVED: &str = "cms.document.saved";
 pub const DOCUMENT_DELETED: &str = "cms.document.deleted";
 /// The CMS template of task descriptions.
@@ -317,71 +319,75 @@ pub async fn project(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     }
 }
 
-/// `task-bodies.sweep`: descriptions still waiting for the CMS are queued again, and the documents
-/// of deleted tasks are deleted in the CMS.
-pub async fn sweep(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
+#[derive(Deserialize)]
+struct DeleteMsg {
+    document_id: Uuid,
+}
+
+/// `task-body.delete`: deletes the body of a deleted task in the CMS (gone already: done too).
+pub async fn delete_body(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let m: DeleteMsg = msg.payload_as()?;
     let (config, http) = {
         let s = services(ctx)?;
         (s.config.clone(), s.http.clone())
     };
-    let limits = &config.limits.cms;
-    let waiting = sqlx::query_scalar!(
-        "SELECT id FROM tasks
-         WHERE body_pending AND updated_at < now() - make_interval(secs => $1::bigint::double precision)
-         ORDER BY updated_at LIMIT $2",
-        limits.resync_after_secs,
-        limits.sweep_batch
+    match call(
+        &http,
+        &config,
+        reqwest::Method::DELETE,
+        &format!("/internal/documents/{}", m.document_id),
+        None,
     )
-    .fetch_all(ctx.tx())
-    .await?;
-    // One retry per task and period, however often the sweep runs while the CMS is away.
-    let period = OffsetDateTime::now_utc().unix_timestamp() / limits.resync_after_secs.max(1);
-    for id in &waiting {
-        ctx.publish(
-            bus::Message::new(SYNC, json!({ "task_id": id }))
-                .key(id.to_string())
-                .dedup(format!("resync:{id}:{period}")),
-        )
-        .await?;
-    }
-    let doomed = sqlx::query_scalar!(
-        "SELECT document_id FROM cms_deletions ORDER BY created_at LIMIT $1 FOR UPDATE SKIP LOCKED",
-        limits.sweep_batch
-    )
-    .fetch_all(ctx.tx())
-    .await?;
-    let mut deleted = 0;
-    for id in &doomed {
-        match call(
-            &http,
-            &config,
-            reqwest::Method::DELETE,
-            &format!("/internal/documents/{id}"),
-            None,
-        )
-        .await
-        {
-            Ok(_) | Err(CmsError::NotFound) => {
-                sqlx::query!("DELETE FROM cms_deletions WHERE document_id = $1", id)
-                    .execute(ctx.tx())
-                    .await?;
-                deleted += 1;
-            }
-            Err(e) => {
-                tracing::warn!(document = %id, error = %e, "could not delete a task body in the CMS")
-            }
+    .await
+    {
+        Ok(_) | Err(CmsError::NotFound) => {
+            Ok(Outcome::done_with(json!({ "document": m.document_id })))
         }
-    }
-    if waiting.is_empty() && doomed.is_empty() {
-        Ok(Outcome::Skip("nothing waiting".into()))
-    } else {
-        Ok(Outcome::done_with(
-            json!({ "requeued": waiting.len(), "deleted": deleted, "left": doomed.len() - deleted }),
-        ))
+        Err(e) => Err(e.into()),
     }
 }
 
-/// Finexito's bus: the CMS link's subscriptions and schedule (when it is on).
+/// The owner's tasks that have a body in the CMS, before a deletion ([`forget_deleted`]).
+pub async fn bodies_of(c: &mut PgConnection, user: Uuid) -> sqlx::Result<Vec<(i64, Uuid)>> {
+    Ok(sqlx::query!(
+        r#"SELECT id, body_document AS "body!" FROM tasks
+           WHERE user_id = $1 AND body_document IS NOT NULL"#,
+        user
+    )
+    .fetch_all(&mut *c)
+    .await?
+    .into_iter()
+    .map(|r| (r.id, r.body))
+    .collect())
+}
+
+/// After a deletion (cascades included): asks the CMS, on the bus, to delete the bodies of the tasks
+/// among `before` ([`bodies_of`]) that are gone, in `c`'s transaction.
+pub async fn forget_deleted(
+    c: &mut PgConnection,
+    config: &Config,
+    before: &[(i64, Uuid)],
+) -> Result<usize, bus::Error> {
+    let ids: Vec<i64> = before.iter().map(|(id, _)| *id).collect();
+    let still: Vec<i64> = sqlx::query_scalar!("SELECT id FROM tasks WHERE id = ANY($1)", &ids)
+        .fetch_all(&mut *c)
+        .await?;
+    let publisher = bus::Publisher::new(crate::SCHEMA, config.limits.bus.clone());
+    let mut n = 0;
+    for (_, document) in before.iter().filter(|(id, _)| !still.contains(id)) {
+        publisher
+            .publish(
+                &mut *c,
+                bus::Message::new(DELETE, json!({ "document_id": document }))
+                    .key(document.to_string()),
+            )
+            .await?;
+        n += 1;
+    }
+    Ok(n)
+}
+
+/// Finexito's bus: the CMS link's subscriptions (when it is on).
 pub async fn build_bus(pool: sqlx::PgPool, config: &Config) -> anyhow::Result<bus::Bus> {
     let mut b = bus::Bus::builder(
         pool,
@@ -396,12 +402,7 @@ pub async fn build_bus(pool: sqlx::PgPool, config: &Config) -> anyhow::Result<bu
             .state(std::sync::Arc::new(Services::new(shared)?))
             .subscribe("task-body-sync", SYNC, sync)
             .subscribe("task-body-project", "cms.document.*", project)
-            .subscribe("task-bodies-sweep", SWEEP, sweep)
-            .schedule(
-                "task-bodies-sweep",
-                SWEEP,
-                bus::Every(Duration::from_secs(config.cms.sweep_secs)),
-            );
+            .subscribe("task-body-delete", DELETE, delete_body);
     } else {
         tracing::warn!(
             "CMS link off ([cms] secret missing): task descriptions stay here until it is on"

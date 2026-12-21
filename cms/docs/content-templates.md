@@ -28,7 +28,7 @@ less to change at once):
 | BUI 1.3 `image_upload.endpoint` (§6.2) | No BUI change: the `cms_content` snippet also rewrites `/<app>/api/v1/media/*` to the CMS's `/v1/mounts/<app>/media/*`, so the island's default endpoint reaches the CMS | Baldosa's own upload routes are gone, so the path was free |
 | `media/` owns tables in schema `media` | `media/` is storage and processing only (no SQL): the CMS owns `uploads` and `images` in its own schema | One owner of the rows |
 | Baldosa's tables `ads` and `tile_images` | Baldosa keeps `listings` and `images` as the **projection of an ad** (listing id = CMS document id, image id = CMS image id), written only from the bus | Keeps the publisher, chunk documents (`schema: 1`) and their tests unchanged |
-| Baldosa's publisher on the bus (`publish.*`, step 2) | Not moved: the outbox (`publish_jobs`) and its loop stay as they are | A separate change; the publisher already retries on its own ([13](../../tiles/docs/published-content.md)) |
+| Baldosa's publisher on the bus (`publish.*`, step 2) | Built later, with ADR-0041: `tiles.publish.*` and the subscription `tiles.publisher` replace `publish_jobs` and its loop | One retry, dead-letter and admin model for everything in the background ([Published content](../../tiles/docs/published-content.md)) |
 | Topics `document.published` · `hidden` · `unhidden` | `document.saved` (with `hidden` in the payload) and `document.deleted` | Fewer topics; apps compare `version` |
 | Tile sheet only from the CMS | The CMS's view first; when it cannot answer, the bucket sheet `l/{listing}/r{rev}…`, then the native sheet | The wall keeps working while the CMS is down |
 | Editor content (`owner_id` null, `external_ref`, §3) from the start | Added with Messaging (migration `0004_messaging_copy`, [23](../../messaging/docs/messaging.md) §3): `owner_id` may be null only for `create = "editor"` templates, `external_ref` is unique per template and only editors set it (admin screens, `cms seed`); both are in `document.saved` and `document.deleted`. The first editor template is `messaging.copy` in the unmounted space `messaging` | Built when the first app needed it |
@@ -41,11 +41,11 @@ less to change at once):
 `platform/deploy.sh config` runs `cms_link_setup` on every deploy: it copies `BALDOSA_STORAGE__*` to
 `/etc/baldosa/secrets/cms.toml` (since ADR-0040 `/etc/baldosa/secrets.toml`) as `CMS_STORAGE__*` and generates the shared secrets (`cms.apps.tiles.secret` =
 `tiles.cms.secret`, `cms.apps.todos.secret` = `todos.cms.secret`), only where a value is
-missing. Baldosa's start-up runs the one-off warm-up `2026-12-ads-from-the-cms` (`tiles::warmup`,
-recorded in table `warmups`): it rebuilds every chunk and `world.json` and deletes the dropped listings'
-documents (`l/`), tile pictures (`i/`) and uploads. Migrations drop the old listings, pictures, uploads and
-Finexito descriptions (fresh start). Delete `cms_link_setup` and the warm-up's entry once every environment
-has run them ([deploy runbook](../../platform/docs/runbooks/deploy.md)).
+missing. Baldosa's start-up ran a one-off warm-up, `2026-12-ads-from-the-cms` (recorded in table `warmups`),
+that rebuilt every chunk and `world.json` and deleted the dropped listings' documents (`l/`), tile pictures
+(`i/`) and uploads; every environment has run it and it was removed with ADR-0041. Migrations drop the old
+listings, pictures, uploads and Finexito descriptions (fresh start). Delete `cms_link_setup` once every
+environment has run it ([deploy runbook](../../platform/docs/runbooks/deploy.md)).
 
 A missing or development secret never stops a service: the link is off, logged at start-up, and work queued
 on the bus waits for it.
@@ -493,9 +493,9 @@ CMS ── cms.document.* on the one bus ──▶ subscription tiles.ads-projec
   cms.document.deleted ──▶ ads-project        take it off the wall, detach its rental, delete it
   tile-images.render   ──▶ tile-images-render GET /internal/media/images/{id}/master, render 64/256/1024 px
                                               with the media crate, PUT i/{id}/{size}.webp, mark ready,
-                                              outbox image_ready (a CMS 404 fails the picture)
-  tile-images.sweep    ──▶ tile-images-sweep  every cms.render_sweep_secs: pictures still processing (new,
-                                              or back after moderation purged them) are queued again
+                                              outbox image_ready (a CMS 404 fails the picture); asked for
+                                              when a picture is new or comes back after moderation purged
+                                              it, retried and dead-lettered by the bus (ADR-0041)
 ```
 
 The listener accepts and publishes only, so it cannot fail half-way; the work is in subscriptions with
@@ -533,14 +533,14 @@ and the tile picture rendered (seconds). `rental.attach_ad` returns `published` 
 
 Reports stay in Baldosa. Baldosa's admin *Hide* sets `moderation`; the CMS's moderators hide a document for
 every app (`cms_hidden`). Either takes the tile off the wall and purges its picture; a picture that comes back
-is rendered again from the CMS's master by the sweep.
+is rendered again from the CMS's master (`tile-images.render`, queued when it comes back).
 
 ## 10. Finexito (as built)
 
 - Migration `0002_task_bodies_in_the_cms.sql`: drops every description (fresh start); adds
   `tasks.body_document` (the CMS document, once created), `tasks.body_version` and `tasks.body_pending`
-  (edited here, not in the CMS yet); a trigger records the documents of deleted tasks (however they go: a
-  project's deletion cascades) in `cms_deletions`.
+  (edited here, not in the CMS yet). Migration `0004_task_bodies_on_the_bus.sql` (ADR-0041) drops the
+  `cms_deletions` queue and its trigger.
 - **Write.** The *Description* sheet is unchanged. `todos.task.update` with a description keeps the text as
   the projection, sets `body_pending` and publishes `todos.task-body.sync` in the same transaction. The
   subscription `task-body-sync` creates (`POST /internal/documents`, template `todos.task-body`, owner
@@ -550,9 +550,12 @@ is rendered again from the CMS's master by the sweep.
   Finexito's mount), with the text as the fallback; while an edit is on its way, the text.
 - **From the CMS.** Finexito's subscription `task-body-project` (`cms.document.*` on the one bus) writes the projection's `body` (newer version only, never over a pending edit) or
   clears a deleted document.
-- **Sweep.** `task-bodies-sweep` (every `cms.sweep_secs`) queues descriptions still pending after
-  `limits.cms.resync_after_secs` again and deletes `cms_deletions` in the CMS (a missing document counts as
-  deleted).
+- **Delete.** Deleting a task, a section or a project publishes `todos.task-body.delete` for every body
+  of a task the deletion removed (cascades included: the owner's bodies before and after are compared),
+  in the same transaction; the subscription `task-body-delete` deletes the document in the CMS (a missing
+  one counts as deleted).
+- **Failures** are the bus's: a sync or a delete that keeps failing is dead in the Bus admin section and
+  replayed there; nothing sweeps or re-queues by itself.
 - **Search** keeps matching `description`.
 
 ## 11. Limits (as built: the CMS's `[limits.documents]`)
@@ -571,14 +574,12 @@ is rendered again from the CMS's master by the sweep.
 | `signature_tolerance_secs` | 300 | Signed internal requests |
 
 The CMS also has `[limits.images]` (as Baldosa's were). Baldosa has `[limits.cms]` (`request_timeout_secs`,
-`master_bytes`, `render_batch`) and Finexito `[limits.cms]`
-(`request_timeout_secs`, `sweep_batch`, `resync_after_secs`); see
+`master_bytes`) and Finexito `[limits.cms]` (`request_timeout_secs`); see
 [Limits](../../tiles/docs/limits.md).
 
 ## 12. Build order
 
-All steps are built except step 2 (Baldosa's publisher stays on its outbox, [§0](#0-as-built)), and the
-production step is automatic ([§0.1](#01-first-deploy)). Since ADR-0034 (2026-12-18) the `deliver.<app>`
+All steps are built (step 2 with ADR-0041), and the production step is automatic ([§0.1](#01-first-deploy)). Since ADR-0034 (2026-12-18) the `deliver.<app>`
 subscriptions and the apps' internal listeners for CMS events named below are gone: apps subscribe to
 `cms.document.*` on the one bus.
 

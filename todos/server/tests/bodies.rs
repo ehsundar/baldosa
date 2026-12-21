@@ -130,6 +130,28 @@ async fn deliver(pool: &PgPool, topic: &str, payload: Value) {
         .unwrap();
 }
 
+/// A new project of `user` holding one task whose body is a CMS document (as after a sync).
+async fn project_with_described_task(app: &Router, pool: &PgPool, user: Uuid) -> i64 {
+    act(app, user, "todos.project.add", json!({ "name": "Home" })).await;
+    let project: i64 =
+        sqlx::query_scalar("SELECT id FROM projects WHERE user_id = $1 AND name = 'Home'")
+            .bind(user)
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    sqlx::query(
+        "INSERT INTO tasks (user_id, project_id, content, description, body_document, body_version)
+         VALUES ($1, $2, 'Paint', 'White', $3, 1)",
+    )
+    .bind(user)
+    .bind(project)
+    .bind(Uuid::now_v7())
+    .execute(pool)
+    .await
+    .unwrap();
+    project
+}
+
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn descriptions_go_to_the_cms_and_come_back_on_the_bus(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
@@ -222,7 +244,7 @@ async fn descriptions_go_to_the_cms_and_come_back_on_the_bus(pool: PgPool) {
         format!("/internal/documents/{doc}")
     );
 
-    // Deleting the task deletes its document in the CMS (the sweep).
+    // Deleting the task deletes its document in the CMS (todos.task-body.delete on the bus).
     act(
         &app,
         ana,
@@ -230,25 +252,26 @@ async fn descriptions_go_to_the_cms_and_come_back_on_the_bus(pool: PgPool) {
         json!({ "id": task.to_string() }),
     )
     .await;
-    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM cms_deletions")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(queued, 1);
-    let mut c = pool.acquire().await.unwrap();
-    bus::Publisher::new("todos", Config::defaults().unwrap().limits.bus)
-        .publish(&mut c, bus::Message::new(bodies::SWEEP, json!({})))
-        .await
-        .unwrap();
-    bus.drain().await.unwrap();
+    assert_eq!(bus.drain().await.unwrap(), 1);
     let last = calls.lock().unwrap().last().cloned().unwrap();
     assert_eq!(
         (last.0.as_str(), last.1),
         ("DELETE", format!("/internal/documents/{doc}"))
     );
-    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM cms_deletions")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!(queued, 0);
+
+    // A project's deletion cascades to its tasks: their bodies go too.
+    let project = project_with_described_task(&app, &pool, ana).await;
+    bus.drain().await.unwrap();
+    let before = calls.lock().unwrap().len();
+    act(
+        &app,
+        ana,
+        "todos.project.delete",
+        json!({ "id": project.to_string() }),
+    )
+    .await;
+    assert_eq!(bus.drain().await.unwrap(), 1);
+    let calls = calls.lock().unwrap();
+    assert_eq!(calls.len(), before + 1);
+    assert_eq!(calls.last().unwrap().0, "DELETE");
 }

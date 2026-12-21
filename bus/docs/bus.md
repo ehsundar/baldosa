@@ -26,7 +26,7 @@ which every app already has; no broker process.
 | **Topic** | `<app>.<event>`, dotted: `store.order.paid`, `store.grant.issued`, `identity.user.created`. Only `<app>` publishes it |
 | **Message** | `topic`, JSON `payload`, optional `key` (ordering), `dedup_key`, `correlation_id`, `causation_id`, `available_at` |
 | **Subscription** | `<app>.<name>`: an app's consumer of a topic pattern (any app's: `store.grant.*`, `*.grant.result`), with its retry policy. Each gets its own copy (fan-out) |
-| **Delivery** | One message for one subscription: `pending → running → done / failed → … → dead`, or `skipped` |
+| **Delivery** | One message for one subscription: `pending → running → done / failed → … → dead`, or `skipped` (by its handler, an admin, or a later message that **supersedes** it: same topic and key, published with `.supersede()`, while it was still `pending`) |
 | **Attempt** | One run of a handler for a delivery: start, end, outcome, error or result. The history |
 | **Schedule** | `<app>.<name>`: one of the app's topics published every N seconds, or once at a time; driven by the beat |
 
@@ -57,7 +57,8 @@ publisher.publish(&mut *tx, Message::new("store.order.paid", json!({ "order_id":
     .dedup(format!("order.paid:{id}")) // a second publish with the same dedup key is a no-op
     .correlation(id)                   // ties a whole chain together (the order)
     .caused_by(&incoming)              // the message being handled, if any
-    .delay(Duration::from_secs(30)))   // or .at(when): delayed / scheduled
+    .delay(Duration::from_secs(30))    // or .at(when): delayed / scheduled
+    .supersede())                      // latest wins: skips this topic's waiting deliveries of the same key
     .await?;
 
 // Subscribing: at start-up, in code (after `bus::migrate(&pool)`). Names get the app's prefix
@@ -226,11 +227,13 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `tiles.rental.started`, `.renewed`, `.listing_changed`, `.ended`; `tiles.listing.hidden`, `.unhidden`, `.reported`; `tiles.report.resolved` | Baldosa (`tiles::events`); key = the renter or the listing | none yet (history in the bus admin) |
 | `tiles.rentals.sweep`, `tiles.rentals.remind` | Baldosa's schedules (sweeper on) | `tiles.rentals-sweep`, `tiles.rentals-remind` (asks messaging for rental reminders, [Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)) |
 | `tiles.wallet.capture`, `.release`, `.grant`, `.reconcile` | Baldosa's coin calls to the store's wallet | `tiles.wallet-*` |
-| `tiles.tile-images.render`, `.sweep` | Baldosa (CMS link on) | `tiles.tile-images-render`, `tiles.tile-images-sweep` |
+| `tiles.publish.listing`, `.unpublish`, `.chunk`, `.purge-image`, `.world` | Baldosa, in the transaction of every change to public content (ADR-0041); `.world` supersedes ([Published content §5](../../tiles/docs/published-content.md#5-publisher)) | `tiles.publisher` |
+| `tiles.tile-images.render` | Baldosa (CMS link on): a new picture, or one back after moderation | `tiles.tile-images-render` |
+| `tiles.media.cleanup` | Baldosa's schedule `media-cleanup` (daily) | `tiles.media-cleanup` |
 | `tiles.idempotency.sweep` | Baldosa's schedule | `tiles.idempotency-sweep` |
 | `tiles.grant.result` | Baldosa's answer to a `tiles.*` grant | `store.lines` (`*.grant.result`) |
 | `tiles.messaging.request` | Baldosa asks for a message (`messaging_client::request`) | `messaging.requests` (`*.messaging.request`) |
-| `todos.task-body.sync`, `todos.task-bodies.sweep` | Finexito: a description to the CMS | `todos.task-body-sync`, `todos.task-bodies-sweep` |
+| `todos.task-body.sync`, `todos.task-body.delete` | Finexito: a description to the CMS; the body of a deleted task | `todos.task-body-sync`, `todos.task-body-delete` |
 | `cms.document.saved`, `cms.document.deleted` | the CMS, in the document's transaction ([Templates and documents](../../cms/docs/content-templates.md) §8) | `tiles.ads-project`, `todos.task-body-project`, `messaging.copy-check` (each `cms.document.*`, filtering on template) |
 | `cms.page.created`, `.updated`, `.published`, `.unpublished`, `.deleted` | the CMS (`cms::content::events`); key = page id | none yet |
 | `cms.media.image.submitted`, `cms.media.image.settled`, `cms.media.cleanup` | the CMS's picture processing and daily cleanup | `cms.media-process`, `cms.documents-image-settled`, `cms.media-cleanup` |

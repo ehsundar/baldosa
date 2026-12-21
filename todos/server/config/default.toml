@@ -27,8 +27,6 @@ migrate_on_start = true
 # production. Empty switches the link off: descriptions are kept here and sent once it is on.
 secret       = "dev-todos-cms-secret"
 internal_url = "http://127.0.0.1:8087"
-# Descriptions not yet in the CMS, and documents of deleted tasks, are looked for this often.
-sweep_secs   = 30
 
 [bus]
 # The bus (bus/docs/bus.md, ADR-0027): pub/sub, retries and schedules in this database (schema `bus`).
@@ -87,5 +85,3 @@ error_bytes   = 4_000
 
 [limits.cms]
 request_timeout_secs = 15
-sweep_batch          = 50
-resync_after_secs        = 60

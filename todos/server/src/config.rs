@@ -47,8 +47,6 @@ pub struct CmsConfig {
     pub secret: String,
     /// The CMS's internal API.
     pub internal_url: String,
-    /// How often descriptions not yet in the CMS, and deleted tasks' documents, are looked for.
-    pub sweep_secs: u64,
 }
 
 impl CmsConfig {
@@ -62,7 +60,6 @@ impl std::fmt::Debug for CmsConfig {
         f.debug_struct("CmsConfig")
             .field("secret", &"<redacted>")
             .field("internal_url", &self.internal_url)
-            .field("sweep_secs", &self.sweep_secs)
             .finish()
     }
 }
@@ -109,10 +106,6 @@ pub struct Limits {
 pub struct CmsLimits {
     /// One call to the CMS's internal API.
     pub request_timeout_secs: u64,
-    /// Descriptions (and deleted documents) handled per sweep.
-    pub sweep_batch: i64,
-    /// A description still waiting this long is queued again by the sweep.
-    pub resync_after_secs: i64,
 }
 
 /// The admin screens (`src/admin.rs`).
