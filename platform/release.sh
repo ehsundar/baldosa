@@ -101,7 +101,7 @@ paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/
 for p in $paths; do
     curl -fsS -o /dev/null "$platform_url$p" || die "$platform_url$p failed"
 done
-curl -fsSI -H "Origin: $platform_url" "$cdn_url/world.json?cors-check=$id" \
+curl -fsSI -H "Origin: $platform_url" "$cdn_url/tiles/world.json?cors-check=$id" \
     | grep -qi "^access-control-allow-origin: $platform_url" \
     || die "$cdn_url does not allow the origin $platform_url (CORS): run just r2-apply"
 log "released $id"
