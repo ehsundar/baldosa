@@ -118,7 +118,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0008](adr/0008-own-sdui-protocol.md) | Our own server-driven UI protocol (Baldosa UI) | Accepted |
 | [0009](adr/0009-sql-first-no-orm.md) | SQL first: no ORM, no query builder | Accepted |
 | [0010](adr/0010-future-monetisation-options.md) | Future monetisation options (coin packages, Telegram Stars) | Deferred |
-| [0011](adr/0011-bucket-first-public-reads.md) | Process on write, read from the bucket | Accepted |
+| [0011](adr/0011-bucket-first-public-reads.md) | Process on write, read from the bucket | Accepted; the outbox amended by 0041 |
 | [0012](adr/0012-direct-private-uploads-and-async-processing.md) | Direct uploads to a private bucket, server-side processing, square images | Accepted |
 | [0013](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md) | Ledger invariants enforced by Postgres, and idempotent UI actions | Accepted; Baldosa's ledger superseded by 0028 |
 | [0014](adr/0014-wireguard-vpn-on-the-vm.md) | Personal WireGuard VPN on the production VM | Accepted |
@@ -148,6 +148,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0038](adr/0038-code-names-apart-from-product-labels.md) | Code names are fixed and apart from product labels: `tiles`, `todos`; `baldosa` is the platform | Accepted |
 | [0039](adr/0039-platform-buckets-with-a-folder-per-app.md) | The R2 buckets are the platform's, with a folder per app | Accepted |
 | [0040](adr/0040-one-process-in-production.md) | Production runs every app in one process, `baldosa.service` (one OS user, a peer map to each app's role) | Accepted; amends 0033 and 0019 |
+| [0041](adr/0041-every-queue-is-the-bus.md) | All background work is the bus: no queues, loops or sweeps of an app's own; "latest wins" messages | Accepted; amends 0011 and 0029 |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

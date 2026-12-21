@@ -35,7 +35,8 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
   app, listed in `docs/development.md` ("Cross-schema grants"). — ADR-0034
 - **One bus** (schema `bus`, shared): topics are `<app>.<event>` and only that app publishes them;
   subscriptions belong to an app. Cross-app events are subscriptions to the other app's topics, never HTTP
-  callbacks. — ADR-0034, `bus/docs/bus.md`
+  callbacks. **All background work is the bus:** no queue tables, polling loops, sweeps that re-queue or
+  workers of an app's own; retries and dead letters are the bus's. — ADR-0034, ADR-0041, `bus/docs/bus.md`
 - **SQL only. No ORM, no query builder** (no Diesel, SeaORM, SeaQuery, `sqlx::QueryBuilder`). Use `sqlx`
   `query!`/`query_as!`/`query_file_as!` with hand-written SQL, bound parameters only, schema only via
   SQL migrations. — ADR-0009
@@ -47,7 +48,7 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
 - **Server-driven UI (BUI)** for every screen around the grid; grid, sign-in, image upload, colour picker,
   tile preview are native islands. Data only — no scripts or expressions in BUI. — ADR-0008, `bui/docs/server-driven-ui.md`
 - **Process on write, read from the bucket.** Public reads (world, chunks, tile docs, images) come from the
-  public bucket; Postgres is the source of truth; a publisher writes the projection via an outbox. — ADR-0011
+  public bucket; Postgres is the source of truth; a publisher on the bus writes the projection. — ADR-0011, ADR-0041
 - **Uploads** go directly to the private bucket via presigned `PUT`; clients send a square crop; the image
   worker publishes variants. First image of a listing = tile. — ADR-0012
 - **Every action needs a permission**, `<app>.<action id>` (admin screens `<app>.admin.view`), checked in the

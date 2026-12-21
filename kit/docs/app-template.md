@@ -45,8 +45,9 @@ impl kit::App for App {
   idempotent).
 - **`serve`** binds the app's listeners (`[server] bind`, and an internal one on loopback for other apps'
   calls) and returns when `shutdown` fires, after a graceful stop. No bus, no background loops.
-- **`consume`** builds the app's bus (`jobs::build`) and runs it, together with any other background
-  worker (tiles' publisher and media cleanup), until `shutdown`. An app with nothing to consume returns
+- **`consume`** builds the app's bus (`jobs::build`) and runs it until `shutdown`. Every piece of background
+  work is a subscription or a schedule on the bus, never a loop or a queue table of the app's own
+  (ADR-0041). An app with nothing to consume returns
   `Ok(())` at once. A worker that dies is an error: the process stops and systemd restarts it.
 - Both roles are written so they can run in different processes: they share only the database. Anything
   they share in memory is built from the config in `start` (e.g. clients, templates).
