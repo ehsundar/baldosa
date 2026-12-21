@@ -71,7 +71,6 @@ async fn act_with_key(
         .header("x-auth-user-id", user.id.to_string())
         .header("x-auth-email", "ana@example.com")
         .header("x-auth-permissions", "todos.todos.*")
-        .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.1")
         .header("content-type", "application/json");
     if let Some(k) = key {
@@ -111,7 +110,7 @@ async fn id_of(pool: &PgPool, sql: &'static str, name: &str) -> i64 {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn screens_need_sign_in_and_writes_need_the_csrf_header(pool: PgPool) {
+async fn screens_and_writes_need_sign_in(pool: PgPool) {
     let req = Request::get("/v1/ui/screens/todos")
         .body(Body::empty())
         .unwrap();
@@ -120,11 +119,9 @@ async fn screens_need_sign_in_and_writes_need_the_csrf_header(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
     let req = Request::post("/v1/ui/actions/todos.quick_add")
-        .header("x-auth-user-id", Uuid::now_v7().to_string())
-        .header("x-auth-email", "a@b.c")
         .body(Body::from(r#"{"text":"x"}"#))
         .unwrap();
-    assert_eq!(send(app(pool), req).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(send(app(pool), req).await.0, StatusCode::UNAUTHORIZED);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
@@ -425,7 +422,6 @@ async fn actions_need_their_permission(pool: PgPool) {
             .header("x-auth-user-id", Uuid::now_v7().to_string())
             .header("x-auth-email", "a@b.c")
             .header("x-auth-permissions", perms)
-            .header("x-baldosa-client", "web")
             .header("content-type", "application/json")
             .body(Body::from(r#"{"text":"Buy milk"}"#))
             .unwrap()

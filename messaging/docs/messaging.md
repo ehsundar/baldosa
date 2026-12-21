@@ -245,7 +245,7 @@ pub trait WebhookVerifier: Send + Sync {
   dispatches are `skipped` ("channel off"). Production refuses `dev` for a channel unless
   `allow_dev_in_production` names it, and refuses empty keys for an enabled connector.
 - **First connectors.** `dev` (every channel; writes the rendered message to `dev_outbox`, shown in the
-  admin and by `messaging admin outbox`, with a link to open the email's HTML) and **one email provider**
+  admin and by `messaging admin outbox`, with a link, signed and short-lived, to open the email's HTML) and **one email provider**
   over HTTPS with `reqwest` (already a dependency of the platform): **Resend** (chosen 2026-12-17: accepts an
   `Idempotency-Key`, Svix-signed webhooks, an EU region; built in step 4, §15c).
 - **Adding a channel** is a `Channel` variant, its `Rendered` shape, the copy fields for it (an additive

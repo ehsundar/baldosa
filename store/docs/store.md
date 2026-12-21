@@ -170,7 +170,7 @@ sequenceDiagram
     U->>S: action shop.checkout {sku, currency: eur, consent}
     S->>S: order (pending), snapshot of the revision
     S->>P: create Checkout Session (mode=payment, client_reference_id=order, invoice_creation)
-    S-->>U: open_url /store/api/checkout/{order}/go (trusted, 303 → Stripe)
+    S-->>U: open_url to the session's page at Stripe (trusted)
     U->>P: pays
     P-->>U: back to /store/orders/{id} ("Confirming payment…", refreshes)
     P->>S: webhook checkout.session.completed (signed)
@@ -201,9 +201,8 @@ sequenceDiagram
   `invoice_creation[enabled]` per `[stripe] invoice_creation`, success and cancel URLs
   `{public_url}/orders/{id}`, `expires_at` = now + `limits.stripe.session_expires_secs`, Stripe
   `Idempotency-Key` `checkout:<order>`. The order keeps the session's id (`provider_ref`), URL and expiry;
-  `GET /checkout/{order}/go` (the buyer's own order only) redirects 303 to the open session, else to the
-  order page.
-- The webhook (`POST /webhooks/stripe`, outside sign-in and CSRF, the gateway's exact path) refuses a bad or
+  the checkout answer and the buyer's own order page lead straight to the open session.
+- The webhook (`POST /webhooks/stripe`, outside sign-in, the gateway's exact path) refuses a bad or
   stale `Stripe-Signature` (`limits.stripe.webhook_tolerance_secs`) with `400`, acknowledges events it does
   not handle, and publishes the six it does: `checkout.session.completed`, `…async_payment_succeeded`,
   `…async_payment_failed`, `…expired`, `charge.refunded`, `charge.dispute.created`. The `payments` handler
@@ -506,7 +505,7 @@ secret_key = ""
 webhook_secret = ""
 invoice_creation = true
 api_base = "https://api.stripe.com"   # a fake in tests
-# Success, cancel and /go URLs are built from the top-level `public_url` (https://ehsandar.dev/store).
+# Success and cancel URLs are built from the top-level `public_url` (https://ehsandar.dev/store).
 
 [coins]
 # Coins per major unit, as decimal strings (no floats near money). "coin": "auto:<currency>" =

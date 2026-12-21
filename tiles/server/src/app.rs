@@ -106,7 +106,6 @@ fn cors_layer(config: &Config) -> anyhow::Result<CorsLayer> {
             HeaderName::from_static("baldosa-client"),
             HeaderName::from_static("baldosa-ui"),
             HeaderName::from_static("baldosa-islands"),
-            HeaderName::from_static("x-baldosa-client"),
         ])
         .expose_headers([header::ETAG])
         .max_age(Duration::from_secs(config.server.cors_max_age_secs)))

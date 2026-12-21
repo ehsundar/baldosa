@@ -1,6 +1,6 @@
 //! The platform's section of the admin site (ADR-0024, identity/docs/identity.md §13), and the app registry
 //! the site reads. Served on the public listener under `/auth/admin`, so the gateway's existing
-//! `/auth/*` rule reaches it; this service knows the session cookie itself and needs no
+//! `/auth/*` rule reaches it; this service checks the access token itself and needs no
 //! `forward_auth`.
 //!
 //! - `GET /auth/admin/apps`: the registered apps (`[apps.*]`) and their APIs, for anyone signed in.
@@ -33,7 +33,7 @@ use bui_server::{admin::Section, permissions::Permissions};
 use uuid::Uuid;
 
 use crate::{
-    app::{AppState, same_origin},
+    app::{AppState, bearer},
     config::Config,
     web::current_session,
 };
@@ -137,6 +137,9 @@ impl Ctx<'_> {
 pub enum AdminError {
     #[error("Sign in first.")]
     Unauthenticated,
+    /// The access token is dead: the client refreshes it.
+    #[error("Sign in again.")]
+    InvalidToken,
     #[error("You don't have permission to see this.")]
     Forbidden,
     #[error("Not found.")]
@@ -163,6 +166,7 @@ impl IntoResponse for AdminError {
     fn into_response(self) -> Response {
         let (status, code) = match &self {
             Self::Unauthenticated => (StatusCode::UNAUTHORIZED, "unauthenticated"),
+            Self::InvalidToken => (StatusCode::UNAUTHORIZED, "invalid_token"),
             Self::Forbidden => (StatusCode::FORBIDDEN, "forbidden"),
             Self::NotFound => (StatusCode::NOT_FOUND, "not_found"),
             Self::BadRequest(_) => (StatusCode::BAD_REQUEST, "invalid_request"),
@@ -188,11 +192,14 @@ fn no_store() -> [(header::HeaderName, HeaderValue); 1] {
     [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))]
 }
 
-/// The person behind the session cookie, if any.
+/// The person behind the web access token, if any.
 async fn signed_in(state: &AppState, headers: &HeaderMap) -> Result<Option<Admin>, AdminError> {
     let session = current_session(state, headers)
         .await
         .map_err(|e| AdminError::Internal(anyhow::anyhow!("session: {e}")))?;
+    if session.is_none() && bearer(headers).is_some() {
+        return Err(AdminError::InvalidToken);
+    }
     Ok(session.map(|s| Admin {
         user_id: s.user_id,
         email: s.email,
@@ -278,14 +285,6 @@ pub async fn action(
     body: Bytes,
 ) -> Result<Response, AdminError> {
     let caps = bui_server::http::capabilities(&headers)?;
-    // CSRF: only our own pages send this header, and only from our origin.
-    let client = headers
-        .get("x-baldosa-client")
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| !v.trim().is_empty());
-    if !client || !same_origin(&state.config, &headers) {
-        return Err(AdminError::Forbidden);
-    }
     let ctx = Ctx {
         admin: admin(&state, &headers).await?,
         state: &state,

@@ -106,6 +106,12 @@ From then on publishing, tile-picture renders, the media cleanup and the deletio
 are bus subscriptions: see the Bus admin section (`tiles.publisher`, `tiles.tile-images-render`,
 `tiles.media-cleanup`, `todos.task-body-delete`).
 
+## First deploy of ADR-0042 (zero cookies)
+
+Everyone is signed out once. The binary, the gateway's configuration and every web build change together
+(`just release` ships them all); open tabs need a reload. Rolling back the binary means rolling back the web
+builds too, and the other way round.
+
 ## Configuration only (without Actions)
 
 ```bash

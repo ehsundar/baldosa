@@ -80,7 +80,7 @@ The compose project is named `baldosa`, shared by every worktree (`just infra-up
 | Gateway (Caddy) | http://localhost:8000 → `/auth`, `/tiles/api`, `/tiles/` | — |
 | API (direct; no identity headers, so everyone is a visitor) | http://localhost:8080 | — |
 | Identity service | http://localhost:8081 (public), :8082 (internal) | — |
-| Web client (Vite) | http://localhost:5173/tiles/ | — |
+| Web client (Vite; signed out there, sign in through the gateway: tokens belong to one origin) | http://localhost:5173/tiles/ | — |
 | Store | http://localhost:8000/store/; server :8085 (public), :8086 (internal); Vite :5177 | — |
 | Postgres 17 (container `postgres`) | `postgres://<app>_dev:<app>_dev@localhost:55432/baldosa_dev` for identity, tiles, todos, cms, store, bus, messaging; superuser `postgres`/`postgres` | role = password (not secrets, ADR-0036); each role owns its schema |
 | CMS | http://localhost:8000/c/; server :8084 (public), :8087 (internal); Vite :5175 | — |

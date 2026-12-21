@@ -4,10 +4,9 @@
  * - `GET {api}/v1/ui/screens{route}` (with `If-None-Match`), `POST {api}/v1/ui/actions/{id}`,
  *   `GET {api}/v1/ui/theme`.
  * - Every request sends `Baldosa-Client: web/<app>/<version>`, `Baldosa-UI` and `Baldosa-Islands`, and
- *   `credentials: 'include'` (the platform's `HttpOnly` session cookie; the gateway turns it into identity
- *   headers, identity/docs/identity.md §5).
- * - Every write sends `X-Baldosa-Client: web` and a JSON body (the apps' CSRF check) and, for `call` and
- *   `submit`, an `Idempotency-Key`.
+ *   the access token when signed in (`webFetch`; the gateway turns it into identity headers,
+ *   identity/docs/identity.md §5).
+ * - Every write sends a JSON body and, for `call` and `submit`, an `Idempotency-Key`.
  */
 import {
   BUI_VERSION,
@@ -19,6 +18,7 @@ import {
   type Screen,
   type Theme,
 } from './types';
+import { webFetch } from './session';
 
 export class HttpError extends Error {
   constructor(
@@ -88,7 +88,7 @@ export class ApiClient {
   private readonly fetchFn: typeof fetch;
 
   constructor(private readonly opts: ApiClientOptions) {
-    this.fetchFn = opts.fetchFn ?? globalThis.fetch.bind(globalThis);
+    this.fetchFn = opts.fetchFn ?? webFetch;
   }
 
   private request(
@@ -98,13 +98,12 @@ export class ApiClient {
     const write = init.method === 'POST';
     return this.fetchFn(`${this.opts.apiBaseUrl}${path}`, {
       method: init.method ?? 'GET',
-      credentials: 'include',
       headers: {
         Accept: 'application/json',
         'Baldosa-Client': this.opts.clientId,
         'Baldosa-UI': BUI_VERSION,
         'Baldosa-Islands': this.opts.islands.join(','),
-        ...(write ? { 'Content-Type': 'application/json', 'X-Baldosa-Client': 'web' } : {}),
+        ...(write ? { 'Content-Type': 'application/json' } : {}),
         ...init.headers,
       },
       ...(write ? { body: JSON.stringify(init.body ?? {}) } : {}),

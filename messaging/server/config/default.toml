@@ -127,6 +127,8 @@ inbox_page_size = 30
 inbox_poll_secs = 60
 # How long an unsubscribe link keeps working.
 unsubscribe_token_days = 365
+# How long "Open the HTML" of a kept email works (a signed link: a page load carries no sign-in).
+outbox_link_secs = 300
 # Largest provider webhook body; how far its timestamp may be from now.
 webhook_body_bytes = 262144
 webhook_tolerance_secs = 300

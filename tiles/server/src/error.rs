@@ -21,9 +21,6 @@ pub enum ApiError {
     Unauthenticated,
     #[error("not allowed")]
     Forbidden,
-    /// A state-changing request without a bearer token lacked the CSRF header (`tiles/docs/auth.md` §2).
-    #[error("State-changing requests must send the X-Baldosa-Client header.")]
-    Csrf,
     #[error("This account is suspended.")]
     Suspended,
     #[error("not found")]
@@ -78,7 +75,7 @@ impl ApiError {
         match self {
             Self::InvalidRequest(_) => StatusCode::BAD_REQUEST,
             Self::Unauthenticated => StatusCode::UNAUTHORIZED,
-            Self::Forbidden | Self::Csrf | Self::Suspended => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::Suspended => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::FileTooLarge(_) => StatusCode::PAYLOAD_TOO_LARGE,
             Self::UnsupportedMediaType(_) => StatusCode::UNSUPPORTED_MEDIA_TYPE,
@@ -94,7 +91,7 @@ impl ApiError {
         match self {
             Self::InvalidRequest(_) => "invalid_request",
             Self::Unauthenticated => "unauthenticated",
-            Self::Forbidden | Self::Csrf | Self::Suspended => "forbidden",
+            Self::Forbidden | Self::Suspended => "forbidden",
             Self::NotFound => "not_found",
             Self::FileTooLarge(_) => "file_too_large",
             Self::UnsupportedMediaType(_) => "unsupported_media_type",

@@ -484,27 +484,6 @@ pub async fn create_session(
     Ok(id)
 }
 
-/// The live session with this token (browser cookie) and an active user.
-pub async fn live_session_by_token(
-    db: &PgPool,
-    kind: &str,
-    token_hash: &[u8; 32],
-) -> Result<Option<LiveSession>, sqlx::Error> {
-    sqlx::query_as!(
-        LiveSession,
-        r#"SELECT s.id AS session_id, s.kind, s.app_id, s.expires_at, s.last_seen_at,
-                  u.id AS user_id, u.email, u.name, u.picture_url,
-                  ARRAY(SELECT r.role FROM user_roles r WHERE r.user_id = u.id ORDER BY r.role) AS "roles!"
-             FROM sessions s JOIN users u ON u.id = s.user_id
-            WHERE s.token_hash = $1 AND s.kind = $2 AND s.revoked_at IS NULL
-              AND s.expires_at > now() AND u.status = 'active'"#,
-        &token_hash[..],
-        kind,
-    )
-    .fetch_optional(db)
-    .await
-}
-
 /// The live session with this id and an active user (bearer tokens name their session).
 pub async fn live_session_by_id(db: &PgPool, id: Uuid) -> Result<Option<LiveSession>, sqlx::Error> {
     sqlx::query_as!(
@@ -518,23 +497,6 @@ pub async fn live_session_by_id(db: &PgPool, id: Uuid) -> Result<Option<LiveSess
     )
     .fetch_optional(db)
     .await
-}
-
-/// Slides a session's expiry; false when it is no longer live.
-pub async fn renew_session(
-    db: &PgPool,
-    id: Uuid,
-    expires_at: OffsetDateTime,
-) -> Result<bool, sqlx::Error> {
-    let r = sqlx::query!(
-        "UPDATE sessions SET expires_at = $2, last_seen_at = now()
-          WHERE id = $1 AND revoked_at IS NULL AND expires_at > now()",
-        id,
-        expires_at,
-    )
-    .execute(db)
-    .await?;
-    Ok(r.rows_affected() == 1)
 }
 
 pub async fn revoke_session(db: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
@@ -568,33 +530,46 @@ pub enum Refresh {
     Invalid,
 }
 
-/// Rotates a native session's refresh token from `old` to `new`.
+/// Rotates a session's refresh token from `old` to `new`: a `browser` session, or a `native` one of
+/// `app_id`. The token before the current one still works for `grace_secs` after it was rotated (the
+/// answer may never have arrived); after that it revokes the session.
 pub async fn rotate_refresh(
     db: &PgPool,
-    app_id: &str,
+    kind: &str,
+    app_id: Option<&str>,
     old: &[u8; 32],
     new: &[u8; 32],
     expires_at: OffsetDateTime,
+    grace_secs: i64,
 ) -> Result<Refresh, sqlx::Error> {
     let mut tx = db.begin().await?;
+    // `last_seen_at` is when the token last rotated; a use within the grace period does not extend it.
     let rotated = sqlx::query_scalar!(
         "UPDATE sessions
-            SET previous_token_hash = token_hash, token_hash = $3, expires_at = $4, last_seen_at = now()
-          WHERE token_hash = $1 AND app_id = $2 AND kind = 'native'
+            SET previous_token_hash = $1, token_hash = $4, expires_at = $5,
+                last_seen_at = CASE WHEN token_hash = $1 THEN now() ELSE last_seen_at END
+          WHERE (token_hash = $1
+                 OR (previous_token_hash = $1
+                     AND last_seen_at > now() - make_interval(secs => $6::bigint::double precision)))
+            AND kind = $2 AND ($3::text IS NULL OR app_id = $3)
             AND revoked_at IS NULL AND expires_at > now()
         RETURNING id",
         &old[..],
+        kind,
         app_id,
         &new[..],
         expires_at,
+        grace_secs,
     )
     .fetch_optional(&mut *tx)
     .await?;
     let Some(id) = rotated else {
         let reused = sqlx::query!(
             "UPDATE sessions SET revoked_at = now()
-              WHERE previous_token_hash = $1 AND app_id = $2 AND revoked_at IS NULL",
+              WHERE previous_token_hash = $1 AND kind = $2 AND ($3::text IS NULL OR app_id = $3)
+                AND revoked_at IS NULL",
             &old[..],
+            kind,
             app_id,
         )
         .execute(&mut *tx)
@@ -617,10 +592,9 @@ pub async fn rotate_refresh(
 #[derive(Debug, Clone)]
 pub struct Flow {
     pub app_id: String,
-    pub return_to: Option<String>,
-    pub redirect_uri: Option<String>,
+    pub redirect_uri: String,
     pub client_state: Option<String>,
-    pub code_challenge: Option<String>,
+    pub code_challenge: String,
     pub provider: Option<String>,
     pub provider_nonce: Option<String>,
     pub provider_verifier: Option<String>,
@@ -628,10 +602,9 @@ pub struct Flow {
 
 pub struct NewFlow<'a> {
     pub app_id: &'a str,
-    pub return_to: Option<&'a str>,
-    pub redirect_uri: Option<&'a str>,
+    pub redirect_uri: &'a str,
     pub client_state: Option<&'a str>,
-    pub code_challenge: Option<&'a str>,
+    pub code_challenge: &'a str,
 }
 
 pub async fn create_flow(
@@ -644,11 +617,10 @@ pub async fn create_flow(
         .execute(db)
         .await?;
     sqlx::query!(
-        "INSERT INTO login_flows (flow_hash, app_id, return_to, redirect_uri, client_state, code_challenge, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO login_flows (flow_hash, app_id, redirect_uri, client_state, code_challenge, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6)",
         &hash[..],
         f.app_id,
-        f.return_to,
         f.redirect_uri,
         f.client_state,
         f.code_challenge,
@@ -684,8 +656,10 @@ pub async fn start_provider(
 pub async fn peek_flow(db: &PgPool, hash: &[u8; 32]) -> Result<Option<Flow>, sqlx::Error> {
     sqlx::query_as!(
         Flow,
-        "SELECT app_id, return_to, redirect_uri, client_state, code_challenge, provider, provider_nonce, provider_verifier
-           FROM login_flows WHERE flow_hash = $1 AND expires_at > now()",
+        r#"SELECT app_id, redirect_uri AS "redirect_uri!", client_state, code_challenge AS "code_challenge!",
+                  provider, provider_nonce, provider_verifier
+             FROM login_flows
+            WHERE flow_hash = $1 AND expires_at > now() AND redirect_uri IS NOT NULL"#,
         &hash[..],
     )
     .fetch_optional(db)
@@ -696,8 +670,10 @@ pub async fn peek_flow(db: &PgPool, hash: &[u8; 32]) -> Result<Option<Flow>, sql
 pub async fn take_flow(db: &PgPool, hash: &[u8; 32]) -> Result<Option<Flow>, sqlx::Error> {
     sqlx::query_as!(
         Flow,
-        "DELETE FROM login_flows WHERE flow_hash = $1 AND expires_at > now()
-         RETURNING app_id, return_to, redirect_uri, client_state, code_challenge, provider, provider_nonce, provider_verifier",
+        r#"DELETE FROM login_flows
+            WHERE flow_hash = $1 AND expires_at > now() AND redirect_uri IS NOT NULL
+         RETURNING app_id, redirect_uri AS "redirect_uri!", client_state, code_challenge AS "code_challenge!",
+                   provider, provider_nonce, provider_verifier"#,
         &hash[..],
     )
     .fetch_optional(db)

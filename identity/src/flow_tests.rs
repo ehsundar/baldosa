@@ -84,18 +84,6 @@ impl Resp {
             .unwrap_or_default()
     }
 
-    /// The value of a cookie this response sets (`None` if absent or cleared).
-    fn cookie(&self, name: &str) -> Option<String> {
-        self.headers
-            .get_all(header::SET_COOKIE)
-            .iter()
-            .filter_map(|v| v.to_str().ok())
-            .filter_map(|v| v.split(';').next()?.split_once('='))
-            .find(|(n, _)| *n == name)
-            .map(|(_, v)| v.to_owned())
-            .filter(|v| !v.is_empty())
-    }
-
     fn header(&self, name: &str) -> Option<&str> {
         self.headers.get(name).and_then(|v| v.to_str().ok())
     }
@@ -121,13 +109,8 @@ pub(crate) async fn send(router: &Router, req: Request<Body>) -> Resp {
     }
 }
 
-fn get(uri: &str, cookies: &[(&str, &str)]) -> Request<Body> {
-    let mut b = Request::get(uri);
-    if !cookies.is_empty() {
-        let c: Vec<String> = cookies.iter().map(|(n, v)| format!("{n}={v}")).collect();
-        b = b.header(header::COOKIE, c.join("; "));
-    }
-    b.body(Body::empty()).unwrap()
+fn get(uri: &str) -> Request<Body> {
+    Request::get(uri).body(Body::empty()).unwrap()
 }
 
 /// A query parameter of a URL.
@@ -139,112 +122,139 @@ fn param(url: &str, name: &str) -> Option<String> {
         .map(|(_, v)| v.into_owned())
 }
 
-/// Browser sign-in through the fake Google; returns the session cookie value.
-pub(crate) async fn browser_sign_in(h: &Harness, who: &str, return_to: &str) -> String {
-    let start = send(
-        &h.public,
-        get(&format!("/auth/login?app=tiles&return_to={return_to}"), &[]),
-    )
-    .await;
+const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+const WEB_REDIRECT: &str = "http://localhost:8000/auth/return";
+const NATIVE_REDIRECT: &str = "dev.ehsandar.tiles:/auth/callback";
+
+/// `/auth/authorize` as `/auth/login`'s script opens it.
+fn web_authorize(app: &str, state: &str) -> Request<Body> {
+    get(&format!(
+        "/auth/authorize?client_id=web&app={app}&redirect_uri={}&response_type=code&state={state}&code_challenge={CHALLENGE}&code_challenge_method=S256",
+        enc(WEB_REDIRECT)
+    ))
+}
+
+fn native_authorize() -> Request<Body> {
+    get(&format!(
+        "/auth/authorize?client_id=tiles&redirect_uri={}&response_type=code&state=s2&code_challenge={CHALLENGE}&code_challenge_method=S256",
+        enc(NATIVE_REDIRECT)
+    ))
+}
+
+/// Starts with `authorize`, signs `who` in through the fake Google; the redirect back to the client.
+async fn through_google(h: &Harness, authorize: Request<Body>, who: &str) -> Resp {
+    let start = send(&h.public, authorize).await;
     assert_eq!(start.status, StatusCode::SEE_OTHER, "{}", start.body);
     assert!(
         start.location().starts_with("https://accounts.google.com/"),
         "{}",
         start.location()
     );
-    let flow = start.cookie("ehsandar_flow").expect("flow cookie");
     let state = param(start.location(), "state").unwrap();
-    assert_eq!(state, flow);
-    let back = send(
+    send(
         &h.public,
-        get(
-            &format!("/auth/google/callback?code={who}&state={state}"),
-            &[("ehsandar_flow", &flow)],
-        ),
+        get(&format!("/auth/google/callback?code={who}&state={state}")),
     )
-    .await;
-    assert_eq!(back.status, StatusCode::SEE_OTHER, "{}", back.body);
-    assert_eq!(back.location(), return_to);
-    back.cookie("ehsandar_session").expect("session cookie")
+    .await
 }
 
-async fn verify(h: &Harness, query: &str, cookie: Option<&str>, bearer: Option<&str>) -> Resp {
+async fn exchange(h: &Harness, client: &str, redirect: &str, code: &str, verifier: &str) -> Resp {
+    token(h, &format!("grant_type=authorization_code&client_id={client}&code={code}&redirect_uri={}&code_verifier={verifier}", enc(redirect))).await
+}
+
+async fn refresh(h: &Harness, client: &str, refresh_token: &str) -> Resp {
+    token(
+        h,
+        &format!("grant_type=refresh_token&client_id={client}&refresh_token={refresh_token}"),
+    )
+    .await
+}
+
+fn tokens_of(r: &Resp) -> TokenResponse {
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    serde_json::from_str(&r.body).unwrap()
+}
+
+async fn web_tokens(h: &Harness, who: &str) -> TokenResponse {
+    let back = through_google(h, web_authorize("tiles", "st"), who).await;
+    assert_eq!(back.status, StatusCode::SEE_OTHER, "{}", back.body);
+    assert!(back.location().starts_with(WEB_REDIRECT));
+    assert_eq!(param(back.location(), "state").as_deref(), Some("st"));
+    let code = param(back.location(), "code").unwrap();
+    tokens_of(&exchange(h, "web", WEB_REDIRECT, &code, VERIFIER).await)
+}
+
+/// Web sign-in through the fake Google; returns the access token.
+pub(crate) async fn browser_sign_in(h: &Harness, who: &str) -> String {
+    web_tokens(h, who).await.access_token
+}
+
+async fn verify(h: &Harness, query: &str, bearer: Option<&str>) -> Resp {
     let mut b = Request::get(format!("/verify?{query}"));
-    if let Some(c) = cookie {
-        b = b.header(header::COOKIE, format!("ehsandar_session={c}"));
-    }
     if let Some(t) = bearer {
         b = b.header(header::AUTHORIZATION, format!("Bearer {t}"));
     }
     send(&h.internal, b.body(Body::empty()).unwrap()).await
 }
 
-#[sqlx::test(migrator = "crate::MIGRATOR")]
-async fn browser_sign_in_reaches_the_gateway_and_signs_out(db: PgPool) {
-    let h = harness(db, |_| {}).await;
-    let session = browser_sign_in(&h, "ana", "/tiles/@3,4").await;
+fn with_token(method: &str, uri: &str, token: &str) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .body(Body::empty())
+        .unwrap()
+}
 
-    let v = verify(&h, "app=tiles", Some(&session), None).await;
-    assert_eq!(v.status, StatusCode::OK);
-    assert_eq!(v.header("x-auth-email"), Some("ana@example.com"));
-    assert_eq!(v.header("x-auth-name"), Some("ana P%C3%A9rez"));
-    assert_eq!(v.header("x-auth-via"), Some("cookie"));
-    let user_id = v.header("x-auth-user-id").unwrap().to_owned();
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn web_sign_in_reaches_every_app_and_signs_out(db: PgPool) {
+    let h = harness(db, |_| {}).await;
+    let ana = web_tokens(&h, "ana").await;
+
+    // One session for every app on the origin.
+    for app in ["tiles", "todos", "cms"] {
+        let v = verify(&h, &format!("app={app}"), Some(&ana.access_token)).await;
+        assert_eq!(v.status, StatusCode::OK, "{app}");
+        assert_eq!(v.header("x-auth-email"), Some("ana@example.com"));
+        assert_eq!(v.header("x-auth-name"), Some("ana P%C3%A9rez"));
+    }
 
     // Signing in again (another browser) keeps the same platform user.
-    let again = browser_sign_in(&h, "ana", "/tiles").await;
-    let v2 = verify(&h, "app=tiles", Some(&again), None).await;
-    assert_eq!(v2.header("x-auth-user-id"), Some(user_id.as_str()));
-
-    // Already signed in: /auth/login goes straight back.
-    let direct = send(
-        &h.public,
-        get(
-            "/auth/login?app=tiles&return_to=/tiles/x",
-            &[("ehsandar_session", &session)],
-        ),
-    )
-    .await;
-    assert_eq!(direct.status, StatusCode::SEE_OTHER);
-    assert_eq!(direct.location(), "/tiles/x");
+    let again = web_tokens(&h, "ana").await;
+    assert_eq!(again.user.id, ana.user.id);
 
     let who = send(
         &h.public,
-        get("/auth/session", &[("ehsandar_session", &session)]),
+        with_token("GET", "/auth/session", &ana.access_token),
     )
     .await;
     assert_eq!(who.status, StatusCode::OK);
     assert!(who.body.contains("ana@example.com"));
+    let nobody = send(&h.public, get("/auth/session")).await;
+    assert_eq!(nobody.status, StatusCode::UNAUTHORIZED);
 
-    // Sign-out needs our origin.
-    let cross = send(
-        &h.public,
-        Request::post("/auth/logout")
-            .header(header::COOKIE, format!("ehsandar_session={session}"))
-            .header("sec-fetch-site", "cross-site")
-            .body(Body::empty())
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(cross.status, StatusCode::FORBIDDEN);
     let out = send(
         &h.public,
-        Request::post("/auth/logout?return_to=/tiles")
-            .header(header::COOKIE, format!("ehsandar_session={session}"))
-            .header("origin", "http://localhost:8000")
-            .body(Body::empty())
-            .unwrap(),
+        with_token("POST", "/auth/logout", &ana.access_token),
     )
     .await;
-    assert_eq!(out.status, StatusCode::SEE_OTHER);
-    assert_eq!(out.location(), "/tiles");
-    assert!(out.cookie("ehsandar_session").is_none());
-    let anon = verify(&h, "app=tiles", Some(&session), None).await;
-    assert_eq!(anon.status, StatusCode::OK);
-    assert!(anon.header("x-auth-user-id").is_none());
-    // The other browser is still signed in.
-    let still = verify(&h, "app=tiles", Some(&again), None).await;
-    assert_eq!(still.header("x-auth-user-id"), Some(user_id.as_str()));
+    assert_eq!(out.status, StatusCode::NO_CONTENT);
+    let dead = verify(&h, "app=tiles", Some(&ana.access_token)).await;
+    assert_eq!(dead.status, StatusCode::UNAUTHORIZED);
+    let gone = refresh(&h, "web", &ana.refresh_token).await;
+    assert_eq!(gone.status, StatusCode::BAD_REQUEST);
+    // The other browser is still signed in, until it signs out everywhere.
+    let still = verify(&h, "app=tiles", Some(&again.access_token)).await;
+    assert_eq!(still.status, StatusCode::OK);
+    let third = web_tokens(&h, "ana").await;
+    send(
+        &h.public,
+        with_token("POST", "/auth/logout?everywhere=1", &third.access_token),
+    )
+    .await;
+    let ended = verify(&h, "app=tiles", Some(&again.access_token)).await;
+    assert_eq!(ended.status, StatusCode::UNAUTHORIZED);
 
     let events: i64 = sqlx::query_scalar!(
         "SELECT count(*) AS \"n!\" FROM sign_in_events WHERE outcome = 'success'"
@@ -252,25 +262,52 @@ async fn browser_sign_in_reaches_the_gateway_and_signs_out(db: PgPool) {
     .fetch_one(&h.state.db)
     .await
     .unwrap();
-    assert_eq!(events, 2);
+    assert_eq!(events, 3);
+}
+
+/// ADR-0042: nothing here sets a cookie, and one that arrives means nothing.
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn there_are_no_cookies(db: PgPool) {
+    let h = harness(db, |c| c.dev_auth = true).await;
+    for req in [
+        get("/auth/login?app=tiles"),
+        get("/auth/return?code=x&state=y"),
+        web_authorize("tiles", "st"),
+    ] {
+        let r = send(&h.public, req).await;
+        assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+        assert!(r.headers.get(header::SET_COOKIE).is_none());
+    }
+    let ana = web_tokens_by_dev(&h, "ana@example.com").await;
+    let req = Request::get("/verify?app=tiles&require=1")
+        .header(
+            header::COOKIE,
+            format!("ehsandar_session={}", ana.refresh_token),
+        )
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        send(&h.internal, req).await.status,
+        StatusCode::UNAUTHORIZED
+    );
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn verify_requires_when_asked_and_refuses_unknown_apps(db: PgPool) {
     let h = harness(db, |_| {}).await;
-    let anon = verify(&h, "app=tiles&require=1", None, None).await;
+    let anon = verify(&h, "app=tiles", None).await;
+    assert_eq!(anon.status, StatusCode::OK);
+    assert!(anon.header("x-auth-user-id").is_none());
+    let anon = verify(&h, "app=tiles&require=1", None).await;
     assert_eq!(anon.status, StatusCode::UNAUTHORIZED);
-    let bad = verify(&h, "app=tiles", None, Some("not-a-jwt")).await;
+    let bad = verify(&h, "app=tiles", Some("not-a-jwt")).await;
     assert_eq!(bad.status, StatusCode::UNAUTHORIZED);
-    let unknown = verify(&h, "app=nope", None, None).await;
+    let unknown = verify(&h, "app=nope", None).await;
     assert_eq!(unknown.status, StatusCode::FORBIDDEN);
-    let junk = verify(&h, "app=tiles", Some("junk"), None).await;
-    assert_eq!(junk.status, StatusCode::OK);
-    assert!(junk.header("x-auth-user-id").is_none());
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
-async fn sign_in_refuses_foreign_return_paths_and_stolen_states(db: PgPool) {
+async fn sign_in_refuses_foreign_addresses_and_used_flows(db: PgPool) {
     let h = harness(db, |_| {}).await;
     for bad in [
         "https://evil.example/tiles",
@@ -280,106 +317,165 @@ async fn sign_in_refuses_foreign_return_paths_and_stolen_states(db: PgPool) {
     ] {
         let r = send(
             &h.public,
-            get(&format!("/auth/login?app=tiles&return_to={bad}"), &[]),
+            get(&format!("/auth/login?app=tiles&return_to={bad}")),
         )
         .await;
         assert_eq!(r.status, StatusCode::BAD_REQUEST, "{bad}");
     }
-    let unknown = send(&h.public, get("/auth/login?app=nope", &[])).await;
+    let unknown = send(&h.public, get("/auth/login?app=nope")).await;
     assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
+    let unknown = send(&h.public, web_authorize("nope", "st")).await;
+    assert_eq!(unknown.status, StatusCode::BAD_REQUEST);
+    let page = send(
+        &h.public,
+        get("/auth/login?app=tiles&return_to=/tiles/%22%3E%3Cscript%3E"),
+    )
+    .await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(
+        page.body
+            .contains(r#"data-return-to="/tiles/&quot;&gt;&lt;script&gt;""#),
+        "{}",
+        page.body
+    );
+    // The web's codes go to the web's page only.
+    let elsewhere = send(
+        &h.public,
+        get(&format!(
+            "/auth/authorize?client_id=web&app=tiles&redirect_uri={}&response_type=code",
+            enc(NATIVE_REDIRECT)
+        )),
+    )
+    .await;
+    assert_eq!(elsewhere.status, StatusCode::BAD_REQUEST);
 
-    let start = send(&h.public, get("/auth/login?app=tiles", &[])).await;
-    let state = param(start.location(), "state").unwrap();
-    // A callback in another browser (no flow cookie) is refused: no login CSRF.
-    let other = send(
-        &h.public,
-        get(
-            &format!("/auth/google/callback?code=eve&state={state}"),
-            &[],
-        ),
-    )
-    .await;
-    assert_eq!(other.status, StatusCode::BAD_REQUEST);
     // An unverified email is refused, and the flow is used up.
-    let flow = start.cookie("ehsandar_flow").unwrap();
-    let refused = send(
-        &h.public,
-        get(
-            &format!("/auth/google/callback?code=refuse&state={state}"),
-            &[("ehsandar_flow", &flow)],
-        ),
-    )
-    .await;
-    assert_eq!(refused.status, StatusCode::BAD_REQUEST);
-    let replay = send(
-        &h.public,
-        get(
-            &format!("/auth/google/callback?code=ana&state={state}"),
-            &[("ehsandar_flow", &flow)],
-        ),
-    )
-    .await;
-    assert_eq!(replay.status, StatusCode::BAD_REQUEST);
+    let start = send(&h.public, web_authorize("tiles", "st")).await;
+    let state = param(start.location(), "state").unwrap();
+    for code in ["refuse", "ana"] {
+        let r = send(
+            &h.public,
+            get(&format!("/auth/google/callback?code={code}&state={state}")),
+        )
+        .await;
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{code}");
+    }
+}
+
+/// Without a cookie, what stops login CSRF and stolen codes is that a code is worth nothing without the
+/// verifier that stayed in the browser which started the sign-in, and only to the client it was for.
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn codes_are_bound_to_the_client_that_started(db: PgPool) {
+    let h = harness(db, |_| {}).await;
+    let code = |r: &Resp| param(r.location(), "code").unwrap();
+    let web = through_google(&h, web_authorize("tiles", "st"), "ana").await;
+    let other_browser = exchange(&h, "web", WEB_REDIRECT, &code(&web), &"x".repeat(43)).await;
+    assert_eq!(other_browser.status, StatusCode::BAD_REQUEST);
+    let web = through_google(&h, web_authorize("tiles", "st"), "ana").await;
+    let as_native = exchange(&h, "tiles", WEB_REDIRECT, &code(&web), VERIFIER).await;
+    assert_eq!(as_native.status, StatusCode::BAD_REQUEST);
+    let native = through_google(&h, native_authorize(), "ana").await;
+    let as_web = exchange(&h, "web", NATIVE_REDIRECT, &code(&native), VERIFIER).await;
+    assert_eq!(as_web.status, StatusCode::BAD_REQUEST);
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
-async fn cancelling_at_google_returns_to_the_app(db: PgPool) {
+async fn cancelling_at_google_returns_to_the_client(db: PgPool) {
     let h = harness(db, |_| {}).await;
-    let start = send(
-        &h.public,
-        get("/auth/login?app=tiles&return_to=/tiles/@1,1", &[]),
-    )
-    .await;
-    let flow = start.cookie("ehsandar_flow").unwrap();
+    let start = send(&h.public, web_authorize("tiles", "st")).await;
+    let flow = param(start.location(), "state").unwrap();
     let back = send(
         &h.public,
-        get(
-            &format!("/auth/google/callback?error=access_denied&state={flow}"),
-            &[("ehsandar_flow", &flow)],
-        ),
+        get(&format!(
+            "/auth/google/callback?error=access_denied&state={flow}"
+        )),
     )
     .await;
     assert_eq!(back.status, StatusCode::SEE_OTHER);
-    assert_eq!(back.location(), "/tiles/@1,1");
-    assert!(back.cookie("ehsandar_session").is_none());
+    assert!(back.location().starts_with(WEB_REDIRECT));
+    assert_eq!(
+        param(back.location(), "error").as_deref(),
+        Some("access_denied")
+    );
+    assert_eq!(param(back.location(), "state").as_deref(), Some("st"));
+}
+
+fn dev_post(flow: &str, email: &str, origin: &str) -> Request<Body> {
+    Request::post("/auth/dev")
+        .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+        .header("origin", origin)
+        .body(Body::from(format!(
+            "flow={flow}&email={}&name=Bo",
+            enc(email)
+        )))
+        .unwrap()
+}
+
+/// The flow token in the chooser's dev form.
+fn chooser_flow(page: &Resp) -> String {
+    page.body
+        .split_once(r#"name="flow" value=""#)
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(flow, _)| flow.to_owned())
+        .unwrap()
+}
+
+async fn web_tokens_by_dev(h: &Harness, email: &str) -> TokenResponse {
+    let chooser = send(&h.public, web_authorize("tiles", "st")).await;
+    let ok = send(
+        &h.public,
+        dev_post(&chooser_flow(&chooser), email, "http://localhost:8000"),
+    )
+    .await;
+    assert_eq!(ok.status, StatusCode::SEE_OTHER, "{}", ok.body);
+    let code = param(ok.location(), "code").unwrap();
+    tokens_of(&exchange(h, "web", WEB_REDIRECT, &code, VERIFIER).await)
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn dev_sign_in_shows_the_chooser_and_needs_our_origin(db: PgPool) {
     let h = harness(db, |c| c.dev_auth = true).await;
-    let start = send(&h.public, get("/auth/login?app=tiles", &[])).await;
-    assert_eq!(start.status, StatusCode::OK);
-    assert!(start.body.contains("Continue with Google"));
-    assert!(start.body.contains("action=\"/auth/dev\""));
-    assert!(start.header("content-security-policy").is_some());
-    let flow = start.cookie("ehsandar_flow").unwrap();
-    let post = |origin: &str| {
-        Request::post("/auth/dev")
-            .header(header::COOKIE, format!("ehsandar_flow={flow}"))
-            .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
-            .header("origin", origin)
-            .body(Body::from("email=Bo%40Example.com&name=Bo"))
-            .unwrap()
-    };
-    let cross = send(&h.public, post("https://evil.example")).await;
+    let chooser = send(&h.public, web_authorize("tiles", "st")).await;
+    assert_eq!(chooser.status, StatusCode::OK);
+    assert!(chooser.header("content-security-policy").is_some());
+    let flow = chooser_flow(&chooser);
+    assert!(
+        chooser
+            .body
+            .contains(&format!("/auth/google/start?flow={flow}"))
+    );
+    let google = send(&h.public, get(&format!("/auth/google/start?flow={flow}"))).await;
+    assert!(
+        google
+            .location()
+            .starts_with("https://accounts.google.com/"),
+        "{}",
+        google.body
+    );
+    let cross = send(
+        &h.public,
+        dev_post(&flow, "bo@example.com", "https://evil.example"),
+    )
+    .await;
     assert_eq!(cross.status, StatusCode::FORBIDDEN);
-    let ok = send(&h.public, post("http://localhost:8000")).await;
-    assert_eq!(ok.status, StatusCode::SEE_OTHER, "{}", ok.body);
-    assert_eq!(ok.location(), "/tiles");
-    let session = ok.cookie("ehsandar_session").unwrap();
-    let v = verify(&h, "app=tiles", Some(&session), None).await;
+    let bo = web_tokens_by_dev(&h, "Bo@Example.com").await;
+    let v = verify(&h, "app=tiles", Some(&bo.access_token)).await;
     assert_eq!(v.header("x-auth-email"), Some("Bo@Example.com"));
 
     // Without dev_auth the endpoint is refused outright.
     let off = harness(h.state.db.clone(), |_| {}).await;
-    let refused = send(&off.public, post("http://localhost:8000")).await;
+    let refused = send(
+        &off.public,
+        dev_post(&flow, "bo@example.com", "http://localhost:8000"),
+    )
+    .await;
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn suspended_users_cannot_sign_in_and_lose_their_sessions(db: PgPool) {
     let h = harness(db, |_| {}).await;
-    let session = browser_sign_in(&h, "mal", "/tiles").await;
+    let session = browser_sign_in(&h, "mal").await;
     crate::repo::set_status_by_email(
         &h.state.db,
         &h.state.publisher,
@@ -388,25 +484,11 @@ async fn suspended_users_cannot_sign_in_and_lose_their_sessions(db: PgPool) {
     )
     .await
     .unwrap();
-    h.state.cache.evict_user(uuid::Uuid::nil());
-    let v = verify(&h, "app=tiles", Some(&session), None).await;
-    assert!(v.header("x-auth-user-id").is_none());
-    let start = send(&h.public, get("/auth/login?app=tiles", &[])).await;
-    let flow = start.cookie("ehsandar_flow").unwrap();
-    let back = send(
-        &h.public,
-        get(
-            &format!("/auth/google/callback?code=mal&state={flow}"),
-            &[("ehsandar_flow", &flow)],
-        ),
-    )
-    .await;
+    let v = verify(&h, "app=tiles", Some(&session)).await;
+    assert_eq!(v.status, StatusCode::UNAUTHORIZED);
+    let back = through_google(&h, web_authorize("tiles", "st"), "mal").await;
     assert_eq!(back.status, StatusCode::FORBIDDEN);
 }
-
-const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
-const REDIRECT: &str = "dev.ehsandar.tiles:/auth/callback";
 
 async fn token(h: &Harness, body: &str) -> Resp {
     send(
@@ -434,26 +516,20 @@ async fn native_apps_get_tokens_that_the_gateway_accepts(db: PgPool) {
     // An unregistered redirect is refused on the page, never redirected to.
     let evil = send(
         &h.public,
-        get(
-            &format!(
-                "/auth/authorize?client_id=tiles&redirect_uri={}&response_type=code",
-                enc("https://evil.example/cb")
-            ),
-            &[],
-        ),
+        get(&format!(
+            "/auth/authorize?client_id=tiles&redirect_uri={}&response_type=code",
+            enc("https://evil.example/cb")
+        )),
     )
     .await;
     assert_eq!(evil.status, StatusCode::BAD_REQUEST);
     // A missing challenge goes back to the app as an error.
     let no_pkce = send(
         &h.public,
-        get(
-            &format!(
-                "/auth/authorize?client_id=tiles&redirect_uri={}&response_type=code&state=s1",
-                enc(REDIRECT)
-            ),
-            &[],
-        ),
+        get(&format!(
+            "/auth/authorize?client_id=tiles&redirect_uri={}&response_type=code&state=s1",
+            enc(NATIVE_REDIRECT)
+        )),
     )
     .await;
     assert_eq!(no_pkce.status, StatusCode::SEE_OTHER);
@@ -463,110 +539,78 @@ async fn native_apps_get_tokens_that_the_gateway_accepts(db: PgPool) {
     );
     assert_eq!(param(no_pkce.location(), "state").as_deref(), Some("s1"));
 
-    let start = send(
-        &h.public,
-        get(
-            &format!(
-                "/auth/authorize?client_id=tiles&redirect_uri={}&response_type=code&state=s2&code_challenge={CHALLENGE}&code_challenge_method=S256",
-                enc(REDIRECT)
-            ),
-            &[],
-        ),
-    )
-    .await;
-    assert_eq!(start.status, StatusCode::SEE_OTHER, "{}", start.body);
-    let flow = start.cookie("ehsandar_flow").unwrap();
-    let back = send(
-        &h.public,
-        get(
-            &format!("/auth/google/callback?code=ana&state={flow}"),
-            &[("ehsandar_flow", &flow)],
-        ),
-    )
-    .await;
-    assert!(back.location().starts_with(REDIRECT), "{}", back.location());
+    let back = through_google(&h, native_authorize(), "ana").await;
+    assert!(
+        back.location().starts_with(NATIVE_REDIRECT),
+        "{}",
+        back.location()
+    );
     assert_eq!(param(back.location(), "state").as_deref(), Some("s2"));
     let code = param(back.location(), "code").unwrap();
-
-    let wrong = token(&h, &format!("grant_type=authorization_code&client_id=tiles&code={code}&redirect_uri={}&code_verifier={}", enc(REDIRECT), "x".repeat(43))).await;
+    let wrong = exchange(&h, "tiles", NATIVE_REDIRECT, &code, &"x".repeat(43)).await;
+    assert_eq!(wrong.status, StatusCode::BAD_REQUEST);
+    let used = exchange(&h, "tiles", NATIVE_REDIRECT, &code, VERIFIER).await;
     assert_eq!(
-        wrong.status,
+        used.status,
         StatusCode::BAD_REQUEST,
         "a wrong verifier burns the code"
     );
-    let used = token(&h, &format!("grant_type=authorization_code&client_id=tiles&code={code}&redirect_uri={}&code_verifier={VERIFIER}", enc(REDIRECT))).await;
-    assert_eq!(used.status, StatusCode::BAD_REQUEST);
 
-    // Signed in in this browser now: authorize issues a code at once.
-    let session = back.cookie("ehsandar_session").unwrap();
-    let again = send(
-        &h.public,
-        get(
-            &format!(
-                "/auth/authorize?client_id=tiles&redirect_uri={}&response_type=code&code_challenge={CHALLENGE}&code_challenge_method=S256",
-                enc(REDIRECT)
-            ),
-            &[("ehsandar_session", &session)],
-        ),
-    )
-    .await;
-    let code = param(again.location(), "code").unwrap();
-    let ok = token(&h, &format!("grant_type=authorization_code&client_id=tiles&code={code}&redirect_uri={}&code_verifier={VERIFIER}", enc(REDIRECT))).await;
-    assert_eq!(ok.status, StatusCode::OK, "{}", ok.body);
-    let t: TokenResponse = serde_json::from_str(&ok.body).unwrap();
+    let back = through_google(&h, native_authorize(), "ana").await;
+    let code = param(back.location(), "code").unwrap();
+    let t = tokens_of(&exchange(&h, "tiles", NATIVE_REDIRECT, &code, VERIFIER).await);
     assert_eq!(t.user.email, "ana@example.com");
-
-    let v = verify(&h, "app=tiles", None, Some(&t.access_token)).await;
+    let v = verify(&h, "app=tiles", Some(&t.access_token)).await;
     assert_eq!(v.status, StatusCode::OK);
-    assert_eq!(v.header("x-auth-via"), Some("bearer"));
     assert_eq!(
         v.header("x-auth-user-id"),
         Some(t.user.id.to_string().as_str())
     );
+    // A native app's token opens that app only, and is not the web's.
+    let other = verify(&h, "app=todos", Some(&t.access_token)).await;
+    assert_eq!(other.status, StatusCode::UNAUTHORIZED);
+    let session = send(
+        &h.public,
+        with_token("GET", "/auth/session", &t.access_token),
+    )
+    .await;
+    assert_eq!(session.status, StatusCode::UNAUTHORIZED);
+    let as_web = refresh(&h, "web", &t.refresh_token).await;
+    assert_eq!(as_web.status, StatusCode::BAD_REQUEST);
+    tokens_of(&refresh(&h, "tiles", &t.refresh_token).await);
+}
 
-    // Rotation: the new refresh token works once; replaying the old one revokes the session.
-    let r1 = token(
-        &h,
-        &format!(
-            "grant_type=refresh_token&client_id=tiles&refresh_token={}",
-            t.refresh_token
-        ),
-    )
-    .await;
-    assert_eq!(r1.status, StatusCode::OK, "{}", r1.body);
-    let t1: TokenResponse = serde_json::from_str(&r1.body).unwrap();
-    let replay = token(
-        &h,
-        &format!(
-            "grant_type=refresh_token&client_id=tiles&refresh_token={}",
-            t.refresh_token
-        ),
-    )
-    .await;
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn refresh_tokens_rotate_and_a_late_replay_ends_the_session(db: PgPool) {
+    let h = harness(db.clone(), |_| {}).await;
+    let t = web_tokens(&h, "ana").await;
+    // The answer to the first refresh is lost: the same token works again for a moment.
+    let lost = tokens_of(&refresh(&h, "web", &t.refresh_token).await);
+    let t1 = tokens_of(&refresh(&h, "web", &t.refresh_token).await);
+    assert_ne!(lost.refresh_token, t1.refresh_token);
+    let v = verify(&h, "app=tiles", Some(&t1.access_token)).await;
+    assert_eq!(v.status, StatusCode::OK);
+    let t2 = tokens_of(&refresh(&h, "web", &t1.refresh_token).await);
+
+    // Later the replay looks like theft: the whole session goes.
+    sqlx::query("UPDATE sessions SET last_seen_at = now() - interval '2 minutes'")
+        .execute(&db)
+        .await
+        .unwrap();
+    let replay = refresh(&h, "web", &t1.refresh_token).await;
     assert_eq!(replay.status, StatusCode::BAD_REQUEST);
-    let after = token(
-        &h,
-        &format!(
-            "grant_type=refresh_token&client_id=tiles&refresh_token={}",
-            t1.refresh_token
-        ),
-    )
-    .await;
-    assert_eq!(
-        after.status,
-        StatusCode::BAD_REQUEST,
-        "the whole session is gone"
-    );
+    let after = refresh(&h, "web", &t2.refresh_token).await;
+    assert_eq!(after.status, StatusCode::BAD_REQUEST);
     h.state.cache.evict_user(t.user.id);
-    let dead = verify(&h, "app=tiles", None, Some(&t1.access_token)).await;
+    let dead = verify(&h, "app=tiles", Some(&t2.access_token)).await;
     assert_eq!(dead.status, StatusCode::UNAUTHORIZED);
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn apps_read_profiles_and_sign_users_out_with_their_secret(db: PgPool) {
     let h = harness(db, |_| {}).await;
-    let session = browser_sign_in(&h, "ana", "/tiles").await;
-    let id = verify(&h, "app=tiles", Some(&session), None)
+    let session = browser_sign_in(&h, "ana").await;
+    let id = verify(&h, "app=tiles", Some(&session))
         .await
         .header("x-auth-user-id")
         .unwrap()
@@ -606,8 +650,8 @@ async fn apps_read_profiles_and_sign_users_out_with_their_secret(db: PgPool) {
     )
     .await;
     assert_eq!(out.status, StatusCode::OK);
-    let anon = verify(&h, "app=tiles", Some(&session), None).await;
-    assert!(anon.header("x-auth-user-id").is_none());
+    let ended = verify(&h, "app=tiles", Some(&session)).await;
+    assert_eq!(ended.status, StatusCode::UNAUTHORIZED);
     // The internal API is not on the public router at all.
     let public = send(
         &h.public,
@@ -619,18 +663,18 @@ async fn apps_read_profiles_and_sign_users_out_with_their_secret(db: PgPool) {
     )
     .await;
     assert_eq!(public.status, StatusCode::NOT_FOUND);
-    let public_verify = send(&h.public, get("/verify?app=tiles", &[])).await;
+    let public_verify = send(&h.public, get("/verify?app=tiles")).await;
     assert_eq!(public_verify.status, StatusCode::NOT_FOUND);
 }
 
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn jwks_and_metadata_are_published(db: PgPool) {
     let h = harness(db, |_| {}).await;
-    let jwks = send(&h.public, get("/auth/.well-known/jwks.json", &[])).await;
+    let jwks = send(&h.public, get("/auth/.well-known/jwks.json")).await;
     assert!(jwks.body.contains("\"crv\":\"Ed25519\""));
     let meta = send(
         &h.public,
-        get("/auth/.well-known/oauth-authorization-server", &[]),
+        get("/auth/.well-known/oauth-authorization-server"),
     )
     .await;
     assert!(
@@ -642,7 +686,7 @@ async fn jwks_and_metadata_are_published(db: PgPool) {
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn roles_grant_permissions_per_app(db: PgPool) {
     let h = harness(db.clone(), |_| {}).await;
-    let session = browser_sign_in(&h, "ana", "/tiles").await;
+    let session = browser_sign_in(&h, "ana").await;
     // A new user is a member: customer-facing permissions, only this app's.
     assert_eq!(
         crate::repo::roles_by_email(&db, "ana@example.com")
@@ -651,14 +695,14 @@ async fn roles_grant_permissions_per_app(db: PgPool) {
             .map(|(_, r)| r),
         Some(vec!["member".to_owned()])
     );
-    let v = verify(&h, "app=tiles", Some(&session), None).await;
+    let v = verify(&h, "app=tiles", Some(&session)).await;
     let perms = v.header("x-auth-permissions").unwrap();
     assert!(perms.contains("tiles.rental.create"), "{perms}");
     assert!(
         !perms.contains("todos") && !perms.contains("admin"),
         "{perms}"
     );
-    let v = verify(&h, "app=cms", Some(&session), None).await;
+    let v = verify(&h, "app=cms", Some(&session)).await;
     assert!(v.header("x-auth-permissions").is_none());
 
     crate::repo::grant_role(&db, "ANA@example.com", "cms.editor", "test")
@@ -675,15 +719,11 @@ async fn roles_grant_permissions_per_app(db: PgPool) {
             .unwrap()
             .is_none()
     );
-    // A fresh harness has an empty verify cache.
-    let h = harness(db.clone(), |_| {}).await;
-    let v = verify(&h, "app=cms", Some(&session), None).await;
+    let ana = user_id(&db, "ana@example.com").await;
+    h.state.cache.evict_user(ana);
+    let v = verify(&h, "app=cms", Some(&session)).await;
     assert_eq!(v.header("x-auth-permissions"), Some("cms.admin.*"));
-    let me = send(
-        &h.public,
-        get("/auth/session", &[("ehsandar_session", &session)]),
-    )
-    .await;
+    let me = send(&h.public, with_token("GET", "/auth/session", &session)).await;
     assert!(
         me.body.contains(r#""roles":["cms.editor","member"]"#),
         "{}",
@@ -701,8 +741,8 @@ async fn roles_grant_permissions_per_app(db: PgPool) {
             .await
             .unwrap()
     );
-    let h = harness(db, |_| {}).await;
-    let v = verify(&h, "app=tiles", Some(&session), None).await;
+    h.state.cache.evict_user(ana);
+    let v = verify(&h, "app=tiles", Some(&session)).await;
     assert!(v.header("x-auth-user-id").is_some());
     assert!(v.header("x-auth-permissions").is_none());
 }
@@ -720,12 +760,10 @@ pub(crate) fn admin_req(
         .header("baldosa-ui", "1.2")
         .header("baldosa-client", "web/0.1.0");
     if let Some(s) = session {
-        b = b.header(header::COOKIE, format!("ehsandar_session={s}"));
+        b = b.header(header::AUTHORIZATION, format!("Bearer {s}"));
     }
     match body {
         Some(json) => b
-            .header("x-baldosa-client", "web")
-            .header("sec-fetch-site", "same-origin")
             .header(header::CONTENT_TYPE, "application/json")
             .body(Body::from(json.to_string()))
             .unwrap(),
@@ -764,10 +802,10 @@ pub(crate) async fn user_id(db: &PgPool, email: &str) -> uuid::Uuid {
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPool) {
     let h = harness(db.clone(), |_| {}).await;
-    let ana = browser_sign_in(&h, "ana", "/tiles").await;
-    let ben = browser_sign_in(&h, "ben", "/tiles").await;
-    let boss = browser_sign_in(&h, "boss", "/tiles").await;
-    let root = browser_sign_in(&h, "root", "/tiles").await;
+    let ana = browser_sign_in(&h, "ana").await;
+    let ben = browser_sign_in(&h, "ben").await;
+    let boss = browser_sign_in(&h, "boss").await;
+    let root = browser_sign_in(&h, "root").await;
     for (who, role) in [
         ("boss", "platform.admin"),
         ("ben", "cms.editor"),
@@ -862,19 +900,9 @@ async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPo
         StatusCode::NOT_FOUND
     );
 
-    // Writes need our client header (CSRF).
-    let mut forged = admin_req(
-        "POST",
-        "/auth/admin/v1/ui/actions/admin.person.suspend",
-        Some(&boss),
-        Some(serde_json::json!({ "id": ana_id })),
-    );
-    forged.headers_mut().remove("x-baldosa-client");
-    assert_eq!(send(&h.public, forged).await.status, StatusCode::FORBIDDEN);
-
     // Suspending ends ana's sessions at once, even with the gateway's cache warm.
     assert!(
-        verify(&h, "app=tiles", Some(&ana), None)
+        verify(&h, "app=tiles", Some(&ana))
             .await
             .header("x-auth-user-id")
             .is_some()
@@ -888,9 +916,7 @@ async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPo
     .await;
     assert_eq!(r["status"], "ok", "{r}");
     assert_eq!(
-        verify(&h, "app=tiles&require=1", Some(&ana), None)
-            .await
-            .status,
+        verify(&h, "app=tiles&require=1", Some(&ana)).await.status,
         StatusCode::UNAUTHORIZED
     );
     let r = admin_action(
@@ -909,12 +935,10 @@ async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPo
     assert_eq!(audit, 2);
     // Restoring does not bring the ended sessions back: ana signs in again.
     assert_eq!(
-        verify(&h, "app=tiles&require=1", Some(&ana), None)
-            .await
-            .status,
+        verify(&h, "app=tiles&require=1", Some(&ana)).await.status,
         StatusCode::UNAUTHORIZED
     );
-    let ana = browser_sign_in(&h, "ana", "/tiles").await;
+    let ana = browser_sign_in(&h, "ana").await;
 
     // No escalation: boss cannot hand out cms.editor, touch ben (an editor) or change their own account.
     let r = admin_action(
@@ -977,7 +1001,7 @@ async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPo
     .await;
     assert_eq!(r["status"], "ok", "{r}");
     assert_eq!(
-        verify(&h, "app=cms", Some(&ana), None)
+        verify(&h, "app=cms", Some(&ana))
             .await
             .header("x-auth-permissions"),
         Some("cms.admin.*")
@@ -1007,9 +1031,9 @@ async fn the_admin_site_lists_apps_and_manages_people_within_its_powers(db: PgPo
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn cached_sessions_pick_up_role_changes_while_in_use(db: PgPool) {
     let h = harness(db.clone(), |c| c.limits.verify_cache_secs = 1).await;
-    let ana = browser_sign_in(&h, "ana", "/tiles").await;
+    let ana = browser_sign_in(&h, "ana").await;
     assert!(
-        verify(&h, "app=cms", Some(&ana), None)
+        verify(&h, "app=cms", Some(&ana))
             .await
             .header("x-auth-permissions")
             .is_none()
@@ -1022,7 +1046,7 @@ async fn cached_sessions_pick_up_role_changes_while_in_use(db: PgPool) {
     let mut seen = None;
     for _ in 0..7 {
         tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-        seen = verify(&h, "app=cms", Some(&ana), None)
+        seen = verify(&h, "app=cms", Some(&ana))
             .await
             .header("x-auth-permissions")
             .map(str::to_owned);

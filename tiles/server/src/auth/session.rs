@@ -1,5 +1,5 @@
 //! Who is signed in (`tiles/docs/auth.md`, ADR-0037): the gateway (Caddy `forward_auth` → the identity
-//! service) checks the platform session cookie or bearer token and adds `X-Auth-*` headers to the
+//! service) checks the access token and adds `X-Auth-*` headers to the
 //! request; this middleware turns them, with the caller's member row, into a [`SessionUser`] and the
 //! `MaybeUser` / `User` / `Admin` extractors.
 //!
@@ -8,9 +8,7 @@
 //! - **No users table, no cache:** each request reads the member row by primary key ([`super::resolve`]);
 //!   the first request of a new id creates it (and its welcome bonus).
 //! - **Suspended** members act as visitors.
-//! - **CSRF:** a state-changing request (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a
-//!   bearer token must carry a non-empty `X-Baldosa-Client` header, which a cross-site form cannot
-//!   send; otherwise 403. (The platform cookie is also `SameSite=Lax`.)
+//! - There is no CSRF rule: nothing a browser sends by itself signs anyone in (ADR-0042).
 
 use axum::{
     extract::{FromRequestParts, Request, State},
@@ -25,8 +23,6 @@ use uuid::Uuid;
 
 use crate::{app::AppState, error::ApiError, routes::health::DATABASE_UNAVAILABLE};
 
-/// The CSRF header every non-bearer state-changing request must carry (`tiles/docs/auth.md` §2).
-pub const CSRF_HEADER: &str = gateway::CSRF;
 /// This app's id: every action needs `tiles.<action id>` (ADR-0023).
 pub const APP: &str = "tiles";
 /// Opening the admin screens; whoever has it is a Baldosa admin.
@@ -42,7 +38,7 @@ pub struct SessionUser {
     pub user_id: Uuid,
     /// From the gateway.
     pub email: String,
-    /// The member's Baldosa name.
+    /// The platform name, else the email's local part.
     pub display_name: String,
     /// The platform picture, when it is an https URL.
     pub avatar_url: Option<String>,
@@ -65,12 +61,9 @@ impl SessionUser {
 #[derive(Debug, Clone, Default)]
 pub struct Viewer(pub Option<SessionUser>);
 
-/// Resolves the viewer from the gateway headers and enforces the CSRF rule. Runs on every request,
+/// Resolves the viewer from the gateway headers. Runs on every request,
 /// inside the CORS layer (preflights never reach it).
 pub async fn middleware(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
-    if gateway::csrf_refused(req.method(), req.headers()) {
-        return ApiError::Csrf.into_response();
-    }
     let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     let viewer = match gateway::Caller::from_headers(req.headers()) {
         None => Viewer(None),

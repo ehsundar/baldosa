@@ -104,9 +104,6 @@ describe('httpMediaApi', () => {
       null,
       JSON.stringify({ crop: { x: 0, y: 0, size: 256 } }),
     ]);
-    const post = calls[0]?.init;
-    expect(post?.credentials).toBe('include');
-    expect((post?.headers as Record<string, string>)['X-Baldosa-Client']).toBe('web');
   });
 
   it('turns the data-API error shape into HttpError with the server message', async () => {

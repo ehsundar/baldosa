@@ -136,7 +136,7 @@ function cropBody(crop: Crop): { crop: Crop } {
 
 const seg = (id: string): string => encodeURIComponent(id);
 
-/** The real endpoints, through the shell's `ApiClient` (session cookie, CSRF header). */
+/** The real endpoints, through the shell's `ApiClient` (which signs them). */
 export function httpMediaApi(api: Pick<ApiClient, 'data'>): MediaApi {
   return {
     async createUpload(contentType, sizeBytes) {

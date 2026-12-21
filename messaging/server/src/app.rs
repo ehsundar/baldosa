@@ -69,7 +69,7 @@ pub fn router(state: AppState) -> Router {
             get(crate::admin::messages::outbox_html),
         )
         .layer(middleware::from_fn(auth::middleware))
-        // No sign-in and no CSRF header: the provider's signature, or the unsubscribe token, is the check.
+        // No sign-in: the provider's signature, or the unsubscribe token, is the check.
         .route(
             "/hooks/{connector}",
             post(crate::hooks::post).layer(DefaultBodyLimit::max(

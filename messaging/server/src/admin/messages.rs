@@ -7,12 +7,13 @@
 //! | `/admin/outbox[?page]` | What the `dev` connector kept, newest first |
 //! | `/admin/outbox/{dispatch}` | One kept email: subject, preheader, the plain text, a link to its HTML |
 //!
-//! The HTML itself is `GET /v1/admin/outbox/{dispatch}/html` ([`outbox_html`]), for an editor's browser.
+//! The HTML itself is `GET /v1/admin/outbox/{dispatch}/html` ([`outbox_html`]), opened by the browser from a
+//! short-lived signed link (ADR-0042: a page load carries no sign-in).
 
 use std::collections::BTreeMap;
 
 use axum::{
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::header,
     response::{IntoResponse, Response},
 };
@@ -23,10 +24,10 @@ use uuid::Uuid;
 
 use crate::{
     app::AppState,
-    auth::{ADMIN_VIEW, MaybeViewer},
     connectors::Content,
     error::ApiError,
     ui::Ctx,
+    unsubscribe::{same, signature},
 };
 
 fn when(t: OffsetDateTime) -> DisplayValue {
@@ -368,9 +369,29 @@ pub async fn outbox_item(ctx: &Ctx, dispatch: &str) -> Result<Screen, ApiError> 
     let dispatch: Uuid = dispatch.parse().map_err(|_| ApiError::NotFound)?;
     let (content, address, message) = kept(ctx.db(), dispatch).await?;
     let Content::Email(e) = content;
-    let html = format!(
-        "{}/messaging/api/v1/admin/outbox/{dispatch}/html",
-        ctx.config().public_origin
+    let mut links = Vec::new();
+    // Signed with the secret of the unsubscribe links; without one there is no link.
+    let expires =
+        OffsetDateTime::now_utc().unix_timestamp() + ctx.config().limits.messaging.outbox_link_secs;
+    if let Some(sig) = ctx
+        .config()
+        .unsubscribe_secret()
+        .and_then(|s| signature(s, &html_link(dispatch, expires)))
+    {
+        let html = format!(
+            "{}/messaging/api/v1/admin/outbox/{dispatch}/html?expires={expires}&sig={sig}",
+            ctx.config().public_origin
+        );
+        links.push(Component::from(
+            button("Open the HTML", Action::open_url_trusted(html)).icon(Icon::External),
+        ));
+    }
+    links.push(
+        button(
+            "The message",
+            Action::navigate(format!("/admin/messages/{message}")),
+        )
+        .into(),
     );
     let body = ui![
         key_value([
@@ -378,16 +399,7 @@ pub async fn outbox_item(ctx: &Ctx, dispatch: &str) -> Result<Screen, ApiError> 
             ("Subject".to_owned(), DisplayValue::text(e.subject)),
             ("Preheader".to_owned(), DisplayValue::text(e.preheader)),
         ]),
-        section(
-            "",
-            ui![
-                button("Open the HTML", Action::open_url_trusted(html)).icon(Icon::External),
-                button(
-                    "The message",
-                    Action::navigate(format!("/admin/messages/{message}"))
-                )
-            ]
-        ),
+        section("", links),
         section(
             "Plain text",
             ui![card(ui![text(e.text).style(bui::TextStyle::Mono)])]
@@ -402,15 +414,31 @@ pub async fn outbox_item(ctx: &Ctx, dispatch: &str) -> Result<Screen, ApiError> 
     .body(body))
 }
 
+/// What a link to a kept email's HTML signs (never an unsubscribe token, which starts with a user id).
+fn html_link(dispatch: Uuid, expires: i64) -> String {
+    format!("outbox-html.{dispatch}.{expires}")
+}
+
+#[derive(serde::Deserialize)]
+pub struct HtmlLink {
+    expires: i64,
+    sig: String,
+}
+
 /// `GET /v1/admin/outbox/{dispatch}/html`: the kept email as its recipient's mail app would get it
-/// (`messaging.admin.view`). The page may not run scripts or load anything but images.
+/// for whoever has a live link from [`outbox_item`]. The page may not run scripts or load anything but images.
 pub async fn outbox_html(
     State(state): State<AppState>,
-    MaybeViewer(viewer): MaybeViewer,
     Path(dispatch): Path<Uuid>,
+    Query(link): Query<HtmlLink>,
 ) -> Result<Response, ApiError> {
-    let viewer = viewer.ok_or(ApiError::Unauthenticated)?;
-    if !viewer.can(ADMIN_VIEW) {
+    let good = link.expires > OffsetDateTime::now_utc().unix_timestamp()
+        && state
+            .config
+            .unsubscribe_secret()
+            .and_then(|s| signature(s, &html_link(dispatch, link.expires)))
+            .is_some_and(|sig| same(&sig, &link.sig));
+    if !good {
         return Err(ApiError::Forbidden);
     }
     let (Content::Email(e), _, _) = kept(&state.db, dispatch).await?;

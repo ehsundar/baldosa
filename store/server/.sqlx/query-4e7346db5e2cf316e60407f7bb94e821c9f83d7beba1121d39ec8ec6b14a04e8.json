@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT checkout_url AS \"url!\" FROM orders\n                    WHERE id = $1 AND checkout_url IS NOT NULL AND checkout_expires_at > now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "url!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "orders",
+            "name": "checkout_url"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4e7346db5e2cf316e60407f7bb94e821c9f83d7beba1121d39ec8ec6b14a04e8"
+}

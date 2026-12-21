@@ -91,7 +91,6 @@ async fn screen(pool: &PgPool, who: &Who, route: &str) -> Value {
 
 async fn act_raw(pool: &PgPool, who: &Who, action: &str, body: Value) -> (StatusCode, Value) {
     let b = with_identity(Request::post(format!("/v1/ui/actions/{action}")), who)
-        .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.2")
         .header("content-type", "application/json");
     send(pool, b.body(Body::from(body.to_string())).unwrap()).await
@@ -219,13 +218,6 @@ async fn admin_needs_an_editor_role(pool: PgPool) {
     assert_eq!(refused["code"], "forbidden");
     let (status, _) = act_raw(&pool, &editor(), "admin.nope", body).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-
-    // CSRF: a cookie-authenticated write without X-Baldosa-Client is refused.
-    let req = with_identity(Request::post("/v1/ui/actions/admin.page.create"), &editor())
-        .header("content-type", "application/json")
-        .body(Body::from("{}"))
-        .unwrap();
-    assert_eq!(send(&pool, req).await.0, StatusCode::FORBIDDEN);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

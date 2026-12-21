@@ -267,6 +267,7 @@ pub struct MessagingLimits {
     pub identity_timeout_secs: u64,
     pub connector_timeout_secs: u64,
     pub unsubscribe_token_days: i64,
+    pub outbox_link_secs: i64,
     pub webhook_body_bytes: usize,
     pub webhook_tolerance_secs: u64,
     pub provider_events_days: i64,
@@ -475,13 +476,14 @@ impl Config {
             || m.inbox_poll_secs == 0
             || m.params_bytes == 0
             || m.unsubscribe_token_days <= 0
+            || m.outbox_link_secs <= 0
             || m.webhook_body_bytes == 0
             || m.provider_events_days <= 0
             || m.provider_events_prune_secs == 0
             || m.campaign_batch_size <= 0
             || m.campaign_ids_max == 0
         {
-            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, webhook_body_bytes, provider_events_days, provider_events_prune_secs, campaign_batch_size and campaign_ids_max must be positive".into());
+            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, outbox_link_secs, webhook_body_bytes, provider_events_days, provider_events_prune_secs, campaign_batch_size and campaign_ids_max must be positive".into());
         }
         if let Some((name, _)) = self.channels.iter().find(|(_, c)| c.bulk_per_second == 0) {
             return bad(format!(

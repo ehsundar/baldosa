@@ -7,14 +7,13 @@
 //!   (ADR-0023), from `X-Auth-Permissions`.
 //! - The caller is built from the headers alone (`bui_server::gateway::Caller`); the CMS keeps no users
 //!   table (ADR-0037). A write also brings the caller's row of the people cache up to date.
-//! - **CSRF:** a write (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a bearer token must
-//!   carry a non-empty `X-Baldosa-Client` header, which a cross-site form cannot send.
+//! - There is no CSRF rule: nothing a browser sends by itself signs anyone in (ADR-0042).
 
 use axum::{
     extract::{FromRequestParts, Request, State},
     http::{Method, request::Parts},
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use bui_server::gateway;
 
@@ -33,11 +32,8 @@ pub type Viewer = gateway::Caller;
 #[derive(Debug, Clone, Default)]
 pub struct MaybeViewer(pub Option<Viewer>);
 
-/// Reads the identity headers and checks the CSRF header on writes.
+/// Reads the identity headers.
 pub async fn middleware(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
-    if gateway::csrf_refused(req.method(), req.headers()) {
-        return ApiError::Forbidden.into_response();
-    }
     let viewer = Viewer::from_headers(req.headers());
     if let Some(v) = &viewer
         && !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS)

@@ -133,7 +133,7 @@ of its own (it works on schema `bus` through the bus crate), so no `sqlx.toml` o
 5. Its port in §6 and in `platform/caddy/Caddyfile`; its health at `/<app>/api/healthz` through the gateway,
    which `platform/deploy.sh` checks by itself (another path: a line in its `app_health`).
 6. **People.** No users table ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)): read the caller with
-   `bui_server::gateway::Caller::from_headers` (and refuse writes with `gateway::csrf_refused`); store
+   `bui_server::gateway::Caller::from_headers`; store
    platform user ids as plain `uuid` columns. Only if the app shows other people's names, add the `people`
    table documented in `kit::people`, subscribe `<app>.people` to `kit::people::TOPICS` with a handler that
    applies `kit::people::event`, and upsert the caller's row on writes. Facts only the app knows about a

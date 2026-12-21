@@ -74,7 +74,6 @@ async fn action_keyed(
 ) -> Resp {
     let mut b = Request::post(format!("/v1/ui/actions/{id}"))
         .header(header::CONTENT_TYPE, "application/json")
-        .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.0")
         .header("baldosa-client", "web/0.1.0")
         .signed_in_as(cookie);

@@ -13,7 +13,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 /// Headers that change a screen: the session and the capability headers.
-pub const VARY: &str = "Cookie, Authorization, Baldosa-UI, Baldosa-Islands, Baldosa-Client";
+pub const VARY: &str = "Authorization, Baldosa-UI, Baldosa-Islands, Baldosa-Client";
 
 /// The request header carrying the client's per-intent key.
 pub const IDEMPOTENCY_KEY: &str = "idempotency-key";

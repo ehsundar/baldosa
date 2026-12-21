@@ -46,7 +46,7 @@ pub fn today() -> i64 {
         .div_euclid(86_400)
 }
 
-fn signature(secret: &str, signed: &str) -> Option<String> {
+pub(crate) fn signature(secret: &str, signed: &str) -> Option<String> {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).ok()?;
     mac.update(signed.as_bytes());
     let mut hex = String::with_capacity(64);
@@ -79,7 +79,7 @@ pub fn url(origin: &str, token: &str) -> String {
 }
 
 /// Constant-time comparison of two ASCII strings.
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len()
         && a.bytes()
             .zip(b.bytes())

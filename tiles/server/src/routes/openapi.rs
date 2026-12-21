@@ -33,9 +33,7 @@ use crate::{app::AppState, routes::config::cache_control};
         (name = "health", description = "Liveness and readiness"),
         (name = "config", description = "Public configuration and limits"),
         (name = "auth", description = "Who is signed in (tiles/docs/auth.md). Sign-in itself is the platform identity \
-                                         service's (/auth/login); the gateway sends the user as X-Auth-* headers. \
-                                         Requests not authenticated by a bearer token must send X-Baldosa-Client \
-                                         on state-changing requests (CSRF)."),
+                                         service's (/auth/login); the gateway sends the user as X-Auth-* headers."),
     )
 )]
 pub struct ApiDoc;

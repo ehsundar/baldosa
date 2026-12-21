@@ -95,7 +95,6 @@ async fn act(s: &AppState, user: Uuid, perms: &str, action: &str, params: Value)
         user,
         perms,
     )
-    .header("x-baldosa-client", "web")
     .header("content-type", "application/json")
     .body(Body::from(params.to_string()))
     .unwrap();
@@ -182,7 +181,6 @@ async fn the_inbox_is_the_persons_and_needs_the_hosts_permission(pool: PgPool) {
         ana,
         MEMBER,
     )
-    .header("x-baldosa-client", "web")
     .body(Body::from(json!({"id": his}).to_string()))
     .unwrap();
     assert_eq!(call(&s, req).await.0, StatusCode::NOT_FOUND);
@@ -223,16 +221,6 @@ async fn archiving_hides_items(pool: PgPool) {
         screen(&s, ana, MEMBER, &format!("/inbox/{first}")).await.0,
         StatusCode::OK
     );
-
-    // Writes need the CSRF header, as every write from a browser.
-    let req = as_user(
-        Request::post("/v1/mounts/tiles/ui/actions/inbox.archive_all"),
-        ana,
-        MEMBER,
-    )
-    .body(Body::from("{}"))
-    .unwrap();
-    assert_ne!(call(&s, req).await.0, StatusCode::OK);
 }
 
 #[sqlx::test(migrations = false)]

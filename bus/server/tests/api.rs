@@ -121,17 +121,15 @@ fn get(path: &str, permissions: Option<&str>) -> Request<Body> {
     req.body(Body::empty()).unwrap()
 }
 
-fn post(path: &str, permissions: &str, body: Value, csrf: bool) -> Request<Body> {
-    let mut req = Request::builder()
+fn post(path: &str, permissions: &str, body: Value) -> Request<Body> {
+    Request::builder()
         .method("POST")
         .uri(path)
         .header("content-type", "application/json")
         .header("x-auth-user-id", Uuid::now_v7().to_string())
-        .header("x-auth-permissions", permissions);
-    if csrf {
-        req = req.header("x-baldosa-client", "test");
-    }
-    req.body(Body::from(body.to_string())).unwrap()
+        .header("x-auth-permissions", permissions)
+        .body(Body::from(body.to_string()))
+        .unwrap()
 }
 
 #[sqlx::test(migrations = false)]
@@ -241,23 +239,24 @@ async fn the_screens_need_their_permission_and_filter_by_app(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
-async fn actions_need_their_permission_and_the_csrf_header(pool: PgPool) {
+async fn actions_need_sign_in_and_their_permission(pool: PgPool) {
     let w = world(pool).await;
     let replay = "/v1/ui/actions/admin.bus.replay";
     let body = json!({ "delivery_id": w.dead.to_string() });
-    let (status, _) = send(&w.app, post(replay, "bus.admin.*", body.clone(), false)).await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, r) = send(&w.app, post(replay, "bus.admin.view", body.clone(), true)).await;
+    let mut visitor = post(replay, "bus.admin.*", body.clone());
+    visitor.headers_mut().remove("x-auth-user-id");
+    assert_eq!(send(&w.app, visitor).await.0, StatusCode::UNAUTHORIZED);
+    let (status, r) = send(&w.app, post(replay, "bus.admin.view", body.clone())).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(r["code"], "forbidden", "{r}");
     let (status, _) = send(
         &w.app,
-        post("/v1/ui/actions/admin.other", "bus.admin.*", json!({}), true),
+        post("/v1/ui/actions/admin.other", "bus.admin.*", json!({})),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 
-    let (status, r) = send(&w.app, post(replay, "bus.admin.bus.replay", body, true)).await;
+    let (status, r) = send(&w.app, post(replay, "bus.admin.bus.replay", body)).await;
     assert_eq!(status, StatusCode::OK, "{r}");
     let delivery_status: String =
         sqlx::query_scalar("SELECT status FROM bus.deliveries WHERE id = $1")
@@ -274,7 +273,6 @@ async fn actions_need_their_permission_and_the_csrf_header(pool: PgPool) {
             "/v1/ui/actions/admin.bus.deliveries.filter",
             "bus.admin.*",
             json!({ "app": "wall", "status": "any" }),
-            true,
         ),
     )
     .await;

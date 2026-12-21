@@ -154,7 +154,6 @@ impl Api {
 
     async fn act_raw(&self, who: &Who, action: &str, body: Value) -> Value {
         let b = Self::with_identity(Request::post(format!("/v1/ui/actions/{action}")), who)
-            .header("x-baldosa-client", "web")
             .header("baldosa-ui", "1.2")
             .header("content-type", "application/json");
         let (status, _, result) = self

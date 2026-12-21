@@ -28,7 +28,7 @@ use crate::{
     config::ProviderKind,
     currency::{self, COIN},
     error::ApiError,
-    shop::{self, Line, Order, check_return_path, invoices, provider::dev_route, stripe::Stripe},
+    shop::{self, Line, Order, check_return_path, invoices, provider::dev_route},
     subscribers::Registry,
     wallet::{self, ledger},
 };
@@ -448,19 +448,17 @@ async fn order(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
     let lines = shop::lines(ctx.db(), id).await?;
     let docs = invoices::of_order(ctx.db(), id).await?;
     let mut body: Vec<Component> = ui![hstack(ui![order_badge(&o.status)]), order_facts(&o),];
+    let payment = if o.status == "pending" && o.provider.as_deref() == Some("stripe") {
+        payment_url(ctx, o.id).await?
+    } else {
+        None
+    };
     match o.status.as_str() {
-        "pending"
-            if o.provider.as_deref() == Some("stripe") && checkout_open(ctx, o.id).await? =>
-        {
-            body.push(
-                button(
-                    "Continue to payment",
-                    Action::open_url_trusted(Stripe::new(ctx.config()).go_url(o.id)),
-                )
+        "pending" if let Some(url) = payment => body.push(
+            button("Continue to payment", Action::open_url_trusted(url))
                 .primary()
                 .into(),
-            )
-        }
+        ),
         "pending" if o.provider.as_deref() == Some("dev") => body.push(
             button("Continue to payment", Action::navigate(dev_route(o.id)))
                 .primary()
@@ -530,12 +528,13 @@ async fn order(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
 }
 
 /// Whether the order's Checkout Session is still open.
-async fn checkout_open(ctx: &Ctx, order: Uuid) -> Result<bool, ApiError> {
+async fn payment_url(ctx: &Ctx, order: Uuid) -> Result<Option<String>, ApiError> {
     Ok(sqlx::query_scalar!(
-        r#"SELECT coalesce(checkout_expires_at > now(), false) AS "open!" FROM orders WHERE id = $1"#,
+        r#"SELECT checkout_url AS "url!" FROM orders
+            WHERE id = $1 AND checkout_url IS NOT NULL AND checkout_expires_at > now()"#,
         order
     )
-    .fetch_one(ctx.db())
+    .fetch_optional(ctx.db())
     .await?)
 }
 

@@ -75,7 +75,6 @@ async fn action_keyed(app: &Router, id: &str, cookie: &str, key: &str, body: Val
         app,
         Request::post(format!("/v1/ui/actions/{id}"))
             .header(header::CONTENT_TYPE, "application/json")
-            .header("x-baldosa-client", "web")
             .header("baldosa-ui", "1.0")
             .header("baldosa-client", "web/0.1.0")
             .signed_in_as(cookie)
@@ -256,7 +255,6 @@ async fn insufficient_funds_are_a_field_error_and_charge_nothing(pool: PgPool) {
         &app,
         Request::post("/v1/ui/actions/rental.create")
             .header(header::CONTENT_TYPE, "application/json")
-            .header("x-baldosa-client", "web")
             .signed_in_as(&ben)
             .body(Body::from(
                 json!({ "x": 0, "y": 0, "days": "7" }).to_string(),

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET revoked_at = now()\n              WHERE previous_token_hash = $1 AND kind = $2 AND ($3::text IS NULL OR app_id = $3)\n                AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6592bb822f28c14209c70744a2f836e876acbd89b58b261372609b0de367032"
+}

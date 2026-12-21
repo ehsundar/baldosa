@@ -1,5 +1,6 @@
-//! Native apps (identity/docs/identity.md §4.2): OAuth 2.0 authorisation code with PKCE (public clients,
-//! RFC 7636 / RFC 8252), short-lived EdDSA access tokens and rotating refresh tokens.
+//! OAuth 2.0 authorisation code with PKCE (public clients, RFC 7636 / RFC 8252), short-lived EdDSA access
+//! tokens and rotating refresh tokens, for the web (one client, `web`, for every app on the origin) and
+//! native apps (a client per app): identity/docs/identity.md §4 and §6, ADR-0042.
 
 use axum::{
     Form, Json,
@@ -16,12 +17,15 @@ use crate::{
     repo::{self, LiveSession, NewFlow, NewSession, Refresh},
     signing::AccessClaims,
     tokens,
-    web::{current_session, redirect_with, start_flow},
+    web::{WEB_CLIENT, redirect_with, start_flow},
 };
 
 #[derive(Debug, Deserialize)]
 pub struct AuthorizeQuery {
     pub client_id: String,
+    /// The web only: the app being signed in to (its name and sign-in methods).
+    #[serde(default)]
+    pub app: Option<String>,
     pub redirect_uri: String,
     #[serde(default)]
     pub response_type: Option<String>,
@@ -31,22 +35,31 @@ pub struct AuthorizeQuery {
     pub code_challenge: Option<String>,
     #[serde(default)]
     pub code_challenge_method: Option<String>,
-    #[serde(default)]
-    pub prompt: Option<String>,
 }
 
-/// `GET /auth/authorize`: native sign-in in the system browser (ASWebAuthenticationSession). The
+/// `GET /auth/authorize`: sign-in for the web (from `/auth/login`'s script) and for native apps in the
+/// system browser (ASWebAuthenticationSession). The
 /// redirect URI must be registered exactly; only then are errors sent back to it.
 pub async fn authorize(
     State(state): State<AppState>,
-    headers: HeaderMap,
     Query(q): Query<AuthorizeQuery>,
 ) -> Result<Response, PageError> {
     let config = &state.config;
+    let web = q.client_id == WEB_CLIENT;
+    let app_id = if web {
+        q.app.as_deref().unwrap_or_default()
+    } else {
+        &q.client_id
+    };
     let app = config
-        .app(&q.client_id)
+        .app(app_id)
         .ok_or_else(|| PageError::BadRequest("Unknown app.".into()))?;
-    if !app.redirect_uris.contains(&q.redirect_uri) {
+    let registered = if web {
+        q.redirect_uri == config.web_redirect_uri()
+    } else {
+        app.redirect_uris.contains(&q.redirect_uri)
+    };
+    if !registered {
         return Err(PageError::BadRequest(
             "That redirect address is not registered for this app.".into(),
         ));
@@ -67,34 +80,11 @@ pub async fn authorize(
     {
         return fail("invalid_request");
     }
-    // Already signed in in this browser: issue the code at once.
-    if q.prompt.as_deref() != Some("login")
-        && let Some(s) = current_session(&state, &headers).await?
-    {
-        let (code, hash) = tokens::new_token()?;
-        let mut conn = state.db.acquire().await?;
-        repo::create_code(
-            &mut conn,
-            &hash,
-            s.user_id,
-            &q.client_id,
-            &q.redirect_uri,
-            challenge,
-            OffsetDateTime::now_utc() + Duration::seconds(config.limits.auth_code_ttl_secs),
-        )
-        .await?;
-        let url =
-            redirect_with(&q.redirect_uri, &[("code", &code)], client_state).ok_or_else(|| {
-                PageError::BadRequest("The app's redirect address is invalid.".into())
-            })?;
-        return Ok(Redirect::to(&url).into_response());
-    }
     let flow = NewFlow {
-        app_id: &q.client_id,
-        return_to: None,
-        redirect_uri: Some(&q.redirect_uri),
+        app_id,
+        redirect_uri: &q.redirect_uri,
         client_state,
-        code_challenge: Some(challenge),
+        code_challenge: challenge,
     };
     start_flow(&state, app, &flow).await
 }
@@ -131,7 +121,8 @@ pub struct TokenResponse {
 }
 
 /// `POST /auth/token` (form): `authorization_code` (+ PKCE verifier) or `refresh_token` (rotated; a
-/// replayed one revokes the session).
+/// replayed one revokes the session, except within `limits.refresh_reuse_grace_secs`: an answer lost
+/// on the way, a page closed at the wrong moment).
 pub async fn token(
     State(state): State<AppState>,
     headers: HeaderMap,
@@ -175,12 +166,17 @@ async fn token_inner(
     f: TokenForm,
 ) -> Result<Response, TokenError> {
     let config = &state.config;
-    if config.app(&f.client_id).is_none() {
-        return Err(TokenError::Grant("unknown client"));
-    }
     let limits = &config.limits;
+    let web = f.client_id == WEB_CLIENT;
+    let (kind, lifetime_days) = if web {
+        ("browser", limits.session_lifetime_days)
+    } else if config.app(&f.client_id).is_some() {
+        ("native", limits.native_session_lifetime_days)
+    } else {
+        return Err(TokenError::Grant("unknown client"));
+    };
     let now = OffsetDateTime::now_utc();
-    let expires_at = now + Duration::days(limits.native_session_lifetime_days);
+    let expires_at = now + Duration::days(lifetime_days);
     let (refresh, refresh_hash) =
         tokens::new_token().map_err(|e| anyhow::anyhow!("random: {e}"))?;
     let session = match f.grant_type.as_str() {
@@ -195,7 +191,12 @@ async fn token_inner(
             let Some(c) = repo::take_code(&state.db, &tokens::hash(&code)).await? else {
                 return Err(TokenError::Grant("unknown, expired or used code"));
             };
-            if c.app_id != f.client_id || c.redirect_uri != redirect_uri {
+            let issued_to_client = if web {
+                c.redirect_uri == config.web_redirect_uri()
+            } else {
+                c.app_id == f.client_id && c.redirect_uri != config.web_redirect_uri()
+            };
+            if !issued_to_client || c.redirect_uri != redirect_uri {
                 return Err(TokenError::Grant(
                     "code issued to another client or redirect",
                 ));
@@ -209,8 +210,8 @@ async fn token_inner(
                 &mut tx,
                 &NewSession {
                     user_id: c.user_id,
-                    kind: "native",
-                    app_id: &f.client_id,
+                    kind,
+                    app_id: &c.app_id,
                     token_hash: &refresh_hash,
                     user_agent: meta.user_agent.as_deref(),
                     ip: meta.ip.as_deref(),
@@ -230,10 +231,12 @@ async fn token_inner(
             };
             match repo::rotate_refresh(
                 &state.db,
-                &f.client_id,
+                kind,
+                (!web).then_some(f.client_id.as_str()),
                 &tokens::hash(&old),
                 &refresh_hash,
                 expires_at,
+                limits.refresh_reuse_grace_secs,
             )
             .await?
             {
@@ -273,7 +276,11 @@ fn issue_access(state: &AppState, s: &LiveSession) -> Result<String, TokenError>
     Ok(state.signer.sign(&AccessClaims {
         iss: state.config.issuer(),
         sub: s.user_id.to_string(),
-        aud: s.app_id.clone(),
+        aud: if s.kind == "browser" {
+            WEB_CLIENT.to_owned()
+        } else {
+            s.app_id.clone()
+        },
         iat: now,
         exp: now + state.config.limits.access_token_ttl_secs,
         sid: s.session_id.to_string(),

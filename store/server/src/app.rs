@@ -70,12 +70,11 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/ui/actions/{action_id}", post(ui::post_action))
         .route("/v1/ui/theme", get(ui::get_theme))
         .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
-        .route("/checkout/{order}/go", get(stripe::go))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             auth::middleware,
         ))
-        // Stripe's webhook: no platform sign-in, no CSRF header; the store checks Stripe's signature.
+        // Stripe's webhook: no platform sign-in; the store checks Stripe's signature.
         .route("/webhooks/stripe", post(stripe::webhook))
         .route("/healthz", get(healthz))
         .layer(DefaultBodyLimit::max(body_limit))

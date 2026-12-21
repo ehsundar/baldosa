@@ -323,7 +323,6 @@ async fn screen(pool: &PgPool, who: &Who, route: &str) -> Value {
 
 async fn act_raw(pool: &PgPool, who: &Who, action: &str, body: Value) -> Value {
     let req = as_who(Request::post(format!("/v1/ui/actions/{action}")), who)
-        .header("x-baldosa-client", "web")
         .header("idempotency-key", Uuid::now_v7().to_string())
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))
@@ -443,14 +442,14 @@ async fn checkout(pool: &PgPool, who: &Who, sku: &str, currency: &str) -> Uuid {
     .await;
     let url = r["then"]["url"].as_str().unwrap();
     assert!(
-        r["then"]["type"] == "open_url" && url.ends_with("/go"),
+        r["then"]["type"] == "open_url" && url.starts_with("https://checkout.stripe.test/"),
         "{r}"
     );
-    url.trim_end_matches("/go")
-        .rsplit('/')
-        .next()
-        .unwrap()
-        .parse()
+    sqlx::query_scalar("SELECT id FROM orders WHERE user_id = $1 AND checkout_url = $2")
+        .bind(who.id)
+        .bind(url)
+        .fetch_one(pool)
+        .await
         .unwrap()
 }
 
@@ -500,7 +499,7 @@ async fn line_states(pool: &PgPool, order: Uuid) -> Vec<(String, Option<i64>)> {
 // --- Tests ---------------------------------------------------------------------------------------------
 
 #[sqlx::test(migrations = false)]
-async fn checkout_creates_a_session_and_go_redirects_to_it(pool: PgPool) {
+async fn checkout_creates_a_session_and_leads_to_it(pool: PgPool) {
     setup(&pool).await;
     let m = member();
     let order = checkout(&pool, &m, "coins-100", "eur").await;
@@ -537,24 +536,22 @@ async fn checkout_creates_a_session_and_go_redirects_to_it(pool: PgPool) {
     );
     assert_eq!(key.as_deref(), Some(format!("checkout:{order}").as_str()));
 
-    let req = as_who(Request::get(format!("/checkout/{order}/go")), &m)
-        .body(Body::empty())
-        .unwrap();
-    let (s, headers, _) = send(&pool, req).await;
-    assert_eq!(s, StatusCode::SEE_OTHER);
+    // The buyer's own page leads to Stripe's (no redirect of ours: a page load carries no sign-in).
+    let page = screen(&pool, &m, &format!("/orders/{order}")).await;
     assert!(
-        headers["location"]
-            .to_str()
-            .unwrap()
-            .starts_with("https://checkout.stripe.test/cs_test_")
+        page.to_string()
+            .contains("https://checkout.stripe.test/cs_test_"),
+        "{page}"
     );
     // Not the buyer's: 404.
-    let req = as_who(Request::get(format!("/checkout/{order}/go")), &member())
-        .body(Body::empty())
-        .unwrap();
+    let req = as_who(
+        Request::get(format!("/v1/ui/screens/orders/{order}")),
+        &member(),
+    )
+    .header("baldosa-ui", "1.0")
+    .body(Body::empty())
+    .unwrap();
     assert_eq!(send(&pool, req).await.0, StatusCode::NOT_FOUND);
-    let page = screen(&pool, &m, &format!("/orders/{order}")).await;
-    assert!(page.to_string().contains("/api/checkout/"), "{page}");
 }
 
 #[sqlx::test(migrations = false)]
@@ -1249,7 +1246,6 @@ async fn refunds_need_an_idempotency_key_and_concurrent_credit_notes_get_distinc
     let one = paid_order(&pool, &m, "pack").await;
     let two = paid_order(&pool, &m, "pack").await;
     let req = as_who(Request::post("/v1/ui/actions/admin.order.refund"), &a)
-        .header("x-baldosa-client", "web")
         .header("content-type", "application/json")
         .body(Body::from(
             json!({ "order_id": one.to_string() }).to_string(),

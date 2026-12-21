@@ -16,6 +16,7 @@ import { LogIn, LogOut } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { isRoute } from '../protocol/api';
+import { endSession, webFetch } from '../protocol/session';
 import { BuiApp, type NavItem } from '../shell/app';
 import { normaliseBase } from '../shell/base-path';
 import { outward, type Mount } from '../shell/mounts';
@@ -126,7 +127,6 @@ export function navFor(probes: readonly Probe[]): NavItem[] {
 export async function probe(app: RegisteredApp, fetchFn: typeof fetch): Promise<Probe> {
   try {
     const res = await fetchFn(`${app.api.replace(/\/+$/, '')}/v1/admin`, {
-      credentials: 'include',
       headers: { Accept: 'application/json' },
     });
     if ([401, 403, 404].includes(res.status)) return { app, kind: 'none' };
@@ -153,7 +153,7 @@ export function createAdminApp(config: AdminConfig, element?: HTMLElement | null
 
 export function AdminApp({ config }: { config: AdminConfig }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
-  const fetchFn = config.fetchFn ?? globalThis.fetch.bind(globalThis);
+  const fetchFn = config.fetchFn ?? webFetch;
   const authPath = config.authPath ?? '/auth';
   const appId = config.appId ?? 'platform';
   const name = config.name ?? 'Admin';
@@ -164,7 +164,6 @@ export function AdminApp({ config }: { config: AdminConfig }) {
     void (async () => {
       try {
         const res = await fetchFn(config.registryUrl ?? `${authPath}/admin/apps`, {
-          credentials: 'include',
           headers: { Accept: 'application/json' },
         });
         if (res.status === 401) {
@@ -192,11 +191,7 @@ export function AdminApp({ config }: { config: AdminConfig }) {
     );
   };
   const signOut = async () => {
-    await fetchFn(`${authPath}/logout`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-    }).catch(() => undefined);
+    await endSession(fetchFn, `${authPath}/logout`).catch(() => undefined);
     location.assign('/');
   };
 

@@ -17,6 +17,7 @@ import {
   type Theme,
   type Toast,
   type Unread,
+  webFetch,
 } from '@ehsandar/bui';
 import { ApiClient, CLIENT_ID, type SessionUser } from '../api';
 import { withBase, scopedHistory, scopedLocation } from '../base-path';
@@ -185,7 +186,7 @@ export class ShellController {
       Number.isFinite(fixtureSize) && fixtureSize >= 1
         ? new FixtureWorld(Math.min(fixtureSize, FIXTURE_MAX_SIZE))
         : null;
-    const fetchFn: typeof fetch = fixture ? fixture.fetch() : window.fetch.bind(window);
+    const fetchFn: typeof fetch = fixture ? fixture.fetch() : webFetch;
     const apiBase = fixture ? FIXTURE_API_BASE : env.apiBaseUrl;
 
     const abort = new AbortController();

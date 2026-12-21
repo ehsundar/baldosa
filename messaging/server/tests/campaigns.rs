@@ -118,7 +118,6 @@ impl World {
         let req = Request::post(format!("/v1/ui/actions/{action}"))
             .header("x-auth-user-id", self.admin.to_string())
             .header("x-auth-permissions", ADMIN)
-            .header("x-baldosa-client", "web")
             .header("content-type", "application/json")
             .body(Body::from(params.to_string()))
             .unwrap();
@@ -626,7 +625,6 @@ async fn composing_checks_what_it_is_given(pool: PgPool) {
     let req = Request::post("/v1/ui/actions/admin.campaign.create")
         .header("x-auth-user-id", w.admin.to_string())
         .header("x-auth-permissions", "messaging.admin.view")
-        .header("x-baldosa-client", "web")
         .header("content-type", "application/json")
         .body(Body::from(
             notice(json!({ "audience": "everyone" })).to_string(),

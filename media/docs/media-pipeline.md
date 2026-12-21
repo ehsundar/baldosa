@@ -89,7 +89,7 @@ Failures are shown to the user in the editor ("This file isn't a supported image
 
 ### 2.3 The contract for the `image_upload` island
 
-All requests are JSON, signed in (cookie + `X-Baldosa-Client`, or bearer). Errors use the data API shape
+All requests are JSON, signed in (`Authorization: Bearer`). Errors use the data API shape
 (`{error: {code, message, details}}`); `message` is a sentence to show as is.
 
 1. **Slot** `POST /v1/media/uploads {content_type, size_bytes}` → `201`

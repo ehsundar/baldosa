@@ -1,4 +1,4 @@
-//! Shared state, routers, cookies, request metadata, errors and the few HTML pages.
+//! Shared state, routers, request metadata, errors and the few HTML pages.
 
 use std::{sync::Arc, time::Duration};
 
@@ -60,6 +60,8 @@ pub fn public_router(state: AppState) -> Router {
     let limit = state.config.limits.form_body_max_bytes;
     Router::new()
         .route("/auth/login", get(web::login))
+        .route("/auth/return", get(web::finish))
+        .route("/auth/web.js", get(web::script))
         .route("/auth/google/start", get(web::google_start))
         .route("/auth/google/callback", get(web::google_callback))
         .route("/auth/dev", post(web::dev_sign_in))
@@ -124,58 +126,7 @@ async fn readyz(axum::extract::State(state): axum::extract::State<AppState>) -> 
     }
 }
 
-// --- Cookies ---------------------------------------------------------------------------------------
-
-/// The single sign-on session cookie (on the platform origin, sent to every app through the gateway).
-pub const SESSION_COOKIE: &str = "ehsandar_session";
-/// The sign-in-in-progress cookie, binding a provider callback to the browser that started it.
-pub const FLOW_COOKIE: &str = "ehsandar_flow";
-
-/// A cookie's name on this origin: `__Host-` on https, so no other host can plant it.
-pub fn cookie_name(config: &Config, base: &str) -> String {
-    if config.secure_origin() {
-        format!("__Host-{base}")
-    } else {
-        base.to_owned()
-    }
-}
-
-pub fn set_cookie(config: &Config, base: &str, value: &str, max_age_secs: i64) -> HeaderValue {
-    let mut c = format!(
-        "{}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={}",
-        cookie_name(config, base),
-        max_age_secs.max(0)
-    );
-    if config.secure_origin() {
-        c.push_str("; Secure");
-    }
-    // Names are constants and values base64url, so this cannot fail; stay safe regardless.
-    HeaderValue::from_str(&c).unwrap_or_else(|_| HeaderValue::from_static("x=; Max-Age=0"))
-}
-
-pub fn clear_cookie(config: &Config, base: &str) -> HeaderValue {
-    set_cookie(config, base, "", 0)
-}
-
-/// Every non-empty value of cookie `base` (several when one was planted beside ours).
-pub fn read_cookies(config: &Config, headers: &HeaderMap, base: &str) -> Vec<String> {
-    let name = cookie_name(config, base);
-    let mut out: Vec<String> = Vec::new();
-    for v in headers
-        .get_all(header::COOKIE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';'))
-        .filter_map(|pair| pair.trim().split_once('='))
-        .filter(|(n, v)| *n == name && !v.is_empty())
-        .map(|(_, v)| v.to_owned())
-    {
-        if !out.contains(&v) {
-            out.push(v);
-        }
-    }
-    out
-}
+// --- Request metadata -----------------------------------------------------------------------------
 
 pub fn bearer(headers: &HeaderMap) -> Option<&str> {
     let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
@@ -184,8 +135,7 @@ pub fn bearer(headers: &HeaderMap) -> Option<&str> {
     (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
 }
 
-/// A state-changing browser request from our own origin (`Sec-Fetch-Site`, else `Origin`). Refuses
-/// cross-site form posts (login CSRF, forced sign-out).
+/// A form post from our own origin (`Sec-Fetch-Site`, else `Origin`).
 pub fn same_origin(config: &Config, headers: &HeaderMap) -> bool {
     let get = |h: &str| headers.get(h).and_then(|v| v.to_str().ok());
     match get("sec-fetch-site") {
@@ -298,19 +248,28 @@ pub fn escape(s: &str) -> String {
     out
 }
 
+/// Headers of a page without scripts.
 pub fn html_headers() -> [(header::HeaderName, HeaderValue); 5] {
+    page_headers(HeaderValue::from_static(
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    ))
+}
+
+/// Headers of the two pages that run `/auth/web.js` (and nothing else).
+pub fn script_page_headers() -> [(header::HeaderName, HeaderValue); 5] {
+    page_headers(HeaderValue::from_static(
+        "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+    ))
+}
+
+fn page_headers(csp: HeaderValue) -> [(header::HeaderName, HeaderValue); 5] {
     [
         (
             header::CONTENT_TYPE,
             HeaderValue::from_static("text/html; charset=utf-8"),
         ),
         (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
-        (
-            header::CONTENT_SECURITY_POLICY,
-            HeaderValue::from_static(
-                "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-            ),
-        ),
+        (header::CONTENT_SECURITY_POLICY, csp),
         (header::X_FRAME_OPTIONS, HeaderValue::from_static("DENY")),
         (
             header::REFERRER_POLICY,
@@ -319,7 +278,7 @@ pub fn html_headers() -> [(header::HeaderName, HeaderValue); 5] {
     ]
 }
 
-/// A minimal page: no scripts, no external assets.
+/// A minimal page: no external assets.
 pub fn page(title: &str, body: &str) -> String {
     format!(
         r#"<!doctype html>

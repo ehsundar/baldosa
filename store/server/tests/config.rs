@@ -93,7 +93,6 @@ async fn act(
         user,
         perms,
     )
-    .header("x-baldosa-client", "web")
     .header("idempotency-key", Uuid::now_v7().to_string())
     .header("content-type", "application/json")
     .body(Body::from(body.to_string()))

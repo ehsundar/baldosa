@@ -263,25 +263,26 @@ async fn an_invitation_reaches_the_inbox_and_the_dev_outbox(pool: PgPool) {
     assert!(outbox.contains("Ben Ortiz invited you"), "{outbox}");
     let item = w.screen(&format!("/admin/outbox/{d}")).await;
     assert!(item.contains("Open the HTML"), "{item}");
-    let html = |perms: &'static str| {
-        Request::get(format!("/v1/admin/outbox/{d}/html"))
-            .header("x-auth-user-id", Uuid::now_v7().to_string())
-            .header("x-auth-permissions", perms)
-            .body(Body::empty())
+    // The link works by itself (a page load carries no sign-in), and only as it was signed.
+    let link = item
+        .split_once("/messaging/api/v1/admin/outbox/")
+        .and_then(|(_, rest)| rest.split_once('"'))
+        .map(|(l, _)| format!("/v1/admin/outbox/{l}"))
+        .unwrap();
+    let open = async |uri: String| {
+        router(w.state.clone())
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
             .unwrap()
     };
-    let res = router(w.state.clone())
-        .oneshot(html("messaging.admin.view"))
-        .await
-        .unwrap();
+    let res = open(link.clone()).await;
     assert_eq!(res.status(), StatusCode::OK);
     let b = res.into_body().collect().await.unwrap().to_bytes();
     assert!(String::from_utf8_lossy(&b).contains("Ben Ortiz"));
-    let res = router(w.state.clone())
-        .oneshot(html("tiles.admin.view"))
-        .await
-        .unwrap();
-    assert_eq!(res.status(), StatusCode::FORBIDDEN);
+    let later = link.replace("expires=", "expires=9");
+    assert_eq!(open(later).await.status(), StatusCode::FORBIDDEN);
+    let other = link.replace(&d.to_string(), &Uuid::now_v7().to_string());
+    assert_eq!(open(other).await.status(), StatusCode::FORBIDDEN);
 }
 
 #[sqlx::test(migrations = false)]

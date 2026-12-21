@@ -272,7 +272,7 @@ Actions are data describing what should happen; the client executes them.
 | `dismiss` | — | Close current sheet / pop |
 | `submit` | `action_id`, optional `extra`, optional `form` (form `id`) | POST the form's values (enclosing form, or the one named by `form`, e.g. from a footer button) merged with `extra` to `/v1/ui/actions/{action_id}` |
 | `call` | `action_id`, `params` | POST without a form (e.g. "Hide listing") |
-| `open_url` | `url`, `trusted` | Open externally (allow-listed schemes: `https`, `mailto`, `tel`). Unless `trusted` (set by the server for its own domains only), the client shows the destination and asks first |
+| `open_url` | `url`, `trusted` | Open externally (allow-listed schemes: `https`, `mailto`, `tel`). Unless `trusted` (set by the server for its own domains and the payment page it made), the client shows the destination and asks first |
 | `share` | `url` (`https`), optional `text` | Native share sheet / Web Share API |
 | `copy` | `text`, `toast` | Clipboard + toast |
 | `refresh` | `keys` | Re-fetch screens/data that depend on these keys |

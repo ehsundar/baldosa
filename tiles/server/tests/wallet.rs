@@ -73,7 +73,6 @@ fn as_user(
     b.header("x-auth-user-id", uid(email).to_string())
         .header("x-auth-session-id", SESSION.to_string())
         .header("x-auth-email", email)
-        .header("x-auth-via", "cookie")
         .header("x-auth-permissions", perms)
 }
 
@@ -122,7 +121,6 @@ async fn action(app: &Router, id: &str, email: &str, perms: &str, key: &str, bod
         .oneshot(
             as_user(Request::post(format!("/v1/ui/actions/{id}")), email, perms)
                 .header(header::CONTENT_TYPE, "application/json")
-                .header("x-baldosa-client", "web")
                 .header("baldosa-ui", "1.0")
                 .header("baldosa-client", "web/0.1.0")
                 .header("idempotency-key", key)

@@ -69,7 +69,7 @@ async fn apps_create_people_who_later_claim_their_account(db: PgPool) {
     assert_eq!(status, StatusCode::FORBIDDEN);
 
     let h = people_harness(db.clone()).await;
-    let inviter = browser_sign_in(&h, "ben", "/tiles").await;
+    let inviter = browser_sign_in(&h, "ben").await;
     assert!(!inviter.is_empty());
     let ben = user_id(&db, "ben@example.com").await;
 
@@ -184,7 +184,7 @@ async fn apps_create_people_who_later_claim_their_account(db: PgPool) {
     assert_eq!(refused.status, StatusCode::FORBIDDEN);
 
     // Ana signs in with Google: the same id, now verified, with a first sign-in.
-    browser_sign_in(&h, "ana", "/tiles").await;
+    browser_sign_in(&h, "ana").await;
     assert_eq!(user_id(&db, "ana@example.com").await.to_string(), id);
     let me = send(
         &h.internal,
@@ -198,7 +198,7 @@ async fn apps_create_people_who_later_claim_their_account(db: PgPool) {
     assert_eq!(me["name"], "ana Pérez", "the provider's name wins");
 
     // Signing in again is not a first sign-in.
-    browser_sign_in(&h, "ana", "/tiles").await;
+    browser_sign_in(&h, "ana").await;
 
     let events: Vec<(String, Value)> = topics(&db).await;
     let names: Vec<&str> = events.iter().map(|(t, _)| t.as_str()).collect();
@@ -258,7 +258,7 @@ async fn creating_people_is_capped_per_app_and_day(db: PgPool) {
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn only_people_who_never_signed_in_are_erased(db: PgPool) {
     let h = people_harness(db.clone()).await;
-    browser_sign_in(&h, "ben", "/tiles").await;
+    browser_sign_in(&h, "ben").await;
     let ben = user_id(&db, "ben@example.com").await;
     let (_, ana) = create(
         &h,
@@ -320,8 +320,8 @@ async fn only_people_who_never_signed_in_are_erased(db: PgPool) {
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn admins_add_and_erase_people_who_never_signed_in(db: PgPool) {
     let h = harness(db.clone(), |_| {}).await;
-    let boss = browser_sign_in(&h, "boss", "/tiles").await;
-    let ana = browser_sign_in(&h, "ana", "/tiles").await;
+    let boss = browser_sign_in(&h, "boss").await;
+    let ana = browser_sign_in(&h, "ana").await;
     crate::repo::grant_role(&db, "boss@example.com", "platform.admin", "test")
         .await
         .unwrap()
@@ -429,7 +429,7 @@ async fn admins_add_and_erase_people_who_never_signed_in(db: PgPool) {
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn people_events_go_on_the_one_bus_in_order(db: PgPool) {
     let h = harness(db.clone(), |_| {}).await;
-    browser_sign_in(&h, "ana", "/tiles").await;
+    browser_sign_in(&h, "ana").await;
     let ana = user_id(&db, "ana@example.com").await;
     crate::repo::set_status_by_email(&db, &h.state.publisher, "ana@example.com", "suspended")
         .await
@@ -456,17 +456,17 @@ async fn people_events_go_on_the_one_bus_in_order(db: PgPool) {
 #[sqlx::test(migrator = "crate::MIGRATOR")]
 async fn a_sign_in_that_changes_the_profile_is_published(db: PgPool) {
     let h = harness(db.clone(), |_| {}).await;
-    browser_sign_in(&h, "ana", "/tiles").await;
+    browser_sign_in(&h, "ana").await;
     let ana = user_id(&db, "ana@example.com").await;
     // The same sign-in again changes nothing.
-    browser_sign_in(&h, "ana", "/tiles").await;
+    browser_sign_in(&h, "ana").await;
     // The provider's name differs from the stored one: the next sign-in brings it back and says so.
     sqlx::query("UPDATE users SET name = 'Old name' WHERE id = $1")
         .bind(ana)
         .execute(&db)
         .await
         .unwrap();
-    browser_sign_in(&h, "ana", "/tiles").await;
+    browser_sign_in(&h, "ana").await;
     let events = topics(&db).await;
     let names: Vec<&str> = events.iter().map(|(t, _)| t.as_str()).collect();
     assert_eq!(names, ["identity.user.created", "identity.user.updated"]);

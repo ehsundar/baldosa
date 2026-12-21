@@ -191,7 +191,6 @@ async fn act_raw(
     client: &str,
 ) -> (StatusCode, Value) {
     let b = with_identity(Request::post(format!("/v1/ui/actions/{action}")), who)
-        .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.2")
         .header("baldosa-client", client)
         .header("idempotency-key", Uuid::now_v7().to_string())
@@ -589,7 +588,6 @@ async fn vouchers_are_created_redeemed_once_and_disabled(pool: PgPool) {
 /// One redemption attempt through `app` (one state, so its rate limiters persist), from `ip`.
 async fn redeem_from(app: &Router, who: &Who, ip: &str, code: &str) -> Value {
     let b = with_identity(Request::post("/v1/ui/actions/wallet.voucher.redeem"), who)
-        .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.2")
         .header("baldosa-client", "web/0.1.0")
         .header("idempotency-key", Uuid::now_v7().to_string())
@@ -739,7 +737,6 @@ async fn the_catalogue_is_applied_from_the_repository(pool: PgPool) {
         Request::post("/v1/ui/actions/admin.product.archive"),
         &admin(),
     )
-    .header("x-baldosa-client", "web")
     .header("baldosa-ui", "1.2")
     .header("baldosa-client", "web/0.1.0")
     .header("idempotency-key", Uuid::now_v7().to_string())

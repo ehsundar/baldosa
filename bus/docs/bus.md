@@ -10,7 +10,8 @@ platform **one** message bus, schema `bus` of the shared database (`baldosa`; `b
 development): an app publishes a message to one of its own topics, the bus fans it out to every
 subscription of every app whose pattern matches, runs each subscription's handler with retries and
 back-off, dead-letters what keeps failing, and fires scheduled or delayed messages on a **one-second
-beat**. Talking to another app is subscribing to its topics; there are no HTTP callbacks between apps. Every message, delivery and attempt
+beat**. Talking to another app is subscribing to its topics; there are no HTTP callbacks between apps
+(a question that needs its answer now is internal HTTP, [ADR-0044](../../docs/adr/0044-http-to-ask-bus-to-tell.md)). Every message, delivery and attempt
 is kept for a while, so "what happened to order X" is a query or an admin screen, not a log search. It knows
 nothing about stores, coins or tiles: topics and payloads are strings and JSON. No new dependencies: `sqlx`,
 `tokio`, `serde`, `serde_json`, `uuid`, `time`, `thiserror`, `tracing` (and `bui` for the admin screens),

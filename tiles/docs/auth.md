@@ -2,9 +2,9 @@
 
 **Summary.** Baldosa does not sign anyone in. The platform identity service does, for every app on
 `ehsandar.dev` ([Identity & gateway](../../identity/docs/identity.md), [ADR-0016](../../docs/adr/0016-platform-identity-service-and-gateway.md)).
-The Caddy gateway checks the caller's platform session cookie or bearer token and forwards the request to
+The Caddy gateway checks the caller's access token and forwards the request to
 the API with `X-Auth-*` headers. The caller is built from those headers on every request, plus Baldosa's
-`members` row (the display name chosen here and Baldosa's own suspension); Baldosa keeps no users table
+`members` row (Baldosa's own suspension); Baldosa keeps no users table
 ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)).
 
 ---
@@ -12,7 +12,7 @@ the API with `X-Auth-*` headers. The caller is built from those headers on every
 ## 1. Why this shape
 
 - One sign-in for every app on the domain, one Google OAuth client, one place for sessions and audit.
-- Baldosa keeps only what is Baldosa's: the member's display name here and Baldosa's suspension. Personal data
+- Baldosa keeps only what is Baldosa's: its own suspension. Personal data
   (email, name, picture) is owned by the identity service and read from the headers; other people's come
   from the `people` cache that identity's events keep (`tiles.people`). Who is an admin is a platform
   permission.
@@ -28,30 +28,28 @@ Requests reach the API only through the gateway (no published port; [Infrastruct
 | `X-Auth-User-Id` | Platform user id (UUID): `members.user_id` and every person column in Baldosa |
 | `X-Auth-Session-Id` | Platform session id |
 | `X-Auth-Email`, `X-Auth-Name`, `X-Auth-Picture` | From the identity service (non-ASCII percent-encoded) |
-| `X-Auth-Via` | `cookie` (browser) or `bearer` (native access token) |
 | `X-Auth-Permissions` | What the person may do in Baldosa (ADR-0023) |
 
 No header means a visitor. The gateway deletes any of these a client sends, so the API trusts them as they
 are (`bui_server::gateway::Caller`, `src/auth/session.rs`).
 
 - **First sight:** a new user id creates the member row with the welcome bonus, in one transaction
-  ([Coins](coins-and-rentals.md)), display name from the platform name (else the email's local part); the
-  display name then belongs to the member (`profile.update`). Every request reads the member row by primary
+  ([Coins](coins-and-rentals.md)). People are shown by their platform name, else the
+  email's local part ([ADR-0043](../../docs/adr/0043-one-platform-name.md)). Every request reads the member row by primary
   key; there is no in-process cache.
 - **People cache:** a write (anything but `GET`/`HEAD`/`OPTIONS`) also brings the caller's row of `people`
-  up to date from the headers (a new picture republishes their tiles). Identity's `identity.user.*` events
-  keep everyone's rows (`tiles.people`): a new picture republishes the person's tiles, a platform
+  up to date from the headers (a new name or picture republishes their tiles). Identity's `identity.user.*` events
+  keep everyone's rows (`tiles.people`): a new name or picture republishes the person's tiles, a platform
   suspension takes them off the wall and a restoration puts them back.
-- **CSRF:** every state-changing request (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a
-  bearer token must carry a non-empty `X-Baldosa-Client` header (the web sends `X-Baldosa-Client: web`);
-  otherwise `403 forbidden`. A cross-site form cannot set it, and the platform cookie is `SameSite=Lax`.
+- **CSRF:** no rule needed. There are no cookies, so a cross-site page cannot act as anyone
+  ([ADR-0042](../../docs/adr/0042-web-tokens-in-local-storage.md)).
 - **Unavailable identity:** if the gateway cannot verify, it answers 5xx itself; if Baldosa's own database
   is down, resolving a member answers `503 unavailable`.
 
 ## 3. Web
 
 The web app lives at `https://ehsandar.dev/tiles/` and calls `/tiles/api` on the same origin with
-`credentials: 'include'`. `GET /v1/config` publishes:
+BUI's `webFetch`, which adds the access token ([Identity §4](../../identity/docs/identity.md#4-web-sign-in)). `GET /v1/config` publishes:
 
 | Field | Value |
 |---|---|

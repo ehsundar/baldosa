@@ -1,8 +1,9 @@
 /**
  * Who is signed in (tiles/docs/auth.md, identity/docs/identity.md). Signing in and out happens at the platform
- * identity service on the same origin; its session is an `HttpOnly` cookie the page cannot read, so
- * the shell asks `GET /v1/auth/session` at start-up. Tokens are never stored by the web client.
+ * identity service on the same origin, which keeps the session's tokens in localStorage for every app
+ * (BUI's `webFetch` sends them, ADR-0042); who they belong to comes from `GET /v1/auth/session` at start-up.
  */
+import { endSession, webFetch } from '@ehsandar/bui';
 import { HttpError, type ApiClient, type SessionUser } from '../api';
 
 /** `undefined` while the first session check is pending. */
@@ -18,7 +19,7 @@ export class AuthController {
   constructor(
     private readonly api: ApiClient,
     private readonly signOutUrl: string,
-    private readonly fetchFn: typeof fetch = window.fetch.bind(window),
+    private readonly fetchFn: typeof fetch = webFetch,
   ) {}
 
   get user(): SessionUser | null {
@@ -50,12 +51,8 @@ export class AuthController {
 
   /** Ends this browser's platform session (every ehsandar.dev app on this browser). */
   async signOut(): Promise<void> {
-    const res = await this.fetchFn(this.signOutUrl, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { Accept: 'application/json' },
-    });
-    if (!res.ok && res.status !== 401) {
+    const res = await endSession(this.fetchFn, this.signOutUrl);
+    if (!res.ok) {
       throw new HttpError(res.status, null, `POST ${this.signOutUrl}: ${res.status}`);
     }
     this.set(null);

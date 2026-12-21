@@ -25,6 +25,7 @@ import { Skeleton } from '../components/ui/skeleton';
 import { Toaster } from '../components/ui/sonner';
 import { cn } from '../lib/utils';
 import { ApiClient, DocumentError, HttpError, isRoute } from '../protocol/api';
+import { endSession, webFetch } from '../protocol/session';
 import {
   DEFAULT_THEME,
   GENERIC_ERROR,
@@ -126,7 +127,7 @@ export function createApp(config: AppConfig, element?: HTMLElement | null): void
 export function BuiApp({ config }: { config: AppConfig }) {
   const base = normaliseBase(config.basePath);
   const authPath = config.authPath ?? '/auth';
-  const fetchFn = config.fetchFn ?? globalThis.fetch.bind(globalThis);
+  const fetchFn = config.fetchFn ?? webFetch;
   const islandNames = useMemo(() => Object.keys(config.islands ?? {}).sort(), [config.islands]);
   const mounts = useMemo(() => config.mounts ?? [], [config.mounts]);
   const home = config.home;
@@ -230,7 +231,6 @@ export function BuiApp({ config }: { config: AppConfig }) {
       api.theme().then(setTheme, () => undefined);
     }
     fetchFn(`${authPath}/session`, {
-      credentials: 'include',
       headers: { Accept: 'application/json' },
     })
       .then(async (res) => {
@@ -393,11 +393,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
       copy: copyText,
       signIn,
       async signOut() {
-        await fetchFn(`${authPath}/logout`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { Accept: 'application/json' },
-        }).catch(() => undefined);
+        await endSession(fetchFn, `${authPath}/logout`).catch(() => undefined);
         location.assign(withBase('/', base));
       },
       appAction(action) {

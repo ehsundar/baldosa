@@ -217,7 +217,7 @@ async fn invitations_carry_an_unsubscribe_link_that_works(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(enabled, None, "a GET changes nothing");
-    // The mail client's one-click POST: no sign-in, no CSRF header.
+    // The mail client's one-click POST: no sign-in.
     let (status, page) = w
         .call(
             Request::post(path)

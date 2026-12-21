@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM login_flows WHERE flow_hash = $1 AND expires_at > now()\n         RETURNING app_id, return_to, redirect_uri, client_state, code_challenge, provider, provider_nonce, provider_verifier",
+  "query": "SELECT app_id, redirect_uri AS \"redirect_uri!\", client_state, code_challenge AS \"code_challenge!\",\n                  provider, provider_nonce, provider_verifier\n             FROM login_flows\n            WHERE flow_hash = $1 AND expires_at > now() AND redirect_uri IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -16,18 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "return_to",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "login_flows",
-            "name": "return_to"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
-        "name": "redirect_uri",
+        "name": "redirect_uri!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -37,7 +26,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 2,
         "name": "client_state",
         "type_info": "Text",
         "origin": {
@@ -48,8 +37,8 @@
         }
       },
       {
-        "ordinal": 4,
-        "name": "code_challenge",
+        "ordinal": 3,
+        "name": "code_challenge!",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -59,7 +48,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "provider",
         "type_info": "Text",
         "origin": {
@@ -70,7 +59,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "provider_nonce",
         "type_info": "Text",
         "origin": {
@@ -81,7 +70,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "provider_verifier",
         "type_info": "Text",
         "origin": {
@@ -104,9 +93,8 @@
       true,
       true,
       true,
-      true,
       true
     ]
   },
-  "hash": "f5745495fc53e9c9e430149b2301d9eacf73fbcdfa8562f8055ec8a0fb687f3a"
+  "hash": "23c4411fb74b64dc769859beaf5bc13a3f996e5a2ca650cbee8397bef97d56d1"
 }

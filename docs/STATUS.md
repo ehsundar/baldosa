@@ -410,8 +410,7 @@ process through the gateway. Not done: shellcheck (not installed), and the VM sw
 - **Web:** `min_client_versions` is not enforced by the web client; the BUI screen cache is in memory only
   (on-disk cache deferred to M6); re-crop is only available for pictures picked in the current session (older
   ones offer *Replace*).
-- **Production cookie rename:** the session cookie becomes `__Host-baldosa_session` in production, so the first
-  production deploy after M2 signs web users out once (noted in the deploy runbook).
+- **Zero cookies (ADR-0042):** on `main`, not released; the first release signs everyone out once.
 - Process note: parallel worktrees must not share one Cargo `target/` — it caused stale-path and clobbering
   failures during the build.
 

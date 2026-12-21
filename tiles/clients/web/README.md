@@ -41,7 +41,7 @@ The wall reports selections to the controller, which opens the tile sheet (publi
 **BUI.** Screens around the wall are server-driven ([SDUI](../../../bui/docs/server-driven-ui.md)) and drawn by
 `@ehsandar/bui` (`BuiScreen`, its renderer and shadcn components; its conformance tests run every fixture).
 Requests send `Baldosa-UI: 1.1`, `Baldosa-Client: web/<version>` and
-`Baldosa-Islands: sign_in,tile_preview,image_upload,colour_picker`, with the session cookie. In development,
+`Baldosa-Islands: sign_in,tile_preview,image_upload,colour_picker`, with the access token. In development,
 `/dev/gallery` shows every fixture (add `?fixture=64` to run without a server).
 
 Development without a server: `/?fixture=N` serves a synthetic N × N world through a fake `fetch`.

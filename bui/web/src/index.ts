@@ -28,6 +28,7 @@ export type { BuiHost, FormScope, ScreenScope } from './render/host';
 export { runAction, applyResult } from './render/actions';
 export { BuiIcon, knownIcon } from './render/icons';
 export { ApiClient, HttpError, DocumentError, isRoute } from './protocol/api';
+export { endSession, forgetSession, webFetch } from './protocol/session';
 export * from './protocol/types';
 
 // Pieces for apps that build their own shell (Baldosa: the wall with a panel over it).

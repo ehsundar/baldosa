@@ -1,11 +1,11 @@
 /**
  * HTTP access for BUI and auth (tiles/docs/api.md, tiles/docs/auth.md, bui/docs/server-driven-ui.md §9).
  *
- * - Every API request sends `Baldosa-Client: web/<version>` and `credentials: 'include'` (the
- *   `HttpOnly` session cookie); UI requests also send `Baldosa-UI` and `Baldosa-Islands`.
- * - Every state-changing request sends `X-Baldosa-Client: web` and a JSON body (CSRF, docs/07 §2).
+ * - Every API request sends `Baldosa-Client: web/<version>` and, when signed in, the access token (the
+ *   shell's `fetchFn` is BUI's `webFetch`); UI requests also send `Baldosa-UI` and `Baldosa-Islands`.
+ * - Every state-changing request sends a JSON body.
  * - `call` / `submit` carry an `Idempotency-Key`.
- * - Public documents (the pre-built tile sheet) come from the CDN with a plain `GET`: no cookies and
+ * - Public documents (the pre-built tile sheet) come from the CDN with a plain `GET`: no token and
  *   no custom headers, so the bucket needs no CORS preflight.
  */
 import {
@@ -120,7 +120,6 @@ export class ApiClient {
     }
     if (write) {
       h['Content-Type'] = 'application/json';
-      h['X-Baldosa-Client'] = 'web';
     }
     return h;
   }
@@ -132,7 +131,6 @@ export class ApiClient {
     const write = (init.method ?? 'GET') !== 'GET';
     const res = await this.opts.fetchFn(`${this.opts.apiBaseUrl}${path}`, {
       method: init.method ?? 'GET',
-      credentials: 'include',
       headers: { ...this.headers(init.ui ?? false, write), ...init.headers },
       ...(write ? { body: JSON.stringify(init.body ?? {}) } : {}),
     });

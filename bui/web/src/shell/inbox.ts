@@ -64,7 +64,6 @@ export class UnreadPoller {
     this.clearTimer();
     try {
       const res = await this.opts.fetchFn(this.url, {
-        credentials: 'include',
         headers: {
           Accept: 'application/json',
           'Baldosa-Client': this.opts.clientId,

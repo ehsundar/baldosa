@@ -23,9 +23,9 @@ use std::time::Duration;
 use axum::{
     Json,
     body::Bytes,
-    extract::{Path, State},
+    extract::State,
     http::{HeaderMap, StatusCode, header},
-    response::{IntoResponse, Redirect, Response},
+    response::{IntoResponse, Response},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -43,7 +43,6 @@ use super::{
 };
 use crate::{
     app::AppState,
-    auth::MaybeViewer,
     config::{Config, ProviderKind},
     error::ApiError,
     jobs::services,
@@ -199,11 +198,6 @@ impl Stripe {
     /// The page the buyer comes back to (the order).
     pub fn order_url(&self, order: Uuid) -> String {
         format!("{}/orders/{order}", self.public_url)
-    }
-
-    /// Where the store sends the buyer to pay: our own address, which redirects to the session.
-    pub fn go_url(&self, order: Uuid) -> String {
-        format!("{}/api/checkout/{order}/go", self.public_url)
     }
 
     /// `POST /v1/checkout/sessions` (idempotent per order).
@@ -470,33 +464,6 @@ pub async fn webhook(State(state): State<AppState>, headers: HeaderMap, body: By
         // Stripe retries anything but 2xx.
         Err(e) => e.into_response(),
     }
-}
-
-/// `GET /checkout/{order}/go`: the buyer's own Stripe order → its open Checkout Session (303), else the
-/// order page.
-pub async fn go(
-    State(state): State<AppState>,
-    MaybeViewer(viewer): MaybeViewer,
-    Path(order): Path<String>,
-) -> Result<Response, ApiError> {
-    let viewer = viewer.ok_or(ApiError::Unauthenticated)?;
-    let order: Uuid = order.parse().map_err(|_| ApiError::NotFound)?;
-    let o = sqlx::query!(
-        "SELECT user_id, status, checkout_url, checkout_expires_at FROM orders WHERE id = $1 AND provider = 'stripe'",
-        order
-    )
-    .fetch_optional(&state.db)
-    .await?
-    .filter(|o| o.user_id == viewer.user_id)
-    .ok_or(ApiError::NotFound)?;
-    let open = o.status == "pending"
-        && o.checkout_expires_at
-            .is_some_and(|t| t > OffsetDateTime::now_utc());
-    let target = match o.checkout_url {
-        Some(url) if open => url,
-        _ => Stripe::new(&state.config).order_url(order),
-    };
-    Ok(Redirect::to(&target).into_response())
 }
 
 // --- payments ------------------------------------------------------------------------------------------

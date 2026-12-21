@@ -20,7 +20,7 @@ plus a server-side CLI for automation.
 - JSON bodies, `snake_case` fields, UTF-8.
 - Coordinates in paths are integers and may be outside the world; the server canonicalises them.
 - Times are RFC 3339 UTC strings. Coin amounts are integers.
-- Base URL: `https://ehsandar.dev/tiles/api` through the gateway. Auth: the platform session cookie (web) or `Authorization: Bearer <access JWT>` (native), checked by the gateway. See [Auth](auth.md).
+- Base URL: `https://ehsandar.dev/tiles/api` through the gateway. Auth: `Authorization: Bearer <access JWT>`, checked by the gateway. See [Auth](auth.md).
 - Every UI action (`call` / `submit`) sends an `Idempotency-Key` header (visible ASCII, at most
   `limits.api.idempotency_key_max_bytes`); anything that moves coins requires it (400 without). See §3.
 - Every request sends `Baldosa-Client: <platform>/<version>`; UI API requests also send `Baldosa-UI` and
@@ -75,8 +75,8 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
                 "max_original_megapixels": 60, "min_crop_px": 256,
                 "variant_sizes_px": [64, 256, 1024], "per_listing": 10 },
     "text": { "title_min": 1, "title_max": 80, "description_max": 2000, "link_url_max": 500,
-              "contact_max": 200, "listings_per_user": 100, "display_name_min": 1,
-              "display_name_max": 50, "report_reason_max": 1000 },
+              "contact_max": 200, "listings_per_user": 100,
+              "report_reason_max": 1000 },
     "rentals": { "active_per_user": 50, "max_days": 365, "max_paid_ahead_days": 730 }
   },
   "pricing": { "coins_per_day": 1, "durations_days": [7, 30, 60], "grace_days": 3 }
@@ -103,7 +103,7 @@ Signing in and out happens at the platform identity service (`/auth/login`, `/au
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/v1/auth/session` | `{user}` when signed in, else `401`: the web cannot read the platform's `HttpOnly` cookie |
+| GET | `/v1/auth/session` | `{user}` when signed in, else `401` |
 
 ```json
 {
@@ -179,7 +179,6 @@ is served from M4.
 | `rental.renew` | `rental_id, days, pay_with?` | Debits price (`store` mode: holds it in the platform wallet and captures after commit, [Coins §6.1](coins-and-rentals.md#61-paying-from-the-platform-wallet-storewallet--store); the wallet unreachable is `wallet_unavailable`) (or, with `pay_with: "pass"`, uses a renewal pass of exactly `days`), extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
 | `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `tiles.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use` | |
 | `listing.report` | `listing_id, reason` | Files a report | |
-| `profile.update` | `display_name` | | |
 | `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |
 | `admin.grant` | `user_id, amount, memo` | Mint → member (`store` mode: an app grant in the platform wallet) | ✅ |
 | `admin.wallet.resolve` | `attention_id` | Closes a wallet attention row (audited `wallet.attention_resolve`) | |
@@ -200,7 +199,7 @@ Lists paginate with `?before={cursor}` routes (`/wallet?before=…`, `/admin/aud
 
 **Idempotency.** Every action request with an `Idempotency-Key` from a signed-in user is run at most once per
 `(user, action, key)`: the result is stored, a retry with the same key and the same body gets the stored
-`ActionResult` again (e.g. a lost `profile.update` response), the same key with a different body gets
+`ActionResult` again (e.g. a lost `rental.create` response), the same key with a different body gets
 `status: error, code: idempotency_key_reused`, and a retry while the first request still runs gets
 `code: request_in_progress`. A transport failure (4xx/5xx) releases the key. A claim left unfinished for
 `limits.api.idempotency_claim_secs` is taken over by the next retry; the abandoned request can then neither

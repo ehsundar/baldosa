@@ -149,6 +149,9 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0039](adr/0039-platform-buckets-with-a-folder-per-app.md) | The R2 buckets are the platform's, with a folder per app | Accepted |
 | [0040](adr/0040-one-process-in-production.md) | Production runs every app in one process, `baldosa.service` (one OS user, a peer map to each app's role) | Accepted; amends 0033 and 0019 |
 | [0041](adr/0041-every-queue-is-the-bus.md) | All background work is the bus: no queues, loops or sweeps of an app's own; "latest wins" messages | Accepted; amends 0011 and 0029 |
+| [0042](adr/0042-web-tokens-in-local-storage.md) | Zero cookies: the web signs in like a native app, its tokens in localStorage | Accepted; amends 0016 |
+| [0043](adr/0043-one-platform-name.md) | People have one name, the platform's | Accepted; amends 0037 |
+| [0044](adr/0044-http-to-ask-bus-to-tell.md) | Between apps: HTTP to ask, the bus for everything that can wait | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

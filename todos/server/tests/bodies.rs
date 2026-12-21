@@ -89,7 +89,6 @@ async fn act(app: &Router, user: Uuid, action: &str, body: Value) -> Value {
         .header("x-auth-user-id", user.to_string())
         .header("x-auth-email", "ana@example.com")
         .header("x-auth-permissions", "todos.todos.*")
-        .header("x-baldosa-client", "web")
         .header("baldosa-ui", "1.2")
         .header("content-type", "application/json")
         .body(Body::from(body.to_string()))

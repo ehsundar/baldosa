@@ -4,7 +4,7 @@
 //!
 //! - `dev`: a local page with Pay and Fail (`/checkout/dev/{order}`, refused in production by the
 //!   configuration check); its refunds are pretend.
-//! - `stripe` ([`super::stripe`]): a Checkout Session, then `open_url` to `/store/api/checkout/{order}/go`;
+//! - `stripe` ([`super::stripe`]): a Checkout Session, then `open_url` to its page at Stripe;
 //!   results come from the webhook and the reconciler; refunds are Stripe refunds.
 
 use std::{future::Future, pin::Pin, sync::Arc};
@@ -159,8 +159,8 @@ impl PaymentProvider for StripeProvider {
         ProviderKind::Stripe
     }
 
-    /// Creates the order's Checkout Session (once: a retry reuses an open one) and sends the buyer to
-    /// `/checkout/{order}/go`.
+    /// Creates the order's Checkout Session (once: a retry reuses an open one) and sends the buyer to its
+    /// page at Stripe. The address goes only into answers to the buyer.
     fn start<'a>(
         &'a self,
         db: &'a PgPool,
@@ -168,14 +168,15 @@ impl PaymentProvider for StripeProvider {
     ) -> BoxFuture<'a, Result<bui::Action, ProviderError>> {
         Box::pin(async move {
             let open = sqlx::query_scalar!(
-                "SELECT checkout_expires_at > now() AS \"open!\" FROM orders
-                  WHERE id = $1 AND checkout_url IS NOT NULL AND checkout_expires_at IS NOT NULL",
+                r#"SELECT checkout_url AS "url!" FROM orders
+                    WHERE id = $1 AND checkout_url IS NOT NULL AND checkout_expires_at > now()"#,
                 c.order_id
             )
             .fetch_optional(db)
-            .await?
-            .unwrap_or(false);
-            if !open {
+            .await?;
+            let url = if let Some(url) = open {
+                url
+            } else {
                 // The session's parameters must be the same on every attempt (Stripe's Idempotency-Key
                 // is per order), so its expiry is fixed by the order's creation time.
                 let created =
@@ -211,10 +212,9 @@ impl PaymentProvider for StripeProvider {
                 )
                 .execute(db)
                 .await?;
-            }
-            Ok(bui::Action::open_url_trusted(
-                self.stripe.go_url(c.order_id),
-            ))
+                session.url
+            };
+            Ok(bui::Action::open_url_trusted(url))
         })
     }
 

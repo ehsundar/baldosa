@@ -17,7 +17,7 @@ function client(response: () => Response) {
 const screen = { bui: '1.0', id: 'me', route: '/me', presentation: 'push' };
 
 describe('ApiClient', () => {
-  it('sends capability headers and the cookie on screen requests, and revalidates with ETag', async () => {
+  it('sends capability headers on screen requests, and revalidates with ETag', async () => {
     const { api, fetchFn } = client(
       () => new Response(JSON.stringify(screen), { headers: { ETag: '"v1"' } }),
     );
@@ -25,7 +25,6 @@ describe('ApiClient', () => {
     expect(res).toEqual({ kind: 'screen', screen, etag: '"v1"' });
     const [url, init] = fetchFn.mock.calls[0] ?? [];
     expect(url).toBe('https://api.test/v1/ui/screens/me');
-    expect(init?.credentials).toBe('include');
     expect(init?.headers).toMatchObject({
       'Baldosa-UI': BUI_VERSION,
       'Baldosa-Islands': 'sign_in,tile_preview',
@@ -47,7 +46,7 @@ describe('ApiClient', () => {
     expect(fetchFn).not.toHaveBeenCalled();
   });
 
-  it('posts actions with CSRF, JSON body and the idempotency key', async () => {
+  it('posts actions with a JSON body and the idempotency key', async () => {
     const { api, fetchFn } = client(() => new Response(JSON.stringify({ status: 'ok' })));
     expect(await api.action('rental.create', { x: 3 }, 'key-1')).toEqual({ status: 'ok' });
     const [url, init] = fetchFn.mock.calls[0] ?? [];
@@ -56,7 +55,6 @@ describe('ApiClient', () => {
     expect(init?.body).toBe('{"x":3}');
     expect(init?.headers).toMatchObject({
       'Idempotency-Key': 'key-1',
-      'X-Baldosa-Client': 'web',
       'Content-Type': 'application/json',
     });
   });

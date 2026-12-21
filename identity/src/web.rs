@@ -1,5 +1,7 @@
-//! Browser sign-in on the platform origin (identity/docs/identity.md §4.1): `/auth/login`, the method
-//! chooser, the Google round trip, the dev sign-in, sign-out and "who am I".
+//! Sign-in pages on the platform origin (identity/docs/identity.md §4, ADR-0042): `/auth/login` and
+//! `/auth/return` (which run `web.js`), the method chooser, the Google round trip, the dev sign-in,
+//! sign-out and "who am I". No cookies: the web is an OAuth client whose tokens live in localStorage, and
+//! a sign-in in progress is named by its flow token in our own links and in Google's `state`.
 
 use axum::{
     Form, Json,
@@ -12,15 +14,36 @@ use time::{Duration, OffsetDateTime};
 
 use crate::{
     app::{
-        AppState, FLOW_COOKIE, Meta, PageError, SESSION_COOKIE, clear_cookie, escape, html_headers,
-        page, read_cookies, same_origin, set_cookie,
+        AppState, Meta, PageError, bearer, escape, html_headers, page, same_origin,
+        script_page_headers,
     },
-    config::{AppConfig, Config, SECS_PER_DAY},
-    events,
+    config::{AppConfig, Config},
+    events, gateway,
     google::{self, ProviderError, ProviderIdentity},
-    repo::{self, Event, Flow, IdentityClaim, LiveSession, NewFlow, NewSession},
+    repo::{self, Event, Flow, IdentityClaim, LiveSession, NewFlow},
     tokens,
 };
+
+/// The web's client id at `/auth/authorize` and `/auth/token`, and the audience of its access tokens:
+/// one client, and one session, for every app on the origin.
+pub const WEB_CLIENT: &str = "web";
+
+const SCRIPT: &str = include_str!("web.js");
+
+/// `GET /auth/web.js`.
+pub async fn script() -> Response {
+    (
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/javascript; charset=utf-8"),
+            ),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-cache")),
+        ],
+        SCRIPT,
+    )
+        .into_response()
+}
 
 #[derive(Debug, Deserialize)]
 pub struct LoginQuery {
@@ -33,10 +56,10 @@ pub struct LoginQuery {
 }
 
 /// `GET /auth/login?app=tiles&return_to=/tiles/@3,4`: signs the browser in, then returns to a
-/// path inside the app. Already signed in: straight back.
+/// path inside the app. Already signed in: straight back. The page's script does the work; the
+/// addresses are checked here.
 pub async fn login(
     State(state): State<AppState>,
-    headers: HeaderMap,
     Query(q): Query<LoginQuery>,
 ) -> Result<Response, PageError> {
     let config = &state.config;
@@ -47,32 +70,44 @@ pub async fn login(
     let return_to =
         tokens::safe_return_to(&app.path_prefix, wanted, config.limits.return_to_max)
             .ok_or_else(|| PageError::BadRequest("That return address is not allowed.".into()))?;
-    if q.prompt.as_deref() != Some("login") && current_session(&state, &headers).await?.is_some() {
-        return Ok(Redirect::to(&return_to).into_response());
-    }
-    let flow = NewFlow {
-        app_id: &q.app,
-        return_to: Some(&return_to),
-        redirect_uri: None,
-        client_state: None,
-        code_challenge: None,
+    let prompt = if q.prompt.as_deref() == Some("login") {
+        "login"
+    } else {
+        ""
     };
-    start_flow(&state, app, &flow).await
+    Ok(script_page(
+        &format!("Sign in to {}", app.name),
+        &format!(
+            r#"data-step="start" data-app="{}" data-return-to="{}" data-prompt="{prompt}""#,
+            escape(&q.app),
+            escape(&return_to),
+        ),
+    ))
 }
 
-/// The live browser session on this request, if any.
+/// `GET /auth/return?code=…&state=…`: the web's redirect URI; the page's script exchanges the code.
+pub async fn finish() -> Response {
+    script_page("Signing in", r#"data-step="return""#)
+}
+
+fn script_page(title: &str, data: &str) -> Response {
+    let body = format!(
+        r#"<p id="web-sign-in" class="muted" role="status" {data}>Signing in…</p>
+<noscript><p>Signing in needs JavaScript.</p></noscript>
+<script src="/auth/web.js" defer></script>"#
+    );
+    (StatusCode::OK, script_page_headers(), page(title, &body)).into_response()
+}
+
+/// The web session whose access token this request carries, if any.
 pub async fn current_session(
     state: &AppState,
     headers: &HeaderMap,
-) -> Result<Option<LiveSession>, PageError> {
-    for token in read_cookies(&state.config, headers, SESSION_COOKIE) {
-        if let Some(s) =
-            repo::live_session_by_token(&state.db, "browser", &tokens::hash(&token)).await?
-        {
-            return Ok(Some(s));
-        }
+) -> Result<Option<LiveSession>, sqlx::Error> {
+    match bearer(headers) {
+        Some(token) => gateway::web_session(state, token).await,
+        None => Ok(None),
     }
-    Ok(None)
 }
 
 /// Opens a sign-in flow and either goes straight to the provider (a single method, or
@@ -99,35 +134,34 @@ pub async fn start_flow(
         OffsetDateTime::now_utc() + Duration::seconds(ttl),
     )
     .await?;
-    let flow_cookie = set_cookie(config, FLOW_COOKIE, &token, ttl);
     let straight = first == "google" && (methods.len() == 1 || app.skip_chooser);
-    let mut resp = if straight {
-        google_redirect(state, &token, &hash).await?
+    if straight {
+        google_redirect(state, &token, &hash).await
     } else {
-        chooser(app, &methods)
-    };
-    resp.headers_mut().append(header::SET_COOKIE, flow_cookie);
-    Ok(resp)
+        Ok(chooser(app, &methods, &token))
+    }
 }
 
-fn chooser(app: &AppConfig, methods: &[&str]) -> Response {
+/// `flow` is a base64url token: safe in the markup as it is.
+fn chooser(app: &AppConfig, methods: &[&str], flow: &str) -> Response {
     let mut body = format!(
         "<h1>Sign in to {}</h1><div class=\"methods\">",
         escape(&app.name)
     );
     for m in methods {
         match *m {
-            "google" => body.push_str(
-                r#"<a class="button" href="/auth/google/start">Continue with Google</a>"#,
-            ),
-            "dev" => body.push_str(
+            "google" => body.push_str(&format!(
+                r#"<a class="button" href="/auth/google/start?flow={flow}">Continue with Google</a>"#,
+            )),
+            "dev" => body.push_str(&format!(
                 r#"<form method="post" action="/auth/dev">
+  <input type="hidden" name="flow" value="{flow}">
   <p class="muted">Development sign-in (no password)</p>
   <input type="email" name="email" placeholder="you@example.com" required autocomplete="email">
   <input type="text" name="name" placeholder="Name (optional)" autocomplete="name">
   <button type="submit">Sign in</button>
 </form>"#,
-            ),
+            )),
             _ => {}
         }
     }
@@ -140,33 +174,27 @@ fn chooser(app: &AppConfig, methods: &[&str]) -> Response {
         .into_response()
 }
 
-/// The flow named by this browser's flow cookie, without consuming it.
-async fn flow_from_cookie(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<(String, [u8; 32], Flow), PageError> {
-    for token in read_cookies(&state.config, headers, FLOW_COOKIE) {
-        let hash = tokens::hash(&token);
-        if let Some(flow) = repo::peek_flow(&state.db, &hash).await? {
-            return Ok((token, hash, flow));
-        }
-    }
-    Err(PageError::Expired)
+#[derive(Debug, Deserialize)]
+pub struct StartQuery {
+    pub flow: String,
 }
 
 /// `GET /auth/google/start` (a chooser button).
 pub async fn google_start(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    Query(q): Query<StartQuery>,
 ) -> Result<Response, PageError> {
-    let (token, hash, flow) = flow_from_cookie(&state, &headers).await?;
+    let hash = tokens::hash(&q.flow);
+    let flow = repo::peek_flow(&state.db, &hash)
+        .await?
+        .ok_or(PageError::Expired)?;
     let app = state.config.app(&flow.app_id).ok_or(PageError::Expired)?;
     if !state.config.methods_for(app).contains(&"google") {
         return Err(PageError::Unavailable(
             "Google sign-in is not available.".into(),
         ));
     }
-    google_redirect(&state, &token, &hash).await
+    google_redirect(&state, &q.flow, &hash).await
 }
 
 fn google_redirect_uri(config: &Config) -> String {
@@ -211,12 +239,9 @@ pub async fn google_callback(
     Query(q): Query<CallbackQuery>,
 ) -> Result<Response, PageError> {
     let meta = Meta::from_headers(&state.config, &headers);
-    // The `state` must be this browser's own flow (it is the flow token, also in the flow cookie).
+    // The `state` is the flow token. Whoever finishes someone else's flow only gets a code that the
+    // client which started it can use: the state and the PKCE verifier stayed there.
     let st = q.state.unwrap_or_default();
-    let cookies = read_cookies(&state.config, &headers, FLOW_COOKIE);
-    if st.is_empty() || !cookies.iter().any(|c| tokens::hash(c) == tokens::hash(&st)) {
-        return Err(PageError::Expired);
-    }
     let Some(flow) = repo::take_flow(&state.db, &tokens::hash(&st)).await? else {
         return Err(PageError::Expired);
     };
@@ -253,7 +278,7 @@ pub async fn google_callback(
     if let Some(err) = q.error {
         // The person cancelled (access_denied) or Google refused: back to the app, signed out.
         event("refused", Some(format!("provider error: {err}"))).await;
-        return Ok(back_without_signing_in(&state.config, &flow));
+        return Ok(back_without_signing_in(&flow));
     }
     let code = q.code.unwrap_or_default();
     if code.is_empty() {
@@ -290,23 +315,16 @@ pub async fn google_callback(
     complete(&state, &flow, "google", &id, &meta).await
 }
 
-/// Where a flow goes when the person backs out: the app, without a session.
-fn back_without_signing_in(config: &Config, flow: &Flow) -> Response {
-    let mut resp = match (&flow.return_to, &flow.redirect_uri) {
-        (Some(path), _) => Redirect::to(path).into_response(),
-        (None, Some(uri)) => match redirect_with(
-            uri,
-            &[("error", "access_denied")],
-            flow.client_state.as_deref(),
-        ) {
-            Some(url) => Redirect::to(&url).into_response(),
-            None => PageError::BadRequest("Sign-in cancelled.".into()).into_response(),
-        },
-        (None, None) => PageError::Expired.into_response(),
-    };
-    resp.headers_mut()
-        .append(header::SET_COOKIE, clear_cookie(config, FLOW_COOKIE));
-    resp
+/// Where a flow goes when the person backs out: the client, without a code.
+fn back_without_signing_in(flow: &Flow) -> Response {
+    match redirect_with(
+        &flow.redirect_uri,
+        &[("error", "access_denied")],
+        flow.client_state.as_deref(),
+    ) {
+        Some(url) => Redirect::to(&url).into_response(),
+        None => PageError::BadRequest("Sign-in cancelled.".into()).into_response(),
+    }
 }
 
 /// `uri` with these query parameters (and the app's `state`) appended.
@@ -328,8 +346,8 @@ pub fn redirect_with(
     Some(url.into())
 }
 
-/// Finishes a sign-in: the user, a browser session (cookie), the trail, and the way back (the app's
-/// path, or a code for a native app).
+/// Finishes a sign-in: the user, the trail, and a code for the client that started it. The session is
+/// made when the client exchanges the code (`oauth::token`).
 pub async fn complete(
     state: &AppState,
     flow: &Flow,
@@ -393,62 +411,32 @@ pub async fn complete(
         repo::record_event(&state.db, &ev("suspended")).await;
         return Err(PageError::Suspended);
     }
-    let (session_token, session_hash) = tokens::new_token()?;
-    let now = OffsetDateTime::now_utc();
-    repo::create_session(
+    let (code, code_hash) = tokens::new_token()?;
+    repo::create_code(
         &mut tx,
-        &NewSession {
-            user_id: user.id,
-            kind: "browser",
-            app_id: &flow.app_id,
-            token_hash: &session_hash,
-            user_agent: meta.user_agent.as_deref(),
-            ip: meta.ip.as_deref(),
-            expires_at: now + Duration::days(limits.session_lifetime_days),
-        },
-        limits.sessions_per_user,
+        &code_hash,
+        user.id,
+        &flow.app_id,
+        &flow.redirect_uri,
+        &flow.code_challenge,
+        OffsetDateTime::now_utc() + Duration::seconds(limits.auth_code_ttl_secs),
     )
     .await?;
-    let target = match (&flow.return_to, &flow.redirect_uri, &flow.code_challenge) {
-        (Some(path), _, _) => path.clone(),
-        (None, Some(uri), Some(challenge)) => {
-            let (code, code_hash) = tokens::new_token()?;
-            repo::create_code(
-                &mut tx,
-                &code_hash,
-                user.id,
-                &flow.app_id,
-                uri,
-                challenge,
-                now + Duration::seconds(limits.auth_code_ttl_secs),
-            )
-            .await?;
-            redirect_with(uri, &[("code", &code)], flow.client_state.as_deref()).ok_or_else(
-                || PageError::BadRequest("The app's redirect address is invalid.".into()),
-            )?
-        }
-        _ => return Err(PageError::Expired),
-    };
+    let target = redirect_with(
+        &flow.redirect_uri,
+        &[("code", &code)],
+        flow.client_state.as_deref(),
+    )
+    .ok_or_else(|| PageError::BadRequest("The app's redirect address is invalid.".into()))?;
     tx.commit().await?;
     repo::record_event(&state.db, &ev("success")).await;
     tracing::info!(user = %user.id, app = %flow.app_id, provider, "signed in");
-    let mut resp = Redirect::to(&target).into_response();
-    let h = resp.headers_mut();
-    h.append(
-        header::SET_COOKIE,
-        set_cookie(
-            config,
-            SESSION_COOKIE,
-            &session_token,
-            limits.cookie_max_age_days * SECS_PER_DAY,
-        ),
-    );
-    h.append(header::SET_COOKIE, clear_cookie(config, FLOW_COOKIE));
-    Ok(resp)
+    Ok(Redirect::to(&target).into_response())
 }
 
 #[derive(Debug, Deserialize)]
 pub struct DevForm {
+    pub flow: String,
     pub email: String,
     #[serde(default)]
     pub name: Option<String>,
@@ -467,7 +455,10 @@ pub async fn dev_sign_in(
     if !same_origin(config, &headers) {
         return Err(PageError::Forbidden);
     }
-    let (token, _, flow) = flow_from_cookie(&state, &headers).await?;
+    let hash = tokens::hash(&form.flow);
+    let flow = repo::peek_flow(&state.db, &hash)
+        .await?
+        .ok_or(PageError::Expired)?;
     let app = config.app(&flow.app_id).ok_or(PageError::Expired)?;
     if !config.methods_for(app).contains(&"dev") {
         return Err(PageError::Forbidden);
@@ -483,7 +474,7 @@ pub async fn dev_sign_in(
             "Enter an email like name@example.com.".into(),
         ));
     }
-    let Some(flow) = repo::take_flow(&state.db, &tokens::hash(&token)).await? else {
+    let Some(flow) = repo::take_flow(&state.db, &hash).await? else {
         return Err(PageError::Expired);
     };
     let id = ProviderIdentity {
@@ -500,28 +491,20 @@ pub async fn dev_sign_in(
 }
 
 #[derive(Debug, Default, Deserialize)]
-pub struct LogoutForm {
-    #[serde(default)]
-    pub return_to: Option<String>,
+pub struct LogoutQuery {
     /// "1" / "true": end every session of the user, on every device and app.
     #[serde(default)]
     pub everywhere: Option<String>,
 }
 
-/// `POST /auth/logout[?return_to=…&everywhere=1]` (parameters in the query, so a body-less `fetch`
-/// works too): ends this browser's session (or all of the user's), clears the cookie.
-/// `fetch` with `Accept: application/json` gets 204; a form post is redirected to `return_to` (a path
-/// inside a registered app) or `/`.
+/// `POST /auth/logout[?everywhere=1]` with the web's access token: ends this browser's session (or all
+/// of the user's). The page forgets its tokens itself. 204 whether or not there was a session.
 pub async fn logout(
     State(state): State<AppState>,
     headers: HeaderMap,
-    Query(form): Query<LogoutForm>,
+    Query(q): Query<LogoutQuery>,
 ) -> Result<Response, PageError> {
-    let config = &state.config;
-    if !same_origin(config, &headers) {
-        return Err(PageError::Forbidden);
-    }
-    let everywhere = matches!(form.everywhere.as_deref(), Some("1" | "true"));
+    let everywhere = matches!(q.everywhere.as_deref(), Some("1" | "true"));
     if let Some(s) = current_session(&state, &headers).await? {
         if everywhere {
             let mut conn = state.db.acquire().await?;
@@ -532,29 +515,11 @@ pub async fn logout(
             state.cache.evict_session(s.session_id);
         }
     }
-    let wants_json = headers
-        .get(header::ACCEPT)
-        .and_then(|v| v.to_str().ok())
-        .is_some_and(|v| v.contains("application/json"));
-    let mut resp = if wants_json {
-        StatusCode::NO_CONTENT.into_response()
-    } else {
-        let target = form
-            .return_to
-            .as_deref()
-            .and_then(|r| {
-                config.apps.values().find_map(|a| {
-                    tokens::safe_return_to(&a.path_prefix, r, config.limits.return_to_max)
-                })
-            })
-            .unwrap_or_else(|| "/".to_owned());
-        Redirect::to(&target).into_response()
-    };
-    resp.headers_mut()
-        .append(header::SET_COOKIE, clear_cookie(config, SESSION_COOKIE));
-    resp.headers_mut()
-        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    Ok(resp)
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+    )
+        .into_response())
 }
 
 /// `GET /auth/session`: the signed-in user, or 401.
@@ -572,7 +537,15 @@ pub async fn session(
             })),
         )
             .into_response(),
-        None => (StatusCode::UNAUTHORIZED, no_store, Json(serde_json::json!({ "error": "unauthenticated" })))
-            .into_response(),
+        // A dead token says so, as at the gateway: the client refreshes or forgets it.
+        None => {
+            let error = if bearer(&headers).is_some() {
+                "invalid_token"
+            } else {
+                "unauthenticated"
+            };
+            (StatusCode::UNAUTHORIZED, no_store, Json(serde_json::json!({ "error": error })))
+                .into_response()
+        }
     })
 }

@@ -24,7 +24,7 @@ bind = "0.0.0.0:8081"
 # Internal listener: /verify (the gateway's forward_auth) and /internal/… (app-to-identity calls).
 # Never routed by the gateway; only containers on the platform network reach it.
 internal_bind = "0.0.0.0:8082"
-# The browser-facing origin the gateway serves (cookie scope, Google redirect URI, token issuer).
+# The browser-facing origin the gateway serves (Google redirect URI, web redirect URI, token issuer).
 public_origin = "http://localhost:8000"
 # Take the client address from this header (set by the gateway) for the sign-in trail. Empty: peer address.
 client_ip_header = "x-forwarded-for"
@@ -55,18 +55,20 @@ private_key = ""
 previous_public_keys = []
 
 [limits]
-# Browser single sign-on session: sliding lifetime, renewed at most once per renew interval.
+# Web session (one for every app on the origin): sliding, extended by every refresh.
 session_lifetime_days = 30
-session_renew_after_secs = 3600
 # Live sessions per user (browser + native); signing in again evicts the oldest.
 sessions_per_user = 30
 # A sign-in must finish within this time (chooser → provider → back).
 login_flow_ttl_secs = 600
-# Native authorisation codes are exchanged at once.
+# Authorisation codes are exchanged at once.
 auth_code_ttl_secs = 60
-# Access tokens (JWT) for native apps; refresh tokens slide like browser sessions.
+# Access tokens (JWT); a native session slides like a web one.
 access_token_ttl_secs = 900
 native_session_lifetime_days = 60
+# A refresh token that was just rotated still works for this long (the answer may have been lost, a page
+# closed); used later, it ends the session.
+refresh_reuse_grace_secs = 60
 # Gateway look-ups are cached in-process: a revoked session may live on for this long.
 verify_cache_secs = 30
 verify_cache_max_entries = 10000
@@ -76,8 +78,6 @@ return_to_max = 2048
 state_max = 512
 form_body_max_bytes = 16384
 user_agent_max = 512
-# The browser keeps the session cookie this long; the server-side sliding expiry is what counts.
-cookie_max_age_days = 400
 # The admin site's Platform section (ADR-0024): rows per list, recent items on a person or the
 # overview, longest search, largest screen document.
 admin_page_size = 100
@@ -212,7 +212,6 @@ service_secret = ""
 [roles.member]
 description = "Everyone who signs in: the customer-facing actions of every app."
 permissions = [
-    "tiles.profile.update",
     "tiles.session.revoke_all",
     "tiles.rental.create",
     "tiles.rental.renew",

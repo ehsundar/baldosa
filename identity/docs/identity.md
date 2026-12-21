@@ -1,8 +1,9 @@
 # Platform identity and the gateway
 
 **Summary.** One identity service (`identity/`) signs people in for every app on `ehsandar.dev`
-([ADR-0016](../../docs/adr/0016-platform-identity-service-and-gateway.md)). Browsers get one platform session
-cookie; native apps get short-lived access JWTs and rotating refresh tokens. The Caddy gateway asks the
+([ADR-0016](../../docs/adr/0016-platform-identity-service-and-gateway.md)). Every
+client, the web included, gets short-lived access JWTs and rotating refresh tokens; there are no cookies
+([ADR-0042](../../docs/adr/0042-web-tokens-in-local-storage.md)). The Caddy gateway asks the
 identity service who is calling (`forward_auth`) and hands apps a user id in `X-Auth-*` headers
 ([ADR-0017](../../docs/adr/0017-single-origin-path-routing.md)). Apps keep only that id plus their own data:
 no app but this one has a users table ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)).
@@ -27,7 +28,7 @@ flowchart LR
 
 | Listener | Paths | Reached by |
 |---|---|---|
-| public `:8081` | `/auth/login`, `/auth/google/*`, `/auth/dev`, `/auth/logout`, `/auth/session`, `/auth/authorize`, `/auth/token`, `/auth/.well-known/*`, `/auth/healthz`, `/auth/readyz` | browsers and apps, through the gateway |
+| public `:8081` | `/auth/login`, `/auth/return`, `/auth/web.js`, `/auth/google/*`, `/auth/dev`, `/auth/logout`, `/auth/session`, `/auth/authorize`, `/auth/token`, `/auth/.well-known/*`, `/auth/healthz`, `/auth/readyz` | browsers and apps, through the gateway |
 | internal `:8082` | `/verify`, `/internal/users/{id}`, `/internal/users/{id}/sign-out`, `/healthz` | the gateway and apps, on `127.0.0.1` only; never routed |
 
 ## 2. Data
@@ -38,9 +39,9 @@ Database `identity` (`identity/migrations/`), SQL only (ADR-0009):
 |---|---|
 | `users` | Platform user id (UUID v7), email (unique, case-insensitive), `email_verified`, name, picture, status (`active` / `suspended`); `origin` (`sign_in`, `invited`, `imported`), `created_by_app`, `created_by_user` and `first_sign_in_at` (NULL until the first sign-in) for people created before they sign in (§14) |
 | `identities` | `(provider, subject)` → user: `google` (the Google `sub`) or `dev` |
-| `sessions` | `kind` `browser` or `native`; `app_id` (native); SHA-256 of the token and of the previous refresh token (reuse detection); sliding `expires_at`; `revoked_at` |
-| `login_flows` | A sign-in in progress: app, `return_to` or native redirect, Google `state`, PKCE verifier and nonce (hashed flow id in the `ehsandar_flow` cookie) |
-| `auth_codes` | Single-use native authorisation codes (hashed, 60 s) with the client's PKCE challenge |
+| `sessions` | `kind` `browser` (the web) or `native`; `app_id` (the app signed in from, or the native app); SHA-256 of the refresh token and of the previous one (reuse detection); sliding `expires_at`; `revoked_at` |
+| `login_flows` | A sign-in in progress: app, the client's redirect, state and PKCE challenge; the provider's PKCE verifier and nonce. Keyed by the hashed flow token, which is also Google's `state` |
+| `auth_codes` | Single-use authorisation codes (hashed, 60 s) with the client's PKCE challenge |
 | `sign_in_events` | Audit trail: who, how, which app, from which address and user agent, and the outcome |
 
 Tokens, codes and flow ids are 32 random bytes; only their SHA-256 is stored.
@@ -67,7 +68,10 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 `[apps.platform]` is the admin site itself (`/admin/`, [Admin site](../../admin/docs/admin.md)); its API is this service's
 `/auth/admin`. Every registered app is offered to the admin site; removing an app's block removes it there too.
 
-## 4. Browser sign-in
+## 4. Web sign-in
+
+The web is an OAuth client like any native app (§6): one client, `web`, and one session for every app on the
+origin, kept in localStorage. No cookies ([ADR-0042](../../docs/adr/0042-web-tokens-in-local-storage.md)).
 
 ```mermaid
 sequenceDiagram
@@ -76,30 +80,33 @@ sequenceDiagram
     participant I as identity (/auth)
     participant G as Google
     B->>I: GET /auth/login?app=tiles&return_to=/tiles/@3,4
-    I->>I: check app and return_to; store login flow; Set-Cookie ehsandar_flow
-    I-->>B: chooser (or 303 to the only method)
-    B->>I: GET /auth/google/start
-    I-->>B: 303 to Google (state, PKCE S256, nonce, scope openid email profile)
-    B->>G: consent
+    I->>I: check app and return_to
+    I-->>B: page with /auth/web.js: keep a PKCE verifier and state in localStorage
+    B->>I: GET /auth/authorize?client_id=web&app=tiles&redirect_uri=…/auth/return&state&code_challenge
+    I-->>B: chooser, or 303 to the only method (a login flow; its token is in the links)
+    B->>G: consent (state = the flow token, PKCE S256, nonce)
     G-->>B: 303 /auth/google/callback?code&state
-    B->>I: callback (flow cookie)
+    B->>I: callback
     I->>G: POST token (code, client secret, PKCE verifier)
-    G-->>I: ID token
-    I->>I: check iss, aud, exp, nonce, email_verified; find or create user; new browser session
-    I-->>B: 303 return_to + Set-Cookie __Host-ehsandar_session (HttpOnly, Secure, SameSite=Lax)
+    I->>I: check iss, aud, exp, nonce, email_verified; find or create user
+    I-->>B: 303 /auth/return?code&state
+    B->>I: web.js: state known here? POST /auth/token (code, verifier)
+    I-->>B: access and refresh token → localStorage, back to /tiles/@3,4
 ```
 
-- Google's `state` is the flow token itself, which must also be in this browser's `ehsandar_flow` cookie
-  (compared by SHA-256), so the callback only completes in the browser that started it. A flow expires
-  after `limits.login_flow_ttl_secs` and is single use.
+- **Stored:** `baldosa.session` = `{access_token, refresh_token, expires_at}`. Apps use it through BUI's `webFetch`
+  (`bui/web/src/protocol/session.ts`): the token goes to our own origin only, is renewed 30 s before it
+  expires by one tab at a time, and once more when an answer says `invalid_token`. A refused renewal forgets it.
+- **Login CSRF and stolen codes:** a sign-in completes only in the browser that started it, because the state
+  and the PKCE verifier never left it. Someone else's callback address signs nobody in. A flow expires after
+  `limits.login_flow_ttl_secs` and is single use.
 - The ID token comes straight from Google over TLS, so its claims are checked without verifying its signature (OIDC Core §3.1.3.7).
 - Users are found by Google subject, else by verified email (linking a dev identity), else created.
 - **Dev sign-in** (`dev_auth`, never in production): the chooser shows an email form posting to `/auth/dev`.
-- **Sign-out:** `POST /auth/logout[?everywhere=1][&return_to=…]` from the same origin. `fetch` with
-  `Accept: application/json` gets `204`; a form post is redirected to `return_to` (inside a registered app) or `/`.
-- `GET /auth/session` returns the signed-in platform user with their `roles` (or 401), for apps that need it in the browser.
-- Cookies are `__Host-` prefixed on https; over plain http (local development) they are named without the
-  prefix and without `Secure`.
+- **Sign-out:** `POST /auth/logout[?everywhere=1]` with the access token answers `204`; the page then forgets the
+  session, for every app and tab.
+- `GET /auth/session` returns the signed-in platform user with their `roles` (or 401).
+- **A page load carries no sign-in:** a server page opened by the browser needs a signed link of its own.
 
 ## 5. The gateway
 
@@ -107,41 +114,41 @@ For every request under an app's API path Caddy calls `GET /verify?app=<id>` wit
 
 | Caller has | `/verify` answers | Caddy |
 |---|---|---|
-| a live platform session cookie | `200` + identity headers, `X-Auth-Via: cookie` | copies the headers, forwards |
-| `Authorization: Bearer <access JWT>` for this app | `200` + identity headers, `X-Auth-Via: bearer` | copies the headers, forwards |
-| nothing (or an expired cookie) | `200`, no headers | forwards anonymously |
+| `Authorization: Bearer <access JWT>`, the web's or this native app's | `200` + identity headers | copies the headers, forwards |
+| nothing | `200`, no headers | forwards anonymously |
 | an invalid or expired bearer token, or one for another app | `401 invalid_token` | returns the 401 |
 | `require=1` in the gateway route and no identity | `401 unauthenticated` | returns the 401 |
 
 Headers: `X-Auth-User-Id`, `X-Auth-Session-Id`, `X-Auth-Email`, `X-Auth-Name`, `X-Auth-Picture`
-(non-ASCII percent-encoded), `X-Auth-Via`, and `X-Auth-Permissions` (the permission patterns the user's roles
+(non-ASCII percent-encoded), and `X-Auth-Permissions` (the permission patterns the user's roles
 grant in this app, comma-separated and sorted, absent when there are none; §12). Caddy deletes all of them from the client's request first
 (`platform/caddy/Caddyfile`), so only the identity service can set them. Results are cached in-process for
 `limits.verify_cache_secs` (30 s); sign-out, suspension and "sign out everywhere" evict at once.
-Browser sessions slide: a session used after `session_renew_after_secs` is extended to a full
-`session_lifetime_days`.
+Sessions slide: every refresh extends them to a full `session_lifetime_days` (web) or
+`native_session_lifetime_days`.
 
 Apps must be reachable only through the gateway (no published ports), and must treat the headers as the
 only proof of identity. They read them with `bui_server::gateway::Caller` and keep no users table
 ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)). There is no status header: suspension ends every
 session, so a suspended person never reaches an app signed in; apps that show other people learn of it
-from `identity.user.suspended` (§14). Cookie-authenticated writes still need a CSRF defence in the app (Baldosa: the
-`X-Baldosa-Client` header, [Auth §2](../../tiles/docs/auth.md#2-the-gateway-contract)).
+from `identity.user.suspended` (§14). Apps need no
+CSRF defence: nothing a browser sends by itself signs anyone in.
 
 ## 6. Native apps
 
 OAuth 2.1 authorisation code with PKCE (RFC 7636), public clients, no client secret:
 
 1. Open `GET /auth/authorize?client_id=<app>&redirect_uri=<registered>&response_type=code&code_challenge=…&code_challenge_method=S256&state=…`
-   in the system browser (`ASWebAuthenticationSession`). It signs in like §4 (the browser session is reused when there is one).
+   in the system browser (`ASWebAuthenticationSession`). It signs in like §4.
 2. The browser is sent to `redirect_uri?code=…&state=…`.
 3. `POST /auth/token` (form) `grant_type=authorization_code&client_id&code&redirect_uri&code_verifier` →
    `{access_token, token_type: "Bearer", expires_in, refresh_token}`.
 4. Call the app's API with `Authorization: Bearer <access_token>`.
-5. `POST /auth/token` `grant_type=refresh_token&client_id&refresh_token` rotates the refresh token. Presenting
-   an already rotated refresh token revokes the session (theft detection).
+5. `POST /auth/token` `grant_type=refresh_token&client_id&refresh_token` rotates the refresh token. A token
+   that was just rotated still works for `limits.refresh_reuse_grace_secs` (the answer may have been lost);
+   presented later, it revokes the session (theft detection).
 
-Access tokens are EdDSA (Ed25519) JWTs: `iss` `<public_origin>/auth`, `aud` the app id, `sub` the user id,
+Access tokens are EdDSA (Ed25519) JWTs: `iss` `<public_origin>/auth`, `aud` the app id (`web` for the web, good in every app), `sub` the user id,
 `sid` the session id, `exp` after `access_token_ttl_secs` (15 min). Keys are published at
 `/auth/.well-known/jwks.json`; server metadata at `/auth/.well-known/oauth-authorization-server` (RFC 8414).
 The gateway still checks that the session behind a token is alive, so revocation is immediate.
@@ -228,7 +235,7 @@ What each person can do ([ADR-0023](../../docs/adr/0023-permissions-per-action.m
 
 | Role | Permissions | Who |
 |---|---|---|
-| `member` (default) | the customer-facing actions: `tiles.profile.update`, `.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.attach_ad`, `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem` | everyone who signs in |
+| `member` (default) | the customer-facing actions: `tiles.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.attach_ad`, `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem` | everyone who signs in |
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
 | `tiles.admin` | `tiles.admin.*` | Baldosa's moderators |
@@ -260,14 +267,14 @@ it is). The same changes made on the admin site (§13) apply at once.
 
 The admin site ([Admin site](../../admin/docs/admin.md), [ADR-0024](../../docs/adr/0024-admin-site-assembled-from-app-sections.md))
 gets its list of apps and its own section from this service, on the public listener under `/auth/admin`
-(the gateway's `/auth/*` rule; the service reads the session cookie itself):
+(the gateway's `/auth/*` rule; the service checks the access token itself):
 
 | Endpoint | Who | What |
 |---|---|---|
 | `GET /auth/admin/apps` | signed in | `{apps: [{id, name, path, api}]}`, the admin site first |
 | `GET /auth/admin/v1/admin` | 401 / 403 / 200 | The section (`bui_server::admin`): Overview, People, Roles, Sign-ins |
 | `GET /auth/admin/v1/ui/screens/admin…` | `platform.admin.view` | BUI screens (below) |
-| `POST /auth/admin/v1/ui/actions/{id}` | `platform.<id>` | BUI actions; need `X-Baldosa-Client` and our origin (CSRF) |
+| `POST /auth/admin/v1/ui/actions/{id}` | `platform.<id>` | BUI actions |
 
 | Screen | Shows |
 |---|---|

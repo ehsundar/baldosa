@@ -158,12 +158,12 @@ impl std::fmt::Debug for SigningConfig {
 #[serde(deny_unknown_fields)]
 pub struct Limits {
     pub session_lifetime_days: i64,
-    pub session_renew_after_secs: i64,
     pub sessions_per_user: i64,
     pub login_flow_ttl_secs: i64,
     pub auth_code_ttl_secs: i64,
     pub access_token_ttl_secs: i64,
     pub native_session_lifetime_days: i64,
+    pub refresh_reuse_grace_secs: i64,
     pub verify_cache_secs: u64,
     pub verify_cache_max_entries: usize,
     pub email_max: usize,
@@ -172,7 +172,6 @@ pub struct Limits {
     pub state_max: usize,
     pub form_body_max_bytes: usize,
     pub user_agent_max: usize,
-    pub cookie_max_age_days: i64,
     pub admin_page_size: i64,
     pub admin_recent: i64,
     pub admin_search_max: usize,
@@ -268,7 +267,7 @@ impl Config {
         Ok(config)
     }
 
-    /// Whether cookies get `Secure` and the `__Host-` prefix (an https public origin).
+    /// Whether the public origin is https.
     pub fn secure_origin(&self) -> bool {
         self.server.public_origin.starts_with("https://")
     }
@@ -276,6 +275,11 @@ impl Config {
     /// The token issuer: `<public_origin>/auth`.
     pub fn issuer(&self) -> String {
         format!("{}/auth", self.server.public_origin)
+    }
+
+    /// Where the web's sign-in comes back to: one page for every app (`web.js`).
+    pub fn web_redirect_uri(&self) -> String {
+        format!("{}/return", self.issuer())
     }
 
     pub fn app(&self, id: &str) -> Option<&AppConfig> {
@@ -346,6 +350,9 @@ impl Config {
             }
         }
         for (id, app) in &self.apps {
+            if id == crate::web::WEB_CLIENT {
+                return invalid(format!("app id {id:?} is the web client's"));
+            }
             if id.is_empty()
                 || !id
                     .chars()

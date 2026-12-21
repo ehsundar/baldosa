@@ -6,14 +6,13 @@
 //! - The inbox is mounted in apps (`/v1/mounts/<app>/…`): its actions need the host app's
 //!   `<app>.inbox.*` permissions, as the CMS's mounted `content.*` actions do.
 //! - Messaging keeps no users table: people are identity's, recipients are user ids.
-//! - **CSRF:** a write (anything but `GET`/`HEAD`/`OPTIONS`) not authenticated by a bearer token must
-//!   carry a non-empty `X-Baldosa-Client` header, which a cross-site form cannot send.
+//! - There is no CSRF rule: nothing a browser sends by itself signs anyone in (ADR-0042).
 
 use axum::{
     extract::{FromRequestParts, Request},
-    http::{HeaderMap, Method, request::Parts},
+    http::{HeaderMap, request::Parts},
     middleware::Next,
-    response::{IntoResponse, Response},
+    response::Response,
 };
 use uuid::Uuid;
 
@@ -21,10 +20,8 @@ use bui_server::permissions::{self, Permissions};
 
 use crate::error::ApiError;
 
-pub const CSRF_HEADER: &str = "x-baldosa-client";
 pub const USER_ID_HEADER: &str = "x-auth-user-id";
 pub const NAME_HEADER: &str = "x-auth-name";
-pub const VIA_HEADER: &str = "x-auth-via";
 
 /// This app's id: permissions are `messaging.<…>`.
 pub const APP: &str = "messaging";
@@ -96,15 +93,9 @@ impl MaybeViewer {
     }
 }
 
-/// Reads the identity headers and checks the CSRF header on writes.
+/// Reads the identity headers.
 pub async fn middleware(mut req: Request, next: Next) -> Response {
-    let headers = req.headers();
-    let viewer = gateway_viewer(headers);
-    let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
-    let bearer = header(headers, VIA_HEADER) == Some("bearer");
-    if write && !bearer && header(headers, CSRF_HEADER).is_none() {
-        return ApiError::Forbidden.into_response();
-    }
+    let viewer = gateway_viewer(req.headers());
     req.extensions_mut().insert(MaybeViewer(viewer));
     next.run(req).await
 }
