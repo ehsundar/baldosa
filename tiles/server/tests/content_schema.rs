@@ -9,11 +9,7 @@ use sqlx::PgPool;
 use tiles::{
     config::Config,
     db::MIGRATOR,
-    repo::{
-        chunks,
-        publish_jobs::{self, JobKind},
-        world,
-    },
+    repo::{chunks, world},
 };
 use tiles_core::grid::{ChunkCoord, Edge, GridError, WorldBounds};
 use uuid::Uuid;
@@ -64,16 +60,21 @@ async fn ensure_creates_the_world_once_and_queues_a_publish(pool: PgPool) {
     let w = world::get(&pool).await.unwrap().unwrap();
     assert_eq!(w.bounds, WorldBounds::new(-8, 7, -8, 7).unwrap());
     assert_eq!(w.version, 1);
-    assert_eq!(pending_jobs(&pool).await, 1);
+    assert_eq!(
+        queued_publishes(&pool).await,
+        vec![("world".to_owned(), String::new())]
+    );
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn growth_records_history_bumps_the_version_and_queues_world(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     world(&pool).await;
-    let limits = world::growth_limits(&Config::defaults().unwrap());
+    let config = Config::defaults().unwrap();
+    let limits = world::growth_limits(&config);
     let mut tx = pool.begin().await.unwrap();
     let (before, after) = world::grow(
+        &config,
         &mut tx,
         &[(Edge::East, 8), (Edge::South, 4), (Edge::North, 0)],
         &limits,
@@ -92,19 +93,18 @@ async fn growth_records_history_bumps_the_version_and_queues_world(pool: PgPool)
         .unwrap();
     assert_eq!(changes.len(), 1);
     assert_eq!(changes[0].after["max_x"], 15);
-    let job = sqlx::query!("SELECT kind, key FROM publish_jobs")
-        .fetch_one(&pool)
-        .await
-        .unwrap();
-    assert_eq!((job.kind.as_str(), job.key.as_str()), ("world", ""));
+    assert_eq!(
+        queued_publishes(&pool).await,
+        vec![("world".to_owned(), String::new())]
+    );
 
     let mut tx = pool.begin().await.unwrap();
-    let too_big = world::grow(&mut tx, &[(Edge::West, 257)], &limits, None).await;
+    let too_big = world::grow(&config, &mut tx, &[(Edge::West, 257)], &limits, None).await;
     assert!(matches!(
         too_big,
         Err(world::WorldError::Grid(GridError::GrowthTooLarge { .. }))
     ));
-    let nothing = world::grow(&mut tx, &[(Edge::West, 0)], &limits, None).await;
+    let nothing = world::grow(&config, &mut tx, &[(Edge::West, 0)], &limits, None).await;
     assert!(matches!(
         nothing,
         Err(world::WorldError::Grid(GridError::ZeroGrowth))
@@ -370,99 +370,4 @@ async fn public_tiles_show_only_visible_ready_listings_inside_the_world(pool: Pg
     let outside = ready_image(&pool, ana, "#22C55E").await;
     let far = placed_listing(&pool, ana, "Far", &[outside], (20, 20)).await;
     assert!(chunks::tile_of_listing(&pool, far).await.unwrap().is_none());
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn outbox_keys_are_validated(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    for (kind, key) in [
-        ("chunk", "0;1"),
-        ("listing", "not-a-uuid"),
-        ("world", "x"),
-        ("nope", ""),
-    ] {
-        let err = sqlx::query!(
-            "INSERT INTO publish_jobs (kind, key) VALUES ($1, $2)",
-            kind,
-            key
-        )
-        .execute(&pool)
-        .await
-        .unwrap_err();
-        assert_eq!(
-            sqlstate(&err).as_deref(),
-            Some(CHECK_VIOLATION),
-            "{kind} {key}"
-        );
-    }
-    publish_jobs::enqueue(&pool, JobKind::Chunk, "-1,0")
-        .await
-        .unwrap();
-    publish_jobs::enqueue_many(
-        &pool,
-        JobKind::Listing,
-        &[Uuid::now_v7().to_string(), Uuid::now_v7().to_string()],
-    )
-    .await
-    .unwrap();
-    assert_eq!(pending_jobs(&pool).await, 3);
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn claimed_jobs_are_skipped_by_other_publishers(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    for key in ["0,0", "1,0", "2,0"] {
-        publish_jobs::enqueue(&pool, JobKind::Chunk, key)
-            .await
-            .unwrap();
-    }
-    let mut first = pool.begin().await.unwrap();
-    let a = publish_jobs::claim(&mut first, 2).await.unwrap();
-    let mut second = pool.begin().await.unwrap();
-    let b = publish_jobs::claim(&mut second, 10).await.unwrap();
-    assert_eq!(
-        a.iter().map(|j| j.key.as_str()).collect::<Vec<_>>(),
-        ["0,0", "1,0"]
-    );
-    assert_eq!(
-        b.iter().map(|j| j.key.as_str()).collect::<Vec<_>>(),
-        ["2,0"]
-    );
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn failures_back_off_exponentially_up_to_the_cap(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    publish_jobs::enqueue(&pool, JobKind::World, "")
-        .await
-        .unwrap();
-    let mut delays = Vec::new();
-    for _ in 0..5 {
-        let mut tx = pool.begin().await.unwrap();
-        let ids: Vec<i64> = sqlx::query_scalar!("SELECT id FROM publish_jobs")
-            .fetch_all(&mut *tx)
-            .await
-            .unwrap();
-        publish_jobs::fail(&mut tx, &ids, "boom", 2, 10)
-            .await
-            .unwrap();
-        let delay = sqlx::query_scalar!(
-            r#"SELECT EXTRACT(EPOCH FROM run_after - now())::float8 AS "d!" FROM publish_jobs"#
-        )
-        .fetch_one(&mut *tx)
-        .await
-        .unwrap();
-        tx.commit().await.unwrap();
-        delays.push(delay.round() as i64);
-    }
-    assert_eq!(delays, vec![2, 4, 8, 10, 10]);
-    let status = publish_jobs::status(&pool).await.unwrap();
-    assert_eq!(
-        (status.pending, status.failing, status.max_attempts),
-        (1, 1, 5)
-    );
-    assert_eq!(status.last_error.as_deref(), Some("boom"));
-    // Not due yet: nothing to claim.
-    let mut tx = pool.begin().await.unwrap();
-    assert!(publish_jobs::claim(&mut tx, 10).await.unwrap().is_empty());
 }

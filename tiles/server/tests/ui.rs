@@ -309,10 +309,7 @@ async fn profile_update_validates_and_republishes_tiles(pool: PgPool) {
     let (cookie, user) = sign_in(&app, "ana@example.com").await;
     let image = common::ready_image(&pool, user, "#3B82F6").await;
     let listing = common::placed_listing(&pool, user, "Bakery", &[image], (3, -4)).await;
-    sqlx::query!("DELETE FROM publish_jobs")
-        .execute(&pool)
-        .await
-        .unwrap();
+    common::forget_publishes(&pool).await;
 
     let max = Config::defaults().unwrap().limits.text.display_name_max as usize;
     let r = action(
@@ -363,14 +360,11 @@ async fn profile_update_validates_and_republishes_tiles(pool: PgPool) {
             .unwrap();
     assert_eq!(name, "Ana P.");
     // The owner name is in the tile document: the listing is republished in the same transaction.
-    let jobs: Vec<String> =
-        sqlx::query_scalar!("SELECT kind || ':' || key FROM publish_jobs ORDER BY kind")
-            .fetch_all(&pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .flatten()
-            .collect();
+    let jobs: Vec<String> = common::queued_publishes(&pool)
+        .await
+        .into_iter()
+        .map(|(kind, key)| format!("{kind}:{key}"))
+        .collect();
     assert!(jobs.contains(&format!("listing:{listing}")), "{jobs:?}");
     // The cached session sees the new name at once.
     let me = send(

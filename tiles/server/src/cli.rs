@@ -4,7 +4,7 @@
 //! baldosa tiles migrate                        apply pending migrations and exit
 //! baldosa tiles gen-contracts [--check]        write (or verify) contracts/
 //! baldosa tiles seed [--reset]                 demo world for local development
-//! baldosa tiles admin publish [--all|--restore-missing|--status]  publisher queue and rebuilds
+//! baldosa tiles admin publish (--all|--restore-missing)          rebuilds the public bucket directly
 //! baldosa tiles admin world [show|grow …]      world bounds
 //! baldosa tiles admin grant --email E --amount N --memo M   coins into a member's platform wallet
 //! baldosa tiles admin user show|suspend|reactivate USER     users (email or id)
@@ -26,9 +26,9 @@ use crate::{
     config::Config,
     contracts, db,
     media::cleanup::Cleanup,
-    publisher::{self, Publisher},
+    publisher::Publisher,
     rentals,
-    repo::{publish_jobs, world},
+    repo::world,
     seed::{self, SeedOptions},
     storage::Storage,
 };
@@ -115,19 +115,18 @@ pub enum AdminCommand {
         #[command(subcommand)]
         command: MediaCommand,
     },
-    /// Drain the publisher queue; `--all` rebuilds every bucket object from the database.
+    /// Write the public bucket directly from the database, without the bus (what is queued, failing
+    /// or dead is in the Bus admin section, `tiles.publisher`).
+    #[command(group(clap::ArgGroup::new("what").required(true).args(["all", "restore_missing"])))]
     Publish {
         /// Republish everything under new chunk versions and listing revisions (after a document
         /// schema change or a new BUI major version).
-        #[arg(long, conflicts_with_all = ["status", "restore_missing"])]
+        #[arg(long)]
         all: bool,
         /// After a bucket accident: write the current documents whose keys are missing (HEAD before
         /// PUT), then world.json. Existing keys are never rewritten.
-        #[arg(long, conflicts_with = "status")]
-        restore_missing: bool,
-        /// Show the queue (pending, failing, oldest job, last error) and exit.
         #[arg(long)]
-        status: bool,
+        restore_missing: bool,
     },
 }
 
@@ -224,9 +223,8 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
                 println!("seed already present (use --reset to recreate)");
             }
             println!(
-                "published {} objects from {} jobs: {}/{}",
+                "published {} objects: {}/{}",
                 report.publish.objects,
-                report.publish.claimed,
                 config.public_base_url(),
                 crate::published::WORLD_KEY
             );
@@ -236,38 +234,27 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
                 AdminCommand::Publish {
                     all,
                     restore_missing,
-                    status,
                 },
         } => {
             let pool = db::connect(&config.database)
                 .await
                 .context("connecting to the database")?;
-            if status {
-                print_queue_status(&pool).await?;
-                return Ok(ExitCode::SUCCESS);
-            }
             world::ensure_from_config(&pool, &config).await?;
             let store = Storage::new(&config.storage).public();
-            if all {
-                let queued = publisher::enqueue_full_rebuild(&pool, &store).await?;
-                println!("queued {queued} jobs for a full rebuild");
-            }
             let publisher = Publisher::new(pool.clone(), store, &config);
+            if all {
+                let report = publisher.rebuild_all().await?;
+                println!(
+                    "rebuilt the wall: {} objects (world.json included)",
+                    report.objects
+                );
+            }
             if restore_missing {
                 let restored = publisher.restore_missing().await?;
                 println!(
                     "restored {} missing objects (world.json included)",
                     restored.objects
                 );
-            }
-            let report = publisher.drain().await?;
-            println!(
-                "published {} objects; {} jobs completed, {} failed",
-                report.objects, report.completed, report.failed
-            );
-            if publish_jobs::status(&pool).await?.failing > 0 {
-                print_queue_status(&pool).await?;
-                return Ok(ExitCode::FAILURE);
             }
         }
         Command::Admin {
@@ -399,19 +386,6 @@ fn describe(b: tiles_core::grid::WorldBounds) -> String {
     )
 }
 
-async fn print_queue_status(pool: &sqlx::PgPool) -> anyhow::Result<()> {
-    let s = publish_jobs::status(pool).await?;
-    let oldest = s.oldest.map_or_else(|| "-".to_owned(), |t| t.to_string());
-    println!(
-        "publish queue: {} pending, {} failing (max attempts {}), oldest {oldest}",
-        s.pending, s.failing, s.max_attempts
-    );
-    if let Some(err) = s.last_error {
-        println!("last error: {err}");
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use clap::{CommandFactory, Parser};
@@ -430,11 +404,10 @@ mod tests {
     }
 
     #[test]
-    fn publish_modes_exclude_each_other() {
+    fn publish_takes_exactly_one_mode() {
         for args in [
-            ["tiles", "admin", "publish", "--all", "--restore-missing"],
-            ["tiles", "admin", "publish", "--all", "--status"],
-            ["tiles", "admin", "publish", "--restore-missing", "--status"],
+            ["tiles", "admin", "publish", "--all", "--restore-missing"].as_slice(),
+            ["tiles", "admin", "publish"].as_slice(),
         ] {
             assert!(Cli::try_parse_from(args).is_err(), "{args:?}");
         }

@@ -6,7 +6,7 @@ use tiles_core::grid::{Edge, GridError, GrowthLimits, WorldBounds};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::publish_jobs::{self, JobKind};
+use crate::publisher::Queue;
 
 /// The world row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +48,11 @@ pub async fn get(db: impl PgExecutor<'_>) -> Result<Option<World>, WorldError> {
 
 /// Creates the world with `initial` bounds if it does not exist yet (and queues its first publish).
 /// Returns `true` if it was created.
-pub async fn ensure(pool: &PgPool, initial: WorldBounds) -> Result<bool, WorldError> {
+pub async fn ensure(
+    pool: &PgPool,
+    config: &crate::config::Config,
+    initial: WorldBounds,
+) -> Result<bool, WorldError> {
     let mut tx = pool.begin().await?;
     let created = sqlx::query!(
         "INSERT INTO world (id, min_x, max_x, min_y, max_y) VALUES (1, $1, $2, $3, $4)
@@ -63,7 +67,9 @@ pub async fn ensure(pool: &PgPool, initial: WorldBounds) -> Result<bool, WorldEr
     .rows_affected()
         == 1;
     if created {
-        publish_jobs::enqueue(&mut *tx, JobKind::World, "").await?;
+        Queue::new(&config.limits.bus)
+            .world(&mut tx, world_debounce(config))
+            .await?;
     }
     tx.commit().await?;
     Ok(created)
@@ -79,7 +85,12 @@ pub async fn ensure_from_config(
         std::num::NonZeroU32::new(config.world.initial_height).ok_or(GridError::TooLarge)?,
         &growth_limits(config),
     )?;
-    ensure(pool, initial).await
+    ensure(pool, config, initial).await
+}
+
+/// How long `world.json` requests are coalesced (`publisher.world_debounce_secs`).
+fn world_debounce(config: &crate::config::Config) -> std::time::Duration {
+    std::time::Duration::from_secs(config.publisher.world_debounce_secs)
 }
 
 /// `[limits.world]` as the grid's growth limits.
@@ -95,6 +106,7 @@ pub fn growth_limits(config: &crate::config::Config) -> GrowthLimits {
 /// Grows the world edge by edge (each edge within `limits`), records the change and queues a
 /// `world` publish, all in the caller's transaction. Returns `(before, after)`.
 pub async fn grow(
+    config: &crate::config::Config,
     conn: &mut PgConnection,
     growth: &[(Edge, u32)],
     limits: &GrowthLimits,
@@ -121,7 +133,9 @@ pub async fn grow(
     )
     .execute(&mut *conn)
     .await?;
-    publish_jobs::enqueue(&mut *conn, JobKind::World, "").await?;
+    Queue::new(&config.limits.bus)
+        .world(conn, world_debounce(config))
+        .await?;
     Ok((before, after))
 }
 

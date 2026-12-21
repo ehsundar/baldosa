@@ -10,7 +10,6 @@ pub mod listings;
 pub mod members;
 pub mod passes;
 pub mod people;
-pub mod publish_jobs;
 pub mod rentals;
 pub mod reports;
 pub mod tiles;

@@ -65,8 +65,12 @@ pub async fn run(
             };
             let u = find_user(pool, user).await?;
             let change = match name {
-                "suspend" => Some(admin::suspend(pool, Actor::Cli, u.id).await?),
-                "reactivate" => Some(admin::reactivate(pool, Actor::Cli, u.id).await?),
+                "suspend" => {
+                    Some(admin::suspend(pool, &config.limits.bus, Actor::Cli, u.id).await?)
+                }
+                "reactivate" => {
+                    Some(admin::reactivate(pool, &config.limits.bus, Actor::Cli, u.id).await?)
+                }
                 _ => None,
             };
             if let Some(c) = change {

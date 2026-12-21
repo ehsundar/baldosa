@@ -120,7 +120,11 @@ async fn identity_events_name_people_and_move_their_tiles(pool: PgPool) {
     bus::migrate(&pool).await.unwrap();
     fake_wallet::start_current(&pool).await;
     world(&pool).await;
-    let bus = jobs::build(pool.clone(), &config()).await.unwrap();
+    // Without the publisher: a purged picture would wait for a render from the CMS, which this test
+    // does not run (`outbox.rs` covers pictures coming back).
+    let mut c = config();
+    c.publisher.enabled = false;
+    let bus = jobs::build(pool.clone(), &c).await.unwrap();
     let app = app(&pool);
     let (_, ana) = sign_in(&app, "ana@example.com").await;
     let image = ready_image(&pool, ana, "#3B82F6").await;

@@ -26,6 +26,7 @@ use crate::{
     config::Config,
     events,
     outbox::{self, Queued},
+    publisher::Queue,
     repo::{
         listings, members, passes,
         rentals::{self as repo, NewRental, Rental},
@@ -545,7 +546,9 @@ async fn create_tx(
     let mut tiles = vec![(x, y)];
     tiles.extend(moved_from);
     let queued = match req.listing {
-        Some(l) => outbox::rental_changed(&mut tx, &[l], &tiles).await?,
+        Some(l) => {
+            outbox::rental_changed(&Queue::new(&config.limits.bus), &mut tx, &[l], &tiles).await?
+        }
         None => Queued::default(),
     };
     let row = repo::get(&mut *tx, rental.id)
@@ -900,7 +903,13 @@ async fn renew_now(
         Err(e) => return Err(e.into()),
     }
     let listings: Vec<Uuid> = r.listing_id.into_iter().collect();
-    let queued = outbox::rental_changed(&mut tx, &listings, &[(r.x, r.y)]).await?;
+    let queued = outbox::rental_changed(
+        &Queue::new(&config.limits.bus),
+        &mut tx,
+        &listings,
+        &[(r.x, r.y)],
+    )
+    .await?;
     let row = repo::get(&mut *tx, r.id)
         .await?
         .ok_or(RentError::NoSuchRental)?;
@@ -1081,7 +1090,9 @@ async fn end_paid_period(
     repo::set_grace(&mut *tx, r.id).await?;
     ended_event(&mut tx, limits, &candidate, "grace").await?;
     let queued = match r.listing_id {
-        Some(listing) => outbox::rental_changed(&mut tx, &[listing], &[(r.x, r.y)]).await?,
+        Some(listing) => {
+            outbox::rental_changed(&Queue::new(limits), &mut tx, &[listing], &[(r.x, r.y)]).await?
+        }
         None => Queued::default(),
     };
     tx.commit().await?;

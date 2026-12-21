@@ -47,6 +47,11 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
                 Some(c.limits.api.idempotency_sweep_secs as i64)
             ),
             (
+                "tiles.media-cleanup".to_owned(),
+                tiles::media::cleanup::TOPIC.to_owned(),
+                Some(c.media.cleanup_interval_secs as i64)
+            ),
+            (
                 "tiles.rentals-remind".to_owned(),
                 jobs::RENTALS_REMIND.to_owned(),
                 Some(c.sweeper.interval_secs as i64)
@@ -55,11 +60,6 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
                 "tiles.rentals-sweep".to_owned(),
                 jobs::RENTALS_SWEEP.to_owned(),
                 Some(c.sweeper.interval_secs as i64)
-            ),
-            (
-                "tiles.tile-images-sweep".to_owned(),
-                tiles::ads::SWEEP.to_owned(),
-                Some(c.cms.render_sweep_secs as i64)
             ),
             (
                 "tiles.wallet-reconcile".to_owned(),
@@ -108,7 +108,7 @@ async fn the_sweepers_are_bus_schedules(pool: PgPool) {
         names,
         [
             "tiles.idempotency-sweep",
-            "tiles.tile-images-sweep",
+            "tiles.media-cleanup",
             "tiles.wallet-reconcile"
         ]
     );

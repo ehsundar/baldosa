@@ -83,8 +83,6 @@ pub struct CmsConfig {
     pub secret: String,
     /// The CMS's internal API.
     pub internal_url: String,
-    /// How often pictures still waiting for their sizes are (re)queued for rendering.
-    pub render_sweep_secs: u64,
 }
 
 impl CmsConfig {
@@ -98,7 +96,6 @@ impl std::fmt::Debug for CmsConfig {
         f.debug_struct("CmsConfig")
             .field("secret", &"<redacted>")
             .field("internal_url", &self.internal_url)
-            .field("render_sweep_secs", &self.render_sweep_secs)
             .finish()
     }
 }
@@ -308,23 +305,22 @@ pub struct WorldConfig {
     pub initial_height: u32,
 }
 
-/// The publisher task that drains `publish_jobs` into the public bucket (`tiles/docs/published-content.md` §5).
+/// The publisher: the bus subscription `tiles.publisher` that writes the public projection into the
+/// public bucket (`tiles/docs/published-content.md` §5, ADR-0041).
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PublisherConfig {
-    /// Run the publisher inside `serve`.
+    /// Declare the subscription (off: `tiles.publish.*` messages wait on the bus).
     pub enabled: bool,
-    /// Safety-net poll interval; `LISTEN publish_jobs` wakes the publisher sooner.
-    pub poll_interval_secs: u64,
-    /// Minimum sleep after a drain that claimed no job (due jobs may be locked by another publisher).
-    pub idle_min_wait_ms: u64,
-    /// Jobs claimed per batch (duplicates are coalesced).
-    pub batch_size: u32,
-    /// Bucket writes in flight at once.
+    /// Bucket writes in flight at once in a direct rebuild (`admin publish --all`, the seed).
     pub concurrency: u32,
-    /// Retry back-off: `retry_base_secs × 2^(attempts − 1)`, capped at `retry_max_secs`.
+    /// Retry back-off: `retry_base_secs × 2^(attempt − 1)`, capped at `retry_max_secs`; after
+    /// `max_attempts` runs the delivery is dead (the Bus admin section replays it).
     pub retry_base_secs: u64,
     pub retry_max_secs: u64,
+    pub max_attempts: u32,
+    /// A `world.json` request waits this long; requests that arrive meanwhile replace it.
+    pub world_debounce_secs: u64,
 }
 
 /// The rental sweeper (`tiles/docs/coins-and-rentals.md` §6): a bus schedule (`rentals-sweep`, topic
@@ -339,26 +335,15 @@ pub struct SweeperConfig {
     pub interval_secs: u64,
 }
 
-/// The image worker and the daily media cleanup (`media/docs/media-pipeline.md` §2.2, §6). Caps
-/// (sizes, concurrency, timeout) stay in `[limits.images]`.
+/// Rendering tile pictures and the daily media cleanup (`media/docs/media-pipeline.md` §6). Caps
+/// (sizes, timeout) stay in `[limits.images]`.
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MediaConfig {
-    /// Run the image worker inside `serve`.
-    pub worker_enabled: bool,
-    /// Safety-net poll; `LISTEN image_jobs` wakes the worker sooner.
-    pub poll_interval_secs: u64,
-    /// A claimed image is not claimed again before this (a crashed worker's image is retried after it).
-    pub lease_secs: u64,
-    /// Transient failures (storage) are retried this many times in total, then the image fails.
-    pub max_attempts: u32,
-    /// Retry back-off: `retry_base_secs × 2^(attempts − 1)`, capped at `retry_max_secs`.
-    pub retry_base_secs: u64,
-    pub retry_max_secs: u64,
     /// WebP lossy quality (0–100) of the variants; the smallest variant uses `webp_quality_small`.
     pub webp_quality: u8,
     pub webp_quality_small: u8,
-    /// Run the media cleanup inside `serve` this often (daily).
+    /// Run the media cleanup (bus schedule `media-cleanup`) this often (daily).
     pub cleanup_enabled: bool,
     pub cleanup_interval_secs: u64,
     /// Failed images (and their objects) are deleted after this many days.
@@ -397,8 +382,6 @@ pub struct CmsLimits {
     pub request_timeout_secs: u64,
     /// Largest master picture read from the CMS, in bytes.
     pub master_bytes: usize,
-    /// Pictures queued for rendering per sweep.
-    pub render_batch: i64,
 }
 
 /// Limits §2: images and uploads.
@@ -588,20 +571,16 @@ impl Config {
             );
         }
         let p = &self.publisher;
-        if p.poll_interval_secs == 0
-            || p.batch_size == 0
-            || p.concurrency == 0
+        if p.concurrency == 0
             || p.retry_base_secs == 0
             || p.retry_max_secs < p.retry_base_secs
+            || p.max_attempts == 0
+            || p.world_debounce_secs == 0
         {
             return invalid(
-                "publisher: poll_interval_secs, batch_size, concurrency and retry_base_secs must be \
-                 positive, and retry_max_secs ≥ retry_base_secs",
+                "publisher: concurrency, retry_base_secs, max_attempts and world_debounce_secs must \
+                 be positive, and retry_max_secs ≥ retry_base_secs",
             );
-        }
-        if p.idle_min_wait_ms == 0 || p.idle_min_wait_ms > p.poll_interval_secs.saturating_mul(1000)
-        {
-            return invalid("publisher.idle_min_wait_ms must be in 1..=poll_interval_secs × 1000");
         }
         if self.sweeper.interval_secs == 0 {
             return invalid("sweeper.interval_secs must be positive");
@@ -614,22 +593,15 @@ impl Config {
             return invalid(&e.to_string());
         }
         let m = &self.media;
-        if m.poll_interval_secs == 0
-            || m.lease_secs <= self.limits.images.processing_timeout_secs
-            || m.max_attempts == 0
-            || m.retry_base_secs == 0
-            || m.retry_max_secs < m.retry_base_secs
-            || m.webp_quality > 100
+        if m.webp_quality > 100
             || m.webp_quality_small > 100
             || m.cleanup_interval_secs == 0
             || self.limits.images.worker_concurrency == 0
             || self.limits.images.processing_timeout_secs == 0
         {
             return invalid(
-                "media: poll_interval_secs, max_attempts, retry_base_secs, cleanup_interval_secs, \
-                 limits.images.worker_concurrency and processing_timeout_secs must be positive, \
-                 retry_max_secs ≥ retry_base_secs, lease_secs > processing_timeout_secs and WebP \
-                 qualities in 0..=100",
+                "media: cleanup_interval_secs, limits.images.worker_concurrency and \
+                 processing_timeout_secs must be positive and WebP qualities in 0..=100",
             );
         }
         let sizes = &self.limits.images.variant_sizes_px;
@@ -1092,19 +1064,18 @@ mod tests {
         let c = Config::defaults().unwrap();
         assert_eq!((c.world.initial_width, c.world.initial_height), (16, 16));
         assert!(c.publisher.enabled);
-        assert_eq!(c.publisher.poll_interval_secs, 30);
+        assert_eq!(c.publisher.world_debounce_secs, 1);
         assert_eq!(c.storage.request_timeout_secs, 30);
-        assert_eq!(c.publisher.idle_min_wait_ms, 1000);
         assert_eq!(c.sweeper.interval_secs, 60);
         let broken: [fn(&mut Config); 8] = [
             |c| c.sweeper.interval_secs = 0,
             |c| c.world.initial_width = 0,
             |c| c.world.initial_height = c.limits.world.max_height + 1,
-            |c| c.publisher.batch_size = 0,
+            |c| c.publisher.max_attempts = 0,
             |c| c.publisher.concurrency = 0,
             |c| c.publisher.retry_max_secs = c.publisher.retry_base_secs - 1,
-            |c| c.publisher.idle_min_wait_ms = 0,
-            |c| c.publisher.idle_min_wait_ms = c.publisher.poll_interval_secs * 1000 + 1,
+            |c| c.publisher.world_debounce_secs = 0,
+            |c| c.publisher.retry_base_secs = 0,
         ];
         for (i, f) in broken.iter().enumerate() {
             let mut c = Config::defaults().unwrap();

@@ -53,7 +53,12 @@ pub fn update<'a>(
         if !members::set_display_name(&mut *tx, user.user_id, &name).await? {
             return Err(ApiError::Unauthenticated);
         }
-        let queued = outbox::owner_profile_changed(&mut tx, user.user_id).await?;
+        let queued = outbox::owner_profile_changed(
+            &crate::publisher::Queue::new(&ctx.config().limits.bus),
+            &mut tx,
+            user.user_id,
+        )
+        .await?;
         tx.commit().await?;
 
         let mut result = ActionResult::ok()

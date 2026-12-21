@@ -11,9 +11,11 @@ use axum::{
 use http_body_util::BodyExt;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use tiles::repo::{
-    chunks,
-    publish_jobs::{self, JobKind},
+use tiles::{
+    config::Config,
+    publisher::{self, Queue},
+    repo::chunks,
+    storage::MemoryStore,
 };
 use tiles_core::grid::{ChunkCoord, chunk_of};
 use tower::ServiceExt;
@@ -179,12 +181,8 @@ pub async fn placed_listing(
     rent_tile(&mut tx, owner, Some(id), (x, y), 30).await;
     let coord = chunk_of(x, y);
     chunks::bump(&mut *tx, &[coord], 1).await.unwrap();
-    publish_jobs::enqueue(&mut *tx, JobKind::Listing, &id.to_string())
-        .await
-        .unwrap();
-    publish_jobs::enqueue(&mut *tx, JobKind::Chunk, &coord.key())
-        .await
-        .unwrap();
+    queue().listings(&mut tx, &[id]).await.unwrap();
+    queue().chunks(&mut tx, &[coord]).await.unwrap();
     tx.commit().await.unwrap();
     id
 }
@@ -308,7 +306,7 @@ pub async fn age_rentals(pool: &PgPool, days: i32) {
     .unwrap();
 }
 
-/// Edits a listing's title the way a writer would: bump `rev` and the chunk, queue jobs.
+/// Edits a listing's title the way a writer would: bump `rev` and the chunk, queue the publishes.
 pub async fn retitle(pool: &PgPool, listing: Uuid, title: &str, coord: ChunkCoord) {
     let mut tx = pool.begin().await.unwrap();
     sqlx::query!(
@@ -320,25 +318,115 @@ pub async fn retitle(pool: &PgPool, listing: Uuid, title: &str, coord: ChunkCoor
     .await
     .unwrap();
     chunks::bump(&mut *tx, &[coord], 1).await.unwrap();
-    publish_jobs::enqueue(&mut *tx, JobKind::Listing, &listing.to_string())
-        .await
-        .unwrap();
-    publish_jobs::enqueue(&mut *tx, JobKind::Chunk, &coord.key())
-        .await
-        .unwrap();
+    queue().listings(&mut tx, &[listing]).await.unwrap();
+    queue().chunks(&mut tx, &[coord]).await.unwrap();
     tx.commit().await.unwrap();
 }
 
-pub async fn pending_jobs(pool: &PgPool) -> i64 {
-    sqlx::query_scalar!(r#"SELECT COUNT(*) AS "n!" FROM publish_jobs"#)
-        .fetch_one(pool)
-        .await
-        .unwrap()
+/// The publish queue with the default limits.
+pub fn queue() -> Queue {
+    Queue::new(&Config::defaults().unwrap().limits.bus)
 }
 
-/// Makes every backed-off job due now.
-pub async fn make_jobs_due(pool: &PgPool) {
-    sqlx::query!("UPDATE publish_jobs SET run_after = now()")
+/// A bus with only Baldosa's publisher (`tiles.publisher`), writing into `store`. Build it before
+/// the changes it should publish: a message only reaches the subscriptions that exist when it is
+/// published.
+pub async fn publisher_bus(pool: &PgPool, store: MemoryStore, config: &Config) -> bus::Bus {
+    bus::migrate(pool).await.unwrap();
+    publisher::declare(
+        bus::Bus::builder(
+            pool.clone(),
+            "tiles",
+            config.bus.clone(),
+            config.limits.bus.clone(),
+        ),
+        pool.clone(),
+        store,
+        config,
+    )
+    .build()
+    .await
+    .unwrap()
+}
+
+/// Runs the publisher's deliveries until none is left, the delayed `world.json` ones and retries
+/// included. Returns how many ran.
+pub async fn run_publisher(pool: &PgPool, bus: &bus::Bus) -> usize {
+    let mut total = 0;
+    loop {
+        make_publishes_due(pool).await;
+        let n = bus.drain().await.unwrap();
+        if n == 0 {
+            return total;
+        }
+        total += n;
+    }
+}
+
+/// Makes every waiting publisher delivery due now (`world.json` waits for its window; failures back
+/// off).
+pub async fn make_publishes_due(pool: &PgPool) {
+    sqlx::query(
+        "UPDATE bus.deliveries SET next_attempt_at = now()
+         WHERE subscription = 'tiles.publisher' AND status IN ('pending', 'failed')",
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Publisher deliveries not finished yet (pending, running or failed).
+pub async fn pending_publishes(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM bus.deliveries
+         WHERE subscription = 'tiles.publisher' AND status IN ('pending', 'running', 'failed')",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Publisher deliveries that died.
+pub async fn dead_publishes(pool: &PgPool) -> i64 {
+    sqlx::query_scalar(
+        "SELECT count(*) FROM bus.deliveries WHERE subscription = 'tiles.publisher' AND status = 'dead'",
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// What changes queued for publishing and the publisher has not done yet, as `(kind, key)` sorted:
+/// `listing`, `unpublish_listing` and `purge_image` keyed by id, `chunk` by `"cx,cy"`, `world` by "".
+pub async fn queued_publishes(pool: &PgPool) -> Vec<(String, String)> {
+    let rows: Vec<(String, serde_json::Value)> = sqlx::query_as(
+        "SELECT m.topic, m.payload FROM bus.messages m
+         WHERE m.topic LIKE 'tiles.publish.%'
+           AND NOT EXISTS (SELECT 1 FROM bus.deliveries d
+                           WHERE d.message_id = m.id AND d.subscription = 'tiles.publisher'
+                             AND d.status IN ('done', 'skipped', 'dead'))",
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    let field = |p: &serde_json::Value, f: &str| p[f].as_str().unwrap_or_default().to_owned();
+    let mut out: Vec<(String, String)> = rows
+        .into_iter()
+        .map(|(topic, p)| match topic.as_str() {
+            publisher::LISTING => ("listing".to_owned(), field(&p, "listing")),
+            publisher::UNPUBLISH => ("unpublish_listing".to_owned(), field(&p, "listing")),
+            publisher::CHUNK => ("chunk".to_owned(), field(&p, "chunk")),
+            publisher::PURGE_IMAGE => ("purge_image".to_owned(), field(&p, "image")),
+            _ => ("world".to_owned(), String::new()),
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Forgets everything queued for publishing (as if it had been published).
+pub async fn forget_publishes(pool: &PgPool) {
+    sqlx::query("DELETE FROM bus.messages WHERE topic LIKE 'tiles.publish.%'")
         .execute(pool)
         .await
         .unwrap();

@@ -9,10 +9,17 @@ use serde_json::json;
 
 use crate::{
     outbox,
+    publisher::Queue,
     repo::{members, people},
 };
 
 pub async fn on_identity(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let q = Queue::new(
+        &ctx.state::<std::sync::Arc<crate::config::Config>>()
+            .ok_or_else(|| HandlerError::fatal("the bus was built without the configuration"))?
+            .limits
+            .bus,
+    );
     match kit::people::event(&msg.topic, &msg.payload).map_err(HandlerError::Fatal)? {
         Event::Changed { user_id, profile } => {
             let changed = people::store(ctx.tx(), user_id, &profile).await?;
@@ -21,16 +28,16 @@ pub async fn on_identity(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             let mut republished = false;
             match changed.suspended {
                 Some(true) => {
-                    outbox::user_suspended(ctx.tx(), user_id).await?;
+                    outbox::user_suspended(&q, ctx.tx(), user_id).await?;
                 }
                 Some(false) if live => {
-                    outbox::user_reinstated(ctx.tx(), user_id).await?;
+                    outbox::user_reinstated(&q, ctx.tx(), user_id).await?;
                     republished = true;
                 }
                 _ => {}
             }
             if changed.picture && live && !republished && !profile.suspended() {
-                outbox::owner_profile_changed(ctx.tx(), user_id).await?;
+                outbox::owner_profile_changed(&q, ctx.tx(), user_id).await?;
             }
             Ok(Outcome::Done(Some(json!({
                 "member": member.is_some(),

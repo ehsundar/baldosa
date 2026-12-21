@@ -439,10 +439,7 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
     .execute(&pool)
     .await
     .unwrap();
-    sqlx::query!("DELETE FROM publish_jobs")
-        .execute(&pool)
-        .await
-        .unwrap();
+    forget_publishes(&pool).await;
     let chunk = tiles_core::grid::chunk_of(3, 1);
     let v0 = chunks::state(&pool, chunk).await.unwrap().unwrap().version;
 
@@ -463,13 +460,7 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
     assert_eq!((s.ended, s.expired), (1, 0));
     assert!(s.queued.chunks[&chunk] > v0);
     assert!(s.queued.unpublished.contains(&listing));
-    let jobs: Vec<(String, String)> = sqlx::query!("SELECT kind, key FROM publish_jobs")
-        .fetch_all(&pool)
-        .await
-        .unwrap()
-        .into_iter()
-        .map(|r| (r.kind, r.key))
-        .collect();
+    let jobs = queued_publishes(&pool).await;
     assert!(jobs.contains(&("chunk".into(), chunk.key())));
     assert!(jobs.contains(&("unpublish_listing".into(), listing.to_string())));
     let status = sqlx::query_scalar!("SELECT status FROM rentals")
@@ -715,7 +706,7 @@ async fn ads_from_the_cms_are_attached_to_one_tile(pool: PgPool) {
         let pool = pool.clone();
         async move {
             let mut tx = pool.begin().await.unwrap();
-            let a = ads::apply_saved(&mut tx, &d).await.unwrap();
+            let a = ads::apply_saved(&queue(), &mut tx, &d).await.unwrap();
             tx.commit().await.unwrap();
             a
         }
@@ -812,7 +803,7 @@ async fn ads_from_the_cms_are_attached_to_one_tile(pool: PgPool) {
         .unwrap();
     assert_eq!(moderation, "hidden");
     let mut tx = pool.begin().await.unwrap();
-    assert!(ads::apply_deleted(&mut tx, ad).await.unwrap());
+    assert!(ads::apply_deleted(&queue(), &mut tx, ad).await.unwrap());
     tx.commit().await.unwrap();
     let shown = sqlx::query_scalar!("SELECT listing_id FROM rentals WHERE id = $1", tiles[0])
         .fetch_one(&pool)

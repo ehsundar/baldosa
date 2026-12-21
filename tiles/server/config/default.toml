@@ -96,19 +96,18 @@ initial_width  = 16
 initial_height = 16
 
 [publisher]
-# Drains publish_jobs into the public bucket (tiles/docs/published-content.md §5).
-enabled            = true
-# Safety-net poll; LISTEN/NOTIFY wakes the publisher immediately after a write.
-poll_interval_secs = 30
-# After a drain that claimed no job, wait at least this long before draining again (due jobs may be
-# held by another publisher), so the loop never spins. At most poll_interval_secs.
-idle_min_wait_ms   = 1000
-batch_size         = 200
-# Parallel bucket writes.
-concurrency        = 8
-# Failed jobs retry after retry_base_secs × 2^(attempts − 1), at most retry_max_secs.
-retry_base_secs    = 2
-retry_max_secs     = 300
+# The bus subscription tiles.publisher writes the public projection into the public bucket
+# (tiles/docs/published-content.md §5, ADR-0041). Off: tiles.publish.* messages wait on the bus.
+enabled             = true
+# Parallel bucket writes in a direct rebuild (admin publish --all, the seed).
+concurrency         = 8
+# A failed write retries after retry_base_secs × 2^(attempt − 1), at most retry_max_secs; after
+# max_attempts it is dead (replay it from the Bus admin section).
+retry_base_secs     = 2
+retry_max_secs      = 300
+max_attempts        = 20
+# A world.json request waits this long; requests arriving meanwhile replace it (one write per burst).
+world_debounce_secs = 1
 
 [sweeper]
 # Rental sweeper (tiles/docs/coins-and-rentals.md §6): a bus schedule (`rentals-sweep`) that every interval
@@ -138,21 +137,11 @@ retry_max_ms         = 3_600_000
 max_attempts         = 25
 
 [media]
-# Image worker (media/docs/media-pipeline.md §2.2): concurrency and timeout are in [limits.images].
-worker_enabled      = true
-# Safety-net poll; LISTEN image_jobs wakes the worker immediately after an upload completes.
-poll_interval_secs  = 10
-# A claimed image is retried after this if its worker vanished. Must exceed processing_timeout_secs.
-lease_secs          = 180
-# Storage failures are retried (back-off retry_base_secs × 2^(attempts − 1), at most retry_max_secs);
-# after max_attempts the image fails. Invalid pictures fail at once.
-max_attempts        = 5
-retry_base_secs     = 2
-retry_max_secs      = 300
+# Tile pictures (rendered from the CMS's masters on the bus) and the daily cleanup.
 # WebP lossy quality of the variants; the smallest (64 px) variant uses webp_quality_small.
 webp_quality        = 80
 webp_quality_small  = 85
-# Daily cleanup (media/docs/media-pipeline.md §6, tiles/docs/published-content.md §5.2).
+# Daily cleanup, a bus schedule (media/docs/media-pipeline.md §6, tiles/docs/published-content.md §5.2).
 cleanup_enabled     = true
 cleanup_interval_secs = 86_400
 failed_retention_days = 7
@@ -203,8 +192,6 @@ plan_slug       = "tiles-passes"
 # Shared HMAC key (tiles.cms.secret; the CMS's cms.apps.tiles.secret). Empty: no link.
 secret            = "dev-tiles-cms-secret"
 internal_url      = "http://127.0.0.1:8087"
-# Pictures still waiting for their sizes are queued again this often (bus schedule tile-images-sweep).
-render_sweep_secs = 5
 
 [messaging]
 # Messaging (messaging/docs/messaging.md, ADR-0030): messages to people, such as the rental reminder. Baldosa
@@ -299,7 +286,6 @@ error_bytes   = 4_000
 [limits.cms]
 request_timeout_secs     = 15
 master_bytes             = 67_108_864
-render_batch             = 50
 
 [limits.store]
 # A Store-Signature whose timestamp is further than this from now is refused (401).

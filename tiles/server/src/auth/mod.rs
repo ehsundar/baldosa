@@ -61,7 +61,7 @@ pub async fn resolve(
         Some(m) => m,
         None => join(db, config, caller).await?,
     };
-    if write && let Err(e) = remember(db, caller).await {
+    if write && let Err(e) = remember(db, &config.limits.bus, caller).await {
         // Only a cache of names and pictures: the request goes on.
         tracing::warn!(error = %e, user = %caller.user_id, "could not remember the caller");
     }
@@ -101,10 +101,15 @@ pub async fn join(db: &PgPool, config: &Config, caller: &Caller) -> Result<Membe
 }
 
 /// Brings the caller's row of the people cache up to date; a new picture republishes their tiles.
-async fn remember(db: &PgPool, caller: &Caller) -> Result<(), sqlx::Error> {
+async fn remember(db: &PgPool, limits: &bus::Limits, caller: &Caller) -> Result<(), sqlx::Error> {
     let mut tx = db.begin().await?;
     if people_repo::remember(&mut tx, caller).await? {
-        outbox::owner_profile_changed(&mut tx, caller.user_id).await?;
+        outbox::owner_profile_changed(
+            &crate::publisher::Queue::new(limits),
+            &mut tx,
+            caller.user_id,
+        )
+        .await?;
     }
     tx.commit().await
 }

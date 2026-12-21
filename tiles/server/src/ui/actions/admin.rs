@@ -116,9 +116,9 @@ async fn set_status(ctx: &UiCtx, values: Params, active: bool) -> Result<ActionR
     };
     let actor = Actor::Admin(admin.user_id);
     let outcome = if active {
-        admin::reactivate(&ctx.state.db, actor, user).await
+        admin::reactivate(&ctx.state.db, &ctx.config().limits.bus, actor, user).await
     } else {
-        admin::suspend(&ctx.state.db, actor, user).await
+        admin::suspend(&ctx.state.db, &ctx.config().limits.bus, actor, user).await
     };
     let change = match outcome {
         Ok(c) => c,

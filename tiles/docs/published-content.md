@@ -4,8 +4,8 @@
 **published as static, immutable files** to the public R2 bucket, served at
 `https://baldosa-cdn.ehsandar.dev`. The client reads `world.json`, then chunk files, then tile-detail
 files and images — all from the bucket, never from the API. PostgreSQL remains the source of truth; a
-publisher turns database changes into bucket objects through an outbox. Decision:
-[ADR-0011](../../docs/adr/0011-bucket-first-public-reads.md).
+publisher on the bus turns database changes into bucket objects. Decisions:
+[ADR-0011](../../docs/adr/0011-bucket-first-public-reads.md), [ADR-0041](../../docs/adr/0041-every-queue-is-the-bus.md).
 
 > **Built (ADR-0029):** the tile sheet comes from the CMS (`/content/documents/{listing}`, the ad document); the
 > `l/…` documents below are still published and are the clients' fallback. Chunks stay `schema: 1`: a listing's
@@ -20,8 +20,8 @@ publisher turns database changes into bucket objects through an outbox. Decision
 flowchart LR
     subgraph write[Write path · rare]
         c1[Client] -- action / upload --> api[API]
-        api -- one transaction:<br/>data + publish_jobs --> db[(PostgreSQL)]
-        pub[Publisher task] -- poll jobs --> db
+        api -- one transaction:<br/>data + tiles.publish.* --> db[(PostgreSQL + bus)]
+        pub[tiles.publisher<br/>bus subscription] -- deliveries --> db
         pub -- PUT objects,<br/>then world.json --> r2[(R2 baldosa-public)]
     end
 
@@ -160,16 +160,18 @@ or "Sign in to buy" for visitors).
 
 ## 5. Publisher
 
-### 5.1 Outbox
+### 5.1 Queueing on the bus
 
-Every write that changes public content bumps versions and inserts jobs **in the same transaction**.
+Every write that changes public content bumps versions and publishes `tiles.publish.*` messages on the
+bus **in the same transaction** ([ADR-0041](../../docs/adr/0041-every-queue-is-the-bus.md)), so the message
+exists if and only if the change committed.
 Writers do not spell this out themselves: after writing the change they call the matching helper in
 `tiles::outbox`, which bumps, queues and returns the new versions (for §5.3). "Republish" below
 means: bump `listings.rev` (a key never used before) and queue `listing(id)`; bump every chunk the
 listing is placed in (`listing_tiles` view, whatever its visibility) and queue `chunk(cx,cy)`, since
 chunk entries carry the `rev`; a listing that ends up off the wall but still has a published revision
-also gets `unpublish_listing(id)`. "Withdraw" means: queue `unpublish_listing(id)`; bump the chunks it
-is placed in and queue `chunk(cx,cy)`.
+also gets `unpublish(id)`. "Withdraw" means: queue `unpublish(id)`; bump the chunks it is placed in and
+queue `chunk(cx,cy)`.
 
 | Change | Rule | Helper (`outbox::`) |
 |---|---|---|
@@ -182,47 +184,49 @@ is placed in and queue `chunk(cx,cy)`.
 | User reinstated | republish every listing of the user | `user_reinstated` |
 | User deleted | withdraw every listing of the user, **before** the cascading delete | `user_deleting` |
 | Image ready (worker) | republish every listing showing it (a tile may appear, a detail image is added) | `image_ready` |
-| Picture withdrawn (moderation, user deletion) | delete `i/{image}/` from the bucket | `purge_image` job, queued by `listing_hidden`, `user_suspended`, `user_deleting` |
+| Picture withdrawn (moderation, user deletion) | delete `i/{image}/` from the bucket | `purge-image`, queued by `listing_hidden`, `user_suspended`, `user_deleting` |
 | Image failed (worker) | republish every listing showing it (a detail image drops out; a failed tile image takes the tile off the wall and its objects are removed) | `image_failed` |
 | Rental starts / renews / moves / expires / cancelled | republish the listing; bump and queue the old and the new tile's chunk (an ended rental's listing is archived, never withdrawn) | `rental_changed` |
 | World grown | `world` | `repo::world::grow` |
 
-```sql
-CREATE TABLE publish_jobs (
-  id          bigserial PRIMARY KEY,
-  kind        text NOT NULL,          -- world | chunk | listing | unpublish_listing
-  key         text NOT NULL,          -- '' (world), '0,-1' (chunk) or listing uuid
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  attempts    int NOT NULL DEFAULT 0,
-  last_error  text,
-  run_after   timestamptz NOT NULL DEFAULT now()  -- retry back-off
-);
-```
+| Topic | Payload | Ordering key | Writes |
+|---|---|---|---|
+| `tiles.publish.listing` | `{"listing": id}` | `listing:<id>` | `l/{id}/r{rev}.json` and its sheet, when on the wall |
+| `tiles.publish.unpublish` | `{"listing": id}` | `listing:<id>` | deletes the listing's objects (§5.4) |
+| `tiles.publish.chunk` | `{"chunk": "cx,cy"}` | `chunk:<cx,cy>` | `c/{cx}_{cy}/v{n}.json` (after the listing documents it references), then asks for `world.json` |
+| `tiles.publish.purge-image` | `{"image": id}` | `image:<id>` | deletes `i/{image}/` |
+| `tiles.publish.world` | `{}` | `world` | `world.json` |
 
-`world.json` lists chunk versions, so the publisher rewrites it after **any** chunk change, not only on
-`world` jobs. Because `tile` and `rented_until` are part of `l/{id}/r{rev}.json`, a rental that starts,
+`world.json` lists chunk versions, so every chunk write asks for it, not only world growth. Because `tile` and `rented_until` are part of `l/{id}/r{rev}.json`, a rental that starts,
 renews or moves a listing (M4) must also bump `listings.rev` and queue `listing(id)`.
 
 What is already in the bucket is recorded in the database — `chunks.published_version` /
-`published_tiles` and `listings.published_rev` — which makes publishing idempotent (a job whose version is
-already published writes nothing) and lets `world.json` reference only chunk versions that exist.
+`published_tiles` and `listings.published_rev` — which makes publishing idempotent (a message whose version is
+already published writes nothing, so duplicates cost one read) and lets `world.json` reference only chunk versions that exist.
 Which tiles are occupied comes from one SQL view, `public_tiles`: active rentals whose paid period contains
 `now()` (seed placements until M4).
 
-### 5.2 Loop
+### 5.2 The publisher (`tiles.publisher`)
 
-1. Claim due jobs (`SELECT … WHERE run_after <= now() … FOR UPDATE SKIP LOCKED`), **coalescing** duplicates (ten edits in one chunk → one chunk publish).
+1. The bus delivers each message to the `tiles.publisher` subscription (`tiles::publisher`); deliveries
+   with the same key run in order, so one listing's or one chunk's writes never overtake each other. Ten
+   edits in one chunk are ten messages: the first writes the latest version, the other nine find it
+   written.
 2. Build documents from the database (plain SQL; a chunk's version and tiles come from one repeatable-read
    snapshot), serialise, `PUT` to R2 with `Content-Type: application/json` and the `Cache-Control` from §2.
-3. Order matters: **unpublished listings removed → listing files → chunk files → `world.json` last.** A chunk
-   also writes any listing file it references that is not yet published. A reader can never follow a
+3. Order matters: **listing files → chunk files → `world.json` last.** A chunk writes any listing file it
+   references that is not yet published before itself, then asks for `world.json`; a `world.json` request
+   waits `[publisher] world_debounce_secs` and supersedes the requests still waiting
+   (`bus::Message::supersede`), so a burst of chunk writes is followed by one `world.json`. A reader can never follow a
    reference to a missing object — with one deliberate exception: unpublishing removes a hidden
    listing's objects **before** the chunk that still references it is republished (hidden content must go
    at once, §5.4). Until the new chunk and `world.json` are out (seconds), a client following the old
    chunk gets a 404 for that tile's detail and shows the tile as unavailable.
-4. Delete the jobs; on failure increment `attempts`, record `last_error` and back off
-   (`run_after = now() + min(retry_base_secs × 2^(attempts − 1), retry_max_secs)`, `[publisher]` config).
-   If `world.json` fails, the batch's chunk jobs are kept too, so it is retried.
+4. Failures are the bus's: a storage or database error retries with back-off
+   (`min(retry_base_secs × 2^(attempt − 1), retry_max_secs)`, up to `max_attempts`, `[publisher]`), then
+   the delivery is dead and the Bus admin section replays it. A document that cannot be built (a chunk
+   over `limits.api.chunk_document_bytes`, an invalid tile sheet, an unreadable message) dies at once.
+   A dead delivery holds back the later ones of its key until it is replayed or skipped.
 5. Old versions are deleted after a grace period (24 h) so clients holding an older `world.json` still resolve.
    The daily media cleanup ([Media §6](../../media/docs/media-pipeline.md#6-cleanup)) deletes a chunk version or tile document
    revision once its successor was written more than `[media] superseded_grace_secs` ago. It never deletes the
@@ -231,13 +235,10 @@ Which tiles are occupied comes from one SQL view, `public_tiles`: active rentals
    revision. It deletes nothing when it cannot read `world.json`, and no listing revision when a retained chunk
    cannot be read.
 
-Wake-up: `LISTEN/NOTIFY` on insert (channel `publish_jobs`) for low latency, plus a 30 s poll as a safety
-net and a wake-up when the next back-off expires. After a drain that claimed no job, the publisher sleeps
-at least `[publisher] idle_min_wait_ms` (due jobs may be held by another publisher; it must not spin).
-Typical publish delay: < 2 s. The publisher runs inside `baldosa serve` (`[publisher] enabled`); several
-instances may run at once: jobs are claimed with `SKIP LOCKED`, and `world.json` is built and written
-under a transaction-scoped advisory lock, built only after the lock is taken, so a slower publisher can
-never replace a newer `world.json` with one listing older chunk versions.
+Latency is the bus's (woken by `NOTIFY` at commit): typically < 2 s, plus the `world.json` debounce. The
+subscription runs in tiles' bus role (`[publisher] enabled`); several processes may run it at once, and
+`world.json` is built and written under a transaction-scoped advisory lock, built only after the lock is
+taken, so a slower writer can never replace a newer `world.json` with one listing older chunk versions.
 
 ### 5.3 Read-your-own-writes
 
@@ -252,8 +253,8 @@ The person who just rented or edited a tile should see the change at once, not a
 
 Immutable URLs stay valid in caches, so hiding must actively remove content:
 
-1. Delete `l/{listing}/…` objects, and the images no listing on the wall still shows (`purge_image` jobs,
-   [Media §6.1](../../media/docs/media-pipeline.md#61-moderation)). An `unpublish_listing` job can run after the
+1. Delete `l/{listing}/…` objects, and the images no listing on the wall still shows (`purge-image`,
+   [Media §6.1](../../media/docs/media-pipeline.md#61-moderation)). An `unpublish` message can run after the
    listing came back (hide → failed unpublish → unhide → retry). The publisher therefore checks whether
    the listing is on the wall now: if it is, it deletes only revisions other than the current `rev` and
    `published_rev` and leaves `published_rev` alone; if not, it deletes revisions up to the current `rev`
@@ -268,7 +269,8 @@ Immutable URLs stay valid in caches, so hiding must actively remove content:
 transaction it bumps every chunk version and every listing revision — to at least one more than the
 highest chunk version and listing revision found under `c/` and `l/` in the bucket, so a database
 restored from an older dump never reuses a key written after that dump — queues every chunk that ever
-held content plus `world`, and drains the queue with the same code as the running publisher. Rebuilt content
+held content, with the listing documents they reference, then `world.json` last, directly (not through
+the bus) with the same code as the subscription. Rebuilt content
 may differ from what was published before (a renderer change, a new `schema`), so it must never reuse an
 immutable key; `world.json` keeps pointing at the old versions until the new ones are written. Used after
 a schema change of the published documents (bump `schema`), a new BUI major version, or a database
@@ -279,8 +281,8 @@ current version and every tile detail it references, `HEAD`s the key and writes 
 missing (from the same database state that defined that version), then rewrites `world.json`. Existing
 keys are never rewritten.
 
-Image variants are not regenerated by either (they come from originals, M4). `baldosa tiles admin publish`
-alone drains the queue; `--status` shows its depth, failures and last error.
+Image variants are not regenerated by either (they come from originals, M4). What is queued, failing or
+dead is in the Bus admin section (subscription `tiles.publisher`).
 
 ## 6. Bucket settings
 

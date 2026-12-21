@@ -1,4 +1,4 @@
-//! The daily media cleanup (`media/docs/media-pipeline.md` §6) and the removal of superseded published
+//! The daily media cleanup (`media/docs/media-pipeline.md` §6, a bus schedule) and the removal of superseded published
 //! documents (`tiles/docs/published-content.md` §5.2 step 5).
 //!
 //! Rows are deleted before objects: an image that a listing attached meanwhile is kept (the delete
@@ -6,18 +6,22 @@
 //! the other way round (a row pointing at a deleted object). Uploads and masters are the CMS's
 //! (ADR-0029); Baldosa only owns the tile sizes it renders into `i/`.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet},
+    sync::Arc,
+};
 
+use bus::{Ctx, Delivered, HandlerError, HandlerResult, Outcome};
+use serde_json::json;
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
-use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::{
     config::{Config, MediaConfig},
     published::{self, ChunkDocument, WORLD_KEY, WorldDocument},
     repo::{images, listings},
-    storage::ObjectStore,
+    storage::{ObjectStore, S3Bucket},
 };
 
 /// What one run removed.
@@ -202,20 +206,25 @@ impl<S: ObjectStore> Cleanup<S> {
         self.public.delete(&doomed).await?;
         Ok(doomed.len())
     }
+}
 
-    /// Runs every `cleanup_interval_secs` until `shutdown` turns `true` (first run one interval after
-    /// start-up, so restarts do not hammer the buckets).
-    pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
-        let every = std::time::Duration::from_secs(self.media.cleanup_interval_secs);
-        loop {
-            tokio::select! {
-                _ = shutdown.changed() => return,
-                () = tokio::time::sleep(every) => {}
-            }
-            match self.run_once(OffsetDateTime::now_utc()).await {
-                Ok(report) => tracing::info!(?report, "media cleanup done"),
-                Err(err) => tracing::warn!(error = %err, "media cleanup failed"),
-            }
-        }
-    }
+/// Runs the cleanup every `media.cleanup_interval_secs` (a bus schedule, when `media.cleanup_enabled`).
+pub const TOPIC: &str = "tiles.media.cleanup";
+
+/// `tiles.media.cleanup` → `tiles.media-cleanup`: one full run. A failure is retried by the bus.
+pub async fn handle(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
+    let cleanup = ctx
+        .state::<Arc<Cleanup<S3Bucket>>>()
+        .cloned()
+        .ok_or_else(|| HandlerError::fatal("the bus was built without the media cleanup"))?;
+    let report = cleanup
+        .run_once(OffsetDateTime::now_utc())
+        .await
+        .map_err(HandlerError::retry)?;
+    Ok(Outcome::done_with(json!({
+        "failed_images": report.failed_images,
+        "unreferenced_images": report.unreferenced_images,
+        "orphan_objects": report.orphan_objects,
+        "superseded_documents": report.superseded_documents,
+    })))
 }

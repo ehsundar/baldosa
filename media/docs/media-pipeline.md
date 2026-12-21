@@ -13,7 +13,7 @@ images. Decision: [ADR-0012](../../docs/adr/0012-direct-private-uploads-and-asyn
 > and variants live under `cms/` in the same buckets, and processing runs on the CMS's bus, not on a polling
 > worker. Ads are CMS documents, so "attach by saving the listing" (§2.3 step 6) is now saving the ad in the
 > CMS; Baldosa projects it and renders its **tile picture** (`i/{image}/…`) from the CMS's master on its own bus
-> (`tile-images-render`, swept by `tile-images-sweep`). Baldosa's own upload routes, `upload_slots` and image
+> (`tile-images-render`, asked for when a picture is new or comes back, retried by the bus; ADR-0041). Baldosa's own upload routes, `upload_slots` and image
 > worker are gone. The validation, crop and variant rules below still hold, now in the `media` crate.
 > Details: [Templates and documents §7 and §9](../../cms/docs/content-templates.md#7-media),
 > [ADR-0029](../../docs/adr/0029-cms-templates-and-documents.md).
@@ -123,6 +123,10 @@ All requests are JSON, signed in (cookie + `X-Baldosa-Client`, or bearer). Error
    `outbox::listing_edited`) or `repo::listing_images::replace` when the caller republishes itself.
 
 ### 2.4 Worker behaviour
+
+> Historical: Baldosa's polling worker and its `[media]` worker settings are gone. Processing runs on the
+> CMS's bus (`cms.media-process`) and Baldosa's tile renders on its own (`tiles.tile-images-render`); the
+> validation, decoding and variant rules below still hold, in the `media` crate.
 
 - Runs inside `baldosa serve` (`[media] worker_enabled`), woken by `NOTIFY image_jobs` whenever an image is
   queued, and polls every `poll_interval_secs`. Claims up to `limits.images.worker_concurrency` images

@@ -128,12 +128,14 @@ Rules of thumb:
 - **SQL only, no ORM.** Repositories hold hand-written, compile-time checked queries ([ADR-0009](../../docs/adr/0009-sql-first-no-orm.md)).
 - **Screens and actions share the domain services** with the data API; business rules live in one place.
 - **Process on write, read from the bucket.** Derived data (image variants, accent colours, chunk and tile documents)
-  is computed when it changes and published to R2 through a transactional outbox ([Published content](published-content.md)).
-- **Three background tasks:** the *bus* ([Bus](../../bus/docs/bus.md): schedules, retries and dead letters in our own
-  Postgres; it runs the sweepers — every minute rentals expire and affected chunks are queued), the
-  *publisher* (drains `publish_jobs`, writes bucket objects) and, on the bus, the ad projection and tile-picture
-  renders (`ads-project`, `tile-images-render`, `tile-images-sweep`; uploads themselves are the CMS's since ADR-0029,
-  [Media pipeline](../../media/docs/media-pipeline.md)).
+  is computed when it changes and published to R2 through messages on the bus, published in the change's own
+  transaction ([Published content](published-content.md), ADR-0041).
+- **One background task, the bus** ([Bus](../../bus/docs/bus.md): schedules, retries and dead letters in our own
+  Postgres). Everything in the background is a subscription or a schedule on it: the *publisher*
+  (`tiles.publisher`, writes bucket objects), the sweepers (every minute rentals expire and affected chunks
+  are queued), the ad projection and tile-picture renders (`ads-project`, `tile-images-render`; uploads
+  themselves are the CMS's since ADR-0029, [Media pipeline](../../media/docs/media-pipeline.md)) and the daily
+  media cleanup (`media-cleanup`).
 
 ## 4. Client internals
 

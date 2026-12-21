@@ -206,11 +206,9 @@ Override any value with `tiles.limits.<GROUP>.<KEY>`, e.g. `tiles.limits.images.
 Content links (ADR-0029, [Templates and documents](../../cms/docs/content-templates.md) §11):
 
 - Baldosa `[limits.cms]`: `request_timeout_secs` (calls to the CMS's internal API), `master_bytes` (largest
-  master picture it will download to render a tile picture), `render_batch` (tile pictures per sweep). The
-  CMS's document events arrive on the bus.
-- Finexito `[limits.cms]`: `request_timeout_secs`, `sweep_batch` (descriptions
-  re-sent per sweep) and `resync_after_secs` (how old a pending description must be before the sweep re-sends
-  it); plus `[limits.bus]`. Override with `todos.limits.cms.<KEY>`.
+  master picture it will download to render a tile picture). The CMS's document events arrive on the bus.
+- Finexito `[limits.cms]`: `request_timeout_secs`; plus `[limits.bus]`. Override with
+  `todos.limits.cms.<KEY>`.
 - The CMS: `[limits.documents]` (fields per template, text and Markdown sizes, items per list field,
   documents per owner, document size, projection text, page size, revisions kept, signature tolerance), `[limits.images]` (as §2) and `[limits.bus]`; override with `cms.limits.<GROUP>.<KEY>`.
 

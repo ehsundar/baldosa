@@ -11,7 +11,6 @@ use tiles::{
     db::MIGRATOR,
     outbox::{self, Queued},
     published::{ChunkDocument, ListingDocument, WorldDocument},
-    publisher::Publisher,
     storage::MemoryStore,
 };
 use tiles_core::grid::ChunkCoord;
@@ -20,7 +19,7 @@ use uuid::Uuid;
 struct Wall {
     pool: PgPool,
     store: MemoryStore,
-    publisher: Publisher<MemoryStore>,
+    bus: bus::Bus,
     ana: Uuid,
     /// Ana's listing at (3, 1), chunk (0,0).
     bakery: Uuid,
@@ -44,13 +43,15 @@ impl Wall {
             .await?
             .rows_affected();
             assert_eq!(n, 1, "the picture was queued to be rendered again");
-            outbox::image_ready(c, image).await
+            outbox::image_ready(&queue(), c, image).await
         })
         .await;
         self.publish().await;
     }
 
     async fn new(pool: PgPool) -> Self {
+        let store = MemoryStore::new();
+        let bus = publisher_bus(&pool, store.clone(), &Config::defaults().unwrap()).await;
         world(&pool).await;
         let ana = user(&pool, "Ana").await;
         let ben = user(&pool, "Ben").await;
@@ -58,12 +59,10 @@ impl Wall {
         let flat_image = ready_image(&pool, ben, "#F59E0B").await;
         let bakery = placed_listing(&pool, ana, "Ana's bakery", &[bakery_image], (3, 1)).await;
         let flat = placed_listing(&pool, ben, "Lisbon flat", &[flat_image], (1, 2)).await;
-        let store = MemoryStore::new();
-        let publisher = Publisher::new(pool.clone(), store.clone(), &Config::defaults().unwrap());
         let wall = Self {
             pool,
             store,
-            publisher,
+            bus,
             ana,
             bakery,
             bakery_image,
@@ -74,9 +73,9 @@ impl Wall {
     }
 
     async fn publish(&self) {
-        let r = self.publisher.drain().await.unwrap();
-        assert_eq!(r.failed, 0);
-        assert_eq!(pending_jobs(&self.pool).await, 0);
+        run_publisher(&self.pool, &self.bus).await;
+        assert_eq!(dead_publishes(&self.pool).await, 0);
+        assert_eq!(pending_publishes(&self.pool).await, 0);
         assert!(self.store.rewritten_immutable().is_empty());
     }
 
@@ -131,13 +130,7 @@ impl Wall {
     }
 
     async fn jobs(&self) -> Vec<(String, String)> {
-        sqlx::query!("SELECT kind, key FROM publish_jobs ORDER BY kind, key")
-            .fetch_all(&self.pool)
-            .await
-            .unwrap()
-            .into_iter()
-            .map(|r| (r.kind, r.key))
-            .collect()
+        queued_publishes(&self.pool).await
     }
 }
 
@@ -154,7 +147,7 @@ async fn an_accent_change_republishes_listing_and_chunk(pool: PgPool) {
             )
             .execute(&mut *c)
             .await?;
-            outbox::accent_changed(c, bakery).await
+            outbox::accent_changed(&queue(), c, bakery).await
         })
         .await;
     // Two listings were placed in (0,0): version 2 → 3; the bakery: r1 → r2.
@@ -199,7 +192,7 @@ async fn an_owner_rename_republishes_every_listing_they_own(pool: PgPool) {
             )
             .execute(&mut *c)
             .await?;
-            outbox::owner_profile_changed(c, ana).await
+            outbox::owner_profile_changed(&queue(), c, ana).await
         })
         .await;
     assert_eq!(
@@ -230,7 +223,7 @@ async fn suspending_and_reinstating_a_user(pool: PgPool) {
             )
             .execute(&mut *c)
             .await?;
-            outbox::user_suspended(c, ana).await
+            outbox::user_suspended(&queue(), c, ana).await
         })
         .await;
     assert_eq!(
@@ -249,7 +242,7 @@ async fn suspending_and_reinstating_a_user(pool: PgPool) {
         )
         .execute(&mut *c)
         .await?;
-        outbox::user_reinstated(c, ana).await
+        outbox::user_reinstated(&queue(), c, ana).await
     })
     .await;
     w.publish().await;
@@ -278,7 +271,7 @@ async fn hiding_and_unhiding_a_listing(pool: PgPool) {
         )
         .execute(&mut *c)
         .await?;
-        outbox::listing_hidden(c, bakery).await
+        outbox::listing_hidden(&queue(), c, bakery).await
     })
     .await;
     assert_eq!(
@@ -301,7 +294,7 @@ async fn hiding_and_unhiding_a_listing(pool: PgPool) {
         )
         .execute(&mut *c)
         .await?;
-        outbox::listing_unhidden(c, bakery).await
+        outbox::listing_unhidden(&queue(), c, bakery).await
     })
     .await;
     w.publish().await;
@@ -330,7 +323,7 @@ async fn a_ready_tile_image_puts_the_listing_on_the_wall(pool: PgPool) {
 
     w.change(async |c| {
             sqlx::query!("UPDATE images SET status = 'ready', accent_color = '#22C55E', ready_at = now() WHERE id = $1", image).execute(&mut *c).await?;
-            outbox::image_ready(c, image).await
+            outbox::image_ready(&queue(), c, image).await
         })
     .await;
     w.publish().await;
@@ -355,7 +348,7 @@ async fn a_failed_image_leaves_the_tile_detail_or_the_wall(pool: PgPool) {
         )
         .execute(&mut *c)
         .await?;
-        outbox::listing_edited(c, w.bakery).await
+        outbox::listing_edited(&queue(), c, w.bakery).await
     })
     .await;
     w.publish().await;
@@ -367,7 +360,7 @@ async fn a_failed_image_leaves_the_tile_detail_or_the_wall(pool: PgPool) {
         )
         .execute(&mut *c)
         .await?;
-        outbox::image_failed(c, detail_image).await
+        outbox::image_failed(&queue(), c, detail_image).await
     })
     .await;
     w.publish().await;
@@ -384,7 +377,7 @@ async fn a_failed_image_leaves_the_tile_detail_or_the_wall(pool: PgPool) {
             )
             .execute(&mut *c)
             .await?;
-            outbox::image_failed(c, tile_image).await
+            outbox::image_failed(&queue(), c, tile_image).await
         })
         .await;
     assert!(q.unpublished.contains(&w.bakery));
@@ -402,7 +395,7 @@ async fn deleting_a_user_removes_their_tiles(pool: PgPool) {
         // Queue first (the cascade removes what the helper needs), then delete. Ana rented tiles, so
         // her ledger rows keep the user row itself (accounts are ON DELETE RESTRICT); her listings
         // and rentals go, as the user cascade would remove them.
-        let q = outbox::user_deleting(&mut *c, ana).await?;
+        let q = outbox::user_deleting(&queue(), &mut *c, ana).await?;
         sqlx::query!("DELETE FROM rentals WHERE renter_id = $1", ana)
             .execute(&mut *c)
             .await?;
@@ -430,7 +423,7 @@ async fn changes_with_nothing_on_the_wall_queue_nothing(pool: PgPool) {
     let w = Wall::new(pool).await;
     let nobody = user(&w.pool, "Nobody").await;
     let q = w
-        .change(async |c| outbox::owner_profile_changed(c, nobody).await)
+        .change(async |c| outbox::owner_profile_changed(&queue(), c, nobody).await)
         .await;
     assert_eq!(q, Queued::default());
     assert!(w.jobs().await.is_empty());

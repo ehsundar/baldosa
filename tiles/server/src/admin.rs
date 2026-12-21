@@ -10,6 +10,7 @@ use uuid::Uuid;
 use crate::{
     coins::Actor,
     outbox::{self, Queued},
+    publisher::Queue,
     repo::{
         audit, listings, members, reports,
         world::{self, WorldError},
@@ -37,16 +38,26 @@ pub struct StatusChange {
 
 /// Suspends `user`: status `suspended`, every session deleted, their tiles withdrawn from the wall
 /// (`outbox::user_suspended`). The caller evicts the user from the session cache.
-pub async fn suspend(db: &PgPool, actor: Actor, user: Uuid) -> Result<StatusChange, AdminError> {
+pub async fn suspend(
+    db: &PgPool,
+    limits: &bus::Limits,
+    actor: Actor,
+    user: Uuid,
+) -> Result<StatusChange, AdminError> {
     if actor.user_id() == Some(user) {
         return Err(AdminError::SelfSuspension);
     }
-    set_active(db, actor, user, false).await
+    set_active(db, limits, actor, user, false).await
 }
 
 /// Reactivates `user`: sign-in works again and their tiles return (`outbox::user_reinstated`).
-pub async fn reactivate(db: &PgPool, actor: Actor, user: Uuid) -> Result<StatusChange, AdminError> {
-    set_active(db, actor, user, true).await
+pub async fn reactivate(
+    db: &PgPool,
+    limits: &bus::Limits,
+    actor: Actor,
+    user: Uuid,
+) -> Result<StatusChange, AdminError> {
+    set_active(db, limits, actor, user, true).await
 }
 
 /// What a moderation change did.
@@ -111,9 +122,12 @@ async fn set_visible(
         });
     }
     let (queued, resolved_reports) = if visible {
-        (outbox::listing_unhidden(&mut tx, listing).await?, 0)
+        (
+            outbox::listing_unhidden(&Queue::new(limits), &mut tx, listing).await?,
+            0,
+        )
     } else {
-        let q = outbox::listing_hidden(&mut tx, listing).await?;
+        let q = outbox::listing_hidden(&Queue::new(limits), &mut tx, listing).await?;
         let n = reports::resolve_all_of_listing(&mut *tx, listing, actor.user_id()).await?;
         (q, n)
     };
@@ -223,6 +237,7 @@ pub async fn grow_world(
 ) -> Result<(WorldBounds, WorldBounds), WorldError> {
     let mut tx = db.begin().await?;
     let (before, after) = world::grow(
+        config,
         &mut tx,
         growth,
         &world::growth_limits(config),
@@ -250,6 +265,7 @@ fn via(actor: Actor) -> &'static str {
 
 async fn set_active(
     db: &PgPool,
+    limits: &bus::Limits,
     actor: Actor,
     user: Uuid,
     active: bool,
@@ -262,9 +278,9 @@ async fn set_active(
         return Ok(StatusChange::default());
     }
     let queued = if active {
-        outbox::user_reinstated(&mut tx, user).await?
+        outbox::user_reinstated(&Queue::new(limits), &mut tx, user).await?
     } else {
-        outbox::user_suspended(&mut tx, user).await?
+        outbox::user_suspended(&Queue::new(limits), &mut tx, user).await?
     };
     let summary = members::summary(&mut *tx, user)
         .await?

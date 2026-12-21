@@ -133,12 +133,10 @@ browsing from the bucket; everything that writes fails until it starts again.
 
 ## The bucket looks wrong or stale
 
-Check the publisher queue, then restore or rebuild if needed (both are safe to run at any time; they only
-write objects derived from the database and never rewrite an existing immutable key):
-
-```bash
-platform run tiles admin publish --status
-```
+Check the publisher in the admin site's Bus section (subscription `tiles.publisher`: what is waiting,
+failing or dead; replay a dead delivery there once its cause is fixed). Then restore or rebuild if needed
+(both are safe to run at any time; they only write objects derived from the database and never rewrite an
+existing immutable key).
 
 Objects missing from the bucket (deleted by accident): write back only what is missing.
 

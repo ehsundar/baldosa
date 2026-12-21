@@ -7,9 +7,10 @@
 //! cms.document.saved       ──▶ `tiles.ads-project`        ([`project`]): upsert the listing, queue its picture
 //! cms.document.deleted     ──▶ `tiles.ads-project`        ([`project`]): withdraw and delete the listing
 //! tiles.tile-images.render ──▶ `tiles.tile-images-render` ([`render`]): master → i/{id}/{size}.webp, ready
-//! tiles.tile-images.sweep  ──▶ `tiles.tile-images-sweep`  ([`sweep`], every cms.render_sweep_secs):
-//!                              pictures still waiting (or back on the wall after moderation) are queued again
 //! ```
+//!
+//! A render is asked for when a picture is new or comes back on the wall after moderation
+//! ([`queue_renders`]); the bus retries it and dead-letters what keeps failing.
 //!
 //! The CMS's events come from the one bus (ADR-0034); documents of other templates are skipped, and
 //! `cms resend` there publishes them again.
@@ -25,6 +26,7 @@ use uuid::Uuid;
 use crate::{
     config::Config,
     outbox, published,
+    publisher::Queue,
     repo::images::{self, CropJson, Ready},
     storage::{CACHE_IMMUTABLE, ObjectStore, S3Bucket, WEBP},
 };
@@ -32,7 +34,6 @@ use crate::{
 pub const DOCUMENT_SAVED: &str = "cms.document.saved";
 pub const DOCUMENT_DELETED: &str = "cms.document.deleted";
 pub const RENDER: &str = "tiles.tile-images.render";
-pub const SWEEP: &str = "tiles.tile-images.sweep";
 /// The CMS template of ads.
 pub const TEMPLATE: &str = "tiles.ad";
 pub const SIGNATURE_HEADER: &str = "cms-signature";
@@ -43,6 +44,7 @@ pub struct Services {
     pub config: Arc<Config>,
     pub public: S3Bucket,
     pub http: reqwest::Client,
+    pub queue: Queue,
 }
 
 impl Services {
@@ -51,6 +53,7 @@ impl Services {
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(config.limits.cms.request_timeout_secs))
                 .build()?,
+            queue: Queue::new(&config.limits.bus),
             config,
             public,
         })
@@ -106,6 +109,7 @@ pub enum Applied {
 /// Writes the listing for `d` in `conn`'s transaction and queues the bucket updates. Ignores older
 /// versions; an ad whose tile picture is not ready yet waits for the event that says it is.
 pub async fn apply_saved(
+    q: &Queue,
     conn: &mut sqlx::PgConnection,
     d: &SavedDoc,
 ) -> Result<Applied, sqlx::Error> {
@@ -223,9 +227,9 @@ pub async fn apply_saved(
     .fetch_one(&mut *conn)
     .await?;
     match (was_hidden, now_hidden) {
-        (false, true) => outbox::listing_hidden(conn, d.document_id).await?,
-        (true, false) => outbox::listing_unhidden(conn, d.document_id).await?,
-        _ => outbox::listing_edited(conn, d.document_id).await?,
+        (false, true) => outbox::listing_hidden(q, conn, d.document_id).await?,
+        (true, false) => outbox::listing_unhidden(q, conn, d.document_id).await?,
+        _ => outbox::listing_edited(q, conn, d.document_id).await?,
     };
     Ok(Applied::Projected { render })
 }
@@ -236,14 +240,18 @@ struct DeletedDoc {
 }
 
 /// Takes the listing off the wall and deletes it (its rental keeps the tile, empty).
-pub async fn apply_deleted(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
+pub async fn apply_deleted(
+    q: &Queue,
+    conn: &mut sqlx::PgConnection,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
     let exists = sqlx::query_scalar!("SELECT id FROM listings WHERE id = $1 FOR UPDATE", id)
         .fetch_optional(&mut *conn)
         .await?;
     if exists.is_none() {
         return Ok(false);
     }
-    outbox::withdraw_listings(conn, &[id]).await?;
+    outbox::withdraw_listings(q, conn, &[id]).await?;
     let tiles = sqlx::query!(
         "UPDATE rentals SET listing_id = NULL WHERE listing_id = $1 RETURNING x, y",
         id
@@ -255,27 +263,25 @@ pub async fn apply_deleted(conn: &mut sqlx::PgConnection, id: Uuid) -> Result<bo
         .await?;
     if !tiles.is_empty() {
         let t: Vec<(i32, i32)> = tiles.iter().map(|r| (r.x, r.y)).collect();
-        outbox::rental_changed(conn, &[], &t).await?;
+        outbox::rental_changed(q, conn, &[], &t).await?;
     }
     Ok(true)
 }
 
 /// `ads-project`: `cms.document.saved` and `cms.document.deleted`, in the delivery's transaction.
 pub async fn project(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let q = services(ctx)?.queue.clone();
     if msg.topic == DOCUMENT_DELETED {
         let d: DeletedDoc = msg.payload_as()?;
-        let done = apply_deleted(ctx.tx(), d.document_id).await?;
+        let done = apply_deleted(&q, ctx.tx(), d.document_id).await?;
         return Ok(Outcome::done_with(json!({ "deleted": done })));
     }
     let d: SavedDoc = msg.payload_as()?;
-    match apply_saved(ctx.tx(), &d).await? {
+    match apply_saved(&q, ctx.tx(), &d).await? {
         Applied::Skipped(why) => Ok(Outcome::Skip(why)),
         Applied::Projected { render } => {
             if let Some(id) = render {
-                ctx.publish(
-                    bus::Message::new(RENDER, json!({ "image_id": id })).key(id.to_string()),
-                )
-                .await?;
+                queue_renders(&q, ctx.tx(), &[id]).await?;
             }
             Ok(Outcome::done_with(
                 json!({ "listing": d.document_id, "render": render }),
@@ -360,17 +366,12 @@ pub async fn fetch_and_project(
     .await?;
     let d: SavedDoc =
         serde_json::from_slice(&body).map_err(|e| CmsError::Unavailable(e.to_string()))?;
-    let publisher = bus::Publisher::new(crate::db::SCHEMA, config.limits.bus.clone());
+    let queue = Queue::new(&config.limits.bus);
     let run = async {
         let mut tx = db.begin().await?;
-        let applied = apply_saved(&mut tx, &d).await?;
+        let applied = apply_saved(&queue, &mut tx, &d).await?;
         if let Applied::Projected { render: Some(img) } = &applied {
-            publisher
-                .publish(
-                    &mut tx,
-                    bus::Message::new(RENDER, json!({ "image_id": img })).key(img.to_string()),
-                )
-                .await?;
+            queue_renders(&queue, &mut tx, &[*img]).await?;
         }
         tx.commit().await?;
         Ok::<Applied, anyhow::Error>(applied)
@@ -394,7 +395,12 @@ fn hex(b: &[u8]) -> String {
 pub async fn render(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let m: RenderMsg = msg.payload_as()?;
     let s = services(ctx)?;
-    let (config, public, http) = (s.config.clone(), s.public.clone(), s.http.clone());
+    let (config, public, http, queue) = (
+        s.config.clone(),
+        s.public.clone(),
+        s.http.clone(),
+        s.queue.clone(),
+    );
     let status = sqlx::query_scalar!("SELECT status FROM images WHERE id = $1", m.image_id)
         .fetch_optional(ctx.tx())
         .await?;
@@ -420,7 +426,7 @@ pub async fn render(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
                 Some("the CMS has no master"),
             )
             .await?;
-            outbox::image_failed(ctx.tx(), m.image_id).await?;
+            outbox::image_failed(&queue, ctx.tx(), m.image_id).await?;
             return Ok(Outcome::done_with(json!({ "failed": "no master" })));
         }
         Err(CmsError::Unavailable(e)) => return Err(HandlerError::Retry(e)),
@@ -467,7 +473,7 @@ pub async fn render(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         },
     )
     .await?;
-    outbox::image_ready(ctx.tx(), m.image_id).await?;
+    outbox::image_ready(&queue, ctx.tx(), m.image_id).await?;
     Ok(Outcome::done_with(json!({
         "accent_color": rendered.accent_color,
         "master_bytes": side,
@@ -475,31 +481,20 @@ pub async fn render(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     })))
 }
 
-/// `tile-images.sweep`: pictures waiting for their sizes (new, or back on the wall after their
-/// variants were purged) are queued for [`render`]; each is leased so it is queued once at a time.
-pub async fn sweep(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
-    let s = services(ctx)?;
-    let batch = s.config.limits.cms.render_batch;
-    let lease = i64::try_from(s.config.bus.lease_secs.saturating_mul(2)).unwrap_or(i64::MAX);
-    let ids = sqlx::query_scalar!(
-        "UPDATE images SET run_after = now() + make_interval(secs => $2::bigint::double precision)
-         WHERE id IN (
-             SELECT id FROM images WHERE status = 'processing' AND run_after <= now()
-             ORDER BY run_after LIMIT $1 FOR UPDATE SKIP LOCKED
-         )
-         RETURNING id",
-        batch,
-        lease
-    )
-    .fetch_all(ctx.tx())
-    .await?;
-    for id in &ids {
-        ctx.publish(bus::Message::new(RENDER, json!({ "image_id": id })).key(id.to_string()))
-            .await?;
+/// Asks for a render of each picture (`tiles.tile-images.render`), in `conn`'s transaction. One
+/// picture's renders run in order (key = its id); a render of a picture that is no longer waiting
+/// does nothing.
+pub async fn queue_renders(
+    q: &Queue,
+    conn: &mut sqlx::PgConnection,
+    images: &[Uuid],
+) -> Result<(), sqlx::Error> {
+    for id in images {
+        q.publish(
+            &mut *conn,
+            bus::Message::new(RENDER, json!({ "image_id": id })).key(id.to_string()),
+        )
+        .await?;
     }
-    if ids.is_empty() {
-        Ok(Outcome::Skip("nothing waiting".into()))
-    } else {
-        Ok(Outcome::done_with(json!({ "queued": ids.len() })))
-    }
+    Ok(())
 }

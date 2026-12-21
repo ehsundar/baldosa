@@ -12,6 +12,7 @@ use crate::{
     config::Config,
     events,
     outbox::{self, Queued},
+    publisher::Queue,
     repo::{listings as repo, rentals, reports},
 };
 
@@ -174,7 +175,7 @@ async fn attach_once(
         .await?;
     }
     tiles.push((r.x, r.y));
-    let queued = outbox::rental_changed(&mut tx, &republish, &tiles).await?;
+    let queued = outbox::rental_changed(&Queue::new(limits), &mut tx, &republish, &tiles).await?;
     tx.commit().await?;
     Ok(Saved {
         listing: id,

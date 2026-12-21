@@ -1,10 +1,11 @@
-//! The publisher against real Postgres and an in-memory bucket: reference order, coalescing,
-//! idempotency (no double publish), retries and unpublishing.
+//! The publisher on the bus (ADR-0041) against real Postgres and an in-memory bucket: reference
+//! order, coalescing, idempotency (no double publish), retries, dead letters and unpublishing.
 #![allow(clippy::unwrap_used)]
 
 mod common;
 
 use common::*;
+use serde_json::json;
 use sqlx::PgPool;
 use tiles::{
     config::Config,
@@ -12,27 +13,51 @@ use tiles::{
     outbox,
     published::{ChunkDocument, ListingDocument, WorldDocument},
     publisher::{self, Publisher},
-    repo::publish_jobs::{self, JobKind},
     storage::{CACHE_IMMUTABLE, CACHE_MUTABLE, JSON, MemoryStore},
 };
 use tiles_core::grid::{ChunkCoord, chunk_of};
 use uuid::Uuid;
 
-/// The publisher, with failed jobs waiting at least a minute (tests make them due by hand): with the
-/// default 2 s, a drain over a slow link to the database (the dev database over the VPN) outlasts the
-/// back-off, and a failed job is due again within the same drain.
-fn publisher(pool: &PgPool, store: &MemoryStore) -> Publisher<MemoryStore> {
-    let mut config = Config::defaults().unwrap();
-    config.publisher.retry_base_secs = 60;
-    Publisher::new(pool.clone(), store.clone(), &config)
+/// The publisher's bus over `store`. Built before the changes it publishes.
+async fn bus_for(pool: &PgPool, store: &MemoryStore) -> bus::Bus {
+    publisher_bus(pool, store.clone(), &Config::defaults().unwrap()).await
 }
 
-/// A publisher that claims `batch_size` jobs per batch.
-fn small_batches(pool: &PgPool, store: &MemoryStore, batch_size: u32) -> Publisher<MemoryStore> {
-    let mut config = Config::defaults().unwrap();
-    config.publisher.batch_size = batch_size;
-    config.publisher.retry_base_secs = 60;
-    Publisher::new(pool.clone(), store.clone(), &config)
+/// Runs only what is due without forcing retries: a failed delivery keeps backing off.
+async fn run_due(pool: &PgPool, bus: &bus::Bus) {
+    loop {
+        sqlx::query(
+            "UPDATE bus.deliveries SET next_attempt_at = now()
+             WHERE subscription = 'tiles.publisher' AND status = 'pending'",
+        )
+        .execute(pool)
+        .await
+        .unwrap();
+        if bus.drain().await.unwrap() == 0 {
+            return;
+        }
+    }
+}
+
+/// The publisher's delivery of the latest message on `topic`: `(status, attempts, last_error)`.
+async fn delivery(pool: &PgPool, topic: &str) -> (String, i32, Option<String>) {
+    sqlx::query_as(
+        "SELECT d.status, d.attempts, d.last_error FROM bus.deliveries d
+         JOIN bus.messages m ON m.id = d.message_id
+         WHERE d.subscription = 'tiles.publisher' AND m.topic = $1
+         ORDER BY d.id DESC LIMIT 1",
+    )
+    .bind(topic)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// Queues `chunk` for publishing, as a writer would.
+async fn queue_chunk(pool: &PgPool, chunk: ChunkCoord) {
+    let mut tx = pool.begin().await.unwrap();
+    queue().chunks(&mut tx, &[chunk]).await.unwrap();
+    tx.commit().await.unwrap();
 }
 
 async fn chunk_version(pool: &PgPool, (cx, cy): (i32, i32)) -> i64 {
@@ -56,7 +81,9 @@ async fn hide(pool: &PgPool, listing: Uuid) {
     .execute(&mut *tx)
     .await
     .unwrap();
-    outbox::listing_hidden(&mut tx, listing).await.unwrap();
+    outbox::listing_hidden(&queue(), &mut tx, listing)
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
 }
 
@@ -83,15 +110,14 @@ async fn three_listings(pool: &PgPool) -> (Uuid, Uuid, Uuid) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    let (a, b, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
-    let report = publisher(&pool, &store).drain().await.unwrap();
-    // 3 listing jobs + 3 chunk jobs (two coalesce into chunk 0,0).
-    assert_eq!(report.claimed, 6);
-    assert_eq!(report.completed, 6);
-    assert_eq!(report.failed, 0);
-    assert_eq!(pending_jobs(&pool).await, 0);
+    let bus = bus_for(&pool, &store).await;
+    let (a, b, c) = three_listings(&pool).await;
+    // 3 listing + 3 chunk messages (the second chunk (0,0) finds its version written), and one
+    // world.json for the three requests the chunks made.
+    run_publisher(&pool, &bus).await;
+    assert_eq!(pending_publishes(&pool).await, 0);
+    assert_eq!(dead_publishes(&pool).await, 0);
 
     let puts = store.puts();
     // Per listing: the tile detail and its pre-built BUI sheet; then 2 chunks and world.json.
@@ -159,40 +185,34 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn republishing_the_same_versions_writes_nothing_but_world(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    three_listings(&pool).await;
     let store = MemoryStore::new();
-    let p = publisher(&pool, &store);
-    p.drain().await.unwrap();
+    let bus = bus_for(&pool, &store).await;
+    three_listings(&pool).await;
+    run_publisher(&pool, &bus).await;
     store.clear_puts();
 
-    // Duplicate jobs for already-published versions: no immutable object is rewritten.
-    publish_jobs::enqueue(&pool, JobKind::Chunk, "0,0")
-        .await
-        .unwrap();
-    publish_jobs::enqueue(&pool, JobKind::Chunk, "0,0")
-        .await
-        .unwrap();
-    let r = p.drain().await.unwrap();
-    assert_eq!((r.claimed, r.completed), (2, 2));
+    // Duplicate requests for already-published versions: no immutable object is rewritten.
+    queue_chunk(&pool, ChunkCoord { cx: 0, cy: 0 }).await;
+    queue_chunk(&pool, ChunkCoord { cx: 0, cy: 0 }).await;
+    assert_eq!(run_publisher(&pool, &bus).await, 3); // two chunks, one world.json
     assert_eq!(store.puts(), vec!["world.json"]);
 
     // Nothing queued: nothing happens.
     store.clear_puts();
-    assert_eq!(p.drain().await.unwrap().claimed, 0);
+    assert_eq!(run_publisher(&pool, &bus).await, 0);
     assert!(store.puts().is_empty());
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn edits_publish_new_versions_and_keep_old_ones(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    let (a, _, _) = three_listings(&pool).await;
     let store = MemoryStore::new();
-    let p = publisher(&pool, &store);
-    p.drain().await.unwrap();
+    let bus = bus_for(&pool, &store).await;
+    let (a, _, _) = three_listings(&pool).await;
+    run_publisher(&pool, &bus).await;
     store.clear_puts();
 
-    // Ten edits in one chunk coalesce into one listing and one chunk publish.
+    // Ten edits in one chunk: the first listing and chunk messages write the latest versions, the
+    // other nine of each find them written, and one world.json follows.
     for i in 0..10 {
         retitle(
             &pool,
@@ -202,8 +222,7 @@ async fn edits_publish_new_versions_and_keep_old_ones(pool: PgPool) {
         )
         .await;
     }
-    let r = p.drain().await.unwrap();
-    assert_eq!(r.claimed, 20);
+    run_publisher(&pool, &bus).await;
     assert_eq!(
         store.puts(),
         vec![
@@ -223,15 +242,16 @@ async fn edits_publish_new_versions_and_keep_old_ones(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn a_chunk_job_alone_publishes_the_listing_documents_it_references(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
+async fn a_chunk_alone_publishes_the_listing_documents_it_references(pool: PgPool) {
+    let store = MemoryStore::new();
+    let bus = bus_for(&pool, &store).await;
     let (a, b, _) = three_listings(&pool).await;
-    sqlx::query!("DELETE FROM publish_jobs WHERE kind = 'listing'")
+    sqlx::query("DELETE FROM bus.messages WHERE topic = $1")
+        .bind(publisher::LISTING)
         .execute(&pool)
         .await
         .unwrap();
-    let store = MemoryStore::new();
-    publisher(&pool, &store).drain().await.unwrap();
+    run_publisher(&pool, &bus).await;
     let puts = store.puts();
     let chunk_at = puts.iter().position(|k| k == "c/0_0/v2.json").unwrap();
     for id in [a, b] {
@@ -245,77 +265,58 @@ async fn a_chunk_job_alone_publishes_the_listing_documents_it_references(pool: P
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn failed_chunks_retry_and_world_never_references_them(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    three_listings(&pool).await;
     let store = MemoryStore::new();
+    let bus = bus_for(&pool, &store).await;
+    three_listings(&pool).await;
     store.fail_puts_matching("c/-1_-1/");
-    let p = publisher(&pool, &store);
-    let r = p.drain().await.unwrap();
-    assert_eq!(r.failed, 1);
+    run_due(&pool, &bus).await;
 
     // world.json lists only what exists in the bucket.
     let world = world_doc(&store);
     assert_eq!(world.chunks.keys().collect::<Vec<_>>(), vec!["0,0"]);
-    let job = sqlx::query!(
-        r#"SELECT key, attempts, last_error AS "last_error!", run_after > now() AS "later!" FROM publish_jobs"#
-    )
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert_eq!(
-        (job.key.as_str(), job.attempts, job.later),
-        ("-1,-1", 1, true)
-    );
-    assert!(
-        job.last_error.contains("injected failure"),
-        "{}",
-        job.last_error
-    );
+    let (status, attempts, error) = delivery(&pool, publisher::CHUNK).await;
+    assert_eq!((status.as_str(), attempts), ("failed", 1));
+    assert!(error.unwrap_or_default().contains("injected failure"));
 
     // Backing off: not retried until due.
-    assert_eq!(p.drain().await.unwrap().claimed, 0);
+    run_due(&pool, &bus).await;
+    assert_eq!(delivery(&pool, publisher::CHUNK).await.1, 1);
 
     store.heal();
-    make_jobs_due(&pool).await;
-    let r = p.drain().await.unwrap();
-    assert_eq!((r.completed, r.failed), (1, 0));
-    assert_eq!(pending_jobs(&pool).await, 0);
+    run_publisher(&pool, &bus).await;
+    assert_eq!(pending_publishes(&pool).await, 0);
     assert_eq!(world_doc(&store).chunks.len(), 2);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn a_failed_world_write_keeps_its_jobs(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    three_listings(&pool).await;
+async fn a_failed_world_write_is_retried(pool: PgPool) {
     let store = MemoryStore::new();
+    let bus = bus_for(&pool, &store).await;
+    three_listings(&pool).await;
     store.fail_puts_matching("world.json");
-    let p = publisher(&pool, &store);
-    let r = p.drain().await.unwrap();
-    // Listing jobs are done; chunk jobs wait for world.json.
-    assert_eq!((r.completed, r.failed), (3, 3));
+    run_due(&pool, &bus).await;
+    assert_eq!(delivery(&pool, publisher::WORLD).await.0, "failed");
     store.heal();
     store.clear_puts();
-    make_jobs_due(&pool).await;
-    p.drain().await.unwrap();
+    run_publisher(&pool, &bus).await;
     // Chunks were already published: only world.json is written.
     assert_eq!(store.puts(), vec!["world.json"]);
     assert_eq!(world_doc(&store).chunks.len(), 2);
-    assert_eq!(pending_jobs(&pool).await, 0);
+    assert_eq!(pending_publishes(&pool).await, 0);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn unpublishing_removes_listing_objects_and_the_tile(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    let (a, _, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
-    let p = publisher(&pool, &store);
-    p.drain().await.unwrap();
+    let bus = bus_for(&pool, &store).await;
+    let (a, _, c) = three_listings(&pool).await;
+    run_publisher(&pool, &bus).await;
     assert!(store.object(&format!("l/{c}/r1.json")).is_some());
 
-    // Hide (as moderation will in M4): hidden, chunk bumped, unpublish + chunk queued.
+    // Hide (as moderation does): hidden, chunk bumped, unpublish + chunk queued.
     hide(&pool, c).await;
 
-    p.drain().await.unwrap();
+    run_publisher(&pool, &bus).await;
     assert!(
         store
             .keys()
@@ -334,21 +335,17 @@ async fn unpublishing_removes_listing_objects_and_the_tile(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn full_rebuild_rewrites_every_object_under_new_keys(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    let (a, b, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
-    let p = publisher(&pool, &store);
-    p.drain().await.unwrap();
+    let bus = bus_for(&pool, &store).await;
+    let (a, b, c) = three_listings(&pool).await;
+    run_publisher(&pool, &bus).await;
+    let p = Publisher::new(pool.clone(), store.clone(), &Config::defaults().unwrap());
     let before = store.keys();
     let old_bodies: Vec<_> = before.iter().map(|k| store.object(k).unwrap()).collect();
     store.clear_puts();
 
-    let queued = publisher::enqueue_full_rebuild(&pool, &store)
-        .await
-        .unwrap();
-    assert_eq!(queued, 3); // two chunks + world
-    let r = p.drain().await.unwrap();
-    assert_eq!(r.failed, 0);
+    let r = p.rebuild_all().await.unwrap();
+    assert_eq!(r.objects, 9);
 
     // Every chunk and listing document was written under a key never used before.
     let mut expected = vec![
@@ -394,11 +391,10 @@ async fn full_rebuild_after_a_database_restore_skips_keys_already_in_the_bucket(
             .await
             .unwrap();
     }
-    publisher::enqueue_full_rebuild(&pool, &store)
+    Publisher::new(pool.clone(), store.clone(), &Config::defaults().unwrap())
+        .rebuild_all()
         .await
         .unwrap();
-    let r = publisher(&pool, &store).drain().await.unwrap();
-    assert_eq!(r.failed, 0);
     assert!(store.rewritten_immutable().is_empty());
     let world = world_doc(&store);
     assert_eq!((world.chunks["0,0"], world.chunks["-1,-1"]), (10, 10));
@@ -408,11 +404,11 @@ async fn full_rebuild_after_a_database_restore_skips_keys_already_in_the_bucket(
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn restore_missing_writes_only_absent_keys(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    let (a, b, _) = three_listings(&pool).await;
     let store = MemoryStore::new();
-    let p = publisher(&pool, &store);
-    p.drain().await.unwrap();
+    let bus = bus_for(&pool, &store).await;
+    let (a, b, _) = three_listings(&pool).await;
+    run_publisher(&pool, &bus).await;
+    let p = Publisher::new(pool.clone(), store.clone(), &Config::defaults().unwrap());
     let complete: Vec<_> = store
         .keys()
         .into_iter()
@@ -460,18 +456,17 @@ async fn restore_missing_writes_only_absent_keys(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn a_retried_unpublish_keeps_a_listing_that_is_back_on_the_wall(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    let (_, _, c) = three_listings(&pool).await;
     let store = MemoryStore::new();
-    let p = publisher(&pool, &store);
-    p.drain().await.unwrap();
+    let bus = bus_for(&pool, &store).await;
+    let (_, _, c) = three_listings(&pool).await;
+    run_publisher(&pool, &bus).await;
     let current = format!("l/{c}/r1.json");
 
     // Hide; the unpublish fails, the chunk without the tile is published.
     hide(&pool, c).await;
     store.fail_deletes_matching(&format!("l/{c}/"));
-    let r = p.drain().await.unwrap();
-    assert_eq!(r.failed, 1);
+    run_due(&pool, &bus).await;
+    assert_eq!(delivery(&pool, publisher::UNPUBLISH).await.0, "failed");
     assert!(store.object(&current).is_some());
     assert!(
         json::<ChunkDocument>(&store, "c/-1_-1/v2.json")
@@ -492,18 +487,18 @@ async fn a_retried_unpublish_keeps_a_listing_that_is_back_on_the_wall(pool: PgPo
     tiles::repo::chunks::bump(&mut *tx, &[chunk_of(-2, -3)], 1)
         .await
         .unwrap();
-    publish_jobs::enqueue(&mut *tx, JobKind::Chunk, "-1,-1")
+    queue()
+        .chunks(&mut tx, &[ChunkCoord { cx: -1, cy: -1 }])
         .await
         .unwrap();
     tx.commit().await.unwrap();
-    let r = p.drain().await.unwrap();
-    assert_eq!((r.completed, r.failed), (1, 0)); // the chunk job (the unpublish backs off)
+    run_due(&pool, &bus).await; // the chunk (the unpublish backs off)
+    assert_eq!(delivery(&pool, publisher::CHUNK).await.0, "done");
 
     // The unpublish retry must not delete what the wall references now.
     store.heal();
-    make_jobs_due(&pool).await;
-    let r = p.drain().await.unwrap();
-    assert_eq!((r.completed, r.failed), (1, 0));
+    run_publisher(&pool, &bus).await;
+    assert_eq!(delivery(&pool, publisher::UNPUBLISH).await.0, "done");
     assert!(store.object(&current).is_some());
     let world = world_doc(&store);
     let chunk: ChunkDocument = json(&store, &format!("c/-1_-1/v{}.json", world.chunks["-1,-1"]));
@@ -517,24 +512,22 @@ async fn a_retried_unpublish_keeps_a_listing_that_is_back_on_the_wall(pool: PgPo
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn unpublish_then_chunk_then_world_across_batches(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    let (_, _, c) = three_listings(&pool).await;
+async fn unpublish_then_chunk_then_world(pool: PgPool) {
     let store = MemoryStore::new();
-    publisher(&pool, &store).drain().await.unwrap();
+    let bus = bus_for(&pool, &store).await;
+    let (_, _, c) = three_listings(&pool).await;
+    run_publisher(&pool, &bus).await;
     store.clear_puts();
 
-    // One job per batch: the unpublish, then the chunk, each followed by world.json (and the
-    // purge of its picture, which writes nothing here: the test images have no variants).
+    // In publish order: the unpublish, the purge of its picture (which writes nothing here: the test
+    // images have no variants), the chunk, then world.json.
     hide(&pool, c).await;
-    let r = small_batches(&pool, &store, 1).drain().await.unwrap();
-    assert_eq!((r.claimed, r.completed, r.failed), (3, 3, 0));
+    run_publisher(&pool, &bus).await;
     assert_eq!(
         store.ops(),
         vec![
             format!("delete l/{c}/r1.bui-1.json"),
             format!("delete l/{c}/r1.json"),
-            "put world.json".to_owned(),
             "put c/-1_-1/v2.json".to_owned(),
             "put world.json".to_owned(),
         ]
@@ -544,7 +537,8 @@ async fn unpublish_then_chunk_then_world_across_batches(pool: PgPool) {
 
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn concurrent_publishers_never_rewrite_or_regress(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
+    let store = MemoryStore::new();
+    let (bus1, bus2) = (bus_for(&pool, &store).await, bus_for(&pool, &store).await);
     let (a, b, _) = three_listings(&pool).await;
     for i in 0..12 {
         let listing = if i % 2 == 0 { a } else { b };
@@ -556,29 +550,9 @@ async fn concurrent_publishers_never_rewrite_or_regress(pool: PgPool) {
         )
         .await;
     }
-    let store = MemoryStore::new();
-    let (p1, p2) = (
-        small_batches(&pool, &store, 2),
-        small_batches(&pool, &store, 2),
-    );
-    let (r1, r2) = tokio::join!(
-        async {
-            let mut total = 0;
-            while p1.run_batch().await.unwrap().claimed > 0 {
-                total += 1;
-            }
-            total
-        },
-        async {
-            let mut total = 0;
-            while p2.run_batch().await.unwrap().claimed > 0 {
-                total += 1;
-            }
-            total
-        }
-    );
+    let (r1, r2) = tokio::join!(run_publisher(&pool, &bus1), run_publisher(&pool, &bus2));
     assert!(r1 + r2 > 0);
-    assert_eq!(pending_jobs(&pool).await, 0);
+    assert_eq!(pending_publishes(&pool).await, 0);
 
     // No immutable key was ever written with different content.
     assert!(
@@ -609,65 +583,61 @@ async fn concurrent_publishers_never_rewrite_or_regress(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn an_idle_publisher_waits_at_least_the_floor(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    three_listings(&pool).await;
-    let store = MemoryStore::new();
-    let p = publisher(&pool, &store);
-    let floor =
-        std::time::Duration::from_millis(Config::defaults().unwrap().publisher.idle_min_wait_ms);
-
-    // Another publisher holds every due job.
-    let mut other = pool.begin().await.unwrap();
-    let held = publish_jobs::claim(&mut other, 100).await.unwrap();
-    assert_eq!(held.len(), 6);
-    let r = p.drain().await.unwrap();
-    assert_eq!(r.claimed, 0);
-    // Jobs are due (next_due is in the past), yet the idle publisher does not spin.
-    assert!(p.next_wait(r.claimed).await >= floor);
-    // After progress, it drains again at once.
-    assert_eq!(p.next_wait(6).await, std::time::Duration::ZERO);
-    other.rollback().await.unwrap();
-}
-
-#[sqlx::test(migrator = "MIGRATOR")]
 async fn world_growth_republishes_world_json(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    world(&pool).await;
     let store = MemoryStore::new();
-    let p = publisher(&pool, &store);
-    let limits = tiles::repo::world::growth_limits(&Config::defaults().unwrap());
+    let bus = bus_for(&pool, &store).await;
+    world(&pool).await;
+    let config = Config::defaults().unwrap();
+    let limits = tiles::repo::world::growth_limits(&config);
     let mut tx = pool.begin().await.unwrap();
-    tiles::repo::world::grow(&mut tx, &[(tiles_core::grid::Edge::East, 8)], &limits, None)
-        .await
-        .unwrap();
+    tiles::repo::world::grow(
+        &config,
+        &mut tx,
+        &[(tiles_core::grid::Edge::East, 8)],
+        &limits,
+        None,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
-    p.drain().await.unwrap();
+    run_publisher(&pool, &bus).await;
     let world = world_doc(&store);
     assert_eq!((world.world_version, world.bounds.max_x), (2, 15));
     assert!(world.chunks.is_empty());
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn invalid_jobs_fail_without_blocking_others(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
+async fn invalid_messages_die_without_blocking_others(pool: PgPool) {
+    let store = MemoryStore::new();
+    let bus = bus_for(&pool, &store).await;
     world(&pool).await;
-    // A valid-looking key for a chunk that has no row: nothing to publish, job completes.
-    publish_jobs::enqueue(&pool, JobKind::Chunk, "99,99")
+    // A valid-looking chunk that has no row: nothing to publish, done.
+    queue_chunk(&pool, ChunkCoord { cx: 99, cy: 99 }).await;
+    // A payload the publisher cannot read: dead at once.
+    let mut tx = pool.begin().await.unwrap();
+    bus::Publisher::new("tiles", Config::defaults().unwrap().limits.bus)
+        .publish(
+            &mut tx,
+            bus::Message::new(publisher::LISTING, json!({ "listing": "nope" })).key("listing:nope"),
+        )
         .await
         .unwrap();
-    let store = MemoryStore::new();
-    let r = publisher(&pool, &store).drain().await.unwrap();
-    assert_eq!((r.completed, r.failed), (1, 0));
+    tx.commit().await.unwrap();
+    run_publisher(&pool, &bus).await;
     assert_eq!(store.puts(), vec!["world.json"]);
+    assert_eq!(delivery(&pool, publisher::LISTING).await.0, "dead");
+    assert_eq!(dead_publishes(&pool).await, 1);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]
-async fn an_invalid_tile_sheet_blocks_only_its_chunk_and_retries(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
-    let (a, _b, c) = three_listings(&pool).await;
+async fn an_invalid_tile_sheet_blocks_only_its_chunk_until_replayed(pool: PgPool) {
     // Listing c's sheet exceeds the BUI document cap: the publisher refuses to write it
-    // (`PublishError::InvalidSheet`), so its chunk (-1,-1) cannot reference it.
+    // (`PublishError::InvalidSheet`, fatal), so its chunk (-1,-1) cannot reference it.
+    let mut capped = Config::defaults().unwrap();
+    capped.limits.api.bui_screen_bytes = 8_000;
+    let store = MemoryStore::new();
+    let bus = publisher_bus(&pool, store.clone(), &capped).await;
+    let (a, _b, c) = three_listings(&pool).await;
     sqlx::query!(
         "UPDATE listings SET description = repeat('x', 20000) WHERE id = $1",
         c
@@ -675,12 +645,7 @@ async fn an_invalid_tile_sheet_blocks_only_its_chunk_and_retries(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    let mut config = Config::defaults().unwrap();
-    config.limits.api.bui_screen_bytes = 8_000;
-    let store = MemoryStore::new();
-    let capped = Publisher::new(pool.clone(), store.clone(), &config);
-    let r = capped.drain().await.unwrap();
-    assert!(r.failed >= 1, "{r:?}");
+    run_publisher(&pool, &bus).await;
 
     // Chunk (0,0) and its listings are out; (-1,-1) is not, and world.json does not reference it.
     assert_eq!(
@@ -689,8 +654,9 @@ async fn an_invalid_tile_sheet_blocks_only_its_chunk_and_retries(pool: PgPool) {
     );
     assert!(store.object(&format!("l/{a}/r1.bui-1.json")).is_some());
     assert!(store.object(&format!("l/{c}/r1.bui-1.json")).is_none());
-    let errors: Vec<String> = sqlx::query_scalar!(
-        r#"SELECT last_error AS "e!" FROM publish_jobs WHERE last_error IS NOT NULL"#
+    let errors: Vec<String> = sqlx::query_scalar(
+        "SELECT last_error FROM bus.deliveries
+         WHERE subscription = 'tiles.publisher' AND status = 'dead'",
     )
     .fetch_all(&pool)
     .await
@@ -699,18 +665,21 @@ async fn an_invalid_tile_sheet_blocks_only_its_chunk_and_retries(pool: PgPool) {
         errors.iter().any(|e| e.contains("tile sheet")),
         "{errors:?}"
     );
-    let waiting: Vec<String> = sqlx::query_scalar!("SELECT key FROM publish_jobs ORDER BY key")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-    assert!(waiting.contains(&"-1,-1".to_owned()), "{waiting:?}");
-    assert!(!waiting.contains(&"0,0".to_owned()), "{waiting:?}");
 
-    // Once the sheet fits (here: a higher cap), the retried jobs publish the chunk.
-    make_jobs_due(&pool).await;
-    let r = publisher(&pool, &store).drain().await.unwrap();
-    assert_eq!(r.failed, 0, "{r:?}");
-    assert_eq!(pending_jobs(&pool).await, 0);
+    // Once the sheet fits (here: the default cap), replaying the dead deliveries publishes the chunk.
+    let bus = bus_for(&pool, &store).await;
+    let dead: Vec<i64> = sqlx::query_scalar(
+        "SELECT id FROM bus.deliveries WHERE subscription = 'tiles.publisher' AND status = 'dead'",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    for id in dead {
+        assert!(bus::ops::replay(&pool, "test", id, None).await.unwrap());
+    }
+    run_publisher(&pool, &bus).await;
+    assert_eq!(pending_publishes(&pool).await, 0);
+    assert_eq!(dead_publishes(&pool).await, 0);
     assert_eq!(world_doc(&store).chunks.len(), 2);
     assert!(store.object(&format!("l/{c}/r1.bui-1.json")).is_some());
 }

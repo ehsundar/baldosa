@@ -1,30 +1,34 @@
-//! The publisher: drains the `publish_jobs` outbox into the public bucket
-//! (`tiles/docs/published-content.md` §5, ADR-0011).
+//! The publisher: writes the public projection into the public bucket
+//! (`tiles/docs/published-content.md` §5, ADR-0011), driven by the bus (ADR-0041).
 //!
-//! One batch:
-//! 1. claim due jobs with `FOR UPDATE SKIP LOCKED` (rows stay locked until the batch commits) and
-//!    coalesce duplicates (ten edits in one chunk → one chunk publish);
-//! 2. publish in reference order — unpublished listings removed, then listing documents, then chunk
-//!    documents (each chunk first writes any listing document it references), then `world.json` last,
-//!    whenever anything it lists may have changed;
-//! 3. delete the finished jobs; failed ones get `attempts + 1`, `last_error` and an exponential back-off.
+//! A change queues what to publish **in its own transaction** ([`Queue`], called by `outbox`): one
+//! `tiles.publish.*` message per listing, chunk, unpublished listing or withdrawn picture, plus
+//! `world.json`. The `tiles.publisher` subscription ([`handle`]) writes each one; the bus retries
+//! failures with back-off, dead-letters what keeps failing and shows all of it in the Bus admin section.
 //!
-//! Idempotent: what is in the bucket is recorded (`chunks.published_version`, `listings.published_rev`),
-//! so a job whose version is already published writes nothing, and `world.json` only references
-//! versions recorded as published. An immutable key is never written with different content: every
-//! content change (including a full rebuild) bumps the version or revision first.
+//! - **Order.** Messages about one listing share the key `listing:<id>`, about one chunk
+//!   `chunk:<cx,cy>`, so each runs in order. A chunk writes the listing documents it references before
+//!   itself, and then asks for `world.json`, which is written last and only lists chunk versions recorded
+//!   as published.
+//! - **Coalescing.** A `world.json` request waits `world_debounce_secs` and supersedes the requests
+//!   still waiting (`bus::Message::supersede`), so a burst of chunk writes produces one `world.json`.
+//! - **Idempotent.** What is in the bucket is recorded (`chunks.published_version`,
+//!   `listings.published_rev`), so a message whose version is already published writes nothing. An
+//!   immutable key is never written with different content: every content change bumps the version or
+//!   revision first. `world.json` is built and written under a transaction-scoped advisory lock, so a
+//!   slower writer can never put back an older manifest.
 //!
-//! Several publishers may run at once: jobs are claimed with `SKIP LOCKED`, and `world.json` is built
-//! and written under a transaction-scoped advisory lock, so a slower publisher can never overwrite a
-//! newer manifest with an older one.
+//! `baldosa tiles admin publish --all` and the seed publish directly ([`Publisher::rebuild_all`]),
+//! without the bus.
 
-use std::{collections::BTreeMap, time::Duration};
+use std::time::Duration;
 
+use bus::{Ctx, Delivered, HandlerError, HandlerResult, Message, Outcome};
 use futures::{StreamExt, stream};
-use sqlx::{PgPool, postgres::PgListener};
+use serde_json::json;
+use sqlx::{PgConnection, PgPool};
 use tiles_core::grid::{ChunkCoord, TileRange};
 use time::OffsetDateTime;
-use tokio::sync::watch;
 use uuid::Uuid;
 
 use crate::{
@@ -35,18 +39,26 @@ use crate::{
     },
     repo::{
         chunks::{self, PublicTile},
-        images, listings,
-        publish_jobs::{self, Job, JobKind},
-        world,
+        images, listings, world,
     },
     storage::{self, ObjectStore, StorageError},
     ui::screens::tile::SheetUrls,
 };
 
-/// Postgres channel notified on every insert into `publish_jobs`.
-pub const CHANNEL: &str = "publish_jobs";
+/// A listing's documents (`l/{id}/r{rev}…`), when it is on the wall.
+pub const LISTING: &str = "tiles.publish.listing";
+/// A listing that left the wall: its documents are removed.
+pub const UNPUBLISH: &str = "tiles.publish.unpublish";
+/// A chunk's current version, after the listing documents it references.
+pub const CHUNK: &str = "tiles.publish.chunk";
+/// A withdrawn or deleted picture's public variants are removed.
+pub const PURGE_IMAGE: &str = "tiles.publish.purge-image";
+/// `world.json`, from the chunk versions recorded as published.
+pub const WORLD: &str = "tiles.publish.world";
+/// Every topic above.
+pub const TOPICS: &str = "tiles.publish.*";
 
-/// Advisory lock id serialising `world.json` builds across publishers (ASCII "baldwrld").
+/// Advisory lock id serialising `world.json` builds across writers (ASCII "baldwrld").
 const WORLD_JSON_LOCK: i64 = 0x6261_6c64_7772_6c64;
 
 /// Whether an object recorded as published is trusted to be in the bucket.
@@ -66,6 +78,8 @@ pub enum PublishError {
     World(#[from] world::WorldError),
     #[error(transparent)]
     Storage(#[from] StorageError),
+    #[error(transparent)]
+    Bus(#[from] bus::Error),
     #[error("serialising a document: {0}")]
     Json(#[from] serde_json::Error),
     #[error("chunk document {key} is {size} bytes, above limits.api.chunk_document_bytes = {max}")]
@@ -79,13 +93,26 @@ pub enum PublishError {
         listing: Uuid,
         source: bui::InvalidDocument,
     },
-    #[error("invalid publish job: {0}")]
-    InvalidJob(String),
+    #[error("invalid publish message: {0}")]
+    Invalid(String),
 }
 
-/// What a group of coalesced jobs publishes. The derived order is the publish order.
+impl From<PublishError> for HandlerError {
+    fn from(e: PublishError) -> Self {
+        match e {
+            // The same input fails the same way: no point retrying.
+            PublishError::TooLarge { .. }
+            | PublishError::InvalidSheet { .. }
+            | PublishError::Invalid(_)
+            | PublishError::Json(_) => Self::fatal(e),
+            _ => Self::retry(e),
+        }
+    }
+}
+
+/// One thing to publish.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Target {
+pub enum Target {
     PurgeImage(Uuid),
     Unpublish(Uuid),
     Listing(Uuid),
@@ -94,45 +121,216 @@ enum Target {
 }
 
 impl Target {
-    fn parse(job: &Job) -> Result<Self, PublishError> {
-        let invalid = || PublishError::InvalidJob(format!("{} {:?}", job.kind, job.key));
-        let kind: JobKind = job.kind.parse().map_err(|_| invalid())?;
-        Ok(match kind {
-            JobKind::World => Self::World,
-            JobKind::Chunk => Self::Chunk(ChunkCoord::parse_key(&job.key).map_err(|_| invalid())?),
-            JobKind::Listing => Self::Listing(job.key.parse().map_err(|_| invalid())?),
-            JobKind::UnpublishListing => Self::Unpublish(job.key.parse().map_err(|_| invalid())?),
-            JobKind::PurgeImage => Self::PurgeImage(job.key.parse().map_err(|_| invalid())?),
+    /// The topic and payload that ask for it.
+    fn wire(self) -> (&'static str, serde_json::Value) {
+        match self {
+            Self::Listing(id) => (LISTING, json!({ "listing": id })),
+            Self::Unpublish(id) => (UNPUBLISH, json!({ "listing": id })),
+            Self::Chunk(c) => (CHUNK, json!({ "chunk": c.key() })),
+            Self::PurgeImage(id) => (PURGE_IMAGE, json!({ "image": id })),
+            Self::World => (WORLD, json!({})),
+        }
+    }
+
+    /// The ordering key: everything about one listing, chunk or picture runs in order.
+    fn key(self) -> String {
+        match self {
+            Self::Listing(id) | Self::Unpublish(id) => format!("listing:{id}"),
+            Self::Chunk(c) => format!("chunk:{}", c.key()),
+            Self::PurgeImage(id) => format!("image:{id}"),
+            Self::World => "world".to_owned(),
+        }
+    }
+
+    /// The message that asks for it. A `world.json` request waits `world_debounce` and supersedes
+    /// the requests still waiting, so a burst of chunk writes produces one `world.json`, written after
+    /// the last of them.
+    fn message(self, world_debounce: Duration) -> Message {
+        let (topic, payload) = self.wire();
+        let m = Message::new(topic, payload).key(self.key());
+        if self == Self::World {
+            m.supersede().delay(world_debounce)
+        } else {
+            m
+        }
+    }
+
+    /// The target a delivered message asks for.
+    fn parse(topic: &str, payload: &serde_json::Value) -> Result<Self, PublishError> {
+        let invalid = || PublishError::Invalid(format!("{topic} {payload}"));
+        let field = |name: &str| {
+            payload
+                .get(name)
+                .and_then(|v| v.as_str())
+                .ok_or_else(invalid)
+        };
+        let id = |name: &str| field(name)?.parse::<Uuid>().map_err(|_| invalid());
+        Ok(match topic {
+            LISTING => Self::Listing(id("listing")?),
+            UNPUBLISH => Self::Unpublish(id("listing")?),
+            CHUNK => Self::Chunk(ChunkCoord::parse_key(field("chunk")?).map_err(|_| invalid())?),
+            PURGE_IMAGE => Self::PurgeImage(id("image")?),
+            WORLD => Self::World,
+            _ => return Err(invalid()),
         })
     }
 }
 
-/// Counts from one or more batches.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Report {
-    /// Jobs claimed (before coalescing).
-    pub claimed: usize,
-    /// Jobs completed and deleted.
-    pub completed: usize,
-    /// Jobs that failed and will be retried.
-    pub failed: usize,
-    /// Objects written to (or deleted from) the bucket.
-    pub objects: usize,
+/// Queues publishing in the caller's transaction (the `outbox`'s writers).
+///
+/// Errors are `sqlx::Error`, so every writer's error type takes them as before: a bus error other
+/// than the database's (an invalid topic, a payload over `[limits.bus]`) is a bug here, never input,
+/// and surfaces as [`sqlx::Error::Protocol`].
+#[derive(Debug, Clone)]
+pub struct Queue {
+    bus: bus::Publisher,
 }
 
-impl std::ops::AddAssign for Report {
-    fn add_assign(&mut self, o: Self) {
-        self.claimed += o.claimed;
-        self.completed += o.completed;
-        self.failed += o.failed;
-        self.objects += o.objects;
+impl Queue {
+    pub fn new(limits: &bus::Limits) -> Self {
+        Self {
+            bus: bus::Publisher::new(crate::db::SCHEMA, limits.clone()),
+        }
     }
+
+    /// Queues `targets` (not `world.json`: [`Queue::world`]), in `conn`'s transaction.
+    async fn targets(
+        &self,
+        conn: &mut PgConnection,
+        targets: impl IntoIterator<Item = Target>,
+    ) -> Result<(), sqlx::Error> {
+        for t in targets {
+            self.bus
+                .publish(&mut *conn, t.message(Duration::ZERO))
+                .await
+                .map_err(db_error)?;
+        }
+        Ok(())
+    }
+
+    pub async fn listings(&self, conn: &mut PgConnection, ids: &[Uuid]) -> Result<(), sqlx::Error> {
+        self.targets(conn, ids.iter().copied().map(Target::Listing))
+            .await
+    }
+
+    pub async fn unpublish(
+        &self,
+        conn: &mut PgConnection,
+        ids: &[Uuid],
+    ) -> Result<(), sqlx::Error> {
+        self.targets(conn, ids.iter().copied().map(Target::Unpublish))
+            .await
+    }
+
+    pub async fn chunks(
+        &self,
+        conn: &mut PgConnection,
+        coords: &[ChunkCoord],
+    ) -> Result<(), sqlx::Error> {
+        self.targets(conn, coords.iter().copied().map(Target::Chunk))
+            .await
+    }
+
+    pub async fn purge_images(
+        &self,
+        conn: &mut PgConnection,
+        ids: &[Uuid],
+    ) -> Result<(), sqlx::Error> {
+        self.targets(conn, ids.iter().copied().map(Target::PurgeImage))
+            .await
+    }
+
+    /// Asks for `world.json`, coalesced over `publisher.world_debounce_secs` (`debounce`).
+    pub async fn world(
+        &self,
+        conn: &mut PgConnection,
+        debounce: Duration,
+    ) -> Result<(), sqlx::Error> {
+        self.bus
+            .publish(conn, Target::World.message(debounce))
+            .await
+            .map(drop)
+            .map_err(db_error)
+    }
+
+    /// Publishes another of Baldosa's messages in `conn`'s transaction.
+    pub async fn publish(&self, conn: &mut PgConnection, msg: Message) -> Result<(), sqlx::Error> {
+        self.bus
+            .publish(conn, msg)
+            .await
+            .map(drop)
+            .map_err(db_error)
+    }
+}
+
+/// A bus error as the database error the writers already handle (see [`Queue`]).
+fn db_error(e: bus::Error) -> sqlx::Error {
+    match e {
+        bus::Error::Database(e) => e,
+        other => sqlx::Error::Protocol(format!("publishing on the bus: {other}")),
+    }
+}
+
+/// What the `tiles.publisher` subscription needs (registered with the bus's state).
+struct Service<S> {
+    publisher: Publisher<S>,
+    world_debounce: Duration,
+}
+
+/// Declares the `tiles.publisher` subscription on `b`, writing into `store` (the public bucket; tests
+/// pass a memory store).
+pub fn declare<S: ObjectStore + Send + Sync + 'static>(
+    b: bus::Builder,
+    pool: PgPool,
+    store: S,
+    config: &Config,
+) -> bus::Builder {
+    b.state(std::sync::Arc::new(Service {
+        publisher: Publisher::new(pool, store, config),
+        world_debounce: Duration::from_secs(config.publisher.world_debounce_secs),
+    }))
+    .subscribe_with("publisher", TOPICS, retry(&config.publisher), handle::<S>)
+}
+
+/// `tiles.publish.*` → `tiles.publisher`: writes what the message asks for. A chunk then asks for
+/// `world.json` (coalesced).
+async fn handle<S: ObjectStore + Send + Sync + 'static>(
+    ctx: &mut Ctx,
+    d: &Delivered,
+) -> HandlerResult {
+    let s = ctx
+        .state::<std::sync::Arc<Service<S>>>()
+        .cloned()
+        .ok_or_else(|| HandlerError::fatal("the bus was built without the publisher"))?;
+    let target = Target::parse(&d.topic, &d.payload)?;
+    let objects = s.publisher.publish(target).await?;
+    if matches!(target, Target::Chunk(_)) {
+        ctx.publish(Target::World.message(s.world_debounce)).await?;
+    }
+    // 0 objects: already written (or nothing left to delete).
+    Ok(Outcome::done_with(json!({ "objects": objects })))
+}
+
+/// Retries of the `tiles.publisher` subscription (`[publisher]`).
+fn retry(config: &PublisherConfig) -> bus::Retry {
+    bus::Retry::exponential(
+        Duration::from_secs(config.retry_base_secs),
+        Duration::from_secs(config.retry_max_secs),
+    )
+    .max_attempts(config.max_attempts)
+}
+
+/// Counts of a direct run (`admin publish`, the seed).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Report {
+    /// Objects written to (or deleted from) the bucket.
+    pub objects: usize,
 }
 
 pub struct Publisher<S> {
     pool: PgPool,
     store: S,
-    config: PublisherConfig,
+    concurrency: usize,
     chunk_document_max: usize,
     /// URLs and validation policy of the pre-built tile sheets.
     sheet_urls: SheetUrls,
@@ -144,7 +342,9 @@ impl<S: ObjectStore> Publisher<S> {
         Self {
             pool,
             store,
-            config: config.publisher,
+            concurrency: usize::try_from(config.publisher.concurrency)
+                .unwrap_or(1)
+                .max(1),
             chunk_document_max: config.limits.api.chunk_document_bytes,
             sheet_urls: SheetUrls::from(config),
             sheet_policy: crate::ui::policy(config),
@@ -155,123 +355,8 @@ impl<S: ObjectStore> Publisher<S> {
         &self.store
     }
 
-    /// Runs batches until no due job is left (or a batch makes no progress). Jobs backing off after a
-    /// failure stay queued.
-    pub async fn drain(&self) -> Result<Report, PublishError> {
-        let mut total = Report::default();
-        loop {
-            let report = self.run_batch().await?;
-            total += report;
-            if report.claimed == 0 || report.completed == 0 {
-                return Ok(total);
-            }
-        }
-    }
-
-    /// Claims, publishes and settles one batch of jobs.
-    pub async fn run_batch(&self) -> Result<Report, PublishError> {
-        let mut tx = self.pool.begin().await?;
-        let jobs = publish_jobs::claim(&mut tx, i64::from(self.config.batch_size)).await?;
-        let mut report = Report {
-            claimed: jobs.len(),
-            ..Report::default()
-        };
-        if jobs.is_empty() {
-            tx.commit().await?;
-            return Ok(report);
-        }
-
-        let mut groups: BTreeMap<Target, Vec<i64>> = BTreeMap::new();
-        let mut errors: Vec<(Vec<i64>, String)> = Vec::new();
-        for job in &jobs {
-            match Target::parse(job) {
-                Ok(target) => groups.entry(target).or_default().push(job.id),
-                Err(err) => errors.push((vec![job.id], err.to_string())),
-            }
-        }
-
-        let mut results: BTreeMap<Target, Result<usize, String>> = BTreeMap::new();
-        let targets: Vec<Target> = groups.keys().copied().collect();
-        // Stages in reference order; within a stage, targets run concurrently.
-        let mut stages: [Vec<Target>; 3] = Default::default();
-        for &t in &targets {
-            match t {
-                Target::PurgeImage(_) | Target::Unpublish(_) => stages[0].push(t),
-                Target::Listing(_) => stages[1].push(t),
-                Target::Chunk(_) => stages[2].push(t),
-                Target::World => {}
-            }
-        }
-        for picked in stages {
-            let done: Vec<(Target, Result<usize, PublishError>)> = stream::iter(picked)
-                .map(|t| async move { (t, self.publish(t).await) })
-                .buffer_unordered(self.concurrency())
-                .collect()
-                .await;
-            for (t, r) in done {
-                results.insert(t, r.map_err(|e| e.to_string()));
-            }
-        }
-
-        // world.json last, whenever a chunk or the world changed (it lists chunk versions).
-        let world_needed = targets
-            .iter()
-            .any(|t| matches!(t, Target::World | Target::Chunk(_) | Target::Unpublish(_)));
-        if world_needed {
-            match self.publish_world().await {
-                Ok(n) => {
-                    results.insert(Target::World, Ok(n));
-                }
-                Err(err) => {
-                    // Keep the chunk jobs too: on retry they are no-ops and world.json is retried.
-                    let msg = format!("world.json: {err}");
-                    for (t, r) in results.iter_mut() {
-                        if matches!(t, Target::Chunk(_) | Target::Unpublish(_)) && r.is_ok() {
-                            *r = Err(msg.clone());
-                        }
-                    }
-                    results.insert(Target::World, Err(msg));
-                }
-            }
-        }
-
-        let mut completed = Vec::new();
-        for (target, result) in results {
-            let ids = groups.remove(&target).unwrap_or_default();
-            match result {
-                Ok(objects) => {
-                    report.objects += objects;
-                    completed.extend(ids);
-                }
-                Err(msg) if !ids.is_empty() => errors.push((ids, msg)),
-                // An implicit world publish with no job of its own: nothing to retry by itself.
-                Err(msg) => tracing::warn!(error = %msg, "publishing world.json failed"),
-            }
-        }
-        report.completed = completed.len();
-        publish_jobs::complete(&mut tx, &completed).await?;
-        for (ids, msg) in &errors {
-            report.failed += ids.len();
-            tracing::warn!(jobs = ?ids, error = %msg, "publish jobs failed; will retry");
-            publish_jobs::fail(
-                &mut tx,
-                ids,
-                msg,
-                self.config.retry_base_secs,
-                self.config.retry_max_secs,
-            )
-            .await?;
-        }
-        tx.commit().await?;
-        tracing::trace!(?report, "publish batch done");
-        Ok(report)
-    }
-
-    fn concurrency(&self) -> usize {
-        usize::try_from(self.config.concurrency).unwrap_or(1).max(1)
-    }
-
-    async fn publish(&self, target: Target) -> Result<usize, PublishError> {
+    /// Writes what `target` asks for; returns the objects written or deleted.
+    pub async fn publish(&self, target: Target) -> Result<usize, PublishError> {
         match target {
             Target::PurgeImage(id) => self.purge_image(id).await,
             Target::Unpublish(id) => self.unpublish_listing(id).await,
@@ -279,6 +364,47 @@ impl<S: ObjectStore> Publisher<S> {
             Target::Chunk(coord) => self.publish_chunk(coord, Check::Record).await,
             Target::World => self.publish_world().await,
         }
+    }
+
+    /// `baldosa tiles admin publish --all` and the seed: rebuilds every bucket object at once, without
+    /// the bus. In one transaction it bumps every chunk version and every listing revision, so each
+    /// rebuilt document gets a key that has never been used (immutable keys never change content, even
+    /// if the code that renders them did); then it writes every chunk that ever held content (with the
+    /// listing documents they reference) and `world.json` last.
+    ///
+    /// New numbers are also above every chunk version and listing revision found in the bucket, so a
+    /// database restored from an older dump never reuses a key written after that dump.
+    pub async fn rebuild_all(&self) -> Result<Report, PublishError> {
+        let chunk_floor = self
+            .store
+            .list("c/")
+            .await?
+            .iter()
+            .filter_map(|k| published::chunk_version_of_key(k))
+            .max()
+            .unwrap_or(0);
+        let rev_floor = self
+            .store
+            .list("l/")
+            .await?
+            .iter()
+            .filter_map(|k| published::listing_rev_of_key(k))
+            .max()
+            .unwrap_or(0);
+        let mut tx = self.pool.begin().await?;
+        listings::bump_all_revs(&mut *tx, rev_floor.saturating_add(1)).await?;
+        let coords = chunks::bump_all(&mut *tx, chunk_floor.saturating_add(1)).await?;
+        tx.commit().await?;
+        let written: Vec<usize> = stream::iter(coords)
+            .map(|c| self.publish_chunk(c, Check::Record))
+            .buffer_unordered(self.concurrency)
+            .collect::<Vec<_>>()
+            .await
+            .into_iter()
+            .collect::<Result<_, _>>()?;
+        Ok(Report {
+            objects: written.iter().sum::<usize>() + self.publish_world().await?,
+        })
     }
 
     /// Removes the objects of a hidden or deleted listing (`tiles/docs/published-content.md` §5.4).
@@ -487,156 +613,14 @@ impl<S: ObjectStore> Publisher<S> {
         let coords = chunks::all(&self.pool).await?;
         let written: Vec<usize> = stream::iter(coords)
             .map(|c| self.publish_chunk(c, Check::Bucket))
-            .buffer_unordered(self.concurrency())
+            .buffer_unordered(self.concurrency)
             .collect::<Vec<_>>()
             .await
             .into_iter()
             .collect::<Result<_, _>>()?;
         let objects = written.iter().sum::<usize>() + self.publish_world().await?;
-        Ok(Report {
-            objects,
-            ..Report::default()
-        })
+        Ok(Report { objects })
     }
-
-    /// Runs until `shutdown` turns `true`: drains on every `NOTIFY publish_jobs`, when the next
-    /// back-off expires, and at least every `poll_interval_secs`.
-    pub async fn run(self, mut shutdown: watch::Receiver<bool>) {
-        let mut listener = match PgListener::connect_with(&self.pool).await {
-            Ok(mut l) => match l.listen(CHANNEL).await {
-                Ok(()) => Some(l),
-                Err(err) => {
-                    tracing::warn!(%err, "publisher cannot LISTEN; polling only");
-                    None
-                }
-            },
-            Err(err) => {
-                tracing::warn!(%err, "publisher cannot LISTEN; polling only");
-                None
-            }
-        };
-        tracing::info!("publisher started");
-        loop {
-            let claimed = match self.drain().await {
-                Ok(r) => {
-                    if r.claimed > 0 {
-                        tracing::info!(
-                            claimed = r.claimed,
-                            completed = r.completed,
-                            failed = r.failed,
-                            objects = r.objects,
-                            "published"
-                        );
-                    }
-                    r.claimed
-                }
-                Err(err) => {
-                    tracing::error!(%err, "publisher batch failed");
-                    0
-                }
-            };
-            let wait = self.next_wait(claimed).await;
-            tokio::select! {
-                _ = shutdown.changed() => break,
-                () = tokio::time::sleep(wait) => {}
-                notified = recv(&mut listener) => {
-                    if let Err(err) = notified {
-                        tracing::warn!(%err, "publisher LISTEN connection lost; polling only");
-                        listener = None;
-                    }
-                }
-            }
-            if *shutdown.borrow() {
-                break;
-            }
-        }
-        tracing::info!("publisher stopped");
-    }
-
-    /// How long to sleep after a drain that claimed `claimed` jobs: until the next job is due, at most
-    /// `poll_interval_secs`. After a drain that claimed nothing, at least `idle_min_wait_ms`: due jobs
-    /// may be held by another publisher (or the database may be failing), and retrying at once would
-    /// spin.
-    pub async fn next_wait(&self, claimed: usize) -> Duration {
-        let poll = Duration::from_secs(self.config.poll_interval_secs);
-        let until_due = match publish_jobs::next_due(&self.pool).await {
-            Ok(Some(due)) => {
-                Duration::try_from(due - OffsetDateTime::now_utc()).unwrap_or(Duration::ZERO)
-            }
-            Ok(None) => poll,
-            Err(err) => {
-                tracing::warn!(%err, "cannot read the next publish job; polling");
-                poll
-            }
-        };
-        wait_after_drain(
-            until_due,
-            poll,
-            Duration::from_millis(self.config.idle_min_wait_ms),
-            claimed,
-        )
-    }
-}
-
-/// See [`Publisher::next_wait`].
-fn wait_after_drain(
-    until_due: Duration,
-    poll: Duration,
-    idle_min: Duration,
-    claimed: usize,
-) -> Duration {
-    let wait = until_due.min(poll);
-    if claimed == 0 {
-        wait.max(idle_min)
-    } else {
-        wait
-    }
-}
-
-async fn recv(listener: &mut Option<PgListener>) -> Result<(), sqlx::Error> {
-    match listener {
-        Some(l) => l.recv().await.map(|_| ()),
-        None => std::future::pending().await,
-    }
-}
-
-/// Queues a rebuild of every bucket object (`baldosa tiles admin publish --all`). In one transaction it bumps
-/// every chunk version and every listing revision, so each rebuilt document gets a key that has never
-/// been used (immutable keys never change content, even if the code that renders them did), then
-/// queues every chunk that ever held content and the world. Chunks write the listing documents they
-/// reference; `world.json` keeps referencing the previous versions until the new ones are written.
-///
-/// New numbers are also above every chunk version and listing revision found in `store`, so a
-/// database restored from an older dump never reuses a key written after that dump.
-pub async fn enqueue_full_rebuild<S: ObjectStore>(
-    pool: &PgPool,
-    store: &S,
-) -> Result<usize, PublishError> {
-    let chunk_floor = store
-        .list("c/")
-        .await?
-        .iter()
-        .filter_map(|k| published::chunk_version_of_key(k))
-        .max()
-        .unwrap_or(0);
-    let rev_floor = store
-        .list("l/")
-        .await?
-        .iter()
-        .filter_map(|k| published::listing_rev_of_key(k))
-        .max()
-        .unwrap_or(0);
-    let mut tx = pool.begin().await?;
-    listings::bump_all_revs(&mut *tx, rev_floor.saturating_add(1)).await?;
-    let keys: Vec<String> = chunks::bump_all(&mut *tx, chunk_floor.saturating_add(1))
-        .await?
-        .iter()
-        .map(ChunkCoord::key)
-        .collect();
-    publish_jobs::enqueue_many(&mut *tx, JobKind::Chunk, &keys).await?;
-    publish_jobs::enqueue(&mut *tx, JobKind::World, "").await?;
-    tx.commit().await?;
-    Ok(keys.len() + 1)
 }
 
 /// `world.json` from the world row and the chunk versions recorded as published.
@@ -698,44 +682,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn targets_sort_in_publish_order() {
-        let id = Uuid::nil();
-        let mut t = vec![
-            Target::World,
-            Target::Chunk(ChunkCoord { cx: 0, cy: 0 }),
+    fn wire_round_trips() {
+        let id = Uuid::now_v7();
+        for t in [
             Target::Listing(id),
             Target::Unpublish(id),
-        ];
-        t.sort();
-        assert!(matches!(
-            t.as_slice(),
-            [
-                Target::Unpublish(_),
-                Target::Listing(_),
-                Target::Chunk(_),
-                Target::World
-            ]
-        ));
+            Target::Chunk(ChunkCoord { cx: -1, cy: 2 }),
+            Target::PurgeImage(id),
+            Target::World,
+        ] {
+            let (topic, payload) = t.wire();
+            assert_eq!(Target::parse(topic, &payload).unwrap(), t);
+        }
+        assert!(Target::parse(CHUNK, &json!({ "chunk": "x" })).is_err());
     }
 
     #[test]
-    fn idle_drains_wait_at_least_the_floor() {
-        let ms = Duration::from_millis;
-        let (poll, floor) = (Duration::from_secs(30), ms(1000));
-        // Due jobs held by another publisher: next_due is in the past.
-        assert_eq!(wait_after_drain(Duration::ZERO, poll, floor, 0), floor);
-        // Progress was made: drain again at once.
-        assert_eq!(
-            wait_after_drain(Duration::ZERO, poll, floor, 5),
-            Duration::ZERO
-        );
-        // A back-off expiring soon, but after the floor.
-        assert_eq!(wait_after_drain(ms(2500), poll, floor, 0), ms(2500));
-        // Never longer than the poll interval.
-        assert_eq!(
-            wait_after_drain(Duration::from_secs(600), poll, floor, 0),
-            poll
-        );
+    fn one_listing_shares_a_key() {
+        let id = Uuid::now_v7();
+        assert_eq!(Target::Listing(id).key(), Target::Unpublish(id).key());
     }
 
     #[test]

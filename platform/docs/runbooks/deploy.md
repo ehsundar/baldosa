@@ -86,23 +86,25 @@ Nothing to do by hand: the normal deploy sets it up, and every step is safe to r
    `todos.cms.secret`); they are now in `/etc/baldosa/secrets.toml`.
 2. The migrations drop the old listings, pictures, uploads and Finexito descriptions (a fresh start, agreed
    for this release).
-3. Tiles runs its one-off start-up task `2026-12-ads-from-the-cms` before the bus starts
-   ([`warmup.rs`](../../../tiles/server/src/warmup.rs), recorded in table `warmups`): it queues
-   a rebuild of every chunk and `world.json`, then deletes the dropped listings' documents (`l/`), tile
-   pictures (`i/`) and old uploads (`incoming/`, `originals/`) from the buckets. If it fails it is logged and
-   tried again at the next start; the service runs either way.
-
-To check afterwards, on the VM:
-
-```bash
-journalctl -u baldosa -b | grep -E 'warm-up|internal listener'   # "warm-up done", "cms:true"
-journalctl -u baldosa -b | grep -iE 'disconnected|listening'      # no "disconnected" app
-```
+3. Tiles ran a one-off start-up task, `2026-12-ads-from-the-cms` (recorded in table `warmups`), that rebuilt
+   the wall and deleted the dropped listings' objects. Every environment has run it; it and its module
+   were removed with ADR-0041 (the `warmups` table stays).
 
 A missing secret never stops a service: that link is off and says so at start-up, and the work waits on the
-bus until it is set (then restart the apps). **Removing it later:** once every environment has run it,
-delete the task's entry in `warmup.rs` (`TASKS`; the whole module once it is empty). The `warmups` table can
-stay.
+bus until it is set (then restart the apps).
+
+## First deploy of ADR-0041 (every queue is the bus)
+
+The release drops tiles' `publish_jobs` and todos' `cms_deletions`; whatever they still held is not carried
+over. Right after the release, rebuild the wall once:
+
+```bash
+platform run tiles admin publish --all
+```
+
+From then on publishing, tile-picture renders, the media cleanup and the deletion of task bodies in the CMS
+are bus subscriptions: see the Bus admin section (`tiles.publisher`, `tiles.tile-images-render`,
+`tiles.media-cleanup`, `todos.task-body-delete`).
 
 ## Configuration only (without Actions)
 

@@ -155,15 +155,6 @@ erDiagram
         int position PK "0 = tile image, then detail images (limits.images.per_listing in total)"
         uuid image_id FK
     }
-    publish_jobs {
-        bigint id PK
-        text kind "world | chunk | listing | unpublish_listing | purge_image"
-        text key
-        int attempts
-        text last_error
-        timestamptz created_at
-        timestamptz run_after "retry back-off"
-    }
     uploads {
         uuid id PK
         uuid owner_id FK
@@ -189,8 +180,6 @@ erDiagram
         text accent_color
         timestamptz created_at
         timestamptz ready_at
-        int attempts "worker claims so far"
-        timestamptz run_after "worker lease / retry back-off"
         text last_error "internal; not shown to users"
         text variants "live | withdrawn | purged (moderation)"
         timestamptz unreferenced_since "null while a listing uses it"
@@ -326,8 +315,8 @@ taken over can neither overwrite nor delete the newer claim.
   created on first start-up from `[world]` config and grown with `baldosa tiles admin world grow`;
   `world_changes.admin_id` is null for CLI growth.
 - **Published projection.** Public read data lives in the R2 bucket as immutable documents generated from these
-  tables. Any transaction that changes public content also inserts `publish_jobs` rows (transactional outbox);
-  the publisher turns them into bucket objects. See [Published content](published-content.md).
+  tables. Any transaction that changes public content also publishes `tiles.publish.*` messages on the bus
+  (ADR-0041); the `tiles.publisher` subscription turns them into bucket objects. See [Published content](published-content.md).
 - **Derived values are stored, never recomputed on read**: `images.accent_color`, dimensions, `listings.rev`.
 - **Chunk versions** are bumped in the same transaction as the change that affects the chunk
   (`INSERT … ON CONFLICT (cx, cy) DO UPDATE SET version = chunks.version + 1`).

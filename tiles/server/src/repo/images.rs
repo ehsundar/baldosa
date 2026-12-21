@@ -174,21 +174,20 @@ pub async fn of_owner(db: impl PgExecutor<'_>, owner: Uuid) -> Result<Vec<Uuid>,
 }
 
 /// The given listings are back on the wall (republished): their withdrawn images become live again
-/// (a pending purge then does nothing), and purged ones are queued to be rendered again from the CMS's
-/// master (`tile-images-sweep`). Listings still off the wall are ignored, so editing a hidden listing
-/// never brings its pictures back. A re-queued image gets a fresh retry budget (`attempts = 0`) and
-/// no claim: whatever an older claim was still doing is fenced off by `claim_id`.
-pub async fn restore_for(db: impl PgExecutor<'_>, listings: &[Uuid]) -> Result<u64, sqlx::Error> {
+/// (a pending purge then does nothing), and purged ones go back to `processing`, to be rendered again
+/// from the CMS's master. Returns the images now waiting for a render (the caller queues them).
+/// Listings still off the wall are ignored, so editing a hidden listing never brings its pictures back.
+pub async fn restore_for(
+    db: impl PgExecutor<'_>,
+    listings: &[Uuid],
+) -> Result<Vec<Uuid>, sqlx::Error> {
     if listings.is_empty() {
-        return Ok(0);
+        return Ok(Vec::new());
     }
-    Ok(sqlx::query!(
+    sqlx::query_scalar!(
         "UPDATE images i SET
              variants = 'live',
-             status = CASE WHEN i.variants = 'purged' THEN 'processing' ELSE i.status END,
-             attempts = CASE WHEN i.variants = 'purged' THEN 0 ELSE i.attempts END,
-             claim_id = CASE WHEN i.variants = 'purged' THEN NULL ELSE i.claim_id END,
-             run_after = CASE WHEN i.variants = 'purged' THEN now() ELSE i.run_after END
+             status = CASE WHEN i.variants = 'purged' THEN 'processing' ELSE i.status END
          WHERE i.variants <> 'live'
            AND i.id IN (
                SELECT li.image_id FROM listing_images li
@@ -197,12 +196,13 @@ pub async fn restore_for(db: impl PgExecutor<'_>, listings: &[Uuid]) -> Result<u
                WHERE li.listing_id = ANY($1)
                  AND NOT EXISTS (SELECT 1 FROM people p WHERE p.id = l.owner_id AND p.status = 'suspended')
                  AND EXISTS (SELECT 1 FROM listing_tiles t WHERE t.listing_id = l.id)
-           )",
+           )
+         RETURNING CASE WHEN i.status = 'processing' THEN i.id END",
         listings
     )
-    .execute(db)
-    .await?
-    .rows_affected())
+    .fetch_all(db)
+    .await
+    .map(|ids| ids.into_iter().flatten().collect())
 }
 
 /// Locks an image's variant state for the `purge_image` job; `None` if the image is gone.

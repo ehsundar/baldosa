@@ -7,7 +7,7 @@
 //! | `rentals-sweep` (every `sweeper.interval_secs`, when `sweeper.enabled`) | `tiles.rentals.sweep` | [`sweep_rentals`] |
 //! | `idempotency-sweep` (every `limits.api.idempotency_sweep_secs`) | `tiles.idempotency.sweep` | [`sweep_idempotency`] |
 //! | `wallet-reconcile` (every `limits.store.reconcile_secs`) | `tiles.wallet.reconcile` | [`wallet::reconcile`] |
-//! | `tile-images-sweep` (every `cms.render_sweep_secs`, when the CMS link is on) | `tiles.tile-images.sweep` | [`ads::sweep`] |
+//! | `media-cleanup` (every `media.cleanup_interval_secs`, when `media.cleanup_enabled`) | `tiles.media.cleanup` | [`cleanup::handle`] |
 //! | `rentals-remind` (every `sweeper.interval_secs`, when `sweeper.enabled`) | `tiles.rentals.remind` | [`remind_rentals`] |
 //!
 //! | Subscription | Topic | Handler |
@@ -15,6 +15,7 @@
 //! | `wallet-capture` (retries `limits.store.capture_*`) | `tiles.wallet.capture` | [`wallet::capture`] |
 //! | `wallet-release` | `tiles.wallet.release` | [`wallet::release`] |
 //! | `wallet-grant` | `tiles.wallet.grant` | [`wallet::grant`] |
+//! | `publisher` (retries `[publisher]`, when `publisher.enabled`) | `tiles.publish.*` | [`publisher::declare`]: the public bucket |
 //! | `grants` | `store.grant.*` | [`store::on_grant`]: Baldosa's passes → `tiles.grant.result` |
 //! | `ads-project` (CMS link on) | `cms.document.*` | [`ads::project`] |
 //! | `tile-images-render` (CMS link on) | `tiles.tile-images.render` | [`ads::render`] |
@@ -35,7 +36,8 @@ use crate::{
     ads,
     app::AppState,
     config::{Config, Environment},
-    rentals,
+    media::cleanup,
+    publisher, rentals,
     repo::idempotency,
     storage::Storage,
     store::{self, client::StoreClient},
@@ -59,7 +61,7 @@ pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
     )
     .state(Arc::new(config.clone()))
     .state(StoreClient::new(config))
-    .state(AppState::new(pool, config.clone())?)
+    .state(AppState::new(pool.clone(), config.clone())?)
     .subscribe(
         "people",
         kit::people::TOPICS,
@@ -90,24 +92,37 @@ pub async fn build(pool: PgPool, config: &Config) -> anyhow::Result<Bus> {
             config.limits.api.idempotency_sweep_secs,
         )),
     );
+    let public = Storage::new(&config.storage).public();
+    if config.publisher.enabled {
+        b = publisher::declare(b, pool.clone(), public.clone(), config);
+    } else {
+        tracing::warn!("publisher off: changes wait on the bus until it is on");
+    }
+    if config.media.cleanup_enabled {
+        b = b
+            .state(Arc::new(cleanup::Cleanup::new(
+                pool.clone(),
+                public.clone(),
+                config,
+            )))
+            .subscribe("media-cleanup", cleanup::TOPIC, cleanup::handle)
+            .schedule(
+                "media-cleanup",
+                cleanup::TOPIC,
+                Every(Duration::from_secs(config.media.cleanup_interval_secs)),
+            );
+    }
     if config
         .cms
         .enabled(config.environment == Environment::Production)
     {
-        let public = Storage::new(&config.storage).public();
         b = b
             .state(Arc::new(ads::Services::new(
                 Arc::new(config.clone()),
                 public,
             )?))
             .subscribe("ads-project", "cms.document.*", ads::project)
-            .subscribe("tile-images-render", ads::RENDER, ads::render)
-            .subscribe("tile-images-sweep", ads::SWEEP, ads::sweep)
-            .schedule(
-                "tile-images-sweep",
-                ads::SWEEP,
-                Every(Duration::from_secs(config.cms.render_sweep_secs)),
-            );
+            .subscribe("tile-images-render", ads::RENDER, ads::render);
     } else {
         tracing::warn!("CMS link off ([cms] secret missing): ads from the CMS are not projected");
     }

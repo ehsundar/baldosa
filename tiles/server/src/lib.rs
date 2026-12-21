@@ -29,15 +29,12 @@ pub mod storage;
 pub mod store;
 pub mod ui;
 pub mod wallet;
-pub mod warmup;
 
 use std::{future::IntoFuture, process::ExitCode};
 
 use anyhow::Context;
 
-use crate::{
-    config::Config, media::cleanup::Cleanup, publisher::Publisher, repo::world, storage::Storage,
-};
+use crate::{config::Config, repo::world};
 
 /// Baldosa, run by the `baldosa` binary as `tiles` (kit/docs/app-template.md).
 pub struct App {
@@ -67,11 +64,6 @@ impl kit::App for App {
         }
         if world::ensure_from_config(&pool, &config).await? {
             tracing::info!("created the initial world");
-        }
-        // One-off tasks of a deploy (removable: see warmup).
-        {
-            let storage = Storage::new(&config.storage);
-            warmup::run(&pool, &storage.public(), &storage.private()).await;
         }
         if config.dev_auth {
             tracing::warn!(
@@ -130,28 +122,13 @@ impl kit::App for App {
         Ok(())
     }
 
-    /// The bus (sweepers, reminders, ad projection, tile pictures…: `jobs`), the publisher and the
+    /// The bus (`jobs`): the publisher, sweepers, reminders, ad projection, tile pictures and the
     /// media cleanup.
     async fn consume(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
-        let pool = self.state.db.clone();
-        let config = &self.state.config;
-        let storage = Storage::new(&config.storage);
-        let mut tasks = tokio::task::JoinSet::new();
-        if config.publisher.enabled {
-            let publisher = Publisher::new(pool.clone(), storage.public(), config);
-            tasks.spawn(publisher.run(shutdown.receiver()));
-        }
-        if config.media.cleanup_enabled {
-            let cleanup = Cleanup::new(pool.clone(), storage.public(), config);
-            tasks.spawn(cleanup.run(shutdown.receiver()));
-        }
-        let bus = jobs::build(pool, config)
+        let bus = jobs::build(self.state.db.clone(), &self.state.config)
             .await
             .context("declaring the bus's subscriptions and schedules")?;
-        tasks.spawn(bus.run(shutdown.receiver()));
-        while let Some(done) = tasks.join_next().await {
-            done.context("a background task failed")?;
-        }
+        bus.run(shutdown.receiver()).await;
         Ok(())
     }
 

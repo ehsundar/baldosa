@@ -36,7 +36,6 @@ use crate::{
     repo::{
         chunks,
         passes::{self as repo_passes, NewPassGrant},
-        publish_jobs,
         rentals::{self as repo_rentals, NewRental},
         world,
     },
@@ -160,19 +159,12 @@ pub async fn run<S: ObjectStore>(
         report.created = true;
     } else {
         tracing::info!("seed data already present; republishing (use --reset to recreate)");
-        publisher::enqueue_full_rebuild(pool, &store).await?;
     }
 
+    // The seed's own changes also queued tiles.publish.* messages; a running app's publisher finds
+    // them already written (no-ops).
     let publisher = Publisher::new(pool.clone(), store, config);
-    report.publish = publisher.drain().await?;
-    let status = publish_jobs::status(pool).await?;
-    if status.failing > 0 {
-        bail!(
-            "{} publish job(s) failed: {}",
-            status.failing,
-            status.last_error.unwrap_or_default()
-        );
-    }
+    report.publish = publisher.rebuild_all().await?;
     Ok(report)
 }
 
@@ -196,9 +188,6 @@ async fn reset<S: ObjectStore>(pool: &PgPool, store: &S, config: &Config) -> any
     .await?;
 
     let mut tx = pool.begin().await?;
-    sqlx::query!("DELETE FROM publish_jobs")
-        .execute(&mut *tx)
-        .await?;
     // Wallet holds of their rentals go first: they keep rentals and users from being deleted (the
     // coins themselves live in the store and are not touched).
     sqlx::query!(
@@ -541,8 +530,7 @@ async fn create<S: ObjectStore>(
     chunks::bump(&mut *tx, &coords, floor).await?;
     tx.commit().await?;
 
-    // A full rebuild also refreshes chunks from an earlier seed that are now empty.
-    publisher::enqueue_full_rebuild(pool, store).await?;
+    // The full rebuild in `run` also refreshes chunks from an earlier seed that are now empty.
 
     Ok(SeedReport {
         created: true,

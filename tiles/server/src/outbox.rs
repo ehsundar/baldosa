@@ -1,17 +1,18 @@
-//! The writers' side of the publish outbox (`tiles/docs/published-content.md` §5.1): for every kind of
-//! change to public content, what to bump and which `publish_jobs` to queue.
+//! The writers' side of publishing (`tiles/docs/published-content.md` §5.1): for every kind of change
+//! to public content, what to bump and which `tiles.publish.*` messages to queue on the bus
+//! ([`Queue`], ADR-0041).
 //!
-//! Call these **after** writing the change, **in the same transaction**, so the bumps, the jobs and the
-//! change commit together. Each helper returns the versions it queued, which action handlers hand
+//! Call these **after** writing the change, **in the same transaction**, so the bumps, the messages and
+//! the change commit together. Each helper returns the versions it queued, which action handlers hand
 //! back for read-your-own-writes (§5.3).
 //!
 //! Two building blocks cover every rule:
-//! - [`republish_listings`]: new `rev` (a never-used key), `listing` jobs, and a bump + `chunk` job for
+//! - [`republish_listings`]: new `rev` (a never-used key), `listing` messages, and a bump + `chunk` message for
 //!   every chunk the listings are placed in (chunk entries carry the `rev`). Listings that end up off
-//!   the wall but still have published objects also get `unpublish_listing`.
-//! - [`withdraw_listings`]: `unpublish_listing` jobs and a bump + `chunk` job for every chunk the
+//!   the wall but still have published objects are also unpublished.
+//! - [`withdraw_listings`]: `unpublish` messages and a bump + `chunk` message for every chunk the
 //!   listings are placed in; pictures no listing on the wall shows any more are withdrawn
-//!   (`purge_image`). Use it for moderation and deletion only: a rental that ends republishes.
+//!   (`purge-image`). Use it for moderation and deletion only: a rental that ends republishes.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,9 +20,10 @@ use sqlx::PgConnection;
 use tiles_core::grid::{ChunkCoord, chunk_of};
 use uuid::Uuid;
 
-use crate::repo::{
-    chunks, images, listings,
-    publish_jobs::{self, JobKind},
+use crate::{
+    ads,
+    publisher::Queue,
+    repo::{chunks, images, listings},
 };
 
 /// Versions queued by a change, keyed like `ActionResult.published` (§5.3).
@@ -64,74 +66,107 @@ impl Queued {
 }
 
 /// Listing created or edited (title, description, link, contact, images, accent override).
-pub async fn listing_edited(conn: &mut PgConnection, listing: Uuid) -> Result<Queued, sqlx::Error> {
-    republish_listings(conn, &[listing]).await
+pub async fn listing_edited(
+    q: &Queue,
+    conn: &mut PgConnection,
+    listing: Uuid,
+) -> Result<Queued, sqlx::Error> {
+    republish_listings(q, conn, &[listing]).await
 }
 
 /// The owner changed the listing's accent colour override. Same as any edit: the colour is in both the
 /// chunk entry and the tile detail.
-pub async fn accent_changed(conn: &mut PgConnection, listing: Uuid) -> Result<Queued, sqlx::Error> {
-    republish_listings(conn, &[listing]).await
+pub async fn accent_changed(
+    q: &Queue,
+    conn: &mut PgConnection,
+    listing: Uuid,
+) -> Result<Queued, sqlx::Error> {
+    republish_listings(q, conn, &[listing]).await
 }
 
 /// Moderation hid the listing: its chunk drops the tile and its objects are removed.
-pub async fn listing_hidden(conn: &mut PgConnection, listing: Uuid) -> Result<Queued, sqlx::Error> {
-    withdraw_listings(conn, &[listing]).await
+pub async fn listing_hidden(
+    q: &Queue,
+    conn: &mut PgConnection,
+    listing: Uuid,
+) -> Result<Queued, sqlx::Error> {
+    withdraw_listings(q, conn, &[listing]).await
 }
 
 /// Moderation unhid the listing. A new `rev` means the returning listing never reuses a key that a
 /// still-pending `unpublish_listing` might delete.
 pub async fn listing_unhidden(
+    q: &Queue,
     conn: &mut PgConnection,
     listing: Uuid,
 ) -> Result<Queued, sqlx::Error> {
-    republish_listings(conn, &[listing]).await
+    republish_listings(q, conn, &[listing]).await
 }
 
 /// The owner changed their display name or avatar: both are part of every tile detail they own.
 pub async fn owner_profile_changed(
+    q: &Queue,
     conn: &mut PgConnection,
     owner: Uuid,
 ) -> Result<Queued, sqlx::Error> {
     let ids = listings::of_owner(&mut *conn, owner).await?;
-    republish_listings(conn, &ids).await
+    republish_listings(q, conn, &ids).await
 }
 
 /// The user was suspended: all their tiles leave the wall.
-pub async fn user_suspended(conn: &mut PgConnection, user: Uuid) -> Result<Queued, sqlx::Error> {
+pub async fn user_suspended(
+    q: &Queue,
+    conn: &mut PgConnection,
+    user: Uuid,
+) -> Result<Queued, sqlx::Error> {
     let ids = listings::of_owner(&mut *conn, user).await?;
-    withdraw_listings(conn, &ids).await
+    withdraw_listings(q, conn, &ids).await
 }
 
 /// The user was reinstated: their tiles return with new revisions.
-pub async fn user_reinstated(conn: &mut PgConnection, user: Uuid) -> Result<Queued, sqlx::Error> {
+pub async fn user_reinstated(
+    q: &Queue,
+    conn: &mut PgConnection,
+    user: Uuid,
+) -> Result<Queued, sqlx::Error> {
     let ids = listings::of_owner(&mut *conn, user).await?;
-    republish_listings(conn, &ids).await
+    republish_listings(q, conn, &ids).await
 }
 
 /// The user is about to be deleted. Call **before** deleting the row (the cascade removes the listings
 /// and placements this needs to find).
-pub async fn user_deleting(conn: &mut PgConnection, user: Uuid) -> Result<Queued, sqlx::Error> {
+pub async fn user_deleting(
+    q: &Queue,
+    conn: &mut PgConnection,
+    user: Uuid,
+) -> Result<Queued, sqlx::Error> {
     let ids = listings::of_owner(&mut *conn, user).await?;
-    let queued = withdraw_listings(&mut *conn, &ids).await?;
+    let queued = withdraw_listings(q, &mut *conn, &ids).await?;
     // Every picture of the user goes with them (the rows go with the cascade).
     let images = images::of_owner(&mut *conn, user).await?;
-    let keys: Vec<String> = images.iter().map(Uuid::to_string).collect();
-    publish_jobs::enqueue_many(&mut *conn, JobKind::PurgeImage, &keys).await?;
+    q.purge_images(&mut *conn, &images).await?;
     Ok(queued)
 }
 
 /// The image worker finished an image: it may put a tile on the wall (tile image) or add a detail image.
-pub async fn image_ready(conn: &mut PgConnection, image: Uuid) -> Result<Queued, sqlx::Error> {
+pub async fn image_ready(
+    q: &Queue,
+    conn: &mut PgConnection,
+    image: Uuid,
+) -> Result<Queued, sqlx::Error> {
     let ids = listings::using_image(&mut *conn, image).await?;
-    republish_listings(conn, &ids).await
+    republish_listings(q, conn, &ids).await
 }
 
 /// The image worker gave up on an image: a detail image drops out of the tile detail, and a tile image
 /// takes the tile off the wall (then its published objects are removed).
-pub async fn image_failed(conn: &mut PgConnection, image: Uuid) -> Result<Queued, sqlx::Error> {
+pub async fn image_failed(
+    q: &Queue,
+    conn: &mut PgConnection,
+    image: Uuid,
+) -> Result<Queued, sqlx::Error> {
     let ids = listings::using_image(&mut *conn, image).await?;
-    republish_listings(conn, &ids).await
+    republish_listings(q, conn, &ids).await
 }
 
 /// A rental started, was renewed, changed listing, ended or was cancelled (§5.1, M4): republish the
@@ -140,11 +175,12 @@ pub async fn image_failed(conn: &mut PgConnection, image: Uuid) -> Result<Queued
 /// the listing is still placed there. Use this, not a withdraw, when a rental ends: the listing is
 /// archived for re-use, not moderated.
 pub async fn rental_changed(
+    q: &Queue,
     conn: &mut PgConnection,
     listings: &[Uuid],
     tiles: &[(i32, i32)],
 ) -> Result<Queued, sqlx::Error> {
-    let mut queued = republish_listings(&mut *conn, listings).await?;
+    let mut queued = republish_listings(q, &mut *conn, listings).await?;
     let extra: Vec<ChunkCoord> = tiles
         .iter()
         .map(|&(x, y)| chunk_of(x, y))
@@ -153,15 +189,16 @@ pub async fn rental_changed(
         .into_iter()
         .collect();
     let bumped = chunks::bump(&mut *conn, &extra, 1).await?;
-    let keys: Vec<String> = bumped.iter().map(|(c, _)| c.key()).collect();
-    publish_jobs::enqueue_many(&mut *conn, JobKind::Chunk, &keys).await?;
+    let coords: Vec<ChunkCoord> = bumped.iter().map(|(c, _)| *c).collect();
+    q.chunks(&mut *conn, &coords).await?;
     queued.chunks.extend(bumped);
     Ok(queued)
 }
 
-/// New revisions of `ids`, `listing` jobs, and bumped chunks with `chunk` jobs. Listings that are now
-/// off the wall but still published also get `unpublish_listing`.
+/// New revisions of `ids`, `listing` messages, and bumped chunks with `chunk` messages. Listings that
+/// are now off the wall but still published are also unpublished.
 pub async fn republish_listings(
+    q: &Queue,
     conn: &mut PgConnection,
     ids: &[Uuid],
 ) -> Result<Queued, sqlx::Error> {
@@ -169,24 +206,25 @@ pub async fn republish_listings(
     if ids.is_empty() {
         return Ok(queued);
     }
-    // Pictures withdrawn by moderation come back with the listing (purged ones are regenerated).
-    images::restore_for(&mut *conn, ids).await?;
+    // Pictures withdrawn by moderation come back with the listing (purged ones are rendered again).
+    let render = images::restore_for(&mut *conn, ids).await?;
+    ads::queue_renders(q, &mut *conn, &render).await?;
     queued.listings = listings::bump_revs(&mut *conn, ids)
         .await?
         .into_iter()
         .collect();
-    let keys: Vec<String> = queued.listings.keys().map(Uuid::to_string).collect();
-    publish_jobs::enqueue_many(&mut *conn, JobKind::Listing, &keys).await?;
+    let republished: Vec<Uuid> = queued.listings.keys().copied().collect();
+    q.listings(&mut *conn, &republished).await?;
     let gone = listings::published_but_off_the_wall(&mut *conn, ids).await?;
-    let gone_keys: Vec<String> = gone.iter().map(Uuid::to_string).collect();
-    publish_jobs::enqueue_many(&mut *conn, JobKind::UnpublishListing, &gone_keys).await?;
+    q.unpublish(&mut *conn, &gone).await?;
     queued.unpublished = gone.into_iter().collect();
-    queued.chunks = bump_chunks_of(conn, ids).await?;
+    queued.chunks = bump_chunks_of(q, conn, ids).await?;
     Ok(queued)
 }
 
-/// `unpublish_listing` jobs for `ids`, and bumped chunks with `chunk` jobs.
+/// `unpublish` messages for `ids`, and bumped chunks with `chunk` messages.
 pub async fn withdraw_listings(
+    q: &Queue,
     conn: &mut PgConnection,
     ids: &[Uuid],
 ) -> Result<Queued, sqlx::Error> {
@@ -194,20 +232,19 @@ pub async fn withdraw_listings(
     if ids.is_empty() {
         return Ok(queued);
     }
-    let keys: Vec<String> = ids.iter().map(Uuid::to_string).collect();
-    publish_jobs::enqueue_many(&mut *conn, JobKind::UnpublishListing, &keys).await?;
+    q.unpublish(&mut *conn, ids).await?;
     queued.unpublished = ids.iter().copied().collect();
     // Hidden content must go at once: pictures no listing on the wall still shows are purged from
     // the bucket (`tiles/docs/published-content.md` §5.4).
     let withdrawn = images::withdraw_unshown(&mut *conn, ids).await?;
-    let image_keys: Vec<String> = withdrawn.iter().map(Uuid::to_string).collect();
-    publish_jobs::enqueue_many(&mut *conn, JobKind::PurgeImage, &image_keys).await?;
-    queued.chunks = bump_chunks_of(conn, ids).await?;
+    q.purge_images(&mut *conn, &withdrawn).await?;
+    queued.chunks = bump_chunks_of(q, conn, ids).await?;
     Ok(queued)
 }
 
-/// Bumps the chunks the listings are placed in and queues a `chunk` job for each.
+/// Bumps the chunks the listings are placed in and queues a `chunk` message for each.
 async fn bump_chunks_of(
+    q: &Queue,
     conn: &mut PgConnection,
     ids: &[Uuid],
 ) -> Result<BTreeMap<ChunkCoord, i64>, sqlx::Error> {
@@ -222,8 +259,8 @@ async fn bump_chunks_of(
         .await?
         .into_iter()
         .collect();
-    let keys: Vec<String> = bumped.keys().map(ChunkCoord::key).collect();
-    publish_jobs::enqueue_many(&mut *conn, JobKind::Chunk, &keys).await?;
+    let bumped_coords: Vec<ChunkCoord> = bumped.keys().copied().collect();
+    q.chunks(&mut *conn, &bumped_coords).await?;
     Ok(bumped)
 }
 
