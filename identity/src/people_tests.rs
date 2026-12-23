@@ -474,3 +474,86 @@ async fn a_sign_in_that_changes_the_profile_is_published(db: PgPool) {
     assert_eq!(events[1].1["profile"]["name"], "ana Pérez");
     assert_eq!(events[1].1["profile"]["email"], "ana@example.com");
 }
+
+/// Sessions an app opens for its devices (ADR-0049): only with `device_sessions`, only its own, good for
+/// its own API, and gone at once when ended.
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn apps_open_sessions_on_their_devices(db: PgPool) {
+    let plain = harness(db.clone(), |_| {}).await;
+    browser_sign_in(&plain, "ana").await;
+    let ana = user_id(&db, "ana@example.com").await;
+    let ask = json!({ "user_id": ana, "label": "mosaic 9d98" });
+    let r = send(
+        &plain.internal,
+        internal("POST", "/internal/sessions", Some(ask.clone())),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN);
+
+    let h = harness(db.clone(), |c| {
+        c.apps.get_mut("tiles").unwrap().device_sessions = true;
+        let todos = c.apps.get_mut("todos").unwrap();
+        todos.device_sessions = true;
+        todos.service_secret = "another-secret".into();
+    })
+    .await;
+    let nobody = json!({ "user_id": uuid::Uuid::now_v7(), "label": "x" });
+    let r = send(
+        &h.internal,
+        internal("POST", "/internal/sessions", Some(nobody)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+
+    let r = send(
+        &h.internal,
+        internal("POST", "/internal/sessions", Some(ask)),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{}", r.body);
+    let session: Value = serde_json::from_str(&r.body).unwrap();
+    let path = format!("/internal/sessions/{}", session["id"].as_str().unwrap());
+    let token_path = format!("{path}/token");
+
+    // Another app cannot touch it, whatever it may do with its own.
+    for (method, path) in [("POST", &token_path), ("DELETE", &path)] {
+        let other = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, "Bearer another-secret")
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(send(&h.internal, other).await.status, StatusCode::NOT_FOUND);
+    }
+
+    let r = send(&h.internal, internal("POST", &token_path, None)).await;
+    assert_eq!(r.status, StatusCode::OK, "{}", r.body);
+    let token: Value = serde_json::from_str(&r.body).unwrap();
+    let verify = |app: &str| {
+        Request::builder()
+            .uri(format!("/verify?app={app}"))
+            .header(
+                header::AUTHORIZATION,
+                format!("Bearer {}", token["access_token"].as_str().unwrap()),
+            )
+            .body(Body::empty())
+            .unwrap()
+    };
+    assert_eq!(
+        send(&h.internal, verify("tiles")).await.status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send(&h.internal, verify("todos")).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    let r = send(&h.internal, internal("DELETE", &path, None)).await;
+    assert_eq!(r.status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        send(&h.internal, verify("tiles")).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let r = send(&h.internal, internal("POST", &token_path, None)).await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND);
+}

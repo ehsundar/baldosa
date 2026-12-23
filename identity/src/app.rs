@@ -99,6 +99,15 @@ pub fn internal_router(state: AppState) -> Router {
             get(internal::list_people).post(internal::create_person),
         )
         .route("/internal/users/{id}", get(internal::user))
+        .route("/internal/sessions", post(internal::create_session))
+        .route(
+            "/internal/sessions/{id}",
+            axum::routing::delete(internal::end_session),
+        )
+        .route(
+            "/internal/sessions/{id}/token",
+            post(internal::session_token),
+        )
         .route(
             "/internal/users/{id}/sign-out",
             post(internal::sign_out_everywhere),

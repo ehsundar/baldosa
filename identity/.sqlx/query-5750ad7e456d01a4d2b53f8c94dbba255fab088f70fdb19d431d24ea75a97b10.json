@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sessions SET revoked_at = now()\n          WHERE id = $1 AND app_id = $2 AND kind = 'native' AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5750ad7e456d01a4d2b53f8c94dbba255fab088f70fdb19d431d24ea75a97b10"
+}

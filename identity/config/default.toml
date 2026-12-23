@@ -124,6 +124,7 @@ max_attempts         = 30
 #   api               its API through the gateway, for the admin site (default `<path_prefix>/api`)
 #   create_people     may create people before they sign in, POST /internal/users (ADR-0031; default false)
 #   list_people       may page through people's ids, GET /internal/users (default false)
+#   device_sessions   may open sessions for people on its devices, POST /internal/sessions (ADR-0049; default false)
 #
 # The admin site (/admin/) lists every app here and asks each for its admin section (ADR-0024); an
 # app without one is simply not shown. Removing an app's block removes it from the admin site too.
@@ -202,6 +203,18 @@ skip_chooser = false
 redirect_uris = []
 service_secret = ""
 
+# mosaic, the device (mosaic/docs/pairing.md, ADR-0049): its web app pairs devices, and its server opens a
+# session here for each paired device. The secret is empty here because production refuses a development one;
+# config/dev.toml sets it.
+[apps.mosaic]
+name = "mosaic"
+path_prefix = "/mosaic"
+sign_in_methods = ["google", "dev"]
+skip_chooser = false
+redirect_uris = []
+service_secret = ""
+device_sessions = true
+
 # Roles (ADR-0023, identity/docs/identity.md §12): named sets of permissions. Every action an app runs needs
 # the permission `<app>.<action id>`; a pattern ending in `.*` grants everything under it, `*` grants
 # everything. People get roles with `identity grant <email> <role>`; every new user gets
@@ -225,6 +238,7 @@ permissions = [
     "store.shop.checkout",
     "store.shop.buy_with_coins",
     "store.wallet.voucher.redeem",
+    "mosaic.devices.*",
     # Messaging's inbox where it is mounted (messaging/docs/messaging.md §8): read, archive, preferences.
     "tiles.inbox.*",
     "todos.inbox.*",

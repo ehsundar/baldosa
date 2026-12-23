@@ -252,7 +252,7 @@ async fn token_inner(
         }
         _ => return Err(TokenError::Request("unsupported grant_type")),
     };
-    let access = issue_access(state, &session)?;
+    let access = sign_access(state, &session)?;
     Ok((
         [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
         Json(TokenResponse {
@@ -271,7 +271,8 @@ async fn token_inner(
         .into_response())
 }
 
-fn issue_access(state: &AppState, s: &LiveSession) -> Result<String, TokenError> {
+/// The access token of a live session.
+pub(crate) fn sign_access(state: &AppState, s: &LiveSession) -> anyhow::Result<String> {
     let now = OffsetDateTime::now_utc().unix_timestamp();
     Ok(state.signer.sign(&AccessClaims {
         iss: state.config.issuer(),

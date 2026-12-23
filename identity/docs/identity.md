@@ -64,6 +64,7 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 | `api` | The app's API through the gateway, for the admin site (§13); default `<path_prefix>/api` |
 | `create_people` | May create people before they sign in, `POST /internal/users` (§14); default false |
 | `list_people` | May page through people's ids, `GET /internal/users`; default false |
+| `device_sessions` | May open sessions for people on its devices, `POST /internal/sessions` (§9); default false |
 
 `[apps.platform]` is the admin site itself (`/admin/`, [Admin site](../../admin/docs/admin.md)); its API is this service's
 `/auth/admin`. Every registered app is offered to the admin site; removing an app's block removes it there too.
@@ -183,6 +184,9 @@ Bearer `service_secret` of the calling app, on the internal listener only:
 | `POST` | `/internal/users/{id}/sign-out` | Ends every session of the user (`{revoked}`) |
 | `POST` | `/internal/users` | Apps with `create_people`: `{email, name?, origin: "invited" \| "imported", on_behalf_of?}` → `201` (created) or `200` (existed) `{id, created, signed_in}`; `422` for a bad email, name, origin or inviter; `429` over `limits.people_created_per_app_per_day` (§14) |
 | `GET` | `/internal/users?role=&signed_in=&origin=&after=&limit=` | Apps with `list_people` (messaging, for campaigns): `{ids, next}`, active people in id order (`origin`: `sign_in`, `invited`, `imported`), at most `limits.internal_users_page`; ids only, never emails |
+| `POST` | `/internal/sessions` | Apps with `device_sessions` ([ADR-0049](../../docs/adr/0049-device-sign-in.md)): `{user_id, label}` → `201 {id}`, a native session of that app; `404` if the person does not exist or is suspended. It has no refresh token |
+| `POST` | `/internal/sessions/{id}/token` | The app's own device session → `{access_token, expires_in}`, and the session lives on for `native_session_lifetime_days`; `404` once it has ended |
+| `DELETE` | `/internal/sessions/{id}` | Ends the app's own device session at once |
 
 ## 10. Operations
 
@@ -235,7 +239,7 @@ What each person can do ([ADR-0023](../../docs/adr/0023-permissions-per-action.m
 
 | Role | Permissions | Who |
 |---|---|---|
-| `member` (default) | the customer-facing actions: `tiles.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.attach_ad`, `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem` | everyone who signs in |
+| `member` (default) | the customer-facing actions: `tiles.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.attach_ad`, `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem`; `mosaic.devices.*` | everyone who signs in |
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
 | `tiles.admin` | `tiles.admin.*` | Baldosa's moderators |

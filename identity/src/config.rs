@@ -206,6 +206,10 @@ pub struct AppConfig {
     /// May page through people's ids (`GET /internal/users`), for audiences.
     #[serde(default)]
     pub list_people: bool,
+    /// May open sessions for people on devices that cannot sign in themselves (`POST /internal/sessions`,
+    /// ADR-0049): the app is trusted to have asked the person.
+    #[serde(default)]
+    pub device_sessions: bool,
 }
 
 impl AppConfig {
@@ -228,6 +232,7 @@ impl std::fmt::Debug for AppConfig {
             .field("api", &self.api)
             .field("create_people", &self.create_people)
             .field("list_people", &self.list_people)
+            .field("device_sessions", &self.device_sessions)
             .finish_non_exhaustive()
     }
 }

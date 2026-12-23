@@ -6,6 +6,7 @@
 //! | `GET /internal/users/{id}` | any app with a secret | A person's profile, including `origin` and `first_sign_in_at` |
 //! | `POST /internal/users/{id}/sign-out` | any app with a secret | Ends every session |
 //! | `POST /internal/users` | apps with `create_people` | Find or create a person by email before they sign in (ADR-0031) |
+//! | `POST /internal/sessions`, `POST /internal/sessions/{id}/token`, `DELETE /internal/sessions/{id}` | apps with `device_sessions` | Sessions on the app's own devices (ADR-0049) |
 //! | `GET /internal/users?role=&signed_in=&origin=&after=&limit=` | apps with `list_people` | A page of active people's ids |
 
 use axum::{
@@ -297,5 +298,134 @@ pub async fn list_people(
             Json(serde_json::json!({ "ids": ids, "next": next })).into_response()
         }
         Err(e) => unavailable(&e, "listing people"),
+    }
+}
+
+/// The calling app if it may open sessions for its devices, or the answer that refuses it.
+fn device_app<'a>(state: &'a AppState, headers: &HeaderMap) -> Result<&'a str, Response> {
+    let (app, cfg) = caller_app(state, headers)?;
+    if cfg.device_sessions {
+        return Ok(app);
+    }
+    Err(json_error(
+        StatusCode::FORBIDDEN,
+        "forbidden",
+        "This app may not open sessions.",
+    ))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CreateSession {
+    user_id: Uuid,
+    /// The device's name, kept where a browser's user agent would be.
+    label: String,
+}
+
+/// `POST /internal/sessions`: a native session of the calling app for this person, `201 {id}`; `404` when
+/// they do not exist or are suspended. It has no refresh token: the app asks for access tokens by id.
+pub async fn create_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(req): Json<CreateSession>,
+) -> Response {
+    let app = match device_app(&state, &headers) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let limits = &state.config.limits;
+    let label: String = req.label.chars().take(limits.user_agent_max).collect();
+    let created = async {
+        let active = repo::user_by_id(&state.db, req.user_id)
+            .await?
+            .is_some_and(|u| u.status == "active");
+        if !active {
+            return anyhow::Ok(None);
+        }
+        // Every session row has a token; this one is thrown away, so nobody can refresh with it.
+        let (_, unused) = tokens::new_token().map_err(|e| anyhow::anyhow!("random: {e}"))?;
+        let mut tx = state.db.begin().await?;
+        let id = repo::create_session(
+            &mut tx,
+            &repo::NewSession {
+                user_id: req.user_id,
+                kind: "native",
+                app_id: app,
+                token_hash: &unused,
+                user_agent: Some(&label),
+                ip: None,
+                expires_at: device_session_expiry(&state),
+            },
+            limits.sessions_per_user,
+        )
+        .await?;
+        tx.commit().await?;
+        Ok(Some(id))
+    }
+    .await;
+    match created {
+        Ok(Some(id)) => {
+            tracing::info!(%app, user = %req.user_id, session = %id, "device session opened");
+            (StatusCode::CREATED, Json(serde_json::json!({ "id": id }))).into_response()
+        }
+        Ok(None) => json_error(StatusCode::NOT_FOUND, "not_found", "No such active user."),
+        Err(e) => unavailable(&e, "opening a device session"),
+    }
+}
+
+fn device_session_expiry(state: &AppState) -> time::OffsetDateTime {
+    time::OffsetDateTime::now_utc()
+        + time::Duration::days(state.config.limits.native_session_lifetime_days)
+}
+
+/// `POST /internal/sessions/{id}/token`: an access token of one of the app's own device sessions, which it
+/// also keeps alive; `404` when the session has ended.
+pub async fn session_token(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    let app = match device_app(&state, &headers) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    let token = async {
+        if !repo::extend_native_session(&state.db, id, app, device_session_expiry(&state)).await? {
+            return anyhow::Ok(None);
+        }
+        repo::live_session_by_id(&state.db, id)
+            .await?
+            .map(|s| crate::oauth::sign_access(&state, &s))
+            .transpose()
+    }
+    .await;
+    match token {
+        Ok(Some(access_token)) => Json(serde_json::json!({
+            "access_token": access_token,
+            "expires_in": state.config.limits.access_token_ttl_secs,
+        }))
+        .into_response(),
+        Ok(None) => json_error(StatusCode::NOT_FOUND, "not_found", "The session has ended."),
+        Err(e) => unavailable(&e, "issuing a device's token"),
+    }
+}
+
+/// `DELETE /internal/sessions/{id}`: ends one of the app's own device sessions at once.
+pub async fn end_session(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Response {
+    let app = match device_app(&state, &headers) {
+        Ok(a) => a,
+        Err(r) => return r,
+    };
+    match repo::revoke_native_session(&state.db, id, app).await {
+        Ok(true) => {
+            state.cache.evict_session(id);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Ok(false) => json_error(StatusCode::NOT_FOUND, "not_found", "No such session."),
+        Err(e) => unavailable(&e, "ending a device session"),
     }
 }

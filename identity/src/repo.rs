@@ -499,6 +499,40 @@ pub async fn live_session_by_id(db: &PgPool, id: Uuid) -> Result<Option<LiveSess
     .await
 }
 
+/// Extends a live native session of this app; `false` when there is none.
+pub async fn extend_native_session(
+    db: &PgPool,
+    id: Uuid,
+    app: &str,
+    expires_at: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query!(
+        "UPDATE sessions SET expires_at = $3, last_seen_at = now()
+          WHERE id = $1 AND app_id = $2 AND kind = 'native' AND revoked_at IS NULL AND expires_at > now()",
+        id,
+        app,
+        expires_at
+    )
+    .execute(db)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
+/// Ends a native session of this app; `false` when there is none.
+pub async fn revoke_native_session(db: &PgPool, id: Uuid, app: &str) -> Result<bool, sqlx::Error> {
+    Ok(sqlx::query!(
+        "UPDATE sessions SET revoked_at = now()
+          WHERE id = $1 AND app_id = $2 AND kind = 'native' AND revoked_at IS NULL",
+        id,
+        app
+    )
+    .execute(db)
+    .await?
+    .rows_affected()
+        == 1)
+}
+
 pub async fn revoke_session(db: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL",
