@@ -2,7 +2,7 @@
 
 My builds for the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16), an all-in-one ESP32-S3 box with a square touchscreen.
 
-No builds here yet, just the board documentation.
+No builds of my own yet, just the board documentation and a copy of its original firmware.
 
 ## The board
 
@@ -17,6 +17,7 @@ No builds here yet, just the board documentation.
 
 - [Hardware reference](docs/hardware.md): pins, I2C addresses, peripherals and dimensions
 - [Development guide](docs/development.md): Arduino and ESP-IDF setup, flashing and troubleshooting
+- [Original factory firmware](firmware/factory/README.md): the demo app that came on the board, and how to restore it
 
 ## Licence
 

@@ -66,3 +66,8 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+# Private board backups (contain Wi-Fi credentials and copyrighted music)
+/backup/
+/firmware/factory/waveshare.bin
+/firmware/factory/storage.bin
