@@ -43,10 +43,11 @@ box_settings_add(page); // volume, brightness, time and so on
 
 `ui_glass()` blurs what is behind a button or bar. [`apps/glass`](../apps/glass) shows it next to a solid button.
 
-- **Use it only for one small element**, up to `UI_TOUCH` high. The screen is drawn in strips of 50 lines that are blurred separately. Where two strips meet, a small element can show a faint line; larger panels show clear seams.
+- **Use it only for one small element**, up to `UI_TOUCH` high. The screen is drawn in strips of 96 lines that are blurred separately. Where two strips meet, a small element can show a faint line; larger panels show clear seams.
 - **Use it only over colourful content.** Over black it is just a grey button.
-- **It costs time while something moves behind it.** Scrolling the full screen takes about 48 ms per frame without glass, 53 ms with a round 88 px button and 61 ms with a bar of 400 × 88 px.
-- Drawing the whole screen at once instead of in strips would remove the seams, but makes every full-screen frame about 10 ms slower, in all apps.
+- **It costs time while something moves behind it**, about 8 ms per frame for a button of 240 × 88 px.
+
+The header of `ui_page_push()` is blurred as well, once the page is scrolled. It is 92 lines high, so it fits into the first strip and shows no line; `STRIP` in [`box_display.c`](../components/box/src/box_display.c) must not become smaller than that. While scrolling, a page takes about 65 ms per frame, compared with 38 ms for a header with nothing underneath. 6 ms of that come from the strips, which were 50 lines before.
 
 ## Adding a component
 

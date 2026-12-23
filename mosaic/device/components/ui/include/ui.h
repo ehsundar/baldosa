@@ -79,7 +79,8 @@ void ui_nav_pop(void);
 // Delete every screen and dialog except the very first screen, and show that. For the system only.
 void ui_nav_home(void);
 
-// Create a screen with a title, a back button and swipe-right-to-go-back, and push it.
+// Create a screen with a title, a back button and swipe-right-to-go-back, and push it. The content
+// scrolls under the header, which blurs it.
 // Returns its scrolling content column. To clean up, handle LV_EVENT_DELETE on that.
 lv_obj_t *ui_page_push(const char *title);
 

@@ -7,4 +7,5 @@ idf_component_register(SRCS "src/box.c" "src/box_store.c" "src/box_sound.c" "src
                                      esp_driver_gpio esp_driver_i2c esp_driver_spi esp_driver_usb_serial_jtag)
 
 # See box_display.c
-target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=spi_bus_initialize" "-u __wrap_spi_bus_initialize")
+target_link_libraries(${COMPONENT_LIB} INTERFACE "-Wl,--wrap=spi_bus_initialize" "-u __wrap_spi_bus_initialize"
+                      "-Wl,--wrap=esp_lv_adapter_register_display" "-u __wrap_esp_lv_adapter_register_display")

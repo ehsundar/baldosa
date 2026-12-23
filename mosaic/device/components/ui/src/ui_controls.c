@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "ui.h"
+#include "ui_blur.h"
 
 // ---- Buttons ----
 
@@ -62,34 +63,13 @@ lv_obj_t *ui_button(lv_obj_t *parent, const char *text, lv_color_t background, l
 
 // ---- Glass ----
 
-#define GLASS_BLUR 24
-
-// LVGL can do this itself with lv_obj_set_style_blur_backdrop(), but version 9.6.1 then ignores the
-// rounded corners. So blur here, just before the background is drawn.
-static void on_glass_draw(lv_event_t *event)
-{
-    lv_obj_t *control = lv_event_get_target_obj(event);
-    lv_draw_blur_dsc_t blur;
-    lv_draw_blur_dsc_init(&blur);
-    blur.blur_radius = GLASS_BLUR;
-    blur.corner_radius = lv_obj_get_style_radius(control, LV_PART_MAIN);
-    lv_area_t area;
-    lv_obj_get_coords(control, &area);
-    lv_area_increase(&area, lv_obj_get_style_transform_width(control, LV_PART_MAIN),
-                     lv_obj_get_style_transform_height(control, LV_PART_MAIN));
-    lv_draw_blur(lv_event_get_layer(event), &blur, &area);
-}
-
 void ui_glass(lv_obj_t *control)
 {
     lv_obj_set_style_bg_opa(control, LV_OPA_50, 0);
     lv_obj_set_style_border_width(control, 2, 0);
     lv_obj_set_style_border_color(control, UI_TEXT, 0);
     lv_obj_set_style_border_opa(control, LV_OPA_20, 0);
-    // Buttons have no knob, so this draws nothing. It makes LVGL redraw the whole control whenever
-    // something behind it changes, because a blur cannot be updated in parts.
-    lv_obj_set_style_blur_radius(control, GLASS_BLUR, LV_PART_KNOB);
-    lv_obj_add_event_cb(control, on_glass_draw, LV_EVENT_DRAW_MAIN_BEGIN, NULL);
+    ui_blur_behind(control, NULL);
 }
 
 void ui_set_enabled(lv_obj_t *control, bool enabled)
