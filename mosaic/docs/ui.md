@@ -26,6 +26,7 @@ The kit follows **watchOS** rather than iOS: at 480 × 480 pixels and about 313 
 | Settings list | `ui_group()` with `ui_row()`, `ui_row_switch()`, `ui_row_slider()`, `ui_row_action()` |
 | Choose a number | `ui_picker_push()`, or `ui_wheel()` inside your own page |
 | Buttons | `ui_icon_button()`, `ui_button()` |
+| Button or bar floating over colourful content | `ui_glass()` on it, see below |
 | "Are you sure?" | `ui_confirm()` |
 | Something went wrong | `ui_alert()` |
 | Progress | `ui_ring()`, or `ui_dots()` for a few steps |
@@ -37,6 +38,15 @@ lv_obj_t *group = ui_group(page, "Alerts");
 ui_row_switch(group, "Sound", sound_on, on_sound_changed, NULL);
 box_settings_add(page); // volume, brightness, time and so on
 ```
+
+## Frosted glass
+
+`ui_glass()` blurs what is behind a button or bar. [`apps/glass`](../apps/glass) shows it next to a solid button.
+
+- **Use it only for one small element**, up to `UI_TOUCH` high. The screen is drawn in strips of 50 lines that are blurred separately. Where two strips meet, a small element can show a faint line; larger panels show clear seams.
+- **Use it only over colourful content.** Over black it is just a grey button.
+- **It costs time while something moves behind it.** Scrolling the full screen takes about 48 ms per frame without glass, 53 ms with a round 88 px button and 61 ms with a bar of 400 × 88 px.
+- Drawing the whole screen at once instead of in strips would remove the seams, but makes every full-screen frame about 10 ms slower, in all apps.
 
 ## Adding a component
 

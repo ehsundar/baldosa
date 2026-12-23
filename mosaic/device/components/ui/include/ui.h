@@ -93,6 +93,10 @@ void ui_icon_button_set(lv_obj_t *button, const char *icon, lv_color_t backgroun
 lv_obj_t *ui_button(lv_obj_t *parent, const char *text, lv_color_t background, lv_color_t foreground,
                     lv_event_cb_t on_click, void *user_data);
 
+// Turn a small floating button or bar into frosted glass: it blurs what is behind it. Its background
+// colour becomes the tint. Only for elements up to UI_TOUCH high over colourful content, see docs/ui.md.
+void ui_glass(lv_obj_t *control);
+
 // Grey out and stop reacting, or back to normal.
 void ui_set_enabled(lv_obj_t *control, bool enabled);
 
