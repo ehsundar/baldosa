@@ -2,7 +2,34 @@
 
 Toolchains, flashing and examples. For pins, I2C addresses and dimensions, see [hardware.md](hardware.md).
 
-Condensed from Waveshare's [documentation](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16) and [example repository](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.16), retrieved 2026-12-23. None of it has been run on the actual device yet.
+Condensed from Waveshare's [documentation](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16) and [example repository](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.16), retrieved 2026-12-23.
+
+## This project's setup
+
+Apps are built with ESP-IDF 6.1.1 through the `./dev` script in the repository root. Run `./dev` to see its commands.
+
+To set up a new Mac:
+
+```bash
+brew install ninja dfu-util ccache cmake
+```
+
+```bash
+git clone --branch v6.1.1 --depth 1 --recursive --shallow-submodules https://github.com/espressif/esp-idf.git ~/esp/esp-idf
+```
+
+```bash
+~/esp/esp-idf/install.sh esp32s3
+```
+
+Then create `~/esp/activate.sh`, which `./dev` loads (set `MOSAIC_IDF_ACTIVATE` to use another path):
+
+```sh
+. "$HOME/esp/esp-idf/export.sh"
+export IDF_CCACHE_ENABLE=1
+```
+
+If `install.sh` fails with an `_ssl` or `libssl.3.dylib` error, the first `python3` on the `PATH` is broken. Put a working Python 3.10-3.13 first on the `PATH`, both when installing and at the top of `activate.sh`. This Mac uses uv's Python 3.13 for that reason.
 
 ## Choosing a framework
 

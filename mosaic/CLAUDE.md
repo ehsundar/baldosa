@@ -1,5 +1,55 @@
 # mosaic
 
+Apps for one specific device: the Waveshare ESP32-S3-Touch-AMOLED-2.16, a boxed ESP32-S3 with a 480 × 480 touchscreen. Written in C or C++ with ESP-IDF 6.1.1 and LVGL 9.
+
 ## Git
 
 Always commit directly on `master` and push there. Do not create branches or pull requests for this project.
+
+The GitHub repository is public. Never commit Wi-Fi credentials, API keys, flash dumps or anything from `backup/`.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `apps/<name>/` | One ESP-IDF project per app. `apps/hello` is the starter that `./dev new` copies |
+| `board/` | Shared hardware settings (`sdkconfig.defaults`), CMake setup and the log reader |
+| `components/` | Code shared between apps; create it when first needed, builds pick it up automatically |
+| `docs/hardware.md` | Pins, I2C addresses and peripheral quirks. **Read before touching hardware** |
+| `docs/development.md` | Toolchain setup, examples and troubleshooting |
+| `firmware/factory/` | The original Waveshare app. Do not modify |
+| `backup/` | Private full dump of the board, git-ignored. Never delete or commit |
+
+## Commands
+
+```bash
+./dev new <app>             # create an app from the starter
+./dev build <app>           # compile
+./dev run <app> [seconds]   # compile, flash, then show logs (default 10 s)
+./dev logs [seconds]        # restart the board and show logs
+./dev clean <app>           # remove build output and generated settings
+./dev restore               # put the original Waveshare app back
+```
+
+`./dev` activates ESP-IDF itself. For any other `idf.py` command, run `. ~/esp/activate.sh` first.
+
+`./dev monitor` and `./dev menuconfig` need an interactive terminal, so they are for the user. Claude should use `run` and `logs`, which exit by themselves: 0 = fine, 1 = crash, 2 = no output.
+
+## Workflow
+
+1. Check `docs/hardware.md` for the pins and quirks involved.
+2. Make the change and run `./dev build <app>`. Rebuilds take seconds; the first build of an app takes about a minute, or three with an empty compiler cache.
+3. Run `./dev run <app>` and read the log for errors.
+4. Logs cannot show what is on the screen. Ask the user to confirm anything visual, touch or sound related, and do not claim it works before they do.
+5. Commit and push.
+
+## Rules for app code
+
+- Use the board package `waveshare/esp32_s3_touch_amoled_2_16` (`bsp_*` functions) for display, touch, audio, SD card and I2C. Do not write drivers for what it already covers.
+- LVGL runs in its own task. Wrap LVGL calls from other tasks in `bsp_display_lock(-1)` and `bsp_display_unlock()`. LVGL event callbacks already hold the lock.
+- Never block in an LVGL callback. Put slow work in a FreeRTOS task.
+- I2C is shared: get the bus from `bsp_i2c_get_handle()`, do not create a second one.
+- Put large buffers in PSRAM with `heap_caps_malloc(size, MALLOC_CAP_SPIRAM)`; internal RAM is scarce.
+- All apps use the original partition layout from `firmware/factory/partitions.csv`: 8 MB for the app at `0x200000`, and 6 MB `storage` holding the original music and fonts. Keep it, and never erase the whole flash or format or write `storage` without asking, because `./dev restore` relies on it.
+- Hardware settings go in `board/sdkconfig.defaults`, app-specific ones in `apps/<name>/sdkconfig.defaults`. Run `./dev clean <app>` after changing either. Never edit or commit the generated `sdkconfig`.
+- Add libraries in `apps/<name>/main/idf_component.yml` and commit the resulting `dependencies.lock`.

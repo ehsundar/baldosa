@@ -71,3 +71,8 @@ Testing/
 /backup/
 /firmware/factory/waveshare.bin
 /firmware/factory/storage.bin
+
+# ESP-IDF generated files
+managed_components/
+sdkconfig
+sdkconfig.old

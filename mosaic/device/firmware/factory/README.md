@@ -25,7 +25,11 @@ The complete dump and the music are in `/backup/factory/`, which git ignores. Th
 
 ## Restoring
 
-This erases everything on the board, including saved Wi-Fi. Run from this folder and replace `PORT` with the serial port.
+If the board has only run apps from this repository, run `./dev restore` from the repository root. It rewrites the app and leaves the saved Wi-Fi and music in place.
+
+### Full restore
+
+Use this if the whole flash was erased or changed. This erases everything on the board, including saved Wi-Fi. Run from this folder and replace `PORT` with the serial port.
 
 Download Waveshare's image and cut out the storage area:
 

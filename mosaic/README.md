@@ -2,7 +2,7 @@
 
 My builds for the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16), an all-in-one ESP32-S3 box with a square touchscreen.
 
-No builds of my own yet, just the board documentation and a copy of its original firmware.
+Just a starter app so far, along with the board documentation and a copy of its original firmware.
 
 ## The board
 
@@ -12,6 +12,16 @@ No builds of my own yet, just the board documentation and a copy of its original
 - Speaker and two microphones
 - Motion sensor, real-time clock and microSD slot
 - USB-C and 3.7 V lithium battery support
+
+## Building
+
+Needs ESP-IDF 6.1.1; see [setup](docs/development.md#this-projects-setup).
+
+```bash
+./dev run hello
+```
+
+That compiles the starter app, writes it to the board and shows its log. Create your own with `./dev new my_app`, and bring back the original Waveshare app with `./dev restore`.
 
 ## Docs
 

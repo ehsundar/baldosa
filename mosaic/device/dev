@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Build, flash and watch apps on the board. Run ./dev for help.
+set -eo pipefail
+cd "$(dirname "$0")"
+
+usage() {
+    cat <<'HELP'
+Usage: ./dev <command> [app]
+
+  new <app>              Create an app from apps/hello
+  build <app>            Compile
+  flash <app>            Compile and write to the board
+  run <app> [seconds]    Flash, then show logs (default 10 seconds)
+  logs [seconds]         Restart the board and show logs (default 10 seconds)
+  monitor <app>          Live interactive log, Ctrl+] to exit
+  menuconfig <app>       Browse and change settings
+  clean <app>            Delete build output and generated settings
+  restore                Put the original Waveshare app back
+
+Set PORT=/dev/cu.xxx if more than one board is connected.
+HELP
+}
+
+die() { echo "error: $*" >&2; exit 1; }
+
+activate() {
+    local script="${MOSAIC_IDF_ACTIVATE:-$HOME/esp/activate.sh}" log
+    [ -f "$script" ] || die "ESP-IDF not found at $script (see docs/development.md)"
+    log=$(mktemp)
+    # shellcheck disable=SC1090
+    . "$script" >"$log" 2>&1 || { cat "$log" >&2; die "could not activate ESP-IDF"; }
+    rm -f "$log"
+    # Lets different apps reuse each other's compiled code despite their different paths.
+    export CCACHE_BASEDIR="$PWD" CCACHE_NOHASHDIR=true
+}
+
+app_dir() {
+    [ -n "$1" ] || die "which app? available: $(ls apps | tr '\n' ' ')"
+    [[ "$1" =~ ^[a-z][a-z0-9_]*$ ]] || die "app names use a-z, 0-9 and _, starting with a letter"
+    [ -d "apps/$1" ] || die "no app called '$1'. available: $(ls apps | tr '\n' ' ')"
+    echo "apps/$1"
+}
+
+find_port() {
+    if [ -n "$PORT" ]; then echo "$PORT"; return; fi
+    local ports
+    ports=$(ls /dev/cu.usbmodem* 2>/dev/null) || die "board not found. Reconnect USB while holding BOOT, then try again"
+    [ "$(echo "$ports" | wc -l)" -eq 1 ] || die "several ports found, set PORT to one of: $(echo $ports)"
+    echo "$ports"
+}
+
+command=$1; [ $# -gt 0 ] && shift
+case "$command" in
+new)
+    [[ "$1" =~ ^[a-z][a-z0-9_]*$ ]] || die "app names use a-z, 0-9 and _, starting with a letter"
+    [ ! -e "apps/$1" ] || die "apps/$1 already exists"
+    mkdir -p "apps/$1"
+    git ls-files -co --exclude-standard apps/hello | sed 's|^apps/hello/||' | while IFS= read -r file; do
+        mkdir -p "apps/$1/$(dirname "$file")"
+        cp "apps/hello/$file" "apps/$1/$file"
+    done
+    sed -i.bak "s/project(hello)/project($1)/" "apps/$1/CMakeLists.txt" && rm "apps/$1/CMakeLists.txt.bak"
+    echo "Created apps/$1"
+    ;;
+build|menuconfig)
+    dir=$(app_dir "$1"); activate; idf.py -C "$dir" "$command"
+    ;;
+flash|monitor)
+    dir=$(app_dir "$1"); port=$(find_port); activate; idf.py -C "$dir" -p "$port" "$command"
+    ;;
+run)
+    dir=$(app_dir "$1"); port=$(find_port); activate
+    idf.py -C "$dir" -p "$port" flash
+    python board/logs.py "$port" "${2:-10}"
+    ;;
+logs)
+    port=$(find_port); activate; python board/logs.py "$port" "${1:-10}"
+    ;;
+clean)
+    dir=$(app_dir "$1"); rm -rf "$dir/build" "$dir/sdkconfig" "$dir/sdkconfig.old"; echo "Cleaned $dir"
+    ;;
+restore)
+    port=$(find_port); activate; cd firmware/factory
+    shasum -a 256 --ignore-missing -c SHA256SUMS
+    python -m esptool --chip esp32s3 --port "$port" write-flash \
+        0x0 bootloader.bin 0x8000 partition-table.bin 0x110000 model.bin 0x200000 app.bin
+    ;;
+""|help|-h|--help) usage ;;
+*) usage >&2; die "unknown command '$command'" ;;
+esac
