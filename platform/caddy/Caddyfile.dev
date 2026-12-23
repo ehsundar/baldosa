@@ -39,6 +39,13 @@ http://localhost:8000 {
 		reverse_proxy host.docker.internal:5174
 	}
 
+	# mosaic (mosaic/docs/pairing.md): people pair devices here; the devices call the same API.
+	import authed_api /mosaic/api mosaic host.docker.internal:8082 host.docker.internal:8092
+	redir /mosaic /mosaic/ 308
+	handle /mosaic/* {
+		reverse_proxy host.docker.internal:5178
+	}
+
 	import authed_api /c/api cms host.docker.internal:8082 host.docker.internal:8084
 	redir /c /c/ 308
 	handle /c/* {
@@ -80,5 +87,18 @@ http://localhost:8000 {
 	# The landing page or anything else you run on :3000.
 	handle {
 		reverse_proxy host.docker.internal:3000
+	}
+}
+
+# A real mosaic on the same network reaches this machine by its address, not as localhost
+# (mosaic/docs/pairing.md §6). It gets the device API and nothing else: the dev sign-in needs no password.
+http://:8000 {
+	import identity_headers
+	handle /mosaic/api/v1/device* {
+		uri strip_prefix /mosaic/api
+		reverse_proxy host.docker.internal:8092
+	}
+	handle {
+		respond 404
 	}
 }

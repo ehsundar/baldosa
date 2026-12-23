@@ -6,6 +6,7 @@ packages:
   - cms/web
   - store/web
   - admin/web
+  - mosaic/web
 
 allowBuilds:
   esbuild: false

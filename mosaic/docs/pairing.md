@@ -1,0 +1,95 @@
+# Pairing
+
+**Summary.** A device and a person are paired from both sides: the person types the device's code on the website, and
+enters the website's digits on the device. A device is registered once and belongs to one person at a time. The server
+is `mosaic/server`, the website `mosaic/web`. Decision: [ADR-0049](../../docs/adr/0049-device-sign-in.md).
+
+## 1. The flow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as Device
+    participant M as mosaic server
+    participant P as Person on /mosaic/
+    participant I as identity
+    D->>M: POST /v1/devices (hardware id, secret)
+    M-->>D: device code ABCD-EFGH
+    P->>M: devices.add (ABCD-EFGH)
+    M-->>P: six digits, for ten minutes
+    P->>D: enters the digits
+    D->>M: POST /v1/device/pairing (digits)
+    M->>I: POST /internal/sessions (person)
+    M-->>D: paired with Ana
+    D->>M: POST /v1/device/token
+    M->>I: POST /internal/sessions/{id}/token
+    M-->>D: access token, 15 minutes
+```
+
+The device code proves that the person has the device in front of them. The digits prove that the device is talking to
+that person. One without the other does nothing.
+
+## 2. The website
+
+`/mosaic/` lists a person's devices. **Add a device** takes the code and shows the digits. A device can be renamed and
+removed. Actions are `devices.add`, `.cancel`, `.rename` and `.remove`; their permissions, `mosaic.devices.*`, are in the
+role `member`.
+
+## 3. The device API
+
+Through the gateway under `/mosaic/api`. Every call but the first carries `X-Mosaic-Device: <hardware id>:<secret>`.
+
+| Request | Answer |
+|---|---|
+| `POST /v1/devices` `{hardware_id, secret, firmware}` | `{code, name, owner}`; sent at every start. `409 device_paired` if this hardware is paired and the secret is another |
+| `GET /v1/device` | `{code, name, owner}`; `owner` is a name, or `null` |
+| `POST /v1/device/pairing` `{digits}` | `{code, name, owner}`, or `409`: `wrong_digits`, `no_pairing`, `pairing_ended`, `device_paired`, `account_unavailable` |
+| `DELETE /v1/device/pairing` | `204`; the device lets go of its owner |
+| `POST /v1/device/token` | `{access_token, expires_in}`, or `409 not_paired` |
+
+`hardware_id` is 12 and `secret` 64 lower-case hexadecimal digits. Errors are `{"error": {"code", "message"}}`; `401
+unknown_device` means that the device has to register again.
+
+## 4. Who owns a device
+
+| Situation | What happens |
+|---|---|
+| Nobody owns it | Whoever has the code and enters the digits. A second person starting replaces the first one's digits |
+| Someone owns it | Nobody can add it. The website says so, without saying who |
+| Its owner removes it, or it lets go | Its session ends at once, and it is free |
+| Its owner signs out everywhere or is suspended | The session has ended; at its next request the device is free |
+| It was erased while nobody owned it | It gets a new code; unfinished pairings are void |
+| It was erased while someone owned it | It is refused until the owner removes it on the website |
+
+## 5. Limits
+
+In `[limits.devices]`: 20 devices per person, digits for 10 minutes and 5 tries, and 10,000 devices that nobody has
+paired, of which those not seen for 30 days make room for new ones.
+
+## 6. Trying it with a real device
+
+Run identity, mosaic and the website (`just serve identity mosaic`, `pnpm -C mosaic/web dev`) and point the device at this
+machine, from `mosaic/device/`. Put the address back afterwards:
+
+```bash
+./dev send "platform http://192.168.1.26:8000"
+```
+
+```bash
+./dev send "platform https://ehsandar.dev"
+```
+
+Through the machine's address, the development gateway answers only the device API. The website is at
+`http://localhost:8000/mosaic/`.
+
+## 7. Switching it on in production
+
+Not done yet. It takes: the role and schema (`mosaic` in the app lists of `platform/postgres/setup-host.sh` and
+`peer-map.sh`), its section and name in `platform/config/production.toml`, one random secret as both
+`identity.apps.mosaic.service_secret` and `mosaic.identity.service_secret`, its routes in `platform/caddy/Caddyfile`, and the web
+build in `platform/release.sh` and `deploy.sh`.
+
+## Open questions
+
+- An admin action that frees a device whose owner cannot be reached.
+- Should pairing tell the previous owner, by message, that the device was let go?

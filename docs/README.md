@@ -100,6 +100,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | Document | What it answers |
 |---|---|
 | [mosaic on the platform](../mosaic/docs/platform.md) | mosaic as a client of the platform: platform apps and modules, the BUI renderer, sign-in, what is built |
+| [Pairing](../mosaic/docs/pairing.md) | How a device and a person are paired from both sides, one owner at a time; the device API; threats |
 | [Apps, packages and the app store](../mosaic/docs/apps.md) | Writing, packaging and publishing native modules for the device |
 | [UI kit](../mosaic/docs/ui.md) | The device's design rules and components |
 | [System library](../mosaic/docs/system.md) | Storage, sound, clock, Wi-Fi; operating the board from a computer |
@@ -167,7 +168,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0046](adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md) | mosaic: apps are modules inside a system firmware | Accepted |
 | [0047](adr/0047-mosaic-lives-in-this-repository.md) | mosaic, the device, lives in this repository as a client of the platform | Accepted |
 | [0048](adr/0048-bui-on-the-device.md) | mosaic renders BUI natively, as a BUI 1.0 client in the system firmware | Accepted |
-| [0049](adr/0049-device-sign-in.md) | Devices sign in with a code confirmed on the phone (OAuth device authorisation) | Proposed |
+| [0049](adr/0049-device-sign-in.md) | Devices are paired from both sides, belong to one person, and get their tokens through mosaic | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

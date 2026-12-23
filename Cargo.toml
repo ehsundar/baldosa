@@ -18,6 +18,7 @@ members = [
     "store/server",
     "messaging/server",
     "messaging/client",
+    "mosaic/server",
 ]
 
 [workspace.package]
@@ -74,6 +75,7 @@ todos = { path = "todos/server" }
 cms = { path = "cms/server" }
 store = { path = "store/server" }
 messaging = { path = "messaging/server" }
+mosaic = { path = "mosaic/server" }
 bus-app = { path = "bus/server" }
 
 [workspace.lints.rust]

@@ -30,6 +30,7 @@ todos_db := "postgres://todos_dev:todos_dev@" + pg + "/baldosa_dev"
 cms_db := "postgres://cms_dev:cms_dev@" + pg + "/baldosa_dev"
 store_db := "postgres://store_dev:store_dev@" + pg + "/baldosa_dev"
 messaging_db := "postgres://messaging_dev:messaging_dev@" + pg + "/baldosa_dev"
+mosaic_db := "postgres://mosaic_dev:mosaic_dev@" + pg + "/baldosa_dev"
 # The bus's role: its tests start from baldosa_dev; its offline cache is prepared in a scratch database.
 bus_db := "postgres://bus_dev:bus_dev@" + pg + "/baldosa_dev"
 
@@ -45,6 +46,7 @@ dev: infra-up migrate
     pnpm -C cms/web dev &
     pnpm -C store/web dev &
     pnpm -C admin/web dev &
+    pnpm -C mosaic/web dev &
     pnpm -C tiles/clients/web dev &
     wait
 
@@ -202,7 +204,7 @@ infra-down:
 # queries against them).
 migrate:
     # Offline build: the query cache must not depend on the migrations this recipe is about to apply.
-    for app in identity tiles todos cms store messaging bus; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
+    for app in identity tiles todos cms store messaging mosaic bus; do SQLX_OFFLINE=true {{ baldosa }} $app migrate; done
 
 # New sequential SQL migration for Baldosa: just migration-add create_rentals
 migration-add name:
@@ -240,9 +242,9 @@ sqlx-prepare *args:
     set -euo pipefail
     check=0; apps=()
     for a in {{ args }}; do if [ "$a" = --check ]; then check=1; else apps+=("$a"); fi; done
-    [ ${#apps[@]} -gt 0 ] || apps=(identity tiles todos cms store messaging)
+    [ ${#apps[@]} -gt 0 ] || apps=(identity tiles todos cms store messaging mosaic)
     # A case, not an associative array: macOS ships bash 3.2.
-    dir_of() { case "$1" in identity) echo identity ;; tiles|todos|cms|store|messaging) echo "$1/server" ;; *) echo "unknown app $1" >&2; return 1 ;; esac; }
+    dir_of() { case "$1" in identity) echo identity ;; tiles|todos|cms|store|messaging|mosaic) echo "$1/server" ;; *) echo "unknown app $1" >&2; return 1 ;; esac; }
     for app in "${apps[@]}"; do
         d="$(dir_of "$app")"
         out="$(mktemp -d)"
@@ -279,6 +281,7 @@ check:
     pnpm -C cms/web typecheck && pnpm -C cms/web lint
     pnpm -C store/web typecheck && pnpm -C store/web lint
     pnpm -C admin/web typecheck && pnpm -C admin/web lint
+    pnpm -C mosaic/web typecheck && pnpm -C mosaic/web lint
     pnpm -C tiles/clients/web typecheck && pnpm -C tiles/clients/web lint
     just gen-check
 
@@ -295,6 +298,7 @@ test:
     DATABASE_URL="{{ cms_db }}" cargo test -p cms
     DATABASE_URL="{{ store_db }}" cargo test -p store
     DATABASE_URL="{{ messaging_db }}" cargo test -p messaging
+    DATABASE_URL="{{ mosaic_db }}" cargo test -p mosaic
     pnpm -C bui/web test
     pnpm -C tiles/clients/web test
 
@@ -310,6 +314,7 @@ build-web:
     pnpm -C cms/web build
     pnpm -C store/web build
     pnpm -C admin/web build
+    pnpm -C mosaic/web build
 
 # Needs the dev databases (`just db-check`) and MinIO (`just infra-up`); MinIO tests fail instead of
 # skipping, as in CI. Pushes run no CI, so run this before pushing and before `just release`.

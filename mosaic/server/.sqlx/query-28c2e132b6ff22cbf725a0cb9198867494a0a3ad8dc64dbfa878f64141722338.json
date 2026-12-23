@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE devices SET secret_hash = $2, code = $3, firmware = $4, last_seen_at = now()\n                  WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28c2e132b6ff22cbf725a0cb9198867494a0a3ad8dc64dbfa878f64141722338"
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@mosaic/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "mosaic's web app: the shared BUI shell, where people pair their devices. Built statically, served by Caddy at /mosaic/.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5178 --strictPort",
+    "typecheck": "tsc --noEmit",
+    "lint": "prettier --check .",
+    "format": "prettier --write .",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4178 --strictPort"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "prettier": "3.10.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.1"
+  },
+  "dependencies": {
+    "@ehsandar/bui": "workspace:*",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  }
+}

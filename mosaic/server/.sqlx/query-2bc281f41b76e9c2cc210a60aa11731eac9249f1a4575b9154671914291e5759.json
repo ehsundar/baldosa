@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO pairings (device_id, user_id, digits, expires_at)\n         VALUES ($1, $2, $3, now() + make_interval(secs => $4::bigint))\n         ON CONFLICT (device_id) DO UPDATE SET user_id = EXCLUDED.user_id, digits = EXCLUDED.digits,\n             attempts = 0, expires_at = EXCLUDED.expires_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2bc281f41b76e9c2cc210a60aa11731eac9249f1a4575b9154671914291e5759"
+}

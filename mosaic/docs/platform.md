@@ -1,9 +1,9 @@
 # mosaic on the platform
 
 **Summary.** mosaic is a client of the Baldosa platform, next to the web and iOS. Its system firmware draws BUI screens
-with the device's own UI kit, will sign in with a code confirmed on the phone, and then shows any platform app without
+with the device's own UI kit, is paired with a person from both sides, and then shows any platform app without
 installing anything. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-lives-in-this-repository.md) (one repository),
-[ADR-0048](../../docs/adr/0048-bui-on-the-device.md) (BUI), [ADR-0049](../../docs/adr/0049-device-sign-in.md) (sign-in, proposed).
+[ADR-0048](../../docs/adr/0048-bui-on-the-device.md) (BUI), [ADR-0049](../../docs/adr/0049-device-sign-in.md) (pairing).
 
 ## Two kinds of app on the device
 
@@ -19,7 +19,8 @@ installing anything. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-lives-in-t
 | Step | State |
 |---|---|
 | 1. Draw BUI documents | Built: [`components/bui`](../device/components/bui) |
-| 2. Sign in (ADR-0049): identity's device grant, the code and QR page, tokens | Proposed |
+| 2. Pairing (ADR-0049, [pairing](pairing.md)): the server and the website | Built, not in production |
+| 2b. Pairing on the device: Settings, Account | Built, tried with a real device against a local server |
 | 3. Fetch screens and send actions over HTTPS, with idempotency keys and results | Not started |
 | 4. Finexito on the home screen; checkbox rows (BUI 1.1) | Not started |
 | 5. Pictures in a format the device can decode; text input | Not started |

@@ -1,0 +1,162 @@
+//! What a device calls (mosaic/docs/pairing.md §3). It signs its requests with
+//! `X-Mosaic-Device: <hardware id>:<secret>`; the gateway passes that on and adds no person, because the
+//! device sends no access token here.
+
+use axum::{
+    Json,
+    extract::{FromRequestParts, State},
+    http::{HeaderValue, StatusCode, header, request::Parts},
+    response::{IntoResponse, Response},
+};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    app::AppState,
+    devices::{self, Device, Registration},
+    error::ApiError,
+};
+
+pub const HEADER: &str = "x-mosaic-device";
+/// A secret is 32 random bytes in hexadecimal.
+const SECRET_LENGTH: usize = 64;
+
+/// The device that is calling.
+pub struct Calling(Device);
+
+impl FromRequestParts<AppState> for Calling {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        let credentials = parts
+            .headers
+            .get(HEADER)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.split_once(':'));
+        let device = match credentials {
+            Some((id, secret)) => devices::authenticate(&state.db, id, secret).await?,
+            None => None,
+        };
+        device.map(Self).ok_or(ApiError::Refused(
+            StatusCode::UNAUTHORIZED,
+            "unknown_device",
+            "Register the device first.",
+        ))
+    }
+}
+
+/// Never cached: every answer here is about one device, now.
+fn answer(value: impl Serialize) -> Response {
+    (
+        [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
+        Json(value),
+    )
+        .into_response()
+}
+
+#[derive(Serialize)]
+struct Shown {
+    /// As the device shows it: `ABCD-EFGH`.
+    code: String,
+    name: String,
+    /// Who it is paired with, or null.
+    owner: Option<String>,
+}
+
+async fn shown(state: &AppState, d: &Device) -> Shown {
+    let owner = match d.owner_id {
+        Some(id) => Some(owner_name(state, id).await),
+        None => None,
+    };
+    Shown {
+        code: devices::show_code(&d.code),
+        name: d.name.clone(),
+        owner,
+    }
+}
+
+/// Only for display, so it must not fail the request.
+async fn owner_name(state: &AppState, user: uuid::Uuid) -> String {
+    match state.identity.person(user).await {
+        Ok(Some(p)) => bui_server::gateway::display_name(p.name.as_deref(), &p.email),
+        Ok(None) => "someone".to_owned(),
+        Err(e) => {
+            tracing::warn!(error = %e, "could not read the owner's name");
+            "you".to_owned()
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Register {
+    hardware_id: String,
+    secret: String,
+    #[serde(default)]
+    firmware: String,
+}
+
+fn is_hex(s: &str, length: usize) -> bool {
+    s.len() == length && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// `POST /v1/devices`: every start of a device; the first one registers it.
+pub async fn register(
+    State(state): State<AppState>,
+    Json(r): Json<Register>,
+) -> Result<Response, ApiError> {
+    let limits = &state.config.limits.devices;
+    if !is_hex(&r.hardware_id, 12)
+        || !is_hex(&r.secret, SECRET_LENGTH)
+        || r.firmware.chars().count() > limits.firmware
+    {
+        return Err(ApiError::InvalidRequest(
+            "hardware_id is 12 and secret 64 lower-case hexadecimal digits; firmware is short"
+                .into(),
+        ));
+    }
+    let registration = Registration {
+        hardware_id: &r.hardware_id,
+        secret: &r.secret,
+        firmware: &r.firmware,
+    };
+    let device = devices::register(&state.db, &registration, limits).await?;
+    Ok(answer(shown(&state, &device).await))
+}
+
+/// `GET /v1/device`.
+pub async fn show(State(state): State<AppState>, Calling(d): Calling) -> Response {
+    answer(shown(&state, &d).await)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pair {
+    digits: String,
+}
+
+/// `POST /v1/device/pairing`: the digits from the website, entered on the device.
+pub async fn pair(
+    State(state): State<AppState>,
+    Calling(mut d): Calling,
+    Json(p): Json<Pair>,
+) -> Result<Response, ApiError> {
+    d.owner_id = Some(devices::finish_pairing(&state, &d, &p.digits).await?);
+    Ok(answer(shown(&state, &d).await))
+}
+
+/// `DELETE /v1/device/pairing`: the device lets go of its owner.
+pub async fn release(
+    State(state): State<AppState>,
+    Calling(d): Calling,
+) -> Result<StatusCode, ApiError> {
+    devices::release(&state, &d).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `POST /v1/device/token`: a short-lived access token of the owner's, for this device.
+pub async fn token(
+    State(state): State<AppState>,
+    Calling(d): Calling,
+) -> Result<Response, ApiError> {
+    Ok(answer(devices::access_token(&state, &d).await?))
+}

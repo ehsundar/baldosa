@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM devices\n                  WHERE owner_id IS NULL AND last_seen_at < now() - make_interval(days => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4cdb3203bba0d68cfb5cbee341e98eb0f758f9c53182775aaecf0543beb93e34"
+}

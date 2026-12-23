@@ -1,0 +1,50 @@
+# mosaic's server configuration: defaults for local development (mosaic/docs/pairing.md).
+#
+# Layers, later wins (kit/docs/app-template.md §4, ADR-0033):
+#   1. this file (compiled into the binary, so it is always complete)
+#   2. the top-level `environment` of the configuration
+#   3. the [mosaic] section of each `baldosa --config <file>` (or BALDOSA_CONFIG), in order
+#   4. environment variables BALDOSA_MOSAIC__<SECTION>__<KEY> (double underscore between levels)
+#
+# Every cap lives under [limits]. No magic numbers in code.
+
+# "development" or "production" (usually set once, at the top level of the configuration).
+environment = "development"
+
+[server]
+# Loopback only: the gateway (Caddy) is the way in and adds the identity headers.
+bind = "127.0.0.1:8092"
+
+[database]
+url = "postgres://mosaic_dev:mosaic_dev@localhost:55432/baldosa_dev"
+max_connections = 5
+acquire_timeout_secs = 5
+migrate_on_start = true
+
+[identity]
+# Identity's internal API, which issues the devices' sessions (identity/docs/identity.md §9). The secret is
+# identity's apps.mosaic.service_secret; set mosaic.identity.service_secret in production.
+internal_url   = "http://127.0.0.1:8082"
+service_secret = "dev-mosaic-service-secret"
+timeout_secs   = 10
+
+[limits.api]
+# Largest request body, in bytes.
+body_bytes = 16384
+# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15).
+bui_screen_bytes = 100000
+
+[limits.devices]
+# Devices one person may have paired.
+per_person = 20
+# Characters in a device's name.
+name = 40
+# Characters in the firmware version a device reports.
+firmware = 40
+# The six digits shown on the website work for this long, and for this many tries.
+pairing_ttl_secs = 600
+pairing_attempts = 5
+# Anyone can register a device, so there is a cap on those nobody has paired. One that was not seen for
+# this many days makes room for new ones.
+unpaired_max  = 10000
+unpaired_days = 30

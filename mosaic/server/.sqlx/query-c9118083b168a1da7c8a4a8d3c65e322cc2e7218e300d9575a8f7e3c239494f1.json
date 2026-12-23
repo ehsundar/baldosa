@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT digits, expires_at FROM pairings\n          WHERE device_id = $1 AND user_id = $2 AND expires_at > now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "digits",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "pairings",
+            "name": "digits"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "pairings",
+            "name": "expires_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "c9118083b168a1da7c8a4a8d3c65e322cc2e7218e300d9575a8f7e3c239494f1"
+}

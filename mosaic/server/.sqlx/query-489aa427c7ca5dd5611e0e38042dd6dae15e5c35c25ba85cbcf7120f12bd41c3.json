@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE devices SET owner_id = $2, session_id = $3, paired_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "489aa427c7ca5dd5611e0e38042dd6dae15e5c35c25ba85cbcf7120f12bd41c3"
+}

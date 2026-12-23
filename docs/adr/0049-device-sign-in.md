@@ -1,45 +1,48 @@
-# ADR-0049 · Devices sign in with a code confirmed on the phone (OAuth device authorisation)
+# ADR-0049 · Devices are paired from both sides, belong to one person, and get their tokens through mosaic
 
-- **Status:** Proposed
-- **Date:** 2026-12-23
-- **Builds on:** [ADR-0016](0016-platform-identity-service-and-gateway.md), [ADR-0042](0042-web-tokens-in-local-storage.md), [ADR-0047](0047-mosaic-lives-in-this-repository.md)
+- **Status:** Accepted (the owner's choice of pairing)
+- **Date:** 2026-12-24
+- **Builds on:** [ADR-0016](0016-platform-identity-service-and-gateway.md), [ADR-0033](0033-one-binary.md), [ADR-0042](0042-web-tokens-in-local-storage.md), [ADR-0047](0047-mosaic-lives-in-this-repository.md)
 
 ## Context
 
-mosaic should use the platform's accounts. Native clients sign in with a redirect in the system browser, but the device
-has no browser and no keyboard. It has a screen that can show a QR code, and its owner has a phone.
+mosaic should use the platform's accounts, but it has no browser and no keyboard. The owner wants pairing from the
+website, proven from both sides, with every device registered once and paired with one person at a time.
 
-## Decision (proposed)
+## Decision
 
-1. Identity adds the device authorisation grant (RFC 8628):
-   - `POST /auth/device` (`client_id=mosaic`) answers a device code, a short user code, `/auth/activate`, the lifetime and
-     the polling interval.
-   - `/auth/activate` is a page for a signed-in person: it shows the code and which device asks, and they approve or refuse.
-   - `POST /auth/token` accepts `grant_type=urn:ietf:params:oauth:grant-type:device_code`, answering
-     `authorization_pending`, `slow_down`, `access_denied` or `expired_token` until it is decided.
-2. The result is an ordinary `native` session: a 15-minute access token and a rotating refresh token. It appears among the
-   person's sessions with the device's name and can be ended there.
-3. `mosaic` is one client for the whole device, and its tokens are good in every app, as the web's are.
-4. Codes are stored hashed, used once and rate limited, like the others. Caps live in identity's `[limits]`.
-5. Tokens stay in the system firmware. Modules never receive them.
+1. mosaic gets a server app, `mosaic/server` (crate, schema and app id `mosaic`), and a website at `/mosaic/`. It owns
+   devices and pairing ([Pairing](../../mosaic/docs/pairing.md)).
+2. **A device has an identity of its own:** the hardware id burnt into its chip, and a random 256-bit secret it makes on
+   its first start. The server keeps the secret's hash and gives the device a short, permanent **device code**. The
+   hardware id is unique, so hardware is registered once.
+3. **Pairing needs both sides.** The person types the device code on the website; the website shows six digits; the
+   person enters them on the device. The digits last ten minutes and five tries.
+4. **One owner at a time.** The owner is a column of the device's row. A paired device can be added by nobody, not even
+   after its memory was erased, until its owner removes it on the website or the device itself lets go.
+5. **Identity stays the only issuer of sessions.** An app with `device_sessions` may open a native session of its own
+   for a person, ask for access tokens by session id, and end it. The device never holds a refresh token: it asks
+   mosaic for an access token with its secret. When the session ends (sign out everywhere, suspension), so does the
+   pairing.
 
 ## Alternatives considered
 
 | Option | Pros | Cons |
 |---|---|---|
-| Type email and password on the device | Familiar | The platform has no passwords; no keyboard |
-| Paste a long-lived key over USB | Trivial to build | Needs a computer; a key that never expires |
-| Phone pairs over Bluetooth | No code to compare | Needs a phone app |
-| **Device authorisation grant** | A standard; works with the phone's existing sign-in; revocable | New endpoints and a page in identity; phishing risk, so the page must name the device and warn |
+| OAuth device authorisation (RFC 8628), confirmed on the phone | A standard; no digits to enter | One direction only; says nothing about owning the device. First proposed here, and declined |
+| Sign in on the Mac and pass the session over USB | Little to build | Needs a cable and a computer |
+| The phone signs in through a page on the device | Nothing to type | No HTTPS on the device; both must share a network |
+| Pairing inside identity | One service fewer | Identity would learn about hardware; it should only know people and sessions |
+| Refresh tokens on the device | As other native apps | Rotation can lock out a device that loses an answer; one more secret in unencrypted memory |
+| A key pair instead of a secret | The secret never leaves the device | More code on the chip; HTTPS and a stored hash suffice at this scale |
 
 ## Consequences
 
-- Easier: later devices without a keyboard sign in the same way.
-- Harder: polling on the public token endpoint needs rate limits, which identity does not have for sign-in yet.
-- Watch out: settings on the device are stored unencrypted, and a module can read all of the device's memory (ADR-0046).
-  Before other people's modules run next to a signed-in session, packages need signatures, and the refresh token
-  needs encrypted storage.
-
-## Open questions
-
-- Should a device get fewer permissions than its owner, for example no admin actions? Suggested: yes, never `*.admin.*`.
+- Easier: removing a device works at once, and other device-like things can use the same three calls of identity.
+- Harder: a device whose owner cannot be reached and whose memory was erased stays locked. An admin action for
+  that is not built.
+- Watch out: `mosaic` can open a session for any active person, so its service secret is as sensitive as identity's.
+- Watch out: the device's memory is not encrypted, and modules can read it ([ADR-0046](0046-mosaic-apps-as-modules-in-a-system-firmware.md)).
+  Signed packages come before other people's modules.
+- For now a device's token is good for mosaic's own API only. Opening other apps to it, without admin permissions, comes
+  with the first platform app on the device.

@@ -13,7 +13,7 @@
 set -euo pipefail
 
 # A new app: add its name here and run `just db-roles`.
-apps="identity tiles todos cms store messaging"
+apps="identity tiles todos cms store messaging mosaic"
 
 log() { printf 'dev-local: %s\n' "$*" >&2; }
 # Inside the container, as its superuser over the socket (the entrypoint's own server while initialising).
