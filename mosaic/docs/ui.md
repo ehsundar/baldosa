@@ -8,6 +8,7 @@ The kit follows **watchOS** rather than iOS: at 480 × 480 pixels and about 313 
 
 - **One purpose per screen.** Make the main thing huge, and put everything else in corners or on another page.
 - **Black background.** Unlit AMOLED pixels are true black, so the screen blends into the case. Use `UI_SURFACE` for cards.
+- **Use the whole screen.** The case already surrounds it with a black border, so content starts `UI_EDGE` (4 px) from the edge. `UI_MARGIN` is for the inside of cards.
 - **One accent colour per state**, from the system colours. Red also marks destructive actions, blue ordinary ones.
 - **Touch targets of at least 88 px** (`UI_TOUCH`). Smaller icon buttons extend their touch area by themselves.
 - **Four type sizes**: caption, body or headline, title, and the number fonts. Do not add in-between sizes.

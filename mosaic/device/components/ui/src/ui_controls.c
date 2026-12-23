@@ -173,7 +173,7 @@ static void open_dialog(const char *title, const char *message, const char *acti
     lv_obj_add_event_cb(backdrop, on_confirm_event, LV_EVENT_DELETE, backdrop);
 
     lv_obj_t *card = ui_box(backdrop);
-    lv_obj_set_width(card, 480 - 2 * UI_MARGIN);
+    lv_obj_set_width(card, 480 - 2 * UI_EDGE);
     lv_obj_center(card);
     lv_obj_set_flex_flow(card, LV_FLEX_FLOW_COLUMN);
     lv_obj_set_style_bg_color(card, UI_SURFACE, 0);

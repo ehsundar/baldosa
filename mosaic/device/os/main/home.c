@@ -5,7 +5,8 @@
 #include "loader.h"
 #include "pages.h"
 
-#define COLUMN 144 // three of them fit between the margins
+#define COLUMN ((480 - 2 * UI_EDGE) / 3)
+#define HEADER 48 // height of the clock
 
 static lv_obj_t *grid, *clock_label;
 
@@ -37,7 +38,7 @@ static void add(lv_obj_t *tile, const char *name, lv_event_cb_t on_click, void *
 
 void home_refresh(void)
 {
-    const int size = 104;
+    const int size = 124;
     lv_obj_clean(grid);
     add(tile_create_symbol(ui_box(grid), size, UI_BLUE, UI_ICON_STORE), "Store", on_store, NULL);
     add(tile_create_symbol(ui_box(grid), size, UI_SURFACE_3, UI_ICON_SETTINGS), "Settings", on_settings, NULL);
@@ -67,18 +68,18 @@ lv_obj_t *home_create(void)
 {
     lv_obj_t *screen = ui_screen();
     clock_label = ui_text(screen, &ui_font_headline, UI_TEXT, "");
-    lv_obj_align(clock_label, LV_ALIGN_TOP_MID, 0, 18);
+    lv_obj_align(clock_label, LV_ALIGN_TOP_MID, 0, UI_EDGE);
     show_clock(NULL);
     lv_timer_create(show_clock, 1000, NULL);
 
     grid = ui_box(screen);
-    lv_obj_set_size(grid, 480, 480 - 68);
+    lv_obj_set_size(grid, 480, 480 - HEADER);
     lv_obj_align(grid, LV_ALIGN_BOTTOM_MID, 0, 0);
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
-    lv_obj_set_style_pad_hor(grid, UI_MARGIN, 0);
-    lv_obj_set_style_pad_top(grid, UI_GAP, 0);
-    lv_obj_set_style_pad_bottom(grid, 2 * UI_MARGIN, 0);
-    lv_obj_set_style_pad_row(grid, UI_MARGIN, 0);
+    lv_obj_set_style_pad_hor(grid, UI_EDGE, 0);
+    lv_obj_set_style_pad_top(grid, UI_GAP_S, 0);
+    lv_obj_set_style_pad_bottom(grid, UI_MARGIN, 0);
+    lv_obj_set_style_pad_row(grid, UI_GAP, 0);
     lv_obj_set_clickable(grid, true);
     lv_obj_set_scrollable(grid, true);
     lv_obj_set_scroll_dir(grid, LV_DIR_VER);

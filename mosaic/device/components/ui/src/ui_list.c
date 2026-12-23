@@ -27,7 +27,7 @@ static lv_obj_t *row_base(lv_obj_t *group)
         lv_obj_set_style_margin_left(line, UI_MARGIN, 0);
         lv_obj_set_style_bg_color(line, UI_SURFACE_2, 0);
         lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-        lv_obj_set_width(line, 480 - 3 * UI_MARGIN);
+        lv_obj_set_width(line, 480 - 2 * UI_EDGE - UI_MARGIN);
     }
     lv_obj_t *row = ui_box(group);
     lv_obj_set_size(row, lv_pct(100), UI_TOUCH);

@@ -3,9 +3,11 @@
 
 #define EDGE     40 // the swipe has to begin this close to the bottom
 #define DISTANCE 90
+#define BAR_MS   3000
 
 static void (*on_home)(void);
 static lv_obj_t *bar;
+static lv_timer_t *hide_timer;
 
 // Runs outside the event below, because it deletes the objects that are still handling the touch.
 static void leave(void *indev)
@@ -48,6 +50,12 @@ static void on_touch(lv_event_t *event)
 
 static void on_timer(lv_timer_t *timer) { check(); }
 
+static void on_hide(lv_timer_t *timer)
+{
+    lv_obj_set_hidden(bar, true);
+    lv_timer_pause(timer);
+}
+
 void box_home_init(void)
 {
     bar = ui_box(lv_layer_sys());
@@ -62,6 +70,7 @@ void box_home_init(void)
         lv_indev_add_event_cb(indev, on_touch, LV_EVENT_RELEASED, NULL);
     }
     lv_timer_create(on_timer, 15, NULL);
+    hide_timer = lv_timer_create(on_hide, BAR_MS, NULL);
 }
 
 void box_home_set(void (*callback)(void))
@@ -72,4 +81,6 @@ void box_home_set(void (*callback)(void))
 void box_home_show_bar(bool show)
 {
     lv_obj_set_hidden(bar, !show);
+    lv_timer_reset(hide_timer);
+    lv_timer_resume(hide_timer);
 }

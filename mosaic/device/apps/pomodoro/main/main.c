@@ -139,7 +139,7 @@ static lv_obj_t *create_timer_screen(void)
 {
     lv_obj_t *screen = ui_screen();
     lv_obj_add_event_cb(screen, on_leave, LV_EVENT_DELETE, NULL);
-    ring = ui_ring(screen, 440, 22, FOCUS_COLOR);
+    ring = ui_ring(screen, 480 - 2 * UI_EDGE, 24, FOCUS_COLOR);
     lv_obj_center(ring);
 
     // The whole middle starts and pauses, so there is no need to aim.
@@ -159,7 +159,7 @@ static lv_obj_t *create_timer_screen(void)
     lv_obj_align(play_button, LV_ALIGN_BOTTOM_MID, 0, 0);
 
     // The ring leaves the four corners free.
-    const int size = 72, inset = 8;
+    const int size = 72, inset = 2; // just clear of the ring
     lv_obj_align(ui_icon_button(screen, UI_ICON_SETTINGS, size, on_settings, NULL), LV_ALIGN_TOP_LEFT, inset, inset);
     lv_obj_align(ui_icon_button(screen, UI_ICON_CHART, size, on_stats, NULL), LV_ALIGN_TOP_RIGHT, -inset, inset);
     reset_button = ui_icon_button(screen, UI_ICON_RESTART, size, on_reset, NULL);

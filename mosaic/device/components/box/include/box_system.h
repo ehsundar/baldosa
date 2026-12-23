@@ -29,7 +29,7 @@ void box_app_forget(const char *id);
 // Called when the user swipes up from the bottom edge.
 void box_home_set(void (*on_home)(void));
 
-// Show the bar at the bottom edge that hints at that gesture.
+// Show the bar at the bottom edge that hints at that gesture. It disappears after 3 seconds.
 void box_home_show_bar(bool show);
 
 // ---- Settings shared by all apps ----------------------------------------------------------------
