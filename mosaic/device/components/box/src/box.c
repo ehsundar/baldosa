@@ -23,7 +23,8 @@ void box_start(void)
     box_screen_init();
     box_key_init();
     box_console_init();
-    box_home_init(); // after everything that creates a touch input
+    box_home_init(); // this and the next after everything that creates a touch input
+    box_touch_init();
     box_unlock();
 
     ESP_LOGI(TAG, "API %d started, free internal RAM %u KB, free PSRAM %u KB", BOX_API,

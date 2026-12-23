@@ -12,6 +12,7 @@ The kit follows **watchOS** rather than iOS: at 480 × 480 pixels and about 313 
 - **Keep out of the corners.** The glass is rounded there and covers what is behind it. Put a corner button of 64 px at `UI_CORNER` from both edges. `./dev shot` shows the covered part in grey.
 - **One accent colour per state**, from the system colours. Red also marks destructive actions, blue ordinary ones.
 - **Touch targets of at least 88 px** (`UI_TOUCH`). Smaller icon buttons extend their touch area by themselves.
+- **Lifting the finger outside a button cancels the click.** The system does this for every clickable object, and the pressed look follows the finger. Just handle `LV_EVENT_CLICKED`, not `LV_EVENT_RELEASED`.
 - **Four type sizes**: caption, body or headline, title, and the number fonts. Do not add in-between sizes.
 - **Settings apply immediately.** No Save buttons. Use `ui_confirm()` only for things that cannot be undone.
 - **Every page can be left** with the back button or by swiping right. `ui_page_push()` provides both.

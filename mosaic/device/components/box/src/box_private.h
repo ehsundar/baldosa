@@ -14,6 +14,7 @@ void box_console_init(void);
 void box_console_forget_app(void); // remove the commands added since box_app_begin()
 void box_console_begin_app(void);
 void box_home_init(void);
+void box_touch_init(void);
 
 int box_sound_volume(void);
 void box_sound_set_volume(int percent);
