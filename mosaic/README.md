@@ -32,6 +32,7 @@ That compiles the app, writes it to the board and shows its log. Create your own
 
 - [UI kit](docs/ui.md): design rules and components
 - [System library](docs/system.md): storage, sound, clock and more, plus operating the board from a computer
+- [Architecture decisions](docs/adr/README.md): what was chosen, and why
 - [Hardware reference](docs/hardware.md): pins, I2C addresses, peripherals and dimensions
 - [Development guide](docs/development.md): Arduino and ESP-IDF setup, flashing and troubleshooting
 - [Original factory firmware](firmware/factory/README.md): the demo app that came on the board, and how to restore it

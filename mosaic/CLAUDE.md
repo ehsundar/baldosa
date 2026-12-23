@@ -18,6 +18,7 @@ The GitHub repository is public. Never commit Wi-Fi credentials, API keys, flash
 | `components/box/` | System library (`box_*`): start-up, storage, sound, clock, screen dimming, KEY button, battery, shared settings, console. **Read `docs/system.md`** |
 | `docs/hardware.md` | Pins, I2C addresses and peripheral quirks. **Read before touching hardware** |
 | `docs/ui.md`, `docs/system.md` | Design rules and guides for the two shared components |
+| `docs/adr/` | Architecture decisions and their reasons. Add one for significant, hard-to-reverse choices |
 | `docs/development.md` | Toolchain setup, examples and troubleshooting |
 | `firmware/factory/` | The original Waveshare app. Do not modify |
 | `backup/` | Private full dump of the board, git-ignored. Never delete or commit |
