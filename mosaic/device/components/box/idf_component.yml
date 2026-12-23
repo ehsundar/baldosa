@@ -1,0 +1,4 @@
+description: Board services for mosaic apps, such as storage, sound, clock and screen dimming
+dependencies:
+  waveshare/esp32_s3_touch_amoled_2_16:
+    version: "^2.0.1"

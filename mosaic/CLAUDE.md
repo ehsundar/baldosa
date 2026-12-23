@@ -1,0 +1,85 @@
+# mosaic
+
+A small operating system with an app store, and its apps, for one specific device: the Waveshare ESP32-S3-Touch-AMOLED-2.16, a boxed ESP32-S3 with a 480 × 480 touchscreen. Written in C or C++ with ESP-IDF 6.1.1 and LVGL 9.
+
+## Git
+
+Always commit directly on `master` and push there. Do not create branches or pull requests for this project.
+
+The GitHub repository is public. Never commit Wi-Fi credentials, API keys, flash dumps or anything from `backup/`.
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| `os/` | The system firmware, the only ESP-IDF project: home screen, store, app manager and app loader |
+| `apps/<name>/` | One small loadable module per app. **Read `docs/apps.md`**. `apps/hello` is the starter that `./dev new` copies |
+| `store/` | Local copy of the store, git-ignored. Made by `./dev publish` |
+| `board/` | Hardware settings (`sdkconfig.defaults`), partition layout and the tools behind `./dev` |
+| `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
+| `components/box/` | System library (`box_*`): storage, sound, clock, screen dimming, KEY button, battery, shared settings, console. `box.h` is for apps, `box_system.h` (Wi-Fi and more) only for `os/`. **Read `docs/system.md`** |
+| `docs/hardware.md` | Pins, I2C addresses and peripheral quirks. **Read before touching hardware** |
+| `docs/ui.md`, `docs/system.md` | Design rules and guides for the two shared components |
+| `docs/adr/` | Architecture decisions and their reasons. Add one for significant, hard-to-reverse choices |
+| `docs/development.md` | Toolchain setup, examples and troubleshooting |
+| `firmware/factory/` | The original Waveshare app. Do not modify |
+| `backup/` | Private full dump of the board, git-ignored. Never delete or commit |
+
+## Commands
+
+```bash
+./dev new <app>             # create an app from the starter
+./dev build <app>           # compile into a package
+./dev run <app> [seconds]   # compile, install over USB, open, then show logs (default 10 s)
+./dev test <app>            # run the app's tests on this Mac
+./dev icon <app>            # make icon.png from icon.svg, see docs/apps.md
+./dev publish <app>         # put it into the local store
+./dev build os              # compile the system; also: run os, clean os
+./dev serve                 # offer the local store to the board, runs until stopped
+./dev wifi                  # list saved networks; also: wifi add, wifi remove <name>
+./dev logs [seconds]        # restart the board and show logs
+./dev shot [file.png]       # save what is on the screen
+./dev send <command>...     # tap, swipe and more, see docs/system.md
+./dev time                  # set the board's clock from this Mac
+```
+
+`./dev` activates ESP-IDF itself. For any other `idf.py` command, run `. ~/esp/activate.sh` first.
+
+`./dev wifi add`, `./dev monitor os` and `./dev menuconfig os` need an interactive terminal, so they are for the user. Claude should use `run` and `logs`, which exit by themselves: 0 = fine, 1 = crash, 2 = no output.
+
+## Workflow
+
+1. Check `docs/hardware.md` for the pins and quirks involved.
+2. Build the system once with `./dev build os`. That takes a minute or more; apps build in seconds.
+3. Run `./dev run <app>`, or `./dev run os` for the system, and read the log for errors.
+4. Check the screens yourself: operate the app with `./dev send` and look at the result of `./dev shot`. Put several commands in one `send`, because connecting is slow.
+5. Ask the user to confirm what that cannot show: sound, real touch, smoothness of animations, brightness and colours on the panel. Do not claim those work before they do.
+6. Commit and push.
+
+## Shared components first
+
+- Build every app on `ui` and `box`. Look in `ui.h` and `box.h` before writing any UI or system code, and do not style raw LVGL widgets in an app.
+- If something is missing and another app could use it, add it to the shared component rather than to the app, then document it in the header and in `docs/ui.md` or `docs/system.md`. Do not add options nobody uses yet.
+- Follow the Apple-style design rules in `docs/ui.md`, and use only the colours, fonts and spacing defined in `ui.h`.
+- `ui` must stay free of hardware code. `box` may use `ui`, never the other way round.
+- Shared components are part of the system: after changing one, run `./dev run os`. After changing `ui.h`, `box.h`, `os/main/exports.txt` or LVGL, follow the comment at `BOX_API` in `box.h`, because installed apps depend on them.
+- Keep an app's rules and calculations in plain C files without LVGL or ESP-IDF, so `./dev test` can check them. See `apps/pomodoro`.
+
+## Rules for app code
+
+- `app_main()` runs in the LVGL task, like every callback. Call `ui_nav_root()` and return; never block.
+- Save what should survive in `LV_EVENT_DELETE` of the root screen. Free your own `malloc()` memory.
+- Apps can only use what the system exports, see `docs/apps.md`. Raise `version` in `app.json` before publishing a change.
+
+## Rules for system code
+
+- For hardware, use the board package `waveshare/esp32_s3_touch_amoled_2_16` (`bsp_*` functions). Do not write drivers for what it already covers.
+- LVGL runs in its own task. Wrap `ui_*`, `box_*` and LVGL calls from other tasks, including `app_main()` in `os/`, in `box_lock()` and `box_unlock()`. LVGL event callbacks already hold the lock.
+- Never block in an LVGL callback. Put slow work in a FreeRTOS task.
+- I2C is shared: get the bus from `bsp_i2c_get_handle()`, do not create a second one.
+- Put large buffers in PSRAM with `heap_caps_malloc(size, MALLOC_CAP_SPIRAM)`; internal RAM is scarce.
+- The partition layout is `board/partitions.csv`. Changing it erases installed apps and settings on every board.
+- `wifi.local.json` holds the owner's Wi-Fi networks for `./dev run os`. It is git-ignored: never commit it or print its passwords.
+- Wi-Fi belongs to the system. Neither apps nor the store handle networks or passwords.
+- Settings go in `board/sdkconfig.defaults`. Run `./dev clean os` after changing it. Never edit or commit the generated `sdkconfig`.
+- Add libraries in `os/main/idf_component.yml` and commit the resulting `dependencies.lock`.

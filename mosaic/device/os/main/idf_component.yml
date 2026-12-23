@@ -1,0 +1,12 @@
+dependencies:
+  waveshare/esp32_s3_touch_amoled_2_16:
+    version: "^2.0.1"
+  lvgl/lvgl:
+    version: "9.*"
+    public: true
+  espressif/elf_loader:
+    version: "^2.1.0"
+  espressif/cjson:
+    version: "^1.7.19"
+  joltwallet/littlefs:
+    version: "^1.23.4"
