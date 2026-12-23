@@ -16,40 +16,13 @@ import shlex
 import struct
 import subprocess
 import sys
-import zlib
+
+from icon import read_icon
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SYSTEM = ROOT / "os/build"
 STORE = ROOT / "store"
-ICON_SIZE = 64
 TOOL = "xtensa-esp32s3-elf-"
-
-
-def read_icon(path):
-    """Return the opacity of every pixel of a 64 x 64 PNG with transparency."""
-    data = path.read_bytes()
-    chunks, position = {}, 8
-    while position < len(data):
-        length, kind = struct.unpack(">I4s", data[position:position + 8])
-        chunks[kind] = chunks.get(kind, b"") + data[position + 8:position + 8 + length]
-        position += length + 12
-    width, height, depth, color, _, _, interlaced = struct.unpack(">IIBBBBB", chunks[b"IHDR"])
-    if (width, height, depth, interlaced) != (ICON_SIZE, ICON_SIZE, 8, 0) or color not in (4, 6):
-        sys.exit(f"{path} must be a {ICON_SIZE} x {ICON_SIZE} PNG with transparency (8 bits, not interlaced)")
-    size = {4: 2, 6: 4}[color]
-    rows, stride = zlib.decompress(chunks[b"IDAT"]), width * size
-    previous, opacity = bytearray(stride), bytearray()
-    for y in range(height):
-        method, row = rows[y * (stride + 1)], bytearray(rows[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
-        for i in range(stride):
-            left = row[i - size] if i >= size else 0
-            corner = previous[i - size] if i >= size else 0
-            up = previous[i]
-            nearest = min((left, up, corner), key=lambda value: abs(left + up - corner - value))
-            row[i] = (row[i] + (0, left, up, (left + up) // 2, nearest)[method]) & 255
-        opacity += row[size - 1::size]
-        previous = row
-    return bytes(opacity)
 
 
 def read_manifest(folder):
@@ -60,12 +33,10 @@ def read_manifest(folder):
     for key, limit in limits.items():
         if not 0 < len(manifest.get(key, "").encode()) <= limit:
             sys.exit(f"app.json: '{key}' is missing or longer than {limit} bytes")
-    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", manifest.get("color", "")):
-        sys.exit("app.json: 'color' must look like #FF453A")
     if not isinstance(manifest.get("version"), int) or manifest["version"] < 1:
         sys.exit("app.json: 'version' must be a whole number from 1")
     api = re.search(r"#define BOX_API\s+(\d+)", (ROOT / "components/box/include/box.h").read_text())
-    return {"id": folder.name, **{key: manifest[key] for key in ("name", "summary", "version", "color")},
+    return {"id": folder.name, **{key: manifest[key] for key in ("name", "summary", "version")},
             "api": int(api[1]), "icon": base64.b64encode(read_icon(folder / "icon.png")).decode()}
 
 

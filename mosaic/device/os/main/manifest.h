@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ICON_SIZE 64
+#define ICON_SIZE 124 // pixels, the size on the home screen
 
 typedef struct cJSON cJSON;
 
@@ -15,8 +15,7 @@ typedef struct {
     char summary[256];
     int version;    // counts up with every release
     int api;        // BOX_API it was built with
-    uint32_t color; // 0xRRGGBB, behind the icon
-    uint8_t icon[ICON_SIZE * ICON_SIZE]; // opacity of the white picture
+    uint16_t icon[ICON_SIZE * ICON_SIZE]; // RGB565, fills the whole square
     int size;       // of the package in bytes
     char sha256[65]; // only in the catalogue, in hexadecimal
     char file[64];   // only in the catalogue

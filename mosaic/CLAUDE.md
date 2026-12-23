@@ -32,7 +32,7 @@ The GitHub repository is public. Never commit Wi-Fi credentials, API keys, flash
 ./dev build <app>           # compile into a package
 ./dev run <app> [seconds]   # compile, install over USB, open, then show logs (default 10 s)
 ./dev test <app>            # run the app's tests on this Mac
-./dev icon <app> <name>     # make icon.png from a Phosphor icon
+./dev icon <app>            # make icon.png from icon.svg, see docs/apps.md
 ./dev publish <app>         # put it into the local store
 ./dev build os              # compile the system; also: run os, clean os
 ./dev serve                 # offer the local store to the board, runs until stopped

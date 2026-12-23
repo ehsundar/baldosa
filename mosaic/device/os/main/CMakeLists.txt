@@ -16,4 +16,13 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
         DEPENDS ${lvgl} "${root}/board/exports.py" "${root}/components/ui/include/ui.h"
                 "${root}/components/box/include/box.h" "${CMAKE_CURRENT_LIST_DIR}/exports.txt"
         VERBATIM)
+
+    foreach(name store settings)
+        set(icon "${CMAKE_CURRENT_BINARY_DIR}/${name}.rgb565")
+        add_custom_command(OUTPUT "${icon}"
+            COMMAND python "${root}/board/icon.py" "${CMAKE_CURRENT_LIST_DIR}/icons/${name}.png" "${icon}"
+            DEPENDS "${root}/board/icon.py" "${CMAKE_CURRENT_LIST_DIR}/icons/${name}.png"
+            VERBATIM)
+        target_add_binary_data(${COMPONENT_LIB} "${icon}" BINARY)
+    endforeach()
 endif()

@@ -17,6 +17,10 @@ void settings_page_refresh(void);
 void app_page_refresh(void);
 void app_page_show_progress(void);
 
-// Rounded app icons. `picture` has ICON_SIZE x ICON_SIZE opacities and is copied.
-lv_obj_t *tile_create(lv_obj_t *parent, int size, lv_color_t color, const uint8_t *picture);
-lv_obj_t *tile_create_symbol(lv_obj_t *parent, int size, lv_color_t color, const char *icon);
+// App icons with rounded corners. `icon` has ICON_SIZE x ICON_SIZE RGB565 pixels and is copied.
+// `size` is at most ICON_SIZE.
+lv_obj_t *tile_create(lv_obj_t *parent, int size, const uint16_t *icon);
+
+// The system's own icons, from os/main/icons
+extern const uint16_t icon_store[] asm("_binary_store_rgb565_start");
+extern const uint16_t icon_settings[] asm("_binary_settings_rgb565_start");

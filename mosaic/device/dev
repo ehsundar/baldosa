@@ -12,7 +12,10 @@ Apps, for example pomodoro:
   build <app>            Compile into a package
   run <app> [seconds]    Compile, install over USB, open, and show logs (default 10 seconds)
   test <app>             Run the app's tests on this computer
-  icon <app> <name>      Make its icon from a picture on phosphoricons.com
+  icon <app>             Turn its icon.svg into icon.png
+  icon <app> <name> <colour>
+                         Make a simple icon first, from a picture on
+                         phosphoricons.com and a colour such as '#FF453A'
   publish <app>          Put it into the store folder
 
 The system, called "os":
@@ -114,8 +117,14 @@ test)
     "$binary"; rm -f "$binary"
     ;;
 icon)
-    dir=$(app_dir "$1"); [ -n "$2" ] || die "which icon? See https://phosphoricons.com"
-    board/icon.sh "$dir" "$2"
+    if [ "$1" = os ]; then board/icon.sh os/main/icons/*.svg; exit; fi
+    dir=$(app_dir "$1")
+    if [ -n "$2" ]; then
+        [[ "$3" =~ ^#[0-9A-Fa-f]{6}$ ]] || die "which colour? For example: ./dev icon $1 $2 '#FF453A'"
+        board/icon.sh --new "$2" "$3" "$dir/icon.svg"
+    fi
+    [ -f "$dir/icon.svg" ] || die "$dir has no icon.svg. Draw one, or use: ./dev icon $1 <name> <colour>"
+    board/icon.sh "$dir/icon.svg"
     ;;
 publish)
     app_dir "$1" >/dev/null; need_system; activate; python board/app.py publish "$1"

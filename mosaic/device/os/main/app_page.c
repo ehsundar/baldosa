@@ -68,7 +68,7 @@ void app_page_refresh(void)
 
     lv_obj_t *top = ui_box(content);
     lv_obj_set_width(top, lv_pct(100));
-    lv_obj_center(tile_create(top, 112, lv_color_hex(app->color), app->icon));
+    lv_obj_center(tile_create(top, ICON_SIZE, app->icon));
     lv_obj_t *summary = ui_text(content, &ui_font_body, UI_TEXT_2, app->summary);
     lv_obj_set_width(summary, lv_pct(100));
     lv_obj_set_style_text_align(summary, LV_TEXT_ALIGN_CENTER, 0);

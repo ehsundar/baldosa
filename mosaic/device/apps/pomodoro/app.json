@@ -1,6 +1,5 @@
 {
     "name": "Pomodoro",
     "summary": "Focus timer with breaks and weekly statistics.",
-    "version": 3,
-    "color": "#FF453A"
+    "version": 4
 }

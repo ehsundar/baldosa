@@ -287,7 +287,7 @@ void store_page_refresh(void)
         lv_obj_t *row = ui_row(group, catalog[i].name, state, on_app, (void *)(intptr_t)i);
         lv_obj_set_height(row, 104);
         lv_obj_set_style_pad_column(row, UI_GAP, 0);
-        lv_obj_move_to_index(tile_create(row, 72, lv_color_hex(catalog[i].color), catalog[i].icon), 0);
+        lv_obj_move_to_index(tile_create(row, 72, catalog[i].icon), 0);
     }
 }
 

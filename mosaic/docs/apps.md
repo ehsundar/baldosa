@@ -1,13 +1,14 @@
 # Apps, packages and the store
 
-An app is a small module with only its own code, about 10-20 KB. The system in [`os/`](../os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0003](adr/0003-run-apps-as-modules-inside-a-system-firmware.md).
+An app is a small module with only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0003](adr/0003-run-apps-as-modules-inside-a-system-firmware.md).
 
 ## An app's folder
 
 | File | Contents |
 | --- | --- |
-| `app.json` | `name`, `summary`, `color` behind the icon, and `version`, a whole number that goes up with every release |
-| `icon.png` | 64 × 64 pixels with transparency. Only the opacity counts; the picture is shown in white |
+| `app.json` | `name`, `summary` and `version`, a whole number that goes up with every release |
+| `icon.svg` | The drawing of the icon, see [Icons](#icons) |
+| `icon.png` | Made from it by `./dev icon`: 124 × 124 pixels in full colour |
 | `main/*.c` | The code. C only, there is no build file |
 | `test/*.c` | Optional tests that run on the Mac |
 
@@ -18,7 +19,7 @@ The folder's name is the app's id: a-z, 0-9 and `_`, at most 15 characters. It m
 ```
 
 ```bash
-./dev icon my_app timer
+rm apps/my_app/icon.svg && ./dev icon my_app timer '#FF453A'
 ```
 
 ```bash
@@ -26,6 +27,16 @@ The folder's name is the app's id: a-z, 0-9 and `_`, at most 15 characters. It m
 ```
 
 `run` installs over USB, so it needs neither Wi-Fi nor the store. Icon names are on [phosphoricons.com](https://phosphoricons.com).
+
+## Icons
+
+Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to update `icon.png`. The system's own icons are in `os/main/icons`; `./dev icon os` updates those.
+
+- Fill the whole square and leave the corners alone: the system rounds them.
+- Use a vertical gradient as background, lighter at the top, and one large object of about 80 pixels in front of it with a soft shadow. The existing icons share the same shadow.
+- Keep details at least 2 pixels wide. The store shows the icon at 72 pixels.
+
+`./dev icon my_app <name> <colour>` creates a simple `icon.svg` with a white Phosphor symbol to start with.
 
 ## Life of an app
 
@@ -50,11 +61,11 @@ The build fails with a list if an app uses anything else. FreeRTOS tasks, networ
 
 ## Package format
 
-`<id>.app` consists of `MAPP`, the length of the JSON as a 32-bit little-endian number, the JSON, zeros up to a multiple of 4 bytes, and a stripped ELF file. The JSON holds `id`, `name`, `summary`, `version`, `color`, `api` and `icon` (64 × 64 opacities in Base64).
+`<id>.app` consists of `MAPP`, the length of the JSON as a 32-bit little-endian number, the JSON, zeros up to a multiple of 4 bytes, and a stripped ELF file. The JSON holds `id`, `name`, `summary`, `version`, `api` and `icon`: 124 × 124 pixels in RGB565, little-endian, row by row, in Base64. Older packages have 64 × 64 opacities of a white picture instead, and a `color` behind it. The system still shows those.
 
 ## The store
 
-The store is a folder of plain files: `catalog.json` and the packages. The catalogue lists the same JSON for every app, plus `file`, `size` and `sha256`. Any web server can offer it, including an S3 bucket.
+The store is a folder of plain files: `catalog.json` and the packages. The catalogue lists the same JSON for every app, plus `file`, `size` and `sha256`. Any web server can offer it, including an S3 bucket. The board loads at most 1 MB, which is enough for about 24 apps because every entry includes its icon.
 
 ```bash
 ./dev publish pomodoro

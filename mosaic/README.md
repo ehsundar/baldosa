@@ -4,7 +4,7 @@ A small operating system with an app store for the [Waveshare ESP32-S3-Touch-AMO
 
 ## Apps
 
-Apps are modules of 10-20 KB that the system downloads and runs. See [apps and the store](docs/apps.md).
+Apps are modules of about 50 KB that the system downloads and runs. See [apps and the store](docs/apps.md).
 
 - **[Pomodoro](apps/pomodoro/README.md)**: focus timer with breaks, pause, skip and weekly statistics
 - **Hello**: the starter that new apps are copied from

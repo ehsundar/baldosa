@@ -38,14 +38,12 @@ static void add(lv_obj_t *tile, const char *name, lv_event_cb_t on_click, void *
 
 void home_refresh(void)
 {
-    const int size = 124;
     lv_obj_clean(grid);
-    add(tile_create_symbol(ui_box(grid), size, UI_BLUE, UI_ICON_STORE), "Store", on_store, NULL);
-    add(tile_create_symbol(ui_box(grid), size, UI_SURFACE_3, UI_ICON_SETTINGS), "Settings", on_settings, NULL);
+    add(tile_create(ui_box(grid), ICON_SIZE, icon_store), "Store", on_store, NULL);
+    add(tile_create(ui_box(grid), ICON_SIZE, icon_settings), "Settings", on_settings, NULL);
     for (int i = 0; i < apps_count(); i++) {
         const manifest_t *app = apps_get(i);
-        add(tile_create(ui_box(grid), size, lv_color_hex(app->color), app->icon), app->name, on_app,
-            (void *)(intptr_t)i);
+        add(tile_create(ui_box(grid), ICON_SIZE, app->icon), app->name, on_app, (void *)(intptr_t)i);
     }
 }
 
