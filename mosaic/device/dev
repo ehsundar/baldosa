@@ -12,6 +12,10 @@ Usage: ./dev <command> [app]
   flash <app>            Compile and write to the board
   run <app> [seconds]    Flash, then show logs (default 10 seconds)
   logs [seconds]         Restart the board and show logs (default 10 seconds)
+  shot [file.png]        Save what is on the screen (default screen.png)
+  send <command>...      Operate the running app, see docs/system.md
+  time                   Set the board's clock to this computer's time
+  test <app>             Run the app's tests on this computer
   monitor <app>          Live interactive log, Ctrl+] to exit
   menuconfig <app>       Browse and change settings
   clean <app>            Delete build output and generated settings
@@ -75,6 +79,22 @@ run)
     ;;
 logs)
     port=$(find_port); activate; python board/logs.py "$port" "${1:-10}"
+    ;;
+shot)
+    port=$(find_port); activate; python board/console.py "$port" "shot ${1:-screen.png}"
+    ;;
+send)
+    [ $# -gt 0 ] || die "send what? for example: ./dev send 'tap 240 240'"
+    port=$(find_port); activate; python board/console.py "$port" "$@"
+    ;;
+time)
+    port=$(find_port); activate; python board/console.py "$port" time
+    ;;
+test)
+    dir=$(app_dir "$1"); [ -d "$dir/test" ] || die "$dir has no tests"
+    binary=$(mktemp)
+    cc -std=c17 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$dir/main" "$dir"/test/*.c -o "$binary"
+    "$binary"; rm -f "$binary"
     ;;
 clean)
     dir=$(app_dir "$1"); rm -rf "$dir/build" "$dir/sdkconfig" "$dir/sdkconfig.old"; echo "Cleaned $dir"

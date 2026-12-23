@@ -8,7 +8,8 @@ import time
 
 import serial
 
-CRASH_MARKERS = (b"Guru Meditation", b"abort() was called", b"assert failed", b"Backtrace:", b"ESP_ERROR_CHECK failed")
+CRASH_MARKERS = (b"Guru Meditation", b"abort() was called", b"assert failed", b"Backtrace:", b"ESP_ERROR_CHECK failed",
+                 b"stack overflow")
 
 port, seconds = sys.argv[1], float(sys.argv[2])
 output = b""

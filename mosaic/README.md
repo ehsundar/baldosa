@@ -2,7 +2,12 @@
 
 My builds for the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16), an all-in-one ESP32-S3 box with a square touchscreen.
 
-Just a starter app so far, along with the board documentation and a copy of its original firmware.
+## Apps
+
+- **[Pomodoro](apps/pomodoro/README.md)**: focus timer with breaks, pause, skip and weekly statistics
+- **Hello**: the starter that new apps are copied from
+
+They share an Apple-style [UI kit](docs/ui.md) and a [system library](docs/system.md).
 
 ## The board
 
@@ -18,17 +23,19 @@ Just a starter app so far, along with the board documentation and a copy of its 
 Needs ESP-IDF 6.1.1; see [setup](docs/development.md#this-projects-setup).
 
 ```bash
-./dev run hello
+./dev run pomodoro
 ```
 
-That compiles the starter app, writes it to the board and shows its log. Create your own with `./dev new my_app`, and bring back the original Waveshare app with `./dev restore`.
+That compiles the app, writes it to the board and shows its log. Create your own with `./dev new my_app`, and bring back the original Waveshare app with `./dev restore`.
 
 ## Docs
 
+- [UI kit](docs/ui.md): design rules and components
+- [System library](docs/system.md): storage, sound, clock and more, plus operating the board from a computer
 - [Hardware reference](docs/hardware.md): pins, I2C addresses, peripherals and dimensions
 - [Development guide](docs/development.md): Arduino and ESP-IDF setup, flashing and troubleshooting
 - [Original factory firmware](firmware/factory/README.md): the demo app that came on the board, and how to restore it
 
 ## Licence
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE). The bundled fonts are [Inter](components/ui/fonts/LICENSE.inter) (OFL-1.1) and [Phosphor](components/ui/fonts/LICENSE.phosphor) (MIT).

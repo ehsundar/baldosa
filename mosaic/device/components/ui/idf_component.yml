@@ -1,0 +1,5 @@
+description: Apple-style UI kit for mosaic apps. LVGL only, no hardware access
+dependencies:
+  lvgl/lvgl:
+    version: "9.*"
+    public: true

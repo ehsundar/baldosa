@@ -1,0 +1,79 @@
+#include "ui.h"
+
+#define MAX_DEPTH 8
+
+static lv_obj_t *stack[MAX_DEPTH];
+static int depth;
+
+void ui_nav_root(lv_obj_t *screen)
+{
+    LV_ASSERT_MSG(depth == 0, "ui_nav_root() may only be called once");
+    stack[depth++] = screen;
+    lv_screen_load(screen);
+}
+
+void ui_nav_push(lv_obj_t *screen)
+{
+    LV_ASSERT_MSG(depth > 0 && depth < MAX_DEPTH, "no root screen, or too many pages");
+    stack[depth++] = screen;
+    lv_screen_load_anim(screen, LV_SCREEN_LOAD_ANIM_OVER_LEFT, UI_ANIM_MS, 0, false);
+}
+
+void ui_nav_pop(void)
+{
+    if (depth > 1) {
+        depth--;
+        lv_screen_load_anim(stack[depth - 1], LV_SCREEN_LOAD_ANIM_OUT_RIGHT, UI_ANIM_MS, 0, true);
+    }
+}
+
+static void on_back(lv_event_t *event)
+{
+    ui_nav_pop();
+}
+
+static void on_gesture(lv_event_t *event)
+{
+    lv_indev_t *indev = lv_indev_active();
+    if (lv_indev_get_gesture_dir(indev) == LV_DIR_RIGHT) {
+        lv_indev_wait_release(indev); // otherwise lifting the finger would also press a button
+        ui_nav_pop();
+    }
+}
+
+lv_obj_t *ui_page_push(const char *title)
+{
+    lv_obj_t *screen = ui_screen();
+    lv_obj_set_flex_flow(screen, LV_FLEX_FLOW_COLUMN);
+    lv_obj_add_event_cb(screen, on_gesture, LV_EVENT_GESTURE, NULL);
+
+    lv_obj_t *bar = ui_box(screen);
+    lv_obj_set_size(bar, lv_pct(100), 96);
+    lv_obj_t *back = ui_icon_button(bar, UI_ICON_BACK, 64, on_back, NULL);
+    lv_obj_align(back, LV_ALIGN_LEFT_MID, UI_GAP, 0);
+    lv_obj_t *label = ui_text(bar, &ui_font_title, UI_TEXT, title);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_size(label, 480 - 96 - UI_MARGIN, lv_font_get_line_height(&ui_font_title));
+    lv_obj_align(label, LV_ALIGN_LEFT_MID, 96, 0);
+
+    lv_obj_t *content = ui_box(screen);
+    lv_obj_set_width(content, lv_pct(100));
+    lv_obj_set_flex_grow(content, 1);
+    lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_hor(content, UI_MARGIN, 0);
+    lv_obj_set_style_pad_top(content, UI_GAP_S, 0);
+    lv_obj_set_style_pad_bottom(content, 2 * UI_MARGIN, 0);
+    lv_obj_set_style_pad_row(content, UI_MARGIN, 0);
+    lv_obj_set_scrollable(content, true);
+    lv_obj_set_clickable(content, true);
+    lv_obj_set_scroll_dir(content, LV_DIR_VER);
+    lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_ACTIVE);
+    lv_obj_set_style_width(content, 6, LV_PART_SCROLLBAR);
+    lv_obj_set_style_radius(content, 3, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(content, 6, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_color(content, UI_TEXT_2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_bg_opa(content, LV_OPA_COVER, LV_PART_SCROLLBAR);
+
+    ui_nav_push(screen);
+    return content;
+}
