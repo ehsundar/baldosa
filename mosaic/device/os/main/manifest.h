@@ -5,7 +5,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ICON_SIZE 124 // pixels, the size on the home screen
+#define ICON_SIZE 124 // pixels. Shown at this size on the app's page, and smaller elsewhere
 
 typedef struct cJSON cJSON;
 

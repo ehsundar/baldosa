@@ -68,17 +68,17 @@ lv_obj_t *ui_page_push(const char *title)
     lv_obj_t *content = ui_box(screen);
     lv_obj_set_size(content, lv_pct(100), lv_pct(100));
     lv_obj_set_flex_flow(content, LV_FLEX_FLOW_COLUMN);
-    lv_obj_set_style_pad_hor(content, UI_EDGE, 0);
-    lv_obj_set_style_pad_top(content, HEADER + UI_EDGE, 0);
+    lv_obj_set_style_pad_hor(content, UI_MARGIN, 0);
+    lv_obj_set_style_pad_top(content, HEADER + UI_GAP_S, 0);
     lv_obj_set_style_pad_bottom(content, 2 * UI_MARGIN, 0); // lifts the last row out of the rounded corners
-    lv_obj_set_style_pad_row(content, UI_GAP, 0);
+    lv_obj_set_style_pad_row(content, UI_MARGIN, 0);
     lv_obj_set_scrollable(content, true);
     lv_obj_set_clickable(content, true);
     lv_obj_set_scroll_dir(content, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(content, LV_SCROLLBAR_MODE_ACTIVE);
     lv_obj_set_style_width(content, 6, LV_PART_SCROLLBAR);
     lv_obj_set_style_radius(content, 3, LV_PART_SCROLLBAR);
-    lv_obj_set_style_pad_right(content, 2, LV_PART_SCROLLBAR);
+    lv_obj_set_style_pad_right(content, 6, LV_PART_SCROLLBAR);
     lv_obj_set_style_pad_top(content, HEADER, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_color(content, UI_TEXT_2, LV_PART_SCROLLBAR);
     lv_obj_set_style_bg_opa(content, LV_OPA_COVER, LV_PART_SCROLLBAR);

@@ -34,7 +34,7 @@ Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to 
 
 - Fill the whole square and leave the corners alone: the system rounds them.
 - Use a vertical gradient as background, lighter at the top, and one large object of about 80 pixels in front of it with a soft shadow. The existing icons share the same shadow.
-- Keep details at least 2 pixels wide. The store shows the icon at 72 pixels.
+- Keep details at least 2 pixels wide. The home screen shows the icon at 104 pixels, the store at 72.
 
 `./dev icon my_app <name> <colour>` creates a simple `icon.svg` with a white Phosphor symbol to start with.
 

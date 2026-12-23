@@ -139,7 +139,7 @@ static lv_obj_t *create_timer_screen(void)
 {
     lv_obj_t *screen = ui_screen();
     lv_obj_add_event_cb(screen, on_leave, LV_EVENT_DELETE, NULL);
-    ring = ui_ring(screen, 448, 24, FOCUS_COLOR);
+    ring = ui_ring(screen, 440, 22, FOCUS_COLOR);
     lv_obj_center(ring);
 
     // The whole middle starts and pauses, so there is no need to aim.

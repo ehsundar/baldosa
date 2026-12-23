@@ -34,9 +34,8 @@ extern "C" {
 // The panel has about twice the pixel density of Apple's points, so 1 pt = 2 px.
 #define UI_GAP_S       8
 #define UI_GAP         16
-#define UI_EDGE        4    // screen edge to content. The case already adds a black border
 #define UI_CORNER      20   // both screen edges to a round button of 64 px in a corner, as the glass is rounded there
-#define UI_MARGIN      24   // inside cards, and between them
+#define UI_MARGIN      24   // screen edge to content, and inside cards
 #define UI_TOUCH       88   // smallest comfortable touch target (44 pt)
 #define UI_RADIUS      28   // cards
 #define UI_ANIM_MS     220
