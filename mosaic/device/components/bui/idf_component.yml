@@ -1,0 +1,4 @@
+description: Draws Baldosa UI (BUI) documents with the mosaic UI kit
+dependencies:
+  espressif/cjson:
+    version: "^1.7.19"

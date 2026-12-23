@@ -3,6 +3,8 @@
 #include "driver/i2c_master.h"
 #include "box_system.h"
 
+#define BOX_DRAW_STACK (16 * 1024) // for tasks that draw. `info` shows how much is left
+
 void box_store_init(void);
 void box_store_forget(void); // delete everything the running app has stored
 void box_store_select(const char *app); // whose values box_store_* uses, or NULL for none

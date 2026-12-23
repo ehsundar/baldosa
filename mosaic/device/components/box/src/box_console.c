@@ -137,6 +137,9 @@ static bool send_screenshot(void)
 
 // ---- Command loop ----
 
+// These draw, which takes more stack the deeper a screen is nested
+static const char *const stack_tasks[] = {"console", "lvgl", "swdraw"};
+
 // The name and password arrive in hexadecimal, because both may contain spaces and other characters.
 static bool from_hex(const char *hex, size_t length, char *text, size_t size)
 {
@@ -197,6 +200,12 @@ static bool run_command(char *line)
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), bsp_display_brightness_get());
+        for (int i = 0; i < sizeof(stack_tasks) / sizeof(stack_tasks[0]); i++) {
+            TaskHandle_t task = xTaskGetHandle(stack_tasks[i]);
+            if (task) {
+                printf("%s: %u bytes of stack never used\n", stack_tasks[i], (unsigned)uxTaskGetStackHighWaterMark(task));
+            }
+        }
     } else if (strcmp(line, "wifi") == 0) {
         box_wifi_print();
     } else if (strcmp(line, "wifi_add") == 0) {
@@ -253,5 +262,5 @@ void box_console_init(void)
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, read_finger);
     lv_display_add_event_cb(lv_display_get_default(), on_flush, LV_EVENT_FLUSH_START, NULL);
-    xTaskCreate(console_task, "console", 10 * 1024, NULL, 4, NULL); // screenshots render in this task
+    xTaskCreate(console_task, "console", BOX_DRAW_STACK, NULL, 4, NULL); // screenshots render in this task
 }

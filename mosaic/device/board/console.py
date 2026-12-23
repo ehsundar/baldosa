@@ -5,6 +5,8 @@ console.py PORT CMD [CMD...]   run commands in order. Handled here instead of on
     time             set the board's clock to this computer's local time
     sleep SECONDS    wait
     push FILE.app    install a package
+    screen FILE.json show a Baldosa UI (BUI) document
+    fixtures FOLDER  show every BUI fixture. Fails if one does not open or the board crashes
     logs SECONDS     show what the board prints. Exits with 1 if it crashes
     wifi load FILE   save the networks listed in a JSON file on the board
     wifi add         ask for a Wi-Fi network and save it on the board
@@ -82,10 +84,22 @@ def command(link, text):
         show_logs(link, float(args))
         link.timeout = 10
         return
-    if name == "push":
+    if name == "fixtures":
+        with open(f"{args}/index.json") as file:
+            index = json.load(file)
+        screens = [entry for entry in index["fixtures"] if entry["kind"] == "screen"]
+        for entry in screens:
+            print(entry["name"])
+            command(link, f"screen {args}/{entry['file']}")
+            time.sleep(0.4)  # until it has slid in and is drawn
+        command(link, "info")
+        command(link, "home")
+        print(f"All {len(screens)} fixtures opened")
+        return
+    if name in ("push", "screen"):
         with open(args, "rb") as file:
             package = file.read()
-        text = f"push {len(package)}"
+        text = f"{name} {len(package)}"
     elif text == "wifi add":
         network = input("Network name: ")
         password = getpass.getpass("Password (not shown): ")
@@ -118,6 +132,9 @@ def command(link, text):
             print(f"Saved {args or 'screen.png'}")
         elif line:
             print(line.decode(errors="replace"))
+            if any(marker in line for marker in CRASH_MARKERS):
+                show_logs(link, 1)
+                sys.exit(f"{name}: the board crashed")
     sys.exit(f"{name}: no answer. Is the mosaic system running? Try ./dev run os")
 
 

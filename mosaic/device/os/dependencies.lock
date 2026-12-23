@@ -431,6 +431,6 @@ direct_dependencies:
 - joltwallet/littlefs
 - lvgl/lvgl
 - waveshare/esp32_s3_touch_amoled_2_16
-manifest_hash: 087c29be2752886569bf63ad6550692e88ec2ace6ed2bd83af8d13038a4ebebb
+manifest_hash: 6e72cfd7043ea2a43ae1d125cdb06c13fc5c14c5da9715322140fae028c85c87
 target: esp32s3
 version: 3.0.0

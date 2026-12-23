@@ -68,6 +68,22 @@ lv_obj_t *ui_row(lv_obj_t *group, const char *label, const char *value, lv_event
     return row;
 }
 
+lv_obj_t *ui_row_box(lv_obj_t *group, lv_event_cb_t on_click, void *user_data)
+{
+    lv_obj_t *row = row_base(group);
+    lv_obj_set_height(row, LV_SIZE_CONTENT);
+    // A minimum height would leave short content at the top, so something invisible keeps the row open
+    lv_obj_t *strut = ui_box(row);
+    lv_obj_set_size(strut, 0, UI_TOUCH - 2 * UI_GAP_S);
+    lv_obj_set_style_margin_right(strut, -UI_GAP, 0);
+    lv_obj_set_style_pad_ver(row, UI_GAP_S, 0);
+    lv_obj_set_style_pad_column(row, UI_GAP, 0);
+    if (on_click) {
+        make_tappable(row, on_click, user_data);
+    }
+    return row;
+}
+
 void ui_row_set_value(lv_obj_t *row, const char *value)
 {
     lv_label_set_text(lv_obj_get_user_data(row), value);

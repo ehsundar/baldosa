@@ -34,6 +34,8 @@ The board:
   logs [seconds]         Restart the board and show logs (default 10 seconds)
   shot [file.png]        Save what is on the screen (default screen.png)
   send <command>...      Operate the board, see docs/system.md
+  screen <file.json>     Show a Baldosa UI (BUI) document
+  fixtures               Show every shared BUI fixture; fails if one does not open
   time                   Set the board's clock to this computer's time
 
 Set PORT=/dev/cu.xxx if more than one board is connected.
@@ -111,7 +113,8 @@ clean)
     echo "Cleaned $1"
     ;;
 test)
-    dir=$(app_dir "$1"); [ -d "$dir/test" ] || die "$dir has no tests"
+    if [ "$1" = bui ]; then dir=components/bui; else dir=$(app_dir "$1"); fi
+    [ -d "$dir/test" ] || die "$dir has no tests"
     binary=$(mktemp)
     cc -std=c17 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$dir/main" "$dir"/test/*.c -o "$binary"
     "$binary"; rm -f "$binary"
@@ -152,6 +155,13 @@ shot)
 send)
     [ $# -gt 0 ] || die "send what? for example: ./dev send 'tap 240 240'"
     port=$(find_port); activate; python board/console.py "$port" "$@"
+    ;;
+screen)
+    [ -f "$1" ] || die "which file? For example ../../bui/contracts/bui-fixtures/component.button.json"
+    port=$(find_port); activate; python board/console.py "$port" "screen $1"
+    ;;
+fixtures)
+    port=$(find_port); activate; python board/console.py "$port" "fixtures ../../bui/contracts/bui-fixtures"
     ;;
 time)
     port=$(find_port); activate; python board/console.py "$port" time

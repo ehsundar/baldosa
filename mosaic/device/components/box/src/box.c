@@ -10,7 +10,16 @@ static const char *TAG = "box";
 void box_start(void)
 {
     box_store_init();
-    lv_display_t *display = bsp_display_start();
+    // As bsp_display_start(), but with twice the stack: drawing needs more of it the deeper a screen is
+    // nested, and 8 KB were not enough for BUI screens. It has to be internal, because callbacks write to flash.
+    bsp_display_cfg_t config = {
+        .lv_adapter_cfg = ESP_LV_ADAPTER_DEFAULT_CONFIG(),
+        .rotation = ESP_LV_ADAPTER_ROTATE_0,
+        .tear_avoid_mode = ESP_LV_ADAPTER_TEAR_AVOID_MODE_NONE,
+        .touch_flags = {.swap_xy = 1, .mirror_y = 1},
+    };
+    config.lv_adapter_cfg.task_stack_size = BOX_DRAW_STACK;
+    lv_display_t *display = bsp_display_start_with_config(&config);
     if (display == NULL) {
         ESP_LOGE(TAG, "display failed to start");
         abort();

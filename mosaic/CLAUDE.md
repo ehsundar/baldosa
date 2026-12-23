@@ -16,6 +16,7 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 | `board/` | Hardware settings (`sdkconfig.defaults`), partition layout and the tools behind `./dev` |
 | `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
 | `components/box/` | System library (`box_*`): storage, sound, clock, screen dimming, KEY button, battery, shared settings, console. `box.h` is for apps, `box_system.h` (Wi-Fi and more) only for `os/`. **Read `docs/system.md`** |
+| `components/bui/` | Draws the platform's BUI documents with the UI kit. System only. Held to `bui/contracts/bui-fixtures/` |
 | `docs/platform.md` | mosaic as a client of the platform: BUI on the device, sign-in, what is built |
 | `docs/hardware.md` | Pins, I2C addresses and peripheral quirks. **Read before touching hardware** |
 | `docs/ui.md`, `docs/system.md` | Design rules and guides for the two shared components |
@@ -42,6 +43,8 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 ./dev logs [seconds]        # restart the board and show logs
 ./dev shot [file.png]       # save what is on the screen
 ./dev send <command>...     # tap, swipe and more, see docs/system.md
+./dev screen <file.json>    # show a BUI document
+./dev fixtures              # open every shared BUI fixture on the board, after changing bui or ui
 ./dev time                  # set the board's clock from this Mac
 ```
 

@@ -126,6 +126,9 @@ lv_obj_t *ui_group(lv_obj_t *parent, const char *header);
 lv_obj_t *ui_row(lv_obj_t *group, const char *label, const char *value, lv_event_cb_t on_click, void *user_data);
 void ui_row_set_value(lv_obj_t *row, const char *value);
 
+// Empty row for your own content, side by side. It grows with it. `on_click` may be NULL.
+lv_obj_t *ui_row_box(lv_obj_t *group, lv_event_cb_t on_click, void *user_data);
+
 // `on_change` gets 0 or 1.
 lv_obj_t *ui_row_switch(lv_obj_t *group, const char *label, bool on, ui_value_cb_t on_change, void *user_data);
 

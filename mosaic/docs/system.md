@@ -47,7 +47,8 @@ The system and all apps can be controlled over USB, without restarting it:
 | `key`, `key long` | Press the KEY button |
 | `shot FILE.png` | Save exactly what is sent to the panel |
 | `time` | Set the clock to the Mac's local time (also `./dev time`) |
-| `info` | Free memory and current brightness |
+| `info` | Free memory, current brightness and unused stack of the tasks that draw |
+| `screen FILE.json` | Show a BUI document, see [platform.md](platform.md). Its actions are printed |
 | `forget` | Delete everything the running app has stored. Open it again afterwards |
 | `apps` | List installed apps |
 | `open ID`, `home` | Open an app, or leave it |
@@ -80,6 +81,7 @@ Add it here if a second app could use it. Prefix it with `box_`, make its callba
 - Never erase the `nvs` partition when it fails to open, as ESP-IDF examples do. It holds the data of all apps and the saved networks.
 - Internal RAM is tight while Wi-Fi is on. `box_display.c` therefore limits how much is sent to the display at once.
 - LVGL ignores touches while a page slides in, so a swipe during those 0.2 s does nothing.
+- Drawing a deeply nested screen takes a lot of stack. LVGL's task and the console have 16 KB for that reason; with 8 KB, BUI screens crashed the board now and then. Check `info` after building something nested.
 - LVGL draws in software. Code in the sound or console task must leave the CPU time to do so.
 
 ## Flash layout
