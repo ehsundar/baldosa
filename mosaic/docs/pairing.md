@@ -82,12 +82,9 @@ machine, from `mosaic/device/`. Put the address back afterwards:
 Through the machine's address, the development gateway answers only the device API. The website is at
 `http://localhost:8000/mosaic/`.
 
-## 7. Switching it on in production
+## 7. Production
 
-Not done yet. It takes: the role and schema (`mosaic` in the app lists of `platform/postgres/setup-host.sh` and
-`peer-map.sh`), its section and name in `platform/config/production.toml`, one random secret as both
-`identity.apps.mosaic.service_secret` and `mosaic.identity.service_secret`, its routes in `platform/caddy/Caddyfile`, and the web
-build in `platform/release.sh` and `deploy.sh`.
+Prepared, not live yet: [mosaic goes live](../../platform/docs/runbooks/mosaic.md).
 
 ## Open questions
 

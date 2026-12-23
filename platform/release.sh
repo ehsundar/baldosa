@@ -64,6 +64,7 @@ web todos/web todos-web
 web cms/web cms-web
 web store/web store-web
 web admin/web admin-web
+web mosaic/web mosaic-web
 tar --no-xattrs -czf "$out/releases/landing.tar.gz" -C landing --exclude README.md --exclude icons/generate.py .
 tar --no-xattrs -czf "$out/bundle.tar.gz" platform landing -C "$out" releases
 ls -l "$out/releases" "$out/bundle.tar.gz"
@@ -91,13 +92,14 @@ d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
 \$d release store-web $id \$r/store-web.tar.gz
 \$d run store catalogue apply
 \$d release admin-web $id \$r/admin-web.tar.gz
+\$d release mosaic-web $id \$r/mosaic-web.tar.gz
 rm -rf \$r
 \$d smoke
 EOF
 
 log "public check"
 # The sites and the apps production has always served; `deploy.sh smoke` above checked every served app.
-paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /"
+paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /mosaic/ /"
 for p in $paths; do
     curl -fsS -o /dev/null "$platform_url$p" || die "$platform_url$p failed"
 done

@@ -131,6 +131,9 @@ of its own (it works on schema `bus` through the bus crate), so no `sqlx.toml` o
 4. Its name in `apps` of `platform/postgres/dev-local.sh` (dev role and schema; `just db-roles`),
    `platform/postgres/setup-host.sh` (production role and schema) and `platform/postgres/peer-map.sh` (the
    peer map, so the one process may log in as its role). No OS user, unit or secrets file of its own.
+   On the running VM, `platform/postgres/add-app.sh <app>` makes the production role and schema.
+   **Release the binary before the app is in `[serve] apps` or has a section in `production.toml`**: an older
+   binary refuses both, so a rollback would not start. Switch the app on afterwards with `just deploy-config`.
 5. Its port in §6 and in `platform/caddy/Caddyfile`; its health at `/<app>/api/healthz` through the gateway,
    which `platform/deploy.sh` checks by itself (another path: a line in its `app_health`).
 6. **People.** No users table ([ADR-0037](../../docs/adr/0037-no-app-users-tables.md)): read the caller with

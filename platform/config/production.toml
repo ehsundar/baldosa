@@ -105,6 +105,17 @@ url = "postgres://messaging@localhost/baldosa?host=/var/run/postgresql"
 [messaging.channels.email]
 connector = "resend"
 
+# --- mosaic: 8092 public (/mosaic/api) -------------------------------------------------------------------
+# Not live yet. To switch it on, once a release that knows mosaic runs: platform/docs/runbooks/mosaic.md.
+#[mosaic.server]
+#bind = "127.0.0.1:8092"
+#
+#[mosaic.identity]
+#internal_url = "http://127.0.0.1:8082"
+#
+#[mosaic.database]
+#url = "postgres://mosaic@localhost/baldosa?host=/var/run/postgresql"
+
 # --- bus: 8091 public (/bus/api); the admin site's Bus section and the bus's upkeep ---------------------
 [bus.server]
 bind = "127.0.0.1:8091"

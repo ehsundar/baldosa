@@ -6,7 +6,7 @@
 # Installed as /etc/caddy/Caddyfile (+ snippets.caddy) by platform/deploy.sh; validated before every
 # reload. Every app runs in the one process, baldosa.service (ADR-0040), on ports of its own (all
 # loopback): identity 8081 (public) / 8082 (internal), tiles 8080 / 8090, todos 8083, cms 8084 / 8087,
-# store 8085 / 8086, messaging 8088 / 8089, bus 8091. Internal listeners are never routed here.
+# store 8085 / 8086, messaging 8088 / 8089, bus 8091, mosaic 8092. Internal listeners are never routed here.
 {
 	# The admin API stays on localhost:2019: `systemctl reload caddy` uses it.
 	http_port 8000
@@ -87,6 +87,14 @@ http://ehsandar.dev {
 
 	# --- Bus (bus/docs/bus.md §4, ADR-0034): the API of the admin site's one Bus section, for every app.
 	import authed_api /bus/api bus 127.0.0.1:8082 127.0.0.1:8091
+
+	# --- mosaic (mosaic/docs/pairing.md): people pair devices on the website; the devices call the same API with a
+	# header of their own and no access token, so forward_auth lets them through as nobody. ---------------
+	import authed_api /mosaic/api mosaic 127.0.0.1:8082 127.0.0.1:8092
+	redir /mosaic /mosaic/ 308
+	handle_path /mosaic/* {
+		import spa /srv/www/mosaic/current
+	}
 
 	# --- Admin site (admin/docs/admin.md): a static shell; each app serves its own section through its API
 	# above, and the platform's comes from identity under /auth/admin. -----------------------------------

@@ -19,7 +19,7 @@
 #                                   failed check points `current` back and restarts again
 #   deploy.sh release <web> <id> <tarball>
 #                                   the same for a static site (tiles-web, todos-web, cms-web,
-#                                   store-web, admin-web, landing)
+#                                   store-web, admin-web, mosaic-web, landing)
 #   deploy.sh rollback <baldosa|web> point `current` at the previous release and restart
 #   deploy.sh messaging-link        fill in the secrets messaging shares with identity (and its
 #                                   unsubscribe secret) where missing; never changes a value that is set
@@ -86,8 +86,9 @@ release_root() {
         cms-web) echo /srv/www/cms ;;
         store-web) echo /srv/www/store ;;
         admin-web) echo /srv/www/admin ;;
+        mosaic-web) echo /srv/www/mosaic ;;
         landing) echo /srv/www/landing ;;
-        *) die "unknown release '$1' (baldosa | tiles-web | todos-web | cms-web | store-web | admin-web | landing)" ;;
+        *) die "unknown release '$1' (baldosa | tiles-web | todos-web | cms-web | store-web | admin-web | mosaic-web | landing)" ;;
     esac
 }
 
@@ -195,8 +196,15 @@ config() {
     drop_obsolete_secrets
     cms_link && changed=1
 
-    # PostgreSQL: OS user baldosa may log in as each app's role (reloads only when it changed).
+    # PostgreSQL: OS user baldosa may log in as each app's role (reloads only when it changed). An app
+    # without its role would stop the whole process, so check them before anything else changes.
     "$p/postgres/peer-map.sh"
+    local list
+    local -a configured
+    list="$(configured_apps "$p/config/production.toml")"
+    read -ra configured <<<"$list"
+    check_roles "${configured[@]}"
+    case " $list " in *" mosaic "*) mosaic_link && changed=1 ;; esac
 
     # Gateway: validate the new files together (imports are relative) before they replace the old.
     local staged
@@ -257,7 +265,6 @@ config() {
     fi
     [[ -e "$bin_root/current" ]] && unit_enabled || return 0
     if ! systemctl is-active -q "$unit" || [[ "$changed" == 1 ]]; then
-        local list
         local -a served
         list="$(served_apps "$bin_root/current/baldosa")"
         read -ra served <<<"$list"
@@ -287,6 +294,12 @@ cms_link() {
     link_secret cms.identity.service_secret identity.apps.cms.service_secret cms
 }
 
+# mosaic opens sessions for paired devices (identity's apps.mosaic.service_secret, ADR-0049). Run by `config`
+# once mosaic is in `[serve] apps`, not before: a binary without mosaic refuses its keys.
+mosaic_link() {
+    link_secret mosaic.identity.service_secret identity.apps.mosaic.service_secret mosaic
+}
+
 # Messaging reads people from identity (identity's apps.messaging.service_secret, a secret both sides
 # hold) and signs its unsubscribe links. Identity's and the CMS's events and the apps' message requests
 # come over the one bus and need no secret. This fills in whatever is missing in /etc/baldosa/secrets.toml
@@ -314,6 +327,10 @@ served_apps() { # binary
     out="$(BALDOSA_CONFIG="$baldosa_config" "$1" check)" \
         || die "the configuration does not load with $1 (above); nothing was restarted"
     sed -n 's/: configuration ok$//p' <<<"$out" | tr '\n' ' '
+}
+
+configured_apps() { # production.toml → its [serve] apps, on one line
+    sed -nE 's/^apps[[:space:]]*=[[:space:]]*\[(.*)\].*/\1/p' "$1" | tr -d '",' | tr -s ' '
 }
 
 check_health() { # app…: each through the gateway; stops at the first that fails (one process: one is enough)
@@ -446,7 +463,7 @@ smoke() {
     read -ra served <<<"$list"
     for app in "${served[@]}"; do
         paths+=("$(app_health "$app")")
-        if [[ "$app" == store ]]; then paths+=(/store/); fi
+        case "$app" in store|mosaic) paths+=("/$app/") ;; esac
     done
     for path in "${paths[@]}"; do
         if wait_http "$gateway$path" "$public_host" 30; then
@@ -461,7 +478,7 @@ smoke() {
 
 status() {
     local what root
-    for what in baldosa tiles-web todos-web cms-web store-web admin-web landing; do
+    for what in baldosa tiles-web todos-web cms-web store-web admin-web mosaic-web landing; do
         root="$(release_root "$what")"
         printf '%-12s %s\n' "$what" "$(readlink "$root/current" 2>/dev/null || echo '(none)')"
     done

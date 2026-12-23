@@ -360,7 +360,7 @@ vm-status host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh status
 
 # Point a release (baldosa, the binary of every app | tiles-web | todos-web | cms-web | store-web |
-# admin-web | landing) back at its previous one.
+# admin-web | mosaic-web | landing) back at its previous one.
 rollback app host="hetzner":
     ssh {{ host }} /opt/platform/src/platform/deploy.sh rollback {{ app }}
 

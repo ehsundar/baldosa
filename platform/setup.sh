@@ -49,7 +49,7 @@ done
 
 install -d -m 755 /opt/baldosa/releases /opt/platform
 touch /opt/baldosa/.one-binary
-install -d -m 755 /srv/www /srv/www/tiles/releases /srv/www/todos/releases /srv/www/cms/releases /srv/www/store/releases /srv/www/admin/releases /srv/www/landing/releases
+install -d -m 755 /srv/www /srv/www/tiles/releases /srv/www/todos/releases /srv/www/cms/releases /srv/www/store/releases /srv/www/admin/releases /srv/www/mosaic/releases /srv/www/landing/releases
 
 secret_file() { # template destination
     local template="$1" dest="$2"
