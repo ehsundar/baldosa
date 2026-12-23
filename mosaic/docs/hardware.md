@@ -214,7 +214,7 @@ All in millimetres.
 | Enclosure (W × H × D) | 46.00 × 46.00 × 22.50 |
 | Front glass | 43.30 × 43.30 |
 | Visible screen area | 38.99 × 38.99, inset 2.15 from the glass edge |
-| Corner radius | 5.80 |
+| Corner radius of the case | 5.80, about 71 pixels. The visible screen's own radius is not documented; apps keep clear of 100 pixels |
 | Buttons | Ø5.30, 10.00 apart, centres 9.60 from the front face |
 | TF slot centre | 8.30 from the front face |
 | USB-C centre | 8.60 from the front face |

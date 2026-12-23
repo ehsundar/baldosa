@@ -78,7 +78,7 @@ lv_obj_t *home_create(void)
     lv_obj_set_flex_flow(grid, LV_FLEX_FLOW_ROW_WRAP);
     lv_obj_set_style_pad_hor(grid, UI_EDGE, 0);
     lv_obj_set_style_pad_top(grid, UI_GAP_S, 0);
-    lv_obj_set_style_pad_bottom(grid, UI_MARGIN, 0);
+    lv_obj_set_style_pad_bottom(grid, 2 * UI_MARGIN, 0);
     lv_obj_set_style_pad_row(grid, UI_GAP, 0);
     lv_obj_set_clickable(grid, true);
     lv_obj_set_scrollable(grid, true);

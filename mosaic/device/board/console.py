@@ -22,11 +22,23 @@ import serial
 from logs import CRASH_MARKERS
 
 
+CORNER = 100  # pixels, a cautious guess of what the rounded glass covers
+
+
+def covered(x, y, width, height):
+    dx = max(CORNER - x, x - (width - 1 - CORNER), 0)
+    dy = max(CORNER - y, y - (height - 1 - CORNER), 0)
+    return dx * dx + dy * dy > CORNER * CORNER
+
+
 def png(width, height, pixels):
     rows = bytearray()
     for y in range(height):
         rows.append(0)
-        for (value,) in struct.iter_unpack("<H", pixels[y * width * 2:(y + 1) * width * 2]):
+        for x, (value,) in enumerate(struct.iter_unpack("<H", pixels[y * width * 2:(y + 1) * width * 2])):
+            if covered(x, y, width, height):
+                rows += b"\x60\x60\x60"
+                continue
             rows += bytes(((value >> 11) * 255 // 31, (value >> 5 & 63) * 255 // 63, (value & 31) * 255 // 31))
 
     def chunk(kind, data):
