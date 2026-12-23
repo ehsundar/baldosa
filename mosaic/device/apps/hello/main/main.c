@@ -1,6 +1,5 @@
 // Starter app: shows a title and counts taps. Copied by `./dev new <app>`.
 #include "box.h"
-#include "esp_app_desc.h"
 
 static int taps;
 
@@ -19,7 +18,7 @@ static void on_settings(lv_event_t *event)
 static lv_obj_t *create_screen(void)
 {
     lv_obj_t *screen = ui_screen();
-    lv_obj_t *title = ui_text(screen, &ui_font_title, UI_TEXT, esp_app_get_description()->project_name);
+    lv_obj_t *title = ui_text(screen, &ui_font_title, UI_TEXT, "Hello");
     lv_obj_align(title, LV_ALIGN_CENTER, 0, -90);
     lv_obj_t *counter = ui_text(screen, &ui_font_body, UI_TEXT_2, "Taps: 0");
     lv_obj_align(counter, LV_ALIGN_CENTER, 0, -36);
@@ -30,10 +29,5 @@ static lv_obj_t *create_screen(void)
 
 void app_main(void)
 {
-    box_start();
-
-    // LVGL runs in its own task, so UI code outside its callbacks needs the lock.
-    box_lock();
     ui_nav_root(create_screen());
-    box_unlock();
 }

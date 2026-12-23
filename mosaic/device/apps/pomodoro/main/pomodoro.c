@@ -30,6 +30,26 @@ void pomo_init(pomo_t *pomo, const pomo_config_t *config)
     enter(pomo, POMO_FOCUS);
 }
 
+pomo_saved_t pomo_save(const pomo_t *pomo, int64_t now_ms)
+{
+    return (pomo_saved_t){pomo->phase, pomo->completed, pomo->total_ms, pomo_remaining_ms(pomo, now_ms)};
+}
+
+void pomo_restore(pomo_t *pomo, const pomo_saved_t *saved)
+{
+    if (saved->phase < POMO_FOCUS || saved->phase > POMO_LONG_BREAK || saved->completed < 0
+        || saved->remaining_ms < 0 || saved->remaining_ms > saved->total_ms) {
+        return;
+    }
+    pomo->completed = saved->completed;
+    enter(pomo, saved->phase);
+    if (saved->remaining_ms < saved->total_ms) { // it had begun, so it keeps its length
+        pomo->total_ms = saved->total_ms;
+        pomo->remaining_ms = saved->remaining_ms;
+        pomo->status = POMO_PAUSED;
+    }
+}
+
 void pomo_config_changed(pomo_t *pomo)
 {
     if (pomo->status == POMO_READY) {

@@ -2,7 +2,6 @@
 
 #include <string.h>
 #include "bsp/esp-bsp.h"
-#include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 
@@ -24,9 +23,10 @@ void box_start(void)
     box_screen_init();
     box_key_init();
     box_console_init();
+    box_home_init(); // after everything that creates a touch input
     box_unlock();
 
-    ESP_LOGI(TAG, "%s started, free internal RAM %u KB, free PSRAM %u KB", esp_app_get_description()->project_name,
+    ESP_LOGI(TAG, "API %d started, free internal RAM %u KB, free PSRAM %u KB", BOX_API,
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
              (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024));
 }
@@ -40,6 +40,20 @@ void box_lock(void)
 void box_unlock(void)
 {
     bsp_display_unlock();
+}
+
+void box_app_begin(const char *id)
+{
+    box_store_select(id);
+    box_console_begin_app();
+}
+
+void box_app_end(void)
+{
+    box_key_set(NULL, NULL);
+    box_screen_keep_on(false);
+    box_console_forget_app();
+    box_store_select(NULL);
 }
 
 i2c_master_dev_handle_t box_i2c_open(uint8_t address)

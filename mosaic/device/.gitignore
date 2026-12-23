@@ -76,3 +76,12 @@ Testing/
 managed_components/
 sdkconfig
 sdkconfig.old
+
+# Local copy of the app store, made by ./dev publish
+/store/
+
+# Python
+__pycache__/
+
+# Wi-Fi networks for the board, with passwords
+/wifi.local.json

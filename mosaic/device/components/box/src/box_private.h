@@ -1,24 +1,25 @@
 #pragma once
 
 #include "driver/i2c_master.h"
-#include "box.h"
-
-// Settings shared by all apps
-int box_shared_get_int(const char *key, int fallback);
-void box_shared_set_int(const char *key, int value);
+#include "box_system.h"
 
 void box_store_init(void);
-void box_store_forget(void); // delete everything this app has stored
+void box_store_forget(void); // delete everything the running app has stored
+void box_store_select(const char *app); // whose values box_store_* uses, or NULL for none
 void box_clock_init(void);
 void box_screen_init(void);
 void box_key_init(void);
 void box_battery_init(void);
 void box_console_init(void);
+void box_console_forget_app(void); // remove the commands added since box_app_begin()
+void box_console_begin_app(void);
+void box_home_init(void);
 
 int box_sound_volume(void);
 void box_sound_set_volume(int percent);
 int box_screen_brightness(void);
 void box_screen_set_brightness(int percent, bool save);
+bool box_screen_is_off(void);
 bool box_screen_always_on(void);
 void box_screen_set_always_on(bool on);
 void box_key_simulate(bool long_press);

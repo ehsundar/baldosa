@@ -1,8 +1,10 @@
 # mosaic
 
-My builds for the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16), an all-in-one ESP32-S3 box with a square touchscreen.
+A small operating system with an app store for the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16), an all-in-one ESP32-S3 box with a square touchscreen.
 
 ## Apps
+
+Apps are modules of 10-20 KB that the system downloads and runs. See [apps and the store](docs/apps.md).
 
 - **[Pomodoro](apps/pomodoro/README.md)**: focus timer with breaks, pause, skip and weekly statistics
 - **Hello**: the starter that new apps are copied from
@@ -22,14 +24,23 @@ They share an Apple-style [UI kit](docs/ui.md) and a [system library](docs/syste
 
 Needs ESP-IDF 6.1.1; see [setup](docs/development.md#this-projects-setup).
 
+Write the system to the board. **This replaces the original firmware and its settings**, so [back up first](docs/development.md#restoring-it).
+
+```bash
+./dev run os
+```
+
+Then install an app over USB:
+
 ```bash
 ./dev run pomodoro
 ```
 
-That compiles the app, writes it to the board and shows its log. Create your own with `./dev new my_app`, and bring back the original Waveshare app with `./dev restore`.
+Create your own with `./dev new my_app`.
 
 ## Docs
 
+- [Apps and the store](docs/apps.md): writing, packaging and publishing apps
 - [UI kit](docs/ui.md): design rules and components
 - [System library](docs/system.md): storage, sound, clock and more, plus operating the board from a computer
 - [Architecture decisions](docs/adr/README.md): what was chosen, and why

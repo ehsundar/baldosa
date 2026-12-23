@@ -12,19 +12,41 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-#define MAX_COMMANDS 8
+#define MAX_COMMANDS 16
 
 static struct {
     const char *name;
     box_command_cb_t callback;
 } commands[MAX_COMMANDS];
-static int command_count;
+static int command_count, system_count; // the system's commands come first
 
 void box_console_add(const char *name, box_command_cb_t callback)
 {
     assert(command_count < MAX_COMMANDS);
     commands[command_count].name = name;
     commands[command_count++].callback = callback;
+}
+
+void box_console_begin_app(void)
+{
+    system_count = command_count;
+}
+
+void box_console_forget_app(void)
+{
+    command_count = system_count;
+}
+
+bool box_console_read(void *data, size_t size)
+{
+    for (size_t done = 0; done < size;) {
+        int count = usb_serial_jtag_read_bytes((uint8_t *)data + done, size - done, pdMS_TO_TICKS(3000));
+        if (count <= 0) {
+            return false;
+        }
+        done += count;
+    }
+    return true;
 }
 
 // ---- Simulated finger ----
@@ -115,6 +137,32 @@ static bool send_screenshot(void)
 
 // ---- Command loop ----
 
+// The name and password arrive in hexadecimal, because both may contain spaces and other characters.
+static bool from_hex(const char *hex, size_t length, char *text, size_t size)
+{
+    if (length % 2 || length / 2 >= size) {
+        return false;
+    }
+    for (size_t i = 0; i < length / 2; i++) {
+        unsigned value;
+        if (sscanf(hex + 2 * i, "%2x", &value) != 1) {
+            return false;
+        }
+        text[i] = value;
+    }
+    text[length / 2] = '\0';
+    return true;
+}
+
+static bool add_wifi(const char *args)
+{
+    char name[BOX_WIFI_NAME_SIZE], password[BOX_WIFI_PASSWORD_SIZE];
+    size_t length = strcspn(args, " ");
+    const char *rest = args + length + (args[length] == ' ');
+    return length > 0 && from_hex(args, length, name, sizeof(name))
+           && from_hex(rest, strlen(rest), password, sizeof(password)) && box_wifi_save(name, password);
+}
+
 static bool run_command(char *line)
 {
     char *args = strchr(line, ' ');
@@ -149,6 +197,12 @@ static bool run_command(char *line)
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), bsp_display_brightness_get());
+    } else if (strcmp(line, "wifi") == 0) {
+        box_wifi_print();
+    } else if (strcmp(line, "wifi_add") == 0) {
+        found = add_wifi(args);
+    } else if (strcmp(line, "wifi_remove") == 0) {
+        found = box_wifi_remove(args);
     } else if (strcmp(line, "forget") == 0) {
         box_store_forget();
     } else {
@@ -166,7 +220,7 @@ static bool run_command(char *line)
 
 static void console_task(void *arg)
 {
-    char line[96];
+    static char line[256];
     size_t length = 0;
     for (;;) {
         char c;
@@ -190,7 +244,7 @@ static void console_task(void *arg)
 
 void box_console_init(void)
 {
-    usb_serial_jtag_driver_config_t config = {.tx_buffer_size = 4096, .rx_buffer_size = 256};
+    usb_serial_jtag_driver_config_t config = {.tx_buffer_size = 4096, .rx_buffer_size = 2048};
     if (usb_serial_jtag_driver_install(&config) != ESP_OK) {
         ESP_LOGE("console", "not available");
         return;

@@ -1,7 +1,7 @@
 // Apple-style UI kit for the 480 x 480 AMOLED. See docs/ui.md for the design rules.
 //
 // Everything here must be called with the LVGL lock held: inside LVGL callbacks and timers,
-// or between bsp_display_lock(-1) and bsp_display_unlock(). Callbacks run in the LVGL task.
+// or between box_lock() and box_unlock(). Callbacks run in the LVGL task.
 #pragma once
 
 #include <stdbool.h>
@@ -50,7 +50,7 @@ LV_FONT_DECLARE(ui_font_icons_48)
 
 // ---- Basics ----------------------------------------------------------------------------------
 
-// Call once, before anything else here. box_start() already does it.
+// Call once, before anything else here. The system already does it.
 void ui_init(lv_display_t *display);
 
 // An empty, non-scrolling black screen.
@@ -66,12 +66,16 @@ lv_obj_t *ui_icon(lv_obj_t *parent, const lv_font_t *font, lv_color_t color, con
 
 // ---- Navigation ------------------------------------------------------------------------------
 
-// Show the app's first screen.
+// Show the app's first screen. It is deleted when the user leaves the app, so handle its
+// LV_EVENT_DELETE to save anything that should still be there next time.
 void ui_nav_root(lv_obj_t *screen);
 
 // Slide a screen in; ui_nav_pop() slides back and deletes it.
 void ui_nav_push(lv_obj_t *screen);
 void ui_nav_pop(void);
+
+// Delete every screen and dialog except the very first screen, and show that. For the system only.
+void ui_nav_home(void);
 
 // Create a screen with a title, a back button and swipe-right-to-go-back, and push it.
 // Returns its scrolling content column. To clean up, handle LV_EVENT_DELETE on that.
@@ -103,6 +107,9 @@ void ui_picker_push(const char *title, int min, int max, int step, int value, co
 // Ask before doing something that cannot be undone. `on_confirm` only runs if the user agrees.
 void ui_confirm(const char *title, const char *message, const char *action,
                 void (*on_confirm)(void *user_data), void *user_data);
+
+// Tell the user about something that went wrong. Prefer showing it in the page itself.
+void ui_alert(const char *title, const char *message);
 
 // ---- Lists -----------------------------------------------------------------------------------
 

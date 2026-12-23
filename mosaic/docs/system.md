@@ -1,10 +1,9 @@
 # System library: `components/box`
 
-What every app on this board needs besides its UI. The functions are listed and explained in [`box.h`](../components/box/include/box.h).
+What every app on this board needs besides its UI. The functions for apps are in [`box.h`](../components/box/include/box.h), those for the system firmware in [`box_system.h`](../components/box/include/box_system.h).
 
 | Service | Functions | Good to know |
 | --- | --- | --- |
-| Start-up | `box_start()` | Starts the display, UI kit and all services |
 | Storage | `box_store_*` | Separate for every app, kept in the `nvs` partition |
 | Sound | `box_sound_play()` | Synthesised chimes, played in the background |
 | Clock | `box_clock_*` | Local time from the RTC chip. Lost without power, so check `box_clock_is_set()` |
@@ -13,6 +12,8 @@ What every app on this board needs besides its UI. The functions are listed and 
 | Battery | `box_battery_read()` | Also disables the temperature measurement that disturbs charging |
 | Settings | `box_settings_add()` | Rows for all of the above, saved once for all apps |
 | Console | `box_console_add()` | Your own commands for `./dev send` |
+| Wi-Fi | `box_wifi_*` | System only. Up to 6 networks; joins the strongest. On only while the store needs it |
+| Home gesture | `box_home_*` | System only. Swipe up from the bottom edge |
 
 A minimal app:
 
@@ -21,18 +22,15 @@ A minimal app:
 
 void app_main(void)
 {
-    box_start();
-    box_lock();
     ui_nav_root(create_screen());
-    box_unlock();
 }
 ```
 
-`main/CMakeLists.txt` needs nothing extra: apps see all components by default.
+See [apps.md](apps.md) for everything around it.
 
 ## Operating the board from the Mac
 
-Every app built on `box` can be controlled over USB, without restarting it:
+The system and all apps can be controlled over USB, without restarting it:
 
 ```bash
 ./dev shot screen.png
@@ -50,12 +48,27 @@ Every app built on `box` can be controlled over USB, without restarting it:
 | `shot FILE.png` | Save exactly what is sent to the panel |
 | `time` | Set the clock to the Mac's local time (also `./dev time`) |
 | `info` | Free memory and current brightness |
-| `forget` | Delete everything this app has stored. Restart afterwards |
+| `forget` | Delete everything the running app has stored. Open it again afterwards |
+| `apps` | List installed apps |
+| `open ID`, `home` | Open an app, or leave it |
+| `store [ADDRESS]` | Show or change the store's address |
 | `sleep SECONDS` | Wait before the next command |
 
 Run several commands in one `send`: connecting takes a few seconds. Screenshots do not show brightness, real panel colours or how smooth animations are.
 
 Apps can add their own, for example `ff SECONDS` and `state` in the Pomodoro app.
+
+## Saved Wi-Fi networks
+
+`./dev run os` copies the networks in `wifi.local.json` to the board. Git ignores that file, and the board has room for 6 networks:
+
+```json
+[
+    {"name": "Home", "password": "secret"}
+]
+```
+
+`./dev wifi add` saves one without a file.
 
 ## Adding a service
 
@@ -64,5 +77,17 @@ Add it here if a second app could use it. Prefix it with `box_`, make its callba
 ## Gotchas
 
 - `bsp_display_lock()` returns false on success, because the board package converts `ESP_OK` to a bool. `box_lock()` hides this.
-- Never erase the `nvs` partition when it fails to open, as ESP-IDF examples do. The original Waveshare app keeps its settings there.
+- Never erase the `nvs` partition when it fails to open, as ESP-IDF examples do. It holds the data of all apps and the saved networks.
+- Internal RAM is tight while Wi-Fi is on. `box_display.c` therefore limits how much is sent to the display at once.
+- LVGL ignores touches while a page slides in, so a swipe during those 0.2 s does nothing.
 - LVGL draws in software. Code in the sound or console task must leave the CPU time to do so.
+
+## Flash layout
+
+Defined in [`board/partitions.csv`](../board/partitions.csv).
+
+| Partition | Size | Contents |
+| --- | --- | --- |
+| `nvs` | 256 KB | Settings, data of all apps and saved Wi-Fi networks, unencrypted |
+| `ota_0`, `ota_1` | 3 MB each | The system. The second place is for future updates |
+| `files` | 9.7 MB | Installed apps in `/files/apps` (LittleFS) |

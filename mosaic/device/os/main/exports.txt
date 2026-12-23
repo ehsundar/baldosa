@@ -1,0 +1,29 @@
+# C library and ESP-IDF functions that apps may use, besides all of ui.h, box.h and LVGL.
+# When you add something, also add 1 to BOX_API in components/box/include/box.h.
+
+# memory and text
+malloc calloc realloc free
+memcpy memmove memset memcmp memchr
+strlen strnlen strcmp strncmp strcasecmp strncasecmp strcpy strncpy strlcpy strcat strncat strlcat
+strchr strrchr strstr strspn strcspn strpbrk strtok_r strdup
+atoi atol atoll atof strtol strtoul strtoll strtoull strtod strtof
+printf puts putchar snprintf vsnprintf sscanf
+qsort bsearch abs rand srand esp_random esp_fill_random
+
+# time
+time gmtime_r localtime_r mktime strftime esp_timer_get_time
+
+# mathematics
+sinf cosf tanf asinf acosf atanf atan2f sqrtf powf expf exp2f logf log2f log10f
+floorf ceilf roundf truncf fmodf fabsf fminf fmaxf lroundf
+sin cos tan asin acos atan atan2 sqrt pow exp log log10 floor ceil round trunc fmod fabs fmin fmax
+
+# logs and assert()
+esp_log esp_log_timestamp __assert_func abort
+
+# used by the compiler itself
+__divdi3 __moddi3 __udivdi3 __umoddi3 __muldi3 __ashldi3 __ashrdi3 __lshrdi3 __popcountsi2 __popcountdi2
+__divsf3 __fixsfdi __fixunssfdi __floatdisf __floatundisf
+__adddf3 __subdf3 __muldf3 __divdf3 __negdf2 __eqdf2 __nedf2 __ltdf2 __ledf2 __gtdf2 __gedf2 __unorddf2
+__fixdfsi __fixdfdi __fixunsdfsi __fixunsdfdi __floatsidf __floatunsidf __floatdidf __floatundidf
+__extendsfdf2 __truncdfsf2

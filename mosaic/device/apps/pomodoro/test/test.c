@@ -25,6 +25,28 @@ static void test_pause_keeps_remaining_time(void)
     CHECK(pomo_tick(&pomo, 115 * MIN));
 }
 
+static void test_save_and_restore(void)
+{
+    pomo_t pomo, restored;
+    pomo_init(&pomo, &config);
+    pomo_toggle(&pomo, 0);
+    pomo_tick(&pomo, 25 * MIN); // now in the short break
+    pomo_saved_t saved = pomo_save(&pomo, 27 * MIN);
+    pomo_init(&restored, &config);
+    pomo_restore(&restored, &saved);
+    CHECK(restored.phase == POMO_SHORT_BREAK && restored.status == POMO_PAUSED && restored.completed == 1);
+    CHECK(pomo_remaining_ms(&restored, 500 * MIN) == 3 * MIN && restored.total_ms == 5 * MIN);
+
+    pomo_init(&pomo, &config);
+    saved = pomo_save(&pomo, 0);
+    pomo_restore(&restored, &saved);
+    CHECK(restored.phase == POMO_FOCUS && restored.status == POMO_READY && restored.completed == 0);
+
+    saved.phase = 9;
+    pomo_restore(&restored, &saved);
+    CHECK(restored.phase == POMO_FOCUS);
+}
+
 static void test_full_cycle(void)
 {
     pomo_t pomo;
@@ -83,6 +105,7 @@ static void test_history(void)
 int main(void)
 {
     test_pause_keeps_remaining_time();
+    test_save_and_restore();
     test_full_cycle();
     test_skip_and_reset();
     test_config_change();

@@ -7,19 +7,31 @@ usage() {
     cat <<'HELP'
 Usage: ./dev <command> [app]
 
+Apps, for example pomodoro:
   new <app>              Create an app from apps/hello
-  build <app>            Compile
-  flash <app>            Compile and write to the board
-  run <app> [seconds]    Flash, then show logs (default 10 seconds)
+  build <app>            Compile into a package
+  run <app> [seconds]    Compile, install over USB, open, and show logs (default 10 seconds)
+  test <app>             Run the app's tests on this computer
+  icon <app> <name>      Make its icon from a picture on phosphoricons.com
+  publish <app>          Put it into the store folder
+
+The system, called "os":
+  build os               Compile. Needed once before building apps
+  run os [seconds]       Compile, write to the board, show logs, then save the
+                         networks from wifi.local.json on the board
+  monitor os             Live interactive log, Ctrl+] to exit
+  menuconfig os          Browse and change settings
+  clean os               Delete build output and generated settings
+
+The board:
+  serve                  Run the store on this computer and tell the board its address
+  wifi                   List the saved Wi-Fi networks
+  wifi add               Save a network. Asks for its name and password
+  wifi remove <name>     Forget a network
   logs [seconds]         Restart the board and show logs (default 10 seconds)
   shot [file.png]        Save what is on the screen (default screen.png)
-  send <command>...      Operate the running app, see docs/system.md
+  send <command>...      Operate the board, see docs/system.md
   time                   Set the board's clock to this computer's time
-  test <app>             Run the app's tests on this computer
-  monitor <app>          Live interactive log, Ctrl+] to exit
-  menuconfig <app>       Browse and change settings
-  clean <app>            Delete build output and generated settings
-  restore                Put the original Waveshare app back
 
 Set PORT=/dev/cu.xxx if more than one board is connected.
 HELP
@@ -40,9 +52,13 @@ activate() {
 
 app_dir() {
     [ -n "$1" ] || die "which app? available: $(ls apps | tr '\n' ' ')"
-    [[ "$1" =~ ^[a-z][a-z0-9_]*$ ]] || die "app names use a-z, 0-9 and _, starting with a letter"
+    [[ "$1" =~ ^[a-z][a-z0-9_]{0,14}$ ]] || die "app names use a-z, 0-9 and _, start with a letter, at most 15 characters"
     [ -d "apps/$1" ] || die "no app called '$1'. available: $(ls apps | tr '\n' ' ')"
     echo "apps/$1"
+}
+
+need_system() {
+    [ -f os/build/mosaic.bin ] || die "build the system first: ./dev build os"
 }
 
 find_port() {
@@ -56,26 +72,67 @@ find_port() {
 command=$1; [ $# -gt 0 ] && shift
 case "$command" in
 new)
-    [[ "$1" =~ ^[a-z][a-z0-9_]*$ ]] || die "app names use a-z, 0-9 and _, starting with a letter"
+    [[ "$1" =~ ^[a-z][a-z0-9_]{0,14}$ ]] || die "app names use a-z, 0-9 and _, start with a letter, at most 15 characters"
+    [ "$1" != os ] || die "'os' is the name of the system"
     [ ! -e "apps/$1" ] || die "apps/$1 already exists"
     mkdir -p "apps/$1"
     git ls-files -co --exclude-standard apps/hello | sed 's|^apps/hello/||' | while IFS= read -r file; do
         mkdir -p "apps/$1/$(dirname "$file")"
         cp "apps/hello/$file" "apps/$1/$file"
     done
-    sed -i.bak "s/project(hello)/project($1)/" "apps/$1/CMakeLists.txt" && rm "apps/$1/CMakeLists.txt.bak"
-    echo "Created apps/$1"
+    echo "Created apps/$1. Now change its app.json"
     ;;
-build|menuconfig)
-    dir=$(app_dir "$1"); activate; idf.py -C "$dir" "$command"
-    ;;
-flash|monitor)
-    dir=$(app_dir "$1"); port=$(find_port); activate; idf.py -C "$dir" -p "$port" "$command"
+build)
+    if [ "$1" = os ]; then activate; idf.py -C os build; exit; fi
+    app_dir "$1" >/dev/null; need_system; activate; python board/app.py build "$1"
     ;;
 run)
-    dir=$(app_dir "$1"); port=$(find_port); activate
-    idf.py -C "$dir" -p "$port" flash
-    python board/logs.py "$port" "${2:-10}"
+    if [ "$1" = os ]; then
+        port=$(find_port); activate
+        idf.py -C os -p "$port" flash
+        python board/logs.py "$port" "${2:-10}"
+        [ ! -f wifi.local.json ] || python board/console.py "$port" "wifi load wifi.local.json"
+        exit
+    fi
+    dir=$(app_dir "$1"); need_system; port=$(find_port); activate
+    python board/app.py build "$1"
+    python board/console.py "$port" "push $dir/build/$1.app" "open $1" "logs ${2:-10}"
+    ;;
+monitor|menuconfig)
+    [ "$1" = os ] || die "only for the system: ./dev $command os"
+    activate
+    if [ "$command" = monitor ]; then idf.py -C os -p "$(find_port)" monitor; else idf.py -C os menuconfig; fi
+    ;;
+clean)
+    if [ "$1" = os ]; then rm -rf os/build os/sdkconfig os/sdkconfig.old; else rm -rf "$(app_dir "$1")/build"; fi
+    echo "Cleaned $1"
+    ;;
+test)
+    dir=$(app_dir "$1"); [ -d "$dir/test" ] || die "$dir has no tests"
+    binary=$(mktemp)
+    cc -std=c17 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$dir/main" "$dir"/test/*.c -o "$binary"
+    "$binary"; rm -f "$binary"
+    ;;
+icon)
+    dir=$(app_dir "$1"); [ -n "$2" ] || die "which icon? See https://phosphoricons.com"
+    board/icon.sh "$dir" "$2"
+    ;;
+publish)
+    app_dir "$1" >/dev/null; need_system; activate; python board/app.py publish "$1"
+    ;;
+serve)
+    [ -f store/catalog.json ] || die "the store is empty. Publish something first: ./dev publish pomodoro"
+    activate; port=$(find_port) || port=
+    python board/serve.py "$port"
+    ;;
+wifi)
+    port=$(find_port); activate
+    case "$1" in
+    "") python board/console.py "$port" wifi ;;
+    add) python board/console.py "$port" "wifi add" ;;
+    remove) [ -n "$2" ] || die "which network?"; python board/console.py "$port" "wifi_remove $2" ;;
+    *) die "use: wifi, wifi add, or wifi remove <name>" ;;
+    esac
     ;;
 logs)
     port=$(find_port); activate; python board/logs.py "$port" "${1:-10}"
@@ -89,21 +146,6 @@ send)
     ;;
 time)
     port=$(find_port); activate; python board/console.py "$port" time
-    ;;
-test)
-    dir=$(app_dir "$1"); [ -d "$dir/test" ] || die "$dir has no tests"
-    binary=$(mktemp)
-    cc -std=c17 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$dir/main" "$dir"/test/*.c -o "$binary"
-    "$binary"; rm -f "$binary"
-    ;;
-clean)
-    dir=$(app_dir "$1"); rm -rf "$dir/build" "$dir/sdkconfig" "$dir/sdkconfig.old"; echo "Cleaned $dir"
-    ;;
-restore)
-    port=$(find_port); activate; cd firmware/factory
-    shasum -a 256 --ignore-missing -c SHA256SUMS
-    python -m esptool --chip esp32s3 --port "$port" write-flash \
-        0x0 bootloader.bin 0x8000 partition-table.bin 0x110000 model.bin 0x200000 app.bin
     ;;
 ""|help|-h|--help) usage ;;
 *) usage >&2; die "unknown command '$command'" ;;

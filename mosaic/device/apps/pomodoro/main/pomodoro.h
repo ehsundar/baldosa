@@ -27,6 +27,18 @@ typedef struct {
 
 void pomo_init(pomo_t *pomo, const pomo_config_t *config);
 
+// What is needed to continue later. Saved as it is, so changing these types discards old data.
+typedef struct {
+    int32_t phase, completed;
+    int32_t total_ms, remaining_ms;
+} pomo_saved_t;
+
+// A running timer is saved as paused.
+pomo_saved_t pomo_save(const pomo_t *pomo, int64_t now_ms);
+
+// Call after pomo_init(). Ignores invalid data.
+void pomo_restore(pomo_t *pomo, const pomo_saved_t *saved);
+
 // Apply new lengths. A phase that has already begun keeps its old one.
 void pomo_config_changed(pomo_t *pomo);
 

@@ -1,11 +1,11 @@
 # Hardware settings for the Waveshare ESP32-S3-Touch-AMOLED-2.16, shared by all apps.
 CONFIG_IDF_TARGET="esp32s3"
 
-# 16 MB flash, using the original firmware's partition layout
+# 16 MB flash, divided as explained in docs/system.md
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
 CONFIG_PARTITION_TABLE_CUSTOM=y
-CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../../firmware/factory/partitions.csv"
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="../board/partitions.csv"
 
 # 8 MB octal PSRAM
 CONFIG_SPIRAM=y
@@ -29,6 +29,19 @@ CONFIG_LV_USE_CLIB_MALLOC=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_DEF_REFR_PERIOD=15
-CONFIG_LV_FONT_MONTSERRAT_20=y
-CONFIG_LV_FONT_MONTSERRAT_28=y
-CONFIG_LV_FONT_MONTSERRAT_48=y
+
+# Wi-Fi, with its buffers in PSRAM where possible, because internal RAM is scarce
+CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+CONFIG_ESP_WIFI_STATIC_RX_BUFFER_NUM=8
+CONFIG_ESP_WIFI_RX_BA_WIN=8
+CONFIG_ESP_WIFI_SOFTAP_SUPPORT=n
+
+# Apps are loaded into PSRAM and find the system's functions in os/main/exports.c
+CONFIG_ELF_LOADER_LOAD_PSRAM=y
+CONFIG_ELF_LOADER_LIBC_SYMBOLS=n
+CONFIG_ELF_LOADER_ESPIDF_SYMBOLS=n
+
+# An app that hangs restarts the board into the home screen
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=8
+CONFIG_ESP_TASK_WDT_PANIC=y

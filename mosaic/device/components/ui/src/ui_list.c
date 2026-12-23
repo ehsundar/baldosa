@@ -60,7 +60,7 @@ lv_obj_t *ui_row(lv_obj_t *group, const char *label, const char *value, lv_event
 {
     lv_obj_t *row = row_base(group);
     row_label(row, label);
-    ui_text(row, &ui_font_body, UI_TEXT_2, value ? value : "");
+    lv_obj_set_user_data(row, ui_text(row, &ui_font_body, UI_TEXT_2, value ? value : ""));
     if (on_click) {
         ui_icon(row, &ui_font_icons_32, UI_SURFACE_3, UI_ICON_FORWARD);
         make_tappable(row, on_click, user_data);
@@ -70,7 +70,7 @@ lv_obj_t *ui_row(lv_obj_t *group, const char *label, const char *value, lv_event
 
 void ui_row_set_value(lv_obj_t *row, const char *value)
 {
-    lv_label_set_text(lv_obj_get_child(row, 1), value);
+    lv_label_set_text(lv_obj_get_user_data(row), value);
 }
 
 // ---- Rows with a control ----

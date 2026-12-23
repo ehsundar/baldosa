@@ -1,7 +1,7 @@
-// Services of the boxed board that every app needs. See docs/system.md.
+// Services that the system offers to apps. See docs/system.md.
 //
-// Unless noted otherwise, call these with the LVGL lock held, as in ui.h. Callbacks run in the
-// LVGL task, so they may use LVGL freely but must not block.
+// Apps run in the LVGL task. Everything here and in ui.h can be called from app_main() and from any
+// callback, but none of them may block.
 #pragma once
 
 #include <stdbool.h>
@@ -13,14 +13,18 @@
 extern "C" {
 #endif
 
+// Version of everything apps can use: this file, ui.h and LVGL. Packages record the version they
+// were built with. Add 1 whenever something is added, so that older systems refuse newer apps.
+// After an incompatible change, such as a removed function, a changed struct or another LVGL
+// version, also set BOX_API_OLDEST to the new number: all older apps then need to be rebuilt.
+#define BOX_API        1
+#define BOX_API_OLDEST 1
+
 // ---- Start -----------------------------------------------------------------------------------
 
-// Start the display, UI kit and all services below. Call first in app_main(), without the lock.
-void box_start(void);
-
-// The LVGL lock, for code outside LVGL callbacks. Can be nested.
-void box_lock(void);
-void box_unlock(void);
+// Every app defines this. It must call ui_nav_root() and return. When the user leaves the app, its
+// screens and LVGL timers are deleted, and then its code and variables are gone.
+void app_main(void);
 
 // ---- Storage: values that survive a restart, separate for every app ---------------------------
 
@@ -41,7 +45,7 @@ typedef enum {
     BOX_SOUND_DOWN,  // falling chime: finished, time to rest
 } box_sound_t;
 
-// Plays in the background at the user's volume. Safe from any task, with or without the lock.
+// Plays in the background at the user's volume.
 void box_sound_play(box_sound_t sound);
 
 // ---- Clock: local time, kept by the RTC chip while the board has power -------------------------

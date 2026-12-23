@@ -25,6 +25,7 @@ The kit follows **watchOS** rather than iOS: at 480 × 480 pixels and about 313 
 | Choose a number | `ui_picker_push()`, or `ui_wheel()` inside your own page |
 | Buttons | `ui_icon_button()`, `ui_button()` |
 | "Are you sure?" | `ui_confirm()` |
+| Something went wrong | `ui_alert()` |
 | Progress | `ui_ring()`, or `ui_dots()` for a few steps |
 | Values per day or category | `ui_bars()` |
 

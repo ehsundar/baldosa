@@ -30,6 +30,18 @@ static void load(void)
     };
     pomo_init(&pomo, &config);
     box_store_get_blob("history", &history, sizeof(history));
+
+    pomo_saved_t saved;
+    if (box_store_get_blob("timer", &saved, sizeof(saved))) {
+        pomo_restore(&pomo, &saved);
+    }
+}
+
+// Apps stop when the user leaves them, so the timer waits, paused, for the next time.
+static void on_leave(lv_event_t *event)
+{
+    pomo_saved_t saved = pomo_save(&pomo, now_ms());
+    box_store_set_blob("timer", &saved, sizeof(saved));
 }
 
 static void record_focus(int64_t milliseconds, int sessions)
@@ -126,6 +138,7 @@ static void on_tick(lv_timer_t *timer)
 static lv_obj_t *create_timer_screen(void)
 {
     lv_obj_t *screen = ui_screen();
+    lv_obj_add_event_cb(screen, on_leave, LV_EVENT_DELETE, NULL);
     ring = ui_ring(screen, 440, 22, FOCUS_COLOR);
     lv_obj_center(ring);
 
@@ -192,9 +205,6 @@ static void on_state(const char *args)
 
 void app_main(void)
 {
-    box_start();
-
-    box_lock();
     load();
     ui_nav_root(create_timer_screen());
     show_all();
@@ -202,5 +212,4 @@ void app_main(void)
     box_key_set(toggle, skip);
     box_console_add("ff", on_fast_forward);
     box_console_add("state", on_state);
-    box_unlock();
 }

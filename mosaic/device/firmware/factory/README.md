@@ -25,7 +25,7 @@ The complete dump and the music are in `/backup/factory/`, which git ignores. Th
 
 ## Restoring
 
-If the board has only run apps from this repository, run `./dev restore` from the repository root. It rewrites the app and leaves the saved Wi-Fi and music in place.
+The mosaic system uses a different flash layout, so the whole flash has to be rewritten.
 
 ### Full restore
 

@@ -72,6 +72,11 @@ void box_screen_init(void)
     lv_timer_create(on_check, 100, NULL);
 }
 
+bool box_screen_is_off(void)
+{
+    return !lv_obj_is_hidden(shield);
+}
+
 void box_screen_keep_on(bool on)
 {
     keep_on = on;

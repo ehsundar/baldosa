@@ -4,14 +4,22 @@ console.py PORT CMD [CMD...]   run commands in order. Handled here instead of on
     shot FILE.png    save what is on the screen
     time             set the board's clock to this computer's local time
     sleep SECONDS    wait
+    push FILE.app    install a package
+    logs SECONDS     show what the board prints. Exits with 1 if it crashes
+    wifi load FILE   save the networks listed in a JSON file on the board
+    wifi add         ask for a Wi-Fi network and save it on the board
 """
 import calendar
+import getpass
+import json
 import struct
 import sys
 import time
 import zlib
 
 import serial
+
+from logs import CRASH_MARKERS
 
 
 def png(width, height, pixels):
@@ -28,12 +36,49 @@ def png(width, height, pixels):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
+def wifi_add(network, password):
+    return f"wifi_add {network.encode().hex()} {password.encode().hex()}"
+
+
+def show_logs(link, seconds):
+    output = b""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        line = link.readline()
+        output += line
+        sys.stdout.buffer.write(line)
+        sys.stdout.buffer.flush()
+    if any(marker in output for marker in CRASH_MARKERS):
+        sys.exit("CRASH detected in the log above")
+
+
 def command(link, text):
     name, _, args = text.partition(" ")
+    package = b""
+    if text.startswith("wifi load "):
+        with open(text[10:]) as file:
+            networks = json.load(file)
+        for network in networks:
+            command(link, wifi_add(network["name"], network["password"]))
+        print(f"Saved {len(networks)} Wi-Fi network(s) on the board")
+        return
     if name == "sleep":
         time.sleep(float(args))
         return
-    if name == "shot":
+    if name == "logs":
+        link.timeout = 0.2
+        show_logs(link, float(args))
+        link.timeout = 10
+        return
+    if name == "push":
+        with open(args, "rb") as file:
+            package = file.read()
+        text = f"push {len(package)}"
+    elif text == "wifi add":
+        network = input("Network name: ")
+        password = getpass.getpass("Password (not shown): ")
+        text = wifi_add(network, password)
+    elif name == "shot":
         text = "shot"
     elif text == "time":
         text = f"time {calendar.timegm(time.localtime())}"
@@ -44,7 +89,13 @@ def command(link, text):
         if line == b"#OK":
             return
         if line.startswith(b"#ERROR"):
-            sys.exit(f"{text}: {line[1:].decode()}")
+            sys.exit(f"{name}: {line[1:].decode()}")
+        if line.startswith(b"#FAILED"):
+            sys.exit(f"{name}: {line[8:].decode()}")
+        if line == b"#MORE":
+            link.write(package[:1024])
+            package = package[1024:]
+            continue
         if line.startswith(b"#SHOT"):
             width, height = map(int, line.split()[1:])
             data = link.read(width * height * 2)
@@ -55,7 +106,7 @@ def command(link, text):
             print(f"Saved {args or 'screen.png'}")
         elif line:
             print(line.decode(errors="replace"))
-    sys.exit(f"{text}: no answer. Is an app using components/box running?")
+    sys.exit(f"{name}: no answer. Is the mosaic system running? Try ./dev run os")
 
 
 port, *commands = sys.argv[1:]

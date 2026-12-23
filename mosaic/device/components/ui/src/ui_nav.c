@@ -1,15 +1,32 @@
 #include "ui.h"
 
-#define MAX_DEPTH 8
+#define MAX_DEPTH 12
 
 static lv_obj_t *stack[MAX_DEPTH];
 static int depth;
+static int root; // position of the running app's first screen, or 0 for the home screen
 
 void ui_nav_root(lv_obj_t *screen)
 {
-    LV_ASSERT_MSG(depth == 0, "ui_nav_root() may only be called once");
+    LV_ASSERT_MSG(depth < MAX_DEPTH, "too many pages");
+    root = depth;
     stack[depth++] = screen;
     lv_screen_load(screen);
+}
+
+void ui_nav_home(void)
+{
+    // LVGL ignores a request to load the active screen, even while another one is sliding in. Going
+    // through an empty screen ends any such animation, so that everything can be deleted safely.
+    lv_obj_t *blank = ui_screen();
+    lv_screen_load(blank);
+    lv_screen_load(stack[0]);
+    lv_obj_delete(blank);
+    while (depth > 1) {
+        lv_obj_delete(stack[--depth]);
+    }
+    root = 0;
+    lv_obj_clean(lv_layer_top()); // dialogs
 }
 
 void ui_nav_push(lv_obj_t *screen)
@@ -21,7 +38,7 @@ void ui_nav_push(lv_obj_t *screen)
 
 void ui_nav_pop(void)
 {
-    if (depth > 1) {
+    if (depth > root + 1) {
         depth--;
         lv_screen_load_anim(stack[depth - 1], LV_SCREEN_LOAD_ANIM_OUT_RIGHT, UI_ANIM_MS, 0, true);
     }

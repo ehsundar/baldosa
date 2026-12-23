@@ -151,13 +151,14 @@ static void on_confirm_event(lv_event_t *event)
     confirm_t copy = *confirm;
     bool confirmed = lv_obj_get_index(lv_event_get_current_target_obj(event)) == 1;
     lv_obj_delete_async(backdrop);
-    if (confirmed) {
+    if (confirmed && copy.on_confirm) {
         copy.on_confirm(copy.user_data);
     }
 }
 
-void ui_confirm(const char *title, const char *message, const char *action,
-                void (*on_confirm)(void *user_data), void *user_data)
+// Without `on_confirm` there is only one button.
+static void open_dialog(const char *title, const char *message, const char *action,
+                        void (*on_confirm)(void *user_data), void *user_data)
 {
     confirm_t *confirm = lv_malloc(sizeof(*confirm));
     LV_ASSERT_MALLOC(confirm);
@@ -194,6 +195,20 @@ void ui_confirm(const char *title, const char *message, const char *action,
     lv_obj_set_flex_flow(buttons, LV_FLEX_FLOW_ROW);
     lv_obj_set_style_pad_column(buttons, UI_GAP, 0);
     lv_obj_set_style_pad_top(buttons, UI_GAP_S, 0);
-    lv_obj_set_flex_grow(ui_button(buttons, "Cancel", UI_SURFACE_3, UI_TEXT, on_confirm_event, backdrop), 1);
-    lv_obj_set_flex_grow(ui_button(buttons, action, UI_RED, UI_TEXT, on_confirm_event, backdrop), 1);
+    if (on_confirm) {
+        lv_obj_set_flex_grow(ui_button(buttons, "Cancel", UI_SURFACE_3, UI_TEXT, on_confirm_event, backdrop), 1);
+    }
+    lv_obj_set_flex_grow(ui_button(buttons, action, on_confirm ? UI_RED : UI_SURFACE_3, UI_TEXT, on_confirm_event,
+                                   backdrop), 1);
+}
+
+void ui_confirm(const char *title, const char *message, const char *action,
+                void (*on_confirm)(void *user_data), void *user_data)
+{
+    open_dialog(title, message, action, on_confirm, user_data);
+}
+
+void ui_alert(const char *title, const char *message)
+{
+    open_dialog(title, message, "OK", NULL, NULL);
 }
