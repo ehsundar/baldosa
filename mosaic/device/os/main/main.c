@@ -94,15 +94,18 @@ static void on_apps(const char *args)
     printf("%d KB free\n", apps_free_kb());
 }
 
-static void on_store_address(const char *args)
+static void show_address(const char *name, const char *args, const char *fallback)
 {
     if (args[0]) {
-        box_shared_set_text("store", args);
+        box_shared_set_text(name, args);
     }
     char address[160];
-    box_shared_get_text("store", address, sizeof(address), "not set");
-    printf("store: %s\n", address);
+    box_shared_get_text(name, address, sizeof(address), fallback);
+    printf("%s: %s\n", name, address);
 }
+
+static void on_store_address(const char *args) { show_address("store", args, "not set"); }
+static void on_platform_address(const char *args) { show_address("platform", args, "https://ehsandar.dev"); }
 
 void app_main(void)
 {
@@ -119,5 +122,6 @@ void app_main(void)
     box_console_add("home", on_home);
     box_console_add("apps", on_apps);
     box_console_add("store", on_store_address);
+    box_console_add("platform", on_platform_address);
     box_unlock();
 }

@@ -53,6 +53,7 @@ The system and all apps can be controlled over USB, without restarting it:
 | `apps` | List installed apps |
 | `open ID`, `home` | Open an app, or leave it |
 | `store [ADDRESS]` | Show or change the store's address |
+| `platform [ADDRESS]` | Show or change the Baldosa server that the device pairs with |
 | `sleep SECONDS` | Wait before the next command |
 
 Run several commands in one `send`: connecting takes a few seconds. Screenshots do not show brightness, real panel colours or how smooth animations are.
