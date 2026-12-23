@@ -1,7 +1,8 @@
-# ADR-0003 · Run apps as modules inside a system firmware
+# ADR-0046 · mosaic: apps are modules inside a system firmware
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
+- **Was:** ADR-0003 of the mosaic repository, before it moved here ([ADR-0047](0047-mosaic-lives-in-this-repository.md))
 
 ## Context
 The owner wants an app store: apps are published on a server, people install them on the board, and they run there. In the long term mosaic should become something like an operating system. The first server is a Mac, later an S3 bucket.
@@ -9,7 +10,7 @@ The owner wants an app store: apps are published on a server, people install the
 Until now every app was a complete firmware of about 1 MB, of which Pomodoro's own code was 6 KB. The original partition layout had one place for an app. The owner does not need the original firmware and allowed a new layout.
 
 ## Decision
-1. One system firmware in `os/` contains the home screen, store, app manager, Wi-Fi, `ui`, `box` and LVGL.
+1. One system firmware in `mosaic/device/os/` contains the home screen, store, app manager, Wi-Fi, `ui`, `box` and LVGL.
 2. Apps are ELF modules. The system loads them into PSRAM with Espressif's `elf_loader` and gives them a fixed list of functions.
 3. One app runs at a time. Leaving it unloads it.
 4. `BOX_API` numbers the interface between apps and system. The system refuses apps that do not fit.

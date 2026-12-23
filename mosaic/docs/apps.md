@@ -1,6 +1,6 @@
 # Apps, packages and the store
 
-An app is a small module with only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0003](adr/0003-run-apps-as-modules-inside-a-system-firmware.md).
+An app is a small module with only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../device/os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0046](../../docs/adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md).
 
 ## An app's folder
 
@@ -53,7 +53,7 @@ If an app crashes or hangs for 8 seconds, the board restarts, shows the home scr
 
 - everything in `ui.h` and `box.h`
 - all public LVGL functions
-- the C library and ESP-IDF functions in [`os/main/exports.txt`](../os/main/exports.txt)
+- the C library and ESP-IDF functions in [`os/main/exports.txt`](../device/os/main/exports.txt)
 
 The build fails with a list if an app uses anything else. FreeRTOS tasks, networking and files are not available yet. When an app needs one, add it to `box`.
 

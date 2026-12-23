@@ -83,6 +83,8 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── setup.sh                     # idempotent host setup
 │   └── deploy.sh                    # config, releases, rollback, run, smoke, status (`platform` on the VM)
 ├── admin/web/                        # the admin site at /admin/ (admin/docs/admin.md): createAdminApp, nothing app-specific
+├── mosaic/                          # the device (mosaic/docs/platform.md, ADR-0047); own toolchain, not part of just check
+│   └── device/                      # ESP-IDF firmware: os/, components/, apps/ and ./dev (`just device …`)
 ├── landing/                         # the personal landing page (static)
 └── .github/workflows/
     ├── server.yml  bui.yml  identity.yml  web.yml   # checks (also called by deploy.yml)

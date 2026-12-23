@@ -1,6 +1,6 @@
 # UI kit: `components/ui`
 
-Apple-style building blocks for every app. The functions are listed and explained in [`ui.h`](../components/ui/include/ui.h), and [`apps/pomodoro`](../apps/pomodoro) uses nearly all of them.
+Apple-style building blocks for every app. The functions are listed and explained in [`ui.h`](../device/components/ui/include/ui.h), and [`apps/pomodoro`](../device/apps/pomodoro) uses nearly all of them.
 
 The kit follows **watchOS** rather than iOS: at 480 × 480 pixels and about 313 ppi, this screen has almost the same size and density as an Apple Watch. One Apple point is about 2 pixels.
 
@@ -42,13 +42,13 @@ box_settings_add(page); // volume, brightness, time and so on
 
 ## Frosted glass
 
-`ui_glass()` blurs what is behind a button or bar. [`apps/glass`](../apps/glass) shows it next to a solid button.
+`ui_glass()` blurs what is behind a button or bar. [`apps/glass`](../device/apps/glass) shows it next to a solid button.
 
 - **Use it only for one small element**, up to `UI_TOUCH` high. The screen is drawn in strips of 96 lines that are blurred separately. Where two strips meet, a small element can show a faint line; larger panels show clear seams.
 - **Use it only over colourful content.** Over black it is just a grey button.
 - **It costs time while something moves behind it**, about 8 ms per frame for a button of 240 × 88 px.
 
-The header of `ui_page_push()` is blurred as well, once the page is scrolled. It is 92 lines high, so it fits into the first strip and shows no line; `STRIP` in [`box_display.c`](../components/box/src/box_display.c) must not become smaller than that. While scrolling, a page takes about 65 ms per frame, compared with 38 ms for a header with nothing underneath. 6 ms of that come from the strips, which were 50 lines before.
+The header of `ui_page_push()` is blurred as well, once the page is scrolled. It is 92 lines high, so it fits into the first strip and shows no line; `STRIP` in [`box_display.c`](../device/components/box/src/box_display.c) must not become smaller than that. While scrolling, a page takes about 65 ms per frame, compared with 38 ms for a header with nothing underneath. 6 ms of that come from the strips, which were 50 lines before.
 
 ## Adding a component
 
@@ -63,7 +63,7 @@ The header of `ui_page_push()` is blurred as well, once the page is scrolled. It
 
 Text is [Inter](https://rsms.me/inter/), the closest freely licensed match to Apple's San Francisco, which may not be used on other platforms. Digits in the number fonts all have the same width, so clocks do not jitter. Icons are from [Phosphor](https://phosphoricons.com).
 
-To change sizes, characters or icons, edit and run [`generate.sh`](../components/ui/fonts/generate.sh). The fonts cover Western European languages only.
+To change sizes, characters or icons, edit and run [`generate.sh`](../device/components/ui/fonts/generate.sh). The fonts cover Western European languages only.
 
 ## Gotchas
 

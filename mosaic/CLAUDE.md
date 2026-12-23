@@ -1,31 +1,33 @@
 # mosaic
 
-A small operating system with an app store, and its apps, for one specific device: the Waveshare ESP32-S3-Touch-AMOLED-2.16, a boxed ESP32-S3 with a 480 × 480 touchscreen. Written in C or C++ with ESP-IDF 6.1.1 and LVGL 9.
+The Baldosa platform on a device: a small operating system with an app store, and its apps, for the Waveshare ESP32-S3-Touch-AMOLED-2.16, a boxed ESP32-S3 with a 480 × 480 touchscreen. Written in C or C++ with ESP-IDF 6.1.1 and LVGL 9. How it joins the platform (BUI, sign-in) is in `docs/platform.md`.
 
-## Git
-
-Always commit directly on `master` and push there. Do not create branches or pull requests for this project.
-
-The GitHub repository is public. Never commit Wi-Fi credentials, API keys, flash dumps or anything from `backup/`.
+The rules of the repository's root `CLAUDE.md` apply here too, including Git: commit to `main`, push only when the owner asks. The repository is public: never commit Wi-Fi credentials, API keys, flash dumps or anything from `device/backup/`.
 
 ## Layout
+
+Paths below, and in the comments of the code, are relative to `device/` unless they start with `docs/`, which is `mosaic/docs/`.
 
 | Path | Contents |
 | --- | --- |
 | `os/` | The system firmware, the only ESP-IDF project: home screen, store, app manager and app loader |
 | `apps/<name>/` | One small loadable module per app. **Read `docs/apps.md`**. `apps/hello` is the starter that `./dev new` copies |
-| `store/` | Local copy of the store, git-ignored. Made by `./dev publish` |
+| `store/` | Local copy of the app store, git-ignored. Made by `./dev publish`. Not the platform's store service (`/store` in the root) |
 | `board/` | Hardware settings (`sdkconfig.defaults`), partition layout and the tools behind `./dev` |
 | `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
 | `components/box/` | System library (`box_*`): storage, sound, clock, screen dimming, KEY button, battery, shared settings, console. `box.h` is for apps, `box_system.h` (Wi-Fi and more) only for `os/`. **Read `docs/system.md`** |
+| `docs/platform.md` | mosaic as a client of the platform: BUI on the device, sign-in, what is built |
 | `docs/hardware.md` | Pins, I2C addresses and peripheral quirks. **Read before touching hardware** |
 | `docs/ui.md`, `docs/system.md` | Design rules and guides for the two shared components |
-| `docs/adr/` | Architecture decisions and their reasons. Add one for significant, hard-to-reverse choices |
 | `docs/development.md` | Toolchain setup, examples and troubleshooting |
 | `firmware/factory/` | The original Waveshare app. Do not modify |
 | `backup/` | Private full dump of the board, git-ignored. Never delete or commit |
 
+Decisions about mosaic are ADRs in the repository's `docs/adr/`, from ADR-0045.
+
 ## Commands
+
+Run them in `mosaic/device/`, or as `just device <command>` from the repository root.
 
 ```bash
 ./dev new <app>             # create an app from the starter
@@ -54,7 +56,7 @@ The GitHub repository is public. Never commit Wi-Fi credentials, API keys, flash
 3. Run `./dev run <app>`, or `./dev run os` for the system, and read the log for errors.
 4. Check the screens yourself: operate the app with `./dev send` and look at the result of `./dev shot`. Put several commands in one `send`, because connecting is slow.
 5. Ask the user to confirm what that cannot show: sound, real touch, smoothness of animations, brightness and colours on the panel. Do not claim those work before they do.
-6. Commit and push.
+6. Commit.
 
 ## Shared components first
 

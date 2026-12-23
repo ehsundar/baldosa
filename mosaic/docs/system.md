@@ -1,6 +1,6 @@
 # System library: `components/box`
 
-What every app on this board needs besides its UI. The functions for apps are in [`box.h`](../components/box/include/box.h), those for the system firmware in [`box_system.h`](../components/box/include/box_system.h).
+What every app on this board needs besides its UI. The functions for apps are in [`box.h`](../device/components/box/include/box.h), those for the system firmware in [`box_system.h`](../device/components/box/include/box_system.h).
 
 | Service | Functions | Good to know |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ Apps can add their own, for example `ff SECONDS` and `state` in the Pomodoro app
 
 ## Adding a service
 
-Add it here if a second app could use it. Prefix it with `box_`, make its callbacks run in the LVGL task, and never block there: slow work belongs in its own task, as in [`box_sound.c`](../components/box/src/box_sound.c).
+Add it here if a second app could use it. Prefix it with `box_`, make its callbacks run in the LVGL task, and never block there: slow work belongs in its own task, as in [`box_sound.c`](../device/components/box/src/box_sound.c).
 
 ## Gotchas
 
@@ -84,7 +84,7 @@ Add it here if a second app could use it. Prefix it with `box_`, make its callba
 
 ## Flash layout
 
-Defined in [`board/partitions.csv`](../board/partitions.csv).
+Defined in [`board/partitions.csv`](../device/board/partitions.csv).
 
 | Partition | Size | Contents |
 | --- | --- | --- |

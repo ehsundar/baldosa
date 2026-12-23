@@ -34,6 +34,8 @@ first app, a wall of rentable tiles.
   WebGL2 on the web, Metal on iOS. [Product](tiles/docs/product.md)
 - **Finexito** (`todos/`) — a task manager. [Finexito](todos/docs/todos.md)
 - **Landing page** (`landing/`) — the site's front page.
+- **mosaic** (`mosaic/`) — the platform on a device: a small operating system for an ESP32-S3 touchscreen box.
+  [mosaic](mosaic/README.md)
 
 ## Stack
 
@@ -58,4 +60,4 @@ built and deployed is in [STATUS](docs/STATUS.md).
 
 ## Licence
 
-Private hobby project. Licence to be decided.
+Private hobby project. Licence to be decided, except `mosaic/`, which is [GPL-3.0](mosaic/LICENSE).

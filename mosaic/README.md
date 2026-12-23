@@ -1,12 +1,12 @@
 # mosaic
 
-A small operating system with an app store for the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16), an all-in-one ESP32-S3 box with a square touchscreen.
+The Baldosa platform on a device: a small operating system with an app store for the [Waveshare ESP32-S3-Touch-AMOLED-2.16](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16), an all-in-one ESP32-S3 box with a square touchscreen.
 
 ## Apps
 
 Apps are modules of about 50 KB that the system downloads and runs. See [apps and the store](docs/apps.md).
 
-- **[Pomodoro](apps/pomodoro/README.md)**: focus timer with breaks, pause, skip and weekly statistics
+- **[Pomodoro](device/apps/pomodoro/README.md)**: focus timer with breaks, pause, skip and weekly statistics
 - **Hello**: the starter that new apps are copied from
 
 They share an Apple-style [UI kit](docs/ui.md) and a [system library](docs/system.md).
@@ -22,7 +22,7 @@ They share an Apple-style [UI kit](docs/ui.md) and a [system library](docs/syste
 
 ## Building
 
-Needs ESP-IDF 6.1.1; see [setup](docs/development.md#this-projects-setup).
+Everything runs from `mosaic/device/`. Needs ESP-IDF 6.1.1; see [setup](docs/development.md#this-projects-setup).
 
 Write the system to the board. **This replaces the original firmware and its settings**, so [back up first](docs/development.md#restoring-it).
 
@@ -43,11 +43,12 @@ Create your own with `./dev new my_app`.
 - [Apps and the store](docs/apps.md): writing, packaging and publishing apps
 - [UI kit](docs/ui.md): design rules and components
 - [System library](docs/system.md): storage, sound, clock and more, plus operating the board from a computer
-- [Architecture decisions](docs/adr/README.md): what was chosen, and why
+- [mosaic on the platform](docs/platform.md): how it joins Baldosa through BUI and the platform sign-in
+- Architecture decisions: ADR-0045 onwards in the [index](../docs/README.md#architecture-decision-records)
 - [Hardware reference](docs/hardware.md): pins, I2C addresses, peripherals and dimensions
 - [Development guide](docs/development.md): Arduino and ESP-IDF setup, flashing and troubleshooting
-- [Original factory firmware](firmware/factory/README.md): the demo app that came on the board, and how to restore it
+- [Original factory firmware](device/firmware/factory/README.md): the demo app that came on the board, and how to restore it
 
 ## Licence
 
-[GPL-3.0](LICENSE). The bundled fonts are [Inter](components/ui/fonts/LICENSE.inter) (OFL-1.1) and [Phosphor](components/ui/fonts/LICENSE.phosphor) (MIT).
+[GPL-3.0](LICENSE). The bundled fonts are [Inter](device/components/ui/fonts/LICENSE.inter) (OFL-1.1) and [Phosphor](device/components/ui/fonts/LICENSE.phosphor) (MIT).

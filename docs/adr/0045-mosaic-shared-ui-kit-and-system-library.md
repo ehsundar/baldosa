@@ -1,7 +1,8 @@
-# ADR-0002 · Build all apps on a shared UI kit and system library
+# ADR-0045 · mosaic: all device apps on a shared UI kit and system library
 
 - **Status:** Accepted
 - **Date:** 2026-12-23
+- **Was:** ADR-0002 of the mosaic repository, before it moved here ([ADR-0047](0047-mosaic-lives-in-this-repository.md))
 
 ## Context
 All apps target one board, the Waveshare ESP32-S3-Touch-AMOLED-2.16, and need the same things: a consistent interface, storage, sound, a clock, screen dimming and settings. The owner wants a UI/UX system that follows Apple's look plus a useful system library, so that the same things are not developed over and over again.
@@ -12,10 +13,10 @@ Constraints:
 - The repository is public, so everything bundled must be freely licensed. Apple allows its San Francisco font only for mock-ups of software running on its own operating systems ([licence](https://developer.apple.com/fonts/), checked 2026-12-23).
 
 ## Decision
-1. Every app uses two shared components: `components/ui` (prefix `ui_`) and `components/box` (prefix `box_`).
+1. Every app uses two shared components: `mosaic/device/components/ui` (prefix `ui_`) and `mosaic/device/components/box` (prefix `box_`).
 2. `ui` depends only on LVGL and contains no hardware or ESP-IDF code. `box` wraps the board's services and may use `ui`, never the other way round.
 3. Apps do not style raw LVGL widgets or start the display, storage or audio themselves. Anything a second app could use goes into a shared component.
-4. The design follows watchOS, because the screen has almost the size and pixel density of an Apple Watch. The rules are in [ui.md](../ui.md).
+4. The design follows watchOS, because the screen has almost the size and pixel density of an Apple Watch. The rules are in [ui.md](../../mosaic/docs/ui.md).
 5. Text uses Inter (OFL-1.1) and icons use Phosphor (MIT), not Apple's San Francisco or SF Symbols.
 6. `ui` and `box` live in this repository and are not versioned separately. All apps use their current state.
 

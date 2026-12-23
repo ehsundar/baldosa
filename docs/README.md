@@ -95,6 +95,17 @@ development guide, the ADRs, the decision log, build status and the local-develo
 |---|---|
 | [Finexito](../todos/docs/todos.md) | The task manager at `/todos`: screens, rules, what it took from the earlier Finexito |
 
+### mosaic, the device (`mosaic/docs/`)
+
+| Document | What it answers |
+|---|---|
+| [mosaic on the platform](../mosaic/docs/platform.md) | mosaic as a client of the platform: platform apps and modules, the BUI renderer, sign-in, what is built |
+| [Apps, packages and the app store](../mosaic/docs/apps.md) | Writing, packaging and publishing native modules for the device |
+| [UI kit](../mosaic/docs/ui.md) | The device's design rules and components |
+| [System library](../mosaic/docs/system.md) | Storage, sound, clock, Wi-Fi; operating the board from a computer |
+| [Hardware](../mosaic/docs/hardware.md) | Pins, I2C addresses, peripherals and dimensions of the board |
+| [Device development](../mosaic/docs/development.md) | ESP-IDF setup, flashing, troubleshooting |
+
 ### Infrastructure (`platform/docs/`)
 
 | Document | What it answers |
@@ -152,6 +163,11 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0042](adr/0042-web-tokens-in-local-storage.md) | Zero cookies: the web signs in like a native app, its tokens in localStorage | Accepted; amends 0016 |
 | [0043](adr/0043-one-platform-name.md) | People have one name, the platform's | Accepted; amends 0037 |
 | [0044](adr/0044-http-to-ask-bus-to-tell.md) | Between apps: HTTP to ask, the bus for everything that can wait | Accepted |
+| [0045](adr/0045-mosaic-shared-ui-kit-and-system-library.md) | mosaic: all device apps on a shared UI kit and system library | Accepted |
+| [0046](adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md) | mosaic: apps are modules inside a system firmware | Accepted |
+| [0047](adr/0047-mosaic-lives-in-this-repository.md) | mosaic, the device, lives in this repository as a client of the platform | Accepted |
+| [0048](adr/0048-bui-on-the-device.md) | mosaic renders BUI natively, as a BUI 1.0 client in the system firmware | Accepted |
+| [0049](adr/0049-device-sign-in.md) | Devices sign in with a code confirmed on the phone (OAuth device authorisation) | Proposed |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

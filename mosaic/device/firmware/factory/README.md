@@ -21,7 +21,7 @@ The Waveshare demo that came on my ESP32-S3-Touch-AMOLED-2.16, read from the boa
 - **Settings (`nvs`)**: contained Wi-Fi credentials. The app recreates its settings on first start.
 - **Music and `storage.bin`**: one of the three built-in tracks is marked "All Rights Reserved" and the others carry no licence information. The storage area on this board is byte-for-byte the same as in Waveshare's published image, so it can be taken from there.
 
-The complete dump and the music are in `/backup/factory/`, which git ignores. That folder exists only on the computer that made the dump.
+The complete dump and the music are in `mosaic/device/backup/factory/`, which git ignores. That folder exists only on the computer that made the dump.
 
 ## Restoring
 

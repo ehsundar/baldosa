@@ -8,7 +8,8 @@ grants to apps, Stripe, invoices, refunds, and the platform coin wallet, `store/
 with apps is `store/docs/store-contract.md`), the shared server-driven
 UI **BUI** (`bui/`), the shared **bus** (`bus/`: pub/sub, retries and schedules on each app's Postgres,
 `bus/docs/bus.md`), the one binary `baldosa` that runs every app (`cli/`, on `kit/`; `kit/docs/app-template.md`), the
-VM's configuration (`platform/`) and the landing page (`landing/`). The docs are the source of truth: each
+VM's configuration (`platform/`), the landing page (`landing/`) and **mosaic** (`mosaic/`: the platform on an ESP32-S3
+touchscreen box, firmware in C with its own toolchain and rules, `mosaic/CLAUDE.md`, ADR-0047). The docs are the source of truth: each
 module's live in its own `<module>/docs/` (runbooks in `<module>/docs/runbooks/`), and `docs/` keeps only what
 spans modules (development guide, ADRs, decision log, STATUS, local-development runbook). Read
 `docs/README.md` (the index of every doc) first, then the docs relevant to your task. The decisions below are Baldosa's unless they say otherwise.

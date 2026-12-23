@@ -56,6 +56,11 @@ serve *args:
 run *args:
     {{ baldosa }} {{ args }}
 
+# The device (mosaic/docs/development.md; needs ESP-IDF): `just device run os`, `just device shot`.
+[positional-arguments]
+device *args:
+    cd mosaic/device && ./dev "$@"
+
 # Run only Baldosa's API (http://localhost:8080; tiles, with its dev tools).
 api:
     {{ baldosa }} serve tiles

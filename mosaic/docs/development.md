@@ -6,7 +6,7 @@ Condensed from Waveshare's [documentation](https://docs.waveshare.com/ESP32-S3-T
 
 ## This project's setup
 
-Apps are built with ESP-IDF 6.1.1 through the `./dev` script in the repository root. Run `./dev` to see its commands.
+Apps are built with ESP-IDF 6.1.1 through the `./dev` script in `mosaic/device/`. Run every `./dev` command in these docs from that folder, or `just device <command>` from the repository root. Run `./dev` to see its commands.
 
 To set up a new Mac:
 
