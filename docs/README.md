@@ -105,6 +105,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | [Firmware](../mosaic/docs/firmware.md) | Versions of the device's own system: the bucket, publishing and withdrawing |
 | [Notifications](../mosaic/docs/notifications.md) | Notifications on devices: how they get there, sending one to people or devices, now or later, the device API |
 | [Boot](../mosaic/docs/boot.md) | What the device does at its start, when devices are on, and what an app does when it opens |
+| [The SDK](../mosaic/docs/sdk.md) | Writing apps for mosaic: JSON or C, what the system offers to both, Battleship as an example |
 | [Native modules](../mosaic/docs/modules.md) | Apps in C, such as games: events, sensors, files, packaging, crashes |
 | [UI kit](../mosaic/docs/ui.md) | The device's design rules and components |
 | [System library](../mosaic/docs/system.md) | Storage, sound, clock, Wi-Fi; operating the board from a computer |

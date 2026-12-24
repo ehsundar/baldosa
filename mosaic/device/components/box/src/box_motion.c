@@ -1,6 +1,7 @@
 // The motion sensor (QMI8658), and the picture that turns with the device. What its numbers mean is in motion.c.
 #include "box_private.h"
 
+#include <math.h>
 #include <stdio.h>
 #include "bsp/esp-bsp.h"
 #include "esp_heap_caps.h"
@@ -31,6 +32,7 @@ static motion_t motion;     // only for the task, except quarter and turned
 static int quarter;         // how the picture is turned. With the LVGL lock
 static bool locked, auto_turn;
 static lv_indev_read_cb_t read_touch;
+static float simulated_tilt; // in g
 
 // ---- The sensor ----
 
@@ -166,11 +168,14 @@ box_motion_t box_motion_read(void)
     box_motion_t now = latest;
     taskEXIT_CRITICAL(&lock);
     turn_axes(&now.x, &now.y);
+    now.x += simulated_tilt;
     turn_axes(&now.gx, &now.gy);
     return now;
 }
 
 int box_motion_turned(void) { return motion.turned; }
+int box_motion_quarter(void) { return motion.quarter; }
+bool box_motion_is_face_down(void) { return motion.face_down; }
 void box_screen_lock_turn(bool lock) { locked = lock; }
 bool box_screen_auto_turn(void) { return auto_turn; }
 
@@ -188,6 +193,8 @@ void box_motion_simulate(int turns)
     motion.turned = turns;
     box_event_emit(BOX_EVENT_TURNED);
 }
+
+void box_motion_simulate_tilt(int degrees) { simulated_tilt = -sinf(degrees / 57.3f); }
 
 void box_motion_print(void)
 {

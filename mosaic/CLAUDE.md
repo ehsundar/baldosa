@@ -18,6 +18,7 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 | `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
 | `components/box/` | System library (`box_*`): storage, files, events, motion, microphone, sound, clock, screen dimming, KEY button, battery, shared settings, console. `box.h` is for apps, `box_system.h` (Wi-Fi and more) only for `os/`. **Read `docs/system.md`** |
 | `components/bui/` | Draws the platform's BUI documents with the UI kit. System only. Held to `bui/contracts/bui-fixtures/` |
+| `docs/sdk.md` | Writing apps: JSON or C, and what the system offers to both. **Start here for a new app** |
 | `docs/platform.md` | mosaic as a client of the platform: BUI on the device, sign-in, what is built |
 | `docs/hardware.md` | Pins, I2C addresses and peripheral quirks. **Read before touching hardware** |
 | `docs/ui.md`, `docs/system.md` | Design rules and guides for the two shared components |
@@ -70,6 +71,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 - What the buttons on the case do is `keys` of a screen, and what follows from something else is `actions` of the package: `docs/apps.md` §2. What it does when it opens is `boot`: `docs/boot.md`.
 - Raise `version` in `app.json` with every change that is released: the server publishes our apps when it starts, but only newer ones.
 - BUI gets no hardware. A new ability of the device is a value, a service or a sheet in `system.c`, behind a permission: `docs/apps.md` §4.
+- `system.json` also lists everything in `box.h`: change both together, and `docs/sdk.md` (ADR-0056).
 - Changing `system.json` or the placeholder rules means changing both sides. `./dev test os` and `cargo test -p mosaic` run the shared cases.
 
 ## Shared components first

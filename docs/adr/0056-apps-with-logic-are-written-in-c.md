@@ -21,9 +21,10 @@ written in it. The module loader of ADR-0046 already runs C at full speed: 10-20
 5. **One set of file functions** for the device and the SD card. Every app sees only its own folder; a name that starts with `card/` is on the card.
 6. **Devices run only C apps that we have signed**, wherever they come from: the store, a card or USB. C code can do anything the board can, also read the Wi-Fi passwords. The
    key is the one that signs the system (ADR-0051), so there is one to keep safe. Its public half is in the firmware, and the signature is checked at every opening. Other people's apps stay packages.
-7. **A C app may have its screens in JSON**, as in a package. The app fills in the values, and an action `app.<name>` calls it. Such screens get no `system.*` actions that need a permission: that is what the C code is for.
-8. **An app does not run in the background.** What has to happen after it was closed is an alarm (`box_alarm_add()`), and it works out the rest when it opens again.
-9. **When two devices have changed the same file, the newest one wins** (the owner's decision, for step 3).
+7. **A C app may have its screens in JSON**, as in a package. The app fills in the values, and an action `app.<name>` calls it. Such screens may use every `system.*` action but those that change the device.
+8. **One contract for both.** `contracts/system.json` lists what the system offers in JSON and in C, and a test holds `box.h` to it. A new ability goes into both, unless it makes no sense in one.
+9. **An app does not run in the background.** What has to happen after it was closed is an alarm (`box_alarm_add()`), and it works out the rest when it opens again.
+10. **When two devices have changed the same file, the newest one wins** (the owner's decision, for step 3).
 
 ### Steps
 

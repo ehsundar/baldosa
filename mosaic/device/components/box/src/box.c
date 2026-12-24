@@ -54,6 +54,13 @@ void box_unlock(void)
     bsp_display_unlock();
 }
 
+static void (*on_close)(void);
+
+void box_close_set(void (*callback)(void))
+{
+    on_close = callback;
+}
+
 void box_app_begin(const char *id)
 {
     box_store_select(id);
@@ -63,6 +70,10 @@ void box_app_begin(const char *id)
 
 void box_app_end(void)
 {
+    if (on_close) {
+        on_close(); // it may still save something
+        on_close = NULL;
+    }
     box_key_set(NULL, NULL);
     box_screen_keep_on(false);
     box_screen_lock_turn(false);

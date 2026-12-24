@@ -46,9 +46,6 @@ void box_keys_set(box_press_cb_t callback);
 // Milliseconds since the last touch or button.
 uint32_t box_screen_idle_ms(void);
 
-// Is there power from USB?
-bool box_power_is_external(void);
-
 // Show the bar at the bottom edge that hints at that gesture. It disappears after 3 seconds.
 void box_home_show_bar(bool show);
 

@@ -39,6 +39,9 @@ static bool may(const app_t *app, const char *permission)
             return false;
         }
     }
+    if (app->code) { // a native module is trusted with everything but the device itself
+        return true;
+    }
     const cJSON *item;
     cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(app->package, "permissions")) {
         if (cJSON_IsString(item) && strcmp(item->valuestring, permission) == 0) {
@@ -387,7 +390,7 @@ static void go_home(void *unused) { runtime_go_home(); }
 
 static const char *close_app(app_t *app, const cJSON *params)
 {
-    lv_async_call(go_home, NULL); // the button that was pressed is on a page that this deletes
+    box_app_close(); // later, because the button that was pressed is on a page that this deletes
     return NULL;
 }
 
@@ -398,6 +401,32 @@ static const char *play_sound(app_t *app, const cJSON *params)
                    : strcmp(sound, "down") == 0   ? BOX_SOUND_DOWN
                    : strcmp(sound, "notice") == 0 ? BOX_SOUND_NOTICE
                                                   : BOX_SOUND_TICK);
+    return NULL;
+}
+
+void box_app_close(void) { lv_async_call(go_home, NULL); }
+const char *box_owner(void) { return account_owner(); }
+
+static const char *play_notes(app_t *app, const cJSON *params)
+{
+    box_sound_notes(text_of(params, "notes"), number_of(params, "ms", 150));
+    return NULL;
+}
+
+// Both only for the app that is being looked at
+static const char *wake_screen(app_t *app, const cJSON *params)
+{
+    if (runtime_is_in_front(app)) {
+        box_screen_wake();
+    }
+    return NULL;
+}
+
+static const char *switch_screen_off(app_t *app, const cJSON *params)
+{
+    if (runtime_is_in_front(app)) {
+        box_screen_sleep();
+    }
     return NULL;
 }
 
@@ -495,7 +524,10 @@ const char *system_call(app_t *app, const char *id, const cJSON *params)
     } calls[] = {
         {"system.app.close", NULL, close_app},
         {"system.sound.play", "sound", play_sound},
+        {"system.sound.notes", "sound", play_notes},
         {"system.screen.keep_on", "screen", keep_screen_on},
+        {"system.screen.wake", "screen", wake_screen},
+        {"system.screen.off", "screen", switch_screen_off},
         {"system.timer.start", "timer", start_timer},
         {"system.timer.toggle", "timer", toggle_timer},
         {"system.timer.stop", "timer", stop_timer},
@@ -541,28 +573,49 @@ static void add_clock(cJSON *data)
     cJSON *clock = cJSON_AddObjectToObject(data, "clock");
     bool set = box_clock_is_set();
     struct tm now = box_clock_now();
-    char time[8] = "", date[24] = "";
+    char time[8] = "", date[24] = "", weekday[12] = "";
     if (set) {
+        strftime(weekday, sizeof(weekday), "%A", &now);
         strftime(time, sizeof(time), "%H:%M", &now);
         strftime(date, sizeof(date), "%e %b %Y", &now);
     }
     cJSON_AddBoolToObject(clock, "set", set);
     add_text(clock, "time", time);
+    add_text(clock, "weekday", weekday);
     add_text(clock, "date", date[0] == ' ' ? date + 1 : date);
 }
 
 static void add_battery(cJSON *data)
 {
     static box_battery_t battery;
+    static bool plugged_in;
     static uint32_t read_at;
     if (read_at == 0 || lv_tick_elaps(read_at) > BATTERY_MS) {
         battery = box_battery_read();
+        plugged_in = box_power_is_external();
         read_at = LV_MAX(lv_tick_get(), 1);
     }
     cJSON *object = cJSON_AddObjectToObject(data, "battery");
     cJSON_AddBoolToObject(object, "present", battery.present);
     cJSON_AddBoolToObject(object, "charging", battery.present && battery.charging);
     cJSON_AddNumberToObject(object, "percent", battery.percent);
+    cJSON_AddBoolToObject(object, "plugged_in", plugged_in);
+}
+
+static void add_motion(cJSON *data)
+{
+    static const char *const sides[] = {"top", "right", "bottom", "left"};
+    cJSON *motion = cJSON_AddObjectToObject(data, "motion");
+    add_text(motion, "up", sides[box_motion_quarter()]);
+    cJSON_AddBoolToObject(motion, "face_down", box_motion_is_face_down());
+}
+
+static void add_microphone(cJSON *data, const app_t *app)
+{
+    if (runtime_is_in_front(app) && !app->code) { // a module switches it on itself. Off again when the app is closed
+        box_microphone_listen(true);
+    }
+    cJSON_AddNumberToObject(cJSON_AddObjectToObject(data, "microphone"), "level", box_microphone_level());
 }
 
 static void add_timer(cJSON *data, const char *app)
@@ -670,6 +723,13 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
     cJSON *data = cJSON_CreateObject();
     add_clock(data);
     add_battery(data);
+    cJSON_AddBoolToObject(cJSON_AddObjectToObject(data, "network"), "online", box_is_online());
+    if (may(app, "motion")) {
+        add_motion(data);
+    }
+    if (may(app, "microphone")) {
+        add_microphone(data, app);
+    }
     cJSON *about = cJSON_AddObjectToObject(data, "app");
     add_text(about, "id", app->id);
     add_text(about, "name", app->name);

@@ -136,9 +136,11 @@ packages against it, and the device checks again when an action runs, also one t
 
 | Permission | Values | Actions |
 |---|---|---|
-| none | `clock`, `battery`, `app`, `route`, `account.paired` | `system.app.close`, `system.page.scroll`, `system.input.next`, `.step` |
-| `sound` | | `system.sound.play` |
-| `screen` | | `system.screen.keep_on` |
+| none | `clock`, `battery`, `network.online`, `app`, `route`, `account.paired` | `system.app.close`, `system.page.scroll`, `system.input.next`, `.step` |
+| `sound` | | `system.sound.play`; `system.sound.notes` plays a melody: `{"notes": "C5 E5 G5:2", "ms": 150}` |
+| `screen` | | `system.screen.keep_on`, `.wake`, `.off` |
+| `motion` | `motion.up` is the edge that is on top: `top`, `right`, `bottom` or `left`; `motion.face_down` | |
+| `microphone` | `microphone.level`, 0-100. Nothing is recorded | |
 | `timer` | `timer`, the app's own | `system.timer.start`, `.toggle` (pause and go on), `.stop`: one timer for each app; it rings over any app |
 | `storage` | `data`, the app's own; `history` | `system.data.set`, `.add` (starting again at `wrap`), `.toggle`, `.clear`; `system.history.add` counts per day for a week, once the date is set. 4 KB of JSON, deleted with the app |
 | `account` | `account.owner` | |
@@ -149,15 +151,15 @@ packages against it, and the device checks again when an action runs, also one t
 
 ● Only for the system's own apps, which are those in the firmware.
 
-**Adding something, such as the motion sensor.** Decide which of the three it is ([ADR-0050](../../docs/adr/0050-mosaic-apps-are-bui-packages.md) §4):
+**Adding something, such as another sensor.** Decide which of the three it is ([ADR-0050](../../docs/adr/0050-mosaic-apps-are-bui-packages.md) §4):
 
 | Kind | When | Example |
 |---|---|---|
-| A value | An app shows it, and once a second is enough | `motion.steps` |
+| A value | An app shows it, and once a second is enough | `motion.up` |
 | A service | The system does it, perhaps after the app is closed | `system.timer.start` |
 | A sheet | It needs controls of its own or something the app must not see | `system.account.pair` |
 
-Add it to `system.json` under a permission, to the table in [`system.c`](../device/os/main/system.c), and to this page. Raise `api`
+Add it to `system.json` under a permission, and [to the C part](sdk.md#what-the-system-offers), to the table in [`system.c`](../device/os/main/system.c), and to this page. Raise `api`
 there and `SYSTEM_API` in `system.h`, so that older devices refuse apps that use it. Something fast, such as a game that is steered by tilting,
 is a [module](modules.md).
 

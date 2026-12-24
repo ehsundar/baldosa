@@ -65,7 +65,7 @@ void app_main(void)
 - **Other devices** may lack a sensor. Ask `box_has()` before a game depends on one.
 - The handler runs in the LVGL task, so it may use `ui_*` and files, but not block.
 
-Try events without moving the device: `./dev send "turn clockwise"`, or `"event 1"` with the number from `box_event_t`. `./dev send sensors` prints what they measure.
+Try events without moving the device: `./dev send "turn clockwise"`, `"tilt 12"`, or `"event 1"` with the number from `box_event_t`. `./dev send sensors` prints what they measure.
 
 ## Screens in JSON
 
@@ -96,8 +96,8 @@ void app_main(void)
 
 - `fill` runs before every drawing: after an action, once a second, and after `box_screens_refresh()`. `clock`, `battery`, `app`, `account` and `route` are there already.
 - `navigate`, `dismiss`, `keys`, `$if`, `$unless` and `$each` work as in packages. A form whose `submit` is an `app.*` action sends its values in `params` with every change.
-- There are no `actions`, `boot` or `permissions`: that is what the code is for. Nothing checks the screens before they are on the device, and a value that `fill` does not put in is an empty text.
-- An app has either these or a screen of its own with `ui_nav_root()`.
+- `system.*` actions work without a permission, except those that change the device. There are no `actions` or `boot`: that is what the code is for. Nothing checks the screens before they are on the device, and a value that `fill` does not put in is an empty text.
+- A screen of its own goes on top with `ui_nav_push()`, as the game in [Battleship](sdk.md#battleship-as-an-example) does. An app without any JSON begins with `ui_nav_root()` instead.
 
 ## After the app is closed
 
@@ -130,7 +130,7 @@ Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to 
 3. When the user swipes up from the bottom edge, all its screens are deleted. Save what should survive in `LV_EVENT_DELETE` of the root screen.
 4. Its LVGL timers, KEY button functions and commands are removed, and then its code and variables are gone.
 
-The app has to clean up the rest itself: memory from `malloc()`, and animations on anything but an LVGL object.
+The app has to clean up the rest itself, in the function it gives to `box_close_set()`: memory from `malloc()`, and animations on anything but an LVGL object.
 
 If an app crashes or hangs for 8 seconds, the board restarts, shows the home screen and says which app stopped.
 

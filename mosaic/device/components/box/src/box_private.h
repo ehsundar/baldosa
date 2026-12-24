@@ -24,6 +24,7 @@ void box_event_init(void);
 void box_motion_init(void);
 bool box_motion_is_there(void);
 void box_motion_simulate(int turns); // counterclockwise quarters
+void box_motion_simulate_tilt(int degrees); // to the right, until it is set to 0
 void box_motion_print(void);
 void box_microphone_print(void);
 

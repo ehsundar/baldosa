@@ -11,6 +11,7 @@ An app is one JSON file of BUI screens, without code. The device gets apps from 
 
 What needs code is a [native module](docs/modules.md) in C, installed over USB:
 
+- **Battleship**: tilt to steer through asteroids, shoot some of them
 - **Pomodoro**: turn the device to start. Its screens are JSON, too
 - **Hello**: the starter that new modules are copied from
 - **Sensors**: a ball that rolls when you tilt the device, and every event it notices
@@ -44,6 +45,7 @@ Then install an app over USB:
 
 ## Docs
 
+- [The SDK](docs/sdk.md): start here to write an app
 - [Apps](docs/apps.md): writing and publishing them, what the system offers, updates and installs
 - [Native modules](docs/modules.md): apps in C
 - [UI kit](docs/ui.md): design rules and components

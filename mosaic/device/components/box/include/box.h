@@ -28,6 +28,12 @@ extern "C" {
 // screens and LVGL timers are deleted, and then its code and variables are gone.
 void app_main(void);
 
+// Called once when the user leaves the app, after its screens are gone. Free memory from malloc() here: nothing else does.
+void box_close_set(void (*on_close)(void));
+
+// Leave the app, as the user does by swiping up. A moment later, so return as usual.
+void box_app_close(void);
+
 // ---- Storage: values that survive a restart, separate for every app ---------------------------
 
 // Keys have at most 15 characters. Writing takes a few milliseconds, so do not do it continuously,
@@ -100,6 +106,7 @@ void box_screen_wake(void);
 
 // Switch it off until it is touched or a button is pressed.
 void box_screen_sleep(void);
+bool box_screen_is_on(void);
 
 // ---- KEY button on the case, marked + ----------------------------------------------------------
 
@@ -186,6 +193,10 @@ typedef struct {
 // The latest measurement, at most 20 ms old. Cheap enough for every frame.
 box_motion_t box_motion_read(void);
 
+// Which edge is up: 0 the top one, then counterclockwise: 1 the right, 2 the bottom, 3 the left.
+int box_motion_quarter(void);
+bool box_motion_is_face_down(void);
+
 // The last turn: 1 counterclockwise, -1 clockwise, 2 half a turn.
 int box_motion_turned(void);
 
@@ -209,6 +220,14 @@ typedef struct {
 } box_battery_t;
 
 box_battery_t box_battery_read(void);
+
+// Is there power from USB?
+bool box_power_is_external(void);
+
+// ---- Account ------------------------------------------------------------------------------------
+
+// The name of the person this device belongs to, or an empty text if it is not paired.
+const char *box_owner(void);
 
 // ---- Settings ---------------------------------------------------------------------------------
 

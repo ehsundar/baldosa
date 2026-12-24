@@ -242,6 +242,7 @@ void apps_remove(const char *id)
     get_path(id, path);
     box_app_forget(id);
     system_stop_timer(id);
+    system_forget(id);
     unlink(path);
     scan();
     runtime_refresh();

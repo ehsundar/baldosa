@@ -724,6 +724,59 @@ mod tests {
         }
     }
 
+    /// `box.h` is what apps in C can use, and the contract lists all of it.
+    #[test]
+    fn the_contract_lists_everything_in_box_h() {
+        let header = include_str!("../../device/components/box/include/box.h");
+        let code: String = header
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or_default().to_owned() + "\n")
+            .collect();
+        let words = |text: &str| -> Vec<String> {
+            text.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .map(str::to_owned)
+                .collect()
+        };
+        let functions: BTreeSet<String> = code
+            .match_indices('(')
+            .filter(|(at, _)| !code[..*at].ends_with(' '))
+            .filter_map(|(at, _)| words(&code[..at]).pop())
+            .filter(|name| name.starts_with("box_") || name == "app_main")
+            .collect();
+        let events: BTreeSet<String> = words(&code)
+            .into_iter()
+            .filter_map(|word| word.strip_prefix("BOX_EVENT_").map(str::to_owned))
+            .collect();
+
+        let contract: Value =
+            serde_json::from_str(include_str!("../../contracts/system.json")).unwrap();
+        let listed = |what: &str| -> BTreeSet<String> {
+            let parts = contract["c"].as_object().unwrap().values();
+            parts
+                .filter_map(|part| part.get(what)?.as_array())
+                .flatten()
+                .map(|name| name.as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert!(functions.len() > 40 && events.len() > 10);
+        assert_eq!(listed("functions"), functions);
+        assert_eq!(listed("events"), events);
+    }
+
+    #[test]
+    fn values_of_sensors_need_their_permission() {
+        let title = |a: &mut Value| {
+            a["screens"]["/"]["title"] = json!("{{motion.up}} {{microphone.level}}")
+        };
+        assert!(problems(title).contains("\"motion.up\""));
+        let allowed = problems(|a| {
+            title(a);
+            a["api"] = json!(4);
+            a["permissions"] = json!(["sound", "motion", "microphone"]);
+        });
+        assert_eq!(allowed, "");
+    }
+
     #[test]
     fn actions_keys_and_history_pass() {
         let found = problems(|a| {

@@ -51,6 +51,7 @@ The system and all apps can be controlled over USB, without restarting it:
 | `key [plus\|minus\|power] [long]` | Press a button on the case, `plus` if none is named |
 | `notify APP ROUTE TITLE` | Show a notification ([notifications](notifications.md)). `notify` alone asks the server for new ones now |
 | `turn [clockwise]` | As if the device had been turned by a quarter, counterclockwise if nothing else is said |
+| `tilt DEGREES` | As if the device were tilted to the right, or to the left with a negative number, until `tilt 0` |
 | `event NUMBER` | Send an event of `box_event_t` to the app |
 | `sensors` | What the motion sensor and the microphone measure |
 | `shot FILE.png` | Save exactly what is sent to the panel |

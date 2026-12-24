@@ -1,11 +1,12 @@
 {
-  "about": "What mosaic's system offers to apps (mosaic/docs/apps.md). `data` is a sample of what placeholders can read, `calls` the actions with their parameters: a type (`action` is one of the package's own `actions`, as `app.<name>`), or the allowed values. `basic` needs no permission. The server checks packages against this file; device/os/main/system.c implements it.",
+  "about": "What mosaic's system offers to apps, in JSON and in C (mosaic/docs/sdk.md). `capabilities` is for JSON: `data` is a sample of what placeholders can read, `calls` the actions with their parameters: a type (`action` is one of the package's own `actions`, as `app.<name>`), or the allowed values. `basic` needs no permission. The server checks packages against this file; device/os/main/system.c implements it.",
   "api": 4,
   "capabilities": {
     "basic": {
       "data": {
-        "clock": { "set": true, "time": "14:05", "date": "24 Dec 2026" },
-        "battery": { "present": true, "charging": false, "percent": 80 },
+        "clock": { "set": true, "time": "14:05", "date": "24 Dec 2026", "weekday": "Thursday" },
+        "battery": { "present": true, "charging": false, "percent": 80, "plugged_in": true },
+        "network": { "online": true },
         "account": { "paired": true },
         "app": { "id": "sample", "name": "Sample", "version": 1 }
       },
@@ -18,11 +19,22 @@
     },
     "sound": {
       "summary": "Plays sounds",
-      "calls": { "system.sound.play": { "sound": ["tick", "up", "down", "notice"] } }
+      "calls": {
+        "system.sound.play": { "sound": ["tick", "up", "down", "notice"] },
+        "system.sound.notes": { "notes": "text", "ms": "integer" }
+      }
     },
     "screen": {
       "summary": "Keeps the screen on while it is open",
-      "calls": { "system.screen.keep_on": { "on": "boolean" } }
+      "calls": { "system.screen.keep_on": { "on": "boolean" }, "system.screen.wake": {}, "system.screen.off": {} }
+    },
+    "motion": {
+      "summary": "Notices how you hold the device",
+      "data": { "motion": { "up": "top", "face_down": false } }
+    },
+    "microphone": {
+      "summary": "Hears how loud it is, but records nothing",
+      "data": { "microphone": { "level": 20 } }
     },
     "timer": {
       "summary": "Starts a timer that rings after you leave the app",
@@ -93,5 +105,41 @@
         "system.account.release": {}
       }
     }
+  },
+  "c_about": "The same for apps in C: the functions of device/components/box/include/box.h and the events of box_event_t. A test holds the two together, so nothing is offered that is not here. `ui.h` and LVGL draw and are not listed.",
+  "c": {
+    "app": { "functions": ["app_main", "box_close_set", "box_app_close", "box_console_add"] },
+    "screens": {
+      "functions": [
+        "box_screens_open", "box_screens_refresh", "box_put_int", "box_put_bool", "box_put_text", "box_put_list", "box_add_item",
+        "box_get_int", "box_get_bool", "box_settings_add"
+      ]
+    },
+    "events": { "functions": ["box_event_set"] },
+    "clock": { "functions": ["box_clock_is_set", "box_clock_now", "box_clock_set", "box_clock_day"] },
+    "battery": {
+      "functions": ["box_battery_read", "box_power_is_external"],
+      "events": ["PLUGGED_IN", "UNPLUGGED", "BATTERY_LOW"]
+    },
+    "network": { "functions": ["box_is_online"], "events": ["ONLINE", "OFFLINE"] },
+    "buttons": { "functions": ["box_key_set", "box_key_is_down"] },
+    "sound": { "functions": ["box_sound_play", "box_sound_notes"] },
+    "screen": {
+      "functions": ["box_screen_keep_on", "box_screen_wake", "box_screen_sleep", "box_screen_is_on", "box_screen_lock_turn"],
+      "events": ["SCREEN_ON", "SCREEN_OFF"]
+    },
+    "motion": {
+      "functions": ["box_has", "box_motion_read", "box_motion_quarter", "box_motion_is_face_down", "box_motion_turned"],
+      "events": ["TURNED", "SHAKEN", "FACE_DOWN", "FACE_UP"]
+    },
+    "microphone": { "functions": ["box_microphone_listen", "box_microphone_level"], "events": ["LOUD"] },
+    "timer": { "functions": ["box_alarm_add", "box_alarm_clear"] },
+    "storage": {
+      "functions": [
+        "box_store_get_int", "box_store_set_int", "box_store_get_blob", "box_store_set_blob",
+        "box_file_load", "box_file_save", "box_file_open", "box_file_delete", "box_file_list", "box_card_is_there"
+      ]
+    },
+    "account": { "functions": ["box_owner"] }
   }
 }

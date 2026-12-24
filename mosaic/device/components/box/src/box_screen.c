@@ -82,6 +82,8 @@ bool box_screen_is_off(void)
     return !lv_obj_is_hidden(shield);
 }
 
+bool box_screen_is_on(void) { return !box_screen_is_off(); }
+
 void box_screen_keep_on(bool on)
 {
     keep_on = on;

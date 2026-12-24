@@ -410,7 +410,7 @@ people publish.
 
 [ADR-0056](adr/0056-apps-with-logic-are-written-in-c.md), [modules](../mosaic/docs/modules.md). Built: events (turned, shaken, face down, loud, power, network, screen), tilt for games, noise level,
 melodies, buttons, files in the device and on the SD card, alarms, screens in JSON for C apps, signatures for C apps, and a picture that turns with the device (Settings, Turn picture). Pomodoro is written in C again, with JSON screens; turning the device starts it. The store still has its last JSON version. Tested on the board, turning only by command. **Not checked:** turning
-and shaking by hand, whether the picture turns the right way, the SD card (none was inserted). Next: C apps in the store, files that sync.
+and shaking by hand, whether the picture turns the right way, the SD card (none was inserted). One contract lists what JSON and C apps can use, held to `box.h` by a test ([the SDK](../mosaic/docs/sdk.md)). Battleship shows it all: JSON menus, a game in C at about 50 pictures a second, steered by tilting (checked over USB, not by hand). Planned, not wanted for now: C apps in the store, files that sync.
 
 ## mosaic: boot sequence and automatic firmware updates — 2026-12-24 (released as v0.1.8)
 

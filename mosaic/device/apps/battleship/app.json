@@ -1,0 +1,78 @@
+{
+  "name": "Battleship",
+  "summary": "Tilt to steer through the asteroids. There are never enough shots for all of them.",
+  "version": 1,
+  "screens": {
+    "/": {
+      "title": "Battleship",
+      "keys": { "plus": { "click": { "type": "call", "action_id": "app.play" } } },
+      "body": [
+        { "$if": "record", "type": "banner", "tone": "positive", "text": "Your best game so far!" },
+        {
+          "$if": "played",
+          "type": "section",
+          "title": "Last game",
+          "children": [
+            { "type": "row", "title": "Score", "trailing": { "type": "text", "text": "{{score}}" } },
+            { "type": "row", "title": "Survived", "trailing": { "type": "text", "text": "{{time}}" } },
+            { "type": "row", "title": "Asteroids", "trailing": { "type": "text", "text": "{{destroyed}}" } }
+          ]
+        },
+        { "$unless": "played", "type": "text", "tone": "secondary", "text": "Tilt to steer, + to shoot, - to drop a bomb. Shots come back, but slowly." },
+        { "$unless": "tilts", "type": "banner", "tone": "warning", "text": "This device cannot be steered by tilting." },
+        { "$unless": "ready", "type": "progress", "value": { "$value": "prepared" }, "label": "Getting ready", "caption": "{{prepared}}%" },
+        { "$if": "ready", "type": "button", "style": "primary", "label": "Play", "action": { "type": "call", "action_id": "app.play" } },
+        {
+          "type": "section",
+          "children": [
+            { "type": "row", "title": "Best score", "trailing": { "type": "text", "text": "{{best}}" } },
+            { "type": "row", "title": "How to play", "action": { "type": "navigate", "route": "/help" } },
+            { "type": "row", "title": "Settings", "action": { "type": "navigate", "route": "/settings" } }
+          ]
+        }
+      ]
+    },
+    "/help": {
+      "title": "How to play",
+      "body": [
+        {
+          "type": "section",
+          "footer": "Tap the screen for a break. You have three ships.",
+          "children": [
+            { "type": "row", "title": "Tilt", "subtitle": "Left and right to steer" },
+            { "type": "row", "title": "+ button", "subtitle": "Shoot. A new shot every 2 seconds" },
+            { "type": "row", "title": "- button", "subtitle": "A bomb clears the screen. A new one every 35 seconds" },
+            { "type": "row", "title": "Dodge", "subtitle": "It gets faster, and shots never last for all" }
+          ]
+        }
+      ]
+    },
+    "/settings": {
+      "title": "Settings",
+      "keys": {
+        "plus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "by": 1 } } },
+        "minus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "by": -1 } } },
+        "power": { "click": { "type": "call", "action_id": "system.input.next" } }
+      },
+      "body": [
+        {
+          "type": "form",
+          "id": "settings",
+          "submit": { "type": "submit", "action_id": "app.settings" },
+          "children": [
+            { "type": "stepper", "name": "sensitivity", "label": "Steering", "min": 1, "max": 5, "step": 1, "value": { "$value": "sensitivity" } },
+            { "type": "toggle", "name": "sound", "label": "Sound", "value": { "$value": "sound" } }
+          ]
+        },
+        { "type": "row", "title": "Games played", "trailing": { "type": "text", "text": "{{games}}" } },
+        {
+          "type": "button",
+          "style": "destructive",
+          "label": "Forget best score",
+          "confirm": { "title": "Forget it?", "confirm_label": "Forget", "cancel_label": "Cancel", "destructive": true },
+          "action": { "type": "call", "action_id": "app.forget" }
+        }
+      ]
+    }
+  }
+}

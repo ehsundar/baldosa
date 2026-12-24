@@ -196,6 +196,8 @@ static bool run_command(char *line)
                          strstr(args, "long") ? BOX_PRESS_HOLD : BOX_PRESS_CLICK);
     } else if (strcmp(line, "turn") == 0) {
         box_motion_simulate(strstr(args, "clockwise") == args ? -1 : 1);
+    } else if (strcmp(line, "tilt") == 0) {
+        box_motion_simulate_tilt(atoi(args));
     } else if (strcmp(line, "event") == 0 && args[0]) {
         box_event_emit(atoi(args)); // by its number in box_event_t
     } else if (strcmp(line, "sensors") == 0) {

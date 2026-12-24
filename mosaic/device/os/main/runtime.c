@@ -162,6 +162,7 @@ void box_screens_open(const box_screens_t *screens)
     strlcpy(app->name, text_of(manifest, "name"), sizeof(app->name));
     app->version = get(manifest, "version")->valueint;
     app->package = manifest;
+    app->data = system_load(app->id);
     app->code = screens;
     app->boot.serial = ++last_serial;
     app->boot.background = app->boot.done = true;

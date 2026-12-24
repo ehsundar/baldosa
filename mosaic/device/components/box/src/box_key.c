@@ -7,6 +7,7 @@
 #define POLL_MS       20
 #define HOLD_MS       600
 #define REPEAT_MS     200
+#define SIMULATED_MS  80
 #define POWER_POLL_MS 100 // it is on the bus that the touch screen needs
 
 typedef struct {
@@ -90,9 +91,13 @@ void box_key_init(void)
     lv_timer_create(on_power_poll, POWER_POLL_MS, NULL);
 }
 
+// For ./dev send, so that a game sees it too
+static uint32_t simulated_at[BUTTONS];
+
 bool box_key_is_down(box_key_t key)
 {
-    return key < BUTTONS && gpio_get_level(buttons[key].gpio) == 0;
+    return key < BUTTONS && (gpio_get_level(buttons[key].gpio) == 0
+                             || (simulated_at[key] && lv_tick_elaps(simulated_at[key]) < SIMULATED_MS));
 }
 
 void box_key_set(box_key_cb_t click, box_key_cb_t long_press)
@@ -108,6 +113,9 @@ void box_keys_set(box_press_cb_t callback)
 
 void box_key_simulate(box_key_t key, box_press_t how)
 {
+    if (key < BUTTONS) {
+        simulated_at[key] = LV_MAX(lv_tick_get(), 1);
+    }
     if (wake()) {
         press(key, how);
     }
