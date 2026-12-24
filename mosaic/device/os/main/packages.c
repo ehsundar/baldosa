@@ -6,6 +6,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "apps.h"
 #include "box_system.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -402,6 +403,9 @@ const char *packages_install(const char *id, const char *json, size_t size, cons
         ESP_LOGI(TAG, "%s %d installed", name, package.version);
         if (put(&package)) {
             *changed = true;
+            if (apps_find(name)) { // it was a native module before
+                apps_replaced(name);
+            }
             runtime_app_changed(name);
         } else {
             unlink(path);
@@ -424,6 +428,7 @@ void packages_remove(const char *id)
     unlink(path);
     save_tag(id, NULL);
     system_forget(id);
+    system_stop_timer(id);
     release(&packages[place]);
     count--;
     memmove(&packages[place], &packages[place + 1], (count - place) * sizeof(package_t));

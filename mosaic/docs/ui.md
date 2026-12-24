@@ -1,6 +1,6 @@
 # UI kit: `components/ui`
 
-Apple-style building blocks for every app. The functions are listed and explained in [`ui.h`](../device/components/ui/include/ui.h), and [`apps/pomodoro`](../device/apps/pomodoro) uses nearly all of them.
+Apple-style building blocks for every app. The functions are listed and explained in [`ui.h`](../device/components/ui/include/ui.h).
 
 The kit follows **watchOS** rather than iOS: at 480 × 480 pixels and about 313 ppi, this screen has almost the same size and density as an Apple Watch. One Apple point is about 2 pixels.
 
@@ -42,7 +42,7 @@ box_settings_add(page); // volume, brightness, time and so on
 
 ## Frosted glass
 
-`ui_glass()` blurs what is behind a button or bar. [`apps/glass`](../device/apps/glass) shows it next to a solid button.
+`ui_glass()` blurs what is behind a button or bar.
 
 - **Use it only for one small element**, up to `UI_TOUCH` high. The screen is drawn in strips of 96 lines that are blurred separately. Where two strips meet, a small element can show a faint line; larger panels show clear seams.
 - **Use it only over colourful content.** Over black it is just a grey button.

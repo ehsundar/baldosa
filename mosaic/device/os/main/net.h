@@ -27,8 +27,11 @@ typedef struct {
     char etag[80]; // empty if there was none
 } net_answer_t;
 
-// Run `job` in the network task. Call with the LVGL lock held; the job itself runs without it.
-void net_start(void (*job)(void *arg), void *arg);
+// Run `job` in the network task. Returns false if there are too many. Call with the LVGL lock held; the job itself runs without it.
+bool net_start(void (*job)(void *arg), void *arg);
+
+// How long the radio stays on after the last job, at least 15 s. With power from USB it can stay on until the next one.
+void net_set_linger(int seconds);
 
 // The rest is only for jobs.
 

@@ -21,6 +21,8 @@
 #define ROUTE_SIZE 128
 #define MAX_PAGES  9 // the UI kit has room for 12, with the launcher and the system's own pages
 #define ICONS_MAX  24 // pictures loaded for one screen
+#define MAX_NESTED 4  // actions of an app that run each other
+#define SCROLL     240
 
 static const char *TAG = "runtime";
 
@@ -45,10 +47,15 @@ static app_t *launcher, *current; // `current` is NULL while the launcher or a m
 static unsigned current_serial;   // counts the apps that were opened
 static bool launcher_changed, dirty;
 static int waiting;
-static char after_pairing[16]; // app to open once the device has an owner
+
+// What to open
+typedef struct {
+    char id[16], route[ROUTE_SIZE];
+} target_t;
+static target_t after_pairing; // once the device has an owner
 
 static void open_page(app_t *app, const char *route);
-static void run_action(page_t *page, const cJSON *action, const cJSON *values);
+static void run_action(app_t *app, page_t *page, const cJSON *action, const cJSON *values, int nested);
 
 // ---- Reading JSON ----
 
@@ -97,7 +104,7 @@ static void close_current(void)
         box_app_end();
         free_app(current);
         current = NULL;
-        after_pairing[0] = '\0';
+        after_pairing.id[0] = '\0';
     }
     box_home_show_bar(false);
     loader_mark(launcher->id, launcher->name);
@@ -130,34 +137,49 @@ static void open_app(const package_t *package, const char *route)
 
 static void open_now(void *arg)
 {
-    char *id = arg;
+    target_t *target = arg;
+    if (packages_find(target->id) == NULL && apps_find(target->id) == NULL) { // the store has its page
+        snprintf(target->route, sizeof(target->route), "/apps/%s", target->id);
+        strlcpy(target->id, "store", sizeof(target->id));
+    }
+    const char *id = target->id;
     const package_t *package = packages_find(id);
     if (strcmp(id, launcher->id) == 0) {
         runtime_go_home();
     } else if (package && is(package->json, "requires", "account") && !account_owner()[0]) {
         open_app(packages_find("settings"), "/account");
-        strlcpy(after_pairing, id, sizeof(after_pairing));
+        after_pairing = *target;
     } else if (package) {
-        open_app(package, "/");
-    } else if (apps_find(id)) {
+        open_app(package, target->route);
+    } else {
         runtime_go_home();
         if (loader_open(id)) {
             box_home_show_bar(true);
         } else {
             loader_mark(launcher->id, launcher->name);
         }
-    } else {
-        ui_alert("Not installed", "The app is not on this device yet.");
     }
-    free(id);
+    free(target);
 }
 
 void runtime_open(const char *id)
 {
-    char *copy = strdup(id);
-    if (copy) {
-        lv_async_call(open_now, copy);
+    runtime_open_at(id, "/");
+}
+
+void runtime_open_at(const char *id, const char *route)
+{
+    target_t *target = calloc(1, sizeof(*target));
+    if (target) {
+        strlcpy(target->id, id, sizeof(target->id));
+        strlcpy(target->route, route[0] == '/' ? route : "/", sizeof(target->route));
+        lv_async_call(open_now, target);
     }
+}
+
+bool runtime_is_in_front(const app_t *app)
+{
+    return app == current;
 }
 
 void runtime_app_changed(const char *id)
@@ -351,7 +373,7 @@ static void take_result(page_t *page, const cJSON *result)
 {
     const char *message = text_of(get(result, "banner"), "text");
     if (is(result, "status", "ok")) {
-        run_action(page, get(result, "then"), NULL); // first, so that screens are loaded after what it does
+        run_action(page->app, page, get(result, "then"), NULL, 0); // first, so that screens are loaded after what it does
         invalidate(page->app, get(result, "invalidate"));
         return;
     }
@@ -454,23 +476,78 @@ static void ask_server(page_t *page, const char *what, const char *path, char *b
 
 // ---- Actions ----
 
-static void call(page_t *page, const char *id, cJSON *params)
+// Steps of a package's `actions`. Each one sees what the ones before it have changed.
+static void run_steps(app_t *app, page_t *page, const char *name, int nested)
 {
-    if (strncmp(id, "system.", 7) == 0) {
-        const char *problem = system_call(page->app, id, params);
+    const cJSON *steps = get(get(app->package, "actions"), name), *step, *action;
+    if (steps == NULL || nested >= MAX_NESTED) {
+        ESP_LOGW(TAG, "%s: cannot run '%s'", app->id, name);
+        return;
+    }
+    cJSON_ArrayForEach(step, steps) {
+        cJSON *template = cJSON_CreateArray();
+        cJSON_AddItemReferenceToArray(template, (cJSON *)step);
+        cJSON *data = system_get_data(app, page ? page->params : NULL);
+        cJSON *actions = template_expand(template, data); // empty if its condition is not met
+        cJSON_Delete(data);
+        cJSON_Delete(template);
+        cJSON_ArrayForEach(action, actions) {
+            run_action(app, page, action, NULL, nested + 1);
+        }
+        cJSON_Delete(actions);
+    }
+}
+
+static void scroll(page_t *page, bool up)
+{
+    lv_obj_scroll_by_bounded(page->content, 0, up ? SCROLL : -SCROLL, LV_ANIM_ON);
+}
+
+// What buttons do on the page in front. Returns false if `id` is something else.
+static bool call_page(page_t *page, const char *id, const cJSON *params)
+{
+    if (strcmp(id, "system.page.scroll") == 0) {
+        scroll(page, is(params, "by", "up"));
+    } else if (strcmp(id, "system.input.next") == 0) {
+        bui_view_select_next(page->view);
+    } else if (strcmp(id, "system.input.step") == 0) {
+        const cJSON *by = get(params, "by");
+        int steps = cJSON_IsNumber(by) ? by->valueint : 1;
+        if (!bui_view_step(page->view, text_of(params, "name"), steps) && !text_of(params, "name")[0]) {
+            scroll(page, steps > 0); // nothing is selected
+        }
+    } else {
+        return false;
+    }
+    return true;
+}
+
+static void call(app_t *app, page_t *page, const char *id, cJSON *params, int nested)
+{
+    if (strncmp(id, "app.", 4) == 0) {
+        run_steps(app, page, id + 4, nested);
+        dirty = true;
+    } else if (page && call_page(page, id, params)) {
+        return;
+    } else if (strncmp(id, "system.", 7) == 0) {
+        const char *problem = system_call(app, id, params);
         if (problem) {
             ui_alert("Not possible", problem);
         }
         dirty = true;
-    } else {
+    } else if (page) {
         char path[80];
         snprintf(path, sizeof(path), "/%.70s", id);
         ask_server(page, "actions", path, cJSON_PrintUnformatted(params));
     }
 }
 
-static void run_action(page_t *page, const cJSON *action, const cJSON *values)
+// `page` is NULL in the background
+static void run_action(app_t *app, page_t *page, const cJSON *action, const cJSON *values, int nested)
 {
+    if (page == NULL && !is(action, "type", "call")) {
+        return;
+    }
     if (is(action, "type", "navigate")) {
         open_page(page->app, text_of(action, "route"));
     } else if (is(action, "type", "dismiss")) {
@@ -484,7 +561,7 @@ static void run_action(page_t *page, const cJSON *action, const cJSON *values)
             cJSON_DeleteItemFromObjectCaseSensitive(params, item->string);
             cJSON_AddItemToObject(params, item->string, cJSON_Duplicate(item, true));
         }
-        call(page, text_of(action, "action_id"), params);
+        call(app, page, text_of(action, "action_id"), params, nested);
         cJSON_Delete(params);
     } else if (is(action, "type", "refresh")) {
         if (strcmp(cJSON_GetStringValue(cJSON_GetArrayItem(get(action, "keys"), 0)) ?: "", "*") == 0) {
@@ -498,9 +575,66 @@ static void run_action(page_t *page, const cJSON *action, const cJSON *values)
 
 static void on_action(const cJSON *action, const cJSON *values, void *user_data)
 {
+    page_t *page = user_data;
     if (waiting == 0) {
-        run_action(user_data, action, values);
+        run_action(page->app, page, action, values, 0);
     }
+}
+
+void runtime_run(const char *id, const char *action)
+{
+    const package_t *package = packages_find(id);
+    if (package == NULL || strncmp(action, "app.", 4) != 0) {
+        return;
+    }
+    bool open = current && strcmp(current->id, id) == 0;
+    app_t *app = open ? current : load_app(package);
+    page_t *front = NULL;
+    for (page_t *page = pages; open && page; page = page->next) {
+        front = page->app == app && lv_obj_get_screen(page->content) == lv_screen_active() ? page : front;
+    }
+    run_steps(app, front, action + 4, 0);
+    if (!open) {
+        free_app(app);
+    }
+    dirty = true;
+}
+
+// ---- Buttons on the case ----
+
+static void on_press(box_key_t key, box_press_t how)
+{
+    static const char *const names[] = {"plus", "minus", "power"};
+    page_t *front = NULL;
+    for (page_t *page = pages; page; page = page->next) {
+        front = lv_obj_get_screen(page->content) == lv_screen_active() ? page : front;
+    }
+    cJSON *keys = NULL;
+    const cJSON *action = NULL;
+    if (front) {
+        if (waiting || lv_obj_get_child_count(lv_layer_top())) { // a question is waiting for an answer
+            return;
+        }
+        if (get(front->screen, "keys")) {
+            cJSON *data = system_get_data(front->app, front->params);
+            keys = template_expand(get(front->screen, "keys"), data);
+            cJSON_Delete(data);
+        }
+        const cJSON *presses = get(keys, names[key]);
+        // Without something of its own, holding a button is pressing it again and again
+        action = how == BOX_PRESS_CLICK || get(presses, "hold") == NULL ? get(presses, "click")
+                 : how == BOX_PRESS_HOLD                                ? get(presses, "hold")
+                                                                        : NULL;
+        if (action) {
+            run_action(front->app, front, action, NULL, 0);
+        } else if (key != BOX_KEY_POWER && get(presses, "hold") == NULL) {
+            scroll(front, key == BOX_KEY_PLUS);
+        }
+    }
+    if (key == BOX_KEY_POWER && action == NULL) {
+        box_screen_sleep();
+    }
+    cJSON_Delete(keys);
 }
 
 // ---- Pages ----
@@ -613,9 +747,9 @@ static void on_tick(lv_timer_t *timer)
         page->visible = visible;
         front = visible ? page : front;
     }
-    if (after_pairing[0] && account_owner()[0]) {
-        runtime_open(after_pairing);
-        after_pairing[0] = '\0';
+    if (after_pairing.id[0] && account_owner()[0]) {
+        runtime_open_at(after_pairing.id, after_pairing.route);
+        after_pairing.id[0] = '\0';
         return;
     }
     if (front == NULL || !(dirty || second || front->stale) || !may_draw(front)) {
@@ -660,4 +794,5 @@ void runtime_start(void)
     loader_mark(launcher->id, launcher->name);
     open_page(launcher, "/");
     lv_timer_create(on_tick, TICK_MS, NULL);
+    box_keys_set(on_press);
 }

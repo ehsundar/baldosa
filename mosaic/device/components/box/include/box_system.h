@@ -29,6 +29,31 @@ void box_app_forget(const char *id);
 // Called when the user swipes up from the bottom edge.
 void box_home_set(void (*on_home)(void));
 
+// ---- Buttons on the case ------------------------------------------------------------------------
+
+typedef enum { BOX_KEY_PLUS, BOX_KEY_MINUS, BOX_KEY_POWER } box_key_t;
+
+typedef enum {
+    BOX_PRESS_CLICK,
+    BOX_PRESS_HOLD,   // after 0.6 s. Never for the power button, where it belongs to the chip
+    BOX_PRESS_REPEAT, // every 0.2 s from then on
+} box_press_t;
+
+typedef void (*box_press_cb_t)(box_key_t key, box_press_t how);
+
+// Gets every press except those of + while a module uses it (box_key_set()). While the screen is off, a press only
+// switches it on.
+void box_keys_set(box_press_cb_t callback);
+
+// Switch the screen off until it is touched or a button is pressed.
+void box_screen_sleep(void);
+
+// Milliseconds since the last touch or button.
+uint32_t box_screen_idle_ms(void);
+
+// Is there power from USB?
+bool box_power_is_external(void);
+
 // Show the bar at the bottom edge that hints at that gesture. It disappears after 3 seconds.
 void box_home_show_bar(bool show);
 

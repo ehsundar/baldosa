@@ -14,15 +14,27 @@
 //! | `mosaic.app.updated` | `{device_id, app_id, from, to}` | The device runs another version; `from` is null the first time |
 //! | `mosaic.firmware.published` | `{version}` | Devices are offered a new version of their system |
 //! | `mosaic.firmware.withdrawn` | `{version}` | They are not offered this one any more |
+//! | `mosaic.notification.requested` | `{notification: {app, route, title, text, sound}, to}` | Someone wants one on devices; `to` is one of `{devices: [id]}`, `{users: [id]}`, `{app}` and `{everyone: true}`. No key |
+//! | `mosaic.notification.opened` | `{notification_id, device_id, user_id, app_id, request_id}` | It was tapped, the first time. `user_id`: whom it was for, else the device's owner, or null. `request_id`: messaging's dispatch, or the message above |
+//! | `mosaic.notifications.prune` | `{}` | The schedule `mosaic.notifications-prune` |
 
 use bus::Message;
+use serde::Serialize;
 use serde_json::{Value, json};
 use sqlx::PgConnection;
+use time::OffsetDateTime;
 use uuid::Uuid;
+
+use crate::notifications::{Audience, Notification};
 
 pub const APP_PUBLISHED: &str = "mosaic.app.published";
 pub const APP_WITHDRAWN: &str = "mosaic.app.withdrawn";
 pub const FIRMWARE: &str = "mosaic.firmware.*";
+pub const NOTIFICATION_REQUESTED: &str = "mosaic.notification.requested";
+pub const NOTIFICATION_OPENED: &str = "mosaic.notification.opened";
+pub const NOTIFICATIONS_PRUNE: &str = "mosaic.notifications.prune";
+/// messaging's: a message to a person on the channel `device`, `{dispatch_id, user_id, notification}`.
+pub const DEVICE_NOTIFY: &str = "messaging.device.notify";
 
 async fn publish(
     bus: &bus::Publisher,
@@ -104,4 +116,38 @@ pub async fn firmware(
 ) -> Result<(), bus::Error> {
     let topic = format!("mosaic.firmware.{event}");
     publish(bus, tx, &topic, "firmware", json!({ "version": version })).await
+}
+
+/// Asks for a notification on devices, now or `at` a time. Without a key: one that fails holds up no other.
+pub async fn notification_requested(
+    bus: &bus::Publisher,
+    tx: &mut PgConnection,
+    notification: &Notification,
+    to: &Audience,
+    at: Option<OffsetDateTime>,
+) -> Result<Uuid, bus::Error> {
+    let payload = json!({ "notification": notification, "to": to });
+    let mut message = Message::new(NOTIFICATION_REQUESTED, payload);
+    if let Some(at) = at {
+        message = message.at(at);
+    }
+    Ok(bus.publish(tx, message).await?.id)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Opened {
+    pub notification_id: Uuid,
+    pub device_id: Uuid,
+    pub user_id: Option<Uuid>,
+    pub app_id: String,
+    pub request_id: Uuid,
+}
+
+pub async fn notification_opened(
+    bus: &bus::Publisher,
+    tx: &mut PgConnection,
+    opened: &Opened,
+) -> Result<(), bus::Error> {
+    let key = opened.device_id.to_string();
+    publish(bus, tx, NOTIFICATION_OPENED, &key, json!(opened)).await
 }

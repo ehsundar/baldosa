@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE notifications SET shown_at = now()\n          WHERE device_id = $1 AND id = ANY($2) AND shown_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "056f36409de0073435745b786c92419f7946bcf7686b910ae00b5079bf93b2f1"
+}

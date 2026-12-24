@@ -47,6 +47,7 @@ Through the gateway under `/mosaic/api`. Every call but the first carries `X-Mos
 | `DELETE /v1/device/pairing` | `204`; the device lets go of its owner |
 | `POST /v1/device/token` | `{access_token, expires_in}`, or `409 not_paired` |
 | `POST /v1/device/apps` | The apps it should have ([Apps §7](apps.md#7-the-store-and-installs)) |
+| `POST /v1/device/notifications` | What it is to show, and when to ask again ([Notifications §3](notifications.md#3-the-device-api)); also without an owner |
 | `/v1/device/ui/…` | The store's screens and actions, with the owner's access token as well |
 
 Every answer with a `code` also has `packages`: where the bucket is, as a URL or a path on the server's address, and `firmware`: where to see which [version of the system](firmware.md) there is, in the same form.

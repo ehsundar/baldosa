@@ -21,6 +21,9 @@ const char *apps_install(const uint8_t *package, size_t size);
 // Also deletes the app's data.
 void apps_remove(const char *id);
 
+// A package with the same id takes its place: only the code goes, what it has saved stays.
+void apps_replaced(const char *id);
+
 // The whole package in PSRAM, to be freed with free(), or NULL. `code` points to the ELF file in it.
 uint8_t *apps_read(const char *id, const uint8_t **code, size_t *code_size);
 

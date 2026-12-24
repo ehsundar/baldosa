@@ -22,6 +22,7 @@ typedef struct {
 static const note_t sounds[][MAX_NOTES] = {
     [BOX_SOUND_TICK] = {{1760, 0, 0.02f}},
     [BOX_SOUND_UP]   = {{784, 0, 0.12f}, {988, 0.14f, 0.12f}, {1319, 0.28f, 0.25f}},
+    [BOX_SOUND_NOTICE] = {{1568, 0, 0.1f}, {2093, 0.12f, 0.35f}},
     [BOX_SOUND_DOWN] = {{1319, 0, 0.16f}, {1047, 0.2f, 0.16f}, {784, 0.4f, 0.32f}},
 };
 

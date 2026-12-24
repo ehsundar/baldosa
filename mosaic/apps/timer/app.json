@@ -2,20 +2,98 @@
   "id": "timer",
   "name": "Timer",
   "summary": "A kitchen timer. It rings even when another app is open.",
-  "version": 1,
-  "api": 1,
+  "version": 2,
+  "api": 2,
   "permissions": ["timer"],
+  "actions": {
+    "toggle": [{ "$if": "timer.active", "type": "call", "action_id": "system.timer.toggle" }]
+  },
   "screens": {
-    "/": {
+    "/start/:minutes": {
       "title": "Timer",
+      "keys": {
+        "plus": {
+          "click": {
+            "type": "call",
+            "action_id": "system.timer.start",
+            "params": { "minutes": "{{route.minutes}}", "label": "Timer" }
+          }
+        }
+      },
       "body": [
         {
-          "$if": "timer.running",
+          "$unless": "timer.active",
+          "type": "progress",
+          "style": "ring",
+          "value": 100,
+          "label": "{{route.minutes}}:00",
+          "caption": "Ready"
+        },
+        {
+          "$unless": "timer.active",
+          "type": "button",
+          "style": "primary",
+          "label": "Start",
+          "action": {
+            "type": "call",
+            "action_id": "system.timer.start",
+            "params": { "minutes": "{{route.minutes}}", "label": "Timer" }
+          }
+        },
+        {
+          "$if": "timer.active",
+          "type": "progress",
+          "style": "ring",
+          "value": { "$value": "timer.left" },
+          "max": { "$value": "timer.total" },
+          "label": "{{timer.remaining}}",
+          "caption": "{{timer.label}}"
+        },
+        {
+          "$if": "timer.active",
+          "type": "button",
+          "style": "destructive",
+          "label": "Stop",
+          "action": { "type": "call", "action_id": "system.timer.stop" }
+        }
+      ]
+    },
+    "/": {
+      "title": "Timer",
+      "keys": {
+        "plus": {
+          "click": { "type": "call", "action_id": "system.input.step", "params": { "name": "minutes", "by": 1 } },
+          "hold": { "type": "call", "action_id": "app.toggle" }
+        },
+        "minus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "name": "minutes", "by": -1 } } }
+      },
+      "body": [
+        {
+          "$if": "timer.active",
           "type": "vstack",
           "align": "centre",
           "children": [
-            { "type": "text", "tone": "secondary", "text": "{{timer.label}}" },
-            { "type": "text", "style": "title", "text": "{{timer.remaining}}" },
+            {
+              "type": "progress",
+              "style": "ring",
+              "value": { "$value": "timer.left" },
+              "max": { "$value": "timer.total" },
+              "label": "{{timer.remaining}}",
+              "caption": "{{timer.label}}"
+            },
+            {
+              "$if": "timer.running",
+              "type": "button",
+              "label": "Pause",
+              "action": { "type": "call", "action_id": "system.timer.toggle" }
+            },
+            {
+              "$if": "timer.paused",
+              "type": "button",
+              "style": "primary",
+              "label": "Continue",
+              "action": { "type": "call", "action_id": "system.timer.toggle" }
+            },
             {
               "type": "button",
               "style": "destructive",
@@ -25,7 +103,7 @@
           ]
         },
         {
-          "$unless": "timer.running",
+          "$unless": "timer.active",
           "type": "section",
           "children": [
             {
@@ -49,7 +127,7 @@
           ]
         },
         {
-          "$unless": "timer.running",
+          "$unless": "timer.active",
           "type": "form",
           "id": "own",
           "children": [

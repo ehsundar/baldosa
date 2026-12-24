@@ -7,11 +7,10 @@ The Baldosa platform on a device: a small operating system with an app store for
 An app is one JSON file of BUI screens, without code. The device gets apps from the store and keeps them up to date. See [apps](docs/apps.md).
 
 - **Home, Settings and Store**: the system's own, updated like any other app
-- **Timer** and **Counter**
+- **Pomodoro**, **Timer** and **Counter**: from the store
 
 What needs code is a [native module](docs/modules.md), installed over USB:
 
-- **[Pomodoro](device/apps/pomodoro/README.md)**: focus timer with breaks, pause, skip and weekly statistics
 - **Hello**: the starter that new modules are copied from
 
 They share an Apple-style [UI kit](docs/ui.md) and a [system library](docs/system.md).

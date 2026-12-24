@@ -103,6 +103,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | [Pairing](../mosaic/docs/pairing.md) | How a device and a person are paired from both sides, one owner at a time; the device API; threats |
 | [Apps](../mosaic/docs/apps.md) | Apps for the device as packages of BUI screens: format, placeholders, permissions and `system.*` actions, the store, installs, updates from the bucket |
 | [Firmware](../mosaic/docs/firmware.md) | Versions of the device's own system: the bucket, publishing and withdrawing |
+| [Notifications](../mosaic/docs/notifications.md) | Notifications on devices: how they get there, sending one to people or devices, now or later, the device API |
 | [Native modules](../mosaic/docs/modules.md) | Apps in C for what BUI cannot draw: writing, packaging, crashes |
 | [UI kit](../mosaic/docs/ui.md) | The device's design rules and components |
 | [System library](../mosaic/docs/system.md) | Storage, sound, clock, Wi-Fi; operating the board from a computer |
@@ -174,6 +175,8 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0050](adr/0050-mosaic-apps-are-bui-packages.md) | mosaic's apps are packages of BUI screens, and the system is reached through `system.*` actions | Accepted; amends 0046 |
 | [0051](adr/0051-mosaic-firmware-updates.md) | mosaic updates its own firmware from the bucket: signed, with rollback, released by `just release` | Accepted; the device's base, the server and the release step are built; amended by 0052 |
 | [0052](adr/0052-releases-on-github-from-a-tag.md) | Releases run on GitHub Actions, from a `v*` tag, firmware included | Accepted; amends 0051 |
+| [0053](adr/0053-notifications-on-the-device.md) | Notifications reach mosaic by polling, wait on the server and belong to an app; people through messaging's channel `device` | Accepted |
+| [0054](adr/0054-named-actions-and-buttons-in-packages.md) | mosaic's packages get named actions and the buttons on the case; Pomodoro becomes a package | Accepted; amends 0046 and 0050 |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

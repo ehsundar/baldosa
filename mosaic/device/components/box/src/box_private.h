@@ -19,7 +19,8 @@ void box_home_init(void);
 void box_touch_init(void);
 
 bool box_screen_is_off(void);
-void box_key_simulate(bool long_press);
+void box_key_simulate(box_key_t key, box_press_t how);
+bool box_power_key_pressed(void); // since the last call
 
 // Chips on the shared I2C bus
 i2c_master_dev_handle_t box_i2c_open(uint8_t address);

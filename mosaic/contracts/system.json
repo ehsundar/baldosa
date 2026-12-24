@@ -1,6 +1,6 @@
 {
-  "about": "What mosaic's system offers to apps (mosaic/docs/apps.md). `data` is a sample of what placeholders can read, `calls` the actions with their parameters: a type, or the allowed values. `basic` needs no permission. The server checks packages against this file; device/os/main/system.c implements it.",
-  "api": 1,
+  "about": "What mosaic's system offers to apps (mosaic/docs/apps.md). `data` is a sample of what placeholders can read, `calls` the actions with their parameters: a type (`action` is one of the package's own `actions`, as `app.<name>`), or the allowed values. `basic` needs no permission. The server checks packages against this file; device/os/main/system.c implements it.",
+  "api": 2,
   "capabilities": {
     "basic": {
       "data": {
@@ -9,11 +9,16 @@
         "account": { "paired": true },
         "app": { "id": "sample", "name": "Sample", "version": 1 }
       },
-      "calls": { "system.app.close": {} }
+      "calls": {
+        "system.app.close": {},
+        "system.page.scroll": { "by": ["up", "down"] },
+        "system.input.next": {},
+        "system.input.step": { "name": "text", "by": "integer" }
+      }
     },
     "sound": {
       "summary": "Plays sounds",
-      "calls": { "system.sound.play": { "sound": ["tick", "up", "down"] } }
+      "calls": { "system.sound.play": { "sound": ["tick", "up", "down", "notice"] } }
     },
     "screen": {
       "summary": "Keeps the screen on while it is open",
@@ -21,18 +26,21 @@
     },
     "timer": {
       "summary": "Starts a timer that rings after you leave the app",
-      "data": { "timer": { "running": true, "remaining": "4:59", "label": "Tea" } },
+      "data": { "timer": { "active": true, "running": true, "paused": true, "remaining": "4:59", "left": 299, "total": 300, "label": "Tea" } },
       "calls": {
-        "system.timer.start": { "minutes": "integer", "seconds": "integer", "label": "text" },
+        "system.timer.start": { "minutes": "integer", "seconds": "integer", "label": "text", "done": "action" },
+        "system.timer.toggle": {},
         "system.timer.stop": {}
       }
     },
     "storage": {
       "summary": "Remembers things on this device",
-      "data": { "data": {} },
+      "data": { "data": {}, "history": {} },
       "calls": {
         "system.data.set": { "*": "any" },
-        "system.data.add": { "key": "text", "by": "integer" },
+        "system.data.add": { "key": "text", "by": "integer", "wrap": "integer" },
+        "system.data.toggle": { "key": "text" },
+        "system.history.add": { "key": "text", "by": "integer" },
         "system.data.clear": {}
       }
     },

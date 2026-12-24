@@ -11,6 +11,8 @@ typedef enum { AWAKE, DIMMED, OFF } state_t;
 static state_t state;
 static int brightness;
 static bool always_on, keep_on;
+static bool asleep; // on request, since
+static uint32_t slept_at;
 static lv_obj_t *shield; // covers everything while off, so that the waking touch presses nothing
 
 static void apply_brightness(void *unused, int32_t percent)
@@ -44,7 +46,10 @@ static void enter(state_t next)
 static void on_check(lv_timer_t *timer)
 {
     uint32_t idle = lv_display_get_inactive_time(NULL);
-    if (idle < DIM_AFTER_MS) {
+    asleep = asleep && idle >= lv_tick_elaps(slept_at); // until something happens
+    if (asleep) {
+        enter(OFF);
+    } else if (idle < DIM_AFTER_MS) {
         enter(AWAKE);
     } else if (idle < OFF_AFTER_MS || (keep_on && always_on)) {
         enter(DIMMED);
@@ -84,9 +89,22 @@ void box_screen_keep_on(bool on)
 
 void box_screen_wake(void)
 {
+    asleep = false;
     lv_display_trigger_activity(NULL);
     lv_obj_set_hidden(shield, true);
     enter(AWAKE);
+}
+
+void box_screen_sleep(void)
+{
+    asleep = true;
+    slept_at = lv_tick_get();
+    enter(OFF);
+}
+
+uint32_t box_screen_idle_ms(void)
+{
+    return lv_display_get_inactive_time(NULL);
 }
 
 int box_screen_brightness(void)

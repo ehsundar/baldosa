@@ -11,11 +11,15 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "notify.h"
 #include "packages.h"
 #include "sync.h"
 
 #define SAVED_MAX   4096 // bytes of JSON per app
 #define TIMER_MAX_S (24 * 60 * 60)
+#define TIMERS      8
+#define HISTORY     "$history" // in what an app saves. Placeholders cannot name it
+#define DAYS        7
 #define BATTERY_MS  10000 // reading it uses the bus that the touch screen needs
 
 static const char *TAG = "system";
@@ -50,24 +54,50 @@ static const char *text_of(const cJSON *params, const char *key)
 static int number_of(const cJSON *params, const char *key, int otherwise)
 {
     const cJSON *item = cJSON_GetObjectItemCaseSensitive(params, key);
+    if (cJSON_IsString(item)) { // a part of a route, such as /start/10
+        char *end;
+        long number = strtol(item->valuestring, &end, 10);
+        return end > item->valuestring && *end == '\0' ? number : otherwise;
+    }
     return cJSON_IsNumber(item) ? item->valueint : otherwise;
 }
 
-// ---- Timer: one for the whole device. It goes on when the app is closed ----
+// ---- Timers: one for each app. They go on when the app is closed ----
 
-static struct {
-    int64_t end_us; // 0 if none is running
+typedef struct {
+    char app[16];    // empty if this place is free
+    int64_t end_us;  // while it runs
+    int64_t left_us; // while it is paused
+    int total;       // seconds
+    bool paused;
     char label[40];
-} countdown;
+    char done[32]; // the app's own action that runs at the end, or empty
+} countdown_t;
+
+static countdown_t timers[TIMERS];
+
+static countdown_t *find_timer(const char *app)
+{
+    for (int i = 0; i < TIMERS; i++) {
+        if (strcmp(timers[i].app, app) == 0) {
+            return &timers[i];
+        }
+    }
+    return NULL;
+}
 
 static void on_second(lv_timer_t *timer)
 {
-    if (countdown.end_us && esp_timer_get_time() >= countdown.end_us) {
-        countdown.end_us = 0;
-        box_screen_wake();
-        box_sound_play(BOX_SOUND_DOWN);
-        ui_alert(countdown.label[0] ? countdown.label : "Timer", "Time is up.");
-        runtime_refresh();
+    for (int i = 0; i < TIMERS; i++) {
+        if (timers[i].app[0] && !timers[i].paused && esp_timer_get_time() >= timers[i].end_us) {
+            countdown_t ended = timers[i];
+            timers[i] = (countdown_t){0}; // its action may start the next one
+            if (ended.done[0]) {
+                runtime_run(ended.app, ended.done);
+            }
+            notify_show(ended.app, "/", ended.label[0] ? ended.label : "Timer", "Time is up.", "down");
+            runtime_refresh();
+        }
     }
 }
 
@@ -77,14 +107,42 @@ static const char *start_timer(app_t *app, const cJSON *params)
     if (seconds < 1 || seconds > TIMER_MAX_S) {
         return "A timer can run for a second to a day.";
     }
-    countdown.end_us = esp_timer_get_time() + seconds * 1000000;
-    strlcpy(countdown.label, text_of(params, "label"), sizeof(countdown.label));
+    countdown_t *timer = find_timer(app->id);
+    timer = timer ? timer : find_timer("");
+    if (timer == NULL) {
+        return "Too many timers are running.";
+    }
+    *timer = (countdown_t){.end_us = esp_timer_get_time() + seconds * 1000000, .total = seconds};
+    strlcpy(timer->app, app->id, sizeof(timer->app));
+    strlcpy(timer->label, text_of(params, "label"), sizeof(timer->label));
+    strlcpy(timer->done, text_of(params, "done"), sizeof(timer->done));
     return NULL;
+}
+
+static const char *toggle_timer(app_t *app, const cJSON *params)
+{
+    countdown_t *timer = find_timer(app->id);
+    if (timer && timer->paused) {
+        timer->end_us = esp_timer_get_time() + timer->left_us;
+        timer->paused = false;
+    } else if (timer) {
+        timer->left_us = LV_MAX(timer->end_us - esp_timer_get_time(), 1);
+        timer->paused = true;
+    }
+    return NULL;
+}
+
+void system_stop_timer(const char *id)
+{
+    countdown_t *timer = find_timer(id);
+    if (timer) {
+        *timer = (countdown_t){0};
+    }
 }
 
 static const char *stop_timer(app_t *app, const cJSON *params)
 {
-    countdown.end_us = 0;
+    system_stop_timer(app->id);
     return NULL;
 }
 
@@ -161,9 +219,18 @@ static const char *set_data(app_t *app, const cJSON *params)
     cJSON *changed = cJSON_Duplicate(app->data, true);
     const cJSON *item;
     cJSON_ArrayForEach(item, params) {
-        put(changed, item->string, cJSON_Duplicate(item, true));
+        if (item->string[0] != '$') {
+            put(changed, item->string, cJSON_Duplicate(item, true));
+        }
     }
     return save(app, changed);
+}
+
+// What the app has saved, or what its package starts with
+static const cJSON *saved(const app_t *app, const char *key)
+{
+    const cJSON *value = cJSON_GetObjectItemCaseSensitive(app->data, key);
+    return value ? value : cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(app->package, "data"), key);
 }
 
 static const char *add_data(app_t *app, const cJSON *params)
@@ -172,10 +239,53 @@ static const char *add_data(app_t *app, const cJSON *params)
     if (!key[0]) {
         return "Nothing to add to.";
     }
+    const cJSON *present = saved(app, key);
+    long long value = (cJSON_IsNumber(present) ? present->valuedouble : 0) + number_of(params, "by", 1);
+    int wrap = number_of(params, "wrap", 0);
+    if (wrap > 0) {
+        value = (value % wrap + wrap) % wrap;
+    }
     cJSON *changed = cJSON_Duplicate(app->data, true);
-    const cJSON *present = cJSON_GetObjectItemCaseSensitive(changed, key);
+    put(changed, key, cJSON_CreateNumber(value));
+    return save(app, changed);
+}
+
+static const char *toggle_data(app_t *app, const cJSON *params)
+{
+    const char *key = text_of(params, "key");
+    if (!key[0]) {
+        return "Nothing to change.";
+    }
+    bool on = cJSON_IsTrue(saved(app, key));
+    cJSON *changed = cJSON_Duplicate(app->data, true);
+    put(changed, key, cJSON_CreateBool(!on));
+    return save(app, changed);
+}
+
+// Counts per day, for the last week: {"minutes": {"20810": 25}}
+static const char *add_history(app_t *app, const cJSON *params)
+{
+    const char *key = text_of(params, "key");
+    if (!key[0] || !box_clock_is_set()) { // without a date there is no day to count for
+        return NULL;
+    }
+    char day[12];
+    int today = box_clock_day();
+    snprintf(day, sizeof(day), "%d", today);
+    cJSON *changed = cJSON_Duplicate(app->data, true);
+    cJSON *history = cJSON_GetObjectItemCaseSensitive(changed, HISTORY);
+    history = history ? history : cJSON_AddObjectToObject(changed, HISTORY);
+    cJSON *days = cJSON_GetObjectItemCaseSensitive(history, key);
+    days = days ? days : cJSON_AddObjectToObject(history, key);
+    for (cJSON *item = days->child, *next; item; item = next) {
+        next = item->next;
+        if (atoi(item->string) <= today - DAYS || atoi(item->string) > today) {
+            cJSON_Delete(cJSON_DetachItemViaPointer(days, item));
+        }
+    }
+    const cJSON *present = cJSON_GetObjectItemCaseSensitive(days, day);
     double value = cJSON_IsNumber(present) ? present->valuedouble : 0;
-    put(changed, key, cJSON_CreateNumber(value + number_of(params, "by", 1)));
+    put(days, day, cJSON_CreateNumber(value + number_of(params, "by", 1)));
     return save(app, changed);
 }
 
@@ -197,13 +307,18 @@ static const char *close_app(app_t *app, const cJSON *params)
 static const char *play_sound(app_t *app, const cJSON *params)
 {
     const char *sound = text_of(params, "sound");
-    box_sound_play(strcmp(sound, "up") == 0 ? BOX_SOUND_UP : strcmp(sound, "down") == 0 ? BOX_SOUND_DOWN : BOX_SOUND_TICK);
+    box_sound_play(strcmp(sound, "up") == 0       ? BOX_SOUND_UP
+                   : strcmp(sound, "down") == 0   ? BOX_SOUND_DOWN
+                   : strcmp(sound, "notice") == 0 ? BOX_SOUND_NOTICE
+                                                  : BOX_SOUND_TICK);
     return NULL;
 }
 
 static const char *keep_screen_on(app_t *app, const cJSON *params)
 {
-    box_screen_keep_on(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "on")));
+    if (runtime_is_in_front(app)) { // not from the end of a timer behind another app
+        box_screen_keep_on(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "on")));
+    }
     return NULL;
 }
 
@@ -289,10 +404,13 @@ const char *system_call(app_t *app, const char *id, const cJSON *params)
         {"system.sound.play", "sound", play_sound},
         {"system.screen.keep_on", "screen", keep_screen_on},
         {"system.timer.start", "timer", start_timer},
+        {"system.timer.toggle", "timer", toggle_timer},
         {"system.timer.stop", "timer", stop_timer},
         {"system.data.set", "storage", set_data},
         {"system.data.add", "storage", add_data},
+        {"system.data.toggle", "storage", toggle_data},
         {"system.data.clear", "storage", clear_data},
+        {"system.history.add", "storage", add_history},
         {"system.settings.set", "settings", set_settings},
         {"system.clock.edit", "settings", edit_clock},
         {"system.wifi.remove", "wifi", remove_wifi},
@@ -353,20 +471,67 @@ static void add_battery(cJSON *data)
     cJSON_AddNumberToObject(object, "percent", battery.percent);
 }
 
-static void add_timer(cJSON *data)
+static void add_timer(cJSON *data, const char *app)
 {
+    const countdown_t *countdown = find_timer(app);
     cJSON *timer = cJSON_AddObjectToObject(data, "timer");
     char text[16] = "";
-    int64_t left = countdown.end_us ? (countdown.end_us - esp_timer_get_time() + 999999) / 1000000 : 0;
-    left = LV_MAX(left, 0);
+    int64_t left_us = countdown == NULL ? 0 : countdown->paused ? countdown->left_us : countdown->end_us - esp_timer_get_time();
+    int left = LV_MAX((left_us + 999999) / 1000000, 0);
     if (left >= 3600) {
-        snprintf(text, sizeof(text), "%d:%02d:%02d", (int)(left / 3600), (int)(left / 60 % 60), (int)(left % 60));
+        snprintf(text, sizeof(text), "%d:%02d:%02d", left / 3600, left / 60 % 60, left % 60);
     } else {
-        snprintf(text, sizeof(text), "%d:%02d", (int)(left / 60), (int)(left % 60));
+        snprintf(text, sizeof(text), "%d:%02d", left / 60, left % 60);
     }
-    cJSON_AddBoolToObject(timer, "running", countdown.end_us != 0);
+    cJSON_AddBoolToObject(timer, "active", countdown != NULL);
+    cJSON_AddBoolToObject(timer, "running", countdown && !countdown->paused);
+    cJSON_AddBoolToObject(timer, "paused", countdown && countdown->paused);
     add_text(timer, "remaining", text);
-    add_text(timer, "label", countdown.label);
+    cJSON_AddNumberToObject(timer, "left", left);
+    cJSON_AddNumberToObject(timer, "total", countdown ? countdown->total : 1);
+    add_text(timer, "label", countdown ? countdown->label : "");
+}
+
+static void add_saved(cJSON *data, const app_t *app)
+{
+    const cJSON *start = cJSON_GetObjectItemCaseSensitive(app->package, "data"), *item;
+    cJSON *values = cJSON_IsObject(start) ? cJSON_Duplicate(start, true) : cJSON_CreateObject();
+    cJSON_AddItemToObject(data, "data", values);
+    cJSON_ArrayForEach(item, app->data) {
+        if (item->string[0] != '$') {
+            put(values, item->string, cJSON_Duplicate(item, true));
+        }
+    }
+}
+
+// The last week, today first
+static void add_history_days(cJSON *data, const app_t *app)
+{
+    static const char *const weekdays[] = {"Sunday",   "Monday", "Tuesday", "Wednesday",
+                                           "Thursday", "Friday", "Saturday"};
+    cJSON *all = cJSON_AddObjectToObject(data, "history");
+    int today = box_clock_day();
+    const cJSON *series;
+    cJSON_ArrayForEach(series, cJSON_GetObjectItemCaseSensitive(app->data, HISTORY)) {
+        cJSON *shown = cJSON_AddObjectToObject(all, series->string);
+        cJSON *days = cJSON_AddArrayToObject(shown, "days");
+        double most = 1;
+        for (int i = 0; i < DAYS; i++) {
+            char key[12];
+            snprintf(key, sizeof(key), "%d", today - i);
+            const cJSON *count = cJSON_GetObjectItemCaseSensitive(series, key);
+            double value = cJSON_IsNumber(count) ? count->valuedouble : 0;
+            most = LV_MAX(most, value);
+            if (i == 0) {
+                cJSON_AddNumberToObject(shown, "today", value);
+            }
+            cJSON *day = cJSON_CreateObject();
+            add_text(day, "name", i == 0 ? "Today" : i == 1 ? "Yesterday" : weekdays[(today - i + 4) % 7]); // 1970 began on a Thursday
+            cJSON_AddNumberToObject(day, "value", value);
+            cJSON_AddItemToArray(days, day);
+        }
+        cJSON_AddNumberToObject(shown, "most", most);
+    }
 }
 
 static void add_app(cJSON *all, cJSON *by_id, const char *id, const char *name, int version, size_t size, bool system,
@@ -424,10 +589,11 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
         add_text(account, "owner", account_owner());
     }
     if (may(app, "timer")) {
-        add_timer(data);
+        add_timer(data, app->id);
     }
     if (may(app, "storage")) {
-        cJSON_AddItemToObject(data, "data", cJSON_Duplicate(app->data, true));
+        add_saved(data, app);
+        add_history_days(data, app);
     }
     if (may(app, "settings")) {
         cJSON *settings = cJSON_AddObjectToObject(data, "settings");

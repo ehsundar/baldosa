@@ -2,12 +2,17 @@
   "id": "settings",
   "name": "Settings",
   "summary": "Sound, screen, Wi-Fi, apps and the account of this device.",
-  "version": 1,
-  "api": 1,
+  "version": 2,
+  "api": 2,
   "permissions": ["account", "settings", "wifi", "apps", "pairing"],
   "screens": {
     "/": {
       "title": "Settings",
+      "keys": {
+        "plus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "by": 1 } } },
+        "minus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "by": -1 } } },
+        "power": { "click": { "type": "call", "action_id": "system.input.next" } }
+      },
       "body": [
         {
           "type": "section",

@@ -10,7 +10,7 @@ which are BUI screens as well. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-
 
 | | [App](apps.md) | [Module](modules.md) |
 |---|---|---|
-| Example | Launcher, settings, store, Timer | Pomodoro |
+| Example | Launcher, settings, store, Timer, Pomodoro | Hello, the starter |
 | Its screens | BUI, from its package or from a server | C code using `ui` and `box` |
 | Works offline | Yes, the screens in its package | Yes |
 | Can do | What its permissions say | Anything the board can |
@@ -27,6 +27,7 @@ which are BUI screens as well. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-
 | 4. Apps as packages of BUI screens; the store, installs and updates (ADR-0050) | Live since 2026-12-24 |
 | 5. Finexito as an app; checkbox rows (BUI 1.1) | Not started. A device's token is good for mosaic's own API only (ADR-0049) |
 | 6. Pictures besides icons; text input | Not started |
+| 6b. Notifications ([ADR-0053](../../docs/adr/0053-notifications-on-the-device.md)), buttons and named actions ([ADR-0054](../../docs/adr/0054-named-actions-and-buttons-in-packages.md)) | Built, not released |
 | 7. Other people's apps: review and signatures | Not started |
 
 ## The BUI renderer
@@ -44,6 +45,7 @@ How BUI looks here, where it differs from the web:
 - Text fields show their value and submit it unchanged. Icons of apps are drawn; other pictures show their description.
 - What a package may rely on beyond that is in [Apps §2](apps.md#2-screens). A `toast` is not shown yet.
 - Dates are shown in UTC, and relative dates as a date, until the device knows its time zone.
+- `progress` (BUI 1.4) is drawn, although the device asks servers for BUI 1.0 only: packages may use it.
 - Unknown components show their `fallback`, or "Update the device to see this".
 
 Show any document over USB, from `mosaic/device/`:

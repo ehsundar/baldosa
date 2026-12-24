@@ -33,6 +33,7 @@ pub struct Config {
     pub identity: IdentityConfig,
     pub storage: StorageConfig,
     pub public: PublicConfig,
+    pub notifications: NotificationConfig,
     pub bus: bus::Config,
     pub limits: Limits,
 }
@@ -52,6 +53,17 @@ pub struct PublicConfig {
     pub cdn_base_url: String,
     /// A URL, or a path on the platform's address as the device knows it.
     pub device_cdn: String,
+}
+
+/// `[notifications]` (mosaic/docs/notifications.md).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationConfig {
+    pub poll_secs: u32,
+    pub battery_poll_secs: u32,
+    pub ttl_secs: i64,
+    pub keep_days: i32,
+    pub prune_secs: u64,
 }
 
 /// `[identity]`: identity's internal API, which issues the devices' sessions.
@@ -103,6 +115,7 @@ pub struct Limits {
     pub devices: DeviceLimits,
     pub apps: AppLimits,
     pub firmware: FirmwareLimits,
+    pub notifications: NotificationLimits,
     pub bus: bus::Limits,
 }
 
@@ -112,6 +125,11 @@ pub struct AppLimits {
     pub package_bytes: usize,
     pub icon_bytes: usize,
     pub screens: usize,
+    /// Named lists of actions, and the steps of one.
+    pub actions: usize,
+    pub steps: usize,
+    /// What an app starts with as saved.
+    pub data_bytes: usize,
     pub depth: usize,
     pub name_bytes: usize,
     pub summary_bytes: usize,
@@ -125,6 +143,16 @@ pub struct AppLimits {
 pub struct FirmwareLimits {
     pub image_bytes: usize,
     pub notes_bytes: usize,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotificationLimits {
+    pub title: usize,
+    pub text: usize,
+    pub route_bytes: usize,
+    pub per_poll: i64,
+    pub report_ids: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -168,6 +196,23 @@ impl Config {
         if !prefix.ends_with('/') || prefix.starts_with('/') {
             return Err(ConfigError::Invalid(
                 "storage.key_prefix is `name/` (no leading /, a trailing /)".into(),
+            ));
+        }
+        let n = &config.notifications;
+        if n.poll_secs == 0
+            || n.battery_poll_secs == 0
+            || n.prune_secs == 0
+            || config.limits.notifications.per_poll < 1
+        {
+            return Err(ConfigError::Invalid(
+                "notifications.poll_secs, .battery_poll_secs and .prune_secs, and limits.notifications.per_poll, are at least 1"
+                    .into(),
+            ));
+        }
+        // Or one that still waits would be deleted
+        if n.ttl_secs < 1 || i64::from(n.keep_days) * 86_400 < n.ttl_secs {
+            return Err(ConfigError::Invalid(
+                "notifications.ttl_secs is at least 1 and at most notifications.keep_days".into(),
             ));
         }
         config
@@ -235,5 +280,16 @@ mod tests {
         let production = Figment::from(Toml::string(DEFAULT_TOML))
             .merge(Toml::string("environment = \"production\""));
         assert!(Config::from_figment(production).is_err());
+    }
+
+    #[test]
+    fn notifications_are_kept_at_least_as_long_as_they_wait() {
+        let with = |toml: &str| {
+            let defaults = Figment::from(Toml::string(DEFAULT_TOML));
+            Config::from_figment(defaults.merge(Toml::string(toml)))
+        };
+        assert!(with("notifications.keep_days = 3").is_ok());
+        assert!(with("notifications.keep_days = 2").is_err());
+        assert!(with("notifications.poll_secs = 0").is_err());
     }
 }

@@ -23,6 +23,15 @@ void runtime_start(void);
 // Open any installed app, or tell the user why not. Happens a moment later, because the caller may be on a page
 // that this deletes.
 void runtime_open(const char *id);
+
+// The same at one of its screens. An app that is not installed is shown in the store instead.
+void runtime_open_at(const char *id, const char *route);
+
+// Is this the app in front? Not true for one that only runs an action in the background.
+bool runtime_is_in_front(const app_t *app);
+
+// Run one of an app's own `actions` ("app.<name>"), whether it is open or not. In the background it cannot open pages.
+void runtime_run(const char *id, const char *action);
 void runtime_go_home(void);
 
 // Something that placeholders show may have changed. It is drawn when that disturbs nobody.

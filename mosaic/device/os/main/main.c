@@ -7,9 +7,11 @@
 #include "box_system.h"
 #include "bui.h"
 #include "esp_heap_caps.h"
+#include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "loader.h"
+#include "notify.h"
 #include "packages.h"
 #include "runtime.h"
 #include "splash.h"
@@ -22,8 +24,10 @@
 
 // ---- Console commands, used by ./dev ----
 
+static int drop_log(const char *format, va_list args) { return 0; }
+
 // Receive SIZE bytes over USB, in pieces of 1 KB. Returns a buffer in PSRAM, or NULL.
-static uint8_t *receive(size_t size)
+static uint8_t *receive_pieces(size_t size)
 {
     uint8_t *data = size > 0 && size <= PACKAGE_MAX ? heap_caps_malloc(size, MALLOC_CAP_SPIRAM) : NULL;
     if (data == NULL) {
@@ -31,7 +35,7 @@ static uint8_t *receive(size_t size)
         return NULL;
     }
     for (size_t done = 0; done < size;) {
-        printf("#MORE\n");
+        printf("\n#MORE\n"); // whatever was printed before may have been cut off
         fflush(stdout);
         size_t piece = LV_MIN(size - done, 1024);
         if (!box_console_read(data + done, piece)) {
@@ -41,6 +45,14 @@ static uint8_t *receive(size_t size)
         }
         done += piece;
     }
+    return data;
+}
+
+static uint8_t *receive(size_t size)
+{
+    vprintf_like_t log = esp_log_set_vprintf(drop_log); // lines of other tasks would end up between the answers
+    uint8_t *data = receive_pieces(size);
+    esp_log_set_vprintf(log);
     return data;
 }
 
@@ -95,6 +107,20 @@ static void on_open(const char *args)
 
 static void on_home(const char *args) { runtime_go_home(); }
 static void on_sync(const char *args) { sync_start(false); }
+
+// Show a notification, as if the server had sent it: "notify APP ROUTE TITLE". Without these, ask the server now.
+static void on_notify(const char *args)
+{
+    char app[16], route[128];
+    int length = 0;
+    if (args[0] == '\0') {
+        notify_check();
+    } else if (sscanf(args, "%15s %127s %n", app, route, &length) == 2 && args[length]) {
+        notify_show(app, route, args + length, "", "notice");
+    } else {
+        printf("#FAILED which app, route and title?\n");
+    }
+}
 
 // Replace the system: "update URL"
 static void on_update(const char *args)
@@ -192,6 +218,7 @@ void app_main(void)
     update_init();
     report_crash();
     runtime_start();
+    notify_init();
     box_home_set(runtime_go_home);
     lv_timer_set_repeat_count(lv_timer_create(on_first_sync, FIRST_SYNC_MS, NULL), 1);
     box_console_add("push", on_push);
@@ -201,6 +228,7 @@ void app_main(void)
     box_console_add("apps", on_apps);
     box_console_add("sync", on_sync);
     box_console_add("update", on_update);
+    box_console_add("notify", on_notify);
     box_console_add("platform", on_platform_address);
     box_unlock();
 }

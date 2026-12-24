@@ -22,12 +22,25 @@ static const char *TAG = "bui";
 #define THUMBNAIL  72  // in a row
 #define TRAILING   220 // widest text at the end of a row
 
+#define RING       264 // leaves room for a button below it
+#define INPUTS     32  // that buttons can reach on one page
+
+typedef struct binding binding_t;
+
+typedef struct {
+    binding_t *binding;
+    lv_obj_t *group; // the card it is on
+} input_t;
+
 typedef struct bui_view {
     cJSON *document;
     cJSON *forms; // {form id: {input name: value}}
     lv_obj_t *content;
     bui_host_t host;
     bool edited;
+    input_t inputs[INPUTS];
+    int input_count;
+    char selected[48]; // name of an input, or empty
 } page_t;
 
 // Where something is being drawn
@@ -39,11 +52,11 @@ typedef struct {
 } place_t;
 
 // What a control belongs to
-typedef struct {
+struct binding {
     page_t *page;
     const cJSON *node, *form;
     lv_obj_t *label; // stepper: shows the value
-} binding_t;
+};
 
 static void draw_children(place_t place, lv_obj_t *parent, const cJSON *children, bool side_by_side);
 static void draw(place_t place, lv_obj_t *parent, const cJSON *node, bool side_by_side);
@@ -474,6 +487,15 @@ static void set_input(page_t *page, const cJSON *form, const char *name, cJSON *
     }
 }
 
+// Makes an input known to bui_view_step()
+static void add_input(place_t place, binding_t *binding, lv_obj_t *group)
+{
+    page_t *page = place.page;
+    if (page->input_count < INPUTS && !flag(binding->node, "disabled")) {
+        page->inputs[page->input_count++] = (input_t){binding, group};
+    }
+}
+
 static void set_toggle(const binding_t *binding, bool on)
 {
     set_input(binding->page, binding->form, text_of(binding->node, "name"), cJSON_CreateBool(on));
@@ -488,9 +510,11 @@ static void on_toggle(int on, void *user_data)
 static void draw_toggle(place_t place, lv_obj_t *parent, const cJSON *node)
 {
     binding_t *binding = bind(place, parent, node);
-    lv_obj_t *row = ui_row_switch(ui_group(parent, NULL), text_of(node, "label"), flag(node, "value"), on_toggle,
+    lv_obj_t *group = ui_group(parent, NULL);
+    lv_obj_t *row = ui_row_switch(group, text_of(node, "label"), flag(node, "value"), on_toggle,
                                   binding);
     ui_set_enabled(row, !flag(node, "disabled"));
+    add_input(place, binding, group);
     set_toggle(binding, flag(node, "value"));
 }
 
@@ -513,6 +537,7 @@ static void draw_choice(place_t place, lv_obj_t *parent, const cJSON *node)
 {
     lv_obj_t *group = ui_group(parent, text_of(node, "label"));
     lv_obj_set_user_data(group, (void *)text_of(node, "name"));
+    add_input(place, bind(place, group, node), group);
     const cJSON *option;
     cJSON_ArrayForEach(option, get(node, "options")) {
         bool enabled = !flag(node, "disabled");
@@ -563,8 +588,10 @@ static void on_plus(lv_event_t *event) { on_step(event, 1); }
 
 static void draw_stepper(place_t place, lv_obj_t *parent, const cJSON *node)
 {
-    lv_obj_t *row = ui_row_box(ui_group(parent, NULL), NULL, NULL);
+    lv_obj_t *group = ui_group(parent, NULL);
+    lv_obj_t *row = ui_row_box(group, NULL, NULL);
     binding_t *binding = bind(place, row, node);
+    add_input(place, binding, group);
     lv_obj_set_flex_grow(paragraph(row, &ui_font_body, UI_TEXT, text_of(node, "label"), false), 1);
     lv_obj_t *minus = ui_icon_button(row, UI_ICON_MINUS, 64, on_minus, binding);
     binding->label = ui_text(row, &ui_font_headline, UI_TEXT, "");
@@ -640,6 +667,48 @@ static void draw_key_value(lv_obj_t *parent, const cJSON *node)
         } else {
             paragraph(pair, &ui_font_body, UI_TEXT, text, true);
         }
+    }
+}
+
+// The large digits have few characters
+static const lv_font_t *ring_font(const char *text)
+{
+    return strspn(text, "0123456789%+,-./: hms") == strlen(text) ? &ui_font_number : &ui_font_title;
+}
+
+static void draw_progress(lv_obj_t *parent, const cJSON *node)
+{
+    double max = number_of(node, "max", 100), value = number_of(node, "value", 0);
+    double part = max > 0 ? LV_CLAMP(0, value / max, 1) : 0;
+    lv_color_t color = is(node, "tone", "neutral") ? UI_TEXT_2 : tone_of(node, UI_BLUE);
+    const char *label = text_of(node, "label"), *caption = text_of(node, "caption");
+    lv_obj_t *box = column(parent, UI_GAP_S);
+    if (is(node, "style", "ring")) {
+        lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_t *ring = ui_ring(box, RING, 18, color);
+        ui_ring_set(ring, part * 1000, false);
+        lv_obj_center(ui_text(ring, ring_font(label), UI_TEXT, label));
+        lv_obj_align(ui_text(ring, &ui_font_caption, UI_TEXT_2, caption), LV_ALIGN_CENTER, 0, 54);
+        return;
+    }
+    if (label[0] || caption[0]) {
+        lv_obj_t *texts = line(box, UI_GAP);
+        lv_obj_set_flex_align(texts, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
+        paragraph(texts, &ui_font_body, UI_TEXT, label, true);
+        paragraph(texts, &ui_font_caption, UI_TEXT_2, caption, true);
+    }
+    lv_obj_t *track = ui_box(box);
+    lv_obj_set_size(track, lv_pct(100), 14);
+    lv_obj_set_style_radius(track, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(track, UI_SURFACE_2, 0);
+    lv_obj_set_style_bg_opa(track, LV_OPA_COVER, 0);
+    if (part > 0) {
+        lv_obj_t *fill = ui_box(track);
+        lv_obj_set_size(fill, lv_pct(LV_MAX(part * 100, 1)), 14);
+        lv_obj_set_style_min_width(fill, 14, 0);
+        lv_obj_set_style_radius(fill, LV_RADIUS_CIRCLE, 0);
+        lv_obj_set_style_bg_color(fill, color, 0);
+        lv_obj_set_style_bg_opa(fill, LV_OPA_COVER, 0);
     }
 }
 
@@ -823,6 +892,8 @@ static void draw(place_t place, lv_obj_t *parent, const cJSON *node, bool side_b
         add_avatar(parent, node);
     } else if (strcmp(type, "key_value") == 0) {
         draw_key_value(parent, node);
+    } else if (strcmp(type, "progress") == 0) {
+        draw_progress(parent, node);
     } else if (strcmp(type, "coin_amount") == 0) {
         bui_format_coins(text, sizeof(text), number_of(node, "amount", 0), flag(node, "signed"));
         paragraph(parent, font_of(node), tone_of(node, UI_TEXT), text, side_by_side);
@@ -877,6 +948,73 @@ static void draw_children(place_t place, lv_obj_t *parent, const cJSON *children
 
 // ---- Page ----
 
+static const input_t *find_input(const page_t *page, const char *name)
+{
+    for (int i = 0; name[0] && i < page->input_count; i++) {
+        if (is(page->inputs[i].binding->node, "name", name)) {
+            return &page->inputs[i];
+        }
+    }
+    return NULL;
+}
+
+static void show_selected(page_t *page, bool scroll)
+{
+    const input_t *selected = find_input(page, page->selected);
+    for (int i = 0; i < page->input_count; i++) {
+        lv_obj_t *group = page->inputs[i].group;
+        lv_obj_set_style_outline_width(group, &page->inputs[i] == selected ? 4 : 0, 0);
+        lv_obj_set_style_outline_pad(group, -4, 0); // inside, as anything around the card would be cut off
+        lv_obj_set_style_outline_color(group, UI_BLUE, 0);
+    }
+    if (selected && scroll) {
+        lv_obj_scroll_to_view_recursive(selected->group, LV_ANIM_ON);
+    }
+}
+
+void bui_view_select_next(bui_view_t *page)
+{
+    const input_t *selected = find_input(page, page->selected);
+    int next = selected ? selected - page->inputs + 1 : 0;
+    strlcpy(page->selected, next < page->input_count ? text_of(page->inputs[next].binding->node, "name") : "",
+            sizeof(page->selected));
+    show_selected(page, true);
+}
+
+bool bui_view_step(bui_view_t *page, const char *name, int by)
+{
+    const input_t *input = find_input(page, name && name[0] ? name : page->selected);
+    if (input == NULL) {
+        return false;
+    }
+    binding_t *binding = input->binding;
+    const cJSON *node = binding->node;
+    const cJSON *value = get(get(page->forms, text_of(binding->form, "id")), text_of(node, "name"));
+    lv_obj_t *row = NULL; // to press, for what is not a stepper
+    if (is(node, "type", "stepper")) {
+        if (step(binding, by)) {
+            on_edited(binding);
+        }
+    } else if (is(node, "type", "toggle")) {
+        row = by && cJSON_IsTrue(value) != (by > 0) ? lv_obj_get_child(input->group, 0) : NULL;
+    } else {
+        const char *chosen = cJSON_GetStringValue(value);
+        const cJSON *options = get(node, "options"), *option;
+        int count = cJSON_GetArraySize(options), place = by > 0 ? -1 : count, i = 0;
+        cJSON_ArrayForEach(option, options) {
+            place = chosen && is(option, "value", chosen) ? i : place;
+            i++;
+        }
+        place += by;
+        row = by && place >= 0 && place < count ? lv_obj_get_child(input->group, 2 * place) // lines between them
+                                                  : NULL;
+    }
+    if (row) {
+        lv_obj_send_event(row, LV_EVENT_CLICKED, NULL);
+    }
+    return true;
+}
+
 static void on_deleted(lv_event_t *event)
 {
     page_t *page = lv_event_get_user_data(event);
@@ -913,6 +1051,7 @@ bool bui_view_show(bui_view_t *page, cJSON *document)
     page->document = document;
     page->forms = cJSON_CreateObject();
     page->edited = false;
+    page->input_count = 0;
     ui_page_set_title(page->content, text_of(document, "title"));
 
     // The screen is too small to keep the toolbar and the footer in view
@@ -924,6 +1063,7 @@ bool bui_view_show(bui_view_t *page, cJSON *document)
     draw_children(place, page->content, get(document, "footer"), false);
     lv_obj_update_layout(page->content);
     lv_obj_scroll_to_y(page->content, scrolled, LV_ANIM_OFF);
+    show_selected(page, false);
     return true;
 }
 

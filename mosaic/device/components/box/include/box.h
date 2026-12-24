@@ -17,7 +17,7 @@ extern "C" {
 // were built with. Add 1 whenever something is added, so that older systems refuse newer apps.
 // After an incompatible change, such as a removed function, a changed struct or another LVGL
 // version, also set BOX_API_OLDEST to the new number: all older apps then need to be rebuilt.
-#define BOX_API        4
+#define BOX_API        5
 #define BOX_API_OLDEST 1
 
 // ---- Start -----------------------------------------------------------------------------------
@@ -43,6 +43,7 @@ typedef enum {
     BOX_SOUND_TICK,  // short, for feedback
     BOX_SOUND_UP,    // rising chime: begin, success
     BOX_SOUND_DOWN,  // falling chime: finished, time to rest
+    BOX_SOUND_NOTICE, // two quick high notes: there is news
 } box_sound_t;
 
 // Plays in the background at the user's volume.
@@ -67,11 +68,11 @@ void box_screen_keep_on(bool keep_on);
 // Back to full brightness, for example because something needs attention.
 void box_screen_wake(void);
 
-// ---- KEY button on the case --------------------------------------------------------------------
+// ---- KEY button on the case, marked + ----------------------------------------------------------
 
 typedef void (*box_key_cb_t)(void);
 
-// Either may be NULL. Holding for 0.6 s counts as a long press.
+// Either may be NULL. Holding for 0.6 s counts as a long press. With both NULL, the system decides.
 void box_key_set(box_key_cb_t on_click, box_key_cb_t on_long_press);
 
 // ---- Battery -----------------------------------------------------------------------------------

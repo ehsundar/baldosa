@@ -20,6 +20,12 @@
       "port": 8080
     },
     {
+      "name": "mosaic",
+      "runtimeExecutable": "just",
+      "runtimeArgs": ["serve", "identity", "cms", "messaging", "mosaic", "bus"],
+      "port": 8092
+    },
+    {
       "name": "cms-web",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["-C", "cms/web", "dev"],

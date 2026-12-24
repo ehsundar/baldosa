@@ -43,6 +43,8 @@ characters, for ever.
 | `api` | The system it was made for: `api` in [`system.json`](../contracts/system.json). Older devices refuse it |
 | `permissions` | Capabilities it uses, §4. The store shows them |
 | `requires` | `"account"`: the device must be paired. If it is not, the system shows the pairing page first |
+| `data` | What the app has saved before it saves anything: `{"focus": 25}`. At most 2 KB |
+| `actions` | Named lists of actions, §2a |
 | `server` | A platform API with the screens and actions that are not in the package, §5 |
 | `screens` | By route. A part `:name` matches anything and is `{{route.name}}`. `/` comes first |
 
@@ -71,6 +73,47 @@ device draws BUI 1.0, and these rules are its own:
 A screen is drawn again when one of its values changes, but not under a finger, behind a dialog, or over a form that is
 half filled in.
 
+**Buttons.** A screen says with `keys` what the buttons on the case do while it is in front:
+
+```json
+"keys": {
+  "plus": { "click": { "type": "call", "action_id": "app.toggle" }, "hold": { "type": "call", "action_id": "app.skip" } },
+  "minus": { "click": { "type": "navigate", "route": "/week" } },
+  "power": { "click": { "type": "call", "action_id": "system.input.next" } }
+}
+```
+
+- Any action works, with placeholders. `plus` and `minus` have `click` and `hold` (0.6 s); without a `hold`, holding repeats the click. `power` has only `click`.
+- What a screen leaves out does the usual: `plus` scrolls up, `minus` down, `power` switches the screen off. This also holds for screens from a server.
+- While the screen is off, a button only switches it on. While a dialog is open, buttons do nothing.
+- For forms: `system.input.step` with a `name` changes that stepper, toggle or choice by `by` steps, or on and off. Without a `name` it changes the
+  selected input, and scrolls if there is none. `system.input.next` selects the next one. Settings uses these three.
+
+Try them without touching the case: `./dev send "key plus"`, `"key minus long"`, `"key power"`.
+
+## 2a. Actions of an app
+
+`actions` in the package has lists of actions by name, and `app.<name>` runs one from anywhere an action can be: a tap, a button, or the end of a timer.
+
+```json
+"actions": {
+  "toggle": [
+    { "$if": "timer.active", "type": "call", "action_id": "system.timer.toggle" },
+    { "$unless": "timer.active", "type": "call", "action_id": "app.start" }
+  ],
+  "start": [
+    { "type": "call", "action_id": "system.timer.start",
+      "params": { "minutes": { "$value": "data.focus" }, "label": "Focus", "done": "app.finished" } }
+  ],
+  "finished": [{ "type": "call", "action_id": "system.history.add", "params": { "key": "sessions", "by": 1 } }]
+}
+```
+
+- Placeholders and conditions are looked up when a step runs, so a step sees what the ones before it have changed.
+- A list may run another one, four deep at most.
+- `done` of a timer also runs while the app is closed. Then only `call` works, and there is no page to change.
+- [Pomodoro](../apps/pomodoro/app.json) is made of these.
+
 ## 3. Placeholders
 
 They look values up; there is nothing to compute with. The rules are in Rust and in C, and
@@ -92,11 +135,11 @@ packages against it, and the device checks again when an action runs, also one t
 
 | Permission | Values | Actions |
 |---|---|---|
-| none | `clock`, `battery`, `app`, `route`, `account.paired` | `system.app.close` |
+| none | `clock`, `battery`, `app`, `route`, `account.paired` | `system.app.close`, `system.page.scroll`, `system.input.next`, `.step` |
 | `sound` | | `system.sound.play` |
 | `screen` | | `system.screen.keep_on` |
-| `timer` | `timer` | `system.timer.start`, `.stop`: one timer for the device; it rings over any app |
-| `storage` | `data`, the app's own | `system.data.set`, `.add`, `.clear`: 4 KB of JSON, deleted with the app |
+| `timer` | `timer`, the app's own | `system.timer.start`, `.toggle` (pause and go on), `.stop`: one timer for each app; it rings over any app |
+| `storage` | `data`, the app's own; `history` | `system.data.set`, `.add` (starting again at `wrap`), `.toggle`, `.clear`; `system.history.add` counts per day for a week, once the date is set. 4 KB of JSON, deleted with the app |
 | `account` | `account.owner` | |
 | `settings` ● | `settings`, `device` | `system.settings.set`, `system.clock.edit` |
 | `wifi` ● | `wifi.networks` | `system.wifi.remove` |
@@ -195,6 +238,8 @@ Every change is on the [bus](../../bus/docs/bus.md), published in its transactio
 | `mosaic.app.published`, `.withdrawn` | app |
 | `mosaic.app.installed`, `.uninstalled`, `.updated` | device |
 | `mosaic.firmware.published`, `.withdrawn` ([firmware](firmware.md)) | `firmware` |
+| `mosaic.notification.requested` ([notifications](notifications.md)) | none |
+| `mosaic.notification.opened` | device |
 
 ## Open questions
 

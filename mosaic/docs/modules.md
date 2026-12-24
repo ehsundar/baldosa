@@ -1,6 +1,6 @@
 # Native modules
 
-Most apps are BUI screens and need no code: see [apps](apps.md). A module is an app in C, for what BUI cannot draw, such as Pomodoro's ring. It can do anything the board can, so modules are not in the store: they are installed over USB.
+Most apps are BUI screens and need no code: see [apps](apps.md). A module is an app in C, for what BUI cannot draw, such as a game. None of our apps is one any more ([ADR-0054](../../docs/adr/0054-named-actions-and-buttons-in-packages.md)). It can do anything the board can, so modules are not in the store: they are installed over USB.
 
 A module has only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../device/os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0046](../../docs/adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md).
 
@@ -44,7 +44,7 @@ Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to 
 
 1. The system calls `app_main()`. It must call `ui_nav_root()` and return soon.
 2. From then on, the app runs in LVGL callbacks and timers. One app runs at a time, and never in the background.
-3. When the user swipes up from the bottom edge, all its screens are deleted. Save what should survive in `LV_EVENT_DELETE` of the root screen, as Pomodoro does.
+3. When the user swipes up from the bottom edge, all its screens are deleted. Save what should survive in `LV_EVENT_DELETE` of the root screen.
 4. Its LVGL timers, KEY button functions and commands are removed, and then its code and variables are gone.
 
 The app has to clean up the rest itself: memory from `malloc()`, and animations on anything but an LVGL object.

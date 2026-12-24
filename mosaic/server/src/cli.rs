@@ -6,13 +6,16 @@ use std::{
 };
 
 use anyhow::Context;
-use clap::Subcommand;
+use clap::{Args, Subcommand};
+use time::{OffsetDateTime, format_description::well_known::Rfc3339};
+use uuid::Uuid;
 
 use crate::{
     app::AppState,
     apps::{self, Published},
     config::Config,
     firmware, jobs,
+    notifications::{self, Audience, Notification, Sound},
     package::{self, Checked},
 };
 
@@ -31,9 +34,54 @@ pub enum Command {
     Publish { folder: PathBuf },
     /// Take an app out of the store and off every device.
     Withdraw { app: String },
+    /// Send a notification to devices, now or later (mosaic/docs/notifications.md).
+    Notify(Notify),
     /// Versions of the device's own system.
     #[command(subcommand)]
     Firmware(Firmware),
+}
+
+#[derive(Debug, Args)]
+pub struct Notify {
+    #[arg(long)]
+    title: String,
+    #[arg(long, default_value = "")]
+    text: String,
+    /// The app a tap opens; `home` is the launcher.
+    #[arg(long, default_value = "home")]
+    app: String,
+    /// The screen of that app.
+    #[arg(long, default_value = "/")]
+    route: String,
+    #[arg(long, value_enum, default_value = "notice")]
+    sound: Sound,
+    #[command(flatten)]
+    to: To,
+    /// When, as in 2027-01-31T09:00:00Z. The devices are looked up then, not now.
+    #[arg(long, value_parser = rfc3339)]
+    at: Option<OffsetDateTime>,
+}
+
+/// Exactly one of these.
+#[derive(Debug, Args)]
+#[group(required = true, multiple = false)]
+pub struct To {
+    /// Devices by the code they show, whoever owns them.
+    #[arg(long, value_name = "CODE", num_args = 1..)]
+    device: Vec<String>,
+    /// The devices of these people.
+    #[arg(long, value_name = "UUID", num_args = 1..)]
+    user: Vec<Uuid>,
+    /// Devices with this app.
+    #[arg(long, value_name = "ID")]
+    with_app: Option<String>,
+    /// Every device.
+    #[arg(long)]
+    everyone: bool,
+}
+
+fn rfc3339(s: &str) -> Result<OffsetDateTime, String> {
+    OffsetDateTime::parse(s, &Rfc3339).map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Subcommand)]
@@ -109,9 +157,51 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
             );
             println!("{app} is withdrawn");
         }
+        Command::Notify(command) => notify(config, command).await?,
         Command::Firmware(command) => run_firmware(config, command).await?,
     }
     Ok(ExitCode::SUCCESS)
+}
+
+async fn notify(config: Config, command: Notify) -> anyhow::Result<()> {
+    let Notify {
+        title,
+        text,
+        app,
+        route,
+        sound,
+        to,
+        at,
+    } = command;
+    if let Some(at) = at {
+        anyhow::ensure!(at > OffsetDateTime::now_utc(), "{at} has passed");
+    }
+    let db = crate::connect(&config).await?;
+    let to = if let Some(app) = to.with_app {
+        Audience::App(app)
+    } else if !to.device.is_empty() {
+        Audience::Devices(notifications::devices_with_codes(&db, &to.device).await?)
+    } else if !to.user.is_empty() {
+        Audience::Users(to.user)
+    } else {
+        Audience::Everyone(to.everyone)
+    };
+    let notification = Notification {
+        app,
+        route,
+        title,
+        text,
+        sound,
+    };
+    let state = AppState::new(config, db)?;
+    // As for firmware: a message without the subscription reaches nobody
+    jobs::build(&state).await?;
+    let id = notifications::request(&state, &notification, &to, at).await?;
+    match at {
+        Some(at) => println!("{id} is sent at {}", at.format(&Rfc3339)?),
+        None => println!("{id} is on its way"),
+    }
+    Ok(())
 }
 
 async fn run_firmware(config: Config, command: Firmware) -> anyhow::Result<()> {
@@ -165,4 +255,43 @@ async fn run_firmware(config: Config, command: Firmware) -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+
+    use super::*;
+
+    #[derive(Debug, Parser)]
+    struct Cli {
+        #[command(subcommand)]
+        command: Command,
+    }
+
+    fn notify(args: &str) -> Result<Notify, clap::Error> {
+        let args = format!("mosaic notify --title Hello {args}");
+        match Cli::try_parse_from(args.split_whitespace())?.command {
+            Command::Notify(n) => Ok(n),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_notification_has_exactly_one_audience() {
+        let n = notify("--device ABCD-EFGH JKMNPQRS --device TUVW-XYZ2").unwrap();
+        assert_eq!(n.to.device.len(), 3);
+        assert_eq!((n.app.as_str(), n.route.as_str()), ("home", "/"));
+        assert_eq!(n.sound, Sound::Notice);
+        assert!(notify("--everyone --sound none --at 2027-01-31T09:00:00+01:00").is_ok());
+        for wrong in [
+            "",
+            "--everyone --with-app timer",
+            "--user ana",
+            "--everyone --at tomorrow",
+            "--everyone --sound gong",
+        ] {
+            assert!(notify(wrong).is_err(), "{wrong}");
+        }
+    }
 }

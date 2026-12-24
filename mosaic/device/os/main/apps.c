@@ -194,6 +194,14 @@ const char *apps_install(const uint8_t *package, size_t size)
     return renamed ? NULL : "It could not be saved.";
 }
 
+void apps_replaced(const char *id)
+{
+    char path[48];
+    get_path(id, path);
+    unlink(path);
+    scan();
+}
+
 void apps_remove(const char *id)
 {
     char path[48];

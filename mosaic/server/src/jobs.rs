@@ -5,12 +5,21 @@
 //! | `mosaic.packages` | `mosaic.app.published` | [`write_package`] |
 //! | `mosaic.packages-withdrawn` | `mosaic.app.withdrawn` | [`write_package`] |
 //! | `mosaic.firmware` | `mosaic.firmware.*` | [`write_latest_firmware`] |
+//! | `mosaic.notifications` | `messaging.device.notify` | [`notify_person`] |
+//! | `mosaic.notifications-fan-out` | `mosaic.notification.requested` | [`notify_audience`] |
+//! | `mosaic.notifications-prune` | `mosaic.notifications.prune`, a schedule | [`prune_notifications`] |
 
-use bus::{Bus, Ctx, Delivered, HandlerError, HandlerResult, Outcome};
+use bus::{Bus, Ctx, Delivered, Every, HandlerError, HandlerResult, Outcome};
 use media::storage::{CACHE_MUTABLE, JSON, ObjectStore};
 use serde::Deserialize;
+use uuid::Uuid;
 
-use crate::{SCHEMA, app::AppState, events, firmware};
+use crate::{
+    SCHEMA,
+    app::AppState,
+    events, firmware,
+    notifications::{self, Audience, Notification},
+};
 
 /// Declares mosaic's subscriptions on the (migrated) database and returns the bus to run.
 pub async fn build(state: &AppState) -> Result<Bus, bus::Error> {
@@ -25,6 +34,22 @@ pub async fn build(state: &AppState) -> Result<Bus, bus::Error> {
     .subscribe("packages", events::APP_PUBLISHED, write_package)
     .subscribe("packages-withdrawn", events::APP_WITHDRAWN, write_package)
     .subscribe("firmware", events::FIRMWARE, write_latest_firmware)
+    .subscribe("notifications", events::DEVICE_NOTIFY, notify_person)
+    .subscribe(
+        "notifications-fan-out",
+        events::NOTIFICATION_REQUESTED,
+        notify_audience,
+    )
+    .subscribe(
+        "notifications-prune",
+        events::NOTIFICATIONS_PRUNE,
+        prune_notifications,
+    )
+    .schedule(
+        "notifications-prune",
+        events::NOTIFICATIONS_PRUNE,
+        Every::secs(config.notifications.prune_secs),
+    )
     .build()
     .await
 }
@@ -34,11 +59,14 @@ struct AboutApp {
     app_id: String,
 }
 
-fn state_with_bucket(ctx: &Ctx) -> Result<AppState, HandlerError> {
-    let state = ctx
-        .state::<AppState>()
+fn state(ctx: &Ctx) -> Result<AppState, HandlerError> {
+    ctx.state::<AppState>()
         .cloned()
-        .ok_or_else(|| HandlerError::fatal("the bus was built without mosaic's state"))?;
+        .ok_or_else(|| HandlerError::fatal("the bus was built without mosaic's state"))
+}
+
+fn state_with_bucket(ctx: &Ctx) -> Result<AppState, HandlerError> {
+    let state = state(ctx)?;
     if !state.config.storage_on() {
         return Err(HandlerError::retry(
             "there is no bucket yet: set mosaic.storage",
@@ -107,4 +135,57 @@ pub async fn write_package(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         .await
         .map_err(HandlerError::retry)?;
     Ok(Outcome::done_with(row.version))
+}
+
+impl From<notifications::Error> for HandlerError {
+    fn from(e: notifications::Error) -> Self {
+        match e {
+            notifications::Error::Refused(r) => Self::fatal(r),
+            notifications::Error::Database(e) => e.into(),
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct NotifyPerson {
+    dispatch_id: Uuid,
+    user_id: Uuid,
+    notification: Notification,
+}
+
+/// A message to a person, for every device they have now. The result is how many got it.
+pub async fn notify_person(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let state = state(ctx)?;
+    let m = msg.payload_as::<NotifyPerson>()?;
+    let to = Audience::Users(vec![m.user_id]);
+    let added =
+        notifications::add(ctx.tx(), &state.config, m.dispatch_id, &m.notification, &to).await?;
+    Ok(Outcome::done_with(added))
+}
+
+#[derive(Deserialize)]
+struct NotifyAudience {
+    notification: Notification,
+    to: Audience,
+}
+
+/// mosaic's own notifications, for everyone the audience has now. The result is how many devices got it.
+pub async fn notify_audience(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let state = state(ctx)?;
+    let m = msg.payload_as::<NotifyAudience>()?;
+    let added = notifications::add(
+        ctx.tx(),
+        &state.config,
+        msg.message_id,
+        &m.notification,
+        &m.to,
+    )
+    .await?;
+    Ok(Outcome::done_with(added))
+}
+
+pub async fn prune_notifications(ctx: &mut Ctx, _msg: &Delivered) -> HandlerResult {
+    let keep_days = state(ctx)?.config.notifications.keep_days;
+    let deleted = notifications::prune(ctx.tx(), keep_days).await?;
+    Ok(Outcome::done_with(deleted))
 }

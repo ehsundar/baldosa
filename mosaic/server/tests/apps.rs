@@ -60,7 +60,7 @@ async fn store(
             .method(method)
             .uri(format!("/v1/device/ui{path}"))
             .header("x-mosaic-device", format!("{}:{}", d.hardware_id, d.secret))
-            .header("x-mosaic-api", "1")
+            .header("x-mosaic-api", "2")
             .header("x-auth-user-id", user.to_string())
             .header("x-auth-email", "ana@example.com")
             .header("x-auth-permissions", "mosaic.store.*")

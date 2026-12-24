@@ -5,7 +5,7 @@
 #include "cJSON.h"
 #include "runtime.h"
 
-#define SYSTEM_API         1 // `api` in system.json
+#define SYSTEM_API         2 // `api` in system.json
 #define SYSTEM_DATA_FOLDER "/files/data"
 
 // Everything this app may see. `route` has the parameters of its route and is copied; it may be NULL.
@@ -20,5 +20,6 @@ void system_refresh(const app_t *app, const char *key);
 // What the app has saved. Free the result.
 cJSON *system_load(const char *id);
 void system_forget(const char *id);
+void system_stop_timer(const char *id);
 
 void system_init(void);

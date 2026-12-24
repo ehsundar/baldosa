@@ -189,7 +189,11 @@ static bool run_command(char *line)
     box_lock();
     bool found = true;
     if (strcmp(line, "key") == 0) {
-        box_key_simulate(strcmp(args, "long") == 0);
+        // "key [plus|minus|power] [long]"
+        box_key_simulate(strstr(args, "minus")   ? BOX_KEY_MINUS
+                         : strstr(args, "power") ? BOX_KEY_POWER
+                                                 : BOX_KEY_PLUS,
+                         strstr(args, "long") ? BOX_PRESS_HOLD : BOX_PRESS_CLICK);
     } else if (strcmp(line, "time") == 0 && atoll(args) > 0) {
         time_t local = atoll(args);
         struct tm fields;

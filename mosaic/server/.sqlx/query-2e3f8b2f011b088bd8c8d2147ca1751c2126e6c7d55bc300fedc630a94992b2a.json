@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO notifications\n             (device_id, user_id, request_id, app_id, route, title, body, sound, expires_at)\n         SELECT a.device_id, a.user_id, $1, $2, $3, $4, $5, $6, now() + make_interval(secs => $7::bigint)\n           FROM (SELECT id AS device_id, NULL::uuid AS user_id FROM devices WHERE id = ANY($8::uuid[])\n                 UNION ALL\n                 SELECT id, owner_id FROM devices WHERE owner_id = ANY($9::uuid[])\n                 UNION ALL\n                 SELECT device_id, NULL FROM installs WHERE app_id = $10 AND NOT $11::bool\n                 UNION ALL\n                 SELECT id, NULL FROM devices WHERE $11::bool) a\n         ON CONFLICT (device_id, request_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "UuidArray",
+        "UuidArray",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2e3f8b2f011b088bd8c8d2147ca1751c2126e6c7d55bc300fedc630a94992b2a"
+}

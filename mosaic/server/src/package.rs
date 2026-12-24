@@ -20,6 +20,8 @@ const ICON_PX: u32 = 124;
 const ID_MAX: usize = 15;
 /// The capability that needs no permission.
 const BASIC: &str = "basic";
+/// What a part of a route is while a package is checked. `system.json` has an app of this name.
+const ROUTE_SAMPLE: &str = "sample";
 
 #[derive(Debug, Deserialize)]
 struct Capability {
@@ -89,6 +91,12 @@ pub struct Package {
     /// A PNG in Base64. Not in `app.json`: it is the file `icon.png` next to it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// What the app has saved before it saves anything: `data`.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub data: Map<String, Value>,
+    /// Lists of actions with placeholders, by name. `app.<name>` runs one, step by step.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub actions: BTreeMap<String, Vec<Value>>,
     /// BUI screens with placeholders, by route. A part `:name` of a route matches anything.
     pub screens: BTreeMap<String, Value>,
 }
@@ -129,6 +137,16 @@ pub fn check(
             continue;
         }
         check_screen(&package, route, screen, limits, &mut problems);
+    }
+    for (name, steps) in &package.actions {
+        if steps.iter().map(depth).max() > Some(limits.depth) {
+            problems.push(format!(
+                "actions {name:?}: nested deeper than {}",
+                limits.depth
+            ));
+            continue;
+        }
+        check_steps(&package, name, steps, limits, &mut problems);
     }
     let json = serde_json::to_string(&package).map_err(|e| Refused(vec![e.to_string()]))?;
     if json.len() > limits.package_bytes {
@@ -206,6 +224,16 @@ fn check_manifest(p: &Package, system: bool, limits: &AppLimits, problems: &mut 
     if !p.screens.contains_key("/") && p.server.is_none() {
         problems.push("screens: \"/\" is missing".into());
     }
+    if p.actions.len() > limits.actions {
+        problems.push(format!("actions: at most {}", limits.actions));
+    }
+    let saved = serde_json::to_vec(&p.data).map_or(usize::MAX, |v| v.len());
+    if saved > limits.data_bytes {
+        problems.push(format!("data: at most {} bytes", limits.data_bytes));
+    }
+    if !p.data.is_empty() && !p.permissions.iter().any(|name| name == "storage") {
+        problems.push("data: needs the permission \"storage\"".into());
+    }
     if p.screens.len() > limits.screens {
         problems.push(format!("screens: at most {}", limits.screens));
     }
@@ -251,13 +279,126 @@ fn sample(p: &Package, pattern: &str) -> Value {
     for capability in allowed.filter_map(|name| CONTRACT.capabilities.get(name)) {
         data.extend(capability.data.clone());
     }
+    if let Some(Value::Object(saved)) = data.get_mut("data") {
+        saved.extend(p.data.clone());
+    }
+    if let Some(Value::Object(history)) = data.get_mut("history") {
+        let mut keys = BTreeSet::new();
+        p.actions
+            .values()
+            .flatten()
+            .chain(p.screens.values())
+            .for_each(|node| find_history(node, &mut keys));
+        for key in keys {
+            let day = json!({ "name": "Today", "value": 1 });
+            history.insert(key, json!({ "today": 1, "most": 1, "days": [day] }));
+        }
+    }
     let route: Map<String, Value> = pattern
         .split('/')
         .filter_map(|part| part.strip_prefix(':'))
-        .map(|name| (name.to_owned(), json!("sample")))
+        .map(|name| (name.to_owned(), json!(ROUTE_SAMPLE)))
         .collect();
     data.insert("route".into(), Value::Object(route));
     Value::Object(data)
+}
+
+/// What the app counts per day: the keys of its `system.history.add` calls.
+fn find_history(node: &Value, keys: &mut BTreeSet<String>) {
+    if node.get("action_id").and_then(Value::as_str) == Some("system.history.add")
+        && let Some(key) = node.pointer("/params/key").and_then(Value::as_str)
+    {
+        keys.insert(key.to_owned());
+    }
+    match node {
+        Value::Array(entries) => entries.iter().for_each(|e| find_history(e, keys)),
+        Value::Object(o) => o.values().for_each(|v| find_history(v, keys)),
+        _ => {}
+    }
+}
+
+/// An action on its own: BUI's rules, then the device's.
+fn check_action(p: &Package, action: &Value, limits: &AppLimits, problem: &mut impl FnMut(String)) {
+    check_nodes(p, action, problem);
+    // BUI checks whole documents
+    let document = json!({
+        "bui": "1.0", "id": "action", "route": "/", "presentation": "push",
+        "body": [{ "type": "button", "label": "Key", "action": action }],
+    });
+    match serde_json::from_value::<bui::Screen>(document) {
+        Err(e) => problem(format!("not a BUI action: {e}")),
+        Ok(screen) => {
+            if let Err(e) = screen.validate(&policy(limits)) {
+                e.issues.into_iter().for_each(|i| problem(i.message));
+            }
+        }
+    }
+}
+
+fn check_steps(
+    p: &Package,
+    name: &str,
+    steps: &[Value],
+    limits: &AppLimits,
+    problems: &mut Vec<String>,
+) {
+    let mut problem = |text: String| problems.push(format!("actions {name:?}: {text}"));
+    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+        problem("names use a-z and _".into());
+    }
+    if steps.len() > limits.steps {
+        problem(format!("at most {} steps", limits.steps));
+    }
+    let data = sample(p, "/");
+    let steps = Value::Array(steps.to_vec());
+    let mut unknown = BTreeSet::new();
+    find_unknown_paths(&steps, &data, &mut unknown);
+    for path in unknown {
+        problem(format!(
+            "nothing is called {path:?}, or a permission is missing"
+        ));
+    }
+    let expanded = template::expand_everything(&steps, &data).unwrap_or_default();
+    for step in expanded.as_array().into_iter().flatten() {
+        check_action(p, step, limits, &mut problem);
+    }
+}
+
+/// What the buttons on the case do while a screen is in front: `{"plus": {"click": <action>}}`.
+fn check_keys(p: &Package, keys: &Value, limits: &AppLimits, problem: &mut impl FnMut(String)) {
+    let Some(keys) = keys.as_object() else {
+        return problem("keys: must be an object".into());
+    };
+    for (key, presses) in keys {
+        let allowed: &[&str] = match key.as_str() {
+            "plus" | "minus" => &["click", "hold"],
+            // Holding it switches the device off
+            "power" => &["click"],
+            _ => &[],
+        };
+        let Some(presses) = presses.as_object().filter(|_| !allowed.is_empty()) else {
+            problem(format!(
+                "keys: {key:?} is not \"plus\", \"minus\" or \"power\" with an object"
+            ));
+            continue;
+        };
+        for (press, action) in presses {
+            if allowed.contains(&press.as_str()) {
+                check_action(p, action, limits, &mut |text| {
+                    problem(format!("keys {key}.{press}: {text}"))
+                });
+            } else {
+                problem(format!("keys: {key:?} has no {press:?}"));
+            }
+        }
+    }
+}
+
+fn policy(limits: &AppLimits) -> Policy {
+    Policy {
+        max_document_bytes: limits.package_bytes,
+        insecure_media_hosts: Vec::new(),
+    }
 }
 
 fn check_screen(
@@ -292,16 +433,16 @@ fn check_screen(
     ] {
         document.entry(key).or_insert_with(|| json!(value));
     }
+    // The device's own, so BUI does not know it
+    if let Some(keys) = document.remove("keys") {
+        check_keys(p, &keys, limits, &mut problem);
+    }
     let document = Value::Object(document);
     check_nodes(p, &document, &mut problem);
     match serde_json::from_value::<bui::Screen>(document) {
         Err(e) => problem(format!("not a BUI screen: {e}")),
         Ok(screen) => {
-            let policy = Policy {
-                max_document_bytes: limits.package_bytes,
-                insecure_media_hosts: Vec::new(),
-            };
-            if let Err(e) = screen.validate(&policy) {
+            if let Err(e) = screen.validate(&policy(limits)) {
                 for issue in e.issues {
                     problem(format!("{}: {}", issue.path, issue.message));
                 }
@@ -310,14 +451,16 @@ fn check_screen(
     }
 }
 
-/// Paths that no capability of the package offers. What is under `data` is the app's own, and `item`
+/// Paths that no capability of the package offers. What is under `data` and `history` is the app's own, and `item`
 /// depends on where it is used.
 fn find_unknown_paths(node: &Value, data: &Value, unknown: &mut BTreeSet<String>) {
     let mut look_up = |path: &str| {
         let mut parts = path.split('.');
-        let own = path == "item" || path.starts_with("item.") || path.starts_with("data.");
+        let (first, rest) = path.split_once('.').unwrap_or((path, ""));
+        let saved = matches!(first, "data" | "history") && !rest.is_empty();
         let known = parts.try_fold(data, |v, key| v.get(key)).is_some();
-        if (!own || (path.starts_with("data.") && data.get("data").is_none())) && !known {
+        let own = first == "item" || (saved && data.get(first).is_some());
+        if !own && !known {
             unknown.insert(path.to_owned());
         }
     };
@@ -365,6 +508,10 @@ fn check_nodes(p: &Package, node: &Value, problem: &mut impl FnMut(String)) {
                 .and_then(Value::as_object);
             if id.starts_with("system.") {
                 check_call(p, id, given, problem);
+            } else if let Some(name) = id.strip_prefix("app.") {
+                if !p.actions.contains_key(name) {
+                    problem(format!("the app has no action {id:?}"));
+                }
             } else if p.server.is_none() {
                 problem(format!("{id:?} needs a \"server\""));
             }
@@ -410,7 +557,12 @@ fn check_call(
             Some(Value::Array(values)) => values.contains(value),
             Some(Value::String(kind)) => match kind.as_str() {
                 "text" => value.is_string(),
-                "integer" => value.is_i64(),
+                // A part of a route is text, and the device reads the number in it
+                "integer" => value.is_i64() || value == ROUTE_SAMPLE,
+                "action" => value
+                    .as_str()
+                    .and_then(|v| v.strip_prefix("app."))
+                    .is_some_and(|name| p.actions.contains_key(name)),
                 "boolean" => value.is_boolean(),
                 _ => value.is_string() || value.is_i64() || value.is_boolean(),
             },
@@ -460,7 +612,33 @@ mod tests {
     fn a_package_cannot_do_more_than_it_says() {
         assert_eq!(problems(|_| {}), "");
         type Case = (&'static str, fn(&mut Value));
-        let cases: [Case; 11] = [
+        let cases: [Case; 18] = [
+            ("the app has no action \"app.go\"", |a| {
+                a["screens"]["/"]["body"][0]["action"]["action_id"] = json!("app.go");
+            }),
+            (
+                "actions \"go\": \"system.timer.stop\" needs the permission",
+                |a| {
+                    a["actions"] =
+                        json!({ "go": [{ "type": "call", "action_id": "system.timer.stop" }] });
+                },
+            ),
+            ("not a BUI action", |a| {
+                a["actions"] = json!({ "go": [{ "type": "call" }] })
+            }),
+            ("keys plus.click: there is no screen", |a| {
+                a["screens"]["/"]["keys"] =
+                    json!({ "plus": { "click": { "type": "navigate", "route": "/x" } } });
+            }),
+            ("\"power\" has no \"hold\"", |a| {
+                a["screens"]["/"]["keys"] = json!({ "power": { "hold": { "type": "dismiss" } } });
+            }),
+            ("\"volume\" is not", |a| {
+                a["screens"]["/"]["keys"] = json!({ "volume": { "click": { "type": "dismiss" } } });
+            }),
+            ("data: needs the permission", |a| {
+                a["data"] = json!({ "n": 1 })
+            }),
             ("needs the permission \"sound\"", |a| {
                 a["permissions"] = json!([])
             }),
@@ -503,6 +681,34 @@ mod tests {
                 "expected {expected:?}, got {found:?}"
             );
         }
+    }
+
+    #[test]
+    fn actions_keys_and_history_pass() {
+        let found = problems(|a| {
+            a["permissions"] = json!(["storage", "timer"]);
+            a["data"] = json!({ "minutes": 25, "rest": false });
+            let app = |name: &str| json!({ "type": "call", "action_id": name });
+            a["actions"] = json!({
+                "start": [{ "$unless": "data.rest", "type": "call", "action_id": "system.timer.start",
+                    "params": { "minutes": { "$value": "data.minutes" }, "done": "app.finished" } }],
+                "finished": [
+                    { "type": "call", "action_id": "system.history.add", "params": { "key": "focus", "by": 25 } },
+                    app("app.start"),
+                ],
+            });
+            a["screens"] = json!({
+                "/": {
+                    "body": [{ "$each": "history.focus.days", "type": "row", "title": "{{item.name}}" }],
+                    "keys": { "plus": { "click": app("app.start"), "hold": app("system.timer.stop") },
+                              "power": { "click": { "type": "navigate", "route": "/start/5" } } },
+                },
+                "/start/:minutes": { "body": [{ "type": "button", "label": "Start", "action":
+                    { "type": "call", "action_id": "system.timer.start",
+                      "params": { "minutes": "{{route.minutes}}" } } }] },
+            });
+        });
+        assert_eq!(found, "");
     }
 
     /// What is only shown sometimes is checked all the same.

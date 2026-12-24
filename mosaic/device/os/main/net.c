@@ -16,7 +16,7 @@
 #include "system.h"
 
 #define JOBS       16
-#define LINGER_MS  15000 // the radio stays on for this long after the last job
+#define LINGER_S   15 // the radio stays on for this long after the last job
 #define SERVERS    2     // the platform and the bucket: a new secure connection takes a second
 
 static const char *TAG = "net";
@@ -29,6 +29,7 @@ typedef struct {
 } job_t;
 
 static QueueHandle_t jobs;
+static volatile int linger_s = LINGER_S;
 static bool task_running; // protected by the LVGL lock
 
 static void close_connections(void);
@@ -37,7 +38,7 @@ static void net_task(void *unused)
 {
     for (;;) {
         job_t job;
-        if (xQueueReceive(jobs, &job, pdMS_TO_TICKS(LINGER_MS))) {
+        if (xQueueReceive(jobs, &job, pdMS_TO_TICKS(linger_s * 1000))) {
             job.run(job.arg);
             continue;
         }
@@ -54,7 +55,7 @@ static void net_task(void *unused)
     vTaskDelete(NULL);
 }
 
-void net_start(void (*run)(void *arg), void *arg)
+bool net_start(void (*run)(void *arg), void *arg)
 {
     if (jobs == NULL) {
         jobs = xQueueCreate(JOBS, sizeof(job_t));
@@ -62,12 +63,15 @@ void net_start(void (*run)(void *arg), void *arg)
     job_t job = {run, arg};
     if (!xQueueSend(jobs, &job, 0)) {
         ESP_LOGE(TAG, "too many jobs, one is lost");
-        return;
+        return false;
     }
     if (!task_running) {
         task_running = xTaskCreate(net_task, "net", 10 * 1024, NULL, 3, NULL) == pdPASS;
     }
+    return true;
 }
+
+void net_set_linger(int seconds) { linger_s = LV_MAX(seconds, LINGER_S); }
 
 const char *net_join(void)
 {

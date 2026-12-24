@@ -36,5 +36,12 @@ bool bui_view_show(bui_view_t *view, cJSON *document);
 // Has the user changed a form that waits for its button? Drawing again would undo that.
 bool bui_view_is_edited(const bui_view_t *view);
 
+// For devices with buttons. Select the next input of the page, or none after the last one.
+void bui_view_select_next(bui_view_t *view);
+
+// Change an input as if the user had: a stepper by `by` steps, a toggle on or off, a choice to a later or an earlier
+// option. Without a name, the selected one. Returns false if there is none.
+bool bui_view_step(bui_view_t *view, const char *name, int by);
+
 // Open a screen document as a new page. Returns false, without opening anything, if it is not one.
 bool bui_page_push(const char *json, size_t size, bui_action_cb_t on_action, void *user_data);

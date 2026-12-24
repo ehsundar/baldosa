@@ -176,9 +176,9 @@ The PMU example runs the bus at 400 kHz. **[code]**
 
 | Case label | PCB label | Schematic | Signal | Behaviour |
 | --- | --- | --- | --- | --- |
-| `+`/KEY | IO18 | Key3 | GPIO18 | User button, active low |
-| PWR | PWR | Key1 | `PWRON` | Goes to the PMU, not a GPIO. Power on/off; custom actions come from AXP2101 key events |
-| BOOT/`-` | BOOT | Key2 | GPIO0 and `CHIP_PU` | Boot mode and debugging; related to startup/reset, use with caution |
+| `+`/KEY | IO18 | Key3 | GPIO18 | User button, active low. `plus` in packages |
+| PWR | PWR | Key1 | `PWRON` | Goes to the PMU, not a GPIO. Power on/off; custom actions come from AXP2101 key events: bit 3 of register `0x49` after a short press, once enabled in `0x41`. `power` in packages |
+| BOOT/`-` | BOOT | Key2 | GPIO0 and `CHIP_PU` | Boot mode and debugging; related to startup/reset, use with caution. Read like GPIO18 once the system runs: `minus` in packages |
 
 ## Board layout
 

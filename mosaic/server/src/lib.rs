@@ -1,6 +1,6 @@
 //! mosaic's server: the devices, who each is paired with, and their sessions (mosaic/docs/pairing.md); the
 //! app store and what is installed where (mosaic/docs/apps.md); the versions of the device's system
-//! (mosaic/docs/firmware.md).
+//! (mosaic/docs/firmware.md); the notifications devices ask for (mosaic/docs/notifications.md).
 //! That system itself is in mosaic/device.
 
 pub mod app;
@@ -15,6 +15,7 @@ pub mod events;
 pub mod firmware;
 pub mod identity;
 pub mod jobs;
+pub mod notifications;
 pub mod package;
 pub mod store_ui;
 pub mod template;

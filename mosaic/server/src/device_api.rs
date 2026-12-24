@@ -1,4 +1,4 @@
-//! What a device calls (mosaic/docs/pairing.md §3, mosaic/docs/apps.md §7). It signs its requests with
+//! What a device calls (mosaic/docs/pairing.md §3, mosaic/docs/apps.md §7, mosaic/docs/notifications.md §3). It signs its requests with
 //! `X-Mosaic-Device: <hardware id>:<secret>`; the gateway passes that on and adds no person, because the
 //! device sends no access token here.
 
@@ -11,12 +11,14 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
+use uuid::Uuid;
 
 use crate::{
     app::AppState,
     apps,
     devices::{self, Device, Registration},
     error::ApiError,
+    notifications::{self, Waiting},
 };
 
 pub const HEADER: &str = "x-mosaic-device";
@@ -84,7 +86,7 @@ async fn shown(state: &AppState, d: &Device) -> Shown {
 }
 
 /// Only for display, so it must not fail the request.
-async fn owner_name(state: &AppState, user: uuid::Uuid) -> String {
+async fn owner_name(state: &AppState, user: Uuid) -> String {
     match state.identity.person(user).await {
         Ok(Some(p)) => bui_server::gateway::display_name(p.name.as_deref(), &p.email),
         Ok(None) => "someone".to_owned(),
@@ -195,4 +197,42 @@ pub async fn sync_apps(
     }
     let wanted = apps::sync(&state, &d, &s.installed, &s.removed).await?;
     Ok(answer(serde_json::json!({ "apps": wanted })))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Report {
+    /// Ids of notifications it has shown, and of those that were tapped. It repeats them until this answers.
+    #[serde(default)]
+    shown: Vec<Uuid>,
+    #[serde(default)]
+    opened: Vec<Uuid>,
+}
+
+#[derive(Serialize)]
+struct Notifications {
+    notifications: Vec<Waiting>,
+    /// When to ask again.
+    poll_secs: u32,
+    battery_poll_secs: u32,
+}
+
+/// `POST /v1/device/notifications`: what it has shown, and what it is to show. With or without an owner.
+pub async fn notifications(
+    State(state): State<AppState>,
+    Calling(d): Calling,
+    Json(r): Json<Report>,
+) -> Result<Response, ApiError> {
+    let max = state.config.limits.notifications.report_ids;
+    if r.shown.len() > max || r.opened.len() > max {
+        return Err(ApiError::InvalidRequest(format!(
+            "at most {max} ids in shown and in opened"
+        )));
+    }
+    notifications::report(&state, d.id, &r.shown, &r.opened).await?;
+    Ok(answer(Notifications {
+        notifications: notifications::waiting(&state, &d).await?,
+        poll_secs: state.config.notifications.poll_secs,
+        battery_poll_secs: state.config.notifications.battery_poll_secs,
+    }))
 }

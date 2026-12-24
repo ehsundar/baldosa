@@ -8,11 +8,11 @@ What every app on this board needs besides its UI. The functions for apps are in
 | Sound | `box_sound_play()` | Synthesised chimes, played in the background |
 | Clock | `box_clock_*` | Local time from the RTC chip. Lost without power, so check `box_clock_is_set()` |
 | Screen | `box_screen_*` | Dims after 30 s and switches off after 2 min. The touch that wakes it presses nothing |
-| KEY button | `box_key_set()` | Click and long press |
+| Buttons | `box_key_set()`, `box_keys_set()` | Modules get click and long press of `+`; the rest is the system's. A press while the screen is off only switches it on |
 | Battery | `box_battery_read()` | Also disables the temperature measurement that disturbs charging |
 | Settings | `box_settings_add()` | Rows for all of the above, saved once for all apps |
 | Console | `box_console_add()` | Your own commands for `./dev send` |
-| Wi-Fi | `box_wifi_*` | System only. Up to 6 networks; joins the strongest. On only while something is loading, and 15 s longer |
+| Wi-Fi | `box_wifi_*` | System only. Up to 6 networks; joins the strongest. On only while something is loading, and 15 s longer; with power from USB it stays on for [notifications](notifications.md) |
 | Home gesture | `box_home_*` | System only. Swipe up from the bottom edge |
 
 A minimal app:
@@ -44,7 +44,8 @@ The system and all apps can be controlled over USB, without restarting it:
 | --- | --- |
 | `tap X Y` | Touch the screen |
 | `drag X1 Y1 X2 Y2 [MS]` | Swipe or scroll |
-| `key`, `key long` | Press the KEY button |
+| `key [plus\|minus\|power] [long]` | Press a button on the case, `plus` if none is named |
+| `notify APP ROUTE TITLE` | Show a notification ([notifications](notifications.md)). `notify` alone asks the server for new ones now |
 | `shot FILE.png` | Save exactly what is sent to the panel |
 | `time` | Set the clock to the Mac's local time (also `./dev time`) |
 | `info` | Free memory, current brightness and unused stack of the tasks that draw |
@@ -59,7 +60,7 @@ The system and all apps can be controlled over USB, without restarting it:
 
 Run several commands in one `send`: connecting takes a few seconds. Screenshots do not show brightness, real panel colours or how smooth animations are.
 
-Apps can add their own, for example `ff SECONDS` and `state` in the Pomodoro app.
+Modules can add their own with `box_console_add()`.
 
 ## Saved Wi-Fi networks
 

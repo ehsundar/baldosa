@@ -53,6 +53,7 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/device/pairing", delete(device_api::release))
         .route("/v1/device/token", post(device_api::token))
         .route("/v1/device/apps", post(device_api::sync_apps))
+        .route("/v1/device/notifications", post(device_api::notifications))
         .route("/v1/device/ui/screens/", get(store_ui::get_root_screen))
         .route("/v1/device/ui/screens/{*route}", get(store_ui::get_screen))
         .route(

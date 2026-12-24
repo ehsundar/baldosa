@@ -2,20 +2,24 @@
   "id": "counter",
   "name": "Counter",
   "summary": "Counts anything, one tap at a time, and remembers it.",
-  "version": 1,
-  "api": 1,
-  "permissions": ["storage", "sound"],
+  "version": 2,
+  "api": 2,
+  "permissions": ["storage"],
+  "data": { "count": 0 },
   "screens": {
     "/": {
       "title": "Counter",
+      "keys": {
+        "plus": { "click": { "type": "call", "action_id": "system.data.add", "params": { "key": "count", "by": 1 } } },
+        "minus": { "click": { "type": "call", "action_id": "system.data.add", "params": { "key": "count", "by": -1 } } }
+      },
       "body": [
         {
           "type": "vstack",
           "align": "centre",
           "spacing": "l",
           "children": [
-            { "$if": "data.count", "type": "text", "style": "title", "text": "{{data.count}}" },
-            { "$unless": "data.count", "type": "text", "style": "title", "text": "0" },
+            { "type": "text", "style": "title", "text": "{{data.count}}" },
             {
               "type": "button",
               "style": "primary",

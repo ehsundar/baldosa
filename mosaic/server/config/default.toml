@@ -60,6 +60,16 @@ retry_base_ms        = 5_000
 retry_max_ms         = 3_600_000
 max_attempts         = 30
 
+[notifications]
+# What devices are told about when to ask for notifications (mosaic/docs/notifications.md): on power, and on battery.
+poll_secs         = 30
+battery_poll_secs = 120
+# One that was not shown by then never is. 3 days.
+ttl_secs = 259_200
+# The history, shown or not, and how often older ones are deleted.
+keep_days  = 30
+prune_secs = 86_400
+
 [limits.bus]
 payload_bytes = 16_384
 headers_bytes = 4_096
@@ -72,6 +82,11 @@ error_bytes   = 4_000
 package_bytes = 98_304
 icon_bytes    = 32_768
 screens       = 32
+# Named lists of actions, and the steps of one.
+actions       = 32
+steps         = 16
+# What an app has saved before it saves anything. The device keeps 4 KB per app.
+data_bytes    = 2048
 # Levels of lists and objects in a screen.
 depth         = 32
 # The device keeps 32 and 256 bytes for these, with a zero at the end.
@@ -81,6 +96,16 @@ summary_bytes = 255
 per_device    = 24
 # APIs of the platform that a package may name as its `server`.
 servers = ["/mosaic/api/v1/device/ui"]
+
+[limits.notifications]
+# Characters that fit on the device.
+title = 60
+text  = 180
+# The device keeps 128 bytes for a route, with a zero at the end.
+route_bytes = 127
+# In one answer to a device, and ids in each list of one report.
+per_poll   = 5
+report_ids = 32
 
 [limits.firmware]
 # The device has 3 MB for its system (mosaic/device/board/partitions.csv).

@@ -406,6 +406,14 @@ bucket was switched on ([runbook](../platform/docs/runbooks/mosaic-apps.md)); th
 HTTPS to the server and the bucket at once, the device had only 7 KB of internal RAM left at the lowest. Next: Finexito on the device; review and signatures before other
 people publish.
 
+## mosaic: notifications, buttons, every app a package — 2026-12-24 (not released)
+
+[ADR-0053](adr/0053-notifications-on-the-device.md), [ADR-0054](adr/0054-named-actions-and-buttons-in-packages.md). Notifications reach devices by polling, from messaging
+(channel `device`, campaigns with `mosaic.notice`) or `baldosa mosaic notify`, now or later, and open an app at a route. Packages have named actions, a timer of
+their own and the buttons on the case. Pomodoro is a package; a new device shows only Settings and the store. BUI 1.4 has `progress`. Checked on the board against a local
+server. **Not checked:** how the sounds sound, and the real buttons (they were pressed over USB). **When releasing:** run `baldosa cms seed` afterwards for the wording of `mosaic.notice`. Devices need this firmware,
+over USB, because they do not look for new versions by themselves yet.
+
 ## mosaic — 2026-12-24 (live)
 
 [ADR-0047](adr/0047-mosaic-lives-in-this-repository.md) to [ADR-0049](adr/0049-device-sign-in.md),
