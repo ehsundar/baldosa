@@ -103,6 +103,21 @@ void app_main(void)
 
 An app never runs in the background. `box_alarm_add()` shows a card with a sound at a later time all the same. Save when things end, not how long they still take, and work out what has happened when the app opens: `catch_up()` in Pomodoro does that. A restart of the device forgets alarms.
 
+## Servers
+
+```c
+static void on_answer(int status, const box_values_t *answer, void *user_data) { ... }
+
+box_server_ask("/todos/api/v1/device/board?day=2026-12-24", NULL, on_answer, NULL);
+```
+
+The system joins Wi-Fi, signs the request as the device's owner and calls back, unless the app was closed. An app's server lets devices in only where it says so
+([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)). Keep in a file what has to arrive, and give it an id, because an answer may get lost: [`sync.c`](../device/apps/finexito/main/sync.c) in Finexito does both.
+
+## Recording
+
+`box_record_start()` and `box_record_stop()` make a WAV file in memory, a minute at most. Show that the device listens for as long as it does, as [`memo.c`](../device/apps/finexito/main/memo.c) does.
+
 ## Files
 
 ```c

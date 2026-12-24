@@ -210,6 +210,10 @@ pub struct AppConfig {
     /// ADR-0049): the app is trusted to have asked the person.
     #[serde(default)]
     pub device_sessions: bool,
+    /// What another app's devices may do here, with their own access tokens and only at `<api>/v1/device/…` (ADR-0059):
+    /// permission patterns of this app, given only to people who have them themselves. Empty: such tokens are refused.
+    #[serde(default, deserialize_with = "list")]
+    pub device_permissions: Vec<String>,
 }
 
 impl AppConfig {
@@ -233,6 +237,7 @@ impl std::fmt::Debug for AppConfig {
             .field("create_people", &self.create_people)
             .field("list_people", &self.list_people)
             .field("device_sessions", &self.device_sessions)
+            .field("device_permissions", &self.device_permissions)
             .finish_non_exhaustive()
     }
 }
@@ -320,8 +325,35 @@ impl Config {
         out
     }
 
+    /// Of `app`'s `device_permissions`, those that `roles` grant as well.
+    pub fn device_permissions_for(&self, roles: &[String], app: &str) -> Vec<String> {
+        let own = self.permissions_for(roles, app);
+        let covers = |have: &String, wanted: &String| {
+            have == "*"
+                || have == wanted
+                || have
+                    .strip_suffix('*')
+                    .is_some_and(|prefix| wanted.starts_with(prefix))
+        };
+        self.app(app)
+            .into_iter()
+            .flat_map(|a| &a.device_permissions)
+            .filter(|wanted| own.iter().any(|have| covers(have, wanted)))
+            .cloned()
+            .collect()
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         let invalid = |m: String| Err(ConfigError::Invalid(m));
+        for (id, app) in &self.apps {
+            for p in &app.device_permissions {
+                if !is_permission_pattern(p) || !p.starts_with(&format!("{id}.")) {
+                    return invalid(format!(
+                        "apps.{id}.device_permissions: {p:?} must be a pattern starting with `{id}.`"
+                    ));
+                }
+            }
+        }
         for (name, role) in &self.roles {
             if !crate::repo::is_role_name(name) {
                 return invalid(format!(

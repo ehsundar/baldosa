@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use crate::{auth, config::Config, error::ApiError, ui};
+use crate::{auth, config::Config, device, error::ApiError, memos, ui};
 use axum::{
     Router,
     extract::DefaultBodyLimit,
@@ -30,6 +30,7 @@ impl AppState {
 
 pub fn router(state: AppState) -> Router {
     let body_limit = state.config.limits.api.body_bytes;
+    let memo_limit = state.config.limits.device.memo_bytes;
     Router::new()
         .route("/v1/ui/screens", get(ui::get_root_screen))
         // The home route `/` (clients ask for `/v1/ui/screens` + `/`).
@@ -37,6 +38,13 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))
         .route("/v1/ui/actions/{action_id}", post(ui::post_action))
         .route("/v1/ui/theme", get(ui::get_theme))
+        .route("/v1/device/board", get(device::get_board))
+        .route("/v1/device/changes", post(device::post_changes))
+        .route(
+            "/v1/device/memos/{id}",
+            post(memos::post).layer(DefaultBodyLimit::max(memo_limit)),
+        )
+        .route("/v1/memos/{id}", get(memos::get))
         .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
         .layer(middleware::from_fn_with_state(
             state.clone(),

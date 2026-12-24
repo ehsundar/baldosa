@@ -299,6 +299,14 @@
     },
     {
       "conforms": true,
+      "description": "A button \"24 Dec, 14:05 (12 s)\" that fetches the recording with the access token and plays it. Without the island: the same words as text.",
+      "file": "island.audio.json",
+      "kind": "screen",
+      "name": "island.audio",
+      "since": "1.0"
+    },
+    {
+      "conforms": true,
       "description": "\"Open wallet\" fetches GET /v1/ui/screens/wallet and shows it with its own presentation; \"Edit as sheet\" overrides the presentation to sheet.",
       "file": "action.navigate.json",
       "kind": "screen",

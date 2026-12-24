@@ -37,6 +37,8 @@ pub enum Island {
     SignIn(SignInProps),
     /// Mini-map centred on a tile with a "jump to tile" action (`grid_focus`).
     GridLocator(GridLocatorProps),
+    /// Plays a private recording, fetched as the signed-in person. Every web app has it.
+    Audio(AudioProps),
 }
 
 impl Island {
@@ -47,6 +49,7 @@ impl Island {
             Self::ColourPicker(_) => IslandKind::ColourPicker,
             Self::SignIn(_) => IslandKind::SignIn,
             Self::GridLocator(_) => IslandKind::GridLocator,
+            Self::Audio(_) => IslandKind::Audio,
         }
     }
 
@@ -68,15 +71,17 @@ pub enum IslandKind {
     ColourPicker,
     SignIn,
     GridLocator,
+    Audio,
 }
 
 impl IslandKind {
-    pub const ALL: [IslandKind; 5] = [
+    pub const ALL: [IslandKind; 6] = [
         IslandKind::TilePreview,
         IslandKind::ImageUpload,
         IslandKind::ColourPicker,
         IslandKind::SignIn,
         IslandKind::GridLocator,
+        IslandKind::Audio,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -86,6 +91,7 @@ impl IslandKind {
             Self::ColourPicker => "colour_picker",
             Self::SignIn => "sign_in",
             Self::GridLocator => "grid_locator",
+            Self::Audio => "audio",
         }
     }
 }
@@ -186,6 +192,15 @@ pub struct SignInProps {
 pub struct GridLocatorProps {
     pub x: i32,
     pub y: i32,
+}
+
+/// Props of `audio`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct AudioProps {
+    /// A path of the app's API that answers with the file, e.g. `/v1/memos/0193…`.
+    pub src: String,
+    /// What it is, e.g. `24 Dec, 14:05 (12 s)`.
+    pub label: String,
 }
 
 #[cfg(test)]

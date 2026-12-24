@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT t.id, t.project_id, t.section_id, t.parent_id, t.position, t.content, t.description,\n                  t.body_document, t.body_pending, t.priority, t.completed_at, t.created_at,\n                  p.name AS project_name, p.colour AS project_colour, p.is_inbox,\n                  s.name AS \"section_name?\",\n                  coalesce((SELECT json_agg(json_build_object('id', l.id, 'name', l.name, 'colour', l.colour)\n                                            ORDER BY l.position, l.name)\n                            FROM task_labels tl JOIN labels l ON l.id = tl.label_id\n                            WHERE tl.task_id = t.id), '[]'::json) AS \"labels!: Json<Vec<LabelRef>>\",\n                  (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id AND c.completed_at IS NOT NULL)\n                    AS \"subtasks_done!\",\n                  (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id) AS \"subtasks_total!\"\n           FROM tasks t\n           JOIN projects p ON p.id = t.project_id AND NOT p.is_archived\n           LEFT JOIN sections s ON s.id = t.section_id\n           WHERE t.user_id = $1 AND (s.id IS NULL OR NOT s.is_archived)\n             AND ($2::bigint IS NULL OR t.id = $2)\n             AND ($3::bigint IS NULL OR t.project_id = $3)\n             AND ($4::bigint IS NULL OR t.parent_id = $4)\n             AND ($5::bigint IS NULL\n                  OR EXISTS (SELECT 1 FROM task_labels tl WHERE tl.task_id = t.id AND tl.label_id = $5))\n             AND ($6::text IS NULL OR t.content ILIKE $6 OR t.description ILIKE $6)\n             AND CASE $7::text\n                   WHEN 'open' THEN t.completed_at IS NULL\n                   WHEN 'completed' THEN t.completed_at IS NOT NULL\n                   WHEN 'recent' THEN t.completed_at > now() - interval '7 days'\n                   ELSE true END\n             AND ($8::smallint IS NULL OR t.priority = $8)\n             AND (NOT $9::bool OR NOT EXISTS (SELECT 1 FROM task_labels tl WHERE tl.task_id = t.id))\n           ORDER BY t.position, t.id",
+  "query": "SELECT t.id, t.project_id, t.section_id, t.parent_id, t.position, t.content, t.description,\n                  t.body_document, t.body_pending, t.priority, t.completed_at, t.created_at,\n                  p.name AS project_name, p.colour AS project_colour, p.is_inbox,\n                  s.name AS \"section_name?\",\n                  coalesce((SELECT json_agg(json_build_object('id', l.id, 'name', l.name, 'colour', l.colour)\n                                            ORDER BY l.position, l.name)\n                            FROM task_labels tl JOIN labels l ON l.id = tl.label_id\n                            WHERE tl.task_id = t.id), '[]'::json) AS \"labels!: Json<Vec<LabelRef>>\",\n                  (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id AND c.completed_at IS NOT NULL)\n                    AS \"subtasks_done!\",\n                  (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id) AS \"subtasks_total!\",\n                  t.due_on, f.total AS \"focus_seconds!\", f.today AS \"focus_today!\",\n                  (SELECT count(*) FROM task_memos WHERE task_id = t.id) AS \"memos!\"\n           FROM tasks t\n           CROSS JOIN LATERAL (SELECT coalesce(sum(seconds), 0) AS total,\n                                      coalesce(sum(seconds) FILTER (WHERE day = $10::date), 0) AS today\n                               FROM task_focus WHERE task_id = t.id) f\n           JOIN projects p ON p.id = t.project_id AND NOT p.is_archived\n           LEFT JOIN sections s ON s.id = t.section_id\n           WHERE t.user_id = $1 AND (s.id IS NULL OR NOT s.is_archived)\n             AND ($2::bigint IS NULL OR t.id = $2)\n             AND ($3::bigint IS NULL OR t.project_id = $3)\n             AND ($4::bigint IS NULL OR t.parent_id = $4)\n             AND ($5::bigint IS NULL\n                  OR EXISTS (SELECT 1 FROM task_labels tl WHERE tl.task_id = t.id AND tl.label_id = $5))\n             AND ($6::text IS NULL OR t.content ILIKE $6 OR t.description ILIKE $6)\n             AND CASE $7::text\n                   WHEN 'open' THEN t.completed_at IS NULL\n                   WHEN 'completed' THEN t.completed_at IS NOT NULL\n                   WHEN 'recent' THEN t.completed_at > now() - interval '7 days'\n                   ELSE true END\n             AND ($8::smallint IS NULL OR t.priority = $8)\n             AND (NOT $9::bool OR NOT EXISTS (SELECT 1 FROM task_labels tl WHERE tl.task_id = t.id))\n             AND (NOT $11::bool OR t.due_on <= $10::date OR f.today > 0)\n           ORDER BY t.position, t.id",
   "describe": {
     "columns": [
       {
@@ -196,6 +196,35 @@
         "name": "subtasks_total!",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 19,
+        "name": "due_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "tasks",
+            "name": "due_on"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "focus_seconds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 21,
+        "name": "focus_today!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 22,
+        "name": "memos!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -208,6 +237,8 @@
         "Text",
         "Text",
         "Int2",
+        "Bool",
+        "Date",
         "Bool"
       ]
     },
@@ -230,8 +261,12 @@
       false,
       null,
       null,
+      null,
+      true,
+      null,
+      null,
       null
     ]
   },
-  "hash": "5c95d6fcfac7eddd07ed3ffaf532555c6c9ade9a5f26e4d9746ad9b8c6c3babe"
+  "hash": "341fd050a8a78b42038b5f30f990bc7916ce1753ec4a10c0ab17334effa1a407"
 }

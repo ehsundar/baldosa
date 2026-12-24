@@ -11,6 +11,7 @@ An app is one JSON file of BUI screens, without code. The device gets apps from 
 
 What needs code is a [native module](docs/modules.md) in C, installed over USB:
 
+- **Finexito**: today's tasks on the desk, with a timer that writes down the time, and voice memos
 - **Battleship**: tilt to steer through asteroids, shoot some of them
 - **Pomodoro**: turn the device to start. Its screens are JSON, too
 - **Hello**: the starter that new modules are copied from

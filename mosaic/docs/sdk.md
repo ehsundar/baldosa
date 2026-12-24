@@ -8,7 +8,7 @@
 | | JSON only | C with JSON screens | C only |
 |---|---|---|---|
 | For | Pages, forms, lists, screens from a server | Games with menus, apps with rules | A single screen of its own |
-| Example | [Counter](../apps/counter/app.json), [Timer](../apps/timer/app.json) | [Battleship](../device/apps/battleship), [Pomodoro](../device/apps/pomodoro) | [Sensors](../device/apps/sensors), [Hello](../device/apps/hello) |
+| Example | [Counter](../apps/counter/app.json), [Timer](../apps/timer/app.json) | [Finexito](../device/apps/finexito), [Battleship](../device/apps/battleship), [Pomodoro](../device/apps/pomodoro) | [Sensors](../device/apps/sensors), [Hello](../device/apps/hello) |
 | Folder | `mosaic/apps/<id>` | `mosaic/device/apps/<id>` | `mosaic/device/apps/<id>` |
 | Protection | Permissions, checked on the server and the device | None: it is trusted, so it has to be signed | The same |
 | Reaches the device | Store, USB | USB | USB |
@@ -26,8 +26,9 @@
 | Sound | `system.sound.play`, `.notes` | `box_sound_play()`, `box_sound_notes()` |
 | Screen | `system.screen.keep_on`, `.wake`, `.off` | `box_screen_*`; events |
 | Motion | `motion.up`, `motion.face_down` | `box_motion_*`, 50 times a second; events |
-| Microphone | `microphone.level` | `box_microphone_*`; events |
+| Microphone | `microphone.level` | `box_microphone_*`, `box_record_*`; events |
 | Later | `system.timer.*` | `box_alarm_add()` |
+| Servers | `server` of the package | `box_server_ask()`, `box_server_send()`: calls that an app has [for devices](../../docs/adr/0059-devices-in-other-apps.md) |
 | Saving | `data`, `system.data.*`, `system.history.add` | `box_store_*`, `box_file_*`, also on an SD card |
 | Drawing | [BUI](apps.md#2-screens) | [`ui.h`](ui.md) and LVGL |
 | Leaving | `system.app.close` | `box_app_close()`, `box_close_set()` |

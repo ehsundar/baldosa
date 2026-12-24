@@ -20,6 +20,8 @@ export interface BuiHost {
   dismiss(): void;
   /** Fetches a screen without showing it (list pagination). */
   fetchScreen(route: string): Promise<Screen>;
+  /** A file of the app's API that only the signed-in person may have. */
+  fetchFile(path: string): Promise<Blob>;
   postAction(
     actionId: string,
     body: Record<string, FormValue>,

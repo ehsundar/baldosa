@@ -826,6 +826,18 @@ impl<'p> Validator<'p> {
                         }
                     }
                     Island::GridLocator(_) => {}
+                    Island::Audio(p) => {
+                        // A file of the app's own API, never an address elsewhere: it is fetched with the person's token
+                        if !p.src.starts_with("/v1/")
+                            || p.src.contains("..")
+                            || check_route(&p.src).is_err()
+                        {
+                            self.issue(
+                                &format!("{path}.props.src"),
+                                "audio needs a path under /v1/",
+                            );
+                        }
+                    }
                 }
                 self.core_only(&format!("{path}.fallback"), &n.fallback);
                 // A fallback replaces the island in place, so it is validated in the same context,

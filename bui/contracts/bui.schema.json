@@ -460,6 +460,24 @@
         }
       ]
     },
+    "AudioProps": {
+      "description": "Props of `audio`.",
+      "properties": {
+        "label": {
+          "description": "What it is, e.g. `24 Dec, 14:05 (12 s)`.",
+          "type": "string"
+        },
+        "src": {
+          "description": "A path of the app's API that answers with the file, e.g. `/v1/memos/0193…`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "src",
+        "label"
+      ],
+      "type": "object"
+    },
     "Autocapitalise": {
       "description": "Automatic capitalisation.",
       "enum": [
@@ -2167,6 +2185,23 @@
             },
             "props": {
               "$ref": "#/$defs/GridLocatorProps"
+            }
+          },
+          "required": [
+            "island",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Plays a private recording, fetched as the signed-in person. Every web app has it.",
+          "properties": {
+            "island": {
+              "const": "audio",
+              "type": "string"
+            },
+            "props": {
+              "$ref": "#/$defs/AudioProps"
             }
           },
           "required": [

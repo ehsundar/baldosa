@@ -19,6 +19,9 @@ bool loader_open(const char *id);
 // Its id, or NULL if no module is loaded.
 const char *loader_running(void);
 
+// Another number every time a module is opened, and 0 if none is. For answers that come later.
+unsigned loader_serial(void);
+
 // What its app.json says, without the icon. Only once, and only for a module with screens: else NULL. Free it.
 cJSON *loader_take_manifest(void);
 

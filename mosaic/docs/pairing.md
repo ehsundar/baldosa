@@ -85,7 +85,7 @@ machine, from `mosaic/device/`. Put the address back afterwards:
 ./dev send "platform https://ehsandar.dev"
 ```
 
-Through the machine's address, the development gateway answers only the device API and the public bucket (`/cdn`). The website is at
+Through the machine's address, the development gateway answers only the device APIs of mosaic and Finexito and the public bucket (`/cdn`). For Finexito, `just serve` needs `todos` too. The website is at
 `http://localhost:8000/mosaic/`.
 
 ## 7. Production

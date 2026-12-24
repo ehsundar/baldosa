@@ -79,6 +79,7 @@ void box_app_end(void)
     box_screen_lock_turn(false);
     box_event_set(NULL);
     box_microphone_listen(false);
+    box_record_drop();
     box_console_forget_app();
     box_store_select(NULL);
     box_file_select(NULL);

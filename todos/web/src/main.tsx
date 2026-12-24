@@ -16,6 +16,7 @@ createApp({
   // Messaging's inbox (messaging/docs/messaging.md §8): the bell, hidden where the gateway has no mount.
   inbox: true,
   nav: [
+    { label: 'Today', route: '/todos/today', icon: 'calendar' },
     { label: 'Inbox', route: '/todos', icon: 'inbox' },
     { label: 'New task', route: '/todos/add', icon: 'add', opens: 'sheet' },
     { label: 'Browse', route: '/todos/browse', icon: 'search' },

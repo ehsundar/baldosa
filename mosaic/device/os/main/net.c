@@ -239,8 +239,8 @@ static esp_err_t perform(connection_t *connection, const char *url, const net_re
     esp_http_client_set_method(client, post              ? HTTP_METHOD_POST
                                        : request->method ? HTTP_METHOD_DELETE
                                                          : HTTP_METHOD_GET);
-    esp_http_client_set_post_field(client, request->body, request->body ? strlen(request->body) : 0);
-    set_header(client, "Content-Type", request->body ? "application/json" : NULL);
+    esp_http_client_set_post_field(client, request->body, !request->body ? 0 : request->type ? request->body_size : strlen(request->body));
+    set_header(client, "Content-Type", !request->body ? NULL : request->type ? request->type : "application/json");
     set_header(client, "If-None-Match", request->etag && request->etag[0] ? request->etag : NULL);
     if (request->as_device) {
         net_get_identity(id, secret);

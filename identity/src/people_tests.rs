@@ -495,6 +495,7 @@ async fn apps_open_sessions_on_their_devices(db: PgPool) {
         let todos = c.apps.get_mut("todos").unwrap();
         todos.device_sessions = true;
         todos.service_secret = "another-secret".into();
+        todos.device_permissions = Vec::new();
     })
     .await;
     let nobody = json!({ "user_id": uuid::Uuid::now_v7(), "label": "x" });
@@ -556,4 +557,65 @@ async fn apps_open_sessions_on_their_devices(db: PgPool) {
     );
     let r = send(&h.internal, internal("POST", &token_path, None)).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
+}
+
+/// A device's token opens another app only where that app says so, and only for what it says (ADR-0059).
+#[sqlx::test(migrator = "crate::MIGRATOR")]
+async fn devices_may_do_little_in_other_apps(db: PgPool) {
+    let h = harness(db.clone(), |c| {
+        c.apps.get_mut("tiles").unwrap().device_sessions = true;
+    })
+    .await;
+    browser_sign_in(&h, "ana").await;
+    let ana = user_id(&db, "ana@example.com").await;
+    let ask = json!({ "user_id": ana, "label": "mosaic 9d98" });
+    let r = send(
+        &h.internal,
+        internal("POST", "/internal/sessions", Some(ask)),
+    )
+    .await;
+    let session: Value = serde_json::from_str(&r.body).unwrap();
+    let path = format!(
+        "/internal/sessions/{}/token",
+        session["id"].as_str().unwrap()
+    );
+    let r = send(&h.internal, internal("POST", &path, None)).await;
+    let token: Value = serde_json::from_str(&r.body).unwrap();
+    let verify = async |app: &str, uri: &str| {
+        let request = Request::builder()
+            .uri(format!("/verify?app={app}"))
+            .header("x-forwarded-uri", uri)
+            .header(
+                header::AUTHORIZATION,
+                format!("Bearer {}", token["access_token"].as_str().unwrap()),
+            )
+            .body(Body::empty())
+            .unwrap();
+        let r = send(&h.internal, request).await;
+        let permissions = r.header("x-auth-permissions").map(str::to_owned);
+        (r.status, permissions)
+    };
+    assert_eq!(
+        verify("todos", "/v1/device/board?day=2026-12-24").await,
+        (StatusCode::OK, Some("todos.device.*".to_owned()))
+    );
+    // Nothing else there, and nothing at all in the store, which does not let devices in.
+    for (app, uri) in [
+        ("todos", "/v1/ui/screens/todos"),
+        ("todos", "/v1/ui/screens/mounts/todos/content/x"),
+        ("todos", "/v1/device/../ui/screens/todos"),
+        ("todos", "/v1/device/%2e%2e/ui/screens/todos"),
+        ("todos", "/elsewhere?/v1/device/board"),
+        ("todos", ""),
+        ("store", "/v1/device/board"),
+    ] {
+        assert_eq!(verify(app, uri).await.0, StatusCode::UNAUTHORIZED, "{uri}");
+    }
+    // Only what the person may do as well.
+    let may = |role: &str| {
+        let roles = [role.to_owned()];
+        h.state.config.device_permissions_for(&roles, "todos")
+    };
+    assert!(may("cms.editor").is_empty());
+    assert_eq!(may("admin"), ["todos.device.*"]);
 }

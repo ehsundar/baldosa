@@ -34,6 +34,10 @@ export function fakeHost(overrides: Partial<BuiHost> = {}): FakeHost {
       const s = host.screens.get(route);
       return s ? Promise.resolve(s) : Promise.reject(new Error(`no screen ${route}`));
     },
+    fetchFile(path) {
+      record('fetchFile', path);
+      return Promise.resolve(new Blob(['RIFF'], { type: 'audio/wav' }));
+    },
     postAction(actionId: string, body: Record<string, FormValue>, key: string, fromRoute: string) {
       record('postAction', actionId, body, key, fromRoute);
       const r = host.nextResult;

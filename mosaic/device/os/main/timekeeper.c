@@ -39,6 +39,12 @@ static bool get_utc(int64_t *utc)
     return true;
 }
 
+int64_t box_clock_utc(void)
+{
+    int64_t utc;
+    return get_utc(&utc) ? utc : 0;
+}
+
 static void apply(void)
 {
     int64_t utc;

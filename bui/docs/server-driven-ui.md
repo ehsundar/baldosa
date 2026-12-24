@@ -228,6 +228,7 @@ Tones of `badge`, `banner` and toasts are `neutral·info·positive·warning·dan
 | `colour_picker` | Native colour picker; writes `#RRGGBB` into the form | `name`, `label`, `value?`, `required` |
 | `sign_in` | Platform sign-in buttons | `providers` (`google`), `then?` (action after success) |
 | `grid_locator` | Mini-map with a "jump to tile" action | `x`, `y` |
+| `audio` | Plays a private recording: fetched with the access token once someone wants to hear it. Every web app has it | `src` (a path of the app's API), `label` |
 | `purchase` *(later)* | Native payment sheet for coin packages | — (not in 1.0) |
 
 Islands are the escape hatch: anything that needs platform APIs or GPU rendering. Each island has a

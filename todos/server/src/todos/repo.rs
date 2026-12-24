@@ -2,7 +2,7 @@
 //! run them in one transaction; every read and write is scoped to the user.
 
 use sqlx::{PgConnection, types::Json};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 /// A label as shown on a task.
@@ -37,6 +37,19 @@ pub struct Task {
     pub labels: Json<Vec<LabelRef>>,
     pub subtasks_done: i64,
     pub subtasks_total: i64,
+    pub due_on: Option<Date>,
+    /// Seconds of work on it, ever and on [`TaskQuery::day`].
+    pub focus_seconds: i64,
+    pub focus_today: i64,
+    /// Voice memos.
+    pub memos: i64,
+}
+
+impl Task {
+    /// On `day`'s page: due by then, or worked on that day.
+    pub fn belongs_to(&self, day: Date) -> bool {
+        self.due_on.is_some_and(|d| d <= day) || self.focus_today > 0
+    }
 }
 
 /// Which tasks to list (all conditions together). Archived projects and sections are always left out.
@@ -51,6 +64,10 @@ pub struct TaskQuery {
     pub state: TaskState,
     pub priority: Option<i16>,
     pub without_labels: bool,
+    /// Whose `focus_today` to count.
+    pub day: Option<Date>,
+    /// Only what belongs on `day`'s page ([`Task::belongs_to`]).
+    pub only_day: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -87,8 +104,13 @@ pub async fn tasks(c: &mut PgConnection, user: Uuid, q: &TaskQuery) -> sqlx::Res
                             WHERE tl.task_id = t.id), '[]'::json) AS "labels!: Json<Vec<LabelRef>>",
                   (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id AND c.completed_at IS NOT NULL)
                     AS "subtasks_done!",
-                  (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id) AS "subtasks_total!"
+                  (SELECT count(*) FROM tasks c WHERE c.parent_id = t.id) AS "subtasks_total!",
+                  t.due_on, f.total AS "focus_seconds!", f.today AS "focus_today!",
+                  (SELECT count(*) FROM task_memos WHERE task_id = t.id) AS "memos!"
            FROM tasks t
+           CROSS JOIN LATERAL (SELECT coalesce(sum(seconds), 0) AS total,
+                                      coalesce(sum(seconds) FILTER (WHERE day = $10::date), 0) AS today
+                               FROM task_focus WHERE task_id = t.id) f
            JOIN projects p ON p.id = t.project_id AND NOT p.is_archived
            LEFT JOIN sections s ON s.id = t.section_id
            WHERE t.user_id = $1 AND (s.id IS NULL OR NOT s.is_archived)
@@ -105,6 +127,7 @@ pub async fn tasks(c: &mut PgConnection, user: Uuid, q: &TaskQuery) -> sqlx::Res
                    ELSE true END
              AND ($8::smallint IS NULL OR t.priority = $8)
              AND (NOT $9::bool OR NOT EXISTS (SELECT 1 FROM task_labels tl WHERE tl.task_id = t.id))
+             AND (NOT $11::bool OR t.due_on <= $10::date OR f.today > 0)
            ORDER BY t.position, t.id"#,
         user,
         q.id,
@@ -114,7 +137,9 @@ pub async fn tasks(c: &mut PgConnection, user: Uuid, q: &TaskQuery) -> sqlx::Res
         q.search,
         q.state.as_str(),
         q.priority,
-        q.without_labels
+        q.without_labels,
+        q.day,
+        q.only_day
     )
     .fetch_all(c)
     .await
@@ -555,6 +580,159 @@ pub async fn update_task(
     Ok(())
 }
 
+pub async fn set_due(c: &mut PgConnection, id: i64, due: Option<Date>) -> sqlx::Result<()> {
+    sqlx::query!(
+        "UPDATE tasks SET due_on = $2, updated_at = now() WHERE id = $1",
+        id,
+        due
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+/// A stretch of work. The same one again changes nothing.
+#[allow(clippy::too_many_arguments)]
+pub async fn add_focus(
+    c: &mut PgConnection,
+    id: Uuid,
+    user: Uuid,
+    task: i64,
+    day: Date,
+    started_at: OffsetDateTime,
+    seconds: i32,
+) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO task_focus (id, user_id, task_id, day, started_at, seconds)
+         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (id) DO NOTHING",
+        id,
+        user,
+        task,
+        day,
+        started_at,
+        seconds
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+/// Work on a task, by day.
+#[derive(Debug, Clone)]
+pub struct FocusDay {
+    pub day: Date,
+    pub seconds: i64,
+    pub times: i64,
+}
+
+/// Seconds of work on anything on `day`.
+pub async fn focus_on(c: &mut PgConnection, user: Uuid, day: Date) -> sqlx::Result<i64> {
+    sqlx::query_scalar!(
+        r#"SELECT coalesce(sum(seconds), 0) AS "n!" FROM task_focus WHERE user_id = $1 AND day = $2"#,
+        user,
+        day
+    )
+    .fetch_one(c)
+    .await
+}
+
+/// The latest `limit` days with work on the task, newest first.
+pub async fn focus_days(
+    c: &mut PgConnection,
+    task: i64,
+    limit: i64,
+) -> sqlx::Result<Vec<FocusDay>> {
+    sqlx::query_as!(
+        FocusDay,
+        r#"SELECT day, sum(seconds) AS "seconds!", count(*) AS "times!" FROM task_focus
+           WHERE task_id = $1 GROUP BY day ORDER BY day DESC LIMIT $2"#,
+        task,
+        limit
+    )
+    .fetch_all(c)
+    .await
+}
+
+/// A voice memo, without its sound.
+#[derive(Debug, Clone)]
+pub struct Memo {
+    pub id: Uuid,
+    pub day: Date,
+    pub seconds: i32,
+}
+
+pub struct NewMemo<'a> {
+    pub id: Uuid,
+    pub task: i64,
+    pub day: Date,
+    pub recorded_at: OffsetDateTime,
+    pub seconds: i32,
+    pub audio: &'a [u8],
+}
+
+/// Newest first.
+pub async fn memos(c: &mut PgConnection, task: i64) -> sqlx::Result<Vec<Memo>> {
+    sqlx::query_as!(
+        Memo,
+        "SELECT id, day, seconds FROM task_memos WHERE task_id = $1 ORDER BY recorded_at DESC",
+        task
+    )
+    .fetch_all(c)
+    .await
+}
+
+pub async fn add_memo(c: &mut PgConnection, user: Uuid, m: &NewMemo<'_>) -> sqlx::Result<()> {
+    sqlx::query!(
+        "INSERT INTO task_memos (id, user_id, task_id, day, recorded_at, seconds, audio)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (id) DO NOTHING",
+        m.id,
+        user,
+        m.task,
+        m.day,
+        m.recorded_at,
+        m.seconds,
+        m.audio
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+/// What a person's memos take up.
+pub async fn memo_bytes(c: &mut PgConnection, user: Uuid) -> sqlx::Result<i64> {
+    sqlx::query_scalar!(
+        r#"SELECT coalesce(sum(octet_length(audio)), 0) AS "n!" FROM task_memos WHERE user_id = $1"#,
+        user
+    )
+    .fetch_one(c)
+    .await
+}
+
+pub async fn memo_audio(
+    c: &mut PgConnection,
+    user: Uuid,
+    id: Uuid,
+) -> sqlx::Result<Option<Vec<u8>>> {
+    sqlx::query_scalar!(
+        "SELECT audio FROM task_memos WHERE id = $1 AND user_id = $2",
+        id,
+        user
+    )
+    .fetch_optional(c)
+    .await
+}
+
+pub async fn delete_memo(c: &mut PgConnection, user: Uuid, id: Uuid) -> sqlx::Result<bool> {
+    let deleted = sqlx::query!(
+        "DELETE FROM task_memos WHERE id = $1 AND user_id = $2",
+        id,
+        user
+    )
+    .execute(c)
+    .await?;
+    Ok(deleted.rows_affected() == 1)
+}
+
 /// Completes the tasks that are still open among `ids`.
 pub async fn complete_tasks(c: &mut PgConnection, ids: &[i64]) -> sqlx::Result<()> {
     sqlx::query!(
@@ -631,6 +809,17 @@ pub async fn add_task_labels(
         task,
         user,
         labels
+    )
+    .execute(c)
+    .await?;
+    Ok(())
+}
+
+pub async fn remove_task_label(c: &mut PgConnection, task: i64, label: i64) -> sqlx::Result<()> {
+    sqlx::query!(
+        "DELETE FROM task_labels WHERE task_id = $1 AND label_id = $2",
+        task,
+        label
     )
     .execute(c)
     .await?;

@@ -33,6 +33,7 @@ import {
   type Screen,
   type Theme,
 } from '../protocol/types';
+import { AudioIsland } from '../render/audio';
 import { BuiEnvProvider, type BuiEnv, type IslandRegistry } from '../render/context';
 import type { BuiHost } from '../render/host';
 import { BuiIcon } from '../render/icons';
@@ -128,7 +129,11 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const base = normaliseBase(config.basePath);
   const authPath = config.authPath ?? '/auth';
   const fetchFn = config.fetchFn ?? webFetch;
-  const islandNames = useMemo(() => Object.keys(config.islands ?? {}).sort(), [config.islands]);
+  const islands = useMemo<IslandRegistry>(
+    () => ({ audio: AudioIsland, ...config.islands }),
+    [config.islands],
+  );
+  const islandNames = useMemo(() => Object.keys(islands).sort(), [islands]);
   const mounts = useMemo(() => config.mounts ?? [], [config.mounts]);
   const home = config.home;
   const clientFor = useMemo(() => {
@@ -353,6 +358,9 @@ export function BuiApp({ config }: { config: AppConfig }) {
         if (res.kind !== 'screen') throw new DocumentError('Unexpected 304.');
         return res.screen;
       },
+      fetchFile(path) {
+        return api.file(path);
+      },
       postAction(actionId, body, key) {
         return api.action(actionId, body, key);
       },
@@ -433,6 +441,9 @@ export function BuiApp({ config }: { config: AppConfig }) {
           if (res.kind !== 'screen') throw new DocumentError('Unexpected 304.');
           return res.screen;
         },
+        fetchFile(path) {
+          return mountApi.file(path);
+        },
         postAction(actionId, body, key) {
           return mountApi.action(actionId, body, key);
         },
@@ -456,10 +467,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
     [host, clientFor, mounts, refetch],
   );
 
-  const env = useMemo<BuiEnv>(
-    () => ({ host, theme, islands: config.islands ?? {} }),
-    [host, theme, config.islands],
-  );
+  const env = useMemo<BuiEnv>(() => ({ host, theme, islands }), [host, theme, islands]);
   const envs = useMemo(
     () => new Map(mounts.map((m) => [m.id, { ...env, host: mountedHost(m) }])),
     [env, mounts, mountedHost],

@@ -5,9 +5,14 @@
 //!   named after that word is created.
 //! - `/name`: a section of the chosen project (or the Inbox), matched the same way; created if missing.
 //! - `p1`–`p4`: priority.
+//! - `@day`: when, as `day::parse` reads it: `@today`, `@fri`, `@31dec`. Anything else after `@` stays text.
 //! - `\word` keeps a token as text; everything else is the task's content.
 
 use std::collections::{BTreeMap, HashMap};
+
+use time::Date;
+
+use crate::todos::day;
 
 /// Names (lower-cased) to ids.
 pub type Names = HashMap<String, i64>;
@@ -20,6 +25,7 @@ pub struct Parsed {
     /// `#words` that matched nothing: labels to create.
     pub new_labels: Vec<String>,
     pub priority: Option<i16>,
+    pub due: Option<Date>,
     /// Index of the `/section` word, if any (resolved against the project's sections afterwards).
     pub section_at: Option<usize>,
     /// The content's words by index.
@@ -35,13 +41,14 @@ fn longest(words: &[&str], names: &Names) -> Option<(i64, usize)> {
     })
 }
 
-pub fn parse(words: &[&str], projects: &Names, labels: &Names) -> Parsed {
+pub fn parse(words: &[&str], projects: &Names, labels: &Names, today: Date) -> Parsed {
     let mut used = vec![false; words.len()];
     let mut out = Parsed {
         project: None,
         labels: Vec::new(),
         new_labels: Vec::new(),
         priority: None,
+        due: None,
         section_at: None,
         content: BTreeMap::new(),
     };
@@ -84,6 +91,8 @@ pub fn parse(words: &[&str], projects: &Names, labels: &Names) -> Parsed {
             out.content.insert(i, text.to_owned());
         } else if let Some(p) = priority(word) {
             out.priority = Some(p);
+        } else if let Some(d) = word.strip_prefix('@').and_then(|d| day::parse(d, today)) {
+            out.due = Some(d);
         } else if word.len() > 1 && word.starts_with('/') && out.section_at.is_none() {
             out.section_at = Some(i);
         } else {
@@ -132,6 +141,23 @@ pub fn pick_section(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use time::macros::date;
+
+    fn parse_today(words: &[&str], projects: &Names, labels: &Names) -> Parsed {
+        parse(words, projects, labels, date!(2026 - 12 - 24))
+    }
+
+    #[test]
+    fn a_day_after_an_at_sign() {
+        let p = parse_today(
+            &["Call", "bob@home", "@tomorrow", "@work"],
+            &Names::new(),
+            &Names::new(),
+        );
+        assert_eq!(p.due, Some(date!(2026 - 12 - 25)));
+        let content: Vec<&str> = p.content.values().map(String::as_str).collect();
+        assert_eq!(content, ["Call", "bob@home", "@work"]);
+    }
 
     fn names(pairs: &[(&str, i64)]) -> Names {
         pairs
@@ -146,7 +172,7 @@ mod tests {
 
     #[test]
     fn plain_text_is_content() {
-        let p = parse(&["Buy", "milk"], &Names::new(), &Names::new());
+        let p = parse_today(&["Buy", "milk"], &Names::new(), &Names::new());
         assert_eq!(content(&p), "Buy milk");
         assert_eq!(p.priority, None);
     }
@@ -155,7 +181,7 @@ mod tests {
     fn projects_win_over_labels_and_match_the_longest_name() {
         let projects = names(&[("Home", 1), ("Home Office", 2)]);
         let labels = names(&[("home", 9)]);
-        let p = parse(
+        let p = parse_today(
             &["Fix", "#home", "office", "lamp", "p2"],
             &projects,
             &labels,
@@ -169,7 +195,7 @@ mod tests {
     fn only_the_first_project_counts_then_labels_and_new_labels() {
         let projects = names(&[("Work", 1), ("Home", 2)]);
         let labels = names(&[("urgent", 7)]);
-        let p = parse(
+        let p = parse_today(
             &["#work", "#home", "#urgent", "#new-one", "call"],
             &projects,
             &labels,
@@ -182,7 +208,7 @@ mod tests {
 
     #[test]
     fn escapes_keep_tokens_as_text() {
-        let p = parse(&[r"\#1", r"\p1", "fan"], &Names::new(), &Names::new());
+        let p = parse_today(&[r"\#1", r"\p1", "fan"], &Names::new(), &Names::new());
         assert_eq!(content(&p), "#1 p1 fan");
         assert_eq!(p.priority, None);
     }
@@ -190,13 +216,13 @@ mod tests {
     #[test]
     fn sections_match_the_longest_name_in_the_content() {
         let words = ["Paint", "/back", "garden", "fence"];
-        let mut p = parse(&words, &Names::new(), &Names::new());
+        let mut p = parse_today(&words, &Names::new(), &Names::new());
         assert_eq!(p.section_at, Some(1));
         let sections = names(&[("Back garden", 5)]);
         let pick = pick_section(&words, 1, &mut p.content, &sections);
         assert!(matches!(pick, SectionPick::Existing(5)));
         assert_eq!(content(&p), "Paint fence");
-        let mut q = parse(&words, &Names::new(), &Names::new());
+        let mut q = parse_today(&words, &Names::new(), &Names::new());
         assert!(matches!(
             pick_section(&words, 1, &mut q.content, &Names::new()),
             SectionPick::New(n) if n == "back"

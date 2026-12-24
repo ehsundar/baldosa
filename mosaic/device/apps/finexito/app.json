@@ -1,0 +1,342 @@
+{
+  "name": "Finexito",
+  "summary": "Your tasks for today, one at a time, with a timer that writes down how long they take.",
+  "version": 1,
+  "screens": {
+    "/": {
+      "title": "Today",
+      "keys": { "plus": { "click": { "type": "call", "action_id": "app.toggle" } } },
+      "body": [
+        {
+          "$if": "no_owner",
+          "type": "empty_state",
+          "icon": "user",
+          "title": "Whose tasks?",
+          "message": "Add your account in Settings first."
+        },
+        {
+          "$if": "loading",
+          "$unless": "network.set_up",
+          "type": "empty_state",
+          "icon": "link",
+          "title": "Wi-Fi comes first",
+          "message": "Your tasks are fetched once, then they are here without it, too.",
+          "button": { "label": "Connect to Wi-Fi", "action": { "type": "call", "action_id": "system.network.open" } }
+        },
+        {
+          "$if": "focus.active",
+          "type": "row",
+          "leading": { "type": "icon", "icon": "clock", "tone": "{{focus.tone}}" },
+          "title": "{{focus.title}}",
+          "subtitle": "{{focus.phase}}",
+          "trailing": { "type": "text", "text": "{{focus.time}}", "tone": "{{focus.tone}}" },
+          "action": { "type": "navigate", "route": "/focus" }
+        },
+        {
+          "type": "section",
+          "children": [
+            { "$each": "tasks",
+              "type": "row",
+              "leading": { "type": "icon", "icon": "flag", "tone": "{{item.tone}}" },
+              "title": "{{item.title}}",
+              "subtitle": "{{item.about}}",
+              "badges": [{ "$if": "item.day", "text": "{{item.day}}", "tone": "{{item.day_tone}}" }],
+              "action": { "type": "navigate", "route": "/task/{{item.id}}" }
+}
+          ]
+        },
+        { "$unless": "tasks", "type": "text", "tone": "secondary", "text": "{{empty}}" },
+        {
+          "type": "row",
+          "leading": { "type": "icon", "icon": "grid" },
+          "title": "All tasks",
+          "action": { "type": "navigate", "route": "/projects" }
+        },
+        {
+          "type": "row",
+          "leading": { "type": "icon", "icon": "settings" },
+          "title": "Settings",
+          "action": { "type": "navigate", "route": "/settings" }
+        },
+        { "$if": "worked", "type": "text", "style": "caption", "tone": "secondary", "text": "{{worked}} of focus today" },
+        { "$if": "waiting", "type": "text", "style": "caption", "tone": "secondary", "text": "{{waiting}}" }
+      ]
+    },
+    "/projects": {
+      "title": "All tasks",
+      "body": [
+        {
+          "$each": "projects",
+          "type": "row",
+          "title": "{{item.name}}",
+          "trailing": { "type": "text", "text": "{{item.open}}" },
+          "action": { "type": "navigate", "route": "/projects/{{item.id}}" }
+        },
+        { "$unless": "projects", "type": "text", "tone": "secondary", "text": "No open tasks. Write some on the website." }
+      ]
+    },
+    "/projects/:project": {
+      "title": "{{project}}",
+      "body": [
+        { "$each": "tasks",
+          "type": "row",
+          "leading": { "type": "icon", "icon": "flag", "tone": "{{item.tone}}" },
+          "title": "{{item.title}}",
+          "subtitle": "{{item.about}}",
+          "badges": [{ "$if": "item.day", "text": "{{item.day}}", "tone": "{{item.day_tone}}" }],
+          "action": { "type": "navigate", "route": "/task/{{item.id}}" }
+},
+        { "$unless": "tasks", "type": "text", "tone": "secondary", "text": "Nothing open here." },
+        { "$if": "more", "type": "text", "style": "caption", "tone": "secondary", "text": "And {{more}} more on the website" }
+      ]
+    },
+    "/task/:task": {
+      "title": "{{task.project}}",
+      "keys": {
+        "plus": {
+          "click": { "type": "call", "action_id": "app.focus", "params": { "id": "{{route.task}}" } },
+          "hold": { "type": "call", "action_id": "app.memo", "params": { "id": "{{route.task}}", "held": true } }
+        }
+      },
+      "body": [
+        { "$unless": "task.there", "type": "text", "tone": "secondary", "text": "This task is not open any more." },
+        { "$if": "task.there", "type": "text", "style": "title", "text": "{{task.title}}" },
+        {
+          "$if": "task.in_focus",
+          "type": "button",
+          "style": "primary",
+          "label": "{{focus.time}}, {{focus.phase}}",
+          "action": { "type": "navigate", "route": "/focus" }
+        },
+        {
+          "$if": "task.there",
+          "$unless": "task.in_focus",
+          "type": "vstack",
+          "children": [
+            {
+              "$unless": "task.done",
+              "type": "button",
+              "style": "primary",
+              "label": "Focus",
+              "icon": "clock",
+              "action": { "type": "call", "action_id": "app.focus", "params": { "id": "{{route.task}}" } }
+            }
+          ]
+        },
+        {
+          "$if": "task.there",
+          "$unless": "task.done",
+          "type": "button",
+          "label": "Done",
+          "icon": "check",
+          "action": { "type": "call", "action_id": "app.done", "params": { "id": "{{route.task}}" } }
+        },
+        {
+          "$if": "task.done",
+          "type": "banner",
+          "tone": "positive",
+          "text": "Done!",
+          "button": { "label": "Open again", "action": { "type": "call", "action_id": "app.reopen", "params": { "id": "{{route.task}}" } } }
+        },
+        {
+          "$if": "task.there",
+          "type": "section",
+          "children": [
+            {
+              "type": "row",
+              "leading": { "type": "icon", "icon": "flag", "tone": "{{task.tone}}" },
+              "title": "Priority",
+              "trailing": { "type": "text", "text": "{{task.priority}}" },
+              "action": { "type": "navigate", "route": "/task/{{route.task}}/priority" }
+            },
+            {
+              "type": "row",
+              "leading": { "type": "icon", "icon": "calendar" },
+              "title": "Day",
+              "trailing": { "type": "text", "text": "{{task.day}}" },
+              "action": { "type": "navigate", "route": "/task/{{route.task}}/day" }
+            },
+            {
+              "type": "row",
+              "leading": { "type": "icon", "icon": "tag" },
+              "title": "Labels",
+              "subtitle": "{{task.label_names}}",
+              "action": { "type": "navigate", "route": "/task/{{route.task}}/labels" }
+            },
+            { "type": "row", "leading": { "type": "icon", "icon": "clock" }, "title": "Time", "subtitle": "{{task.spent}}" },
+            {
+              "type": "row",
+              "leading": { "type": "icon", "icon": "edit" },
+              "title": "Voice memos",
+              "subtitle": "{{task.memos}}",
+              "action": { "type": "call", "action_id": "app.memo", "params": { "id": "{{route.task}}" } }
+            }
+          ]
+        }
+      ]
+    },
+    "/task/:task/priority": {
+      "title": "Priority",
+      "body": [
+        {
+          "$each": "task.priorities",
+          "$if": "item.on",
+          "type": "row",
+          "leading": { "type": "icon", "icon": "flag", "tone": "{{item.tone}}" },
+          "title": "{{item.name}}",
+          "trailing": { "type": "text", "text": "Now" },
+          "action": { "type": "call", "action_id": "app.priority", "params": { "id": "{{route.task}}", "value": { "$value": "item.value" } } }
+        },
+        {
+          "$each": "task.priorities",
+          "$unless": "item.on",
+          "type": "row",
+          "leading": { "type": "icon", "icon": "flag", "tone": "{{item.tone}}" },
+          "title": "{{item.name}}",
+          "action": { "type": "call", "action_id": "app.priority", "params": { "id": "{{route.task}}", "value": { "$value": "item.value" } } }
+        }
+      ]
+    },
+    "/task/:task/labels": {
+      "title": "Labels",
+      "body": [
+        {
+          "$each": "task.labels",
+          "$if": "item.on",
+          "type": "row",
+          "title": "{{item.name}}",
+          "trailing": { "type": "text", "text": "On", "tone": "positive" },
+          "action": {
+            "type": "call",
+            "action_id": "app.label",
+            "params": { "id": "{{route.task}}", "label": { "$value": "item.id" }, "on": { "$value": "item.on" } }
+          }
+        },
+        {
+          "$each": "task.labels",
+          "$unless": "item.on",
+          "type": "row",
+          "title": "{{item.name}}",
+          "action": {
+            "type": "call",
+            "action_id": "app.label",
+            "params": { "id": "{{route.task}}", "label": { "$value": "item.id" }, "on": { "$value": "item.on" } }
+          }
+        },
+        { "$unless": "task.labels", "type": "text", "tone": "secondary", "text": "No labels yet. Make some on the website." }
+      ]
+    },
+    "/task/:task/day": {
+      "title": "Day",
+      "body": [
+        {
+          "type": "row",
+          "title": "Today",
+          "action": { "type": "call", "action_id": "app.day", "params": { "id": "{{route.task}}", "day": "today" } }
+        },
+        {
+          "type": "row",
+          "title": "Tomorrow",
+          "action": { "type": "call", "action_id": "app.day", "params": { "id": "{{route.task}}", "day": "tomorrow" } }
+        },
+        {
+          "type": "row",
+          "title": "Next Monday",
+          "action": { "type": "call", "action_id": "app.day", "params": { "id": "{{route.task}}", "day": "monday" } }
+        },
+        {
+          "type": "row",
+          "title": "No day",
+          "action": { "type": "call", "action_id": "app.day", "params": { "id": "{{route.task}}", "day": "none" } }
+        }
+      ]
+    },
+    "/focus": {
+      "title": "Focus",
+      "keys": {
+        "plus": {
+          "click": { "type": "call", "action_id": "app.toggle" },
+          "hold": { "type": "call", "action_id": "app.memo", "params": { "id": "{{focus.id}}", "held": true } }
+        }
+      },
+      "body": [
+        {
+          "$if": "focus.active",
+          "type": "progress",
+          "style": "ring",
+          "value": { "$value": "focus.left" },
+          "max": { "$value": "focus.total" },
+          "label": "{{focus.time}}",
+          "caption": "{{focus.phase}}",
+          "tone": "{{focus.tone}}"
+        },
+        { "$if": "focus.active", "type": "text", "text": "{{focus.title}}" },
+        {
+          "$if": "focus.active",
+          "type": "button",
+          "style": "primary",
+          "label": "{{focus.button}}",
+          "action": { "type": "call", "action_id": "app.toggle" }
+        },
+        {
+          "$if": "focus.active",
+          "type": "button",
+          "label": "Task is done",
+          "icon": "check",
+          "action": { "type": "call", "action_id": "app.done", "params": { "id": "{{focus.id}}" } }
+        },
+        {
+          "$if": "focus.active",
+          "type": "button",
+          "style": "plain",
+          "label": "Stop",
+          "action": { "type": "call", "action_id": "app.stop" }
+        },
+        {
+          "$unless": "focus.active",
+          "type": "empty_state",
+          "icon": "check",
+          "title": "Nothing in focus",
+          "button": { "label": "Back", "action": { "type": "dismiss" } }
+        }
+      ]
+    },
+    "/settings": {
+      "title": "Settings",
+      "keys": {
+        "plus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "by": 1 } } },
+        "minus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "by": -1 } } },
+        "power": { "click": { "type": "call", "action_id": "system.input.next" } }
+      },
+      "body": [
+        {
+          "type": "form",
+          "id": "settings",
+          "submit": { "type": "submit", "action_id": "app.settings" },
+          "children": [
+            {
+              "type": "stepper",
+              "name": "minutes",
+              "label": "Focus",
+              "min": 5,
+              "max": 90,
+              "step": 5,
+              "value": { "$value": "focus.minutes" }
+            },
+            {
+              "type": "stepper",
+              "name": "rest",
+              "label": "Break",
+              "min": 1,
+              "max": 30,
+              "step": 1,
+              "value": { "$value": "focus.rest" }
+            },
+            { "type": "toggle", "name": "auto_rest", "label": "Start breaks", "value": { "$value": "focus.auto_rest" } }
+          ]
+        },
+        { "type": "button", "label": "Fetch tasks now", "action": { "type": "call", "action_id": "app.sync" } }
+      ]
+    }
+  }
+}

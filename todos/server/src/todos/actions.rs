@@ -10,16 +10,18 @@ use uuid::Uuid;
 use crate::{
     error::{ActionError, ApiError, invalid},
     todos::{
-        self, COLOURS, FILTERS, SORTS, found, id, opt_choice, opt_id, opt_text,
+        self, COLOURS, FILTERS, SORTS, day, found, id, opt_choice, opt_id, opt_text,
         quick_add::{self, SectionPick},
         repo, text,
     },
     ui::Ctx,
 };
 
-const ACTIONS: [&str; 24] = [
+const ACTIONS: [&str; 26] = [
     "todos.quick_add",
     "todos.task.update",
+    "todos.task.due",
+    "todos.memo.delete",
     "todos.task.label",
     "todos.task.complete",
     "todos.task.reopen",
@@ -58,6 +60,20 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
     let result = match action_id {
         "todos.quick_add" => quick_add(ctx, c, &p).await?,
         "todos.task.update" => task_update(ctx, c, &p).await?,
+        "todos.task.due" => {
+            let t = found(repo::task_ref(c, user, id(&p, "id")?).await?)?;
+            let due = due(ctx, &p)?;
+            repo::set_due(c, t.id, due).await?;
+            done(&p, Some("Saved"))
+        }
+        "todos.memo.delete" => {
+            let memo = text(&p, "id", 36, true)?;
+            let memo = memo.parse().map_err(|_| invalid("id", "Choose one."))?;
+            if !repo::delete_memo(c, user, memo).await? {
+                return Err(ActionError::Api(ApiError::NotFound));
+            }
+            done(&p, Some("Deleted"))
+        }
         "todos.task.label" => {
             let t = found(repo::task_ref(c, user, id(&p, "id")?).await?)?;
             let l = found(repo::label(c, user, id(&p, "label")?).await?)?;
@@ -214,6 +230,17 @@ fn priority(p: &Params) -> Result<Option<i16>, ActionError> {
     }
 }
 
+/// `due`: a day as people write it; empty is none.
+fn due(ctx: &Ctx, p: &Params) -> Result<Option<time::Date>, ActionError> {
+    let value = text(p, "due", 20, false)?;
+    if value.is_empty() {
+        return Ok(None);
+    }
+    day::parse(&value, ctx.day())
+        .map(Some)
+        .ok_or_else(|| invalid("due", "Write a weekday, 31 Dec or 2027-01-31."))
+}
+
 // --- Tasks ---------------------------------------------------------------------------------------
 
 /// Adds a task under `parent` (taking its place), or in `project` (default: the Inbox) and `section`.
@@ -322,7 +349,7 @@ async fn quick_add(
         .into_iter()
         .map(|l| (l.name.to_lowercase(), l.id))
         .collect();
-    let mut parsed = quick_add::parse(&words, &projects, &label_names);
+    let mut parsed = quick_add::parse(&words, &projects, &label_names, ctx.day());
 
     let mut project = opt_id(p, "project")?;
     let mut section = opt_id(p, "section")?;
@@ -367,10 +394,13 @@ async fn quick_add(
         labels.push(add_label(ctx, c, user, "text", name, COLOURS[0].0).await?);
     }
     let priority = parsed.priority.unwrap_or(4);
-    add_task(
+    let task = add_task(
         ctx, c, user, &content, project, section, parent, priority, &labels,
     )
     .await?;
+    if let Some(due) = parsed.due.or(due(ctx, p)?) {
+        repo::set_due(c, task, Some(due)).await?;
+    }
     Ok(done(p, Some("Added")))
 }
 

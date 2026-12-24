@@ -1,0 +1,23 @@
+{
+  "body": [
+    {
+      "fallback": {
+        "style": "body",
+        "text": "24 Dec, 14:05 (12 s)",
+        "tone": "default",
+        "type": "text"
+      },
+      "island": "audio",
+      "props": {
+        "label": "24 Dec, 14:05 (12 s)",
+        "src": "/v1/memos/01a2a936"
+      },
+      "type": "native"
+    }
+  ],
+  "bui": "1.4",
+  "id": "island.audio",
+  "presentation": "push",
+  "route": "/dev/gallery/island.audio",
+  "title": "audio"
+}

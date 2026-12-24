@@ -91,11 +91,15 @@ http://localhost:8000 {
 }
 
 # A real mosaic on the same network reaches this machine by its address, not as localhost
-# (mosaic/docs/pairing.md §6). It gets the device API and the public bucket, nothing else: the dev sign-in needs no password.
+# (mosaic/docs/pairing.md §6). It gets the device APIs and the public bucket, nothing else: the dev sign-in needs no password.
 http://:8000 {
 	import identity_headers
 	handle /mosaic/api/v1/device* {
 		import authed_api /mosaic/api mosaic host.docker.internal:8082 host.docker.internal:8092
+	}
+	# The owner's tasks (todos/docs/todos.md §8)
+	handle /todos/api/v1/device/* {
+		import authed_api /todos/api todos host.docker.internal:8082 host.docker.internal:8083
 	}
 	# The public bucket (mosaic's [public] device_cdn), with the apps it downloads
 	handle_path /cdn/* {

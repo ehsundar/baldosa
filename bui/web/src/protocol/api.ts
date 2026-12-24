@@ -3,7 +3,7 @@
  *
  * - `GET {api}/v1/ui/screens{route}` (with `If-None-Match`), `POST {api}/v1/ui/actions/{id}`,
  *   `GET {api}/v1/ui/theme`.
- * - Every request sends `Baldosa-Client: web/<app>/<version>`, `Baldosa-UI` and `Baldosa-Islands`, and
+ * - Every request sends `Baldosa-Client: web/<app>/<version>`, `Baldosa-UI`, `Baldosa-Islands` and `Baldosa-Day`, and
  *   the access token when signed in (`webFetch`; the gateway turns it into identity headers,
  *   identity/docs/identity.md §5).
  * - Every write sends a JSON body and, for `call` and `submit`, an `Idempotency-Key`.
@@ -29,6 +29,12 @@ export class HttpError extends Error {
     super(message);
     this.name = 'HttpError';
   }
+}
+
+/** The calendar day where the person is, `2026-12-24`: only the browser knows what "today" is. */
+function localDay(now = new Date()): string {
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
 /** The response was not a document of the expected kind. */
@@ -101,6 +107,7 @@ export class ApiClient {
       headers: {
         Accept: 'application/json',
         'Baldosa-Client': this.opts.clientId,
+        'Baldosa-Day': localDay(),
         'Baldosa-UI': BUI_VERSION,
         'Baldosa-Islands': this.opts.islands.join(','),
         ...(write ? { 'Content-Type': 'application/json' } : {}),
@@ -143,6 +150,16 @@ export class ApiClient {
     if (!isActionResult(doc))
       throw new DocumentError(`${actionId} did not return an ActionResult.`);
     return doc;
+  }
+
+  /** `GET {api}{path}`: a private file, such as a recording. */
+  async file(path: string): Promise<Blob> {
+    if (!path.startsWith('/v1/') || path.includes('..'))
+      throw new DocumentError(`Not a file of the app: ${path}`);
+    const res = await this.request(path);
+    if (!res.ok)
+      throw new HttpError(res.status, await errorCode(res), `GET ${path}: ${res.status}`);
+    return res.blob();
   }
 
   /** `GET /v1/ui/theme`. */

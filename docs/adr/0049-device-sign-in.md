@@ -1,6 +1,6 @@
 # ADR-0049 · Devices are paired from both sides, belong to one person, and get their tokens through mosaic
 
-- **Status:** Accepted (the owner's choice of pairing)
+- **Status:** Accepted (the owner's choice of pairing); its last consequence is changed by [ADR-0059](0059-devices-in-other-apps.md)
 - **Date:** 2026-12-24
 - **Builds on:** [ADR-0016](0016-platform-identity-service-and-gateway.md), [ADR-0033](0033-one-binary.md), [ADR-0042](0042-web-tokens-in-local-storage.md), [ADR-0047](0047-mosaic-lives-in-this-repository.md)
 

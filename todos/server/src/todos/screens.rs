@@ -6,18 +6,26 @@
 
 use std::collections::BTreeMap;
 
-use bui::{Presentation, Screen, build::*};
+use bui::{
+    Presentation, Screen,
+    build::*,
+    islands::{AudioProps, Island},
+};
 use sqlx::PgConnection;
+use time::{Date, Weekday};
 
 use crate::{
     error::ApiError,
-    todos::{self, COLOURS, FILTERS, SORTS, repo, repo::TaskQuery, repo::TaskState},
+    todos::{self, COLOURS, FILTERS, SORTS, day, repo, repo::TaskQuery, repo::TaskState},
     ui::Ctx,
 };
 
 type Query = BTreeMap<String, String>;
 
-const HINT: &str = "Type # for a project or label, / for a section, p1 for priority.";
+/// Days with work listed on a task.
+const FOCUS_DAYS: i64 = 14;
+
+const HINT: &str = "Type # for a project or label, / for a section, @ for a day, p1 for priority.";
 
 /// Builds the screen for `path` (no query), or 404.
 pub async fn build(ctx: &Ctx, path: &str, query: &Query) -> Result<Screen, ApiError> {
@@ -31,6 +39,7 @@ pub async fn build(ctx: &Ctx, path: &str, query: &Query) -> Result<Screen, ApiEr
             let inbox = repo::inbox_id(c, ctx.user()).await?;
             project_page(ctx, c, inbox).await?
         }
+        ["todos", "today"] => today_page(ctx, c).await?,
         ["todos", "add"] => quick_add_sheet(ctx, query),
         ["todos", "browse"] => browse(ctx, c, q("q").unwrap_or("")).await?,
         ["todos", "filters-labels"] => filters_labels(ctx, c).await?,
@@ -207,7 +216,7 @@ fn sort_tasks(tasks: &mut [repo::Task], sort: &str) {
 }
 
 /// Tasks grouped under their project, the Inbox first, open before completed.
-fn by_project(mut tasks: Vec<repo::Task>) -> Vec<Component> {
+fn by_project(mut tasks: Vec<repo::Task>, today: Date) -> Vec<Component> {
     tasks.sort_by(|a, b| {
         (
             !a.is_inbox,
@@ -231,7 +240,7 @@ fn by_project(mut tasks: Vec<repo::Task>) -> Vec<Component> {
         let rows: Vec<Row> = tasks[i..]
             .iter()
             .take_while(|t| t.project_id == pid)
-            .map(|t| todos::task_row(t, 0))
+            .map(|t| todos::task_row(t, 0, today))
             .collect();
         let n = rows.len();
         out.push(group(&tasks[i].project_name, list(rows)).into());
@@ -286,10 +295,10 @@ async fn project_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen
         );
         body.push(cms_copy(
             "quick-add-tip",
-            caption("Quick add understands #projects, #labels, /sections and p1–p4."),
+            caption("Quick add understands #projects, #labels, /sections, @days and p1–p4."),
         ));
     } else if !loose.is_empty() {
-        body.push(list(todos::tree(&loose, None, 0)).into());
+        body.push(list(todos::tree(&loose, None, 0, ctx.day())).into());
     }
     for s in &sections {
         let in_section: Vec<repo::Task> = tasks
@@ -335,7 +344,7 @@ async fn project_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen
             ],
         )
         .id(format!("section-{sid}-menu"));
-        let rows = todos::tree(&in_section, None, 0);
+        let rows = todos::tree(&in_section, None, 0, ctx.day());
         body.push(
             vstack(ui![
                 hstack(ui![headline(&s.name), spacer(), menu])
@@ -444,7 +453,8 @@ async fn completed(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen, A
     )
     .await?;
     tasks.sort_by_key(|t| std::cmp::Reverse(t.completed_at));
-    let rows: Vec<Row> = tasks.iter().map(|t| todos::task_row(t, 0)).collect();
+    let today = ctx.day();
+    let rows: Vec<Row> = tasks.iter().map(|t| todos::task_row(t, 0, today)).collect();
     Ok(
         Screen::push("completed", format!("/todos/projects/{}/completed", p.id))
             .title(format!("Completed in {}", p.name))
@@ -708,6 +718,13 @@ async fn task_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen, A
             .subtitle(format!("Priority {}", t.priority))
             .icon(Icon::Flag)
             .action(Action::navigate(format!("/todos/tasks/{tid}/priority"))),
+        row("Day")
+            .subtitle(match t.due_on {
+                Some(d) => day::show(d, ctx.day()),
+                None => "None".to_owned(),
+            })
+            .icon(Icon::Calendar)
+            .action(Action::navigate(format!("/todos/tasks/{tid}/due"))),
         row("Labels")
             .subtitle(if label_names.is_empty() {
                 "None".to_owned()
@@ -741,7 +758,10 @@ async fn task_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen, A
         }
     }
     body.push(details.into());
-    let sub_rows: Vec<Row> = subtasks.iter().map(|s| todos::task_row(s, 0)).collect();
+    let sub_rows: Vec<Row> = subtasks
+        .iter()
+        .map(|s| todos::task_row(s, 0, ctx.day()))
+        .collect();
     body.push(
         group(
             "Sub-tasks",
@@ -749,6 +769,49 @@ async fn task_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen, A
         )
         .into(),
     );
+    let memos = repo::memos(c, t.id).await?;
+    if !memos.is_empty() {
+        let players = memos
+            .iter()
+            .map(|m| {
+                let label = format!("{}, {} s", day::show(m.day, ctx.day()), m.seconds);
+                hstack(ui![
+                    native(
+                        Island::Audio(AudioProps {
+                            src: format!("/v1/memos/{}", m.id),
+                            label: label.clone(),
+                        }),
+                        text(&label),
+                    )
+                    .id(format!("memo-{}", m.id)),
+                    spacer(),
+                    icon_button(
+                        Icon::Delete,
+                        "Delete the memo",
+                        Action::call("todos.memo.delete").param("id", m.id.to_string()),
+                    )
+                    .confirm(confirm("Delete this memo?", "Delete", "Cancel").destructive()),
+                ])
+                .align(Align::Centre)
+                .into()
+            })
+            .collect::<Vec<Component>>();
+        body.push(group("Voice memos", vstack(players)).into());
+    }
+    let worked = repo::focus_days(c, t.id, FOCUS_DAYS).await?;
+    if !worked.is_empty() {
+        let rows = worked
+            .iter()
+            .map(|w| {
+                row(day::show(w.day, ctx.day())).subtitle(match w.times {
+                    1 => day::length(w.seconds),
+                    n => format!("{}, {n} times", day::length(w.seconds)),
+                })
+            })
+            .collect();
+        let title = format!("Time: {}", day::length(t.focus_seconds));
+        body.push(group(&title, list(rows)).into());
+    }
     let toggle = if done {
         menu_item(
             "Reopen",
@@ -859,6 +922,7 @@ async fn task_sheet(
                 .title("Priority")
                 .body(ui![list(rows)])
         }
+        "due" => due_sheet(route, &t, ctx.day()),
         "labels" => {
             let mine: Vec<i64> = t.labels.0.iter().map(|l| l.id).collect();
             let rows: Vec<Row> = repo::labels(c, ctx.user())
@@ -931,6 +995,84 @@ async fn task_sheet(
         }
         _ => return Err(ApiError::NotFound),
     })
+}
+
+/// The days people mean most, and any other one by name.
+fn due_sheet(route: String, t: &repo::Task, today: Date) -> Screen {
+    let tid = t.id.to_string();
+    let set = |title: &str, due: Option<Date>| {
+        let value = due.map_or_else(String::new, |d| d.to_string());
+        choice_row(
+            title,
+            t.due_on == due,
+            Action::call("todos.task.due")
+                .param("id", tid.clone())
+                .param("due", value),
+        )
+    };
+    let monday = day::next(Weekday::Monday, today);
+    let mut rows = vec![set("Today", Some(today)), set("Tomorrow", today.next_day())];
+    if Some(monday) != today.next_day() {
+        rows.push(set("Next Monday", Some(monday)));
+    }
+    rows.push(set("No day", None));
+    let other = form(
+        "other-day",
+        ui![
+            text_field("due", "Another day")
+                .placeholder("31 Dec")
+                .help("A weekday, 31 Dec or 2027-01-31.")
+                .required()
+                .max_len(20),
+            hidden("id", tid.clone()),
+            hidden("close", true),
+            button("Set", Action::submit("todos.task.due")),
+        ],
+    )
+    .on_submit(Action::submit("todos.task.due"));
+    Screen::sheet("due", route)
+        .title("Day")
+        .body(ui![list(rows), other])
+}
+
+/// What is due by now, and what was worked on today: the page to keep open.
+async fn today_page(ctx: &Ctx, c: &mut PgConnection) -> Result<Screen, ApiError> {
+    let today = ctx.day();
+    let mut tasks = repo::tasks(
+        c,
+        ctx.user(),
+        &TaskQuery {
+            state: TaskState::Open,
+            day: Some(today),
+            only_day: true,
+            ..TaskQuery::default()
+        },
+    )
+    .await?;
+    tasks.sort_by_key(|t| (t.priority, t.due_on.is_none(), t.due_on, t.position, t.id));
+    let rows: Vec<Row> = tasks.iter().map(|t| todos::task_row(t, 0, today)).collect();
+    let mut body: Vec<Component> = vec![
+        list(rows)
+            .empty(
+                nothing("Nothing for today", Icon::Calendar)
+                    .message("Give a task a day, or add one below."),
+            )
+            .into(),
+    ];
+    let worked = repo::focus_on(c, ctx.user(), today).await?;
+    if worked > 0 {
+        body.push(caption(format!("{} of focus today", day::length(worked))).into());
+    }
+    Ok(Screen::root("today", "/todos/today")
+        .title("Today")
+        .body(body)
+        .footer(ui![quick_add_form(
+            ctx,
+            "quick-add",
+            "Add a task for today",
+            &[("due", today.to_string())],
+            false
+        )]))
 }
 
 // --- Browse, filters and labels --------------------------------------------------------------------
@@ -1090,7 +1232,7 @@ async fn results(ctx: &Ctx, c: &mut PgConnection, q: &str) -> Result<Vec<Compone
         out.push(group("Places", list(rows)).into());
     }
     let none = out.is_empty() && tasks.is_empty();
-    out.extend(by_project(tasks));
+    out.extend(by_project(tasks, ctx.day()));
     if none {
         out.push(nothing("No matches", Icon::Search).into());
     }
@@ -1148,7 +1290,7 @@ async fn label_page(ctx: &Ctx, c: &mut PgConnection, id: i64) -> Result<Screen, 
         },
     )
     .await?;
-    let mut body = by_project(tasks);
+    let mut body = by_project(tasks, ctx.day());
     if body.is_empty() {
         body.push(nothing("No open tasks with this label", Icon::Tag).into());
     }
@@ -1208,7 +1350,7 @@ async fn filter_page(ctx: &Ctx, c: &mut PgConnection, slug: &str) -> Result<Scre
         .await?
         .iter()
         .any(|s| s == slug);
-    let mut body = by_project(repo::tasks(c, ctx.user(), &query).await?);
+    let mut body = by_project(repo::tasks(c, ctx.user(), &query).await?, ctx.day());
     if body.is_empty() {
         body.push(nothing("Nothing here", Icon::Filter).into());
     }

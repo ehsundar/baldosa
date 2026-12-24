@@ -53,14 +53,15 @@ Every screen lists the key `todos` and refreshes when it reappears; every action
 | Route | Presentation | Shows |
 |---|---|---|
 | `/`, `/todos` | root | The Inbox: tasks without a section, then each section with its `⋯` menu; quick add in the footer |
+| `/todos/today` | root | What is due by today, late tasks included, and what was worked on today; how long that was; quick add for today |
 | `/todos/projects/{id}` | push | A project, the same way; menu: completed tasks, add section, sort, rename, colour, move, favourite, archive, delete |
 | `/todos/projects/{id}/completed` | push | Completed tasks, newest first |
-| `/todos/tasks/{id}` | push | A task: project, priority, labels, description (each opens a sheet), sub-tasks; quick add for a sub-task |
+| `/todos/tasks/{id}` | push | A task: project, priority, day, labels, description (each opens a sheet), sub-tasks, voice memos to play, time by day; quick add for a sub-task |
 | `/todos/browse[?q=]` | root | Search; Inbox and Filters & labels; favourites (pinned filters, projects, labels); My projects as a tree; Archived |
 | `/todos/filters-labels` | push | The built-in filters and the user's labels |
 | `/todos/labels/{id}`, `/todos/filters/{slug}` | push | Open tasks with the label / matching the filter, by project; a label's menu; pin a filter to Browse |
 | `/todos/add?project=&section=&parent=&label=` | sheet | Quick add for one place |
-| `…/rename`, `…/colour`, `…/sort`, `…/move`, `…/sections/new`, `/todos/projects/new`, `/todos/labels/new`, `/todos/tasks/{id}/{priority,labels,description}` | sheet | One choice or one small form; the action closes the sheet (`close` in its values) |
+| `…/rename`, `…/colour`, `…/sort`, `…/move`, `…/sections/new`, `/todos/projects/new`, `/todos/labels/new`, `/todos/tasks/{id}/{priority,due,labels,description}` | sheet | One choice or one small form; the action closes the sheet (`close` in its values) |
 
 Tasks are rows with a checkbox in the priority's tone (p1 red, p2 orange, p3 blue), their labels as badges
 and the sub-task count; sub-tasks are indented (BUI 1.1).
@@ -71,7 +72,7 @@ From the todos PRD of the earlier Finexito, phase 1:
 
 - **Quick add** (`todos.quick_add`): `#name` is a project (the first one only) or a label, matching the
   longest existing name case-insensitively, else a new label; `/name` a section of the chosen project (or the
-  Inbox), else a new one; `p1`–`p4` the priority; `\word` keeps a token as text. Opened from a project,
+  Inbox), else a new one; `p1`–`p4` the priority; `@today`, `@fri`, `@31dec` or `@2027-01-31` the day; `\word` keeps a token as text. Opened from a project,
   section, task or label, that is the default place. The grammar is pure code with unit tests
   (`todos/quick_add.rs`).
 - **Projects** nest up to `limits.todos.max_project_depth` levels; the Inbox can't be renamed, moved,
@@ -80,6 +81,10 @@ From the todos PRD of the earlier Finexito, phase 1:
 - **Tasks** nest up to `limits.todos.max_task_depth` levels and live in their parent's project and section.
   Completing a task completes its open sub-tasks; reopening one reopens the tasks above it. Moving a task
   takes its sub-tasks along.
+- **A day** (`tasks.due_on`) is a calendar day without a time. "Today" is the day where the person is: the web app sends it as
+  `Baldosa-Day`, a device as `day`. Without it, or if it is more than a day away from UTC's, UTC's counts.
+- **Time** (`task_focus`) is written down by devices: stretches of work with an id of the client's, so that sending one twice
+  counts once.
 - **Labels**: letters, digits, `_` and `-`, unique per user ignoring case. Deleting one keeps its tasks.
 - **Filters** are code (`FILTERS`): Priority 1, Priority 2, No labels, Recently completed (7 days).
 - **Search** matches task content and description, and project, section and label names (`ILIKE`, wildcards
@@ -114,6 +119,22 @@ gateway: `http://localhost:8000/todos/` (sign in with the identity service's dev
 `DATABASE_URL=postgres://todos_dev:todos_dev@localhost:55432/baldosa_dev cargo test -p todos`
 (Postgres through `sqlx::test`).
 
-## 8. Open questions
+## 8. On a device
 
+[Finexito for mosaic](../../mosaic/device/apps/finexito) shows the owner's tasks on the desk: today's first, then all by project. There, tasks are finished, moved to another day, get
+another priority or labels, are worked on with a Pomodoro timer, and get voice memos. Everything else is done on the web. It keeps working without a network and sends what was done later.
+
+Its calls are under `/v1/device/`, the only ones a device's token opens, with `todos.device.*` ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)):
+
+| Route | What |
+|---|---|
+| `GET /v1/device/board?day=` | The open tasks, today's first and at most `limits.device.tasks`, with their projects and labels |
+| `POST /v1/device/changes` | `{day, changes}`: `done`, `priority`, `label`, `due` and `focus`, in order, all or nothing. Answers with the board. What is about a task that is gone is skipped |
+| `POST /v1/device/memos/{id}?task=&recorded_at=&seconds=&day=` | A voice memo, a WAV file (µ-law, 11 kHz, at most a minute) |
+
+`GET /v1/memos/{id}` plays one on the web, for its owner. Memos are in the database (`task_memos`), at most `limits.device.memos_bytes` for each person, and deleted with their task.
+
+## 9. Open questions
+
+- Notifications for tasks that are due: mosaic and messaging can already show them.
 - A toast action (Undo) and drag-to-reorder would be BUI 1.2 additions.

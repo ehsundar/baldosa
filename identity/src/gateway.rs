@@ -38,6 +38,8 @@ pub const PICTURE: &str = "x-auth-picture";
 /// The permission patterns the user's roles grant in the app being verified (ADR-0023),
 /// comma-separated and sorted; absent when there are none.
 pub const PERMISSIONS: &str = "x-auth-permissions";
+/// The path that the app will get. Caddy's `forward_auth` sets it, whatever the client sent.
+const FORWARDED_URI: &str = "x-forwarded-uri";
 
 /// In-process cache of live sessions, by id.
 pub struct VerifyCache {
@@ -110,22 +112,27 @@ pub async fn verify(
     }
     let required = matches!(q.require.as_deref(), Some("1" | "true"));
     let resolved = match bearer(&headers) {
-        Some(token) => match by_bearer(&state, &q.app, token).await {
-            Ok(Some(s)) => Some(s),
-            Ok(None) => {
-                return json_error(
-                    StatusCode::UNAUTHORIZED,
-                    "invalid_token",
-                    "The access token is invalid or expired.",
-                );
+        Some(token) => {
+            match by_bearer(&state, &q.app, token, for_devices(&state, &q.app, &headers)).await {
+                Ok(Some(s)) => Some(s),
+                Ok(None) => {
+                    return json_error(
+                        StatusCode::UNAUTHORIZED,
+                        "invalid_token",
+                        "The access token is invalid or expired.",
+                    );
+                }
+                Err(e) => return unavailable(&e),
             }
-            Err(e) => return unavailable(&e),
-        },
+        }
         None => None,
     };
     match resolved {
-        Some(s) => {
-            let permissions = state.config.permissions_for(&s.roles, &q.app);
+        Some((s, by)) => {
+            let permissions = match by {
+                By::Person => state.config.permissions_for(&s.roles, &q.app),
+                By::Device => state.config.device_permissions_for(&s.roles, &q.app),
+            };
             (StatusCode::OK, identity_headers(&s, &permissions)).into_response()
         }
         None if required => json_error(
@@ -168,15 +175,58 @@ fn identity_headers(s: &LiveSession, permissions: &[String]) -> HeaderMap {
     h
 }
 
-/// The session behind an access token used in `app`: the web's (any app), or this native app's own.
+/// Is this one of the few calls that `app` has for devices, `/v1/device/…` of its API? The gateway says what was asked
+/// for, as the app will see it: without the prefix (`uri` runs before `forward_auth` in platform/caddy/snippets.caddy).
+fn for_devices(state: &AppState, app: &str, headers: &HeaderMap) -> bool {
+    let uri = headers
+        .get(FORWARDED_URI)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    let path = uri.split('?').next().unwrap_or_default();
+    state.config.app(app).is_some_and(|a| {
+        !a.device_permissions.is_empty()
+            && path.starts_with("/v1/device/")
+            && !path.contains("..")
+            && !path.contains('%')
+    })
+}
+
+/// Who is holding the access token.
+enum By {
+    Person,
+    /// Another app's device, which gets only this app's `device_permissions`.
+    Device,
+}
+
+/// The session behind an access token used in `app`: the web's (any app), this native app's own, or one that another
+/// app opened on its device (ADR-0059), for the calls `app` has for devices.
 async fn by_bearer(
     state: &AppState,
     app: &str,
     token: &str,
-) -> Result<Option<LiveSession>, sqlx::Error> {
+    for_devices: bool,
+) -> Result<Option<(LiveSession, By)>, sqlx::Error> {
     if let Some(s) = web_session(state, token).await? {
-        return Ok(Some(s));
+        return Ok(Some((s, By::Person)));
     }
+    if let Some(s) = native_session(state, app, token).await? {
+        return Ok(Some((s, By::Person)));
+    }
+    if for_devices {
+        for (id, _) in state.config.apps.iter().filter(|(_, a)| a.device_sessions) {
+            if let Some(s) = native_session(state, id, token).await? {
+                return Ok(Some((s, By::Device)));
+            }
+        }
+    }
+    Ok(None)
+}
+
+async fn native_session(
+    state: &AppState,
+    app: &str,
+    token: &str,
+) -> Result<Option<LiveSession>, sqlx::Error> {
     Ok(session_for(state, app, token)
         .await?
         .filter(|s| s.kind == "native" && s.app_id == app))

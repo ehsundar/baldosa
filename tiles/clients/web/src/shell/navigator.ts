@@ -332,6 +332,10 @@ export class Navigator implements BuiHost {
     this.changed();
   }
 
+  fetchFile(path: string): Promise<Blob> {
+    return this.deps.api.file(path);
+  }
+
   async fetchScreen(route: string): Promise<Screen> {
     const local = this.deps.local?.screen(route);
     if (local) return local;

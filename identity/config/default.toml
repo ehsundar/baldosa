@@ -155,6 +155,8 @@ skip_chooser = false
 redirect_uris = []
 # Empty: Finexito does not call the internal API.
 service_secret = ""
+# mosaic's devices show the owner's tasks (todos/docs/todos.md §8, ADR-0059).
+device_permissions = ["todos.device.*"]
 
 [apps.cms]
 name = "ehsandar.dev"
@@ -233,6 +235,7 @@ permissions = [
     "tiles.media.upload",
     "tiles.content.document.*",
     "todos.todos.*",
+    "todos.device.*",
     "todos.content.document.*",
     "todos.media.upload",
     "store.shop.checkout",

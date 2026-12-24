@@ -17,6 +17,7 @@
 static const char *TAG = "loader";
 static esp_elf_t elf;
 static bool is_open;
+static unsigned opened; // counts
 static cJSON *manifest;
 
 // Survives a crash, which restarts the board
@@ -120,6 +121,7 @@ bool loader_open(const char *id)
              (int)((esp_timer_get_time() - start) / 1000));
 
     is_open = true;
+    opened++;
     loader_mark(id, app->name);
     box_app_begin(id);
     esp_elf_request(&elf, 0, 0, NULL);
@@ -138,6 +140,7 @@ void loader_close(void)
     }
 }
 
+unsigned loader_serial(void) { return is_open ? opened : 0; }
 const char *loader_running(void) { return is_open ? running.id : NULL; }
 
 cJSON *loader_take_manifest(void)

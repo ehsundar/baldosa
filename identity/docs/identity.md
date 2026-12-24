@@ -65,6 +65,7 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 | `create_people` | May create people before they sign in, `POST /internal/users` (§14); default false |
 | `list_people` | May page through people's ids, `GET /internal/users`; default false |
 | `device_sessions` | May open sessions for people on its devices, `POST /internal/sessions` (§9); default false |
+| `device_permissions` | What the devices of such an app may do in this one, only at `/v1/device/…` of its API ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)); default none |
 
 `[apps.platform]` is the admin site itself (`/admin/`, [Admin site](../../admin/docs/admin.md)); its API is this service's
 `/auth/admin`. Every registered app is offered to the admin site; removing an app's block removes it there too.

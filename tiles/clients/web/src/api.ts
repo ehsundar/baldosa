@@ -173,6 +173,16 @@ export class ApiClient {
     return doc;
   }
 
+  /** `GET {api}{path}`: a private file, for BUI's `audio` island. */
+  async file(path: string): Promise<Blob> {
+    if (!path.startsWith('/v1/') || path.includes('..'))
+      throw new DocumentError(`Not a file of the app: ${path}`);
+    const res = await this.request(path, {});
+    if (!res.ok)
+      throw new HttpError(res.status, await errorCode(res), `GET ${path}: ${res.status}`);
+    return res.blob();
+  }
+
   /**
    * A data-API call (tiles/docs/api.md §2): JSON in, JSON out. Errors use the one error shape and throw
    * `HttpError` carrying its `code` and `message`.

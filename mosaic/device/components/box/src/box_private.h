@@ -27,6 +27,7 @@ void box_motion_simulate(int turns); // counterclockwise quarters
 void box_motion_simulate_tilt(int degrees); // to the right, until it is set to 0
 void box_motion_print(void);
 void box_microphone_print(void);
+void box_record_drop(void);
 
 void box_event_emit(box_event_t event); // in the LVGL task
 void box_event_post(box_event_t event); // from any other, without the lock: emitted there a moment later

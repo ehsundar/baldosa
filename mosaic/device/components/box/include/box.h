@@ -19,7 +19,7 @@ extern "C" {
 // were built with. Add 1 whenever something is added, so that older systems refuse newer apps.
 // After an incompatible change, such as a removed function, a changed struct or another LVGL
 // version, also set BOX_API_OLDEST to the new number: all older apps then need to be rebuilt.
-#define BOX_API        8
+#define BOX_API        9
 #define BOX_API_OLDEST 1
 
 // ---- Start -----------------------------------------------------------------------------------
@@ -94,6 +94,9 @@ void box_clock_set(struct tm local);
 
 // Days since 1970 in local time. Handy as a key for per-day records.
 int box_clock_day(void);
+
+// Seconds since 1970 in UTC, or 0 if the device does not know its time zone.
+int64_t box_clock_utc(void);
 
 // ---- Screen: dims after 30 s without touch, switches off after 2 min ---------------------------
 
@@ -179,9 +182,37 @@ void box_put_text(box_values_t *values, const char *key, const char *text);
 box_values_t *box_put_list(box_values_t *values, const char *key);
 box_values_t *box_add_item(box_values_t *list);
 
+// Values inside, shown as {{key.name}}
+box_values_t *box_put_values(box_values_t *values, const char *key);
+
 // `fallback` if there is no such value
 int box_get_int(const box_values_t *values, const char *key, int fallback);
 bool box_get_bool(const box_values_t *values, const char *key, bool fallback);
+const char *box_get_text(const box_values_t *values, const char *key); // empty if there is none
+
+// An object or a list inside, or NULL. In `fill`, "route" has the parts of a route such as "/task/:task".
+const box_values_t *box_get_values(const box_values_t *values, const char *key);
+
+// The entries of a list, one after the other, then NULL. For an entry that is only a number or a text, `key` is NULL above.
+const box_values_t *box_get_first(const box_values_t *list);
+const box_values_t *box_get_next(const box_values_t *entry);
+
+// Values of your own, such as for a server or a file. The text is JSON, to be freed with free().
+box_values_t *box_values_new(void);
+void box_values_free(box_values_t *values);
+char *box_values_write(const box_values_t *values);
+box_values_t *box_values_read(const char *json); // NULL if it is not JSON
+
+// ---- Servers of the platform ---------------------------------------------------------------------
+
+// Ask an app's server as the owner of the device: a path like "/todos/api/v1/device/board". With a `body`, which is taken
+// over, it is a POST. `on_answer` is called in the LVGL task, but not once the app was closed. `status` is 0 if the server
+// could not be reached, and 409 if the device has no owner. Returns false if it cannot even be tried.
+typedef void (*box_answer_cb_t)(int status, const box_values_t *answer, void *user_data);
+bool box_server_ask(const char *path, box_values_t *body, box_answer_cb_t on_answer, void *user_data);
+
+// The same with a file, which is taken over and freed. `type` is a constant such as "audio/wav".
+bool box_server_send(const char *path, void *data, size_t size, const char *type, box_answer_cb_t on_answer, void *user_data);
 
 // ---- Motion -----------------------------------------------------------------------------------
 
@@ -207,6 +238,14 @@ void box_screen_lock_turn(bool lock);
 
 // Only measures how loud it is. Off again when the user leaves the app.
 void box_microphone_listen(bool on);
+
+// Record what is heard, for as long as the user wants it: say so on the screen, and stop when they let go. At most
+// `max_seconds` (60). It is off again when the user leaves the app, and then nothing is kept.
+bool box_record_start(int max_seconds);
+int box_record_ms(void); // so far, or 0 while nothing is recorded
+
+// The recording as a WAV file (11 kHz, 8 bits, 11 KB a second), to be freed with free(). NULL if there was none.
+void *box_record_stop(size_t *size);
 
 // 0-100, a silent room to shouting. 0 while the device itself plays a sound.
 int box_microphone_level(void);

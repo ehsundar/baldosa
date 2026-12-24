@@ -14,8 +14,8 @@ use crate::{
     BUI_VERSION, Theme,
     build::*,
     islands::{
-        ColourPickerProps, GridLocatorProps, ImageUploadProps, SignInProps, SignInProvider,
-        TilePreviewProps,
+        AudioProps, ColourPickerProps, GridLocatorProps, ImageUploadProps, SignInProps,
+        SignInProvider, TilePreviewProps,
     },
     result::ActionResult,
     theme::CoinTokens,
@@ -853,6 +853,18 @@ fn islands() -> Vec<Fixture> {
                     "Show on the grid",
                     Action::grid_focus(3, -4, Some(GridZoom::Medium))
                 )),
+            )]),
+        ),
+        fx(
+            "island.audio",
+            "A button \"24 Dec, 14:05 (12 s)\" that fetches the recording with the access token and plays it. Without the \
+             island: the same words as text.",
+            screen("island.audio", "audio").body(ui![native(
+                Island::Audio(AudioProps {
+                    src: "/v1/memos/01a2a936".into(),
+                    label: "24 Dec, 14:05 (12 s)".into(),
+                }),
+                text("24 Dec, 14:05 (12 s)"),
             )]),
         ),
     ]

@@ -94,10 +94,26 @@ pub struct Limits {
     pub todos: TodoLimits,
     pub text: TextLimits,
     pub api: ApiLimits,
+    pub device: DeviceLimits,
     pub admin: AdminLimits,
     /// What may be published on the bus.
     pub bus: bus::Limits,
     pub cms: CmsLimits,
+}
+
+/// What fits on a paired device (`src/device.rs`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceLimits {
+    pub tasks: usize,
+    pub labels: usize,
+    pub title_chars: usize,
+    pub name_chars: usize,
+    /// In one request.
+    pub changes: usize,
+    /// One voice memo, and all of a person's.
+    pub memo_bytes: usize,
+    pub memos_bytes: i64,
 }
 
 /// `[limits.cms]`: the link to the CMS.

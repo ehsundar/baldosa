@@ -118,12 +118,13 @@
     "app": { "functions": ["app_main", "box_close_set", "box_app_close", "box_console_add"] },
     "screens": {
       "functions": [
-        "box_screens_open", "box_screens_refresh", "box_put_int", "box_put_bool", "box_put_text", "box_put_list", "box_add_item",
-        "box_get_int", "box_get_bool", "box_settings_add"
+        "box_screens_open", "box_screens_refresh", "box_put_int", "box_put_bool", "box_put_text", "box_put_list", "box_put_values", "box_add_item",
+        "box_get_int", "box_get_bool", "box_get_text", "box_get_values", "box_get_first", "box_get_next",
+        "box_values_new", "box_values_free", "box_values_write", "box_values_read", "box_settings_add"
       ]
     },
     "events": { "functions": ["box_event_set"] },
-    "clock": { "functions": ["box_clock_is_set", "box_clock_now", "box_clock_set", "box_clock_day"] },
+    "clock": { "functions": ["box_clock_is_set", "box_clock_now", "box_clock_set", "box_clock_day", "box_clock_utc"] },
     "battery": {
       "functions": ["box_battery_read", "box_power_is_external"],
       "events": ["PLUGGED_IN", "UNPLUGGED", "BATTERY_LOW"]
@@ -139,7 +140,7 @@
       "functions": ["box_has", "box_motion_read", "box_motion_quarter", "box_motion_is_face_down", "box_motion_turned"],
       "events": ["TURNED", "SHAKEN", "FACE_DOWN", "FACE_UP"]
     },
-    "microphone": { "functions": ["box_microphone_listen", "box_microphone_level"], "events": ["LOUD"] },
+    "microphone": { "functions": ["box_microphone_listen", "box_microphone_level", "box_record_start", "box_record_ms", "box_record_stop"], "events": ["LOUD"] },
     "timer": { "functions": ["box_alarm_add", "box_alarm_clear"] },
     "storage": {
       "functions": [
@@ -147,6 +148,7 @@
         "box_file_load", "box_file_save", "box_file_open", "box_file_delete", "box_file_list", "box_card_is_there"
       ]
     },
-    "account": { "functions": ["box_owner"] }
+    "account": { "functions": ["box_owner"] },
+    "server": { "functions": ["box_server_ask", "box_server_send"] }
   }
 }

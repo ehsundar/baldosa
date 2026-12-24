@@ -11,6 +11,8 @@ typedef struct {
     const char *method; // GET if NULL
     const char *url;    // or a path on the platform
     const char *body;   // JSON, or NULL
+    size_t body_size;   // if it is something else, of this type
+    const char *type;
     const char *etag;   // ask only for something else than this, or NULL
     const char *token;  // access token of the owner, or NULL
     bool as_device;     // prove which device this is. Only for mosaic's own server

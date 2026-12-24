@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT audio FROM task_memos WHERE id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "audio",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "task_memos",
+            "name": "audio"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5e400122de113718e2ae2cd5e5e555b22d89029e2388701777de981a98aec936"
+}

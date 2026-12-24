@@ -61,15 +61,19 @@ static const char *text_of(const cJSON *params, const char *key)
     return text ? text : "";
 }
 
-static int number_of(const cJSON *params, const char *key, int otherwise)
+static int to_number(const cJSON *item, int otherwise)
 {
-    const cJSON *item = cJSON_GetObjectItemCaseSensitive(params, key);
     if (cJSON_IsString(item)) { // a part of a route, such as /start/10
         char *end;
         long number = strtol(item->valuestring, &end, 10);
         return end > item->valuestring && *end == '\0' ? number : otherwise;
     }
     return cJSON_IsNumber(item) ? item->valueint : otherwise;
+}
+
+static int number_of(const cJSON *params, const char *key, int otherwise)
+{
+    return to_number(cJSON_GetObjectItemCaseSensitive(params, key), otherwise);
 }
 
 // ---- Timers: one for each app. They go on when the app is closed ----
@@ -816,6 +820,13 @@ box_values_t *box_put_list(box_values_t *values, const char *key)
     return (box_values_t *)list;
 }
 
+box_values_t *box_put_values(box_values_t *values, const char *key)
+{
+    cJSON *object = cJSON_CreateObject();
+    put_value(values, key, object);
+    return (box_values_t *)object;
+}
+
 box_values_t *box_add_item(box_values_t *list)
 {
     cJSON *item = cJSON_CreateObject();
@@ -823,16 +834,43 @@ box_values_t *box_add_item(box_values_t *list)
     return (box_values_t *)item;
 }
 
-int box_get_int(const box_values_t *values, const char *key, int fallback)
+// Without a key, the value itself
+static const cJSON *value_of(const box_values_t *values, const char *key)
 {
-    return number_of((const cJSON *)values, key, fallback);
+    return key ? cJSON_GetObjectItemCaseSensitive((const cJSON *)values, key) : (const cJSON *)values;
 }
+
+int box_get_int(const box_values_t *values, const char *key, int fallback) { return to_number(value_of(values, key), fallback); }
 
 bool box_get_bool(const box_values_t *values, const char *key, bool fallback)
 {
-    const cJSON *item = cJSON_GetObjectItemCaseSensitive((const cJSON *)values, key);
+    const cJSON *item = value_of(values, key);
     return cJSON_IsBool(item) ? cJSON_IsTrue(item) : fallback;
 }
+
+const char *box_get_text(const box_values_t *values, const char *key)
+{
+    const char *text = cJSON_GetStringValue(value_of(values, key));
+    return text ? text : "";
+}
+
+const box_values_t *box_get_values(const box_values_t *values, const char *key)
+{
+    const cJSON *item = value_of(values, key);
+    return cJSON_IsObject(item) || cJSON_IsArray(item) ? (const box_values_t *)item : NULL;
+}
+
+const box_values_t *box_get_first(const box_values_t *list)
+{
+    return list ? (const box_values_t *)((const cJSON *)list)->child : NULL;
+}
+
+const box_values_t *box_get_next(const box_values_t *entry) { return (const box_values_t *)((const cJSON *)entry)->next; }
+
+box_values_t *box_values_new(void) { return (box_values_t *)cJSON_CreateObject(); }
+void box_values_free(box_values_t *values) { cJSON_Delete((cJSON *)values); }
+char *box_values_write(const box_values_t *values) { return cJSON_PrintUnformatted((const cJSON *)values); }
+box_values_t *box_values_read(const char *json) { return (box_values_t *)cJSON_Parse(json); }
 
 void system_refresh(const app_t *app, const char *key)
 {

@@ -19,6 +19,7 @@ use axum::{
 };
 use bui::{ActionResult, Colour, Params, Policy, Theme, theme::CoinTokens};
 use bui_server::idempotency::{Claim, Store, run_once};
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::{
@@ -27,16 +28,33 @@ use crate::{
     auth::{MaybeViewer, Viewer},
     config::Config,
     error::{ActionError, ApiError},
-    todos,
+    todos::{self, day},
 };
 
 /// Everything a screen builder or action handler gets.
 pub struct Ctx {
     pub state: AppState,
     pub viewer: Viewer,
+    today: Date,
 }
 
+/// The calendar day where the person is, as the web app says.
+const DAY_HEADER: &str = "baldosa-day";
+
 impl Ctx {
+    fn new(state: AppState, viewer: Viewer, headers: &HeaderMap) -> Self {
+        let day = headers.get(DAY_HEADER).and_then(|v| v.to_str().ok());
+        Self {
+            state,
+            viewer,
+            today: day::plausible(day.and_then(day::iso), OffsetDateTime::now_utc().date()),
+        }
+    }
+
+    pub fn day(&self) -> Date {
+        self.today
+    }
+
     pub fn config(&self) -> &Config {
         &self.state.config
     }
@@ -86,7 +104,7 @@ pub async fn get_screen(
     let caps = bui_server::http::capabilities(&headers)?;
     let viewer = viewer.ok_or(ApiError::Unauthenticated)?;
     let path = format!("/{}", route.trim_matches('/'));
-    let ctx = Ctx { state, viewer };
+    let ctx = Ctx::new(state, viewer, &headers);
     let screen = if bui_server::admin::is_admin_route(&path) {
         admin::build(&ctx, &path).await?
     } else {
@@ -157,7 +175,7 @@ pub async fn post_action(
         &headers,
         state.config.limits.api.idempotency_key_max_bytes,
     )?;
-    let ctx = Ctx { state, viewer };
+    let ctx = Ctx::new(state, viewer, &headers);
     let mut result = run_idempotent(&ctx, &action_id, key.as_deref(), params).await?;
     if let ActionResult::Replace { screen, .. } = &mut result {
         **screen = screen.as_ref().clone().for_client(&caps);

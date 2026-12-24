@@ -5,6 +5,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AudioIsland } from './render/audio';
 import { BuiEnvProvider, type IslandRegistry } from './render/context';
 import { BuiScreen } from './render/screen';
 import { applyResult } from './render/actions';
@@ -124,6 +125,19 @@ describe('fallbacks (§9)', () => {
     const host = show(screenFixture('compat.unknown_action'));
     await userEvent.click(screen.getAllByRole('button')[0]!);
     expect(host.toasts.map((t) => t.text)).toContain(UPDATE_TO_USE);
+  });
+
+  it('fetches a recording once somebody wants to hear it', async () => {
+    const host = fakeHost();
+    URL.createObjectURL = () => 'blob:recording';
+    URL.revokeObjectURL = () => undefined;
+    show(screenFixture('island.audio'), host, { audio: AudioIsland });
+    expect(host.calls).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: /24 Dec, 14:05/ }));
+    await waitFor(() => {
+      expect(document.querySelector('audio')?.src).toBe('blob:recording');
+    });
+    expect(host.calls).toEqual([{ method: 'fetchFile', args: ['/v1/memos/01a2a936'] }]);
   });
 
   it('renders an island’s fallback when the app lacks it, the island when it has it', () => {

@@ -185,6 +185,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0056](adr/0056-apps-with-logic-are-written-in-c.md) | On mosaic, logic and games are written in C, with events, sensors and files; JSON draws screens | Accepted; amends 0050 and 0054; partly built |
 | [0057](adr/0057-wifi-is-set-up-on-the-device.md) | Wi-Fi is set up on the device itself, with a keyboard on its screen | Accepted |
 | [0058](adr/0058-the-clock-sets-itself.md) | mosaic's clock sets itself, with the platform's time and the country of the request | Accepted |
+| [0059](adr/0059-devices-in-other-apps.md) | mosaic's devices reach other apps with their own token, for the few calls an app has for devices; Finexito is the first | Accepted; amends 0049 |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

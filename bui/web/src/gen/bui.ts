@@ -275,6 +275,9 @@ props: SignInProps
 } | {
 island: "grid_locator"
 props: GridLocatorProps
+} | {
+island: "audio"
+props: AudioProps
 }))
 /**
  * Sign-in providers the `sign_in` island may show.
@@ -1121,6 +1124,19 @@ then?: (Action | null)
 export interface GridLocatorProps {
 x: number
 y: number
+}
+/**
+ * Props of `audio`.
+ */
+export interface AudioProps {
+/**
+ * What it is, e.g. `24 Dec, 14:05 (12 s)`.
+ */
+label: string
+/**
+ * A path of the app's API that answers with the file, e.g. `/v1/memos/0193…`.
+ */
+src: string
 }
 /**
  * How a screen prints (BUI 1.3).

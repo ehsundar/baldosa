@@ -5,9 +5,12 @@
 //! refetches after a change.
 
 pub mod actions;
+pub mod day;
 pub mod quick_add;
 pub mod repo;
 pub mod screens;
+
+use time::Date;
 
 use bui::{FormValue, Key, Params, Tone, build::*};
 
@@ -111,8 +114,8 @@ pub fn filter_query(slug: &str) -> Option<repo::TaskQuery> {
 }
 
 /// One task as a row: a checkbox in the priority's tone that completes or reopens it, its labels as
-/// badges, the sub-task count, nested `depth` levels.
-pub fn task_row(t: &repo::Task, depth: u8) -> Row {
+/// badges, the sub-task count and the time spent, its day, nested `depth` levels.
+pub fn task_row(t: &repo::Task, depth: u8, today: Date) -> Row {
     let done = t.completed_at.is_some();
     let toggle = if done {
         "todos.task.reopen"
@@ -124,11 +127,21 @@ pub fn task_row(t: &repo::Task, depth: u8) -> Row {
         .check_tone(priority_tone(t.priority))
         .action(Action::navigate(format!("/todos/tasks/{}", t.id)))
         .indent(depth);
+    let mut about = Vec::new();
     if t.subtasks_total > 0 {
-        r = r.subtitle(format!(
+        about.push(format!(
             "{}/{} sub-tasks",
             t.subtasks_done, t.subtasks_total
         ));
+    }
+    if t.focus_seconds > 0 {
+        about.push(day::length(t.focus_seconds));
+    }
+    if !about.is_empty() {
+        r = r.subtitle(about.join(" · "));
+    }
+    if let Some(due) = t.due_on.filter(|_| !done) {
+        r = r.badge(badge(day::show(due, today), due_tone(due, today)));
     }
     for l in &t.labels.0 {
         r = r.badge(badge(&l.name, colour_tone(&l.colour)));
@@ -136,12 +149,21 @@ pub fn task_row(t: &repo::Task, depth: u8) -> Row {
     r
 }
 
+/// Late is red, today orange.
+pub fn due_tone(due: Date, today: Date) -> Tone {
+    match due.cmp(&today) {
+        std::cmp::Ordering::Less => Tone::Danger,
+        std::cmp::Ordering::Equal => Tone::Warning,
+        std::cmp::Ordering::Greater => Tone::Neutral,
+    }
+}
+
 /// Tasks under `parent`, each followed by its sub-tasks one level deeper, in the order given.
-pub fn tree(tasks: &[repo::Task], parent: Option<i64>, depth: u8) -> Vec<Row> {
+pub fn tree(tasks: &[repo::Task], parent: Option<i64>, depth: u8, today: Date) -> Vec<Row> {
     let mut out = Vec::new();
     for t in tasks.iter().filter(|t| t.parent_id == parent) {
-        out.push(task_row(t, depth));
-        out.extend(tree(tasks, Some(t.id), depth.saturating_add(1)));
+        out.push(task_row(t, depth, today));
+        out.extend(tree(tasks, Some(t.id), depth.saturating_add(1), today));
     }
     out
 }

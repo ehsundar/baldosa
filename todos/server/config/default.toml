@@ -71,6 +71,18 @@ idempotency_ttl_secs = 86400
 # After this, an unfinished claim is considered abandoned and may be taken over.
 idempotency_claim_secs = 60
 
+[limits.device]
+# What a paired device gets (todos/docs/todos.md §8): today's tasks first, then the most urgent ones.
+tasks       = 200
+labels      = 30
+title_chars = 120
+name_chars  = 40
+# What it may send at once.
+changes     = 100
+# One voice memo (a minute has 660 KB), and all that a person may keep.
+memo_bytes  = 800_000
+memos_bytes = 200_000_000
+
 [limits.admin]
 # People listed on the admin site's /admin/people (newest first).
 people_shown = 100

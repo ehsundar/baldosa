@@ -390,7 +390,7 @@ static lv_obj_t *add_row(place_t place, lv_obj_t *group, const cJSON *node)
     if (text_of(node, "subtitle")[0]) {
         paragraph(middle, &ui_font_caption, UI_TEXT_2, text_of(node, "subtitle"), false);
     }
-    if (get(node, "badges")) {
+    if (cJSON_GetArraySize(get(node, "badges")) > 0) {
         lv_obj_t *badges = line(middle, UI_GAP_S);
         cJSON_ArrayForEach(item, get(node, "badges")) {
             add_badge(badges, item);
