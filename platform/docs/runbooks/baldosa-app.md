@@ -1,5 +1,7 @@
 # Runbook · Moving to `baldosa.app` (one-off)
 
+**Released on 2026-12-24.** Step 5 is still to do.
+
 **Summary.** The platform leaves `ehsandar.dev` for `baldosa.app`. Everything new is prepared first, then one release switches over.
 There are no redirects, and everyone signs in again. `ehsandar.dev` stays the owner's: its mail records and `vpn.ehsandar.dev` are not touched,
 and its website is a project of its own.

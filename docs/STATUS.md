@@ -105,13 +105,13 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
 
 ## Moving to `baldosa.app` — 2026-12-24
 
-The repository says `baldosa.app` everywhere; production still answers on `ehsandar.dev` until
-[its runbook](../platform/docs/runbooks/baldosa-app.md) is done. `ehsandar.dev` is then free for the owner's blog, which is built and
-deployed outside this repository.
+Released as v0.1.15 ([runbook](../platform/docs/runbooks/baldosa-app.md)): every app, the sign-in and the bucket (`cdn.baldosa.app`) are on
+`baldosa.app`, and `ehsandar.dev` answers 404 until the owner's blog, a separate project, is there. Left: the runbook's step 5 (the old
+CDN address, Google's old redirect address, the old domain in Resend).
 
 ## Production — native layout since 2026-12-05
 
-Live at `https://ehsandar.dev` ([Infrastructure](../platform/docs/infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
+Live at `https://baldosa.app` (until 2026-12-24 `https://ehsandar.dev`; [Infrastructure](../platform/docs/infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):
 Cloudflare → tunnel `hetzner` (native cloudflared) → one native Caddy → identity and Baldosa's API as systemd
 units (since 2026-12-18 one binary, `baldosa@<app>`), Baldosa's web build and the landing page (`/`) as static directories. No containers. Finexito's
 rewrite (Rust server + `@ehsandar/bui` web app at `/todos`, [Finexito](../todos/docs/todos.md)) is in the
