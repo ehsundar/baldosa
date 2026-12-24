@@ -307,29 +307,32 @@ pub fn screen(config: &Config, v: &RentView) -> Screen {
     match (&v.availability, &v.rental) {
         (Availability::Free, _) => free(config, v, s),
         (Availability::Yours(phase), Some(r)) => yours(config, v, r, *phase, s),
-        (Availability::Taken { .. }, _) | (Availability::Yours(_), None) => {
-            let until = match v.availability {
-                Availability::Taken { until } => until,
-                _ => v.now.unix_timestamp(),
-            };
-            s.body(ui![empty_state("This tile is taken")
-                .icon(Icon::Lock)
-                .message(format!(
-                    "It resets on {}. After that its owner has {grace_days} days to extend \
-                         before anyone else can buy it.",
-                    short_date(at(until))
-                )),])
-        }
-        (Availability::Reserved { until }, _) => {
-            s.body(ui![empty_state("Held for its previous owner")
-                .icon(Icon::Clock)
-                .message(format!(
-                    "It has reset, but its previous owner can extend it until {}. If they do \
-                     not, anyone can buy it after that.",
-                    short_date(at(*until))
-                )),])
-        }
+        (a, _) => s.body(ui![not_yours(a, v.now, grace_days)]),
     }
+}
+
+/// Why someone else's tile cannot be bought now, and when it can (the buy screen and the tile's sheet).
+pub fn not_yours(a: &Availability, now: OffsetDateTime, grace_days: u32) -> EmptyState {
+    if let Availability::Reserved { until } = a {
+        return empty_state("Held for its previous owner")
+            .icon(Icon::Clock)
+            .message(format!(
+                "It has reset, but its previous owner can extend it until {}. If they do not, anyone \
+                 can buy it after that.",
+                short_date(at(*until))
+            ));
+    }
+    let until = match a {
+        Availability::Taken { until } => *until,
+        _ => now.unix_timestamp(),
+    };
+    empty_state("This tile is taken")
+        .icon(Icon::Lock)
+        .message(format!(
+            "It resets on {}. After that its owner has {grace_days} days to extend before anyone else \
+             can buy it.",
+            short_date(at(until))
+        ))
 }
 
 fn balance_value(b: Option<i64>) -> DisplayValue {

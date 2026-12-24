@@ -142,8 +142,9 @@ describe('tile sheet', () => {
   });
 
   it('loads an empty tile as a native body plus the actions part', async () => {
+    const free: Screen = { ...part, body: [] };
     const fetchFn = vi.fn(() =>
-      Promise.resolve(new Response(JSON.stringify(part))),
+      Promise.resolve(new Response(JSON.stringify(free))),
     ) as unknown as typeof fetch;
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
     const sheet = await loadTileSheet(
@@ -152,6 +153,20 @@ describe('tile sheet', () => {
     );
     expect(sheet.body).toEqual(emptyTileSheet(1, 2).body);
     expect(sheet.footer).toEqual(part.footer);
+  });
+
+  it('says whose an empty tile is when the actions part has a body', async () => {
+    const taken: Screen = { ...part, body: [{ type: 'empty_state', title: 'This tile is taken' }] };
+    const fetchFn = vi.fn(() =>
+      Promise.resolve(new Response(JSON.stringify(taken))),
+    ) as unknown as typeof fetch;
+    const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
+    const sheet = await loadTileSheet(
+      { x: 1, y: 2, tile: null },
+      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false, imagePx: 1024 },
+    );
+    expect(sheet.body).toEqual(taken.body);
+    expect(sheet.title).toBe('Tile 1, 2');
   });
 
   it('still shows an empty tile when the actions part fails', async () => {

@@ -98,7 +98,8 @@ bucket**; personalised screens and parts come from the API
 ([Published content §4](../../tiles/docs/published-content.md#4-server-driven-ui-on-static-files)). A *part* such as
 `/tile/{x}/{y}/actions` is an ordinary screen document: the client appends its `toolbar` items to the
 sheet's toolbar, replaces the sheet's `footer` with its `footer`, adds its `refresh.keys`, and ignores its
-`body` and presentation.
+presentation. It ignores the `body` too, except on a tile without an ad: there the part's `body`, if it has one
+("This tile is taken"), replaces the client's own "This tile is free".
 
 Key principle: **a screen response contains both layout and data.** There is no separate "fetch the
 data, then render it" step on the client for SDUI screens. The server decides what to show.

@@ -9,11 +9,12 @@
 //! |---|---|---|
 //! | Visitor | footer: "Sign in to buy" (`sign_in`, then the buy flow) | nothing |
 //! | Member | footer: "Buy this tile" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
-//! | Owner | — | toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Renew → `/rent/{x}/{y}` |
+//! | Owner | — | toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Extend → `/rent/{x}/{y}` |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
 //!
-//! A member's own tile in its grace window is off the wall, so it looks empty here; its "Rent this
-//! tile" leads to `/rent/{x}/{y}`, which offers the renewal.
+//! A tile can be paid for and still show nothing: no ad yet, a hidden one, or its grace window. Its
+//! part then has a `body` that says so ([`held_screen`]), which the client shows instead of its own
+//! "This tile is free".
 
 use bui::{
     Screen,
@@ -21,15 +22,20 @@ use bui::{
     validate::{UrlUse, check_url},
 };
 use futures::future::BoxFuture;
-use tiles_core::grid::format_deep_link;
+use tiles_core::{
+    grid::format_deep_link,
+    rentals::{self as rules, Blocking},
+};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
+use super::short_date;
 use crate::{
     auth::SessionUser,
     config::Config,
     error::ApiError,
     repo::{
         chunks::PublicTile,
+        rentals::{self, Rental},
         tiles::{self, Occupant},
         world,
     },
@@ -50,8 +56,69 @@ pub fn build_actions<'a>(
             None => return Err(ApiError::NotFound),
         };
         let occupant = tiles::occupant(&ctx.state.db, x, y).await?;
+        if occupant.is_none() {
+            let now = crate::rentals::truncate(OffsetDateTime::now_utc());
+            if let Some(r) = rentals::blocking(&ctx.state.db, x, y, now).await? {
+                let viewer = ctx.viewer.as_ref().map(|v| v.user_id);
+                return Ok(held_screen(
+                    &r,
+                    viewer,
+                    now,
+                    ctx.config().pricing.grace_days,
+                ));
+            }
+        }
         Ok(actions_screen(x, y, occupant, ctx.viewer.as_ref()))
     })
+}
+
+/// The part for a tile that is paid for but shows nothing (pure): whose it is, and what its owner can do.
+pub fn held_screen(
+    r: &Rental,
+    viewer: Option<uuid::Uuid>,
+    now: OffsetDateTime,
+    grace_days: u32,
+) -> Screen {
+    let screen = Screen::sheet("tile_actions", format!("/tile/{}/{}/actions", r.x, r.y))
+        .refresh_on([Key::tile(r.x, r.y)]);
+    let availability = rules::availability(
+        Some(&Blocking {
+            renter: r.renter_id,
+            end: r.end.unix_timestamp(),
+            blocked_until: r.blocked_until.unix_timestamp(),
+        }),
+        viewer.as_ref(),
+        now.unix_timestamp(),
+    );
+    if viewer != Some(r.renter_id) {
+        return screen.body(ui![super::rent::not_yours(&availability, now, grace_days)]);
+    }
+    let extend = button("Extend", Action::navigate(format!("/rent/{}/{}", r.x, r.y)));
+    let (message, footer) = if r.end <= now {
+        (
+            format!(
+                "It has reset. Extend it by {} to keep it.",
+                short_date(r.blocked_until)
+            ),
+            ui![extend.primary()],
+        )
+    } else if r.listing_id.is_none() {
+        let pick = Action::navigate(super::rent::ad_picker_route(r.id));
+        (
+            "It shows nothing yet. Choose an ad for it.".to_owned(),
+            ui![button("Choose an ad", pick).primary(), extend],
+        )
+    } else {
+        (
+            "Its ad is not on the wall right now.".to_owned(),
+            ui![extend.primary()],
+        )
+    };
+    screen
+        .body(ui![empty_state("This tile is yours")
+            .icon(Icon::Grid)
+            .message(message)])
+        .footer(footer)
 }
 
 /// The viewer-specific part of the sheet for canonical tile `(x, y)` (pure: snapshot-tested).

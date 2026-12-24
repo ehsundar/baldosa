@@ -7,13 +7,15 @@
  *   CMS cannot answer, the pre-built public screen `l/{listing}/r{rev}.bui-{major}.json` from the
  *   bucket (`listing` and `rev` from the chunk tile, `major` from `world.json` `bui_baseline`).
  * - Empty tile: a native "empty tile" body plus the actions part (which offers "Buy this tile", or
- *   sign-in for visitors).
+ *   sign-in for visitors). A tile that is paid for but shows no ad is empty on the wall too: its part
+ *   has a `body` that says whose it is, shown instead of the native one.
  * - Occupied tile whose sheet is missing (`404`: a listing published before M2 and not republished
  *   since): a minimal native sheet from the chunk tile (picture with the accent as placeholder, and
  *   title) plus the actions part, until `baldosa tiles admin publish --all` writes the sheet.
  *
  * A part is an ordinary screen: its `toolbar` items are appended to the sheet's, its `footer` replaces
- * the sheet's, its `refresh.keys` are added, and its body and presentation are ignored.
+ * the sheet's, its `refresh.keys` are added, and its presentation is ignored, and so is its body, except on an
+ * empty tile.
  */
 import { HttpError, fetchPublicScreen, type ApiClient } from '../api';
 import { BUI_VERSION, type Component, type Screen } from '@ehsandar/bui';
@@ -177,7 +179,11 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
       return null;
     }
   };
-  if (!ref.tile) return mergePart(emptyTileSheet(ref.x, ref.y), await part());
+  if (!ref.tile) {
+    const actions = await part();
+    const sheet = mergePart(emptyTileSheet(ref.x, ref.y), actions);
+    return actions?.body?.length ? { ...sheet, body: actions.body } : sheet;
+  }
   const tile = ref.tile;
   const bucket = (): Promise<Screen> =>
     fetchPublicScreen(deps.fetchFn, publicTileUrl(deps.cdnBaseUrl, tile, deps.major)).catch(

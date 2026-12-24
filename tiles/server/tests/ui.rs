@@ -264,6 +264,20 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
     let r = get_screen(&app, "/tile/3/-4/actions", Some(&admin_cookie)).await;
     assert_eq!(labels(&r.body["toolbar"]), ["Hide listing"]);
 
+    // Paid for, but nothing on the wall yet: nobody is told to buy it, and its owner is told what to do.
+    sqlx::query("UPDATE rentals SET listing_id = NULL WHERE x = 3 AND y = -4")
+        .execute(&pool)
+        .await
+        .unwrap();
+    for who in [None, Some(&member_cookie)] {
+        let r = get_screen(&app, "/tile/3/-4/actions", who.map(|c| c.as_str())).await;
+        assert_eq!(r.body["body"][0]["title"], "This tile is taken");
+        assert!(r.body.get("footer").is_none());
+    }
+    let r = get_screen(&app, "/tile/3/-4/actions", Some(&owner_cookie)).await;
+    assert_eq!(r.body["body"][0]["title"], "This tile is yours");
+    assert_eq!(labels(&r.body["footer"]), ["Choose an ad", "Extend"]);
+
     let r = get_screen(&app, "/tile/x/0/actions", None).await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
