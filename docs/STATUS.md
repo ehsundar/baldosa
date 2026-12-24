@@ -391,7 +391,8 @@ process through the gateway. Not done: shellcheck (not installed), and the VM sw
 version number, `update URL` on the console replaces it over Wi-Fi, and a system that does not prove itself is undone. Verified on
 the real device: a good update, one that crashes at the start, a foreign signature, a download that breaks off, a reset
 during a download. The server keeps the versions and publishes them to the bucket ([firmware](../mosaic/docs/firmware.md)), and a release builds
-and publishes a new one when the device's code has changed. Next: the device looking for updates itself, the
+and publishes a new one when the device's code has changed. Released as `v0.1.6`, the first
+release on GitHub again ([ADR-0052](adr/0052-releases-on-github-from-a-tag.md)); firmware 19 is offered in production. Next: the device looking for updates itself, the
 admin section.
 
 ## mosaic: apps as BUI packages, and the app store — 2026-12-24 (live)
