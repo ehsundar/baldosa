@@ -4,6 +4,7 @@
 //! That system itself is in mosaic/device.
 
 pub mod activity;
+pub mod admin;
 pub mod app;
 pub mod apps;
 pub mod builtin;
@@ -16,6 +17,7 @@ pub mod events;
 pub mod firmware;
 pub mod identity;
 pub mod jobs;
+pub mod module;
 pub mod notifications;
 pub mod package;
 pub mod store_ui;
@@ -27,7 +29,10 @@ use std::{process::ExitCode, time::Duration};
 use anyhow::Context;
 use sqlx::postgres::PgPoolOptions;
 
-use crate::{app::AppState, config::Config};
+use crate::{
+    app::AppState,
+    config::{Config, Environment},
+};
 
 /// Embedded migrations (`migrations/`), run by `baldosa mosaic migrate` and at start-up.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
@@ -88,11 +93,13 @@ impl kit::App for App {
         Ok(())
     }
 
-    /// mosaic's part of the bus (`jobs`), which writes packages into the bucket; our own apps first.
+    /// mosaic's part of the bus (`jobs`), which writes packages into the bucket.
     async fn consume(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
         let bus = jobs::build(&self.state).await.context("building the bus")?;
         // After the subscriptions exist, or the message would reach nobody
-        if let Err(e) = apps::publish_builtin(&self.state).await {
+        if self.state.config.environment == Environment::Development
+            && let Err(e) = apps::publish_builtin(&self.state).await
+        {
             tracing::error!(error = %e, "our own apps were not published");
         }
         bus.run(shutdown.receiver()).await;

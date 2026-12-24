@@ -114,7 +114,7 @@ impl Notification {
 /// Whether a published app is one of the system's own.
 async fn is_system(db: &mut PgConnection, app: &str) -> Result<bool, Error> {
     let system = sqlx::query_scalar!(
-        "SELECT system FROM apps WHERE id = $1 AND withdrawn_at IS NULL",
+        "SELECT system FROM apps WHERE id = $1 AND version IS NOT NULL",
         app
     )
     .fetch_optional(db)

@@ -13,11 +13,13 @@
 use bus::{Bus, Ctx, Delivered, Every, HandlerError, HandlerResult, Outcome};
 use media::storage::{CACHE_MUTABLE, JSON, ObjectStore};
 use serde::Deserialize;
+use serde_json::json;
 use uuid::Uuid;
 
 use crate::{
     SCHEMA, activity,
     app::AppState,
+    apps::Kind,
     events, firmware,
     notifications::{self, Audience, Notification},
 };
@@ -107,38 +109,54 @@ pub async fn write_latest_firmware(ctx: &mut Ctx, _msg: &Delivered) -> HandlerRe
     Ok(Outcome::done_with(latest.version))
 }
 
-/// Makes the bucket look like the app's row as it is now, so late and repeated messages do no harm. The
-/// icon goes first: whoever sees the new package finds it.
+/// Makes the bucket look like the app's row as it is now, so late and repeated messages do no harm.
+/// `app.json` goes last: whoever sees the new one finds the rest.
 pub async fn write_package(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let state = state_with_bucket(ctx)?;
     let app = msg.payload_as::<AboutApp>()?.app_id;
     // The lock makes two of these for one app wait for each other: they are different subscriptions
     let row = sqlx::query!(
-        "SELECT package, icon, version FROM apps WHERE id = $1 AND withdrawn_at IS NULL FOR UPDATE",
+        "SELECT v.package, v.icon, v.version, v.kind, v.name, v.api
+           FROM apps a JOIN app_versions v ON v.app_id = a.id AND v.version = a.version
+          WHERE a.id = $1 FOR UPDATE OF a",
         app
     )
     .fetch_optional(ctx.tx())
     .await?;
-    let (package_key, icon_key) = (
-        state.config.package_key(&app, "app.json"),
-        state.config.package_key(&app, "icon.png"),
-    );
     let Some(row) = row else {
         state
             .bucket
-            .delete(&[package_key, icon_key])
+            .delete_prefix(&state.config.package_key(&app, ""))
             .await
             .map_err(HandlerError::retry)?;
         return Ok(Outcome::done_with("deleted"));
     };
+    let mut package = row.package;
+    // Devices ask for `app.json` whatever the app is written in. For C it says where the module is
+    if Kind::from(row.kind) == Kind::C {
+        let file = format!("{}.app", row.version);
+        let about = json!({
+            "id": app, "name": row.name, "version": row.version, "api": row.api,
+            "module": { "file": file, "size": package.len() },
+        });
+        let key = state.config.package_key(&app, &file);
+        // Mutable, because a version may change while developing
+        state
+            .bucket
+            .put(&key, package, "application/octet-stream", CACHE_MUTABLE)
+            .await
+            .map_err(HandlerError::retry)?;
+        package = serde_json::to_vec(&about).map_err(HandlerError::fatal)?;
+    }
+    let key = |file| state.config.package_key(&app, file);
     state
         .bucket
-        .put(&icon_key, row.icon, "image/png", CACHE_MUTABLE)
+        .put(&key("icon.png"), row.icon, "image/png", CACHE_MUTABLE)
         .await
         .map_err(HandlerError::retry)?;
     state
         .bucket
-        .put(&package_key, row.package.into_bytes(), JSON, CACHE_MUTABLE)
+        .put(&key("app.json"), package, JSON, CACHE_MUTABLE)
         .await
         .map_err(HandlerError::retry)?;
     Ok(Outcome::done_with(row.version))

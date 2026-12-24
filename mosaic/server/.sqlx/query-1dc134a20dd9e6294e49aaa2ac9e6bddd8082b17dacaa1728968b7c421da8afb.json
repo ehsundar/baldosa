@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO app_versions (app_id, version, kind, name, summary, api, permissions, package, icon, source)\n         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n         ON CONFLICT (app_id, version) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name,\n             summary = EXCLUDED.summary, api = EXCLUDED.api, permissions = EXCLUDED.permissions,\n             package = EXCLUDED.package, icon = EXCLUDED.icon, source = EXCLUDED.source, uploaded_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4",
+        "Text",
+        "Text",
+        "Text",
+        "Int4",
+        "TextArray",
+        "Bytea",
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1dc134a20dd9e6294e49aaa2ac9e6bddd8082b17dacaa1728968b7c421da8afb"
+}

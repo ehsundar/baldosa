@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT system FROM apps WHERE id = $1 AND withdrawn_at IS NULL",
+  "query": "SELECT system FROM apps WHERE id = $1 AND version IS NOT NULL",
   "describe": {
     "columns": [
       {
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "df76acb8ea63ffba3569ef9b544cd2ea82bfd42af191bf6195b4b011aa62d5d5"
+  "hash": "058da4914f064db5a11ca3f3edab3fe0510768c9e02033869d76f3ba509b15dc"
 }

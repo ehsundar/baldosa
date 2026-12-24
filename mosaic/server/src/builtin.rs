@@ -1,4 +1,5 @@
-//! Our own apps (`mosaic/apps/`), compiled into the server and published when it starts (ADR-0050 §10).
+//! Our own apps of BUI screens (`mosaic/apps/`), compiled into the server: which of them belong to the system, and
+//! what a development server has in its store. In production they are uploaded like all others (ADR-0060).
 //! The system ones are also flashed with the firmware, which reads the same files.
 
 pub struct Builtin {
@@ -15,6 +16,11 @@ macro_rules! app {
             system: $system,
         }
     };
+}
+
+/// Is this one of the system's own apps?
+pub fn is_system(id: &str) -> bool {
+    ["home", "settings", "store"].contains(&id)
 }
 
 pub const ALL: &[Builtin] = &[

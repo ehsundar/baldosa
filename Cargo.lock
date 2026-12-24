@@ -2208,6 +2208,7 @@ dependencies = [
  "kit",
  "media",
  "reqwest",
+ "rsa",
  "serde",
  "serde_json",
  "sha2",

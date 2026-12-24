@@ -7,7 +7,8 @@
 //! | `mosaic.device.paired` | `{device_id, user_id}` | It has an owner |
 //! | `mosaic.device.released` | `{device_id, user_id, reason}` | It has none any more: `removed`, or `session_ended` |
 //! | `mosaic.device.renamed` | `{device_id, user_id, name}` | |
-//! | `mosaic.app.published` | `{app_id, version, system}` | A new version is in the store |
+//! | `mosaic.app.uploaded` | `{app_id, version}` | There is a new version. Nobody gets it yet |
+//! | `mosaic.app.published` | `{app_id, version, system}` | The store offers this version now, or its contents have changed |
 //! | `mosaic.app.withdrawn` | `{app_id}` | It is out of the store |
 //! | `mosaic.app.installed` | `{device_id, user_id, app_id, version}` | Someone got it in the store |
 //! | `mosaic.app.uninstalled` | `{device_id, user_id, app_id, reason}` | `removed`, `withdrawn`, or `new_owner` |
@@ -89,6 +90,16 @@ pub async fn install(
         payload,
     )
     .await
+}
+
+pub async fn uploaded(
+    bus: &bus::Publisher,
+    tx: &mut PgConnection,
+    app: &str,
+    version: i32,
+) -> Result<(), bus::Error> {
+    let payload = json!({ "app_id": app, "version": version });
+    publish(bus, tx, "mosaic.app.uploaded", app, payload).await
 }
 
 pub async fn published(

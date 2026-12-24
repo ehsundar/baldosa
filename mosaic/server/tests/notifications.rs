@@ -20,15 +20,19 @@ use uuid::Uuid;
 async fn world(db: PgPool) -> (World, Bus) {
     let w = World::new(db).await;
     for (id, system) in [("home", true), ("timer", false)] {
-        sqlx::query(
-            "INSERT INTO apps (id, name, summary, system, version, api, permissions, package, icon)
-             VALUES ($1, $1, '', $2, 1, 1, '{}', '{}', '')",
-        )
-        .bind(id)
-        .bind(system)
-        .execute(&w.db)
-        .await
-        .unwrap();
+        for statement in [
+            "INSERT INTO apps (id, system) VALUES ($1, $2)",
+            "INSERT INTO app_versions (app_id, version, kind, name, summary, api, permissions, package, icon, source)
+             SELECT id, 1, 'json', id, '', 1, '{}', '{}', '', '' FROM apps WHERE id = $1 AND system = $2",
+            "UPDATE apps SET version = 1, published_at = now() WHERE id = $1 AND system = $2",
+        ] {
+            sqlx::query(statement)
+                .bind(id)
+                .bind(system)
+                .execute(&w.db)
+                .await
+                .unwrap();
+        }
     }
     let bus = jobs::build(&w.state).await.unwrap();
     (w, bus)
@@ -346,7 +350,7 @@ async fn what_breaks_the_rules_is_dead_at_once_and_says_why(db: PgPool) {
     }
 
     // mosaic's own are refused before they are published, also for an app out of the store
-    sqlx::query("UPDATE apps SET withdrawn_at = now() WHERE id = 'timer'")
+    sqlx::query("UPDATE apps SET version = NULL, published_at = NULL WHERE id = 'timer'")
         .execute(&w.db)
         .await
         .unwrap();

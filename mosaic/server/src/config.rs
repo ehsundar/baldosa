@@ -134,6 +134,8 @@ pub struct Limits {
 #[serde(deny_unknown_fields)]
 pub struct AppLimits {
     pub package_bytes: usize,
+    /// An app in C, with its icon and signature.
+    pub module_bytes: usize,
     pub icon_bytes: usize,
     pub screens: usize,
     /// Named lists of actions, and the steps of one.

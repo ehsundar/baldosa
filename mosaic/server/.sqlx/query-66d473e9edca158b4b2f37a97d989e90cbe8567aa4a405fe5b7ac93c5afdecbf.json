@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, summary, version, api, permissions, octet_length(package) AS \"size!\"\n             FROM apps WHERE NOT system AND withdrawn_at IS NULL ORDER BY lower(name), id",
+  "query": "SELECT a.id, v.name, v.summary, v.version, v.kind, v.api, v.permissions,\n                  octet_length(v.package) AS \"size!\"\n             FROM apps a JOIN app_versions v ON v.app_id = a.id AND v.version = a.version\n            WHERE NOT a.system ORDER BY lower(v.name), a.id",
   "describe": {
     "columns": [
       {
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "apps",
+            "table": "app_versions",
             "name": "name"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "apps",
+            "table": "app_versions",
             "name": "summary"
           }
         }
@@ -42,35 +42,46 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "apps",
+            "table": "app_versions",
             "name": "version"
           }
         }
       },
       {
         "ordinal": 4,
-        "name": "api",
-        "type_info": "Int4",
+        "name": "kind",
+        "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "apps",
-            "name": "api"
+            "table": "app_versions",
+            "name": "kind"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "permissions",
-        "type_info": "TextArray",
+        "name": "api",
+        "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "apps",
-            "name": "permissions"
+            "table": "app_versions",
+            "name": "api"
           }
         }
       },
       {
         "ordinal": 6,
+        "name": "permissions",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "app_versions",
+            "name": "permissions"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "size!",
         "type_info": "Int4",
         "origin": "Expression"
@@ -86,8 +97,9 @@
       false,
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "20e291cbc402ff8344aed5ccdaef0e2845e1a3a6d1e42682394b4126dbe40152"
+  "hash": "66d473e9edca158b4b2f37a97d989e90cbe8567aa4a405fe5b7ac93c5afdecbf"
 }

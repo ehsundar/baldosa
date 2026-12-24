@@ -10,28 +10,34 @@ use axum::{
 };
 use bui::{
     ActionResult, Autocapitalise, CoinTokens, Colour, DateStyle, FormValue, Icon, Key, Params,
-    Policy, Presentation, RowLeading, Screen, TextTone, Theme, Tone, build::*,
+    Policy, Presentation, Row, RowLeading, Screen, TextTone, Theme, Tone, build::*,
 };
 use bui_server::gateway::Caller;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::{
+    admin,
     app::AppState,
-    apps,
+    apps::{self, NotInstalled},
     config::Config,
     devices::{self, Device},
     error::{ActionError, ApiError, invalid},
+    store_ui,
 };
 
 /// This app's id: permissions are `mosaic.<…>`.
 pub(crate) const APP: &str = "mosaic";
-const ACTIONS: [&str; 4] = [
+const ACTIONS: [&str; 6] = [
     "devices.add",
     "devices.cancel",
     "devices.rename",
     "devices.remove",
+    "store.install",
+    "store.remove",
 ];
+/// After a change here, which the device follows by itself.
+const WHEN_ONLINE: &str = "Your device follows as soon as it is online";
 /// Every screen here depends on the person's devices.
 const DEVICES: &str = "devices";
 
@@ -60,14 +66,22 @@ pub async fn get_screen(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let caps = bui_server::http::capabilities(&headers)?;
-    let user = Caller::from_headers(&headers)
-        .ok_or(ApiError::Unauthenticated)?
-        .user_id;
+    let caller = Caller::from_headers(&headers).ok_or(ApiError::Unauthenticated)?;
+    let user = caller.user_id;
     let segments: Vec<&str> = route.trim_matches('/').split('/').collect();
     let id = |s: &str| s.parse::<Uuid>().map_err(|_| ApiError::NotFound);
     let screen = match segments.as_slice() {
         [""] | ["devices"] => home(&devices::of_person(&state.db, user).await?),
         ["devices", "add"] => add_sheet(),
+        ["admin", rest @ ..] => admin::screen(&state, &caller, rest).await?,
+        ["devices", d, "apps"] => {
+            let device = devices::owned(&state.db, user, id(d)?).await?;
+            store_screen(&state, &device).await?
+        }
+        ["devices", d, "apps", app] => {
+            let device = devices::owned(&state.db, user, id(d)?).await?;
+            store_app_screen(&state, &device, app).await?
+        }
         ["devices", d] => device_screen(&state, user, id(d)?).await?,
         ["devices", d, "rename"] => {
             let device = devices::owned(&state.db, user, id(d)?).await?;
@@ -242,21 +256,26 @@ async fn device_screen(state: &AppState, user: Uuid, id: Uuid) -> Result<Screen,
         .await?
         .into_iter()
         .map(|i| {
-            let version = i
-                .version
-                .map_or("On its way".to_owned(), |v| format!("Version {v}"));
-            row(i.name)
-                .leading(RowLeading::Image {
-                    url: state.config.icon_url(&i.app_id),
-                    alt: String::new(),
-                })
-                .trailing_text(version)
+            app_row(state, d.id, &i.app_id, &i.name).trailing_text(match i.version {
+                Some(v) => format!("Version {v}"),
+                None => "On its way".to_owned(),
+            })
         })
         .collect();
-    let mut body = vec![key_value(facts).into()];
-    if !installed.is_empty() {
-        body.push(section("Apps", vec![list(installed).into()]).into());
-    }
+    let store = Action::navigate(format!("{route}/apps"));
+    let body = vec![
+        key_value(facts).into(),
+        section(
+            "Apps",
+            vec![
+                list(installed)
+                    .empty(empty_state("No apps yet").icon(Icon::Grid))
+                    .into(),
+                button("Get apps", store).icon(Icon::Add).into(),
+            ],
+        )
+        .into(),
+    ];
     let remove = Action::call("devices.remove").param("id", d.id.to_string());
     Ok(Screen::push("devices.device", route)
         .title(&d.name)
@@ -278,6 +297,89 @@ async fn device_screen(state: &AppState, user: Uuid, id: Uuid) -> Result<Screen,
                 )
                 .into(),
         ]))
+}
+
+fn app_row(state: &AppState, device: Uuid, app: &str, name: &str) -> Row {
+    row(name)
+        .leading(RowLeading::Image {
+            url: state.config.icon_url(app),
+            alt: String::new(),
+        })
+        .action(Action::navigate(format!("/devices/{device}/apps/{app}")))
+}
+
+/// The store, for one of the person's devices.
+async fn store_screen(state: &AppState, d: &Device) -> Result<Screen, ApiError> {
+    let installed = apps::wanted(&state.db, d.id).await?;
+    let rows = apps::offered(&state.db)
+        .await?
+        .iter()
+        .map(|app| {
+            let r = app_row(state, d.id, &app.id, &app.name).subtitle(&app.summary);
+            if installed.contains(&app.id) {
+                r.trailing_text("Installed")
+            } else {
+                r
+            }
+        })
+        .collect();
+    Ok(
+        Screen::push("devices.store", format!("/devices/{}/apps", d.id))
+            .title(format!("Apps for {}", d.name))
+            .refresh_on([key()])
+            .refresh_on_appear()
+            .body(vec![
+                list(rows)
+                    .empty(empty_state("Nothing here yet").icon(Icon::Grid))
+                    .into(),
+            ]),
+    )
+}
+
+async fn store_app_screen(state: &AppState, d: &Device, id: &str) -> Result<Screen, ApiError> {
+    let app = apps::offer(&state.db, id).await?;
+    let installed = apps::installed(&state.db, d.id).await?;
+    let installed = installed.into_iter().find(|i| i.app_id == app.id);
+    let action = |name: &str| {
+        Action::call(name)
+            .param("id", d.id.to_string())
+            .param("app", app.id.clone())
+    };
+    let status = match &installed {
+        None => format!("Not on {}", d.name),
+        Some(i) if i.version.is_none() => format!("On its way to {}", d.name),
+        Some(_) => format!("Installed on {}", d.name),
+    };
+    let mut body = vec![
+        row(&app.name)
+            .subtitle(status)
+            .leading(RowLeading::Image {
+                url: state.config.icon_url(&app.id),
+                alt: String::new(),
+            })
+            .into(),
+        text(&app.summary).tone(TextTone::Secondary).into(),
+    ];
+    body.extend(store_ui::about(&app));
+    let button = if installed.is_some() {
+        button("Delete app", action("store.remove"))
+            .destructive()
+            .confirm(
+                confirm("Delete app?", "Delete", "Cancel")
+                    .message("This also deletes everything the app has saved on the device.")
+                    .destructive(),
+            )
+    } else {
+        button("Get", action("store.install")).primary()
+    };
+    Ok(
+        Screen::push("devices.app", format!("/devices/{}/apps/{}", d.id, app.id))
+            .title(&app.name)
+            .refresh_on([key()])
+            .refresh_on_appear()
+            .body(body)
+            .footer(vec![button.into()]),
+    )
 }
 
 /// `GET /v1/ui/theme`.
@@ -315,7 +417,8 @@ pub async fn post_action(
     body: Bytes,
 ) -> Result<Response, ApiError> {
     let caller = Caller::from_headers(&headers).ok_or(ApiError::Unauthenticated)?;
-    if !ACTIONS.contains(&action.as_str()) {
+    let for_admins = admin::ACTIONS.contains(&action.as_str());
+    if !for_admins && !ACTIONS.contains(&action.as_str()) {
         return Err(ApiError::NotFound);
     }
     if !caller.can(&bui_server::permissions::for_action(APP, &action)) {
@@ -325,7 +428,14 @@ pub async fn post_action(
         )));
     }
     let params = params(&body)?;
-    let result = match run(&state, caller.user_id, &action, &params).await {
+    let ran = if for_admins {
+        admin::run(&state, &caller, &action, &params)
+            .await
+            .map_err(ActionError::Api)
+    } else {
+        run(&state, caller.user_id, &action, &params).await
+    };
+    let result = match ran {
         Ok(r) => r,
         Err(ActionError::Invalid { field, message }) => {
             ActionResult::invalid([(field, message)], "Please check the highlighted field.")
@@ -397,6 +507,26 @@ async fn run(
             let device = devices::owned(db, user, id_param(p)?).await?;
             devices::rename(state, user, device.id, name).await?;
             done(Some("Renamed"), Action::dismiss())
+        }
+        "store.install" => {
+            let device = devices::owned(db, user, id_param(p)?).await?;
+            let app = apps::offer(db, text_param(p, "app")?).await?;
+            match apps::install(state, device.id, user, &app).await? {
+                Ok(()) => ActionResult::ok()
+                    .invalidate([key()])
+                    .toast(WHEN_ONLINE, Tone::Positive),
+                Err(NotInstalled::TooMany) => ActionResult::error(
+                    "too_many_apps",
+                    "Delete an app first: this device is full.",
+                ),
+            }
+        }
+        "store.remove" => {
+            let device = devices::owned(db, user, id_param(p)?).await?;
+            apps::uninstall(state, device.id, text_param(p, "app")?).await?;
+            ActionResult::ok()
+                .invalidate([key()])
+                .toast(WHEN_ONLINE, Tone::Positive)
         }
         _ => {
             let device = devices::owned(db, user, id_param(p)?).await?;

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE apps SET version = NULL, published_at = NULL, published_by = NULL\n          WHERE id = $1 AND NOT system AND version IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95e3e8d0708424789ac85749727f8b06fa7d1ec12e10d759a1109766921e93c0"
+}

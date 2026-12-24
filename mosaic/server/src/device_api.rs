@@ -199,7 +199,7 @@ pub struct Sync {
     removed: Vec<String>,
 }
 
-/// `POST /v1/device/apps`: the apps a paired device should have.
+/// `POST /v1/device/apps`: the apps a paired device should have. `revision` is what [`notifications`] says as `apps`.
 pub async fn sync_apps(
     State(state): State<AppState>,
     Calling(d): Calling,
@@ -213,7 +213,10 @@ pub async fn sync_apps(
         ));
     }
     let wanted = apps::sync(&state, &d, &s.installed, &s.removed).await?;
-    Ok(answer(serde_json::json!({ "apps": wanted })))
+    let revision = apps::revision(&wanted);
+    Ok(answer(
+        serde_json::json!({ "apps": wanted, "revision": revision }),
+    ))
 }
 
 #[derive(Deserialize)]
@@ -232,6 +235,8 @@ struct Notifications {
     /// When to ask again.
     poll_secs: u32,
     battery_poll_secs: u32,
+    /// Another text once the apps it should have are others: someone chose them on the website. Null without an owner.
+    apps: Option<String>,
 }
 
 /// `POST /v1/device/starts`: once after every start, when there is a network. With or without an owner.
@@ -258,7 +263,12 @@ pub async fn notifications(
     }
     activity::seen(&state, d.id).await?;
     notifications::report(&state, d.id, &r.shown, &r.opened).await?;
+    let apps = match d.owner_id {
+        Some(_) => Some(apps::revision(&apps::wanted(&state.db, d.id).await?)),
+        None => None,
+    };
     Ok(answer(Notifications {
+        apps,
         notifications: notifications::waiting(&state, &d).await?,
         poll_secs: state.config.notifications.poll_secs,
         battery_poll_secs: state.config.notifications.battery_poll_secs,

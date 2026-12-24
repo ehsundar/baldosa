@@ -12,7 +12,11 @@ use bui::Policy;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::{config::AppLimits, template};
+use crate::{
+    apps::{Build, Kind},
+    config::AppLimits,
+    template,
+};
 
 /// Icons are shown at this size at most.
 const ICON_PX: u32 = 124;
@@ -129,6 +133,24 @@ pub struct Checked {
     pub package: Package,
     pub json: String,
     pub icon: Vec<u8>,
+}
+
+impl TryFrom<Checked> for Build {
+    type Error = std::num::TryFromIntError;
+
+    fn try_from(c: Checked) -> Result<Self, Self::Error> {
+        Ok(Self {
+            api: i32::try_from(c.package.api)?,
+            id: c.package.id,
+            version: c.package.version,
+            kind: Kind::Json,
+            name: c.package.name,
+            summary: c.package.summary,
+            permissions: c.package.permissions,
+            package: c.json.into_bytes(),
+            icon: c.icon,
+        })
+    }
 }
 
 /// Puts `icon.png` into an `app.json` and checks the result. `system` allows the capabilities that change
@@ -268,7 +290,7 @@ fn check_manifest(p: &Package, system: bool, limits: &AppLimits, problems: &mut 
 }
 
 /// Only the header: the device's decoder is tolerant, but its memory is not.
-fn check_icon(icon: &[u8], limits: &AppLimits, problems: &mut Vec<String>) {
+pub(crate) fn check_icon(icon: &[u8], limits: &AppLimits, problems: &mut Vec<String>) {
     let size = |at: usize| {
         icon.get(at..at + 4)
             .and_then(|b| b.try_into().ok())

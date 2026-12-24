@@ -1,27 +1,68 @@
-//! The store's apps and what is installed on which device (mosaic/docs/apps.md §7, ADR-0050).
+//! The versions of apps, which of them the store offers, and what is installed on which device (mosaic/docs/apps.md §7 and §8, ADR-0050,
+//! ADR-0060).
 
 use std::collections::BTreeMap;
 
 use serde_json::json;
-use sqlx::PgPool;
+use sha2::{Digest, Sha256};
+use sqlx::{PgConnection, PgPool};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::{
-    app::AppState,
-    builtin,
-    config::Environment,
-    devices::Device,
-    error::ApiError,
-    events,
-    package::{self, Checked},
+    app::AppState, builtin, config::Environment, devices::Device, error::ApiError, events, package,
 };
 
+/// What an app is written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// Screens and nothing else ([`crate::package`]).
+    Json,
+    /// A native module, signed with our key ([`crate::module`]).
+    C,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Json => "json",
+            Self::C => "c",
+        }
+    }
+}
+
+/// The table allows only these two.
+impl From<String> for Kind {
+    fn from(s: String) -> Self {
+        if s == "c" { Self::C } else { Self::Json }
+    }
+}
+
+/// A checked version of an app, as [`upload`] keeps it.
+#[derive(Debug, Clone)]
+pub struct Build {
+    pub id: String,
+    pub version: i32,
+    pub kind: Kind,
+    pub name: String,
+    pub summary: String,
+    /// `api` of system.json for JSON, `BOX_API` for C.
+    pub api: i32,
+    pub permissions: Vec<String>,
+    /// What devices download.
+    pub package: Vec<u8>,
+    /// A PNG.
+    pub icon: Vec<u8>,
+}
+
+/// A version without its contents.
 #[derive(Debug, Clone)]
 pub struct App {
     pub id: String,
     pub name: String,
     pub summary: String,
     pub version: i32,
+    pub kind: Kind,
     pub api: i32,
     pub permissions: Vec<String>,
     /// Of the package, in bytes.
@@ -35,101 +76,142 @@ pub struct Install {
     pub version: Option<i32>,
 }
 
-// ---- Publishing ----
+// ---- Versions ----
 
-/// What publishing a package did.
+/// What uploading a version did.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Published {
+pub enum Uploaded {
     Yes,
-    /// This version is there already, just like this.
+    /// It is there already, just like this.
     Unchanged,
-    /// This version, or a newer one, is there with other contents: raise `version`.
-    Refused {
-        current: i32,
-    },
+    /// It is there with other contents, and versions never change: raise `version`.
+    Different,
 }
 
-/// Puts a checked package into the store. The bucket follows over the bus.
-pub async fn publish(state: &AppState, app: &Checked, system: bool) -> anyhow::Result<Published> {
-    let p = &app.package;
-    let mut tx = state.db.begin().await?;
-    // Also when there is no row to lock yet: several processes start at once
+async fn lock(tx: &mut PgConnection, app: &str) -> Result<(), sqlx::Error> {
+    // Also when there is no row to lock yet
     sqlx::query!(
         "SELECT pg_advisory_xact_lock(hashtext('mosaic.app.' || $1))",
-        p.id
+        app
     )
-    .execute(&mut *tx)
+    .execute(tx)
     .await?;
-    let current = sqlx::query!(
-        "SELECT version, package, system, withdrawn_at IS NOT NULL AS \"withdrawn!\" FROM apps WHERE id = $1 FOR UPDATE",
-        p.id
+    Ok(())
+}
+
+/// Keeps a version. Nobody gets it before it is published. `source` is the commit it was built from.
+pub async fn upload(state: &AppState, b: &Build, source: &str) -> anyhow::Result<Uploaded> {
+    let mut tx = state.db.begin().await?;
+    lock(&mut tx, &b.id).await?;
+    let present = sqlx::query!(
+        "SELECT package, icon, version = (SELECT version FROM apps WHERE id = $1) AS published
+           FROM app_versions WHERE app_id = $1 AND version = $2",
+        b.id,
+        b.version
     )
     .fetch_optional(&mut *tx)
     .await?;
-    if let Some(c) = current {
-        anyhow::ensure!(
-            c.system == system,
-            "{:?} is the id of another kind of app",
-            p.id
-        );
-        if c.package == app.json || (c.withdrawn && c.version >= p.version) {
-            return Ok(Published::Unchanged);
+    let mut offered = false;
+    if let Some(p) = present {
+        if p.package == b.package && p.icon == b.icon {
+            return Ok(Uploaded::Unchanged);
         }
         // While developing, a version changes all the time
-        let replace =
-            state.config.environment == Environment::Development && c.version == p.version;
-        if c.version >= p.version && !replace {
-            return Ok(Published::Refused { current: c.version });
+        if state.config.environment != Environment::Development {
+            return Ok(Uploaded::Different);
         }
+        offered = p.published == Some(true);
     }
+    let system = builtin::is_system(&b.id);
     sqlx::query!(
-        "INSERT INTO apps (id, name, summary, system, version, api, permissions, package, icon)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-         ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, summary = EXCLUDED.summary,
-             version = EXCLUDED.version, api = EXCLUDED.api, permissions = EXCLUDED.permissions,
-             package = EXCLUDED.package, icon = EXCLUDED.icon, published_at = now(), withdrawn_at = NULL",
-        p.id,
-        p.name,
-        p.summary,
-        system,
-        p.version,
-        i32::try_from(p.api)?,
-        &p.permissions,
-        app.json,
-        app.icon
+        "INSERT INTO apps (id, system) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
+        b.id,
+        system
     )
     .execute(&mut *tx)
     .await?;
-    events::published(&state.bus, &mut tx, &p.id, p.version, system).await?;
+    sqlx::query!(
+        "INSERT INTO app_versions (app_id, version, kind, name, summary, api, permissions, package, icon, source)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         ON CONFLICT (app_id, version) DO UPDATE SET kind = EXCLUDED.kind, name = EXCLUDED.name,
+             summary = EXCLUDED.summary, api = EXCLUDED.api, permissions = EXCLUDED.permissions,
+             package = EXCLUDED.package, icon = EXCLUDED.icon, source = EXCLUDED.source, uploaded_at = now()",
+        b.id,
+        b.version,
+        b.kind.as_str(),
+        b.name,
+        b.summary,
+        b.api,
+        &b.permissions,
+        b.package,
+        b.icon,
+        source
+    )
+    .execute(&mut *tx)
+    .await?;
+    events::uploaded(&state.bus, &mut tx, &b.id, b.version).await?;
+    if offered {
+        events::published(&state.bus, &mut tx, &b.id, b.version, system).await?;
+    }
     tx.commit().await?;
-    tracing::info!(app = %p.id, version = p.version, "published");
-    Ok(Published::Yes)
+    tracing::info!(app = %b.id, version = b.version, kind = b.kind.as_str(), "uploaded");
+    Ok(Uploaded::Yes)
 }
 
-/// Publishes our own apps, if they are newer than what is there. Without a bucket this waits for the next
-/// start.
-pub async fn publish_builtin(state: &AppState) -> anyhow::Result<()> {
-    if !state.config.storage_on() {
-        tracing::warn!("mosaic.storage has no keys: no apps are published");
-        return Ok(());
+/// Offers a version in the store instead of the one before, which may also be a newer one. The bucket follows
+/// over the bus. `by` is the admin. `false` if it was offered already.
+pub async fn publish(
+    state: &AppState,
+    app: &str,
+    version: i32,
+    by: Option<Uuid>,
+) -> Result<bool, ApiError> {
+    let mut tx = state.db.begin().await?;
+    lock(&mut tx, app).await?;
+    let found = sqlx::query!(
+        r#"SELECT a.system, a.version AS "offered?" FROM apps a JOIN app_versions v ON v.app_id = a.id
+            WHERE a.id = $1 AND v.version = $2 FOR UPDATE OF a"#,
+        app,
+        version
+    )
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    if found.offered == Some(version) {
+        return Ok(false);
     }
+    sqlx::query!(
+        "UPDATE apps SET version = $2, published_at = now(), published_by = $3 WHERE id = $1",
+        app,
+        version,
+        by
+    )
+    .execute(&mut *tx)
+    .await?;
+    events::published(&state.bus, &mut tx, app, version, found.system).await?;
+    tx.commit().await?;
+    tracing::info!(app, version, ?by, "published");
+    Ok(true)
+}
+
+/// While developing, the apps compiled in are in the store without anybody publishing them.
+pub async fn publish_builtin(state: &AppState) -> anyhow::Result<()> {
     for app in builtin::ALL {
         let checked = package::check(app.json, app.icon, app.system, &state.config.limits.apps)?;
-        if let Published::Refused { current } = publish(state, &checked, app.system).await? {
-            tracing::error!(
-                app = %checked.package.id, current, compiled_in = checked.package.version,
-                "not published: the store has this version with other contents, or a newer one"
-            );
-        }
+        let build = Build::try_from(checked)?;
+        upload(state, &build, "").await?;
+        publish(state, &build.id, build.version, None).await?;
     }
     Ok(())
 }
 
-/// Takes an app out of the store and off every device. `false` if there is no such app.
-pub async fn withdraw(state: &AppState, app: &str) -> anyhow::Result<bool> {
+/// Takes an app out of the store and off every device. Its versions stay. `false` if it is not in the store.
+pub async fn withdraw(state: &AppState, app: &str) -> Result<bool, ApiError> {
     let mut tx = state.db.begin().await?;
+    lock(&mut tx, app).await?;
     let found = sqlx::query!(
-        "UPDATE apps SET withdrawn_at = now() WHERE id = $1 AND NOT system AND withdrawn_at IS NULL",
+        "UPDATE apps SET version = NULL, published_at = NULL, published_by = NULL
+          WHERE id = $1 AND NOT system AND version IS NOT NULL",
         app
     )
     .execute(&mut *tx)
@@ -159,7 +241,83 @@ pub async fn withdraw(state: &AppState, app: &str) -> anyhow::Result<bool> {
     }
     events::withdrawn(&state.bus, &mut tx, app).await?;
     tx.commit().await?;
+    tracing::info!(app, "withdrawn");
     Ok(true)
+}
+
+/// An app as its admins see it.
+#[derive(Debug)]
+pub struct Overview {
+    pub id: String,
+    /// Of the newest version, as everything here that is not about the offered one.
+    pub name: String,
+    pub newest: i32,
+    pub system: bool,
+    pub offered: Option<i32>,
+    pub published_at: Option<OffsetDateTime>,
+    /// Devices that should have it.
+    pub installs: i64,
+}
+
+pub async fn overview(db: &PgPool) -> Result<Vec<Overview>, sqlx::Error> {
+    sqlx::query_as!(
+        Overview,
+        r#"SELECT a.id, v.name, v.version AS newest, a.system, a.version AS "offered?", a.published_at,
+                  (SELECT count(*) FROM installs i WHERE i.app_id = a.id) AS "installs!"
+             FROM apps a
+             JOIN LATERAL (SELECT name, version FROM app_versions WHERE app_id = a.id
+                           ORDER BY version DESC LIMIT 1) v ON true
+            ORDER BY a.system, lower(v.name), a.id"#
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// One version, for admins.
+#[derive(Debug)]
+pub struct Version {
+    pub about: App,
+    pub source: String,
+    pub uploaded_at: OffsetDateTime,
+}
+
+/// All versions of an app, the newest first.
+pub async fn versions(db: &PgPool, app: &str) -> Result<Vec<Version>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT app_id, name, summary, version, kind, api, permissions, octet_length(package) AS "size!",
+                  source, uploaded_at
+             FROM app_versions WHERE app_id = $1 ORDER BY version DESC"#,
+        app
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| Version {
+            about: App {
+                id: r.app_id,
+                name: r.name,
+                summary: r.summary,
+                version: r.version,
+                kind: r.kind.into(),
+                api: r.api,
+                permissions: r.permissions,
+                size: r.size,
+            },
+            source: r.source,
+            uploaded_at: r.uploaded_at,
+        })
+        .collect())
+}
+
+/// The numbers of all versions, by app. A release leaves these out.
+pub async fn uploaded(db: &PgPool) -> Result<BTreeMap<String, Vec<i32>>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT app_id, array_agg(version ORDER BY version) AS "versions!" FROM app_versions GROUP BY app_id"#
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.app_id, r.versions)).collect())
 }
 
 // ---- The store ----
@@ -168,8 +326,10 @@ pub async fn withdraw(state: &AppState, app: &str) -> anyhow::Result<bool> {
 pub async fn offered(db: &PgPool) -> Result<Vec<App>, sqlx::Error> {
     sqlx::query_as!(
         App,
-        r#"SELECT id, name, summary, version, api, permissions, octet_length(package) AS "size!"
-             FROM apps WHERE NOT system AND withdrawn_at IS NULL ORDER BY lower(name), id"#
+        r#"SELECT a.id, v.name, v.summary, v.version, v.kind, v.api, v.permissions,
+                  octet_length(v.package) AS "size!"
+             FROM apps a JOIN app_versions v ON v.app_id = a.id AND v.version = a.version
+            WHERE NOT a.system ORDER BY lower(v.name), a.id"#
     )
     .fetch_all(db)
     .await
@@ -178,8 +338,10 @@ pub async fn offered(db: &PgPool) -> Result<Vec<App>, sqlx::Error> {
 pub async fn offer(db: &PgPool, id: &str) -> Result<App, ApiError> {
     sqlx::query_as!(
         App,
-        r#"SELECT id, name, summary, version, api, permissions, octet_length(package) AS "size!"
-             FROM apps WHERE id = $1 AND NOT system AND withdrawn_at IS NULL"#,
+        r#"SELECT a.id, v.name, v.summary, v.version, v.kind, v.api, v.permissions,
+                  octet_length(v.package) AS "size!"
+             FROM apps a JOIN app_versions v ON v.app_id = a.id AND v.version = a.version
+            WHERE a.id = $1 AND NOT a.system"#,
         id
     )
     .fetch_optional(db)
@@ -192,8 +354,9 @@ pub async fn offer(db: &PgPool, id: &str) -> Result<App, ApiError> {
 pub async fn installed(db: &PgPool, device: Uuid) -> Result<Vec<Install>, sqlx::Error> {
     sqlx::query_as!(
         Install,
-        "SELECT i.app_id, a.name, i.version FROM installs i JOIN apps a ON a.id = i.app_id
-          WHERE i.device_id = $1 ORDER BY lower(a.name), a.id",
+        "SELECT i.app_id, v.name, i.version FROM installs i JOIN apps a ON a.id = i.app_id
+           JOIN app_versions v ON v.app_id = a.id AND v.version = a.version
+          WHERE i.device_id = $1 ORDER BY lower(v.name), a.id",
         device
     )
     .fetch_all(db)
@@ -268,7 +431,24 @@ pub async fn uninstall(state: &AppState, device: Uuid, app: &str) -> Result<(), 
     Ok(())
 }
 
-/// The device says what it has and what its owner deleted on it, and learns what it should have.
+/// The apps a device should have, sorted.
+pub async fn wanted(db: &PgPool, device: Uuid) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT app_id FROM installs WHERE device_id = $1 ORDER BY app_id COLLATE "C""#,
+        device
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// Another text for another list of apps. Devices compare it, to notice what was done on the website.
+pub fn revision(wanted: &[String]) -> String {
+    let hash = Sha256::digest(wanted.join(","));
+    hash[..8].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The device says what it has and what its owner deleted on it, and learns what it should have. What was done on
+/// the device comes first: a deletion there also undoes an install on the website that came after it (ADR-0060).
 pub async fn sync(
     state: &AppState,
     device: &Device,
@@ -280,7 +460,7 @@ pub async fn sync(
     }
     let mut tx = state.db.begin().await?;
     let wanted = sqlx::query!(
-        "SELECT app_id, version FROM installs WHERE device_id = $1 ORDER BY app_id FOR UPDATE",
+        "SELECT app_id, version FROM installs WHERE device_id = $1 ORDER BY app_id COLLATE \"C\" FOR UPDATE",
         device.id
     )
     .fetch_all(&mut *tx)

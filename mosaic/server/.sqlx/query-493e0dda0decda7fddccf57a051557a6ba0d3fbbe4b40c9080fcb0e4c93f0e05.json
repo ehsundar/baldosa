@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, summary, version, api, permissions, octet_length(package) AS \"size!\"\n             FROM apps WHERE id = $1 AND NOT system AND withdrawn_at IS NULL",
+  "query": "SELECT app_id, name, summary, version, kind, api, permissions, octet_length(package) AS \"size!\",\n                  source, uploaded_at\n             FROM app_versions WHERE app_id = $1 ORDER BY version DESC",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "app_id",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "apps",
-            "name": "id"
+            "table": "app_versions",
+            "name": "app_id"
           }
         }
       },
@@ -20,7 +20,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "apps",
+            "table": "app_versions",
             "name": "name"
           }
         }
@@ -31,7 +31,7 @@
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "apps",
+            "table": "app_versions",
             "name": "summary"
           }
         }
@@ -42,38 +42,71 @@
         "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "apps",
+            "table": "app_versions",
             "name": "version"
           }
         }
       },
       {
         "ordinal": 4,
-        "name": "api",
-        "type_info": "Int4",
+        "name": "kind",
+        "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "apps",
-            "name": "api"
+            "table": "app_versions",
+            "name": "kind"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "permissions",
-        "type_info": "TextArray",
+        "name": "api",
+        "type_info": "Int4",
         "origin": {
           "Table": {
-            "table": "apps",
-            "name": "permissions"
+            "table": "app_versions",
+            "name": "api"
           }
         }
       },
       {
         "ordinal": 6,
+        "name": "permissions",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "app_versions",
+            "name": "permissions"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "size!",
         "type_info": "Int4",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "app_versions",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "uploaded_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "app_versions",
+            "name": "uploaded_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -88,8 +121,11 @@
       false,
       false,
       false,
-      null
+      false,
+      null,
+      false,
+      false
     ]
   },
-  "hash": "0b8b12e44325610450ce4bbbe76c7c5cc754fb81fac26886e68dde41097c9a0d"
+  "hash": "493e0dda0decda7fddccf57a051557a6ba0d3fbbe4b40c9080fcb0e4c93f0e05"
 }

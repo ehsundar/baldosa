@@ -13,9 +13,10 @@ use uuid::Uuid;
 use crate::{
     activity,
     app::AppState,
-    apps::{self, Published},
+    apps::{self, Build, Uploaded},
+    builtin,
     config::Config,
-    devices, firmware, jobs,
+    devices, firmware, jobs, module,
     notifications::{self, Audience, Notification, Sound},
     package::{self, Checked},
 };
@@ -31,8 +32,30 @@ pub enum Command {
         #[arg(long)]
         system: bool,
     },
-    /// Check a package and put it into the store.
-    Publish { folder: PathBuf },
+    /// Keep new versions of apps, which an admin can then publish (mosaic/docs/apps.md §8).
+    Upload {
+        /// Folders with `app.json` and `icon.png`, `<id>.app` files with `<id>.png` next to them, or folders of these.
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// The commit they were built from.
+        #[arg(long, default_value = "")]
+        source: String,
+        /// Only warn about a version that is there with other contents (releases).
+        #[arg(long)]
+        if_new: bool,
+        /// Put them into the store at once.
+        #[arg(long)]
+        publish: bool,
+    },
+    /// Offer a version in the store.
+    Publish {
+        app: String,
+        // Not by its own name, which is that of `--version`
+        #[arg(id = "number", value_name = "VERSION")]
+        version: i32,
+    },
+    /// Every app, the version in the store, and all others.
+    Apps,
     /// Take an app out of the store and off every device.
     Withdraw { app: String },
     /// Send a notification to devices, now or later (mosaic/docs/notifications.md).
@@ -126,6 +149,38 @@ fn read(folder: &Path, system: bool, config: &Config) -> anyhow::Result<Checked>
     )?)
 }
 
+fn find_builds(path: &Path, config: &Config, found: &mut Vec<Build>) -> anyhow::Result<()> {
+    if path.join("app.json").exists() {
+        let id = path.canonicalize()?;
+        let system = id
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(builtin::is_system);
+        let checked = read(path, system, config).with_context(|| path.display().to_string())?;
+        found.push(checked.try_into()?);
+    } else if path.is_dir() {
+        let mut inside: Vec<_> = std::fs::read_dir(path)?
+            .map(|entry| entry.map(|e| e.path()))
+            .collect::<Result<_, _>>()?;
+        inside.retain(|p| p.is_dir() || p.extension().is_some_and(|e| e == "app"));
+        inside.sort();
+        for path in inside {
+            find_builds(&path, config, found)?;
+        }
+    } else {
+        let read = |path: &Path| std::fs::read(path).with_context(|| path.display().to_string());
+        let build = module::check(
+            read(path)?,
+            read(&path.with_extension("png"))?,
+            module::OUR_KEY,
+            &config.limits.apps,
+        )
+        .with_context(|| path.display().to_string())?;
+        found.push(build);
+    }
+    Ok(())
+}
+
 pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
     match command {
         Command::Migrate => {
@@ -142,17 +197,61 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
                 app.json.len()
             );
         }
-        Command::Publish { folder } => {
-            let app = read(&folder, false, &config)?;
+        Command::Upload {
+            paths,
+            source,
+            if_new,
+            publish,
+        } => {
+            let mut builds = Vec::new();
+            for path in &paths {
+                find_builds(path, &config, &mut builds)?;
+            }
+            anyhow::ensure!(!builds.is_empty(), "there are no apps");
             let db = crate::connect(&config).await?;
-            match apps::publish(&AppState::new(config, db)?, &app, false).await? {
-                Published::Yes => {
-                    println!("{} {} is published", app.package.id, app.package.version)
+            let state = AppState::new(config, db)?;
+            // As for firmware: a message without the subscription reaches nobody
+            jobs::build(&state).await?;
+            let mut different = 0;
+            for b in &builds {
+                let what = match apps::upload(&state, b, &source).await? {
+                    Uploaded::Yes => "is uploaded",
+                    Uploaded::Unchanged => "is there already",
+                    Uploaded::Different => {
+                        different += 1;
+                        "is left out: this version has other contents. Raise `version` in app.json"
+                    }
+                };
+                println!("{} {} {what}", b.id, b.version);
+                if publish && apps::publish(&state, &b.id, b.version, None).await? {
+                    println!("{} {} is published", b.id, b.version);
                 }
-                Published::Unchanged => println!("{} is there already", app.package.id),
-                Published::Refused { current } => {
-                    anyhow::bail!("the store has version {current}: raise `version` in app.json");
-                }
+            }
+            anyhow::ensure!(different == 0 || if_new, "{different} were left out");
+        }
+        Command::Publish { app, version } => {
+            let db = crate::connect(&config).await?;
+            let state = AppState::new(config, db)?;
+            jobs::build(&state).await?;
+            let new = apps::publish(&state, &app, version, None)
+                .await
+                .with_context(|| format!("{app} {version}"))?;
+            let what = if new {
+                "is published"
+            } else {
+                "is in the store already"
+            };
+            println!("{app} {version} {what}");
+        }
+        Command::Apps => {
+            let db = crate::connect(&config).await?;
+            let versions = apps::uploaded(&db).await?;
+            for a in apps::overview(&db).await? {
+                let offered = a.offered.map_or("-".to_owned(), |v| v.to_string());
+                println!(
+                    "{:<16} in the store: {offered:<4} all: {:?}",
+                    a.id, versions[&a.id]
+                );
             }
         }
         Command::Withdraw { app } => {

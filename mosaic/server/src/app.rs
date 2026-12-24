@@ -14,7 +14,8 @@ use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
 use crate::{
-    SCHEMA, config::Config, device_api, error::ApiError, identity::Identity, store_ui, ui,
+    SCHEMA, admin, apps, config::Config, device_api, error::ApiError, identity::Identity, store_ui,
+    ui,
 };
 
 #[derive(Clone)]
@@ -47,6 +48,8 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))
         .route("/v1/ui/actions/{action_id}", post(ui::post_action))
         .route("/v1/ui/theme", get(ui::get_theme))
+        .route(bui_server::admin::ROUTE, get(admin::get_section))
+        .route("/v1/apps", get(uploaded_apps))
         .route("/v1/devices", post(device_api::register))
         .route("/v1/device", get(device_api::show))
         .route("/v1/device/pairing", post(device_api::pair))
@@ -65,6 +68,15 @@ pub fn router(state: AppState) -> Router {
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
+}
+
+/// `GET /v1/apps`: which versions there are, for a release to leave out (platform/apps.sh). They are built from a
+/// public repository, so nobody has to sign in.
+async fn uploaded_apps(
+    axum::extract::State(state): axum::extract::State<AppState>,
+) -> Result<axum::Json<serde_json::Value>, ApiError> {
+    let versions = apps::uploaded(&state.db).await?;
+    Ok(axum::Json(serde_json::json!({ "apps": versions })))
 }
 
 async fn healthz(

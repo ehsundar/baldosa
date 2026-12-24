@@ -1,15 +1,15 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT package, icon, version FROM apps WHERE id = $1 AND withdrawn_at IS NULL FOR UPDATE",
+  "query": "SELECT package, icon, version = (SELECT version FROM apps WHERE id = $1) AS published\n           FROM app_versions WHERE app_id = $1 AND version = $2",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
         "name": "package",
-        "type_info": "Text",
+        "type_info": "Bytea",
         "origin": {
           "Table": {
-            "table": "apps",
+            "table": "app_versions",
             "name": "package"
           }
         }
@@ -20,33 +20,29 @@
         "type_info": "Bytea",
         "origin": {
           "Table": {
-            "table": "apps",
+            "table": "app_versions",
             "name": "icon"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "version",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "apps",
-            "name": "version"
-          }
-        }
+        "name": "published",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Text",
+        "Int4"
       ]
     },
     "nullable": [
       false,
       false,
-      false
+      null
     ]
   },
-  "hash": "252f159517504db5c7c322dd8a610fe0a36ff99ad5368a3f945686f57af7c776"
+  "hash": "a5571f0de9fe0ec30d7344ef5ca9f5ee402978d1fa445c7c12c237823391b713"
 }

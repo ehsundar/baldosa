@@ -31,7 +31,7 @@ timeout_secs   = 10
 [storage]
 # The platform's buckets (MinIO locally, R2 in production). Packages are public, under key_prefix:
 # `mosaic/apps/<id>/app.json` and `icon.png` (mosaic/docs/apps.md §6). With the development key in production,
-# nothing is published and the store is empty. The device's system is at `mosaic/firmware/` (mosaic/docs/firmware.md).
+# the bus does not write them. The device's system is at `mosaic/firmware/` (mosaic/docs/firmware.md).
 endpoint = "http://localhost:9000"
 region = "auto"
 access_key_id = "baldosa-dev"
@@ -89,6 +89,8 @@ error_bytes   = 4_000
 [limits.apps]
 # A package with its icon. The firmware reads at most 128 KB (os/main/packages.h).
 package_bytes = 98_304
+# An app in C, with its icon and signature. The firmware reads at most 2 MB (os/main/apps.h).
+module_bytes  = 1_048_576
 icon_bytes    = 32_768
 screens       = 32
 # Named lists of actions, and the steps of one.

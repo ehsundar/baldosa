@@ -8,12 +8,14 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::Response,
 };
-use bui::{Action, ActionResult, Align, Icon, Key, RowLeading, Screen, TextTone, Tone, build::*};
+use bui::{
+    Action, ActionResult, Align, Component, Icon, Key, RowLeading, Screen, TextTone, Tone, build::*,
+};
 use bui_server::gateway::Caller;
 
 use crate::{
     app::AppState,
-    apps::{self, App, NotInstalled},
+    apps::{self, App, Kind, NotInstalled},
     device_api::Calling,
     devices::Device,
     error::ApiError,
@@ -23,6 +25,8 @@ use crate::{
 
 /// The system the calling device has, as in a package's `api`.
 const API_HEADER: &str = "x-mosaic-api";
+/// The same for apps in C: its `BOX_API`. Systems that do not send it cannot install those.
+const BOX_API_HEADER: &str = "x-mosaic-box-api";
 /// Every screen here depends on what is installed.
 const INSTALLS: &str = "installs";
 
@@ -60,10 +64,7 @@ pub async fn get_screen(
 ) -> Result<Response, ApiError> {
     owner(&headers, &device)?;
     let caps = bui_server::http::capabilities(&headers)?;
-    let api = headers
-        .get(API_HEADER)
-        .and_then(|v| v.to_str().ok()?.parse().ok())
-        .unwrap_or(1);
+    let api = |name: &str| headers.get(name)?.to_str().ok()?.parse::<i32>().ok();
     let installed = apps::installed(&state.db, device.id).await?;
     let has = |app: &App| installed.iter().any(|i| i.app_id == app.id);
     let segments: Vec<&str> = route.trim_matches('/').split('/').collect();
@@ -72,7 +73,11 @@ pub async fn get_screen(
         ["apps", id] => {
             let app = apps::offer(&state.db, id).await?;
             let installed = has(&app);
-            details(&state, &app, installed, api)
+            let has_api = match app.kind {
+                Kind::Json => api(API_HEADER).unwrap_or(1),
+                Kind::C => api(BOX_API_HEADER).unwrap_or(0),
+            };
+            details(&state, &app, installed, app.api <= has_api)
         }
         _ => return Err(ApiError::NotFound),
     }
@@ -115,7 +120,7 @@ fn home(state: &AppState, offered: &[App], installed: impl Fn(&App) -> bool) -> 
         ])
 }
 
-fn details(state: &AppState, app: &App, installed: bool, api: i32) -> Screen {
+fn details(state: &AppState, app: &App, installed: bool, runs: bool) -> Screen {
     let on_device = |action: &str| Action::call(action).param("id", app.id.clone());
     let on_server = |action: &str| Action::call(action).param("app", app.id.clone());
     let mut body = vec![
@@ -132,31 +137,12 @@ fn details(state: &AppState, app: &App, installed: bool, api: i32) -> Screen {
                 .primary()
                 .into(),
         );
-    } else if app.api > api {
+    } else if !runs {
         body.push(banner(Tone::Info, "This app needs a newer system.").into());
     } else {
         body.push(button("Get", on_server("store.install")).primary().into());
     }
-    let uses: Vec<_> = app
-        .permissions
-        .iter()
-        .filter_map(|p| package::permission_summary(p))
-        .map(|summary| row(summary).into())
-        .collect();
-    if !uses.is_empty() {
-        body.push(section("What it can do", uses).into());
-    }
-    let size = format!("{} KB", (app.size + 1023) / 1024);
-    body.push(
-        section(
-            "About",
-            vec![
-                row("Version").trailing_text(app.version.to_string()).into(),
-                row("Size").trailing_text(size).into(),
-            ],
-        )
-        .into(),
-    );
+    body.extend(about(app));
     if installed {
         body.push(
             button("Delete app", on_server("store.remove"))
@@ -173,6 +159,35 @@ fn details(state: &AppState, app: &App, installed: bool, api: i32) -> Screen {
         .title(&app.name)
         .refresh_on([key()])
         .body(body)
+}
+
+/// What an app may do, its version and its size: here, on the website and for admins.
+pub(crate) fn about(app: &App) -> Vec<Component> {
+    let mut uses: Vec<_> = app
+        .permissions
+        .iter()
+        .filter_map(|p| package::permission_summary(p))
+        .map(|summary| row(summary).into())
+        .collect();
+    if app.kind == Kind::C {
+        uses.push(row("Everything the device can").into());
+    }
+    let mut parts = Vec::new();
+    if !uses.is_empty() {
+        parts.push(section("What it can do", uses).into());
+    }
+    let size = format!("{} KB", (app.size + 1023) / 1024);
+    parts.push(
+        section(
+            "About",
+            vec![
+                row("Version").trailing_text(app.version.to_string()).into(),
+                row("Size").trailing_text(size).into(),
+            ],
+        )
+        .into(),
+    );
+    parts
 }
 
 /// `POST /v1/device/ui/actions/{action_id}`. The server keeps the list; `then` has the device follow it at

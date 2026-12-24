@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT a.system, a.version AS \"offered?\" FROM apps a JOIN app_versions v ON v.app_id = a.id\n            WHERE a.id = $1 AND v.version = $2 FOR UPDATE OF a",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "system",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "apps",
+            "name": "system"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "offered?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "apps",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "d680257006bca1cfd1b8cd52de68340989eec263199b836964139cf44e592873"
+}

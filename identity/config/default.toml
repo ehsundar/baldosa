@@ -273,6 +273,10 @@ permissions = ["store.admin.*"]
 description = "Messaging's admin: messages, templates and their copy, the outbox."
 permissions = ["messaging.admin.*"]
 
+[roles."mosaic.admin"]
+description = "mosaic's admin: the versions of the device's apps, and which the store offers."
+permissions = ["mosaic.admin.*"]
+
 [roles."bus.admin"]
 description = "The bus of every app: messages, deliveries, timelines; replay, skip, pause, run schedules."
 permissions = ["bus.admin.*"]

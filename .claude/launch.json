@@ -54,6 +54,12 @@
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["-C", "store/web", "dev"],
       "port": 5177
+    },
+    {
+      "name": "mosaic-web",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["-C", "mosaic/web", "dev"],
+      "port": 5178
     }
   ]
 }

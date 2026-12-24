@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.app_id, a.name, i.version FROM installs i JOIN apps a ON a.id = i.app_id\n          WHERE i.device_id = $1 ORDER BY lower(a.name), a.id",
+  "query": "SELECT app_id, version FROM installs WHERE device_id = $1 ORDER BY app_id COLLATE \"C\" FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -16,17 +16,6 @@
       },
       {
         "ordinal": 1,
-        "name": "name",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "apps",
-            "name": "name"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
         "name": "version",
         "type_info": "Int4",
         "origin": {
@@ -44,9 +33,8 @@
     },
     "nullable": [
       false,
-      false,
       true
     ]
   },
-  "hash": "607015fcbe690fcc86b256805e5082cf2bfc2e9b4693f145e1d68d5d9ba4adb4"
+  "hash": "f286f4ac91a4fa238801a40e2bbc66ea532e0626d5fb4bcaebb6908c29ce6c07"
 }
