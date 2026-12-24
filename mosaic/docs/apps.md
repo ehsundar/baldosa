@@ -113,7 +113,7 @@ Try them without touching the case: `./dev send "key plus"`, `"key minus long"`,
 - Placeholders and conditions are looked up when a step runs, so a step sees what the ones before it have changed.
 - A list may run another one, four deep at most.
 - `done` of a timer also runs while the app is closed. Then only `call` works, and there is no page to change.
-- [Pomodoro](../apps/pomodoro/app.json) is made of these.
+- For more logic than this, write the app [in C](modules.md) and keep its screens in JSON, as Pomodoro does.
 
 ## 3. Placeholders
 

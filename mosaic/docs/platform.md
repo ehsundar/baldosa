@@ -10,10 +10,10 @@ which are BUI screens as well. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-
 
 | | [App](apps.md) | [Module](modules.md) |
 |---|---|---|
-| Example | Launcher, settings, store, Timer, Pomodoro | Hello, the starter |
-| Its screens | BUI, from its package or from a server | C code using `ui` and `box` |
+| Example | Launcher, settings, store, Timer | Pomodoro, Sensors, Hello |
+| Its screens | BUI, from its package or from a server | C code using `ui` and `box`, or BUI |
 | Works offline | Yes, the screens in its package | Yes |
-| Can do | What its permissions say | Anything the board can |
+| Can do | What its permissions say | Anything the board can, so it has to be signed by us |
 | Reaches the device | From the store; the system's own with the firmware | Over USB |
 
 ## Steps

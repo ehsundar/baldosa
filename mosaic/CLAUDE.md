@@ -83,7 +83,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 
 ## Rules for module code
 
-- `app_main()` runs in the LVGL task, like every callback. Call `ui_nav_root()` and return; never block.
+- `app_main()` runs in the LVGL task, like every callback. Call `ui_nav_root()` or, for screens in JSON, `box_screens_open()`, and return; never block.
 - Save what should survive in `LV_EVENT_DELETE` of the root screen. Free your own `malloc()` memory.
 - Modules can only use what the system exports, see `docs/modules.md`.
 
@@ -95,7 +95,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 - I2C is shared: get the bus from `bsp_i2c_get_handle()`, do not create a second one.
 - Put large buffers in PSRAM with `heap_caps_malloc(size, MALLOC_CAP_SPIRAM)`; internal RAM is scarce.
 - The partition layout is `board/partitions.csv`. Changing it erases installed apps and settings on every board.
-- The system is signed with a key outside the repository (`docs/system.md`). Never copy it into the repository, print it or replace it: devices accept no other.
+- The system is signed with a key outside the repository (`docs/system.md`). The same key signs modules. Never copy it into the repository, print it or replace it: devices accept no other.
 - `wifi.local.json` holds the owner's Wi-Fi networks for `./dev run os`. It is git-ignored: never commit it or print its passwords.
 - Requests are jobs of `net.c`, never an HTTP client of your own.
 - Wi-Fi belongs to the system. Neither apps nor the store handle networks or passwords.

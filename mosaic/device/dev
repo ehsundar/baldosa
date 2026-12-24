@@ -137,7 +137,7 @@ build)
         echo "Built version $version: ${build#"$PWD/"}/mosaic.bin"
         exit
     fi
-    app_dir "$1" >/dev/null; need_system; activate; python board/app.py "$1"
+    app_dir "$1" >/dev/null; need_system; need_key; activate; python board/app.py "$1"
     ;;
 run)
     if [ "$1" = os ]; then
@@ -153,7 +153,7 @@ run)
         python board/console.py "$port" "push build/$1.json" "open $1" "logs ${2:-10}"
         exit
     fi
-    dir=$(app_dir "$1"); need_system; port=$(find_port); activate
+    dir=$(app_dir "$1"); need_system; need_key; port=$(find_port); activate
     python board/app.py "$1"
     python board/console.py "$port" "push $dir/build/$1.app" "open $1" "logs ${2:-10}"
     ;;
@@ -170,6 +170,7 @@ key)
     mkdir -p "$(dirname "$signing_key")"
     (umask 077; python -m espsecure generate-signing-key --version 2 "$signing_key")
     openssl pkey -in "$signing_key" -pubout -outform DER | openssl dgst -sha256 | sed 's/.* //' > signing-key.sha256
+    openssl pkey -in "$signing_key" -pubout -outform DER -out signing-key.pub.der
     echo "Keep a copy somewhere safe, away from this computer. Without it, every device needs a cable for its next update"
     ;;
 clean)

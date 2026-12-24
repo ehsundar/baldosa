@@ -17,6 +17,9 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
                 "${root}/components/box/include/box.h" "${CMAKE_CURRENT_LIST_DIR}/exports.txt"
         VERBATIM)
 
+    # Native modules have to be signed with the other half of this
+    target_add_binary_data(${COMPONENT_LIB} "${root}/signing-key.pub.der" BINARY)
+
     # The system's own apps, so that the device works before it has seen the bucket (packages.c)
     foreach(name home store settings)
         set(app "${root}/../apps/${name}")

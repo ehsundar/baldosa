@@ -4,6 +4,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "box.h"
 #include "cJSON.h"
 
 #define RUNTIME_ICON "mosaic:icon/" // followed by an app's id: a picture that every screen can show
@@ -16,6 +17,7 @@ typedef struct {
     bool system;
     cJSON *package; // its own copy, because the installed one may be replaced while it runs
     cJSON *data;    // what it has saved
+    const box_screens_t *code; // of a native module, which fills in the values and gets the actions. Else NULL
     struct {
         unsigned serial;  // requests know the app by this, because it may be gone when they are done
         bool background;  // the part that is running: `sync` first, then `async`

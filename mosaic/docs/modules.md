@@ -1,6 +1,6 @@
 # Native modules
 
-A module is an app in C: games, and everything with logic of its own ([ADR-0056](../../docs/adr/0056-apps-with-logic-are-written-in-c.md)). Pages, forms and lists are BUI screens and need no code: see [apps](apps.md). A module can do anything the board can, so for now modules are not in the store: they are installed over USB.
+A module is an app in C: games, and everything with logic of its own ([ADR-0056](../../docs/adr/0056-apps-with-logic-are-written-in-c.md)). Pages, forms and lists are BUI screens and need no code: see [apps](apps.md). A module can do anything the board can, so devices run only those [signed with our key](#package-format). They are not in the store yet: they are installed over USB.
 
 A module has only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../device/os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0046](../../docs/adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md).
 
@@ -12,6 +12,7 @@ A module has only its own code, about 10-20 KB plus 41 KB for its icon. The syst
 | `icon.svg` | The drawing of the icon, see [Icons](#icons) |
 | `icon.png` | Made from it by `./dev icon`: 124 × 124 pixels in full colour |
 | `main/*.c` | The code. C only, there is no build file |
+| `screens` in `app.json` | Optional [screens in JSON](#screens-in-json) |
 | `test/*.c` | Optional tests that run on the Mac |
 
 The folder's name is the app's id: a-z, 0-9 and `_`, at most 15 characters. It must never change, because updates and saved data depend on it.
@@ -66,6 +67,42 @@ void app_main(void)
 
 Try events without moving the device: `./dev send "turn clockwise"`, or `"event 1"` with the number from `box_event_t`. `./dev send sensors` prints what they measure.
 
+## Screens in JSON
+
+Pages, forms and lists are quicker written as [BUI screens](apps.md#2-screens). Put them into `screens` of `app.json`, as in a package, and let the code do the rest. [Pomodoro](../device/apps/pomodoro) is made like that.
+
+```json
+"screens": { "/": { "title": "Counter", "body": [
+    { "type": "text", "style": "title", "text": "{{count}}" },
+    { "type": "button", "label": "Count", "action": { "type": "call", "action_id": "app.count" } } ] } }
+```
+
+```c
+static void fill(box_values_t *values) { box_put_int(values, "count", count); }
+
+static void on_action(const char *name, const box_values_t *params)
+{
+    if (strcmp(name, "count") == 0) {
+        count++;
+    }
+}
+
+void app_main(void)
+{
+    static const box_screens_t screens = {fill, on_action};
+    box_screens_open(&screens);
+}
+```
+
+- `fill` runs before every drawing: after an action, once a second, and after `box_screens_refresh()`. `clock`, `battery`, `app`, `account` and `route` are there already.
+- `navigate`, `dismiss`, `keys`, `$if`, `$unless` and `$each` work as in packages. A form whose `submit` is an `app.*` action sends its values in `params` with every change.
+- There are no `actions`, `boot` or `permissions`: that is what the code is for. Nothing checks the screens before they are on the device, and a value that `fill` does not put in is an empty text.
+- An app has either these or a screen of its own with `ui_nav_root()`.
+
+## After the app is closed
+
+An app never runs in the background. `box_alarm_add()` shows a card with a sound at a later time all the same. Save when things end, not how long they still take, and work out what has happened when the app opens: `catch_up()` in Pomodoro does that. A restart of the device forgets alarms.
+
 ## Files
 
 ```c
@@ -109,7 +146,7 @@ The build fails with a list if an app uses anything else. FreeRTOS tasks and net
 
 ## Package format
 
-`<id>.app` consists of `MAPP`, the length of the JSON as a 32-bit little-endian number, the JSON, zeros up to a multiple of 4 bytes, and a stripped ELF file. The JSON holds `id`, `name`, `summary`, `version`, `api` and `icon`: 124 × 124 pixels in RGB565, little-endian, row by row, in Base64. Older packages have 64 × 64 opacities of a white picture instead, and a `color` behind it. The system still shows those.
+`<id>.app` consists of `MAPP`, the length of the JSON as a 32-bit little-endian number, the JSON, zeros up to a multiple of 4 bytes, a stripped ELF file, and 384 bytes of signature. That is RSA (PKCS #1 v1.5, SHA-256) over everything before it, made by `./dev build` with the [key of the system](system.md#updates-of-the-system); `signing-key.pub.der` is the public half in the firmware. The device checks it when it installs an app and whenever it opens one. The JSON holds `screens`, if there are any, and `id`, `name`, `summary`, `version`, `api` and `icon`: 124 × 124 pixels in RGB565, little-endian, row by row, in Base64. Older packages have 64 × 64 opacities of a white picture instead, and a `color` behind it. The system still shows those.
 
 ## Looking up a crash
 

@@ -109,7 +109,11 @@ static void free_app(app_t *app)
 static void close_current(void)
 {
     if (current) {
-        box_app_end();
+        if (current->code) {
+            loader_close();
+        } else {
+            box_app_end();
+        }
         free_app(current);
         current = NULL;
         after_pairing.id[0] = '\0';
@@ -142,6 +146,33 @@ static void open_app(const package_t *package, const char *route)
     boot(current);
     open_page(current, route);
     box_home_show_bar(true);
+}
+
+// A native module shows its screens. Its code is loaded already, and stays until the last page is gone.
+void box_screens_open(const box_screens_t *screens)
+{
+    cJSON *manifest = loader_take_manifest();
+    if (current || manifest == NULL) {
+        cJSON_Delete(manifest);
+        return;
+    }
+    app_t *app = calloc(1, sizeof(*app));
+    LV_ASSERT_MALLOC(app);
+    strlcpy(app->id, text_of(manifest, "id"), sizeof(app->id));
+    strlcpy(app->name, text_of(manifest, "name"), sizeof(app->name));
+    app->version = get(manifest, "version")->valueint;
+    app->package = manifest;
+    app->code = screens;
+    app->boot.serial = ++last_serial;
+    app->boot.background = app->boot.done = true;
+    current = app;
+    current_serial++;
+    open_page(app, "/");
+}
+
+void box_screens_refresh(void)
+{
+    dirty = true;
 }
 
 static void open_now(void *arg)
@@ -578,7 +609,10 @@ static bool call_page(page_t *page, const char *id, const cJSON *params)
 
 static void call(app_t *app, page_t *page, const char *id, cJSON *params, int nested)
 {
-    if (strncmp(id, "app.", 4) == 0) {
+    if (strncmp(id, "app.", 4) == 0 && app->code) {
+        app->code->on_action(id + 4, (const box_values_t *)params);
+        dirty = true;
+    } else if (strncmp(id, "app.", 4) == 0) {
         run_steps(app, page, id + 4, nested);
         dirty = true;
     } else if (page && call_page(page, id, params)) {

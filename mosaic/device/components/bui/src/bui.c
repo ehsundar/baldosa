@@ -178,7 +178,8 @@ static void run(page_t *page, const cJSON *action, const cJSON *form)
 static void on_edited(const binding_t *binding)
 {
     const cJSON *submit = get(binding->form, "submit");
-    if (strncmp(text_of(submit, "action_id"), "system.", 7) == 0) {
+    const char *id = text_of(submit, "action_id");
+    if (strncmp(id, "system.", 7) == 0 || strncmp(id, "app.", 4) == 0) {
         run(binding->page, submit, binding->form);
     } else {
         binding->page->edited = true;

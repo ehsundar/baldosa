@@ -2,6 +2,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include "cJSON.h"
 
 void loader_init(void);
 
@@ -14,6 +15,12 @@ const char *loader_crashed(const char **name);
 
 // Load an installed module and call its app_main(). Tells the user if that fails, and returns false.
 bool loader_open(const char *id);
+
+// Its id, or NULL if no module is loaded.
+const char *loader_running(void);
+
+// What its app.json says, without the icon. Only once, and only for a module with screens: else NULL. Free it.
+cJSON *loader_take_manifest(void);
 
 // Unload the module, if there is one. Its screens must be gone already.
 void loader_close(void);

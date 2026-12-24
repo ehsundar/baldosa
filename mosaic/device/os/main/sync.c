@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "account.h"
+#include "apps.h"
 #include "box_system.h"
 #include "cJSON.h"
 #include "esp_log.h"
@@ -134,7 +135,7 @@ static int follow(const cJSON *wanted)
             continue;
         }
         box_lock();
-        bool present = packages_find(id) != NULL;
+        bool present = packages_find(id) || apps_find(id); // what a developer has installed is left alone
         box_unlock();
         bool changed = false;
         if (!present) {

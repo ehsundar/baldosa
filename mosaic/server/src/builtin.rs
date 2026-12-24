@@ -23,5 +23,4 @@ pub const ALL: &[Builtin] = &[
     app!("store", true),
     app!("timer", false),
     app!("counter", false),
-    app!("pomodoro", false),
 ];

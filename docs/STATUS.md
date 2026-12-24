@@ -409,8 +409,8 @@ people publish.
 ## mosaic: a framework for apps in C — started 2026-12-24 (not released)
 
 [ADR-0056](adr/0056-apps-with-logic-are-written-in-c.md), [modules](../mosaic/docs/modules.md). Built: events (turned, shaken, face down, loud, power, network, screen), tilt for games, noise level,
-melodies, buttons, files in the device and on the SD card, and a picture that turns with the device (Settings, Turn picture). Tested on the board with `apps/sensors`, turning only by command. **Not checked:** turning
-and shaking by hand, whether the picture turns the right way, the SD card (none was inserted). Next: files that sync, C apps with JSON screens (Pomodoro first), C apps in the store.
+melodies, buttons, files in the device and on the SD card, alarms, screens in JSON for C apps, signatures for C apps, and a picture that turns with the device (Settings, Turn picture). Pomodoro is written in C again, with JSON screens; turning the device starts it. The store still has its last JSON version. Tested on the board, turning only by command. **Not checked:** turning
+and shaking by hand, whether the picture turns the right way, the SD card (none was inserted). Next: C apps in the store, files that sync.
 
 ## mosaic: boot sequence and automatic firmware updates — 2026-12-24 (released as v0.1.8)
 

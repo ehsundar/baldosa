@@ -17,6 +17,7 @@
 static const char *TAG = "loader";
 static esp_elf_t elf;
 static bool is_open;
+static cJSON *manifest;
 
 // Survives a crash, which restarts the board
 static RTC_NOINIT_ATTR struct {
@@ -99,12 +100,19 @@ bool loader_open(const char *id)
     int64_t start = esp_timer_get_time();
     const uint8_t *code;
     size_t size;
-    uint8_t *package = apps_read(id, &code, &size);
+    const char *problem;
+    uint8_t *package = apps_read(id, &code, &size, &manifest, &problem);
+    if (package == NULL) {
+        ui_alert("Cannot open the app", problem);
+        return false;
+    }
     esp_elf_init(&elf);
-    bool loaded = package && esp_elf_relocate(&elf, code, size) == 0;
+    bool loaded = esp_elf_relocate(&elf, code, size) == 0;
     free(package);
     if (!loaded) {
         esp_elf_deinit(&elf);
+        cJSON_Delete(manifest);
+        manifest = NULL;
         ui_alert("Cannot open the app", "Try installing it again.");
         return false;
     }
@@ -124,8 +132,19 @@ void loader_close(void)
         delete_app_timers();
         box_app_end();
         esp_elf_deinit(&elf);
+        cJSON_Delete(manifest);
+        manifest = NULL;
         is_open = false;
     }
+}
+
+const char *loader_running(void) { return is_open ? running.id : NULL; }
+
+cJSON *loader_take_manifest(void)
+{
+    cJSON *taken = cJSON_HasObjectItem(manifest, "screens") ? manifest : NULL;
+    manifest = taken ? NULL : manifest;
+    return taken;
 }
 
 void loader_init(void)

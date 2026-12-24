@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <time.h>
 #include "ui.h"
@@ -139,6 +140,41 @@ bool box_is_online(void);
 // Other devices may lack some of these. Their functions then do nothing, and their events never come.
 typedef enum { BOX_PART_MOTION, BOX_PART_MICROPHONE } box_part_t;
 bool box_has(box_part_t part);
+
+// ---- Alarms: tell the user something later, also after the app was closed ------------------------
+
+// Shows a card with a sound, and wakes the screen. Up to 8 for each app. A restart of the device forgets them.
+void box_alarm_add(int64_t in_ms, const char *title, const char *text, box_sound_t sound);
+
+// Forget the app's alarms, for example to set new ones. One that is due right now still rings.
+void box_alarm_clear(void);
+
+// ---- Screens written in JSON --------------------------------------------------------------------
+
+// `screens` in app.json are pages as in docs/apps.md. They show values that the app puts in, and their buttons call it:
+// an action "app.start" arrives as "start". See docs/modules.md.
+typedef struct box_values box_values_t;
+
+typedef struct {
+    void (*fill)(box_values_t *values); // before a screen is drawn: every second, and after box_screens_refresh()
+    void (*on_action)(const char *name, const box_values_t *params); // `params` has a form's values
+} box_screens_t;
+
+// Shows the screen "/". Call it in app_main() instead of ui_nav_root().
+void box_screens_open(const box_screens_t *screens);
+void box_screens_refresh(void);
+
+void box_put_int(box_values_t *values, const char *key, int value);
+void box_put_bool(box_values_t *values, const char *key, bool value);
+void box_put_text(box_values_t *values, const char *key, const char *text);
+
+// For "$each": box_put_list() once, then box_add_item() for every entry, which is filled like `values`.
+box_values_t *box_put_list(box_values_t *values, const char *key);
+box_values_t *box_add_item(box_values_t *list);
+
+// `fallback` if there is no such value
+int box_get_int(const box_values_t *values, const char *key, int fallback);
+bool box_get_bool(const box_values_t *values, const char *key, bool fallback);
 
 // ---- Motion -----------------------------------------------------------------------------------
 

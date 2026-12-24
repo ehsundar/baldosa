@@ -11,16 +11,22 @@
 #include "esp_heap_caps.h"
 #include "esp_littlefs.h"
 #include "esp_log.h"
+#include "mbedtls/pk.h"
+#include "packages.h"
+#include "psa/crypto.h"
 #include "runtime.h"
+#include "system.h"
 
 #define FOLDER    "/files/apps"
+#define SIGNATURE 384 // bytes
+#define UNSIGNED  "It is not signed with the key of this system."
 #define TEMPORARY "/files/apps/new" // without .app, so an interrupted installation is ignored
 
 static const char *TAG = "apps";
 static manifest_t *apps;
 static int count;
 
-// ---- Packages: "MAPP", length of the JSON (32 bits), JSON, padding to 4 bytes, ELF file ----
+// ---- Packages: "MAPP", length of the JSON (32 bits), JSON, padding to 4 bytes, ELF file, signature ----
 
 typedef struct {
     char magic[4];
@@ -31,6 +37,26 @@ static bool header_is_valid(const header_t *header, size_t file_size)
 {
     return memcmp(header->magic, "MAPP", 4) == 0 && header->json_size < 64 * 1024
            && sizeof(*header) + header->json_size < file_size;
+}
+
+// Code can do anything the board can, so it has to come from who made the system (ADR-0056): the last bytes are an
+// RSA signature (PKCS #1 v1.5, SHA-256) of everything before them, made with the key that signs the system.
+static bool is_signed(const uint8_t *package, size_t size)
+{
+    extern const uint8_t key_start[] asm("_binary_signing_key_pub_der_start"), key_end[] asm("_binary_signing_key_pub_der_end");
+    if (size <= SIGNATURE) {
+        return false;
+    }
+    uint8_t hash[32];
+    size_t length;
+    mbedtls_pk_context key;
+    mbedtls_pk_init(&key);
+    bool valid = psa_crypto_init() == PSA_SUCCESS
+                 && psa_hash_compute(PSA_ALG_SHA_256, package, size - SIGNATURE, hash, sizeof(hash), &length) == PSA_SUCCESS
+                 && mbedtls_pk_parse_public_key(&key, key_start, key_end - key_start) == 0
+                 && mbedtls_pk_verify(&key, MBEDTLS_MD_SHA256, hash, length, package + size - SIGNATURE, SIGNATURE) == 0;
+    mbedtls_pk_free(&key);
+    return valid;
 }
 
 static size_t code_offset(const header_t *header)
@@ -162,6 +188,9 @@ const char *apps_install(const uint8_t *package, size_t size)
     if (size <= sizeof(*header) || !header_is_valid(header, size)) {
         return "This is not an app.";
     }
+    if (!is_signed(package, size)) {
+        return UNSIGNED;
+    }
     manifest_t *manifest = heap_caps_malloc(sizeof(*manifest), MALLOC_CAP_SPIRAM);
     if (manifest == NULL) {
         return "Not enough memory.";
@@ -173,7 +202,9 @@ const char *apps_install(const uint8_t *package, size_t size)
     } else if (!manifest_is_compatible(manifest)) {
         problem = manifest->api > BOX_API ? "It needs a newer system." : "It was made for an older system.";
     }
-    get_path(manifest->id, path);
+    char id[sizeof(manifest->id)];
+    strlcpy(id, manifest->id, sizeof(id));
+    get_path(id, path);
     free(manifest);
     if (problem) {
         return problem;
@@ -188,6 +219,9 @@ const char *apps_install(const uint8_t *package, size_t size)
     }
     box_lock();
     bool renamed = rename(TEMPORARY, path) == 0; // in one step, so the old version stays if power fails
+    if (renamed) {
+        packages_remove(id); // it was made of BUI screens before
+    }
     scan();
     runtime_refresh();
     box_unlock();
@@ -207,30 +241,37 @@ void apps_remove(const char *id)
     char path[48];
     get_path(id, path);
     box_app_forget(id);
+    system_stop_timer(id);
     unlink(path);
     scan();
     runtime_refresh();
 }
 
-uint8_t *apps_read(const char *id, const uint8_t **code, size_t *code_size)
+uint8_t *apps_read(const char *id, const uint8_t **code, size_t *code_size, cJSON **manifest, const char **problem)
 {
     char path[48];
     get_path(id, path);
     struct stat info;
     FILE *file = stat(path, &info) == 0 ? fopen(path, "rb") : NULL;
+    *problem = "Try installing it again.";
     if (file == NULL) {
         return NULL;
     }
     uint8_t *package = heap_caps_malloc(info.st_size, MALLOC_CAP_SPIRAM);
     const header_t *header = (const header_t *)package;
-    bool valid = package && fread(package, info.st_size, 1, file) == 1 && header_is_valid(header, info.st_size)
-                 && code_offset(header) < info.st_size;
+    bool valid = package && fread(package, info.st_size, 1, file) == 1 && header_is_valid(header, info.st_size);
     fclose(file);
-    if (!valid) {
+    if (valid && !is_signed(package, info.st_size)) {
+        *problem = UNSIGNED;
+        valid = false;
+    }
+    if (!valid || code_offset(header) + SIGNATURE >= info.st_size) {
         free(package);
         return NULL;
     }
     *code = package + code_offset(header);
-    *code_size = info.st_size - code_offset(header);
+    *code_size = info.st_size - SIGNATURE - code_offset(header);
+    *manifest = cJSON_ParseWithLength((const char *)(header + 1), header->json_size);
+    cJSON_DeleteItemFromObjectCaseSensitive(*manifest, "icon");
     return package;
 }

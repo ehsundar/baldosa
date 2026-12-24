@@ -11,6 +11,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "loader.h"
 #include "notify.h"
 #include "packages.h"
 #include "sync.h"
@@ -19,6 +20,9 @@
 #define SAVED_MAX   4096 // bytes of JSON per app
 #define TIMER_MAX_S (24 * 60 * 60)
 #define TIMERS      8
+#define ALARMS      24
+#define ALARMS_PER_APP 8
+#define ALARM_EARLY_US 200000
 #define HISTORY     "$history" // in what an app saves. Placeholders cannot name it
 #define DAYS        7
 #define BATTERY_MS  10000 // reading it uses the bus that the touch screen needs
@@ -87,8 +91,22 @@ static countdown_t *find_timer(const char *app)
     return NULL;
 }
 
+// Of native modules
+typedef struct {
+    char app[16]; // empty if this place is free
+    int64_t at_us;
+    char title[40], text[80];
+    box_sound_t sound;
+} alarm_t;
+
+static alarm_t alarms[ALARMS];
+
+static void ring_alarms(void);
+static void clear_alarms(const char *app);
+
 static void on_second(lv_timer_t *timer)
 {
+    ring_alarms();
     for (int i = 0; i < TIMERS; i++) {
         if (timers[i].app[0] && !timers[i].paused && esp_timer_get_time() >= timers[i].end_us) {
             countdown_t ended = timers[i];
@@ -139,6 +157,7 @@ void system_stop_timer(const char *id)
     if (timer) {
         *timer = (countdown_t){0};
     }
+    clear_alarms(id);
 }
 
 bool system_has_timer(void)
@@ -148,7 +167,64 @@ bool system_has_timer(void)
             return true;
         }
     }
+    for (int i = 0; i < ALARMS; i++) {
+        if (alarms[i].app[0]) {
+            return true;
+        }
+    }
     return false;
+}
+
+// ---- Alarms of native modules ----
+
+static void ring_alarms(void)
+{
+    static const char *const sounds[] = {
+        [BOX_SOUND_TICK] = "tick", [BOX_SOUND_UP] = "up", [BOX_SOUND_DOWN] = "down", [BOX_SOUND_NOTICE] = "notice"};
+    for (int i = 0; i < ALARMS; i++) {
+        // The app may think that it is time a little earlier than this timer does
+        if (alarms[i].app[0] && esp_timer_get_time() + ALARM_EARLY_US >= alarms[i].at_us) {
+            alarm_t due = alarms[i];
+            alarms[i] = (alarm_t){0};
+            notify_show(due.app, "/", due.title, due.text, sounds[due.sound]);
+        }
+    }
+}
+
+static void clear_alarms(const char *app)
+{
+    for (int i = 0; i < ALARMS; i++) {
+        if (strcmp(alarms[i].app, app) == 0) {
+            alarms[i] = (alarm_t){0};
+        }
+    }
+}
+
+void box_alarm_clear(void)
+{
+    ring_alarms();
+    if (loader_running()) {
+        clear_alarms(loader_running());
+    }
+}
+
+void box_alarm_add(int64_t in_ms, const char *title, const char *text, box_sound_t sound)
+{
+    const char *app = loader_running();
+    int mine = 0, place = -1;
+    for (int i = 0; app && i < ALARMS; i++) {
+        mine += strcmp(alarms[i].app, app) == 0;
+        place = alarms[i].app[0] ? place : i;
+    }
+    if (place < 0 || mine >= ALARMS_PER_APP) {
+        ESP_LOGW(TAG, "too many alarms");
+        return;
+    }
+    alarm_t *alarm = &alarms[place];
+    *alarm = (alarm_t){.at_us = esp_timer_get_time() + in_ms * 1000, .sound = sound};
+    strlcpy(alarm->app, app, sizeof(alarm->app));
+    strlcpy(alarm->title, title, sizeof(alarm->title));
+    strlcpy(alarm->text, text, sizeof(alarm->text));
 }
 
 static const char *stop_timer(app_t *app, const cJSON *params)
@@ -645,7 +721,43 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
         cJSON_AddBoolToObject(pairing, "busy", account_is_busy());
         add_text(pairing, "problem", account_problem());
     }
+    if (app->code) {
+        app->code->fill((box_values_t *)data);
+    }
     return data;
+}
+
+// What native modules put into their screens. box_values_t is a cJSON, which box.h does not mention
+
+static void put_value(box_values_t *values, const char *key, cJSON *value) { put((cJSON *)values, key, value); }
+
+void box_put_int(box_values_t *values, const char *key, int value) { put_value(values, key, cJSON_CreateNumber(value)); }
+void box_put_bool(box_values_t *values, const char *key, bool value) { put_value(values, key, cJSON_CreateBool(value)); }
+void box_put_text(box_values_t *values, const char *key, const char *text) { put_value(values, key, cJSON_CreateString(text)); }
+
+box_values_t *box_put_list(box_values_t *values, const char *key)
+{
+    cJSON *list = cJSON_CreateArray();
+    put_value(values, key, list);
+    return (box_values_t *)list;
+}
+
+box_values_t *box_add_item(box_values_t *list)
+{
+    cJSON *item = cJSON_CreateObject();
+    cJSON_AddItemToArray((cJSON *)list, item);
+    return (box_values_t *)item;
+}
+
+int box_get_int(const box_values_t *values, const char *key, int fallback)
+{
+    return number_of((const cJSON *)values, key, fallback);
+}
+
+bool box_get_bool(const box_values_t *values, const char *key, bool fallback)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive((const cJSON *)values, key);
+    return cJSON_IsBool(item) ? cJSON_IsTrue(item) : fallback;
 }
 
 void system_refresh(const app_t *app, const char *key)

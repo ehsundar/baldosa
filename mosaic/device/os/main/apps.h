@@ -14,7 +14,7 @@ int apps_count(void);
 const manifest_t *apps_get(int index);
 const manifest_t *apps_find(const char *id);
 
-// Check and store a complete package, replacing an older version.
+// Check and store a complete package, replacing an older version, also one made of BUI screens. Only if we have signed it.
 // Returns NULL, or what went wrong. Slow; can be called with or without the lock.
 const char *apps_install(const uint8_t *package, size_t size);
 
@@ -24,7 +24,8 @@ void apps_remove(const char *id);
 // A package with the same id takes its place: only the code goes, what it has saved stays.
 void apps_replaced(const char *id);
 
-// The whole package in PSRAM, to be freed with free(), or NULL. `code` points to the ELF file in it.
-uint8_t *apps_read(const char *id, const uint8_t **code, size_t *code_size);
+// The whole package in PSRAM, to be freed with free(). `code` points to the ELF file in it, and `manifest` is its JSON
+// without the icon, to be deleted. NULL if it cannot be read or is not signed by us, and then `problem` says so.
+uint8_t *apps_read(const char *id, const uint8_t **code, size_t *code_size, cJSON **manifest, const char **problem);
 
 int apps_free_kb(void);

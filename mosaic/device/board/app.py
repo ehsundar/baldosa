@@ -33,7 +33,8 @@ def read_manifest(folder):
     if not isinstance(manifest.get("version"), int) or manifest["version"] < 1:
         sys.exit("app.json: 'version' must be a whole number from 1")
     api = re.search(r"#define BOX_API\s+(\d+)", (ROOT / "components/box/include/box.h").read_text())
-    return {"id": folder.name, **{key: manifest[key] for key in ("name", "summary", "version")},
+    screens = {"screens": manifest["screens"]} if "screens" in manifest else {}
+    return {"id": folder.name, **screens, **{key: manifest[key] for key in ("name", "summary", "version")},
             "api": int(api[1]), "icon": base64.b64encode(read_icon(folder / "icon.png")).decode()}
 
 
@@ -92,7 +93,11 @@ def build(folder):
     text = json.dumps(manifest, separators=(",", ":")).encode()
     header = b"MAPP" + struct.pack("<I", len(text)) + text
     package = output / f"{folder.name}.app"
-    package.write_bytes(header + bytes(-len(header) % 4) + elf.read_bytes())
+    contents = header + bytes(-len(header) % 4) + elf.read_bytes()
+    # The device runs only what is signed with the key of its system
+    signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", ROOT / "signing-key.pem"], input=contents,
+                               check=True, capture_output=True).stdout
+    package.write_bytes(contents + signature)
     print(f"Built {package.relative_to(ROOT)}, {package.stat().st_size / 1024:.1f} KB")
 
 

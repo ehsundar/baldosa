@@ -1,0 +1,102 @@
+{
+  "name": "Pomodoro",
+  "summary": "Focus timer with breaks and weekly statistics. Turn the device to start.",
+  "version": 8,
+  "screens": {
+    "/": {
+      "title": "Pomodoro",
+      "keys": {
+        "plus": {
+          "click": { "type": "call", "action_id": "app.toggle" },
+          "hold": { "type": "call", "action_id": "app.skip" }
+        }
+      },
+      "body": [
+        {
+          "type": "progress",
+          "style": "ring",
+          "value": { "$value": "left" },
+          "max": { "$value": "total" },
+          "label": "{{time}}",
+          "caption": "{{phase}}",
+          "tone": "{{tone}}"
+        },
+        { "type": "button", "style": "primary", "label": "{{button}}", "action": { "type": "call", "action_id": "app.toggle" } },
+        { "$if": "begun", "type": "button", "style": "plain", "label": "Reset", "action": { "type": "call", "action_id": "app.reset" } },
+        { "type": "button", "style": "plain", "label": "Skip", "action": { "type": "call", "action_id": "app.skip" } },
+        {
+          "type": "section",
+          "footer": "Turn the device to start. The + button starts and pauses. Hold it to skip.",
+          "children": [
+            { "type": "row", "title": "Done in this cycle", "trailing": { "type": "text", "text": "{{completed}} of {{cycle}}" } },
+            { "type": "row", "title": "This week", "action": { "type": "navigate", "route": "/week" } },
+            { "type": "row", "title": "Settings", "action": { "type": "navigate", "route": "/settings" } }
+          ]
+        }
+      ]
+    },
+    "/week": {
+      "title": "This week",
+      "body": [
+        {
+          "$if": "any",
+          "type": "section",
+          "title": "Minutes of focus",
+          "children": [
+            {
+              "$each": "days",
+              "type": "progress",
+              "value": { "$value": "item.minutes" },
+              "max": { "$value": "most" },
+              "label": "{{item.name}}",
+              "caption": "{{item.minutes}} min"
+            }
+          ]
+        },
+        { "$if": "any", "type": "row", "title": "Sessions today", "trailing": { "type": "text", "text": "{{sessions}}" } },
+        {
+          "$unless": "any",
+          "type": "empty_state",
+          "icon": "clock",
+          "title": "Nothing yet",
+          "message": "Finish a focus session to see your week here. The device has to know the date."
+        }
+      ]
+    },
+    "/settings": {
+      "title": "Settings",
+      "keys": {
+        "plus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "by": 1 } } },
+        "minus": { "click": { "type": "call", "action_id": "system.input.step", "params": { "by": -1 } } },
+        "power": { "click": { "type": "call", "action_id": "system.input.next" } }
+      },
+      "body": [
+        {
+          "type": "form",
+          "id": "settings",
+          "submit": { "type": "submit", "action_id": "app.settings" },
+          "children": [
+            { "type": "stepper", "name": "focus", "label": "Focus", "min": 5, "max": 90, "step": 5, "value": { "$value": "focus" } },
+            { "type": "stepper", "name": "short", "label": "Short break", "min": 1, "max": 30, "step": 1, "value": { "$value": "short" } },
+            { "type": "stepper", "name": "long", "label": "Long break", "min": 5, "max": 60, "step": 5, "value": { "$value": "long" } },
+            { "type": "stepper", "name": "cycle", "label": "Sessions", "min": 2, "max": 8, "step": 1, "value": { "$value": "cycle" } },
+            { "type": "toggle", "name": "auto_break", "label": "Start breaks", "value": { "$value": "auto_break" } },
+            { "type": "toggle", "name": "auto_focus", "label": "Start focus", "value": { "$value": "auto_focus" } }
+          ]
+        },
+        {
+          "type": "button",
+          "style": "destructive",
+          "label": "Restart cycle",
+          "confirm": {
+            "title": "Restart cycle?",
+            "message": "Goes back to the first focus session. Your statistics are kept.",
+            "confirm_label": "Restart",
+            "cancel_label": "Cancel"
+          },
+          "action": { "type": "call", "action_id": "app.restart" }
+        }
+      ]
+    }
+  }
+}
