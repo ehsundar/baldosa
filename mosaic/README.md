@@ -45,7 +45,7 @@ Then install an app over USB:
 
 ## Docs
 
-- [Wi-Fi](docs/wifi.md): setting up a new device
+- [Wi-Fi](docs/wifi.md) and [time](docs/time.md): setting up a new device
 - [The SDK](docs/sdk.md): start here to write an app
 - [Apps](docs/apps.md): writing and publishing them, what the system offers, updates and installs
 - [Native modules](docs/modules.md): apps in C

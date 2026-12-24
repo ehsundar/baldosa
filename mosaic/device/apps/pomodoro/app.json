@@ -1,7 +1,7 @@
 {
   "name": "Pomodoro",
   "summary": "Focus timer with breaks and weekly statistics. Turn the device to start.",
-  "version": 8,
+  "version": 9,
   "screens": {
     "/": {
       "title": "Pomodoro",

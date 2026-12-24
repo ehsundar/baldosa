@@ -15,14 +15,14 @@
           "type": "row",
           "leading": { "type": "icon", "icon": "link" },
           "title": "Connect to Wi-Fi",
-          "subtitle": "For the store and updates",
+          "subtitle": "For the time, the store and updates",
           "action": { "type": "call", "action_id": "system.network.open" }
         },
         {
-          "$unless": "clock.set",
+          "$if": "clock.todo",
           "type": "row",
           "leading": { "type": "icon", "icon": "clock" },
-          "title": "Set the time",
+          "title": "{{clock.todo}}",
           "action": { "type": "call", "action_id": "system.apps.open", "params": { "id": "settings", "route": "/time" } }
         },
         {

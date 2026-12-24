@@ -149,7 +149,9 @@ static void on_tick(lv_timer_t *timer)
 {
     static int shown;
     int left = (pomo_remaining_ms(pomo, now_ms()) + 999) / 1000;
-    if (catch_up()) {
+    pomo_status_t before = pomo->status;
+    pomo_check(pomo, now_ms()); // the clock may have been set back
+    if (catch_up() || pomo->status != before) {
         changed(); // the alarm makes the sound
     } else if (left != shown) {
         box_screens_refresh();

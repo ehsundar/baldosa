@@ -74,13 +74,7 @@
               "type": "row",
               "title": "Time",
               "trailing": { "type": "text", "text": "{{clock.time}}" },
-              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "time" } }
-            },
-            {
-              "type": "row",
-              "title": "Date",
-              "trailing": { "type": "text", "text": "{{clock.date}}" },
-              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "date" } }
+              "action": { "type": "navigate", "route": "/time" }
             },
             {
               "type": "row",
@@ -181,21 +175,39 @@
       "title": "Time",
       "body": [
         {
+          "type": "form",
+          "id": "time",
+          "submit": { "type": "submit", "action_id": "system.settings.set" },
+          "children": [{ "type": "toggle", "name": "auto_time", "label": "Automatic", "value": { "$value": "settings.auto_time" } }]
+        },
+        {
+          "$if": "settings.auto_time",
           "type": "section",
+          "footer": "Summer time included. This needs Wi-Fi now and then.",
           "children": [
             {
               "type": "row",
-              "title": "Time",
-              "trailing": { "type": "text", "text": "{{clock.time}}" },
-              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "time" } }
-            },
-            {
-              "type": "row",
-              "title": "Date",
-              "trailing": { "type": "text", "text": "{{clock.date}}" },
-              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "date" } }
+              "title": "Time zone",
+              "trailing": { "type": "text", "text": "{{clock.zone}}" },
+              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "zone" } }
             }
           ]
+        },
+        { "$if": "clock.automatic", "type": "row", "title": "Time", "trailing": { "type": "text", "text": "{{clock.time}}" } },
+        { "$if": "clock.automatic", "type": "row", "title": "Date", "trailing": { "type": "text", "text": "{{clock.date}}" } },
+        {
+          "$unless": "clock.automatic",
+          "type": "row",
+          "title": "Time",
+          "trailing": { "type": "text", "text": "{{clock.time}}" },
+          "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "time" } }
+        },
+        {
+          "$unless": "clock.automatic",
+          "type": "row",
+          "title": "Date",
+          "trailing": { "type": "text", "text": "{{clock.date}}" },
+          "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "date" } }
         }
       ]
     },

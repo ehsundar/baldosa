@@ -217,3 +217,26 @@ async fn strangers_get_nothing(db: PgPool) {
     };
     assert_eq!(w.register(&bad).await.0, StatusCode::BAD_REQUEST);
 }
+
+/// For the device's time zone (mosaic/docs/time.md). Cloudflare says where a request is from.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_device_learns_which_country_it_is_in(db: PgPool) {
+    let w = World::new(db).await;
+    for (header, expected) in [
+        (Some("GB"), json!("GB")),
+        (Some("XX"), Value::Null),
+        (Some("T1"), Value::Null),
+        (Some("gb; x"), Value::Null),
+        (None, Value::Null),
+    ] {
+        let mut request = Request::post("/v1/devices").header("content-type", "application/json");
+        if let Some(country) = header {
+            request = request.header("cf-ipcountry", country);
+        }
+        let body = json!({ "hardware_id": "c49e7e1d9d98", "secret": "a".repeat(64) });
+        let (status, answer) = w
+            .send(request.body(Body::from(body.to_string())).unwrap())
+            .await;
+        assert_eq!((status, &answer["country"]), (StatusCode::OK, &expected));
+    }
+}

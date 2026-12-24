@@ -41,7 +41,7 @@ Through the gateway under `/mosaic/api`. Every call but the first carries `X-Mos
 
 | Request | Answer |
 |---|---|
-| `POST /v1/devices` `{hardware_id, secret, firmware}` | `{code, name, owner}`; sent at every start. `409 device_paired` if this hardware is paired and the secret is another |
+| `POST /v1/devices` `{hardware_id, secret, firmware}` | `{code, name, owner}`, and `country` if it is known ([Time](time.md)); sent at every start. `409 device_paired` if this hardware is paired and the secret is another |
 | `GET /v1/device` | `{code, name, owner}`; `owner` is a name, or `null` |
 | `POST /v1/device/pairing` `{digits}` | `{code, name, owner}`, or `409`: `wrong_digits`, `no_pairing`, `pairing_ended`, `device_paired`, `account_unavailable` |
 | `DELETE /v1/device/pairing` | `204`; the device lets go of its owner |

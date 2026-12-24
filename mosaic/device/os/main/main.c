@@ -18,6 +18,7 @@
 #include "splash.h"
 #include "sync.h"
 #include "system.h"
+#include "timekeeper.h"
 #include "update.h"
 
 #define LOAD_STACK    6144
@@ -205,6 +206,7 @@ void app_main(void)
     loader_init();
     box_lock();
     update_init();
+    timekeeper_init();
     boot_start(); // Wi-Fi is joined behind the splash screen, and nobody waits for it
     box_unlock();
     splash_finish();

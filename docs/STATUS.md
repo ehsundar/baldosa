@@ -406,6 +406,11 @@ bucket was switched on ([runbook](../platform/docs/runbooks/mosaic-apps.md)); th
 HTTPS to the server and the bucket at once, the device had only 7 KB of internal RAM left at the lowest. Next: Finexito on the device; review and signatures before other
 people publish.
 
+## mosaic: a clock that sets itself — 2026-12-24 (not released)
+
+[ADR-0058](adr/0058-the-clock-sets-itself.md), [Time](../mosaic/docs/time.md). UTC from the platform's answers, the time zone from the country, summer time on the device, a choice where a country has several zones. All
+clock changes from 2028 to 2033 are tested against the time zone database, and the board was tested with a stand-in server in the UK and the USA, in winter, in summer and while the clocks change. The country arrives only once the server is released.
+
 ## mosaic: Wi-Fi on the device — 2026-12-24 (not released)
 
 [ADR-0057](adr/0057-wifi-is-set-up-on-the-device.md), [Wi-Fi](../mosaic/docs/wifi.md). Networks nearby, a keyboard for the password, clear messages, and lines on the home screen for what is still to be set up. Tested on

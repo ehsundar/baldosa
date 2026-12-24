@@ -9,7 +9,7 @@
 |---|---|---|
 | Works | Every installed app, timers and alarms, settings, time and date, what apps save | The account, the store, updates, notifications |
 
-The home screen has a line for everything that is still to do, and each disappears by itself: **Connect to Wi-Fi**, **Set the time**, and once there is Wi-Fi, **Add your account**. The store
+The home screen has a line for everything that is still to do, and each disappears by itself: **Connect to Wi-Fi**, **Set the time**, which happens [by itself](time.md) once there is Wi-Fi, and then **Add your account**. The store
 and the account page lead to Wi-Fi as well, and any app can do so with `system.network.open`.
 
 ## Choosing a network

@@ -105,6 +105,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | [Firmware](../mosaic/docs/firmware.md) | Versions of the device's own system: the bucket, publishing and withdrawing |
 | [Notifications](../mosaic/docs/notifications.md) | Notifications on devices: how they get there, sending one to people or devices, now or later, the device API |
 | [Wi-Fi](../mosaic/docs/wifi.md) | A new device without Wi-Fi, choosing a network, the keyboard |
+| [Time](../mosaic/docs/time.md) | How the device knows the time, its time zone and summer time |
 | [Boot](../mosaic/docs/boot.md) | What the device does at its start, when devices are on, and what an app does when it opens |
 | [The SDK](../mosaic/docs/sdk.md) | Writing apps for mosaic: JSON or C, what the system offers to both, Battleship as an example |
 | [Native modules](../mosaic/docs/modules.md) | Apps in C, such as games: events, sensors, files, packaging, crashes |
@@ -183,6 +184,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0055](adr/0055-boot-sequences.md) | The device's boot sequence is code in the firmware, with automatic firmware updates; every app has a `boot` of its own in its package | Accepted |
 | [0056](adr/0056-apps-with-logic-are-written-in-c.md) | On mosaic, logic and games are written in C, with events, sensors and files; JSON draws screens | Accepted; amends 0050 and 0054; partly built |
 | [0057](adr/0057-wifi-is-set-up-on-the-device.md) | Wi-Fi is set up on the device itself, with a keyboard on its screen | Accepted |
+| [0058](adr/0058-the-clock-sets-itself.md) | mosaic's clock sets itself, with the platform's time and the country of the request | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

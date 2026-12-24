@@ -120,7 +120,7 @@ Add it here if a second app could use it. Prefix it with `box_`, make its callba
 - `bsp_display_lock()` returns false on success, because the board package converts `ESP_OK` to a bool. `box_lock()` hides this.
 - Never erase the `nvs` partition when it fails to open, as ESP-IDF examples do. It holds the data of all apps and the saved networks.
 - Reading JSON takes stack for every level. `CONFIG_CJSON_NESTING_LIMIT` is 64 for that reason, and the server allows 32 in packages.
-- Internal RAM is tight while Wi-Fi is on. Without a piece of 8 KB, parts of the picture stay missing and the log says `Draw bitmap failed`. `info` shows the largest piece. Large buffers and the stacks of tasks that never write to flash belong in PSRAM. `box_display.c` therefore limits how much is sent to the display at once.
+- Internal RAM is tight while Wi-Fi is on. Without a piece of 8 KB, parts of the picture stay missing and the log says `Draw bitmap failed`. `info` shows the largest piece. LVGL has all of its memory in PSRAM (`box_memory.c`), so a long page costs no internal RAM. Large buffers and the stacks of tasks that never write to flash belong in PSRAM. `box_display.c` therefore limits how much is sent to the display at once.
 - LVGL ignores touches while a page slides in, so a swipe during those 0.2 s does nothing.
 - Drawing a deeply nested screen takes a lot of stack. LVGL's task and the console have 16 KB for that reason; with 8 KB, BUI screens crashed the board now and then. Check `info` after building something nested.
 - LVGL draws in software. Code in the sound or console task must leave the CPU time to do so.

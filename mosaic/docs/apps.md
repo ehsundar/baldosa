@@ -136,7 +136,7 @@ packages against it, and the device checks again when an action runs, also one t
 
 | Permission | Values | Actions |
 |---|---|---|
-| none | `clock`, `battery`, `network.online`, `network.set_up` (a network was saved), `app`, `route`, `account.paired` | `system.app.close`, `system.network.open` (the Wi-Fi settings), `system.page.scroll`, `system.input.next`, `.step` |
+| none | `clock` ([how it is set](time.md)), `battery`, `network.online`, `network.set_up` (a network was saved), `app`, `route`, `account.paired` | `system.app.close`, `system.network.open` (the Wi-Fi settings), `system.page.scroll`, `system.input.next`, `.step` |
 | `sound` | | `system.sound.play`; `system.sound.notes` plays a melody: `{"notes": "C5 E5 G5:2", "ms": 150}` |
 | `screen` | | `system.screen.keep_on`, `.wake`, `.off` |
 | `motion` | `motion.up` is the edge that is on top: `top`, `right`, `bottom` or `left`; `motion.face_down` | |

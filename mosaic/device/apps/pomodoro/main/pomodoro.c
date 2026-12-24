@@ -1,5 +1,6 @@
 #include "pomodoro.h"
 
+#define SMALL_MS     60000LL // the clock was only corrected a little
 #define FORGOTTEN_MS (12 * 3600 * 1000LL) // nobody is there any more, so it does not go on by itself
 
 static void enter(pomo_t *pomo, pomo_phase_t phase)
@@ -38,7 +39,7 @@ void pomo_check(pomo_t *pomo, int64_t now_ms)
     if (pomo->phase > POMO_LONG_BREAK || pomo->status > POMO_PAUSED || pomo->completed < 0 || pomo->total_ms <= 0
         || pomo->remaining_ms < 0 || pomo->remaining_ms > pomo->total_ms) {
         pomo_restart_cycle(pomo);
-    } else if (pomo->status == POMO_RUNNING && pomo->end_ms - now_ms > pomo->remaining_ms) {
+    } else if (pomo->status == POMO_RUNNING && pomo->end_ms - now_ms > pomo->remaining_ms + SMALL_MS) {
         pomo->status = POMO_PAUSED; // the clock went back. `remaining_ms` is from when it was started last
     }
 }

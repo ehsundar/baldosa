@@ -10,6 +10,7 @@
 #include "net.h"
 #include "runtime.h"
 #include "sync.h"
+#include "timekeeper.h"
 
 #define DIGITS 6
 
@@ -70,6 +71,7 @@ static bool take_answer(net_answer_t answer, bool alert)
     } else if (good) {
         strlcpy(code, text_of(json, "code"), sizeof(code));
         set_owner(text_of(json, "owner"));
+        timekeeper_take_country(text_of(json, "country"));
         if (text_of(json, "firmware")[0]) {
             box_shared_set_text("firmware", text_of(json, "firmware"));
         }

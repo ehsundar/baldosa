@@ -4,7 +4,7 @@
   "capabilities": {
     "basic": {
       "data": {
-        "clock": { "set": true, "time": "14:05", "date": "24 Dec 2026", "weekday": "Thursday" },
+        "clock": { "set": true, "time": "14:05", "date": "24 Dec 2026", "weekday": "Thursday", "automatic": true, "zone": "London", "todo": "Set the time" },
         "battery": { "present": true, "charging": false, "percent": 80, "plugged_in": true },
         "network": { "online": true, "set_up": true },
         "account": { "paired": true },
@@ -64,13 +64,13 @@
     "settings": {
       "system": true,
       "data": {
-        "settings": { "volume": 60, "brightness": 80, "always_on": true, "auto_turn": true },
+        "settings": { "volume": 60, "brightness": 80, "always_on": true, "auto_turn": true, "auto_time": true },
         "device": { "firmware": "1.0.0", "free": "9.1 MB", "update": "21" }
       },
       "calls": {
-        "system.settings.set": { "volume": "integer", "brightness": "integer", "always_on": "boolean", "auto_turn": "boolean" },
+        "system.settings.set": { "volume": "integer", "brightness": "integer", "always_on": "boolean", "auto_turn": "boolean", "auto_time": "boolean" },
         "system.update.restart": {},
-        "system.clock.edit": { "part": ["time", "date"] }
+        "system.clock.edit": { "part": ["time", "date", "zone"] }
       }
     },
     "wifi": {

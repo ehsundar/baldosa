@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use axum::{
     Json,
     extract::{FromRequestParts, State},
-    http::{HeaderValue, StatusCode, header, request::Parts},
+    http::{HeaderMap, HeaderValue, StatusCode, header, request::Parts},
     response::{IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,7 @@ use crate::{
 };
 
 pub const HEADER: &str = "x-mosaic-device";
+const COUNTRY_HEADER: &str = "cf-ipcountry";
 /// A secret is 32 random bytes in hexadecimal.
 const SECRET_LENGTH: usize = 64;
 
@@ -70,6 +71,16 @@ struct Shown {
     packages: String,
     /// Which version of the system there is (mosaic/docs/firmware.md), as a URL or path like that.
     firmware: String,
+    /// Where the request came from, for the device's time zone (mosaic/docs/time.md). Not stored.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    country: Option<String>,
+}
+
+/// Cloudflare's country of the client, two capitals. It says `XX` if it does not know and `T1` for Tor.
+fn country(headers: &HeaderMap) -> Option<String> {
+    let code = headers.get(COUNTRY_HEADER)?.to_str().ok()?;
+    let known = code.len() == 2 && code.bytes().all(|b| b.is_ascii_uppercase()) && code != "XX";
+    known.then(|| code.to_owned())
 }
 
 async fn shown(state: &AppState, d: &Device) -> Shown {
@@ -83,6 +94,7 @@ async fn shown(state: &AppState, d: &Device) -> Shown {
         owner,
         packages: state.config.device_packages(),
         firmware: state.config.device_url(&state.config.latest_firmware_key()),
+        country: None,
     }
 }
 
@@ -114,6 +126,7 @@ fn is_hex(s: &str, length: usize) -> bool {
 /// `POST /v1/devices`: every start of a device; the first one registers it.
 pub async fn register(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(r): Json<Register>,
 ) -> Result<Response, ApiError> {
     let limits = &state.config.limits.devices;
@@ -132,7 +145,10 @@ pub async fn register(
         firmware: &r.firmware,
     };
     let device = devices::register(&state, &registration).await?;
-    Ok(answer(shown(&state, &device).await))
+    Ok(answer(Shown {
+        country: country(&headers),
+        ..shown(&state, &device).await
+    }))
 }
 
 /// `GET /v1/device`.

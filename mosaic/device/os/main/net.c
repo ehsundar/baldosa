@@ -14,6 +14,8 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "system.h"
+#include "timekeeper.h"
+#include "zone.h"
 
 #define JOBS       16
 #define LINGER_S   15 // the radio stays on for this long after the last job
@@ -143,6 +145,7 @@ typedef struct {
     size_t capacity;
     const net_request_t *request;
     bool failed;   // too large, or refused by the request's own receive()
+    int64_t utc;   // when it was sent, from its "Date"
     bool streamed; // receive() has had some of it, so there is no second attempt
 } receiving_t;
 
@@ -152,6 +155,8 @@ static esp_err_t on_event(esp_http_client_event_t *event)
     net_answer_t *answer = &receiving->answer;
     if (event->event_id == HTTP_EVENT_ON_HEADER && strcasecmp(event->header_key, "ETag") == 0) {
         strlcpy(answer->etag, event->header_value, sizeof(answer->etag));
+    } else if (event->event_id == HTTP_EVENT_ON_HEADER && strcasecmp(event->header_key, "Date") == 0) {
+        receiving->utc = zone_parse_date(event->header_value);
     } else if (event->event_id == HTTP_EVENT_ON_DATA && !receiving->failed && receiving->request->receive
                && esp_http_client_get_status_code(event->client) == 200) {
         receiving->streamed = true;
@@ -295,6 +300,11 @@ net_answer_t net_request(const net_request_t *request)
     }
     if (error == ESP_OK || !receiving.failed) {
         box_set_online(error == ESP_OK);
+    }
+    if (receiving.utc && request->url[0] == '/' && !receiving.streamed) { // from the platform, and just now
+        box_lock();
+        timekeeper_take_utc(receiving.utc);
+        box_unlock();
     }
     if (receiving.failed) {
         receiving.answer.status = 0;
