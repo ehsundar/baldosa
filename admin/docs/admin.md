@@ -50,11 +50,12 @@ opens the first section the person may see (the platform's overview for admins).
 | Finexito | Finexito | Overview, People (counts only) | `todos.admin.view` |
 | Store (proposed, [Store §10](../../store/docs/store.md#10-admin)) | Store | Overview, Plans, Products (JSON editor, revisions), Orders (refund, replay a grant), Invoices | `store.admin.view` |
 | Messaging | Messaging | Overview, Messages, Templates, Campaigns, Suppressions (search by address, lift with a note), Outbox | `messaging.admin.view` |
+| mosaic ([Apps §8](../../mosaic/docs/apps.md#8-versions-and-publishing)) | mosaic | Apps: every version, publish, take out of the store | `mosaic.admin.view` |
 | Bus (the `bus` app, [Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)) | Bus | Overview, Messages, Dead letters, Schedules, Admin log: every app's part of the one bus, filterable by app; timelines across apps | `bus.admin.view` |
 | Store (proposed) | Wallet | Overview (issued, held, spent; ledger check), Accounts (grant coins), Vouchers, Holds | `store.admin.view` |
 
 Roles (identity's configuration): `admin` (everything), `platform.admin`, `tiles.admin`, `cms.editor`,
-`todos.admin`, `store.admin`, `messaging.admin`, `bus.admin`. No app has bus screens of its own: the
+`todos.admin`, `store.admin`, `messaging.admin`, `mosaic.admin`, `bus.admin`. No app has bus screens of its own: the
 bus is one (ADR-0034), so it has one section. Someone with only `cms.editor` sees only the CMS; someone with no admin role sees
 "Nothing to administer". The kit serves one section per app (`GET /v1/admin`), so until it can serve two the
 store's Wallet entries sit in its Store section.

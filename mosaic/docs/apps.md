@@ -4,7 +4,8 @@
 code. The launcher, the settings and the store are apps too. What an app can do beyond drawing is a list of `system.*`
 actions that it needs permission for. Packages are in the public bucket, the device asks there for newer ones, and the
 server keeps what is installed where. Decision: [ADR-0050](../../docs/adr/0050-mosaic-apps-are-bui-packages.md).
-Native code, for what BUI cannot draw, is in [modules](modules.md).
+Apps in C, for what BUI cannot do, are in [modules](modules.md); they share the store, installs and updates (§6 to §9,
+[ADR-0060](../../docs/adr/0060-mosaic-app-versions-published-by-an-admin.md)).
 
 ## 1. Write one
 
@@ -175,12 +176,19 @@ it changes with the server. Only mosaic's own API is also told which device is a
 ## 6. The bucket, and updates
 
 ```
-mosaic/apps/<id>/app.json    the latest package, with the icon in it
-mosaic/apps/<id>/icon.png    for the store and the website
+mosaic/apps/<id>/app.json       the version in the store: the package with its icon, or where the module is
+mosaic/apps/<id>/<version>.app  an app in C
+mosaic/apps/<id>/icon.png       for the store and the website
 ```
 
-Once Wi-Fi is there after a [start](boot.md), the device registers, then asks for each `app.json` it has with `If-None-Match`. A `304` costs 20 ms. A
-new one replaces the old in one step. The device keeps an app it cannot use, or whose `api` is too new, as it is. The same
+For an app in C, `app.json` is short. `api` is its `BOX_API`, so a device does not download what it cannot run:
+
+```json
+{ "id": "pomodoro", "name": "Pomodoro", "version": 9, "api": 9, "module": { "file": "9.app", "size": 53404 } }
+```
+
+Once Wi-Fi is there after a [start](boot.md), and then once a day, the device registers and asks for each `app.json` it has with `If-None-Match`. A `304` costs 20 ms. Another
+version replaces the present one in one step, also an older one, if the store went back to it. The device keeps an app it cannot use, or whose `api` is too new, as it is. The same
 happens with **Settings, Apps, Check for updates**.
 
 The system's own apps are in the firmware as well:
@@ -202,34 +210,62 @@ sequenceDiagram
     D->>B: GET apps/timer/app.json
     D->>M: POST /v1/device/apps {installed: {timer: 1}}
     M->>M: mosaic.app.updated
-    M-->>D: {apps: [timer]}
+    M-->>D: {apps: [timer], revision}
 ```
 
-`POST /v1/device/apps` is also sent at every start. The device says what it has and what was deleted on it, gets the list of what
-it should have, and follows it. So an app deleted without a network is deleted on the server later, and one withdrawn from
-the store disappears from the device. It answers `409 not_paired` without an owner; the device then keeps everything.
+The table `installs` says which apps a device should have. `POST /v1/device/apps` is also sent at every start: the device says what it has and what was deleted on it, gets the
+list, and follows it. An app that was withdrawn from the store disappears from the device. Without an owner the answer is `409 not_paired`, and the device keeps everything.
+
+**On the website,** a device's page has its apps and **Get apps**. The actions are the store's, `store.install` and `store.remove`, with the device as `id`. The device
+notices when it next asks for [notifications](notifications.md#3-the-device-api): `apps` in the answer is another text once the list is another. That is within half a minute on power and two minutes on
+the battery. An app that is open is deleted after it is closed.
+
+**Without a network,** everything installed works, and apps can be deleted. The device remembers what was deleted until the server has heard of it. Getting an app needs a network.
+
+**When both sides have changed something, the device wins.** The server first applies what was deleted on the device, and only then makes the list. An app that was
+deleted there and installed again on the website meanwhile stays deleted.
 
 - Apps belong to the pairing. The same person gets them back; another owner starts without them.
 - What was installed over USB is left alone.
 - At most 24 apps on a device, and the other limits: `[limits.apps]`.
 
-## 8. Publishing
+## 8. Versions and publishing
 
-**Our own apps** are compiled into the server ([`builtin.rs`](../server/src/builtin.rs)). When it starts, it publishes those whose `version` is
-higher than what is in the store. To change the launcher, raise `version` in `mosaic/apps/home/app.json` and release the server.
-While developing, the same version can be published again and again.
+```mermaid
+flowchart LR
+    G[Release on GitHub] -->|uploads new versions| V[(app_versions)]
+    V -->|admin: Publish| S[(apps.version)]
+    S -->|bus| B[Bucket] --> D[Devices]
+```
 
-**Any other app**, on the machine with the server's configuration:
+**A release uploads** ([`platform/apps.sh`](../../platform/apps.sh)): every app of `mosaic/apps`, and those of `mosaic/device/apps` whose version the server does not have (`GET /v1/apps`), built and
+signed with the firmware. Raise `version` in `app.json` with every change: a version never changes, and the release leaves out one that is there with other contents, with a line in its log.
+
+**An admin publishes** on the admin site, **mosaic, Apps** ([admin](../../admin/docs/admin.md)). *Version 10 waits* marks an app with a newer version than the one in the store. Any version can be
+published, also an older one. **Take out of the store** deletes the app from every device; its versions stay. This needs the role `mosaic.admin` or `admin`: `mosaic.admin.view`,
+`mosaic.admin.app.publish` and `mosaic.admin.app.withdraw`.
+
+**The launcher, Settings and Store** are published in the same way, and also come with the firmware. They cannot be taken out, and devices do not go back to an older version of them.
+
+**From the command line,** on the machine with the server's configuration. A path is a folder with `app.json` and `icon.png`, an `.app` file with a `.png` of the same name next to it, or a folder of these:
 
 ```bash
-just run mosaic publish path/to/folder
+just run mosaic upload mosaic/apps/timer mosaic/device/apps/pomodoro/build/pomodoro.app
 ```
 
 ```bash
-just run mosaic withdraw its_id
+just run mosaic publish pomodoro 9
 ```
 
-Both change the row in `apps` and publish an event; the bus writes the bucket (`mosaic.packages`).
+```bash
+just run mosaic apps
+```
+
+```bash
+just run mosaic withdraw pomodoro
+```
+
+`upload --publish` does both. A development server has the apps of `mosaic/apps` in its store from the start ([`builtin.rs`](../server/src/builtin.rs)), and there a version may change.
 
 ## 9. Events
 
@@ -238,7 +274,7 @@ Every change is on the [bus](../../bus/docs/bus.md), published in its transactio
 | Topic | Key |
 |---|---|
 | `mosaic.device.registered`, `.started`, `.paired`, `.released`, `.renamed` | device |
-| `mosaic.app.published`, `.withdrawn` | app |
+| `mosaic.app.uploaded`, `.published`, `.withdrawn` | app |
 | `mosaic.app.installed`, `.uninstalled`, `.updated` | device |
 | `mosaic.firmware.published`, `.withdrawn` ([firmware](firmware.md)) | `firmware` |
 | `mosaic.notification.requested` ([notifications](notifications.md)) | none |
@@ -246,6 +282,7 @@ Every change is on the [bus](../../bus/docs/bus.md), published in its transactio
 
 ## Open questions
 
-- Before other people publish: a review state for versions, who may submit, and signed packages.
+- Before other people publish: who may submit, and signed packages.
+- Getting an app, or looking at the store, without a network. A finer rule for conflicts than "the device wins".
 - Asking for a permission when it is first used, instead of showing the list in the store.
 - Text fields in BUI screens. The [keyboard](wifi.md#the-keyboard) is there.

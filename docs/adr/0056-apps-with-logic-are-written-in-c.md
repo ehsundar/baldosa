@@ -35,7 +35,7 @@ written in it. The module loader of ADR-0046 already runs C at full speed: 10-20
 | 3. Files that follow the person to other devices, such as progress in a game | Planned |
 | 4. The server sends files and events to an app | Planned |
 | 5. A C app shows JSON screens, whose buttons call its functions; Pomodoro is the first | Built |
-| 6. The store carries C apps, over Wi-Fi and from the SD card | Planned |
+| 6. The store carries C apps, over Wi-Fi and from the SD card | Over Wi-Fi: built ([ADR-0060](0060-mosaic-app-versions-published-by-an-admin.md)). SD card: planned |
 
 ### Open
 

@@ -1,6 +1,6 @@
 # Native modules
 
-A module is an app in C: games, and everything with logic of its own ([ADR-0056](../../docs/adr/0056-apps-with-logic-are-written-in-c.md)). Pages, forms and lists are BUI screens and need no code: see [apps](apps.md). A module can do anything the board can, so devices run only those [signed with our key](#package-format). They are not in the store yet: they are installed over USB.
+A module is an app in C: games, and everything with logic of its own ([ADR-0056](../../docs/adr/0056-apps-with-logic-are-written-in-c.md)). Pages, forms and lists are BUI screens and need no code: see [apps](apps.md). A module can do anything the board can, so devices run only those [signed with our key](#package-format). They are in the [store](apps.md#8-versions-and-publishing) like other apps, or come over USB. What was installed over USB is left alone until it is got from the store.
 
 A module has only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../device/os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0046](../../docs/adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md).
 

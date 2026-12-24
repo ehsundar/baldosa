@@ -449,6 +449,13 @@ time, from both sides; identity opens the devices' sessions (`device_sessions`).
 with `just deploy-config` ([runbook](../platform/docs/runbooks/mosaic.md)). Verified: `just ci`, every app healthy through the
 public address, and a real device registered with production. Next: platform apps on the device.
 
+## mosaic: every kind of app in the store, published by an admin — 2026-12-24 (built, not released)
+
+[ADR-0060](adr/0060-mosaic-app-versions-published-by-an-admin.md), [apps §6 to §8](../mosaic/docs/apps.md#8-versions-and-publishing). The server keeps every version of every app, in JSON and in C; releases upload them, and
+an admin publishes one on the admin site. The website installs and deletes apps, and the device follows within its poll. Checked on the board against a local server: a C app published, installed from the website,
+updated, taken back to the version before, deleted on the website while it was open, and deleted offline against a new install on the website (the device won). The new firmware also works with
+production as it is. **Not checked:** the release step on GitHub. **After the release,** publish the waiting versions on the admin site.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).

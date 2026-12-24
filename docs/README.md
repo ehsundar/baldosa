@@ -186,6 +186,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0057](adr/0057-wifi-is-set-up-on-the-device.md) | Wi-Fi is set up on the device itself, with a keyboard on its screen | Accepted |
 | [0058](adr/0058-the-clock-sets-itself.md) | mosaic's clock sets itself, with the platform's time and the country of the request | Accepted |
 | [0059](adr/0059-devices-in-other-apps.md) | mosaic's devices reach other apps with their own token, for the few calls an app has for devices; Finexito is the first | Accepted; amends 0049 |
+| [0060](adr/0060-mosaic-app-versions-published-by-an-admin.md) | mosaic's store has JSON and C apps, releases upload versions, an admin publishes them, and a device's own changes win | Accepted; amends 0050 and 0056; built |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

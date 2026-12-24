@@ -11,7 +11,7 @@
 | Example | [Counter](../apps/counter/app.json), [Timer](../apps/timer/app.json) | [Finexito](../device/apps/finexito), [Battleship](../device/apps/battleship), [Pomodoro](../device/apps/pomodoro) | [Sensors](../device/apps/sensors), [Hello](../device/apps/hello) |
 | Folder | `mosaic/apps/<id>` | `mosaic/device/apps/<id>` | `mosaic/device/apps/<id>` |
 | Protection | Permissions, checked on the server and the device | None: it is trusted, so it has to be signed | The same |
-| Reaches the device | Store, USB | USB | USB |
+| Reaches the device | Store, USB | Store, USB | Store, USB |
 | Guide | [Apps](apps.md) | [Native modules](modules.md) | [Native modules](modules.md) |
 
 ## What the system offers

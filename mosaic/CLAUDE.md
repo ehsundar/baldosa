@@ -69,7 +69,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 
 - For pages, forms and lists. Games and apps with logic are modules in C, and packages get no more ways to express logic (ADR-0056).
 - What the buttons on the case do is `keys` of a screen, and what follows from something else is `actions` of the package: `docs/apps.md` §2. What it does when it opens is `boot`: `docs/boot.md`.
-- Raise `version` in `app.json` with every change that is released: the server publishes our apps when it starts, but only newer ones.
+- Raise `version` in `app.json` with every change that is released, for apps in C too: a release uploads new versions, and an admin publishes them (`docs/apps.md` §8).
 - BUI gets no hardware. A new ability of the device is a value, a service or a sheet in `system.c`, behind a permission: `docs/apps.md` §4.
 - `system.json` also lists everything in `box.h`: change both together, and `docs/sdk.md` (ADR-0056).
 - Changing `system.json` or the placeholder rules means changing both sides. `./dev test os` and `cargo test -p mosaic` run the shared cases.

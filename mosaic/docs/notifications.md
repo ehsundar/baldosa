@@ -59,9 +59,12 @@ answer has what this device has not shown yet, the oldest first, at most five:
     { "id": "01a2…", "app": "timer", "route": "/start/10", "title": "Time for a break?", "text": "Tap to start.", "sound": "notice" }
   ],
   "poll_secs": 30,
-  "battery_poll_secs": 120
+  "battery_poll_secs": 120,
+  "apps": "e3b0c44298fc1c14"
 }
 ```
+
+`apps` is not about notifications: it changes when the owner has installed or deleted an app on the website ([Apps §7](apps.md#7-the-store-and-installs)). It is `null` without an owner.
 
 `poll_secs` and `battery_poll_secs` say when to ask again, so the pace changes without new firmware.
 

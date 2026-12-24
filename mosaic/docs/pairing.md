@@ -33,7 +33,7 @@ that person. One without the other does nothing.
 
 `/mosaic/` lists a person's devices. **Add a device** takes the code and shows the digits. A device can be renamed and
 removed. Actions are `devices.add`, `.cancel`, `.rename` and `.remove`; their permissions, `mosaic.devices.*`, are in the
-role `member`.
+role `member`. The apps of a device are there too ([Apps §7](apps.md#7-the-store-and-installs)).
 
 ## 3. The device API
 
