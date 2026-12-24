@@ -342,7 +342,8 @@ caddy-check:
 
 # Check, build and deploy the checked-out `main` to production from this machine (platform/release.sh; no
 # GitHub Actions). SKIP_LOCAL_CI=1 skips `just ci` (right after a green run); RELEASE_ONLY=build builds the
-# bundle without deploying it. `just release` (the VM) or `just release <ssh host>`.
+# bundle without deploying it. A changed mosaic firmware goes with it: FIRMWARE_NOTES="what is new", or
+# SKIP_FIRMWARE=1. `just release` (the VM) or `just release <ssh host>`.
 release host="hetzner":
     platform/release.sh {{ host }}
 

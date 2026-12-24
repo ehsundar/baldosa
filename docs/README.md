@@ -172,7 +172,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0048](adr/0048-bui-on-the-device.md) | mosaic renders BUI natively, as a BUI 1.0 client in the system firmware | Accepted |
 | [0049](adr/0049-device-sign-in.md) | Devices are paired from both sides, belong to one person, and get their tokens through mosaic | Accepted |
 | [0050](adr/0050-mosaic-apps-are-bui-packages.md) | mosaic's apps are packages of BUI screens, and the system is reached through `system.*` actions | Accepted; amends 0046 |
-| [0051](adr/0051-mosaic-firmware-updates.md) | mosaic updates its own firmware from the bucket: signed, with rollback, released by `just release` | Accepted; the device's base and the server are built |
+| [0051](adr/0051-mosaic-firmware-updates.md) | mosaic updates its own firmware from the bucket: signed, with rollback, released by `just release` | Accepted; the device's base, the server and the release step are built |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

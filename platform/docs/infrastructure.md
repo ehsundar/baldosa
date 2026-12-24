@@ -180,7 +180,7 @@ flowchart LR
   and web builds locally. The workflows stay in `.github/workflows/` for a manual run only; tags deploy
   nothing.
 - **Production is released from the laptop** ([`platform/release.sh`](../release.sh), `just release`):
-  `just ci`, then the builds, then the same bundle and `deploy.sh` steps the deploy workflow ran. The release
+  mosaic's firmware if it has changed, `just ci`, then the builds, then the same bundle and `deploy.sh` steps the deploy workflow ran. The release
   id is the commit's sha.
 - **The binary** (every app compiled in) is cross-compiled with `cargo zigbuild` for
   `x86_64-unknown-linux-gnu`, linked against glibc 2.39, so it runs on the VM's Ubuntu (2.43) and anything

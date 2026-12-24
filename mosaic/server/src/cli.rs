@@ -38,12 +38,15 @@ pub enum Command {
 
 #[derive(Debug, Subcommand)]
 pub enum Firmware {
-    /// Offer an image to every device: `os/build/mosaic.bin` of `./dev build os release`.
+    /// Offer an image to every device: `os/build-release/mosaic.bin` of `./dev build os release`.
     Publish {
         image: PathBuf,
         /// What is new.
         #[arg(long, default_value = "")]
         notes: String,
+        /// Succeed without doing anything if this version, or a higher one, was published before (releases).
+        #[arg(long)]
+        if_newer: bool,
     },
     /// Stop offering a version. Devices that have it wait for a higher one.
     Withdraw {
@@ -113,7 +116,11 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
 
 async fn run_firmware(config: Config, command: Firmware) -> anyhow::Result<()> {
     match command {
-        Firmware::Publish { image, notes } => {
+        Firmware::Publish {
+            image,
+            notes,
+            if_newer,
+        } => {
             let bytes = std::fs::read(&image).with_context(|| image.display().to_string())?;
             let checked = firmware::check(bytes, &config.limits.firmware)?;
             let version = checked.version;
@@ -125,6 +132,11 @@ async fn run_firmware(config: Config, command: Firmware) -> anyhow::Result<()> {
             match firmware::publish(&state, checked, &notes).await? {
                 firmware::Published::Yes => println!("firmware {version} is published"),
                 firmware::Published::Unchanged => println!("firmware {version} is there already"),
+                firmware::Published::Refused { newest } if if_newer => {
+                    println!(
+                        "firmware {version} is left out: version {newest} was published before"
+                    )
+                }
                 firmware::Published::Refused { newest } => anyhow::bail!(
                     "version {newest} was published before: only a higher version reaches devices"
                 ),

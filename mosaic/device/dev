@@ -25,7 +25,9 @@ Native modules, in apps, for example pomodoro:
 The system, called "os":
   build os               Compile. Needed once before building apps
   build os release       Compile what devices get over the internet, with a version
-                         without '-dev'. Everything must be committed
+                         without '-dev', into os/build-release. Everything must
+                         be committed. platform/firmware.sh does it for a release
+  version                The version a release would have now
   key                    Make the key that signs the system, once and for ever
   run os [seconds]       Compile, write to the board, show logs, then save the
                          networks from wifi.local.json on the board
@@ -120,8 +122,16 @@ build)
     if [ "$1" = os ]; then
         [ -z "$2" ] || [ "$2" = release ] || die "use: build os, or build os release"
         need_key; version=$(system_version "$2"); activate
-        idf.py -C os -DPROJECT_VER="$version" build
-        echo "Built version $version: os/build/mosaic.bin"
+        build="$PWD/os/build"
+        if [ "$2" = release ]; then
+            build="$PWD/os/build-release"
+            rm -f "$build/sdkconfig" # only what is committed counts, not settings tried out with menuconfig
+            set -- -DSDKCONFIG="$build/sdkconfig"
+        else
+            set --
+        fi
+        idf.py -C os -B "$build" -DPROJECT_VER="$version" "$@" build
+        echo "Built version $version: ${build#"$PWD/"}/mosaic.bin"
         exit
     fi
     app_dir "$1" >/dev/null; need_system; activate; python board/app.py "$1"
@@ -150,6 +160,7 @@ monitor|menuconfig)
     need_key
     if [ "$command" = monitor ]; then idf.py -C os -p "$(find_port)" monitor; else idf.py -C os menuconfig; fi
     ;;
+version) system_version release ;;
 key)
     [ ! -e "$signing_key" ] || die "there is a key already: $signing_key"
     activate
@@ -158,7 +169,7 @@ key)
     echo "Keep a copy somewhere safe, away from this computer. Without it, every device needs a cable for its next update"
     ;;
 clean)
-    if [ "$1" = os ]; then rm -rf os/build os/sdkconfig os/sdkconfig.old; else rm -rf "$(app_dir "$1")/build"; fi
+    if [ "$1" = os ]; then rm -rf os/build os/build-release os/sdkconfig os/sdkconfig.old; else rm -rf "$(app_dir "$1")/build"; fi
     echo "Cleaned $1"
     ;;
 test)

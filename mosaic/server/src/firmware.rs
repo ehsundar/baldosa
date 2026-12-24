@@ -31,7 +31,7 @@ pub struct Image {
 pub enum ImageError {
     #[error("it has {size} bytes, and a device has room for {max}")]
     TooLarge { size: usize, max: usize },
-    #[error("it is not a system for mosaic (os/build/mosaic.bin)")]
+    #[error("it is not a system for mosaic (os/build-release/mosaic.bin)")]
     NotMosaic,
     #[error("it is not signed")]
     NotSigned,

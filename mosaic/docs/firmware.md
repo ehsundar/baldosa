@@ -4,7 +4,7 @@
 `latest.json` there says which one devices should run. Decision: [ADR-0051](../../docs/adr/0051-mosaic-firmware-updates.md). What the device does with an image,
 and the key that signs it: [Updates of the system](system.md#updates-of-the-system).
 
-**Not built yet:** the step in `just release`, the device looking at `latest.json` by itself, and the admin section.
+**Not built yet:** the device looking at `latest.json` by itself, and the admin section.
 
 ## 1. The bucket
 
@@ -26,9 +26,27 @@ mosaic/firmware/<version>/mosaic.bin    its image, which never changes
 `url` is a URL, or a path on the address the device knows the platform by. The device learns where `latest.json` is from the field `firmware` whenever it
 registers ([pairing](pairing.md)). There is no file when no version is offered.
 
-## 2. Publish a version
+## 2. Release a version
 
-Build it from committed code:
+`just release` does it with everything else. [`platform/firmware.sh`](../../platform/firmware.sh) compares the version of the code
+([how it is counted](system.md#updates-of-the-system)) with the one in `latest.json`:
+
+- **Higher:** it builds and signs the firmware on the releasing machine, before anything else. It is published after the server is live and has passed its checks.
+- **Not higher:** the release leaves the firmware alone.
+
+Say what is new with `FIRMWARE_NOTES`:
+
+```bash
+FIRMWARE_NOTES="Updates over Wi-Fi" just release
+```
+
+A machine without ESP-IDF or the signing key stops the release when there is a new version. To release without it, use `SKIP_FIRMWARE=1`: the
+next release has it then.
+
+Releases are built in `os/build-release` with settings made from `board/sdkconfig.defaults` each time, so nothing tried out with `./dev menuconfig` gets in.
+The step publishes with `--if-newer`: a version that was withdrawn is not offered again, and the release goes on.
+
+**By hand,** build it from committed code:
 
 ```bash
 just device build os release
@@ -37,7 +55,7 @@ just device build os release
 Then, on the machine with the server's configuration:
 
 ```bash
-just run mosaic firmware publish mosaic/device/os/build/mosaic.bin --notes "What is new"
+just run mosaic firmware publish mosaic/device/os/build-release/mosaic.bin --notes "What is new"
 ```
 
 The server refuses what is not a signed release of mosaic, or is larger than the device has room for (`[limits.firmware]`). It sees that there is a signature, not

@@ -95,7 +95,7 @@ device does not look for new versions yet.
 - `./dev logs` restarts the board, so using it within that minute undoes an update. `./dev send "logs 10"` does not.
 - **The key** that signs the system is `~/.config/mosaic/signing-key.pem` (`MOSAIC_SIGNING_KEY` for another path). A device only accepts updates
   signed with the key of the system it runs, so losing it means flashing every device over USB. `./dev key` made it; keep a copy elsewhere.
-- **The version** is the number of commits that touched `os`, `components` or `board`. Builds of `./dev` end in `-dev`; `./dev build os release` leaves that out and wants everything committed.
+- **The version** is the number of commits that touched `os`, `components` or `board`. Builds of `./dev` end in `-dev`; `./dev build os release` leaves that out and wants everything committed ([releases](firmware.md#2-release-a-version)).
 - A system flashed over USB is not on trial.
 
 ## Adding a service
