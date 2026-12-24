@@ -14,3 +14,6 @@ void sync_removed(const char *id);
 
 // For network jobs, connected and without the lock. Returns how many apps are new or different, or -1.
 int sync_run(void);
+
+// The same if the device has just told the server that it is there. `registered`: whether that worked.
+int sync_with(bool registered);

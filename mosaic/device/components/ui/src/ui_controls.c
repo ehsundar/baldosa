@@ -169,8 +169,8 @@ static void on_confirm_event(lv_event_t *event)
 }
 
 // Without `on_confirm` there is only one button.
-static void open_dialog(const char *title, const char *message, const char *action,
-                        void (*on_confirm)(void *user_data), void *user_data)
+static void open_dialog(const char *title, const char *message, const char *cancel, const char *action,
+                        lv_color_t color, void (*on_confirm)(void *user_data), void *user_data)
 {
     confirm_t *confirm = lv_malloc(sizeof(*confirm));
     LV_ASSERT_MALLOC(confirm);
@@ -208,19 +208,25 @@ static void open_dialog(const char *title, const char *message, const char *acti
     lv_obj_set_style_pad_column(buttons, UI_GAP, 0);
     lv_obj_set_style_pad_top(buttons, UI_GAP_S, 0);
     if (on_confirm) {
-        lv_obj_set_flex_grow(ui_button(buttons, "Cancel", UI_SURFACE_3, UI_TEXT, on_confirm_event, backdrop), 1);
+        lv_obj_set_flex_grow(ui_button(buttons, cancel, UI_SURFACE_3, UI_TEXT, on_confirm_event, backdrop), 1);
     }
-    lv_obj_set_flex_grow(ui_button(buttons, action, on_confirm ? UI_RED : UI_SURFACE_3, UI_TEXT, on_confirm_event,
+    lv_obj_set_flex_grow(ui_button(buttons, action, color, UI_TEXT, on_confirm_event,
                                    backdrop), 1);
 }
 
 void ui_confirm(const char *title, const char *message, const char *action,
                 void (*on_confirm)(void *user_data), void *user_data)
 {
-    open_dialog(title, message, action, on_confirm, user_data);
+    open_dialog(title, message, "Cancel", action, UI_RED, on_confirm, user_data);
+}
+
+void ui_offer(const char *title, const char *message, const char *decline, const char *accept,
+              void (*on_accept)(void *user_data), void *user_data)
+{
+    open_dialog(title, message, decline, accept, UI_BLUE, on_accept, user_data);
 }
 
 void ui_alert(const char *title, const char *message)
 {
-    open_dialog(title, message, "OK", NULL, NULL);
+    open_dialog(title, message, NULL, "OK", UI_SURFACE_3, NULL, NULL);
 }

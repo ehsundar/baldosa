@@ -18,6 +18,8 @@ use crate::{config::AppLimits, template};
 const ICON_PX: u32 = 124;
 /// The device keeps an id in 16 bytes, as a file name and as the name of its saved values.
 const ID_MAX: usize = 15;
+/// The system that runs `boot`. An older one would open the app without it.
+const BOOT_API: u32 = 3;
 /// The capability that needs no permission.
 const BASIC: &str = "basic";
 /// What a part of a route is while a package is checked. `system.json` has an app of this name.
@@ -97,8 +99,23 @@ pub struct Package {
     /// Lists of actions with placeholders, by name. `app.<name>` runs one, step by step.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub actions: BTreeMap<String, Vec<Value>>,
+    /// What happens when the app opens (mosaic/docs/boot.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boot: Option<Boot>,
     /// BUI screens with placeholders, by route. A part `:name` of a route matches anything.
     pub screens: BTreeMap<String, Value>,
+}
+
+/// Steps like those of `actions`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Boot {
+    /// The first screen waits for these.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sync: Vec<Value>,
+    /// These run behind it.
+    #[serde(default, rename = "async", skip_serializing_if = "Vec::is_empty")]
+    pub background: Vec<Value>,
 }
 
 /// Why a package cannot be published: one line per problem.
@@ -139,14 +156,25 @@ pub fn check(
         check_screen(&package, route, screen, limits, &mut problems);
     }
     for (name, steps) in &package.actions {
-        if steps.iter().map(depth).max() > Some(limits.depth) {
-            problems.push(format!(
-                "actions {name:?}: nested deeper than {}",
-                limits.depth
-            ));
-            continue;
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+            problems.push(format!("actions {name:?}: names use a-z and _"));
         }
-        check_steps(&package, name, steps, limits, &mut problems);
+        let what = format!("actions {name:?}");
+        check_steps(&package, &what, steps, limits, &mut problems);
+    }
+    if let Some(boot) = &package.boot {
+        if package.api < BOOT_API {
+            problems.push(format!("boot: needs \"api\": {BOOT_API}"));
+        }
+        for (what, steps) in [("boot.sync", &boot.sync), ("boot.async", &boot.background)] {
+            // There is no page yet that could go anywhere
+            let only_calls =
+                |step: &Value| step.get("type").and_then(Value::as_str) == Some("call");
+            if !steps.iter().all(only_calls) {
+                problems.push(format!("{what}: only \"call\" works here"));
+            }
+            check_steps(&package, what, steps, limits, &mut problems);
+        }
     }
     let json = serde_json::to_string(&package).map_err(|e| Refused(vec![e.to_string()]))?;
     if json.len() > limits.package_bytes {
@@ -337,14 +365,14 @@ fn check_action(p: &Package, action: &Value, limits: &AppLimits, problem: &mut i
 
 fn check_steps(
     p: &Package,
-    name: &str,
+    what: &str,
     steps: &[Value],
     limits: &AppLimits,
     problems: &mut Vec<String>,
 ) {
-    let mut problem = |text: String| problems.push(format!("actions {name:?}: {text}"));
-    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
-        problem("names use a-z and _".into());
+    let mut problem = |text: String| problems.push(format!("{what}: {text}"));
+    if steps.iter().map(depth).max() > Some(limits.depth) {
+        return problem(format!("nested deeper than {}", limits.depth));
     }
     if steps.len() > limits.steps {
         problem(format!("at most {} steps", limits.steps));
@@ -612,7 +640,20 @@ mod tests {
     fn a_package_cannot_do_more_than_it_says() {
         assert_eq!(problems(|_| {}), "");
         type Case = (&'static str, fn(&mut Value));
-        let cases: [Case; 18] = [
+        let cases: [Case; 21] = [
+            ("boot: needs \"api\": 3", |a| {
+                a["boot"] = json!({ "sync": [] })
+            }),
+            ("boot.sync: only \"call\"", |a| {
+                a["boot"] = json!({ "sync": [{ "type": "navigate", "route": "/" }] });
+            }),
+            (
+                "boot.async: \"system.timer.stop\" needs the permission",
+                |a| {
+                    a["boot"] =
+                        json!({ "async": [{ "type": "call", "action_id": "system.timer.stop" }] });
+                },
+            ),
             ("the app has no action \"app.go\"", |a| {
                 a["screens"]["/"]["body"][0]["action"]["action_id"] = json!("app.go");
             }),
@@ -687,6 +728,8 @@ mod tests {
     fn actions_keys_and_history_pass() {
         let found = problems(|a| {
             a["permissions"] = json!(["storage", "timer"]);
+            a["api"] = json!(3);
+            a["boot"] = json!({ "sync": [{ "$if": "timer.active", "type": "call", "action_id": "app.start" }], "async": [] });
             a["data"] = json!({ "minutes": 25, "rest": false });
             let app = |name: &str| json!({ "type": "call", "action_id": name });
             a["actions"] = json!({

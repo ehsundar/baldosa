@@ -54,7 +54,7 @@ The system and all apps can be controlled over USB, without restarting it:
 | `apps` | List installed apps |
 | `open ID`, `home` | Open an app, or leave it |
 | `sync` | Look for new versions and installs now, as at the start ([apps](apps.md#6-the-bucket-and-updates)) |
-| `update URL` | Download a system, check its signature and restart into it ([updates](#updates-of-the-system)) |
+| `update [URL]` | Without an address the same as **Check for updates**. With one: download that system, check its signature and restart into it ([updates](#updates-of-the-system)) |
 | `platform [ADDRESS]` | Show or change the Baldosa server of the device: its account, store and apps |
 | `sleep SECONDS` | Wait before the next command |
 
@@ -86,12 +86,15 @@ While the board starts, [`splash.c`](../device/os/main/splash.c) lets a wall of 
 
 ## Updates of the system
 
-[`update.c`](../device/os/main/update.c) replaces the system over the internet ([ADR-0051](../../docs/adr/0051-mosaic-firmware-updates.md)). For now only the `update` command starts it: the
-device does not look for new versions yet.
+[`update.c`](../device/os/main/update.c) replaces the system over the internet ([ADR-0051](../../docs/adr/0051-mosaic-firmware-updates.md)). The device looks at
+`latest.json` at every [start](boot.md), once a day, and with **Settings, Apps, Check for updates**.
 
-1. The download goes straight into the place that is not running. Nothing changes until it is complete and its signature fits the running system's.
-2. After the restart, the new system is on trial. It is accepted after a minute if the bucket answers, or if no saved network is in range; otherwise it is asked again every minute.
-3. Any restart before that, a crash or a pulled cable too, brings the old system back, and the launcher says so.
+1. A higher version is downloaded in the background, not while the battery is under 30% without a cable. Then the device asks: **Restart**, or **Later**, which means its next start. Settings, Device has **Restart to update** until then.
+   It does not ask over a dialog, while a timer runs, or while nobody is there.
+2. The download goes straight into the place that is not running. Nothing changes until it is complete and its signature fits the running system's.
+3. After the restart, the new system is on trial. It is accepted after a minute if the bucket answers, or if no saved network is in range; otherwise it is asked again every minute.
+4. Any restart before that, a crash or a pulled cable too, brings the old system back, and the launcher says so. A version that has failed twice is only tried again with **Check for updates**.
+5. A development build (`-dev`) is never replaced by itself, only with **Check for updates**.
 
 - `./dev logs` restarts the board, so using it within that minute undoes an update. `./dev send "logs 10"` does not.
 - **The key** that signs the system is `~/.config/mosaic/signing-key.pem` (`MOSAIC_SIGNING_KEY` for another path). A device only accepts updates

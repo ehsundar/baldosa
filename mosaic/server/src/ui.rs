@@ -221,7 +221,16 @@ async fn device_screen(state: &AppState, user: Uuid, id: Uuid) -> Result<Screen,
             "Device code".to_owned(),
             DisplayValue::text(devices::show_code(&d.code)),
         ),
-        ("Last seen".to_owned(), date(d.last_seen_at)),
+        (
+            "Last seen".to_owned(),
+            if OffsetDateTime::now_utc() - d.last_seen_at
+                < time::Duration::seconds(state.config.activity.online_secs)
+            {
+                DisplayValue::text("Switched on now")
+            } else {
+                date(d.last_seen_at)
+            },
+        ),
     ];
     if let Some(t) = d.paired_at {
         facts.push(("Added".to_owned(), date(t)));

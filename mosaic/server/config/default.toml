@@ -70,6 +70,15 @@ ttl_secs = 259_200
 keep_days  = 30
 prune_secs = 86_400
 
+[activity]
+# When devices are up (mosaic/docs/boot.md). Asking for notifications says that a device is there: its last start is
+# extended at most this often, and one that was heard of within online_secs counts as switched on.
+touch_secs  = 60
+online_secs = 300
+# How long starts are kept, and how often older ones are deleted.
+keep_days   = 90
+prune_secs  = 86_400
+
 [limits.bus]
 payload_bytes = 16_384
 headers_bytes = 4_096

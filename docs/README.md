@@ -104,6 +104,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | [Apps](../mosaic/docs/apps.md) | Apps for the device as packages of BUI screens: format, placeholders, permissions and `system.*` actions, the store, installs, updates from the bucket |
 | [Firmware](../mosaic/docs/firmware.md) | Versions of the device's own system: the bucket, publishing and withdrawing |
 | [Notifications](../mosaic/docs/notifications.md) | Notifications on devices: how they get there, sending one to people or devices, now or later, the device API |
+| [Boot](../mosaic/docs/boot.md) | What the device does at its start, when devices are on, and what an app does when it opens |
 | [Native modules](../mosaic/docs/modules.md) | Apps in C for what BUI cannot draw: writing, packaging, crashes |
 | [UI kit](../mosaic/docs/ui.md) | The device's design rules and components |
 | [System library](../mosaic/docs/system.md) | Storage, sound, clock, Wi-Fi; operating the board from a computer |
@@ -177,6 +178,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0052](adr/0052-releases-on-github-from-a-tag.md) | Releases run on GitHub Actions, from a `v*` tag, firmware included | Accepted; amends 0051 |
 | [0053](adr/0053-notifications-on-the-device.md) | Notifications reach mosaic by polling, wait on the server and belong to an app; people through messaging's channel `device` | Accepted |
 | [0054](adr/0054-named-actions-and-buttons-in-packages.md) | mosaic's packages get named actions and the buttons on the case; Pomodoro becomes a package | Accepted; amends 0046 and 0050 |
+| [0055](adr/0055-boot-sequences.md) | The device's boot sequence is code in the firmware, with automatic firmware updates; every app has a `boot` of its own in its package | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

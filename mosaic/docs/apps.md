@@ -45,6 +45,7 @@ characters, for ever.
 | `requires` | `"account"`: the device must be paired. If it is not, the system shows the pairing page first |
 | `data` | What the app has saved before it saves anything: `{"focus": 25}`. At most 2 KB |
 | `actions` | Named lists of actions, §2a |
+| `boot` | What happens when the app opens ([Boot §3](boot.md#3-an-app)) |
 | `server` | A platform API with the screens and actions that are not in the package, §5 |
 | `screens` | By route. A part `:name` matches anything and is `{{route.name}}`. `/` comes first |
 
@@ -141,7 +142,7 @@ packages against it, and the device checks again when an action runs, also one t
 | `timer` | `timer`, the app's own | `system.timer.start`, `.toggle` (pause and go on), `.stop`: one timer for each app; it rings over any app |
 | `storage` | `data`, the app's own; `history` | `system.data.set`, `.add` (starting again at `wrap`), `.toggle`, `.clear`; `system.history.add` counts per day for a week, once the date is set. 4 KB of JSON, deleted with the app |
 | `account` | `account.owner` | |
-| `settings` ● | `settings`, `device` | `system.settings.set`, `system.clock.edit` |
+| `settings` ● | `settings`, `device` | `system.settings.set`, `system.clock.edit`, `system.update.restart` |
 | `wifi` ● | `wifi.networks` | `system.wifi.remove` |
 | `apps` ● | `apps.all`, `apps.by_id` | `system.apps.open`, `.install`, `.remove`, `.sync` |
 | `pairing` ● | `pairing` | `system.account.refresh`, `.pair`, `.release` |
@@ -176,7 +177,7 @@ mosaic/apps/<id>/app.json    the latest package, with the icon in it
 mosaic/apps/<id>/icon.png    for the store and the website
 ```
 
-Three seconds after its start, the device registers, then asks for each `app.json` it has with `If-None-Match`. A `304` costs 20 ms. A
+Once Wi-Fi is there after a [start](boot.md), the device registers, then asks for each `app.json` it has with `If-None-Match`. A `304` costs 20 ms. A
 new one replaces the old in one step. The device keeps an app it cannot use, or whose `api` is too new, as it is. The same
 happens with **Settings, Apps, Check for updates**.
 
@@ -234,7 +235,7 @@ Every change is on the [bus](../../bus/docs/bus.md), published in its transactio
 
 | Topic | Key |
 |---|---|
-| `mosaic.device.registered`, `.paired`, `.released`, `.renamed` | device |
+| `mosaic.device.registered`, `.started`, `.paired`, `.released`, `.renamed` | device |
 | `mosaic.app.published`, `.withdrawn` | app |
 | `mosaic.app.installed`, `.uninstalled`, `.updated` | device |
 | `mosaic.firmware.published`, `.withdrawn` ([firmware](firmware.md)) | `firmware` |

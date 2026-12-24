@@ -14,6 +14,7 @@
 #include "notify.h"
 #include "packages.h"
 #include "sync.h"
+#include "update.h"
 
 #define SAVED_MAX   4096 // bytes of JSON per app
 #define TIMER_MAX_S (24 * 60 * 60)
@@ -138,6 +139,16 @@ void system_stop_timer(const char *id)
     if (timer) {
         *timer = (countdown_t){0};
     }
+}
+
+bool system_has_timer(void)
+{
+    for (int i = 0; i < TIMERS; i++) {
+        if (timers[i].app[0]) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static const char *stop_timer(app_t *app, const cJSON *params)
@@ -341,6 +352,8 @@ static const char *set_settings(app_t *app, const cJSON *params)
     return NULL;
 }
 
+static const char *restart_update(app_t *app, const cJSON *params) { update_restart(); return NULL; }
+
 static const char *edit_clock(app_t *app, const cJSON *params)
 {
     if (strcmp(text_of(params, "part"), "date") == 0) {
@@ -412,6 +425,7 @@ const char *system_call(app_t *app, const char *id, const cJSON *params)
         {"system.data.clear", "storage", clear_data},
         {"system.history.add", "storage", add_history},
         {"system.settings.set", "settings", set_settings},
+        {"system.update.restart", "settings", restart_update},
         {"system.clock.edit", "settings", edit_clock},
         {"system.wifi.remove", "wifi", remove_wifi},
         {"system.apps.open", "apps", open_app},
@@ -605,6 +619,7 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
         add_text(device, "firmware", esp_app_get_description()->version);
         snprintf(text, sizeof(text), "%.1f MB", apps_free_kb() / 1024.0);
         add_text(device, "free", text);
+        add_text(device, "update", update_ready());
     }
     if (may(app, "wifi")) {
         cJSON *networks = cJSON_AddArrayToObject(cJSON_AddObjectToObject(data, "wifi"), "networks");

@@ -11,10 +11,11 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 use uuid::Uuid;
 
 use crate::{
+    activity,
     app::AppState,
     apps::{self, Published},
     config::Config,
-    firmware, jobs,
+    devices, firmware, jobs,
     notifications::{self, Audience, Notification, Sound},
     package::{self, Checked},
 };
@@ -36,6 +37,11 @@ pub enum Command {
     Withdraw { app: String },
     /// Send a notification to devices, now or later (mosaic/docs/notifications.md).
     Notify(Notify),
+    /// The devices seen last, whether they are on, and how their last start came about.
+    Devices {
+        #[arg(long, default_value_t = 50)]
+        limit: i64,
+    },
     /// Versions of the device's own system.
     #[command(subcommand)]
     Firmware(Firmware),
@@ -158,6 +164,23 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
             println!("{app} is withdrawn");
         }
         Command::Notify(command) => notify(config, command).await?,
+        Command::Devices { limit } => {
+            let db = crate::connect(&config).await?;
+            for d in activity::recent(&db, config.activity.online_secs, limit).await? {
+                let start = match (d.started_at, d.reason) {
+                    (Some(at), Some(reason)) => {
+                        format!("started {} ({reason})", at.format(&Rfc3339)?)
+                    }
+                    _ => "no start reported".to_owned(),
+                };
+                let seen = match d.online {
+                    true => "on".to_owned(),
+                    false => format!("last seen {}", d.last_seen_at.format(&Rfc3339)?),
+                };
+                let code = devices::show_code(&d.code);
+                println!("{code}  {}  system {}  {seen}, {start}", d.name, d.firmware);
+            }
+        }
         Command::Firmware(command) => run_firmware(config, command).await?,
     }
     Ok(ExitCode::SUCCESS)

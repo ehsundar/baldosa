@@ -4,7 +4,7 @@
 `latest.json` there says which one devices should run. Decision: [ADR-0051](../../docs/adr/0051-mosaic-firmware-updates.md). What the device does with an image,
 and the key that signs it: [Updates of the system](system.md#updates-of-the-system).
 
-**Not built yet:** the device looking at `latest.json` by itself, and the admin section.
+**Not built yet:** the admin section. Which device runs which version: `just run mosaic devices` ([boot](boot.md#2-when-devices-are-on)).
 
 ## 1. The bucket
 

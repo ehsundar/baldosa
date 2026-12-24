@@ -23,6 +23,7 @@
 #define ICONS_MAX  24 // pictures loaded for one screen
 #define MAX_NESTED 4  // actions of an app that run each other
 #define SCROLL     240
+#define BOOT_MS    15000 // how long the first screen of an app waits for its `boot.sync`
 
 static const char *TAG = "runtime";
 
@@ -39,10 +40,13 @@ typedef struct page {
     cJSON *refresh;      // `refresh` of the document on the screen
     cJSON *received;     // from the server, not drawn yet
     bool visible, loading, stale;
+    bool held;  // until the app's `boot.sync` is through
+    bool noted; // the problem with that is shown
 } page_t;
 
 static page_t *pages;
 static unsigned last_serial;
+static app_t *booting; // whose boot steps are being run right now, by the code that is running
 static app_t *launcher, *current; // `current` is NULL while the launcher or a module is in front
 static unsigned current_serial;   // counts the apps that were opened
 static bool launcher_changed, dirty;
@@ -55,6 +59,8 @@ typedef struct {
 static target_t after_pairing; // once the device has an owner
 
 static void open_page(app_t *app, const char *route);
+static void boot(app_t *app);
+static void boot_again(app_t *app);
 static void run_action(app_t *app, page_t *page, const cJSON *action, const cJSON *values, int nested);
 
 // ---- Reading JSON ----
@@ -87,6 +93,8 @@ static app_t *load_app(const package_t *package)
     app->system = package->system;
     app->package = cJSON_Duplicate(package->json, true);
     app->data = system_load(package->id);
+    app->boot.serial = ++last_serial;
+    app->boot.started = lv_tick_get();
     return app;
 }
 
@@ -131,6 +139,7 @@ static void open_app(const package_t *package, const char *route)
     current_serial++;
     box_app_begin(current->id);
     loader_mark(current->id, current->name);
+    boot(current);
     open_page(current, route);
     box_home_show_bar(true);
 }
@@ -305,10 +314,17 @@ static void show_note(page_t *page, const char *problem)
 
 typedef struct {
     unsigned page;
+    unsigned app; // instead, for a step of its boot
     bool as_device;
     char url[256];
     char *body; // for an action. NULL for a screen
 } request_t;
+
+// Of the app that is in front, or the launcher
+static app_t *find_app(unsigned serial)
+{
+    return current && current->boot.serial == serial ? current : launcher && launcher->boot.serial == serial ? launcher : NULL;
+}
 
 static page_t *find_page(unsigned serial)
 {
@@ -384,6 +400,24 @@ static void take_result(page_t *page, const cJSON *result)
     ui_alert("Not done", message[0] ? message : "Something went wrong.");
 }
 
+// A step of `boot` that asked the server is through. In the background a problem is only worth a line in the log.
+static void take_boot_result(app_t *app, const cJSON *result, const char *problem)
+{
+    app->boot.requests--;
+    if (problem == NULL && is(result, "status", "ok")) {
+        app_t *before = booting;
+        booting = app;
+        run_action(app, NULL, get(result, "then"), NULL, 0);
+        booting = before;
+    } else {
+        ESP_LOGW(TAG, "%s: a step of its boot failed: %s", app->id, problem ? problem : "refused");
+        if (!app->boot.background) {
+            app->boot.problem = problem ? problem : "The app could not start.";
+        }
+    }
+    boot(app);
+}
+
 static void remote_job(void *arg)
 {
     request_t *request = arg;
@@ -420,8 +454,13 @@ static void remote_job(void *arg)
                   : message[0]        ? message
                                       : "The server cannot be reached.";
     }
-    page_t *page = find_page(request->page);
-    if (page && request->body) {
+    app_t *app = request->app ? find_app(request->app) : NULL;
+    page_t *page = request->app ? NULL : find_page(request->page);
+    if (request->app) {
+        if (app) {
+            take_boot_result(app, json, problem);
+        }
+    } else if (page && request->body) {
         if (problem) {
             ui_alert("Not done", problem);
         } else {
@@ -440,7 +479,7 @@ static void remote_job(void *arg)
     } else if (request->body && problem == NULL) {
         sync_start(false); // the user has left before the answer, so do what it would have done
     }
-    if (request->body) {
+    if (request->body && !request->app) {
         runtime_wait(false);
     }
     dirty = true;
@@ -451,22 +490,31 @@ static void remote_job(void *arg)
     free(request);
 }
 
-// Takes `body` over
-static void ask_server(page_t *page, const char *what, const char *path, char *body)
+// Takes `body` over. `page` is NULL for a step of the app's boot.
+static void ask_server(app_t *app, page_t *page, const char *what, const char *path, char *body)
 {
-    const char *server = text_of(page->app->package, "server");
+    const char *server = text_of(app->package, "server");
     request_t *request = calloc(1, sizeof(*request));
     if (request == NULL || server[0] != '/'
         || snprintf(request->url, sizeof(request->url), "%s/%s%s", server, what, path) >= sizeof(request->url)) {
         free(request);
         cJSON_free(body);
-        ui_alert("Not available here", "Update the device to see this.");
+        if (page) {
+            ui_alert("Not available here", "Update the device to see this.");
+        }
         return;
     }
-    request->page = page->serial;
+    if (page) {
+        request->page = page->serial;
+    } else {
+        request->app = app->boot.serial;
+        app->boot.requests++;
+    }
     request->as_device = strncmp(server, "/mosaic/api/", 12) == 0; // no other app may learn the device's secret
     request->body = body;
-    if (body) {
+    if (page == NULL) {
+        // the first screen waits by itself
+    } else if (body) {
         runtime_wait(true);
     } else {
         page->loading = true;
@@ -476,25 +524,31 @@ static void ask_server(page_t *page, const char *what, const char *path, char *b
 
 // ---- Actions ----
 
+static void run_step(app_t *app, page_t *page, const cJSON *step, int nested)
+{
+    cJSON *template = cJSON_CreateArray();
+    cJSON_AddItemReferenceToArray(template, (cJSON *)step);
+    cJSON *data = system_get_data(app, page ? page->params : NULL);
+    cJSON *actions = template_expand(template, data); // empty if its condition is not met
+    cJSON_Delete(data);
+    cJSON_Delete(template);
+    const cJSON *action;
+    cJSON_ArrayForEach(action, actions) {
+        run_action(app, page, action, NULL, nested);
+    }
+    cJSON_Delete(actions);
+}
+
 // Steps of a package's `actions`. Each one sees what the ones before it have changed.
 static void run_steps(app_t *app, page_t *page, const char *name, int nested)
 {
-    const cJSON *steps = get(get(app->package, "actions"), name), *step, *action;
+    const cJSON *steps = get(get(app->package, "actions"), name), *step;
     if (steps == NULL || nested >= MAX_NESTED) {
         ESP_LOGW(TAG, "%s: cannot run '%s'", app->id, name);
         return;
     }
     cJSON_ArrayForEach(step, steps) {
-        cJSON *template = cJSON_CreateArray();
-        cJSON_AddItemReferenceToArray(template, (cJSON *)step);
-        cJSON *data = system_get_data(app, page ? page->params : NULL);
-        cJSON *actions = template_expand(template, data); // empty if its condition is not met
-        cJSON_Delete(data);
-        cJSON_Delete(template);
-        cJSON_ArrayForEach(action, actions) {
-            run_action(app, page, action, NULL, nested + 1);
-        }
-        cJSON_Delete(actions);
+        run_step(app, page, step, nested + 1);
     }
 }
 
@@ -531,14 +585,16 @@ static void call(app_t *app, page_t *page, const char *id, cJSON *params, int ne
         return;
     } else if (strncmp(id, "system.", 7) == 0) {
         const char *problem = system_call(app, id, params);
-        if (problem) {
+        if (problem && booting == app) {
+            ESP_LOGW(TAG, "%s: %s: %s", app->id, id, problem);
+        } else if (problem) {
             ui_alert("Not possible", problem);
         }
         dirty = true;
-    } else if (page) {
+    } else if (page || booting == app) {
         char path[80];
         snprintf(path, sizeof(path), "/%.70s", id);
-        ask_server(page, "actions", path, cJSON_PrintUnformatted(params));
+        ask_server(app, page, "actions", path, cJSON_PrintUnformatted(params));
     }
 }
 
@@ -566,11 +622,60 @@ static void run_action(app_t *app, page_t *page, const cJSON *action, const cJSO
     } else if (is(action, "type", "refresh")) {
         if (strcmp(cJSON_GetStringValue(cJSON_GetArrayItem(get(action, "keys"), 0)) ?: "", "*") == 0) {
             page->stale = true; // from show_note()
+            if (page->app->boot.problem) {
+                boot_again(page->app);
+            }
         }
         invalidate(page->app, get(action, "keys"));
     } else if (action) {
         ui_alert("Not available here", "This works on the website only.");
     }
+}
+
+// ---- What an app does when it opens: `boot` in its package ----
+
+static const cJSON *boot_steps(const app_t *app)
+{
+    return get(get(app->package, "boot"), app->boot.background ? "async" : "sync");
+}
+
+// Go on with the steps until one has to wait for the server. `sync` comes first and holds back the first screen; `async`
+// runs behind it. The app sees its own screens as soon as is_ready().
+static void boot(app_t *app)
+{
+    app_t *before = booting;
+    booting = app;
+    while (!app->boot.done && app->boot.requests == 0 && app->boot.problem == NULL) {
+        const cJSON *step = cJSON_GetArrayItem(boot_steps(app), app->boot.step++);
+        if (step) {
+            run_step(app, NULL, step, 0);
+        } else if (!app->boot.background) {
+            app->boot.background = true;
+            app->boot.step = 0;
+        } else {
+            app->boot.done = true;
+        }
+    }
+    booting = before;
+    dirty = true;
+}
+
+static bool is_ready(app_t *app)
+{
+    if (!app->boot.background && app->boot.problem == NULL && lv_tick_elaps(app->boot.started) > BOOT_MS) {
+        app->boot.problem = "This takes longer than it should.";
+    }
+    if (app == launcher && app->boot.problem) { // the way to everything else, so it never stays closed
+        app->boot = (typeof(app->boot)){.serial = ++last_serial, .background = true};
+        boot(app);
+    }
+    return app->boot.background;
+}
+
+static void boot_again(app_t *app)
+{
+    app->boot = (typeof(app->boot)){.serial = ++last_serial, .started = lv_tick_get()}; // late answers are ignored
+    boot(app);
 }
 
 static void on_action(const cJSON *action, const cJSON *values, void *user_data)
@@ -661,6 +766,20 @@ static void on_deleted(lv_event_t *event)
     free(page);
 }
 
+// Its first picture
+static void begin(page_t *page)
+{
+    page->held = page->stale = false;
+    if (page->screen) {
+        update(page);
+    } else {
+        show_note(page, NULL);
+        cJSON_Delete(page->refresh);
+        page->refresh = NULL;
+        ask_server(page->app, page, "screens", page->route, NULL);
+    }
+}
+
 static void open_page(app_t *app, const char *route)
 {
     int count = 0;
@@ -682,13 +801,11 @@ static void open_page(app_t *app, const char *route)
     pages = page;
     page->view = bui_view_create(page->content, &(bui_host_t){on_action, draw_picture, page});
     lv_obj_add_event_cb(page->content, on_deleted, LV_EVENT_DELETE, page);
-    if (page->screen) {
-        update(page);
+    if (is_ready(app)) {
+        begin(page);
     } else {
+        page->held = true;
         show_note(page, NULL);
-        cJSON_Delete(page->refresh);
-        page->refresh = NULL;
-        ask_server(page, "screens", route, NULL);
     }
 }
 
@@ -731,6 +848,8 @@ static void replace_launcher(page_t *page)
     page->screen = find_screen(launcher, "/", &page->params);
     free_app(old);
     loader_mark(launcher->id, launcher->name);
+    boot(launcher);
+    page->held = !is_ready(launcher); // the old picture stays until then
 }
 
 static void on_tick(lv_timer_t *timer)
@@ -759,6 +878,15 @@ static void on_tick(lv_timer_t *timer)
     if (launcher_changed && front->app == launcher && front->next == NULL) {
         replace_launcher(front);
     }
+    if (front->held) {
+        if (is_ready(front->app)) {
+            begin(front);
+        } else if (front->noted != (front->app->boot.problem != NULL)) {
+            show_note(front, front->app->boot.problem); // NULL after "Try again"
+            front->noted = front->app->boot.problem != NULL;
+        }
+        return;
+    }
     if (front->screen) {
         update(front);
         return;
@@ -775,7 +903,7 @@ static void on_tick(lv_timer_t *timer)
     }
     if (front->stale && !front->loading) {
         front->stale = false;
-        ask_server(front, "screens", front->route, NULL);
+        ask_server(front->app, front, "screens", front->route, NULL);
     }
 }
 
@@ -792,6 +920,7 @@ void runtime_start(void)
 {
     launcher = load_app(packages_find("home"));
     loader_mark(launcher->id, launcher->name);
+    boot(launcher);
     open_page(launcher, "/");
     lv_timer_create(on_tick, TICK_MS, NULL);
     box_keys_set(on_press);

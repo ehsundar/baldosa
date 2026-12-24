@@ -2,8 +2,8 @@
   "id": "pomodoro",
   "name": "Pomodoro",
   "summary": "Focus timer with breaks and weekly statistics.",
-  "version": 6,
-  "api": 2,
+  "version": 7,
+  "api": 3,
   "permissions": ["storage", "timer", "screen"],
   "data": {
     "focus": 25,
@@ -15,6 +15,11 @@
     "round": 0,
     "resting": false,
     "long_rest": false
+  },
+  "boot": {
+    "sync": [
+      { "$if": "timer.running", "type": "call", "action_id": "system.screen.keep_on", "params": { "on": true } }
+    ]
   },
   "actions": {
     "start": [

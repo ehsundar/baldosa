@@ -17,7 +17,7 @@ extern "C" {
 // were built with. Add 1 whenever something is added, so that older systems refuse newer apps.
 // After an incompatible change, such as a removed function, a changed struct or another LVGL
 // version, also set BOX_API_OLDEST to the new number: all older apps then need to be rebuilt.
-#define BOX_API        5
+#define BOX_API        6
 #define BOX_API_OLDEST 1
 
 // ---- Start -----------------------------------------------------------------------------------

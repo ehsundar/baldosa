@@ -3,6 +3,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 #include "cJSON.h"
 
 #define RUNTIME_ICON "mosaic:icon/" // followed by an app's id: a picture that every screen can show
@@ -15,6 +16,15 @@ typedef struct {
     bool system;
     cJSON *package; // its own copy, because the installed one may be replaced while it runs
     cJSON *data;    // what it has saved
+    struct {
+        unsigned serial;  // requests know the app by this, because it may be gone when they are done
+        bool background;  // the part that is running: `sync` first, then `async`
+        int step;         // the next one
+        int requests;     // under way
+        uint32_t started;
+        const char *problem; // why `sync` ended early
+        bool done;
+    } boot;
 } app_t;
 
 // Shows the launcher. After packages_init().

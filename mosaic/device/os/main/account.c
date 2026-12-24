@@ -70,6 +70,9 @@ static bool take_answer(net_answer_t answer, bool alert)
     } else if (good) {
         strlcpy(code, text_of(json, "code"), sizeof(code));
         set_owner(text_of(json, "owner"));
+        if (text_of(json, "firmware")[0]) {
+            box_shared_set_text("firmware", text_of(json, "firmware"));
+        }
         if (text_of(json, "packages")[0]) {
             box_shared_set_text("packages", text_of(json, "packages"));
         }
@@ -157,6 +160,7 @@ void account_moved(void)
 {
     good_until = 0;
     box_shared_set_text("packages", "");
+    box_shared_set_text("firmware", "");
 }
 
 const char *account_token(void)

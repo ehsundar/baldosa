@@ -1,6 +1,6 @@
 # ADR-0051 · mosaic updates its own firmware from the bucket, released with everything else
 
-- **Status:** Accepted (the owner's direction; the details are this ADR's). The device's base, the server and the release step are built
+- **Status:** Accepted (the owner's direction; the details are this ADR's). Built, but for the admin section
 - **Date:** 2026-12-24
 - **Amended by:** [ADR-0052](0052-releases-on-github-from-a-tag.md): releases are built on GitHub, which has the key as a secret
 - **Builds on:** [ADR-0046](0046-mosaic-apps-as-modules-in-a-system-firmware.md) §5, [ADR-0011](0011-bucket-first-public-reads.md), [ADR-0024](0024-admin-site-assembled-from-app-sections.md), [ADR-0041](0041-every-queue-is-the-bus.md), [ADR-0050](0050-mosaic-apps-are-bui-packages.md)

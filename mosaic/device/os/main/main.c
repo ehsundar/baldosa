@@ -4,6 +4,7 @@
 #include <string.h>
 #include "account.h"
 #include "apps.h"
+#include "boot.h"
 #include "box_system.h"
 #include "bui.h"
 #include "esp_heap_caps.h"
@@ -19,7 +20,6 @@
 #include "system.h"
 #include "update.h"
 
-#define FIRST_SYNC_MS 3000 // after the start, so that the launcher is there first
 #define LOAD_STACK    6144
 
 // ---- Console commands, used by ./dev ----
@@ -122,13 +122,13 @@ static void on_notify(const char *args)
     }
 }
 
-// Replace the system: "update URL"
+// Replace the system: "update URL". Without one, look for a new version as "Check for updates" does.
 static void on_update(const char *args)
 {
     if (args[0]) {
         update_start(args);
     } else {
-        printf("#FAILED which address?\n");
+        sync_start(true);
     }
 }
 
@@ -180,14 +180,6 @@ static void report_crash(void)
                              : "It ran into a problem and was closed.");
 }
 
-static void on_first_sync(lv_timer_t *timer)
-{
-    char names[BOX_WIFI_MAX][BOX_WIFI_NAME_SIZE];
-    if (box_wifi_names(names) > 0) {
-        sync_start(false);
-    }
-}
-
 // Reads all apps while the display powers up, which is mostly waiting. Later it would make the splash screen
 // stutter: drawing stops whenever the flash is read.
 static void load_apps(void *main_task)
@@ -211,16 +203,18 @@ void app_main(void)
 
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY); // until all apps are loaded
     loader_init();
+    box_lock();
+    update_init();
+    boot_start(); // Wi-Fi is joined behind the splash screen, and nobody waits for it
+    box_unlock();
     splash_finish();
 
     box_lock();
     system_init();
-    update_init();
     report_crash();
     runtime_start();
     notify_init();
     box_home_set(runtime_go_home);
-    lv_timer_set_repeat_count(lv_timer_create(on_first_sync, FIRST_SYNC_MS, NULL), 1);
     box_console_add("push", on_push);
     box_console_add("screen", on_screen);
     box_console_add("open", on_open);

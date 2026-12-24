@@ -11,6 +11,7 @@
 #include "net.h"
 #include "packages.h"
 #include "runtime.h"
+#include "update.h"
 
 #define MAX_APPS     40
 #define REMOVED_SIZE 400 // ids of deleted apps the server does not know about yet, each with a comma
@@ -144,12 +145,13 @@ static int follow(const cJSON *wanted)
     return changes;
 }
 
-int sync_run(void)
+int sync_run(void) { return sync_with(account_register()); }
+
+int sync_with(bool registered)
 {
     char ids[MAX_APPS][16];
     int changes = 0;
     // The bucket is also asked when the server is down
-    bool registered = account_register();
     box_lock();
     int count = 0;
     for (int i = 0; i < packages_count() && count < MAX_APPS; i++) {
@@ -186,8 +188,11 @@ static void sync_job(void *tell)
 {
     const char *problem = net_join();
     int changes = problem ? -1 : sync_run();
+    bool update = tell && problem == NULL && update_check(true); // asks about the restart by itself
     box_lock();
-    if (tell) {
+    if (tell && update && changes <= 0) {
+        runtime_wait(false);
+    } else if (tell) {
         char text[64];
         snprintf(text, sizeof(text), changes == 1 ? "1 app is new or updated." : "%d apps are new or updated.", changes);
         runtime_wait(false);

@@ -8,6 +8,7 @@
 //! | `mosaic.notifications` | `messaging.device.notify` | [`notify_person`] |
 //! | `mosaic.notifications-fan-out` | `mosaic.notification.requested` | [`notify_audience`] |
 //! | `mosaic.notifications-prune` | `mosaic.notifications.prune`, a schedule | [`prune_notifications`] |
+//! | `mosaic.activity-prune` | `mosaic.activity.prune`, a schedule | [`prune_activity`] |
 
 use bus::{Bus, Ctx, Delivered, Every, HandlerError, HandlerResult, Outcome};
 use media::storage::{CACHE_MUTABLE, JSON, ObjectStore};
@@ -15,7 +16,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::{
-    SCHEMA,
+    SCHEMA, activity,
     app::AppState,
     events, firmware,
     notifications::{self, Audience, Notification},
@@ -49,6 +50,12 @@ pub async fn build(state: &AppState) -> Result<Bus, bus::Error> {
         "notifications-prune",
         events::NOTIFICATIONS_PRUNE,
         Every::secs(config.notifications.prune_secs),
+    )
+    .subscribe("activity-prune", events::ACTIVITY_PRUNE, prune_activity)
+    .schedule(
+        "activity-prune",
+        events::ACTIVITY_PRUNE,
+        Every::secs(config.activity.prune_secs),
     )
     .build()
     .await
@@ -182,6 +189,12 @@ pub async fn notify_audience(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     )
     .await?;
     Ok(Outcome::done_with(added))
+}
+
+pub async fn prune_activity(ctx: &mut Ctx, _msg: &Delivered) -> HandlerResult {
+    let keep_days = state(ctx)?.config.activity.keep_days;
+    let deleted = activity::prune(ctx.tx(), keep_days).await?;
+    Ok(Outcome::done_with(deleted))
 }
 
 pub async fn prune_notifications(ctx: &mut Ctx, _msg: &Delivered) -> HandlerResult {

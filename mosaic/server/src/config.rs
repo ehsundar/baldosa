@@ -34,6 +34,7 @@ pub struct Config {
     pub storage: StorageConfig,
     pub public: PublicConfig,
     pub notifications: NotificationConfig,
+    pub activity: ActivityConfig,
     pub bus: bus::Config,
     pub limits: Limits,
 }
@@ -53,6 +54,16 @@ pub struct PublicConfig {
     pub cdn_base_url: String,
     /// A URL, or a path on the platform's address as the device knows it.
     pub device_cdn: String,
+}
+
+/// `[activity]` (mosaic/docs/boot.md).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActivityConfig {
+    pub touch_secs: i64,
+    pub online_secs: i64,
+    pub keep_days: i32,
+    pub prune_secs: u64,
 }
 
 /// `[notifications]` (mosaic/docs/notifications.md).
@@ -196,6 +207,22 @@ impl Config {
         if !prefix.ends_with('/') || prefix.starts_with('/') {
             return Err(ConfigError::Invalid(
                 "storage.key_prefix is `name/` (no leading /, a trailing /)".into(),
+            ));
+        }
+        let a = &config.activity;
+        if a.touch_secs < 1 || a.keep_days < 1 || a.prune_secs < 1 {
+            return Err(ConfigError::Invalid(
+                "activity.touch_secs, .keep_days and .prune_secs are at least 1".into(),
+            ));
+        }
+        // Or devices on battery would look switched off between two polls
+        let slowest = config
+            .notifications
+            .battery_poll_secs
+            .max(config.notifications.poll_secs);
+        if a.online_secs <= i64::from(slowest) {
+            return Err(ConfigError::Invalid(
+                "activity.online_secs is more than the slowest notifications poll".into(),
             ));
         }
         let n = &config.notifications;

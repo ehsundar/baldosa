@@ -1,6 +1,6 @@
 # exports.S lists everything apps may use. It is generated from the headers and libraries.
 set(exports "${CMAKE_CURRENT_BINARY_DIR}/exports.S")
-idf_component_register(SRCS "main.c" "runtime.c" "template.c" "system.c" "notify.c" "packages.c" "sync.c" "update.c" "net.c"
+idf_component_register(SRCS "main.c" "boot.c" "runtime.c" "template.c" "system.c" "notify.c" "packages.c" "sync.c" "update.c" "net.c"
                             "account.c" "manifest.c" "apps.c" "loader.c" "tile.c" "splash.c" "wordmark.c" "${exports}"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES box bui ui esp_timer esp_http_client esp_app_format app_update mbedtls)

@@ -3,6 +3,7 @@
 //! (mosaic/docs/firmware.md); the notifications devices ask for (mosaic/docs/notifications.md).
 //! That system itself is in mosaic/device.
 
+pub mod activity;
 pub mod app;
 pub mod apps;
 pub mod builtin;

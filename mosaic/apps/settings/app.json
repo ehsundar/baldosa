@@ -2,8 +2,8 @@
   "id": "settings",
   "name": "Settings",
   "summary": "Sound, screen, Wi-Fi, apps and the account of this device.",
-  "version": 2,
-  "api": 2,
+  "version": 3,
+  "api": 3,
   "permissions": ["account", "settings", "wifi", "apps", "pairing"],
   "screens": {
     "/": {
@@ -97,6 +97,13 @@
               "type": "row",
               "title": "System",
               "trailing": { "type": "text", "text": "{{device.firmware}}" }
+            },
+            {
+              "type": "row",
+              "$if": "device.update",
+              "title": "Restart to update",
+              "subtitle": "Version {{device.update}} is ready",
+              "action": { "type": "call", "action_id": "system.update.restart" }
             }
           ]
         }

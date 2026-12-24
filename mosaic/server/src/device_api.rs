@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+    activity,
     app::AppState,
     apps,
     devices::{self, Device, Registration},
@@ -217,6 +218,16 @@ struct Notifications {
     battery_poll_secs: u32,
 }
 
+/// `POST /v1/device/starts`: once after every start, when there is a network. With or without an owner.
+pub async fn started(
+    State(state): State<AppState>,
+    Calling(d): Calling,
+    Json(s): Json<activity::Start>,
+) -> Result<StatusCode, ApiError> {
+    activity::started(&state, d.id, &s).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// `POST /v1/device/notifications`: what it has shown, and what it is to show. With or without an owner.
 pub async fn notifications(
     State(state): State<AppState>,
@@ -229,6 +240,7 @@ pub async fn notifications(
             "at most {max} ids in shown and in opened"
         )));
     }
+    activity::seen(&state, d.id).await?;
     notifications::report(&state, d.id, &r.shown, &r.opened).await?;
     Ok(answer(Notifications {
         notifications: notifications::waiting(&state, &d).await?,

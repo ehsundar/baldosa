@@ -12,7 +12,7 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 | --- | --- |
 | `../apps/<name>/` | Apps made of BUI screens, one `app.json` each, the launcher, settings and store too. **Read `docs/apps.md`** |
 | `../contracts/` | What the system offers to apps (`system.json`) and how placeholders work (`template.json`): the server and the firmware are held to both |
-| `os/` | The system firmware, the only ESP-IDF project: `runtime.c` runs apps, `system.c` is what they can use, `notify.c` shows notifications, `packages.c` and `sync.c` keep them, `loader.c` runs modules, `update.c` replaces the system itself |
+| `os/` | The system firmware, the only ESP-IDF project: `boot.c` is what every start does, `runtime.c` runs apps, `system.c` is what they can use, `notify.c` shows notifications, `packages.c` and `sync.c` keep them, `loader.c` runs modules, `update.c` replaces the system itself |
 | `apps/<name>/` | Native modules, for what BUI cannot draw. **Read `docs/modules.md`**. `apps/hello` is the starter that `./dev new` copies |
 | `board/` | Hardware settings (`sdkconfig.defaults`), partition layout and the tools behind `./dev` |
 | `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
@@ -67,7 +67,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 ## Rules for apps made of BUI screens
 
 - Start here. Write a module only for what BUI cannot draw.
-- What the buttons on the case do is `keys` of a screen, and what follows from something else is `actions` of the package: `docs/apps.md` §2.
+- What the buttons on the case do is `keys` of a screen, and what follows from something else is `actions` of the package: `docs/apps.md` §2. What it does when it opens is `boot`: `docs/boot.md`.
 - Raise `version` in `app.json` with every change that is released: the server publishes our apps when it starts, but only newer ones.
 - BUI gets no hardware. A new ability of the device is a value, a service or a sheet in `system.c`, behind a permission: `docs/apps.md` §4.
 - Changing `system.json` or the placeholder rules means changing both sides. `./dev test os` and `cargo test -p mosaic` run the shared cases.

@@ -246,7 +246,7 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `messaging.message.requested`, `messaging.dispatch.send.<channel>[.bulk]`, `messaging.campaign.started`, `messaging.campaign.page`, `messaging.provider.event` | messaging's own flow ([Messaging §7](../../messaging/docs/messaging.md#7-the-flow-on-the-bus)) | `messaging.message-plan`, `messaging.dispatch-send.*`, `messaging.campaign-*`, `messaging.dispatch-status` |
 | `messaging.device.notify` | messaging, in the transaction of the send: a notification for a person's mosaic devices ([Messaging §5a](../../messaging/docs/messaging.md#5a-the-device-channel)); key = user id | `mosaic.notifications` |
 | `mosaic.app.published`, `.withdrawn` | mosaic's store ([Apps](../../mosaic/docs/apps.md)); key = app id | `mosaic.packages`, `mosaic.packages-withdrawn` (write the bucket) |
-| `mosaic.app.installed`, `.uninstalled`, `.updated`; `mosaic.device.registered`, `.paired`, `.released`, `.renamed` | mosaic, in the transaction of the change; key = device id | none yet |
+| `mosaic.app.installed`, `.uninstalled`, `.updated`; `mosaic.device.registered`, `.started`, `.paired`, `.released`, `.renamed` | mosaic, in the transaction of the change; key = device id | none yet |
 | `mosaic.notification.requested` | mosaic's command `notify`, now or at a time ([Notifications](../../mosaic/docs/notifications.md)); no key | `mosaic.notifications-fan-out` |
 | `mosaic.notification.opened` | mosaic, when a notification is first opened on a device; key = device id | none yet |
 | `mosaic.notifications.prune` | mosaic's schedule `notifications-prune` (daily) | `mosaic.notifications-prune` |

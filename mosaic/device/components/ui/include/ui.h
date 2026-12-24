@@ -120,6 +120,10 @@ void ui_picker_push(const char *title, int min, int max, int step, int value, co
 void ui_confirm(const char *title, const char *message, const char *action,
                 void (*on_confirm)(void *user_data), void *user_data);
 
+// The same for something that is no loss: `accept` is not red, and `decline` says what happens otherwise.
+void ui_offer(const char *title, const char *message, const char *decline, const char *accept,
+              void (*on_accept)(void *user_data), void *user_data);
+
 // Tell the user about something that went wrong. Prefer showing it in the page itself.
 void ui_alert(const char *title, const char *message);
 
