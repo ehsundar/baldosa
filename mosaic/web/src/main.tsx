@@ -10,6 +10,7 @@ declare const __MOSAIC_VERSION__: string;
 createApp({
   appId: 'mosaic',
   name: 'mosaic',
+  icon: '/icons/app/devices.svg',
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/mosaic/api',
   version: __MOSAIC_VERSION__,

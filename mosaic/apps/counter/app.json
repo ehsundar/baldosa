@@ -2,7 +2,7 @@
   "id": "counter",
   "name": "Counter",
   "summary": "Counts anything, one tap at a time, and remembers it.",
-  "version": 2,
+  "version": 3,
   "api": 2,
   "permissions": ["storage"],
   "data": { "count": 0 },

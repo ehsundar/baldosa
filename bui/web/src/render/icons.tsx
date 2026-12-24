@@ -1,116 +1,15 @@
-/** BUI's shared icon set (bui/docs/server-driven-ui.md §4.2) drawn with lucide icons, as shadcn does. */
-import {
-  Archive,
-  ArrowLeft,
-  Ellipsis,
-  Filter,
-  Folder,
-  Inbox,
-  Star,
-  Tag,
-  Undo2,
-  Printer,
-  Calendar,
-  Check,
-  ChevronRight,
-  CircleAlert,
-  Clock,
-  Coins,
-  Copy,
-  ExternalLink,
-  Eye,
-  EyeOff,
-  Flag,
-  Gift,
-  Grid3x3,
-  History,
-  Image,
-  Info,
-  Link,
-  LogIn,
-  LogOut,
-  Mail,
-  MapPin,
-  Menu,
-  Palette,
-  Pencil,
-  Phone,
-  Plus,
-  RefreshCw,
-  Search,
-  Settings,
-  Share2,
-  ShieldCheck,
-  Lock,
-  Ticket,
-  Trash2,
-  TriangleAlert,
-  User,
-  Wallet,
-  X,
-  type LucideIcon,
-  type LucideProps,
-} from 'lucide-react';
-
-const ICONS: Readonly<Record<string, LucideIcon>> = {
-  add: Plus,
-  admin: ShieldCheck,
-  back: ArrowLeft,
-  calendar: Calendar,
-  check: Check,
-  chevron_right: ChevronRight,
-  clock: Clock,
-  close: X,
-  coin: Coins,
-  colour: Palette,
-  copy: Copy,
-  delete: Trash2,
-  edit: Pencil,
-  error: CircleAlert,
-  external: ExternalLink,
-  flag: Flag,
-  gift: Gift,
-  grid: Grid3x3,
-  hide: EyeOff,
-  history: History,
-  image: Image,
-  info: Info,
-  link: Link,
-  location: MapPin,
-  lock: Lock,
-  mail: Mail,
-  menu: Menu,
-  phone: Phone,
-  refresh: RefreshCw,
-  search: Search,
-  settings: Settings,
-  share: Share2,
-  show: Eye,
-  sign_in: LogIn,
-  sign_out: LogOut,
-  ticket: Ticket,
-  user: User,
-  wallet: Wallet,
-  warning: TriangleAlert,
-  // BUI 1.1
-  archive: Archive,
-  filter: Filter,
-  folder: Folder,
-  inbox: Inbox,
-  more: Ellipsis,
-  star: Star,
-  tag: Tag,
-  undo: Undo2,
-  print: Printer,
-};
+/** BUI's shared icon set (bui/docs/server-driven-ui.md §4.2) in Baldosa's own drawings (docs/baldosa-logo). */
+import { BaldosaIcon, isBaldosaIcon, type BaldosaIconName } from './baldosa-icons';
+import type { SVGProps } from 'react';
 
 /** Whether `name` is an icon this client knows (an unknown icon renders nothing, §9). */
-export function knownIcon(name: unknown): name is string {
-  return typeof name === 'string' && Object.hasOwn(ICONS, name);
+export function knownIcon(name: unknown): name is BaldosaIconName {
+  return isBaldosaIcon(name);
 }
 
-export function BuiIcon({ icon, ...props }: { icon: unknown } & LucideProps) {
-  if (!knownIcon(icon)) return null;
-  const Icon = ICONS[icon];
-  return Icon ? <Icon aria-hidden="true" {...props} /> : null;
+export function BuiIcon({
+  icon,
+  ...props
+}: { icon: unknown; size?: number | string } & SVGProps<SVGSVGElement>) {
+  return knownIcon(icon) ? <BaldosaIcon icon={icon} {...props} /> : null;
 }

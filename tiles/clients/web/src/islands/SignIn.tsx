@@ -4,7 +4,7 @@
  * origin), which comes back to `return_to`: the page they were on.
  */
 import { useState } from 'react';
-import { LogIn } from 'lucide-react';
+import { BuiIcon } from '@ehsandar/bui';
 import { Button } from '@ehsandar/bui/components/ui/button';
 
 export interface SignInServices {
@@ -47,7 +47,7 @@ export function makeSignIn(services: SignInServices) {
               )(href);
             }}
           >
-            <LogIn />
+            <BuiIcon icon="sign_in" />
             Sign in
           </a>
         </Button>

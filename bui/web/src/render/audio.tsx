@@ -2,7 +2,7 @@
  * The `audio` island (bui/docs/server-driven-ui.md §4.2): plays a recording that only the signed-in person may hear, so
  * it is fetched with their access token, and only once they want to hear it.
  */
-import { Play } from 'lucide-react';
+import { BuiIcon } from './icons';
 import { useEffect, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { useBuiEnv, type IslandProps } from './context';
@@ -38,7 +38,8 @@ export function AudioIsland({ props }: IslandProps<AudioProps>) {
   };
   return (
     <Button variant="secondary" disabled={state === 'loading'} onClick={() => void load()}>
-      <Play aria-hidden /> {state === 'failed' ? `${props.label}: try again` : props.label}
+      <BuiIcon icon="play" aria-hidden />{' '}
+      {state === 'failed' ? `${props.label}: try again` : props.label}
     </Button>
   );
 }

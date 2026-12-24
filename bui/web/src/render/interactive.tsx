@@ -2,7 +2,6 @@
  * Interactive components (bui/docs/server-driven-ui.md §4.2): `button`, `icon_button`, `link`, `form`.
  */
 import type { SyntheticEvent } from 'react';
-import { Check } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import {
   DropdownMenu,
@@ -155,7 +154,7 @@ function MenuEntry({ item }: { item: MenuItemData }) {
     >
       {knownIcon(item.icon) ? <BuiIcon icon={item.icon} /> : null}
       <span className="flex-1">{str(item.label)}</span>
-      {item.checked === true && <Check aria-label="Selected" />}
+      {item.checked === true && <BuiIcon icon="check" aria-label="Selected" />}
     </DropdownMenuItem>
   );
 }

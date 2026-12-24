@@ -7,7 +7,8 @@ workflow ships this directory (without this README) as the `landing` release to
 
 It also holds what makes the whole site one installable web app, linked from every app's `index.html`:
 `manifest.webmanifest` (scope `/`, start `/`, shortcuts to the apps), `favicon.ico` and `icons/`. The icons and the logo are copies of
-the brand's files in [`docs/baldosa-logo/`](../docs/baldosa-logo/README.md): change them there and copy them here.
+the brand's files in [`docs/baldosa-logo/`](../docs/baldosa-logo/README.md): change them there and copy them here. The SVGs in
+`icons/app/` differ in one thing, round corners (`rx="27"` on the first `rect`), because browser tabs do not cut them.
 
 Preview locally: `python3 -m http.server -d landing 3000`, then http://localhost:8000/ through the dev
 gateway (`just infra-up`).

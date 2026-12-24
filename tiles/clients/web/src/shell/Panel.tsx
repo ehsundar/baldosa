@@ -7,7 +7,7 @@
  * Focus: a newly shown screen focuses its title; closing the panel gives focus back.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, X } from 'lucide-react';
+import { BuiIcon } from '@ehsandar/bui';
 import { BuiScreen, type Detent } from '@ehsandar/bui';
 import { Button } from '@ehsandar/bui/components/ui/button';
 import { Spinner } from '@ehsandar/bui/components/ui/spinner';
@@ -165,14 +165,14 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
                   leading={
                     back ? (
                       <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack}>
-                        <ArrowLeft />
+                        <BuiIcon icon="back" />
                       </Button>
                     ) : null
                   }
                   trailing={
                     close ? (
                       <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
-                        <X />
+                        <BuiIcon icon="close" />
                       </Button>
                     ) : null
                   }

@@ -3,7 +3,6 @@
  * `divider`, `card` (bui/docs/server-driven-ui.md §4.2), on shadcn's Item, Card and Separator.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, ExternalLink } from 'lucide-react';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent } from '../components/ui/card';
 import {
@@ -225,10 +224,18 @@ export function Row({
       <ItemActions>
         <RowTrailing row={row} />
         {isObject(action) && action.type === 'navigate' && (
-          <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+          <BuiIcon
+            icon="chevron_right"
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
         )}
         {isObject(action) && action.type === 'open_url' && (
-          <ExternalLink className="size-4 text-muted-foreground" aria-label="Opens in a new tab" />
+          <BuiIcon
+            icon="external"
+            className="size-4 text-muted-foreground"
+            aria-label="Opens in a new tab"
+          />
         )}
       </ItemActions>
     </>

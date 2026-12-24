@@ -15,8 +15,8 @@
     { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "shortcuts": [
-    { "name": "Baldosa", "url": "/tiles/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Finexito", "url": "/todos/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Blog", "url": "/c/blog", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Baldosa", "url": "/tiles/", "icons": [{ "src": "/icons/app/tiles.png", "sizes": "124x124" }] },
+    { "name": "Finexito", "url": "/todos/", "icons": [{ "src": "/icons/app/finexito.png", "sizes": "124x124" }] },
+    { "name": "Blog", "url": "/c/blog", "icons": [{ "src": "/icons/app/blog.png", "sizes": "124x124" }] }
   ]
 }

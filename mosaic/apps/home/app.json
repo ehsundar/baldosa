@@ -2,7 +2,7 @@
   "id": "home",
   "name": "mosaic",
   "summary": "The home screen: the time and every app.",
-  "version": 2,
+  "version": 3,
   "api": 5,
   "permissions": ["apps"],
   "screens": {

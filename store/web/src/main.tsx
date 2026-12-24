@@ -11,6 +11,7 @@ declare const __STORE_VERSION__: string;
 createApp({
   appId: 'store',
   name: 'Store',
+  icon: '/icons/app/store.svg',
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/store/api',
   version: __STORE_VERSION__,

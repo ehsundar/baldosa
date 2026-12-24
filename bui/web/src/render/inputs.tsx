@@ -4,7 +4,7 @@
  * the server's answer is authoritative.
  */
 import { useId } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { BuiIcon } from './icons';
 import { Button } from '../components/ui/button';
 import {
   Field,
@@ -267,7 +267,7 @@ export function StepperNode({ node }: { node: ComponentOf<'stepper'> }) {
             set(value - step);
           }}
         >
-          <Minus />
+          <BuiIcon icon="minus" />
         </Button>
         <Input
           id={id}
@@ -293,7 +293,7 @@ export function StepperNode({ node }: { node: ComponentOf<'stepper'> }) {
             set(value + step);
           }}
         >
-          <Plus />
+          <BuiIcon icon="add" />
         </Button>
       </div>
       <Described id={id} help={null} error={error} />

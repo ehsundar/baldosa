@@ -11,6 +11,7 @@ declare const __CMS_VERSION__: string;
 createApp({
   appId: 'cms',
   name: 'baldosa.app',
+  icon: '/icons/app/blog.svg',
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/c/api',
   version: __CMS_VERSION__,

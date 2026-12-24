@@ -1,13 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 124">
-  <defs>
-    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9B7BFF"/><stop offset="1" stop-color="#4A35D9"/></linearGradient>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#000" flood-opacity="0.32"/></filter>
-    <linearGradient id="skin" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="98"><stop offset="0" stop-color="#FFE27A"/><stop offset="1" stop-color="#FFB21E"/></linearGradient>
-  </defs>
-  <rect width="124" height="124" fill="url(#back)"/>
-  <g transform="rotate(-16 62 66) translate(1 2)">
-    <g filter="url(#shadow)"><g fill="none" stroke="url(#skin)" stroke-linecap="round"><path d="M44 60V36M56 54V27M68 54V29M80 60V38" stroke-width="10.6"/><path d="M42 76L29 63" stroke-width="12"/></g><g fill="url(#skin)"><path d="M38.7 56H85.3V72a23.3 25 0 0 1-46.6 0z"/></g></g>
-    <path d="M54 88c-1-9 4-15 13-17" fill="none" stroke="#E08A00" stroke-opacity="0.6" stroke-width="2.5" stroke-linecap="round"/>
-  </g>
-  <path d="M88 25a24 24 0 0 1 13 14M93 14a36 36 0 0 1 18 19M27 88a24 24 0 0 0 12 12" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="4.5" stroke-linecap="round"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 124"><rect x="0" y="0" width="124" height="124" rx="0" fill="#E3C47E"/><g transform="rotate(-10 62 62)"><rect x="37" y="38" width="12.5" height="46" rx="6.2" fill="#0B1310"/><rect x="51.5" y="28" width="12.5" height="56" rx="6.2" fill="#0B1310"/><rect x="66" y="31" width="12.5" height="53" rx="6.2" fill="#0B1310"/><rect x="80.5" y="40" width="12.5" height="44" rx="6.2" fill="#0B1310"/><rect x="37" y="62" width="56" height="40" rx="16" fill="#0B1310"/><path d="M42 83L25 66" fill="none" stroke="#0B1310" stroke-width="12.5" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="rotate(-10 62 62)"><rect x="56" y="74" width="15" height="15" rx="4" fill="#E3C47E"/></g></svg>

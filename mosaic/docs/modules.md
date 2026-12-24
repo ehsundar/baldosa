@@ -22,7 +22,7 @@ The folder's name is the app's id: a-z, 0-9 and `_`, at most 15 characters. It m
 ```
 
 ```bash
-rm apps/my_app/icon.svg && ./dev icon my_app timer '#FF453A'
+rm apps/my_app/icon.svg && ./dev icon my_app timer '#D4B26A'
 ```
 
 ```bash
@@ -133,10 +133,10 @@ Every app sees only its own folder. What is in the device is deleted with the ap
 Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to update `icon.png`. Icons of apps made of BUI screens are drawn the same way.
 
 - Fill the whole square and leave the corners alone: the system rounds them.
-- Use a vertical gradient as background, lighter at the top, and one large object of about 80 pixels in front of it with a soft shadow. The existing icons share the same shadow.
-- Keep details at least 2 pixels wide. The home screen shows the icon at 104 pixels, the store at 72.
+- One flat ground in a colour of the brand, one main shape and one or two small accents, on a grid of 3 × 3 tiles: [how to draw one](../../docs/baldosa-logo/guide/app-icons.png). No gradients, shadows or outlines, and no night (`#0B1310`) as the ground, because the screen is black.
+- Keep details at least 3 pixels wide. The home screen shows the icon at 104 pixels, the store at 72.
 
-`./dev icon my_app <name> <colour>` creates a simple `icon.svg` with a white Phosphor symbol to start with.
+`./dev icon my_app <name> <colour>` creates a simple `icon.svg` with a dark Phosphor symbol to start with, for example on gold, `'#D4B26A'`. The existing icons are copies from [`docs/baldosa-logo/icons/app/`](../../docs/baldosa-logo/README.md#icons).
 
 ## Life of an app
 

@@ -4,7 +4,7 @@
  * confirmations. All behaviour is in `ShellController`; this only draws its snapshot.
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { Bell, Grid3x3, Image, LogIn, Wallet } from 'lucide-react';
+import { BuiIcon } from '@ehsandar/bui';
 import {
   BrandMark,
   BuiEnvProvider,
@@ -147,17 +147,17 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
       )}
     >
       <div className="flex items-center gap-1 rounded-2xl border bg-background/90 p-1 shadow-lg backdrop-blur">
-        {tab('wall', 'Wall', <Grid3x3 className="size-5" />, null)}
+        {tab('wall', 'Wall', <BuiIcon icon="grid" className="size-5" />, null)}
         {user ? (
           <>
-            {tab('tiles', 'My tiles', <Image className="size-5" />, MY_TILES_ROUTE)}
-            {tab('wallet', 'Wallet', <Wallet className="size-5" />, WALLET_ROUTE)}
+            {tab('tiles', 'My tiles', <BuiIcon icon="image" className="size-5" />, MY_TILES_ROUTE)}
+            {tab('wallet', 'Wallet', <BuiIcon icon="wallet" className="size-5" />, WALLET_ROUTE)}
             {snap.unread !== null &&
               tab(
                 'inbox',
                 'Inbox',
                 <span className="relative">
-                  <Bell className="size-5" />
+                  <BuiIcon icon="bell" className="size-5" />
                   {snap.unread > 0 && (
                     <span
                       aria-hidden="true"
@@ -184,7 +184,7 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
             )}
           </>
         ) : (
-          tab('sign_in', 'Sign in', <LogIn className="size-5" />, null)
+          tab('sign_in', 'Sign in', <BuiIcon icon="sign_in" className="size-5" />, null)
         )}
       </div>
     </nav>

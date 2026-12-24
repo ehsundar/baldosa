@@ -10,6 +10,7 @@ declare const __TODOS_VERSION__: string;
 createApp({
   appId: 'todos',
   name: 'Finexito',
+  icon: '/icons/app/finexito.svg',
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/todos/api',
   version: __TODOS_VERSION__,

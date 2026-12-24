@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Regenerates the .c fonts in this folder. Only needed to change sizes, characters or icons.
-# Text: Inter (OFL-1.1). Icons: Phosphor (MIT). Needs node and uv.
+# Text: Inter (OFL-1.1). Icons: Baldosa's own (docs/baldosa-logo), and Phosphor (MIT) for what those lack. Needs node and uv.
 set -euo pipefail
 out=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
@@ -50,11 +50,12 @@ convert ui_font_title    38 --font "$inter-700-normal.woff" "${text[@]}"
 convert ui_font_number   64 --font digits.ttf -r '0x20,0x25,0x2B-0x3A,0x68,0x6D,0x73'
 convert ui_font_display 116 --font digits.ttf -r '0x20,0x2D,0x2E,0x30-0x3A'
 
-# Codes are listed in ../include/ui_icons.h. Solid shapes come from Fill, line shapes from Bold.
-fill='0xE3D0,0xE39E,0xE5A6,0xE46C,0xE272,0xE150,0xE44A,0xE45A,0xE472,0xE0CE,0xE2DE,0xE19A,0xE0C2,0xE330,0xE470,0xE0AE,0xE52E,0xE1B6'
-bold='0xE038,0xE138,0xE13A,0xE182,0xE4F6,0xE3D4,0xE32A,0xE4EA'
+# Codes are listed in ../include/ui_icons.h. Of Phosphor, solid shapes come from Fill, line shapes from Bold.
+own='0xE3D0,0xE39E,0xE272,0xE44A,0xE472,0xE0CE,0xE19A,0xE138,0xE13A,0xE182,0xE4F6,0xE3D4,0xE32A'
+fill='0xE5A6,0xE46C,0xE150,0xE45A,0xE2DE,0xE0C2,0xE330,0xE470,0xE0AE,0xE52E,0xE1B6'
+bold='0xE038,0xE4EA'
 for size in 32 48; do
-    convert "ui_font_icons_$size" "$size" --font "$phosphor/fill/Phosphor-Fill.ttf" -r "$fill" \
+    convert "ui_font_icons_$size" "$size" --font "$out/../../../../../docs/baldosa-logo/icons/baldosa-icons.ttf" -r "$own" --font "$phosphor/fill/Phosphor-Fill.ttf" -r "$fill" \
         --font "$phosphor/bold/Phosphor-Bold.ttf" -r "$bold"
 done
 

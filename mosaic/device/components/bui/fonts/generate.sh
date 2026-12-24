@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Regenerates the icon font and its table. Only needed when BUI gets new icons.
-# BUI's name = Phosphor's name (MIT, licence in ../../ui/fonts). Needs node.
+# Regenerates the icon font and its table. Only needed when BUI gets new icons or docs/baldosa-logo changes.
+# BUI's name = Phosphor's name: Baldosa's own font has the codes of Phosphor. Needs node.
 set -euo pipefail
 cd "$(dirname "$0")"
 out=$PWD
@@ -35,4 +35,4 @@ collect fill "$fill"; fill_codes=$codes
 collect bold "$bold"; bold_codes=$codes
 npx --yes lv_font_conv@1.5.3 --bpp 4 --size 32 --format lvgl --no-compress --lv-include lvgl.h \
     --lv-font-name bui_font_icons -o "$out/bui_font_icons.c" \
-    --font "$phosphor/fill/Phosphor-Fill.ttf" -r "$fill_codes" --font "$phosphor/bold/Phosphor-Bold.ttf" -r "$bold_codes"
+    --font "$out/../../../../../docs/baldosa-logo/icons/baldosa-icons.ttf" -r "$fill_codes,$bold_codes"

@@ -14,3 +14,8 @@ export function BrandMark({ className = 'size-6' }: { className?: string }) {
     </svg>
   );
 }
+
+/** An app's own icon, or the platform's symbol. Decorative, like that. */
+export function AppMark({ icon }: { icon?: string | undefined }) {
+  return icon ? <img src={icon} alt="" className="size-6 shrink-0" /> : <BrandMark />;
+}

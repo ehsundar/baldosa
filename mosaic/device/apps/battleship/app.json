@@ -1,7 +1,7 @@
 {
   "name": "Battleship",
   "summary": "Tilt to steer through the asteroids. There are never enough shots for all of them.",
-  "version": 1,
+  "version": 2,
   "screens": {
     "/": {
       "title": "Battleship",

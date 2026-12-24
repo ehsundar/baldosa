@@ -2,7 +2,7 @@
   "id": "timer",
   "name": "Timer",
   "summary": "A kitchen timer. It rings even when another app is open.",
-  "version": 2,
+  "version": 3,
   "api": 2,
   "permissions": ["timer"],
   "actions": {

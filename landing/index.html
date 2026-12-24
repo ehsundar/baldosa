@@ -22,9 +22,10 @@
     p { color: var(--muted); margin: 0 0 2.5rem; }
     ul { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
     li { border-bottom: 1px solid var(--line); }
-    a { display: flex; justify-content: space-between; gap: 1rem; padding: 1rem 0; color: inherit; text-decoration: none; }
-    a:hover span:first-child, a:focus-visible span:first-child { text-decoration: underline; text-underline-offset: 0.2em; }
-    a span:last-child { color: var(--muted); }
+    a { display: flex; align-items: center; gap: 0.875rem; padding: 1rem 0; color: inherit; text-decoration: none; }
+    a:hover img + span, a:focus-visible img + span { text-decoration: underline; text-underline-offset: 0.2em; }
+    a img { width: 2.25rem; height: 2.25rem; }
+    a span:last-child { color: var(--muted); margin-left: auto; text-align: right; }
   </style>
 </head>
 <body>
@@ -35,9 +36,9 @@
     </picture></h1>
     <p>Small apps, one sign-in.</p>
     <ul>
-      <li><a href="/tiles/"><span>Baldosa</span><span>a wall of tiles you can rent</span></a></li>
-      <li><a href="/todos/"><span>Finexito</span><span>a task manager</span></a></li>
-      <li><a href="/c/"><span>Blog</span><span>notes on how this is built</span></a></li>
+      <li><a href="/tiles/"><img src="/icons/favicon.svg" alt=""><span>Baldosa</span><span>a wall of tiles you can rent</span></a></li>
+      <li><a href="/todos/"><img src="/icons/app/finexito.svg" alt=""><span>Finexito</span><span>a task manager</span></a></li>
+      <li><a href="/c/"><img src="/icons/app/blog.svg" alt=""><span>Blog</span><span>notes on how this is built</span></a></li>
     </ul>
   </main>
 </body>

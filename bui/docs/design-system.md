@@ -70,7 +70,11 @@ Rules:
   A different cursor on purpose (the wall's grab, the colour field's crosshair) is a utility class.
 - The site is one installable web app: every app's `index.html` links the shared icons and
   `/manifest.webmanifest` from `landing/` (see its README). The brand is [`docs/baldosa-logo/`](../../docs/baldosa-logo/README.md);
-  the shell shows its symbol with `BrandMark` (`bui/web/src/shell/brand.tsx`).
+  the shell shows its symbol with `BrandMark` (`bui/web/src/shell/brand.tsx`), or the app's own icon (`icon` of `createApp`, from
+  `landing/icons/app/`).
+- BUI's icons are Baldosa's own drawings (`BuiIcon`, `bui/web/src/render/baldosa-icons.tsx`, a copy from `docs/baldosa-logo/icons/`), in our own
+  components too. Lucide stays only where Baldosa has no drawing, and inside shadcn's components. The small lit tile is gold on dark
+  and the colour of the text elsewhere (`--icon-lit`).
 
 ## 4. The wall
 

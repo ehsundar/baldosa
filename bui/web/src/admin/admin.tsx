@@ -12,7 +12,7 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { LogIn, LogOut } from 'lucide-react';
+import { BuiIcon } from '../render/icons';
 import { Button } from '../components/ui/button';
 import { Skeleton } from '../components/ui/skeleton';
 import { isRoute } from '../protocol/api';
@@ -207,7 +207,7 @@ export function AdminApp({ config }: { config: AdminConfig }) {
       return (
         <Notice title="Sign in to continue" message="The admin site needs you to be signed in.">
           <Button onClick={signIn}>
-            <LogIn />
+            <BuiIcon icon="sign_in" />
             Sign in
           </Button>
         </Notice>
@@ -236,7 +236,7 @@ export function AdminApp({ config }: { config: AdminConfig }) {
             message="Your account has no admin access to any app. Ask an admin for a role."
           >
             <Button variant="outline" onClick={() => void signOut()}>
-              <LogOut />
+              <BuiIcon icon="sign_out" />
               Sign out
             </Button>
           </Notice>
@@ -246,6 +246,7 @@ export function AdminApp({ config }: { config: AdminConfig }) {
           config={{
             appId,
             name,
+            icon: '/icons/app/admin.svg',
             basePath: normaliseBase(config.basePath),
             apiBaseUrl: shown[0]?.app.api ?? '/',
             version: config.version,

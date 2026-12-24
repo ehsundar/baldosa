@@ -49,6 +49,8 @@
 /* Dark mode follows the system unless the app forces a class. */
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
+    /* The small lit tile in Baldosa's icons: gold only on dark, it is too pale elsewhere (docs/baldosa-logo). */
+    --icon-lit: #e3c47e;
     --background: oklch(0.145 0 0);
     --foreground: oklch(0.985 0 0);
     --card: oklch(0.205 0 0);
@@ -267,4 +269,9 @@
     color: inherit;
     text-decoration: none;
   }
+}
+
+/* Buttons and badges with a ground of their own */
+:is([data-variant='default'], [data-variant='destructive']) {
+  --icon-lit: currentColor;
 }

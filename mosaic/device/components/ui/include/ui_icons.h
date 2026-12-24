@@ -1,4 +1,4 @@
-// Phosphor icons in UTF-8. To add one, put its code in fonts/generate.sh, run it, and list it here.
+// Icons in UTF-8, with the codes of Phosphor. To add one, put its code in fonts/generate.sh, run it, and list it here.
 #pragma once
 
 #define UI_ICON_PLAY       "\xEE\x8F\x90" // E3D0

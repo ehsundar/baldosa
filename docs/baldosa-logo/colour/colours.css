@@ -1,0 +1,20 @@
+/* Baldosa colours */
+:root {
+  color-scheme: dark;
+
+  --baldosa-night: #0b1310; /* Page and screen background */
+  --baldosa-tile: #1f2a24; /* Cards, panels, unlit tiles */
+  --baldosa-glow: #3a3a29; /* Hover and selected surfaces */
+  --baldosa-gold-dim: #8a7a4e; /* Borders, lines, inactive icons */
+  --baldosa-gold: #d4b26a; /* Links, small lit tiles, main buttons */
+  --baldosa-gold-bright: #e3c47e; /* The one brightest thing, headings */
+  --baldosa-cream: #ece4d0; /* Name and body text */
+  --baldosa-rose: #c4887a; /* A tiny warm accent */
+  --baldosa-slate: #6f7a70; /* A tiny cool accent, dividers */
+}
+
+/* Starting point for the site */
+body { background: var(--baldosa-night); color: var(--baldosa-cream); }
+a { color: var(--baldosa-gold); }
+a:hover { color: var(--baldosa-gold-bright); }
+:focus-visible { outline: 2px solid var(--baldosa-gold-bright); outline-offset: 2px; }

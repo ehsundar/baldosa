@@ -2,7 +2,7 @@
   "id": "settings",
   "name": "Settings",
   "summary": "Sound, screen, Wi-Fi, apps and the account of this device.",
-  "version": 6,
+  "version": 7,
   "api": 5,
   "permissions": ["account", "settings", "wifi", "apps", "pairing"],
   "screens": {

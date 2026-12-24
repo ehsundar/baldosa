@@ -16,7 +16,8 @@
  * accents to `colour_picker` (`form-link.ts`).
  */
 import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Image, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { BuiIcon } from '@ehsandar/bui';
 import { useField, type IslandProps } from '@ehsandar/bui';
 import { Badge } from '@ehsandar/bui/components/ui/badge';
 import { Button } from '@ehsandar/bui/components/ui/button';
@@ -679,7 +680,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                         disabled={inFlight || preparing}
                         onClick={() => void recrop(item.key)}
                       >
-                        <Pencil />
+                        <BuiIcon icon="edit" />
                       </Button>
                     ) : (
                       <Button
@@ -694,7 +695,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                           openPicker(item.key);
                         }}
                       >
-                        <Image />
+                        <BuiIcon icon="image" />
                       </Button>
                     )}
                     {phase === 'failed' && s?.retryable && (
@@ -707,7 +708,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                         title="Retry"
                         onClick={() => void item.job?.retry()}
                       >
-                        <RefreshCw />
+                        <BuiIcon icon="refresh" />
                       </Button>
                     )}
                     {phase === 'processing' && s?.slow && (
@@ -720,7 +721,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                         title="Check again"
                         onClick={() => void item.job?.checkAgain()}
                       >
-                        <RefreshCw />
+                        <BuiIcon icon="refresh" />
                       </Button>
                     )}
                     <Button
@@ -736,7 +737,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                         remove(item.key);
                       }}
                     >
-                      {inFlight ? <X /> : <Trash2 />}
+                      {inFlight ? <BuiIcon icon="close" /> : <BuiIcon icon="delete" />}
                     </Button>
                   </div>
                 </li>
@@ -756,7 +757,7 @@ export function makeImageUpload(services: ImageUploadServices) {
               openPicker(null);
             }}
           >
-            <Plus />
+            <BuiIcon icon="add" />
             {list.length === 0 ? 'Add a picture' : 'Add another picture'}
           </Button>
           <span className="text-xs text-muted-foreground">or drop or paste one here</span>

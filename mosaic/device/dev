@@ -21,7 +21,7 @@ Native modules, in apps, for example hello:
   icon <app>             Turn its icon.svg into icon.png
   icon <app> <name> <colour>
                          Make a simple icon first, from a picture on
-                         phosphoricons.com and a colour such as '#FF453A'
+                         phosphoricons.com and a colour such as '#D4B26A'
 
 The system, called "os":
   build os               Compile. Needed once before building apps
@@ -200,7 +200,7 @@ test)
 icon)
     if is_bui_app "$1"; then dir=../apps/$1; else dir=$(app_dir "$1"); fi
     if [ -n "$2" ]; then
-        [[ "$3" =~ ^#[0-9A-Fa-f]{6}$ ]] || die "which colour? For example: ./dev icon $1 $2 '#FF453A'"
+        [[ "$3" =~ ^#[0-9A-Fa-f]{6}$ ]] || die "which colour? For example: ./dev icon $1 $2 '#D4B26A'"
         board/icon.sh --new "$2" "$3" "$dir/icon.svg"
     fi
     [ -f "$dir/icon.svg" ] || die "$dir has no icon.svg. Draw one, or use: ./dev icon $1 <name> <colour>"

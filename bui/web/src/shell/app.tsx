@@ -9,7 +9,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { toast as sonner } from 'sonner';
-import { ArrowLeft, Bell, LogIn, LogOut, Menu, X } from 'lucide-react';
 import { Button } from '../components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../components/ui/dialog';
 import {
@@ -39,7 +38,7 @@ import type { BuiHost } from '../render/host';
 import { BuiIcon } from '../render/icons';
 import { BuiScreen } from '../render/screen';
 import { BuiAvatar } from '../render/values';
-import { BrandMark } from './brand';
+import { AppMark } from './brand';
 import { useConfirm } from './confirm';
 import { useThemeStyle } from './theme';
 import { showToast } from './toast';
@@ -77,6 +76,8 @@ export interface AppConfig {
   readonly appId: string;
   /** Shown in the chrome and the document title. */
   readonly name: string;
+  /** Its icon, a path on the origin. Default: the platform's symbol. */
+  readonly icon?: string;
   /** The app's path on the origin, normally `import.meta.env.BASE_URL` (`/todos/`). */
   readonly basePath: string;
   /** The app's API through the gateway, e.g. `/todos/api` (routes outside every mount). */
@@ -494,7 +495,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
           history.back();
         }}
       >
-        <ArrowLeft />
+        <BuiIcon icon="back" />
       </Button>
     ) : null;
 
@@ -550,7 +551,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
                     closeLayer(stackRef.current, o.layer);
                   }}
                 >
-                  <X />
+                  <BuiIcon icon="close" />
                 </Button>
               }
             />
@@ -623,7 +624,7 @@ function EntryView({
               host.signIn(null);
             }}
           >
-            <LogIn />
+            <BuiIcon icon="sign_in" />
             Sign in
           </Button>
         </Notice>
@@ -777,7 +778,7 @@ function InboxBell({
           void host.navigate(bell.route, 'root');
         }}
       >
-        <Bell />
+        <BuiIcon icon="bell" />
         {n > 0 && (
           <span
             aria-hidden="true"
@@ -811,7 +812,7 @@ function Sidebar({
       className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex"
     >
       <div className="flex items-center gap-2 py-3.5 pr-2 pl-4">
-        <BrandMark />
+        <AppMark icon={config.icon} />
         <span className="flex-1 truncate text-base font-semibold tracking-tight">
           {config.name}
         </span>
@@ -911,7 +912,7 @@ function MobileTopBar({
       className="flex items-center justify-between gap-2 border-b px-4 py-2 md:hidden"
     >
       {grouped(nav) && <NavMenu nav={nav} route={route} host={host} />}
-      <BrandMark />
+      <AppMark icon={config.icon} />
       <span className="flex-1 font-semibold tracking-tight">{config.name}</span>
       <InboxBell bell={bell} route={route} host={host} base={normaliseBase(config.basePath)} />
       <AccountMenu user={user} host={host} />
@@ -924,7 +925,7 @@ function NavMenu({ nav, route, host }: { nav: readonly NavItem[]; route: string;
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Menu">
-          <Menu />
+          <BuiIcon icon="menu" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-[80svh] w-64 overflow-y-auto">
@@ -999,7 +1000,7 @@ function AccountMenu({
           host.signIn(null);
         }}
       >
-        <LogIn />
+        <BuiIcon icon="sign_in" />
         Sign in
       </Button>
     );
@@ -1025,7 +1026,7 @@ function AccountMenu({
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => void host.signOut()}>
-          <LogOut />
+          <BuiIcon icon="sign_out" />
           Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>

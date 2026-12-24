@@ -11,13 +11,8 @@ if [ "$1" = --new ]; then
     path=$(sed -E 's/^<svg[^>]*>//; s/<\/svg>.*$//' <<<"$picture")
     cat >"$target" <<SVG
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 124">
-  <defs>
-    <linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.28"/><stop offset="1" stop-color="#000" stop-opacity="0.18"/></linearGradient>
-    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="#000" flood-opacity="0.32"/></filter>
-  </defs>
   <rect width="124" height="124" fill="$color"/>
-  <rect width="124" height="124" fill="url(#light)"/>
-  <g filter="url(#shadow)"><g transform="translate(20 20) scale(0.328)" fill="#fff">$path</g></g>
+  <g transform="translate(20 20) scale(0.328)" fill="#0B1310">$path</g>
 </svg>
 SVG
     echo "Created $target"
