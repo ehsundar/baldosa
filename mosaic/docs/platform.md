@@ -19,8 +19,8 @@ installing anything. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-lives-in-t
 | Step | State |
 |---|---|
 | 1. Draw BUI documents | Built: [`components/bui`](../device/components/bui) |
-| 2. Pairing (ADR-0049, [pairing](pairing.md)): the server and the website | Built, not in production |
-| 2b. Pairing on the device: Settings, Account | Built, tried with a real device against a local server |
+| 2. Pairing (ADR-0049, [pairing](pairing.md)): the server and the website | Live since 2026-12-24 |
+| 2b. Pairing on the device: Settings, Account | Built |
 | 3. Fetch screens and send actions over HTTPS, with idempotency keys and results | Not started |
 | 4. Finexito on the home screen; checkbox rows (BUI 1.1) | Not started |
 | 5. Pictures in a format the device can decode; text input | Not started |

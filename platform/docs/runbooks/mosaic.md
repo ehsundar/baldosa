@@ -1,5 +1,7 @@
 # Runbook · mosaic goes live (one-off)
 
+**Done on 2026-12-24.** Kept for the rollback at the end, and as the example for the next new app.
+
 **Summary.** Two steps, on purpose: first a release that knows mosaic but does not run it, then the switch. A binary from
 before mosaic refuses its configuration, and every app runs in the one process, so doing both at once would leave a
 failed release nothing to roll back to. Design: [Pairing](../../../mosaic/docs/pairing.md).
@@ -63,5 +65,3 @@ Then open <https://ehsandar.dev/mosaic/>, choose **Add a device**, and enter the
 | Step 1 | Nothing: a failed release rolls itself back |
 | Step 3 | `git revert HEAD`, then `just deploy-config`. The secret and the database role may stay: this binary accepts them |
 | After step 3, back to the release **before mosaic** | First undo step 3, and remove `mosaic.identity.service_secret` and `identity.apps.mosaic.service_secret` from `/etc/baldosa/secrets.toml`: that binary refuses them. Then `just rollback baldosa` |
-
-Afterwards, mark step 2 as live in `mosaic/docs/platform.md` and [STATUS](../../../docs/STATUS.md).

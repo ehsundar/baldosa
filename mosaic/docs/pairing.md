@@ -84,7 +84,7 @@ Through the machine's address, the development gateway answers only the device A
 
 ## 7. Production
 
-Prepared, not live yet: [mosaic goes live](../../platform/docs/runbooks/mosaic.md).
+Live since 2026-12-24 at <https://ehsandar.dev/mosaic/>, switched on with [this runbook](../../platform/docs/runbooks/mosaic.md).
 
 ## Open questions
 

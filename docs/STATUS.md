@@ -385,6 +385,15 @@ install-only release, switch, release, failed release, bad config, rollback, swi
 messaging-link), the production configuration with `baldosa check`, and every app served by one local
 process through the gateway. Not done: shellcheck (not installed), and the VM switch-over (the owner's).
 
+## mosaic — 2026-12-24 (live)
+
+[ADR-0047](adr/0047-mosaic-lives-in-this-repository.md) to [ADR-0049](adr/0049-device-sign-in.md),
+[mosaic on the platform](../mosaic/docs/platform.md). The device's firmware moved here from its own repository and draws
+BUI 1.0 screens (over USB for now). Its backend `mosaic/server` and website `/mosaic/` pair a device with one person at a
+time, from both sides; identity opens the devices' sessions (`device_sessions`). Released as `21b8e24`, then switched on
+with `just deploy-config` ([runbook](../platform/docs/runbooks/mosaic.md)). Verified: `just ci`, every app healthy through the
+public address, and a real device registered with production. Next: platform apps on the device.
+
 ## Decisions taken
 
 - New ADR: [ADR-0013 — Ledger invariants enforced by Postgres, and idempotent UI actions](adr/0013-ledger-invariants-in-postgres-and-idempotent-actions.md).
