@@ -62,7 +62,7 @@ pub struct Config {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MessagingConfig {
-    /// Where links in messages point (`https://ehsandar.dev/tiles`); `/@x,y` is appended.
+    /// Where links in messages point (`https://baldosa.app/tiles`); `/@x,y` is appended.
     pub links_base_url: String,
 }
 
@@ -943,7 +943,7 @@ fn is_origin(value: &str) -> bool {
         && value == format!("{scheme}://{authority}")
 }
 
-/// An origin optionally followed by a path (`https://ehsandar.dev/tiles`): no trailing slash, query
+/// An origin optionally followed by a path (`https://baldosa.app/tiles`): no trailing slash, query
 /// or fragment, so `{base}/@x,y` links work.
 fn is_base_url(value: &str) -> bool {
     let rest = value
@@ -1205,7 +1205,7 @@ mod tests {
     fn web_base_urls_may_carry_a_path() {
         let mut c = Config::defaults().unwrap();
         for good in [
-            "https://ehsandar.dev/tiles",
+            "https://baldosa.app/tiles",
             "http://localhost:8000/tiles",
             "https://x.example",
         ] {
@@ -1213,10 +1213,10 @@ mod tests {
             assert!(c.validate().is_ok(), "{good}");
         }
         for bad in [
-            "https://ehsandar.dev/tiles/",
-            "https://ehsandar.dev/a?b",
-            "ehsandar.dev/tiles",
-            "https://ehsandar.dev//x",
+            "https://baldosa.app/tiles/",
+            "https://baldosa.app/a?b",
+            "baldosa.app/tiles",
+            "https://baldosa.app//x",
         ] {
             c.public.web_base_url = bad.into();
             assert!(

@@ -272,7 +272,7 @@ net_answer_t net_request(const net_request_t *request)
     char url[256] = "";
     if (request->url[0] == '/') {
         box_lock();
-        box_shared_get_text("platform", url, sizeof(url), "https://ehsandar.dev");
+        box_shared_get_text("platform", url, sizeof(url), "https://baldosa.app");
         box_unlock();
     }
     if (strlcat(url, request->url, sizeof(url)) >= sizeof(url)) {

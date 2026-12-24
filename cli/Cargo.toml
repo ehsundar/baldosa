@@ -1,6 +1,6 @@
 [package]
 name = "baldosa"
-description = "The one binary (ADR-0033): runs every ehsandar.dev server app and their commands (kit/docs/app-template.md)."
+description = "The one binary (ADR-0033): runs every baldosa.app server app and their commands (kit/docs/app-template.md)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

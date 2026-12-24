@@ -27,4 +27,4 @@ required = false
 [sample]
 headline = "Baldosa is down for maintenance on Sunday"
 message = "Between 08:00 and 09:00 UTC the wall is read-only while we move it to a new database."
-link_url = "https://ehsandar.dev/tiles/pages/maintenance"
+link_url = "https://baldosa.app/tiles/pages/maintenance"

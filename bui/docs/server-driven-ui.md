@@ -118,7 +118,7 @@ data, then render it" step on the client for SDUI screens. The server decides wh
   "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
   "toolbar": [
     { "type": "icon_button", "icon": "share", "label": "Share",
-      "action": { "type": "share", "url": "https://ehsandar.dev/tiles/@3,-4" } }
+      "action": { "type": "share", "url": "https://baldosa.app/tiles/@3,-4" } }
   ],
   "body": [ /* components */ ],
   "footer": [ /* sticky components, e.g. primary button */ ]
@@ -370,13 +370,13 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 | `/announcement/{id}` | Announcement | sheet |
 | `/pages/{path}` | Content from the CMS, through the gateway mount (every app; [CMS](../../cms/docs/cms.md)) | push |
 
-- **Web**: routes are real URLs (`https://ehsandar.dev/tiles/tile/3/-4`). The History API drives navigation;
+- **Web**: routes are real URLs (`https://baldosa.app/tiles/tile/3/-4`). The History API drives navigation;
   reloading a deep URL renders the grid underneath and opens the sheet. The tile sheet follows the wall's
   selection, so selecting a tile keeps the `/@x,y` URL of [Grid §7.2](../../tiles/docs/grid-and-rendering.md#72-deep-links)
   and `/tile/x/y` focuses and selects the tile; every other screen is pushed with its route (Back pops it,
   Escape or the close button dismisses it). Shell-only query parameters (`?fixture=`, `?bench=`) are never
   part of a route.
-- **iOS**: Universal Links for `ehsandar.dev/tiles/*` map to the same routes; `NavigationStack` path holds routes.
+- **iOS**: Universal Links for `baldosa.app/tiles/*` map to the same routes; `NavigationStack` path holds routes.
 - `GET /v1/ui/screens{route}` resolves any route (e.g. `/v1/ui/screens/tile/3/-4`).
 - **Mounts** (web shell): one shell can show another app's routes under a prefix of its own. The admin site
   ([Admin site](../../admin/docs/admin.md)) shows each app's `/admin/<rest>` at `/admin/<app>/<rest>`, fetching from that

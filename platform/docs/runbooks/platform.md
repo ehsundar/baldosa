@@ -1,6 +1,6 @@
 # Runbook · Platform
 
-The platform is what every app on `ehsandar.dev` shares: the tunnel, the Caddy gateway, the identity
+The platform is what every app on `baldosa.app` shares: the tunnel, the Caddy gateway, the identity
 service, PostgreSQL on the host and the backups ([ADR-0016](../../../docs/adr/0016-platform-identity-service-and-gateway.md),
 [ADR-0017](../../../docs/adr/0017-single-origin-path-routing.md), [ADR-0018](../../../docs/adr/0018-shared-host-postgresql.md),
 [ADR-0019](../../../docs/adr/0019-native-processes-one-caddy-monorepo.md), [ADR-0040](../../../docs/adr/0040-one-process-in-production.md), [Infrastructure](../infrastructure.md),
@@ -109,7 +109,7 @@ and per-app secrets files below are one `baldosa.service`, user `baldosa` and `/
    Stripe keys (without them the store runs with payments off: production refuses the dev provider, and the
    admin Store overview says so) and the
    Baldosa secret, which also goes in `/etc/baldosa/secrets/tiles.toml` as `tiles.store.secret`. In Stripe, add the
-   webhook endpoint `https://ehsandar.dev/store/api/webhooks/stripe`.
+   webhook endpoint `https://baldosa.app/store/api/webhooks/stripe`.
 4. `systemctl restart baldosa@tiles` and check its log: no "store link misconfigured" line, and "store
    listener" on `127.0.0.1:8090`.
 5. Set the repository variable `STORE_ENABLED=true` and run `deploy` (push or Actions → Run workflow):
@@ -136,19 +136,19 @@ sent afterwards.
 
 To switch it on:
 
-1. **Resend.** Create the account (EU region), add the domain `ehsandar.dev` and put the records it gives
+1. **Resend.** Create the account (EU region), add the domain `baldosa.app` and put the records it gives
    in Cloudflare (DNS only, not proxied): the DKIM `TXT` (`resend._domainkey`), and the `MX` and SPF `TXT`
-   of its return-path subdomain (`send.ehsandar.dev`). Add DMARC if there is none:
-   `_dmarc.ehsandar.dev TXT "v=DMARC1; p=none; rua=mailto:<owner's address>"`; move to `p=quarantine` after a
+   of its return-path subdomain (`send.baldosa.app`). Add DMARC if there is none:
+   `_dmarc.baldosa.app TXT "v=DMARC1; p=none; rua=mailto:<owner's address>"`; move to `p=quarantine` after a
    few weeks of clean reports. Wait until Resend shows the domain verified.
 2. In Resend, create an API key (sending access, this domain only) and a webhook to
-   `https://ehsandar.dev/messaging/hooks/resend` for `email.delivered`, `email.bounced`, `email.complained`,
+   `https://baldosa.app/messaging/hooks/resend` for `email.delivered`, `email.bounced`, `email.complained`,
    `email.failed` and `email.suppressed`; copy its signing secret (`whsec_…`).
 3. On the VM, put the key and the webhook secret in `/etc/baldosa/secrets.toml`
    (`messaging.connectors.resend.api_key`, `messaging.connectors.resend.webhook_secret`;
    [`secrets.example.toml`](../../config/secrets.example.toml)). The
    senders are per app (`[channels.email.senders]`: `hello@`, `baldosa@`, `todos@`, `store@` on
-   `ehsandar.dev`); Resend sends from any address of a verified domain, so nothing else is needed. Messaging's
+   `baldosa.app`); Resend sends from any address of a verified domain, so nothing else is needed. Messaging's
    schema and role in `baldosa` already exist (ADR-0034's cut-over; `setup-host.sh` lists `messaging` and is
    safe to run again), and the nightly dump of `baldosa` covers it.
 4. On the VM, `platform messaging-link` fills in the one secret messaging shares with identity

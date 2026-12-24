@@ -212,7 +212,7 @@ export class FixtureWorld {
           label: 'Share',
           action: {
             type: 'share',
-            url: `https://baldosa.ehsandar.dev/@${x},${y}`,
+            url: `https://baldosa.app/tiles/@${x},${y}`,
             text: tile.title,
           },
         },

@@ -22,7 +22,7 @@ async fn state(pool: &PgPool) -> AppState {
 }
 
 fn params() -> Map<String, Value> {
-    json!({"inviter": Uuid::now_v7().to_string(), "join_url": "https://ehsandar.dev/"})
+    json!({"inviter": Uuid::now_v7().to_string(), "join_url": "https://baldosa.app/"})
         .as_object()
         .unwrap()
         .clone()
@@ -177,7 +177,7 @@ async fn requests_are_checked(pool: PgPool) {
         ),
         (
             json!({"template": "platform.invitation", "to": [ana],
-                   "params": {"inviter": "x".repeat(9000), "join_url": "https://ehsandar.dev/"}}),
+                   "params": {"inviter": "x".repeat(9000), "join_url": "https://baldosa.app/"}}),
             "params_too_large",
         ),
     ];

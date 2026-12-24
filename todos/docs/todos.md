@@ -1,6 +1,6 @@
 # Finexito
 
-**Summary.** Finexito is a personal task manager at `https://ehsandar.dev/todos/`: an Inbox, projects,
+**Summary.** Finexito is a personal task manager at `https://baldosa.app/todos/`: an Inbox, projects,
 sections, tasks and sub-tasks, priorities, labels, built-in filters, search, and one-line quick add. It is
 the second app on BUI ([ADR-0020](../../docs/adr/0020-shared-bui-react-shadcn-static-web.md)) and the first built
 on it from scratch: the server (`todos/server`, Rust, axum, hand-written SQL) describes every screen as a

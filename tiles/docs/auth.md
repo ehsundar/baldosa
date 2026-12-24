@@ -1,7 +1,7 @@
 # Authentication & authorisation
 
 **Summary.** Baldosa does not sign anyone in. The platform identity service does, for every app on
-`ehsandar.dev` ([Identity & gateway](../../identity/docs/identity.md), [ADR-0016](../../docs/adr/0016-platform-identity-service-and-gateway.md)).
+`baldosa.app` ([Identity & gateway](../../identity/docs/identity.md), [ADR-0016](../../docs/adr/0016-platform-identity-service-and-gateway.md)).
 The Caddy gateway checks the caller's access token and forwards the request to
 the API with `X-Auth-*` headers. The caller is built from those headers on every request, plus Baldosa's
 `members` row (Baldosa's own suspension); Baldosa keeps no users table
@@ -21,7 +21,7 @@ the API with `X-Auth-*` headers. The caller is built from those headers on every
 ## 2. The gateway contract
 
 Requests reach the API only through the gateway (no published port; [Infrastructure](../../platform/docs/infrastructure.md)):
-`https://ehsandar.dev/tiles/api/<path>` → `http://127.0.0.1:8080/<path>` (tiles).
+`https://baldosa.app/tiles/api/<path>` → `http://127.0.0.1:8080/<path>` (tiles).
 
 | Header | Meaning |
 |---|---|
@@ -48,7 +48,7 @@ are (`bui_server::gateway::Caller`, `src/auth/session.rs`).
 
 ## 3. Web
 
-The web app lives at `https://ehsandar.dev/tiles/` and calls `/tiles/api` on the same origin with
+The web app lives at `https://baldosa.app/tiles/` and calls `/tiles/api` on the same origin with
 BUI's `webFetch`, which adds the access token ([Identity §4](../../identity/docs/identity.md#4-web-sign-in)). `GET /v1/config` publishes:
 
 | Field | Value |
@@ -102,7 +102,7 @@ Server config keys (TOML in `tiles/server/config/default.toml`; environment over
 | `auth.service_secret` (`tiles.auth.service_secret`) | Bearer secret for the internal API; production refuses the development one or anything under 32 characters |
 | `auth.identity_timeout_secs` | Timeout of internal API calls |
 | `auth.sign_in_url`, `auth.sign_out_url` | Published in `/v1/config` |
-| `public.web_base_url` (`tiles.public.web_base_url`) | The web app's base URL, path included (`https://ehsandar.dev/tiles`); `https` in production |
+| `public.web_base_url` (`tiles.public.web_base_url`) | The web app's base URL, path included (`https://baldosa.app/tiles`); `https` in production |
 | `server.cors_origins` (`tiles.server.cors_origins`) | Unused in production (same origin); local tools only |
 | `dev_auth` (`[tiles] dev_auth`) | Local development tools (gallery, fixtures). Refused in production. Dev **sign-in** is the identity service's `dev_auth` |
 | `environment` (top level) | `development` (default) or `production` ([Infrastructure §5](../../platform/docs/infrastructure.md#5-configuration-and-secrets)) |

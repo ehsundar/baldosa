@@ -12,7 +12,7 @@
 # subscribers without a secret.
 environment = "development"
 # The store's public address (links on invoices, provider return URLs in phase 2).
-public_url = "https://ehsandar.dev/store"
+public_url = "https://baldosa.app/store"
 
 [server]
 # Loopback only. `bind` is the public API (the gateway sends /store/api/* here, prefix stripped);
@@ -59,7 +59,7 @@ from_repo = true
 
 [seller]
 # Printed on invoices. Fill in before live keys are configured.
-name = "ehsandar.dev (development)"
+name = "baldosa.app (development)"
 address = []
 email = ""
 tax_id = ""

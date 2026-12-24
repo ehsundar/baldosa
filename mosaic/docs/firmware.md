@@ -16,7 +16,7 @@ mosaic/firmware/<version>/mosaic.bin    its image, which never changes
 ```json
 {
   "version": 19,
-  "url": "https://baldosa-cdn.ehsandar.dev/mosaic/firmware/19/mosaic.bin",
+  "url": "https://cdn.baldosa.app/mosaic/firmware/19/mosaic.bin",
   "size": 2101248,
   "sha256": "…",
   "notes": "Updates over Wi-Fi"

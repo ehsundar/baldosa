@@ -971,7 +971,7 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
                 "x": 5, "y": 6,
                 "ends_at": end.format(&time::format_description::well_known::Rfc3339).unwrap(),
                 "grace_days": 3,
-                "tile_url": "https://ehsandar.dev/tiles/@5,6",
+                "tile_url": "https://baldosa.app/tiles/@5,6",
             })
             .as_object()
             .unwrap()
@@ -997,7 +997,7 @@ async fn renters_are_reminded_once_a_day_before_each_paid_period_ends(pool: PgPo
         .await
         .unwrap();
     let mut params = json!({ "x": 3, "y": 1, "grace_days": 3,
-                             "tile_url": "https://ehsandar.dev/tiles/@3,1",
+                             "tile_url": "https://baldosa.app/tiles/@3,1",
                              "ad_title": "Ana's bakery" });
     let ends = sqlx::query_scalar!(
         r#"SELECT upper(period) AS "e!" FROM rentals WHERE id = $1"#,

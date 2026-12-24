@@ -1,4 +1,4 @@
-//! `baldosa`: every server app of ehsandar.dev in one binary (ADR-0033, kit/docs/app-template.md).
+//! `baldosa`: every server app of baldosa.app in one binary (ADR-0033, kit/docs/app-template.md).
 //!
 //! ```text
 //! baldosa [--config FILE]… serve [APP]… [--http] [--bus]   run apps (every app compiled in by default)
@@ -23,7 +23,7 @@ use clap::Parser;
 #[command(
     name = "baldosa",
     version,
-    about = "Every ehsandar.dev server app in one binary",
+    about = "Every baldosa.app server app in one binary",
     propagate_version = true
 )]
 struct Cli {

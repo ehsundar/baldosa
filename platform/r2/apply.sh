@@ -28,6 +28,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 zone_id=$(jq -r '.zone.id' "$spec")
+[ -n "$zone_id" ] || { echo "zone.id is empty in $spec: Cloudflare dashboard → the zone → Overview → Zone ID" >&2; exit 1; }
 location=$(jq -r '.location' "$spec")
 
 for name in $(jq -r '.buckets[].name' "$spec"); do

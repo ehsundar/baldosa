@@ -175,7 +175,7 @@ mod tests {
 
     fn claims(aud: &str, exp: i64) -> AccessClaims {
         AccessClaims {
-            iss: "https://ehsandar.dev/auth".into(),
+            iss: "https://baldosa.app/auth".into(),
             sub: "u".into(),
             aud: aud.into(),
             iat: now(),
@@ -197,7 +197,7 @@ mod tests {
             previous_public_keys: vec![public_key_of(&old_key).unwrap()],
         })
         .unwrap();
-        let iss = "https://ehsandar.dev/auth";
+        let iss = "https://baldosa.app/auth";
         let by_old = old.sign(&claims("tiles", now() + 60)).unwrap();
         let by_new = new.sign(&claims("tiles", now() + 60)).unwrap();
         assert!(

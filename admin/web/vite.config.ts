@@ -7,7 +7,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string;
 };
 
-// A static build served by Caddy at https://ehsandar.dev/admin/ (ADR-0019, ADR-0024): no server.
+// A static build served by Caddy at https://baldosa.app/admin/ (ADR-0019, ADR-0024): no server.
 export default defineConfig({
   base: '/admin/',
   appType: 'spa',

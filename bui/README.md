@@ -1,6 +1,6 @@
 # BUI
 
-BUI is the server-driven UI shared by every app on `ehsandar.dev` ([ADR-0020](../docs/adr/0020-shared-bui-react-shadcn-static-web.md)).
+BUI is the server-driven UI shared by every app on `baldosa.app` ([ADR-0020](../docs/adr/0020-shared-bui-react-shadcn-static-web.md)).
 An app describes its screens on the server; BUI carries them and draws them. What an app adds is only what is its
 own: its screens and actions, and the odd native island.
 

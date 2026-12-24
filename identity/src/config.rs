@@ -505,7 +505,7 @@ mod tests {
         let mut c = Config::defaults().unwrap();
         c.environment = Environment::Production;
         assert!(c.validate().is_err());
-        c.server.public_origin = "https://ehsandar.dev".into();
+        c.server.public_origin = "https://baldosa.app".into();
         c.signing.private_key = "x".into();
         assert!(c.validate().is_err(), "the dev service secret is refused");
         c.apps.get_mut("tiles").unwrap().service_secret = "s".repeat(40);
@@ -519,7 +519,7 @@ mod tests {
     #[test]
     fn origins_must_be_bare() {
         let mut c = Config::defaults().unwrap();
-        c.server.public_origin = "https://ehsandar.dev/auth".into();
+        c.server.public_origin = "https://baldosa.app/auth".into();
         assert!(c.validate().is_err());
     }
 }

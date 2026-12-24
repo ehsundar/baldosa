@@ -91,7 +91,7 @@ fn web_only(ctx: &Ctx) -> Result<(), ActionError> {
     } else {
         Err(refused(
             "web_only",
-            "Buying is available on the web, at ehsandar.dev/store.",
+            "Buying is available on the web, at baldosa.app/store.",
         ))
     }
 }

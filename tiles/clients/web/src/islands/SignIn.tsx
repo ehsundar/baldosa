@@ -29,7 +29,7 @@ export function makeSignIn(services: SignInServices) {
     return (
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">
-          One ehsandar.dev account signs you in to Baldosa and our other apps.
+          One baldosa.app account signs you in to Baldosa and our other apps.
         </p>
         <Button asChild>
           <a

@@ -17,7 +17,7 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
 
 1. **R2 buckets** — from the CLI, not the dashboard. Every bucket and its settings are described in
    [`platform/r2/buckets.json`](../../r2/buckets.json): `baldosa-public` (custom domain
-   `baldosa-cdn.ehsandar.dev`, `r2.dev` disabled, CORS `GET`/`HEAD` from the web origins), `baldosa-private`
+   `cdn.baldosa.app`, `r2.dev` disabled, CORS `GET`/`HEAD` from the web origins), `baldosa-private`
    (CORS `PUT` with `Content-Type`; `incoming/` expires after 1 day) and `baldosa-backups` (expire after
    400 days; bucket lock on `pg/` for 28 days, shorter than `BACKUP_KEEP_DAILY`, or pruning fails).
    ```bash
@@ -34,20 +34,20 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
    The S3 endpoint for both is `https://<account_id>.r2.cloudflarestorage.com`. Wrangler cannot create these
    S3 keys, so this step stays in the dashboard. Type the keys straight into `/etc/baldosa/secrets.toml` and
    `/etc/platform/backup.env` on the VM and save them in the password manager.
-3. **Tunnel** — locally managed, from the CLI (`cloudflared tunnel login` on the zone `ehsandar.dev` first):
+3. **Tunnel** — locally managed, from the CLI (`cloudflared tunnel login` on the zone `baldosa.app` first):
    ```bash
    cloudflared tunnel create hetzner
-   cloudflared tunnel route dns -f hetzner ehsandar.dev
-   cloudflared tunnel route dns -f hetzner www.ehsandar.dev        # redirected to the apex
+   cloudflared tunnel route dns -f hetzner baldosa.app
+   cloudflared tunnel route dns -f hetzner www.baldosa.app        # redirected to the apex
    cloudflared tunnel token hetzner | ssh <server> \
      'umask 077; printf "TUNNEL_TOKEN=%s\n" "$(cat)" > /etc/cloudflared/env'
    ```
    Put the new tunnel id in [`platform/cloudflared/config.yml`](../../cloudflared/config.yml)
    (every hostname → `http://127.0.0.1:8000`; the id is not secret, the token is). `route dns` refuses a
    name that already has an A/AAAA record: delete that record in the dashboard first.
-4. **Web app** — no Cloudflare product to create: the gateway serves it at `https://ehsandar.dev/tiles/`.
+4. **Web app** — no Cloudflare product to create: the gateway serves it at `https://baldosa.app/tiles/`.
    Cloudflare caches the hashed `/tiles/assets/` files by their `Cache-Control`; no cache rule is needed.
-5. **Cache rule** for `baldosa-cdn.ehsandar.dev`: eligible for cache, respect origin `Cache-Control`, do not cache 404.
+5. **Cache rule** for `cdn.baldosa.app`: eligible for cache, respect origin `Cache-Control`, do not cache 404.
    From M4: create an API token with *Zone → Cache Purge* only, for the publisher (`tiles.cloudflare.purge_token`).
 
 ## 2. Google Cloud [human] (needed from M2)
@@ -56,7 +56,7 @@ Before starting, check the files locally: `just caddy-check`, `just backup-rehea
 2. OAuth consent screen: External, app name *Baldosa*, mode *Testing*, add test users (friends' emails) — or publish
    when ready (basic scopes `openid email profile` need no verification).
 3. Credentials → OAuth client id → **Web** (used by the identity service for every app): authorised redirect
-   URI `https://ehsandar.dev/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
+   URI `https://baldosa.app/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
    development) → `identity.google.client_id` and `identity.google.client_secret` in `/etc/baldosa/secrets.toml`.
    No JavaScript origins are needed.
 
@@ -103,14 +103,14 @@ Create an environment named `production` (Settings → Environments; optionally 
 `SSH_HOST`, `SSH_USER` (today `root`: `platform/deploy.sh` needs root; a `deploy` user with a narrow sudo rule
 is a follow-up), `SSH_DEPLOY_KEY` (a dedicated key, its public half in that user's `authorized_keys`),
 `SSH_KNOWN_HOSTS`. No Cloudflare or registry token is needed in CI. The optional environment variable
-`PLATFORM_URL` overrides `https://ehsandar.dev` for the public check.
+`PLATFORM_URL` overrides `https://baldosa.app` for the public check.
 
 ## 5. Final checks [human]
 
-- [ ] `platform smoke` on the VM passes; `https://ehsandar.dev/` shows the landing page and
-      `https://ehsandar.dev/tiles/` loads the app.
+- [ ] `platform smoke` on the VM passes; `https://baldosa.app/` shows the landing page and
+      `https://baldosa.app/tiles/` loads the app.
 - [ ] Sign-in works (Google, through `/auth/login?app=tiles`); your account is admin.
-- [ ] `https://baldosa-cdn.ehsandar.dev/world.json` is served with `access-control-allow-origin: https://ehsandar.dev` (else `just r2-apply`); an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.
+- [ ] `https://cdn.baldosa.app/world.json` is served with `access-control-allow-origin: https://baldosa.app` (else `just r2-apply`); an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.
 - [ ] `systemctl stop baldosa`: the wall still loads and browses (read-only, from the bucket); start it again.
 - [ ] `nmap` from outside shows only TCP 22 open (UDP 51820 shows `open|filtered` if the VPN is set up).
 - [ ] The next day `journalctl -u platform-backup` shows a successful run and the dumps are in

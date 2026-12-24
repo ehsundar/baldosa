@@ -445,7 +445,7 @@ mod tests {
     fn fences_become_blocks() {
         let page = parse(
             "+++\nkind = \"page\"\ntitle = \"T\"\n+++\nIntro\n\n```bui\n{\"type\": \"divider\"}\n```\n\n```fragment\nblocks/x\n```\n\n```\ncode stays\n```\n",
-            "https://ehsandar.dev",
+            "https://baldosa.app",
         )
         .unwrap();
         let types: Vec<_> = page.blocks.iter().map(Block::type_name).collect();

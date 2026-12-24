@@ -358,9 +358,9 @@ mod tests {
             p("name = \"who\"\ntype = \"user\""),
             p("name = \"c\"\ntype = \"coins\""),
         ];
-        let ok = json!({"x": 1234, "u": "https://ehsandar.dev/a?b=1", "at": "2026-12-22T18:00:00Z",
+        let ok = json!({"x": 1234, "u": "https://baldosa.app/a?b=1", "at": "2026-12-22T18:00:00Z",
             "who": "01930000-0000-7000-8000-000000000001", "c": 1});
-        let v = check(&params, &map(ok), "ehsandar.dev").unwrap();
+        let v = check(&params, &map(ok), "baldosa.app").unwrap();
         assert_eq!(display(&v["x"], &BTreeMap::new()), "1,234");
         assert_eq!(display(&v["at"], &BTreeMap::new()), "Tue 22 Dec, 18:00 UTC");
         assert_eq!(display(&v["c"], &BTreeMap::new()), "1 coin");
@@ -368,28 +368,28 @@ mod tests {
         assert!(!v.contains_key("t"));
         let bad = json!({"x": -1, "t": "toolong", "u": "https://evil.test/", "at": "tomorrow",
             "who": "ana", "c": "1", "extra": 1});
-        let problems = check(&params, &map(bad), "ehsandar.dev").unwrap_err();
+        let problems = check(&params, &map(bad), "baldosa.app").unwrap_err();
         assert_eq!(problems.len(), 7, "{problems:?}");
         for url in [
-            "http://ehsandar.dev/",
-            "https://ehsandar.dev/a b",
-            "https://ehsandar.dev/a)",
-            "https://ehsandar.dev.evil.test/",
+            "http://baldosa.app/",
+            "https://baldosa.app/a b",
+            "https://baldosa.app/a)",
+            "https://baldosa.app.evil.test/",
         ] {
             let given = map(json!({"x": 1, "u": url, "at": "2026-12-22T18:00:00Z",
                 "who": "01930000-0000-7000-8000-000000000001", "c": 1}));
-            assert!(check(&params, &given, "ehsandar.dev").is_err(), "{url}");
+            assert!(check(&params, &given, "baldosa.app").is_err(), "{url}");
         }
         let cdn = map(
             json!({"x": 1, "u": "https://cdn.test/x.png", "at": "2026-12-22T18:00:00Z",
             "who": "01930000-0000-7000-8000-000000000001", "c": 1}),
         );
-        assert!(check(&params, &cdn, "ehsandar.dev").is_ok());
+        assert!(check(&params, &cdn, "baldosa.app").is_ok());
         let line = map(
-            json!({"x": 1, "t": "a\nb", "u": "https://ehsandar.dev/", "at": "2026-12-22T18:00:00Z",
+            json!({"x": 1, "t": "a\nb", "u": "https://baldosa.app/", "at": "2026-12-22T18:00:00Z",
             "who": "01930000-0000-7000-8000-000000000001", "c": 1}),
         );
-        assert!(check(&params, &line, "ehsandar.dev").is_err());
+        assert!(check(&params, &line, "baldosa.app").is_err());
     }
 
     #[test]

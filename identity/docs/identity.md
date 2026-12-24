@@ -1,6 +1,6 @@
 # Platform identity and the gateway
 
-**Summary.** One identity service (`identity/`) signs people in for every app on `ehsandar.dev`
+**Summary.** One identity service (`identity/`) signs people in for every app on `baldosa.app`
 ([ADR-0016](../../docs/adr/0016-platform-identity-service-and-gateway.md)). Every
 client, the web included, gets short-lived access JWTs and rotating refresh tokens; there are no cookies
 ([ADR-0042](../../docs/adr/0042-web-tokens-in-local-storage.md)). The Caddy gateway asks the
@@ -14,7 +14,7 @@ no app but this one has a users table ([ADR-0037](../../docs/adr/0037-no-app-use
 
 ```mermaid
 flowchart LR
-    B[Browser / app] -->|https://ehsandar.dev| CF[Cloudflare]
+    B[Browser / app] -->|https://baldosa.app| CF[Cloudflare]
     CF -->|tunnel| C[Caddy gateway]
     C -->|/auth/*| IP[identity :8081 public]
     C -->|forward_auth /verify| II[identity :8082 internal]
@@ -59,7 +59,7 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 | `path_prefix` | Browser sign-in may only return to same-origin paths under it (`/tiles`, `/tiles/@3,4`) |
 | `sign_in_methods` | Offered on the chooser, in order: `google`, and `dev` while `dev_auth` is on |
 | `skip_chooser` | Go straight to the first available method; also implied when only one method is available |
-| `redirect_uris` | Native redirect URIs, exact match (`dev.ehsandar.tiles:/auth/callback`) |
+| `redirect_uris` | Native redirect URIs, exact match (`app.baldosa.tiles:/auth/callback`) |
 | `service_secret` | Bearer secret the app uses for `/internal/*`; empty means no internal access (Finexito); production refuses a short or `dev-` one |
 | `api` | The app's API through the gateway, for the admin site (§13); default `<path_prefix>/api` |
 | `create_people` | May create people before they sign in, `POST /internal/users` (§14); default false |
@@ -172,7 +172,7 @@ key per process. To rotate: generate a new key (`baldosa identity keygen` also p
 (`[identity.database] url` in `production.toml`; the one process logs in as role `identity` through the peer map), so there is no database password ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md), [ADR-0040](../../docs/adr/0040-one-process-in-production.md)).
 
 Google Cloud console: one **Web** OAuth client with the authorised redirect URI
-`https://ehsandar.dev/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
+`https://baldosa.app/auth/google/callback` (and `http://localhost:8000/auth/google/callback` for local
 development, if you use Google locally). No JavaScript origins are needed.
 
 ## 9. Internal API

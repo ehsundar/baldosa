@@ -53,7 +53,7 @@ expression: "checked(wallet::screen(Some(0), &wallet::Passes::default(),\nwallet
           "style": "secondary",
           "action": {
             "type": "open_url",
-            "url": "https://ehsandar.dev/store/wallet",
+            "url": "https://baldosa.app/store/wallet",
             "trusted": true
           },
           "icon": "coin"

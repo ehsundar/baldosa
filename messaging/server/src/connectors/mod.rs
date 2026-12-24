@@ -319,11 +319,11 @@ mod tests {
         let c = Config::defaults().unwrap();
         assert_eq!(
             sender(&c, Channel::Email, "tiles").from,
-            "Baldosa <baldosa@ehsandar.dev>"
+            "Baldosa <baldosa@baldosa.app>"
         );
         assert_eq!(
             sender(&c, Channel::Email, "nobody").from,
-            "ehsandar.dev <hello@ehsandar.dev>"
+            "baldosa.app <hello@baldosa.app>"
         );
         assert_eq!(sender(&c, Channel::Email, "tiles").reply_to, None);
     }

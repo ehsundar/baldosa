@@ -503,7 +503,7 @@ async fn coins_buy_products_with_a_coin_price(pool: PgPool) {
     assert_eq!(r["params"]["amount"], "10 coins");
     assert_eq!(
         r["params"]["order_url"],
-        format!("https://ehsandar.dev/store/orders/{order}")
+        format!("https://baldosa.app/store/orders/{order}")
     );
     assert_eq!(r["params"]["order_number"].as_str().unwrap().len(), 8);
 

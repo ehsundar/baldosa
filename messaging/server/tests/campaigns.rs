@@ -390,7 +390,7 @@ async fn audiences_come_from_identity(pool: PgPool) {
     let inv = w
         .create(json!({
             "template": "platform.invitation", "name": "Welcome the import",
-            "p_inviter": w.admin.to_string(), "p_join_url": "https://ehsandar.dev/",
+            "p_inviter": w.admin.to_string(), "p_join_url": "https://baldosa.app/",
             "audience": "imported",
         }))
         .await;
@@ -537,7 +537,7 @@ async fn a_test_reaches_the_admin_marked_whatever_their_preferences(pool: PgPool
         .create(json!({
             "template": "platform.news", "name": "Shared lists",
             "p_headline": "Shared lists", "p_message": "Tick things off together.",
-            "p_link_url": "https://ehsandar.dev/todos/",
+            "p_link_url": "https://baldosa.app/todos/",
             "audience": "ids", "ids": p.to_string(),
         }))
         .await;

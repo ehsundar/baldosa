@@ -354,7 +354,7 @@ impl Config {
         )
     }
 
-    /// The public origin's host (`ehsandar.dev`, `localhost:8000`): `https` links to it are trusted.
+    /// The public origin's host (`baldosa.app`, `localhost:8000`): `https` links to it are trusted.
     pub fn public_host(&self) -> &str {
         self.public_origin
             .split_once("://")
@@ -371,6 +371,6 @@ mod tests {
         let c = Config::defaults().unwrap();
         assert_eq!(c.limits.content.blocks_per_page, 100);
         assert_eq!(c.server.bind, "127.0.0.1:8084");
-        assert_eq!(c.public_host(), "ehsandar.dev");
+        assert_eq!(c.public_host(), "baldosa.app");
     }
 }

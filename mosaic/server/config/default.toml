@@ -43,7 +43,7 @@ request_timeout_secs = 30
 key_prefix = "mosaic/"
 
 [public]
-# Where people's browsers find the public bucket. Production: https://baldosa-cdn.ehsandar.dev
+# Where people's browsers find the public bucket. Production: https://cdn.baldosa.app
 cdn_base_url = "http://localhost:9000/baldosa-public"
 # Where devices find it: a URL, or a path on the address the device knows this platform by. The development
 # gateway serves the bucket at /cdn, because `localhost` means something else to a device.

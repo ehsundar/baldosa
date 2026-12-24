@@ -120,7 +120,7 @@ async fn seeded_content_is_public_and_mounted_with_the_hosts_route(pool: PgPool)
 
     let home = screen(&pool, &VISITOR, "/").await;
     assert_eq!(home["presentation"], "root");
-    assert_eq!(home["title"], "ehsandar.dev");
+    assert_eq!(home["title"], "baldosa.app");
     let embed = home["body"]
         .as_array()
         .unwrap()
@@ -159,7 +159,7 @@ async fn seeded_content_is_public_and_mounted_with_the_hosts_route(pool: PgPool)
     assert!(texts(&mounted).contains("A good tile is read from afar."));
     assert_eq!(
         mounted["toolbar"][0]["action"]["url"],
-        "https://ehsandar.dev/tiles/pages/listing/features"
+        "https://baldosa.app/tiles/pages/listing/features"
     );
     let tips = screen(&pool, &VISITOR, "/mounts/tiles/pages/blocks/listing-tips").await;
     assert_eq!(tips["id"], "cms_fragment");
@@ -474,7 +474,7 @@ async fn message_wording_is_seeded_and_edited_by_editors(pool: PgPool) {
     assert_eq!(p["external_ref"], "message:platform.invitation");
     assert_eq!(p["owner_id"], Value::Null);
     assert_eq!(p["template"], "messaging.copy");
-    assert_eq!(p["projection"]["inbox_title"], "Welcome to ehsandar.dev");
+    assert_eq!(p["projection"]["inbox_title"], "Welcome to baldosa.app");
     assert!(
         p["projection"]["email_body"]
             .as_str()
@@ -561,7 +561,7 @@ async fn message_wording_is_seeded_and_edited_by_editors(pool: PgPool) {
     let r = seed::copies(&state, true).await.unwrap();
     assert_eq!(r.updated, seed::COPY.len());
     let p = saved(3).await;
-    assert_eq!(p["projection"]["inbox_title"], "Welcome to ehsandar.dev");
+    assert_eq!(p["projection"]["inbox_title"], "Welcome to baldosa.app");
 }
 
 /// A résumé-like page (cms/docs/shared-pages-and-print.md §2): `entry` and `tags` blocks, an A4

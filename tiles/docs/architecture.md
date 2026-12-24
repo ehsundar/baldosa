@@ -2,7 +2,7 @@
 
 **Summary.** One Rust API server runs in Docker on a Hetzner VM, behind the platform's Caddy gateway and
 identity service ([Identity & gateway](../../identity/docs/identity.md)); its database lives on the VM's own PostgreSQL. The VM
-has no open inbound ports: Cloudflare Tunnel carries `https://ehsandar.dev` to the gateway, which routes
+has no open inbound ports: Cloudflare Tunnel carries `https://baldosa.app` to the gateway, which routes
 `/auth` to the identity service and `/tiles/…` to Baldosa. Pictures live in a Cloudflare
 R2 bucket and are served straight from Cloudflare's edge. Each client is native to its platform: a
 TypeScript + React web app (the WebGL2 wall plus the shared `@ehsandar/bui`) (static, on Cloudflare) and a Swift + SwiftUI iOS app. The grid is
@@ -21,8 +21,8 @@ flowchart LR
     admin([Admin])
 
     subgraph cf[Cloudflare]
-        edge[Edge proxy + cache<br/>ehsandar.dev]
-        img[R2 public bucket<br/>baldosa-cdn.ehsandar.dev<br/>world · chunks · tiles · images]
+        edge[Edge proxy + cache<br/>baldosa.app]
+        img[R2 public bucket<br/>cdn.baldosa.app<br/>world · chunks · tiles · images]
     end
 
     subgraph hz[Hetzner VM]

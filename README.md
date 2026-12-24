@@ -1,6 +1,6 @@
-# ehsandar.dev
+# baldosa.app
 
-One repository for everything served on [ehsandar.dev](https://ehsandar.dev): a small platform of
+One repository for everything served on [baldosa.app](https://baldosa.app): a small platform of
 self-hosted apps, and the apps on it. The repository and its binary are called **Baldosa**, after the
 first app, a wall of rentable tiles.
 

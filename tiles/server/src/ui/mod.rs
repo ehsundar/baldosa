@@ -453,12 +453,12 @@ mod tests {
         // Local web_base_url is http: no button (open_url must be https), still a valid screen.
         let s = update_required_screen(&config, &caps("web/1.1.9"));
         s.validate(&policy(&config)).unwrap();
-        config.public.web_base_url = "https://baldosa.ehsandar.dev".into();
+        config.public.web_base_url = "https://baldosa.app/tiles".into();
         let s = update_required_screen(&config, &caps("web/1.1.9"));
         assert!(
             serde_json::to_string(&s)
                 .unwrap()
-                .contains("https://baldosa.ehsandar.dev")
+                .contains("https://baldosa.app/tiles")
         );
     }
 

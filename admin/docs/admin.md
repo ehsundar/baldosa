@@ -1,6 +1,6 @@
 # Admin site
 
-One admin site at `https://ehsandar.dev/admin/` for every app on the platform
+One admin site at `https://baldosa.app/admin/` for every app on the platform
 ([ADR-0024](../../docs/adr/0024-admin-site-assembled-from-app-sections.md)). It is assembled at run time from a
 **section** each app declares next to its own admin screens, plus the platform's section (people, roles,
 sign-ins) served by the identity service. The site itself names no app: an app that is stopped shows as

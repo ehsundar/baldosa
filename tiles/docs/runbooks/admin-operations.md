@@ -1,6 +1,6 @@
 # Runbook · Admin operations
 
-All of these are available on the **admin site** at `https://ehsandar.dev/admin/` (Baldosa's section;
+All of these are available on the **admin site** at `https://baldosa.app/admin/` (Baldosa's section;
 [Admin site](../../../admin/docs/admin.md)), in Baldosa's own Admin screens (server-driven, so identical on web and iOS) and via the admin CLI (`baldosa tiles admin …`, see [API §4](../api.md#4-admin-cli)). Every action is
 recorded in the audit log.
 

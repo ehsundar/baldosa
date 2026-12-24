@@ -1,5 +1,5 @@
 //! Deep links to a tile: `/@{x},{y}`, optionally with the zoom as `/@{x},{y},{z}z`, e.g.
-//! `https://baldosa.ehsandar.dev/@12,-4` or `/@12,-4,48z` (`tiles/docs/grid-and-rendering.md` §7.2).
+//! `https://baldosa.app/tiles/@12,-4` or `/@12,-4,48z` (`tiles/docs/grid-and-rendering.md` §7.2).
 
 use thiserror::Error;
 

@@ -1,5 +1,5 @@
 {
-  "name": "ehsandar-dev",
+  "name": "baldosa",
   "private": true,
   "description": "Web workspace: the shared BUI package and the apps built on it (ADR-0020). Static builds only.",
   "packageManager": "pnpm@12.23.0",

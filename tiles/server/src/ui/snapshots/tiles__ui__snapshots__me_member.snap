@@ -69,7 +69,7 @@ expression: "checked(me::screen(&config(), &user(false)))"
         {
           "type": "row",
           "title": "Platform account",
-          "subtitle": "One name, picture and sign-in for every ehsandar.dev app.",
+          "subtitle": "One name, picture and sign-in for every baldosa.app app.",
           "leading": {
             "type": "icon",
             "icon": "user"

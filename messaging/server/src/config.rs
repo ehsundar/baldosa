@@ -352,7 +352,7 @@ impl Config {
         self.environment == Environment::Production
     }
 
-    /// The host of `public_origin` (`ehsandar.dev`): links there are our own.
+    /// The host of `public_origin` (`baldosa.app`): links there are our own.
     pub fn public_host(&self) -> &str {
         self.public_origin
             .split_once("://")
@@ -636,7 +636,7 @@ mod tests {
         let c = Config::defaults().unwrap();
         assert_eq!(c.server.bind, "127.0.0.1:8088");
         assert_eq!(c.server.internal_bind, "127.0.0.1:8089");
-        assert_eq!(c.public_host(), "ehsandar.dev");
+        assert_eq!(c.public_host(), "baldosa.app");
         assert!(c.problems().is_empty(), "{:?}", c.problems());
         assert!(c.app("tiles").unwrap().may_request("tiles.rental-expiring"));
         assert!(!c.app("tiles").unwrap().may_request("platform.invitation"));

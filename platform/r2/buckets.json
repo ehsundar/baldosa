@@ -9,8 +9,8 @@
     "Lifecycle maxAge and lock maxAgeSeconds are in seconds (R2 API format, as `wrangler ... set --file` expects)."
   ],
   "zone": {
-    "name": "ehsandar.dev",
-    "id": "98a6b3854637e4caa7821484aef8de4a"
+    "name": "baldosa.app",
+    "id": "24c637ae596dfe95fb9bef89fb46e21f"
   },
   "location": "weur",
   "buckets": [
@@ -18,12 +18,12 @@
       "name": "baldosa-public",
       "purpose": "Public objects of every app, one folder each: tiles/ (world.json, chunks, tile documents, image variants i/), cms/ (picture variants i/).",
       "access": "public via custom domain only; r2.dev URL disabled",
-      "domain": "baldosa-cdn.ehsandar.dev",
+      "domain": "cdn.baldosa.app",
       "cors": {
         "rules": [
           {
             "allowed": {
-              "origins": ["https://ehsandar.dev", "http://localhost:8000", "http://localhost:5173"],
+              "origins": ["https://baldosa.app", "http://localhost:8000", "http://localhost:5173"],
               "methods": ["GET", "HEAD"]
             },
             "maxAgeSeconds": 3600
@@ -42,7 +42,7 @@
         "rules": [
           {
             "allowed": {
-              "origins": ["https://ehsandar.dev", "http://localhost:8000", "http://localhost:5173"],
+              "origins": ["https://baldosa.app", "http://localhost:8000", "http://localhost:5173"],
               "methods": ["PUT"],
               "headers": ["Content-Type"]
             },

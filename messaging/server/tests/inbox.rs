@@ -39,7 +39,7 @@ async fn item(pool: &PgPool, user: Uuid, title: &str, before: bool) -> Uuid {
     let id = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO inbox_items (id, message_id, user_id, app, title, body, link, category, before_sign_in)
-         VALUES ($1, $2, $3, 'platform', $4, $5, 'https://ehsandar.dev/', 'invitation', $6)",
+         VALUES ($1, $2, $3, 'platform', $4, $5, 'https://baldosa.app/', 'invitation', $6)",
     )
     .bind(id)
     .bind(message)
@@ -120,7 +120,7 @@ async fn unread(s: &AppState, user: Uuid) -> (i64, String) {
 async fn the_inbox_is_the_persons_and_needs_the_hosts_permission(pool: PgPool) {
     let s = state(&pool).await;
     let (ana, ben) = (Uuid::now_v7(), Uuid::now_v7());
-    let hers = item(&pool, ana, "Welcome to ehsandar.dev", true).await;
+    let hers = item(&pool, ana, "Welcome to baldosa.app", true).await;
     item(&pool, ana, "Your rental ends tomorrow", false).await;
     let his = item(&pool, ben, "Ben's message", false).await;
 
@@ -141,7 +141,7 @@ async fn the_inbox_is_the_persons_and_needs_the_hosts_permission(pool: PgPool) {
         text.contains("Your rental ends tomorrow") && text.contains("Before you joined"),
         "{text}"
     );
-    assert!(text.contains("New") && text.contains("ehsandar.dev"));
+    assert!(text.contains("New") && text.contains("baldosa.app"));
     assert!(!text.contains("Ben's message"));
     assert_eq!(
         screen(&s, ana, MEMBER, &format!("/inbox/{his}")).await.0,
@@ -166,7 +166,7 @@ async fn the_inbox_is_the_persons_and_needs_the_hosts_permission(pool: PgPool) {
     assert_eq!(status, StatusCode::OK, "{one}");
     let text = one.to_string();
     assert!(
-        text.contains("Body of Welcome") && text.contains("https://ehsandar.dev/"),
+        text.contains("Body of Welcome") && text.contains("https://baldosa.app/"),
         "{text}"
     );
     assert_eq!(unread(&s, ana).await.0, 1);

@@ -10,4 +10,4 @@ Everything here is built by one person, in the open, with a few firm rules:
 - **Static web builds**, served by one Caddy behind Cloudflare.
 - **One sign-in** for every app, and extra access is a role on the same account.
 
-Write to [hello@ehsandar.dev](mailto:hello@ehsandar.dev).
+Write to [hello@baldosa.app](mailto:hello@baldosa.app).

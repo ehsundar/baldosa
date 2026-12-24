@@ -10,7 +10,7 @@ set -euo pipefail
 file="${1:?usage: apps.sh <file.tar.gz> [platform url]}"
 mkdir -p "$(dirname "$file")"
 file="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
-platform_url="${2:-https://ehsandar.dev}"
+platform_url="${2:-https://baldosa.app}"
 cd "$(dirname "$0")/../mosaic"
 
 export COPYFILE_DISABLE=1 # macOS tar: no AppleDouble files

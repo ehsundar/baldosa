@@ -1,5 +1,5 @@
 //! Unsubscribing without signing in (messaging/docs/messaging.md §6). Every non-transactional email carries a
-//! link `https://ehsandar.dev/messaging/u/{token}` (in its footer and as `List-Unsubscribe`, with
+//! link `https://baldosa.app/messaging/u/{token}` (in its footer and as `List-Unsubscribe`, with
 //! `List-Unsubscribe-Post: List-Unsubscribe=One-Click`, RFC 8058).
 //!
 //! The token is `<user id>.<category>.<channel>.<day>.<signature>`: `day` is the Unix day it was issued,
@@ -73,7 +73,7 @@ pub fn token(secret: &str, u: Unsubscribe, day: i64) -> Option<String> {
     Some(format!("{signed}.{sig}"))
 }
 
-/// The link for `token` under `origin` (`https://ehsandar.dev`).
+/// The link for `token` under `origin` (`https://baldosa.app`).
 pub fn url(origin: &str, token: &str) -> String {
     format!("{}/messaging/u/{token}", origin.trim_end_matches('/'))
 }
@@ -133,7 +133,7 @@ fn page(status: StatusCode, title: &str, body: &str) -> Response {
          Helvetica,Arial,sans-serif;max-width:32rem;margin:15vh auto;padding:0 1.25rem}}\
          button{{font:inherit;font-weight:600;padding:.6rem 1.2rem;border-radius:8px;border:0;\
          background:#0969da;color:#fff;cursor:pointer}}</style></head>\
-         <body><h1>{t}</h1>{body}<p><a href=\"/\">ehsandar.dev</a></p></body></html>\n",
+         <body><h1>{t}</h1>{body}<p><a href=\"/\">baldosa.app</a></p></body></html>\n",
         t = escape_html(title)
     );
     (
@@ -176,7 +176,7 @@ pub async fn get(State(state): State<AppState>, Path(token): Path<String>) -> Re
         StatusCode::OK,
         "Unsubscribe?",
         &format!(
-            "<p>You will stop getting {} by {} from ehsandar.dev. Messages still reach your inbox.</p>\
+            "<p>You will stop getting {} by {} from baldosa.app. Messages still reach your inbox.</p>\
              <form method=\"post\"><button type=\"submit\">Unsubscribe</button></form>",
             what(u.category),
             u.channel.as_str()
@@ -244,7 +244,7 @@ mod tests {
         assert_eq!(read(SECRET, &t, 20_366, 365), None, "expired");
         assert_eq!(read(SECRET, &t, 19_999, 365), None, "from the future");
         assert_eq!(read("another-secret", &t, 20_000, 365), None);
-        assert!(url("https://ehsandar.dev", &t).starts_with("https://ehsandar.dev/messaging/u/"));
+        assert!(url("https://baldosa.app", &t).starts_with("https://baldosa.app/messaging/u/"));
     }
 
     #[test]

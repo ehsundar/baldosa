@@ -1,10 +1,10 @@
 # API (draft)
 
-**Summary.** One versioned HTTP API at `https://ehsandar.dev/tiles/api/v1` (through the platform gateway) with two faces:
+**Summary.** One versioned HTTP API at `https://baldosa.app/tiles/api/v1` (through the platform gateway) with two faces:
 
 1. **Data API** — small, JSON, OpenAPI-described (`utoipa`): auth, image upload, config and health.
    **Public grid data is not served by the API at all**: clients read `world.json`, chunk and tile documents
-   and images directly from the bucket at `https://baldosa-cdn.ehsandar.dev`
+   and images directly from the bucket at `https://cdn.baldosa.app`
    ([Published content](published-content.md)).
 2. **UI API** — server-driven UI: `GET /v1/ui/screens/{route}` returns Baldosa UI screens and
    `POST /v1/ui/actions/{action_id}` performs user intents. Its contract is `bui.schema.json`
@@ -20,7 +20,7 @@ plus a server-side CLI for automation.
 - JSON bodies, `snake_case` fields, UTF-8.
 - Coordinates in paths are integers and may be outside the world; the server canonicalises them.
 - Times are RFC 3339 UTC strings. Coin amounts are integers.
-- Base URL: `https://ehsandar.dev/tiles/api` through the gateway. Auth: `Authorization: Bearer <access JWT>`, checked by the gateway. See [Auth](auth.md).
+- Base URL: `https://baldosa.app/tiles/api` through the gateway. Auth: `Authorization: Bearer <access JWT>`, checked by the gateway. See [Auth](auth.md).
 - Every UI action (`call` / `submit`) sends an `Idempotency-Key` header (visible ASCII, at most
   `limits.api.idempotency_key_max_bytes`); anything that moves coins requires it (400 without). See §3.
 - Every request sends `Baldosa-Client: <platform>/<version>`; UI API requests also send `Baldosa-UI` and
@@ -63,7 +63,7 @@ Transport-level failures (401, 403, 429, 5xx) use HTTP status codes in both face
 ```json
 {
   "bui_version": "1.0",
-  "cdn_base_url": "https://baldosa-cdn.ehsandar.dev",
+  "cdn_base_url": "https://cdn.baldosa.app",
   "min_client_versions": { "web": "0.0.0", "ios": "0.0.0" },
   "features": { "dev_auth": false },
   "auth": { "sign_in_url": "/auth/login?app=tiles", "sign_out_url": "/auth/logout" },

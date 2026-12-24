@@ -292,7 +292,7 @@ mod tests {
     fn builds_the_consent_url() {
         let url = authorize_url(
             &config(),
-            "https://ehsandar.dev/auth/google/callback",
+            "https://baldosa.app/auth/google/callback",
             "st",
             "no",
             "ch",
@@ -301,7 +301,7 @@ mod tests {
         assert!(
             url.starts_with("https://accounts.google.com/o/oauth2/v2/auth?client_id=web-client")
         );
-        assert!(url.contains("redirect_uri=https%3A%2F%2Fehsandar.dev%2Fauth%2Fgoogle%2Fcallback"));
+        assert!(url.contains("redirect_uri=https%3A%2F%2Fbaldosa.app%2Fauth%2Fgoogle%2Fcallback"));
         assert!(url.contains("code_challenge_method=S256"));
     }
 }

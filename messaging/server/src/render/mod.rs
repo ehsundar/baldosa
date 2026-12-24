@@ -26,9 +26,9 @@ use crate::{
 /// The platform's address, for links and the email's footer.
 #[derive(Debug, Clone, Copy)]
 pub struct Site<'a> {
-    /// `https://ehsandar.dev`.
+    /// `https://baldosa.app`.
     pub origin: &'a str,
-    /// `ehsandar.dev`: links there are our own.
+    /// `baldosa.app`: links there are our own.
     pub host: &'a str,
 }
 
@@ -69,16 +69,16 @@ pub struct Rendered {
 pub fn footer_sentence(category: Category) -> &'static str {
     match category {
         Category::Transactional => {
-            "You're receiving this email because of something you did on ehsandar.dev."
+            "You're receiving this email because of something you did on baldosa.app."
         }
         Category::Service => {
-            "You're receiving this email because you have an account on ehsandar.dev."
+            "You're receiving this email because you have an account on baldosa.app."
         }
         Category::Invitation => {
-            "You're receiving this email because someone invited you to ehsandar.dev. You won't get more than a few."
+            "You're receiving this email because someone invited you to baldosa.app. You won't get more than a few."
         }
         Category::Marketing => {
-            "You're receiving this email because you asked for news from ehsandar.dev."
+            "You're receiving this email because you asked for news from baldosa.app."
         }
     }
 }
@@ -184,8 +184,8 @@ mod tests {
     use serde_json::{Value, json};
 
     const SITE: Site<'static> = Site {
-        origin: "https://ehsandar.dev",
-        host: "ehsandar.dev",
+        origin: "https://baldosa.app",
+        host: "baldosa.app",
     };
 
     fn templates() -> Templates {
@@ -236,21 +236,21 @@ mod tests {
         let names = BTreeMap::from([(id, "Ana".to_owned())]);
         let r = render(t, &copy, &values, &names, SITE);
         let e = r.email.unwrap();
-        assert_eq!(e.subject, "Ana invited you to ehsandar.dev");
+        assert_eq!(e.subject, "Ana invited you to baldosa.app");
         assert!(
-            e.html.contains("href=\"https://ehsandar.dev/\""),
+            e.html.contains("href=\"https://baldosa.app/\""),
             "{}",
             e.html
         );
         assert!(e.html.contains("Accept the invitation"));
         assert!(
             e.text
-                .contains("Accept the invitation: https://ehsandar.dev/"),
+                .contains("Accept the invitation: https://baldosa.app/"),
             "{}",
             e.text
         );
         assert!(e.text.contains("Ana invited you"), "{}", e.text);
-        assert_eq!(r.inbox.link.as_deref(), Some("https://ehsandar.dev/"));
+        assert_eq!(r.inbox.link.as_deref(), Some("https://baldosa.app/"));
     }
 
     #[test]
@@ -271,13 +271,13 @@ mod tests {
         assert!(e.text.contains("3 more days"), "{}", e.text);
         assert!(
             e.text
-                .contains("Open the tile: https://ehsandar.dev/tiles/@12,40"),
+                .contains("Open the tile: https://baldosa.app/tiles/@12,40"),
             "{}",
             e.text
         );
         assert_eq!(
             r.inbox.link.as_deref(),
-            Some("https://ehsandar.dev/tiles/@12,40")
+            Some("https://baldosa.app/tiles/@12,40")
         );
 
         let r = rendered("store.receipt");
@@ -356,7 +356,7 @@ name = "u"
 type = "url"
 [sample]
 t = "x"
-u = "https://ehsandar.dev/"
+u = "https://baldosa.app/"
 "#;
         Templates::from_files(
             &[("baldosa.test.toml", text)],
@@ -381,7 +381,7 @@ u = "https://ehsandar.dev/"
         };
         let given: serde_json::Map<String, Value> = json!({
             "t": "[click](https://evil.test) <script>alert(1)</script> **bold**",
-            "u": "https://ehsandar.dev/x?a=1&b=2"
+            "u": "https://baldosa.app/x?a=1&b=2"
         })
         .as_object()
         .unwrap()
@@ -395,7 +395,7 @@ u = "https://ehsandar.dev/"
         assert!(!e.html.contains("<strong>bold"));
         assert!(
             e.html
-                .contains("href=\"https://ehsandar.dev/x?a=1&amp;b=2\""),
+                .contains("href=\"https://baldosa.app/x?a=1&amp;b=2\""),
             "{}",
             e.html
         );

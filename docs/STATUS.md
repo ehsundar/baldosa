@@ -103,6 +103,12 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   sweep, media).
 - Backups: `just backup-rehearse`; gateway validation: `just caddy-check`.
 
+## Moving to `baldosa.app` — 2026-12-24
+
+The repository says `baldosa.app` everywhere; production still answers on `ehsandar.dev` until
+[its runbook](../platform/docs/runbooks/baldosa-app.md) is done. `ehsandar.dev` is then free for the owner's blog, which is built and
+deployed outside this repository.
+
 ## Production — native layout since 2026-12-05
 
 Live at `https://ehsandar.dev` ([Infrastructure](../platform/docs/infrastructure.md), [ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)):

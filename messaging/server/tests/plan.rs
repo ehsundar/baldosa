@@ -95,7 +95,7 @@ impl World {
         let req = MessageRequest::new(
             "platform.invitation",
             vec![to],
-            json!({"inviter": inviter.to_string(), "join_url": "https://ehsandar.dev/"})
+            json!({"inviter": inviter.to_string(), "join_url": "https://baldosa.app/"})
                 .as_object()
                 .unwrap()
                 .clone(),
@@ -212,10 +212,10 @@ async fn an_invitation_reaches_the_inbox_and_the_dev_outbox(pool: PgPool) {
     assert_eq!(
         (title.as_str(), app.as_str(), before, link.as_deref()),
         (
-            "Welcome to ehsandar.dev",
+            "Welcome to baldosa.app",
             "platform",
             true,
-            Some("https://ehsandar.dev/")
+            Some("https://baldosa.app/")
         )
     );
     let (d, status, masked, connector, content): (Uuid, String, String, String, Option<Value>) =
@@ -237,7 +237,7 @@ async fn an_invitation_reaches_the_inbox_and_the_dev_outbox(pool: PgPool) {
         .fetch_one(&pool)
         .await
         .unwrap();
-    assert_eq!(kept["subject"], "Ben Ortiz invited you to ehsandar.dev");
+    assert_eq!(kept["subject"], "Ben Ortiz invited you to baldosa.app");
     assert!(
         kept["html"]
             .as_str()

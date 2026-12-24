@@ -49,7 +49,7 @@ export class AuthController {
     }
   }
 
-  /** Ends this browser's platform session (every ehsandar.dev app on this browser). */
+  /** Ends this browser's platform session (every baldosa.app app on this browser). */
   async signOut(): Promise<void> {
     const res = await endSession(this.fetchFn, this.signOutUrl);
     if (!res.ok) {

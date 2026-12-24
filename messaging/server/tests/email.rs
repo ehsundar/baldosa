@@ -89,7 +89,7 @@ impl World {
         let req = MessageRequest::new(
             "platform.invitation",
             vec![to],
-            json!({"inviter": inviter.to_string(), "join_url": "https://ehsandar.dev/"})
+            json!({"inviter": inviter.to_string(), "join_url": "https://baldosa.app/"})
                 .as_object()
                 .unwrap()
                 .clone(),
@@ -192,10 +192,7 @@ async fn invitations_carry_an_unsubscribe_link_that_works(pool: PgPool) {
         .trim_start_matches('<')
         .trim_end_matches('>')
         .to_owned();
-    assert!(
-        url.starts_with("https://ehsandar.dev/messaging/u/"),
-        "{url}"
-    );
+    assert!(url.starts_with("https://baldosa.app/messaging/u/"), "{url}");
     assert!(kept["html"].as_str().unwrap().contains("Unsubscribe</a>"));
     assert!(
         kept["text"]
@@ -204,7 +201,7 @@ async fn invitations_carry_an_unsubscribe_link_that_works(pool: PgPool) {
             .contains(&format!("Unsubscribe: {url}"))
     );
 
-    let path = url.trim_start_matches("https://ehsandar.dev/messaging");
+    let path = url.trim_start_matches("https://baldosa.app/messaging");
     let (status, page) = w
         .call(Request::get(path).body(Body::empty()).unwrap())
         .await;

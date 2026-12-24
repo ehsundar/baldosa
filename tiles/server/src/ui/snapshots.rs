@@ -200,8 +200,8 @@ fn public_checked(s: Screen) -> Screen {
 #[test]
 fn public_sheet_production() {
     let mut c = config();
-    c.public.cdn_base_url = "https://baldosa-cdn.ehsandar.dev".into();
-    c.public.web_base_url = "https://baldosa.ehsandar.dev".into();
+    c.public.cdn_base_url = "https://cdn.baldosa.app".into();
+    c.public.web_base_url = "https://baldosa.app/tiles".into();
     let s = tile::public_sheet(&public_tile(), &tile::SheetUrls::from(&c));
     insta::assert_json_snapshot!(public_checked(s));
 }
@@ -223,7 +223,7 @@ fn public_sheet_minimal_local() {
 #[test]
 fn update_required_web() {
     let mut c = config();
-    c.public.web_base_url = "https://baldosa.ehsandar.dev".into();
+    c.public.web_base_url = "https://baldosa.app/tiles".into();
     let caps = Capabilities::from_headers(None, None, Some("web/0.1.0")).unwrap();
     insta::assert_json_snapshot!(checked(update_required_screen(&c, &caps)));
 }
@@ -282,16 +282,16 @@ mod coins {
     #[test]
     fn wallet_with_passes_on_the_web() {
         let mut c = config();
-        c.public.web_base_url = "https://ehsandar.dev/tiles".into();
+        c.public.web_base_url = "https://baldosa.app/tiles".into();
         let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
         let ios = bui::Capabilities::from_headers(None, None, Some("ios/1.0.0")).unwrap();
         let buy = wallet::buy_passes_url(&c, &web, "/wallet");
         assert_eq!(
             buy.as_deref(),
-            Some("https://ehsandar.dev/store/plans/tiles-passes?return=/tiles/wallet")
+            Some("https://baldosa.app/store/plans/tiles-passes?return=/tiles/wallet")
         );
         let url = wallet::store_wallet_url(&c, &web);
-        assert_eq!(url.as_deref(), Some("https://ehsandar.dev/store/wallet"));
+        assert_eq!(url.as_deref(), Some("https://baldosa.app/store/wallet"));
         assert_eq!(wallet::store_wallet_url(&c, &ios), None);
         let held = held();
         insta::assert_json_snapshot!(checked(wallet::screen(
@@ -316,7 +316,7 @@ mod coins {
     #[test]
     fn wallet_empty_on_the_web() {
         let mut c = config();
-        c.public.web_base_url = "https://ehsandar.dev/tiles".into();
+        c.public.web_base_url = "https://baldosa.app/tiles".into();
         let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
         insta::assert_json_snapshot!(checked(wallet::screen(
             Some(0),

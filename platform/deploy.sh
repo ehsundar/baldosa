@@ -45,7 +45,7 @@ die() { log "error: $*"; exit 1; }
 
 keep_releases=5
 gateway=http://127.0.0.1:8000
-public_host=ehsandar.dev
+public_host=baldosa.app
 service_user=baldosa
 unit=baldosa.service
 bin_root=/opt/baldosa

@@ -125,7 +125,7 @@ fn param(url: &str, name: &str) -> Option<String> {
 const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
 const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 const WEB_REDIRECT: &str = "http://localhost:8000/auth/return";
-const NATIVE_REDIRECT: &str = "dev.ehsandar.tiles:/auth/callback";
+const NATIVE_REDIRECT: &str = "app.baldosa.tiles:/auth/callback";
 
 /// `/auth/authorize` as `/auth/login`'s script opens it.
 fn web_authorize(app: &str, state: &str) -> Request<Body> {

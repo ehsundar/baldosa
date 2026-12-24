@@ -26,7 +26,7 @@ expression: public_checked(s)
       "label": "Share",
       "action": {
         "type": "share",
-        "url": "https://baldosa.ehsandar.dev/@3,-4",
+        "url": "https://baldosa.app/tiles/@3,-4",
         "text": "Ana's bakery"
       }
     }
@@ -34,7 +34,7 @@ expression: public_checked(s)
   "body": [
     {
       "type": "image",
-      "url": "https://baldosa-cdn.ehsandar.dev/tiles/i/01930000-0000-7000-8000-000000000384/1024.webp",
+      "url": "https://cdn.baldosa.app/tiles/i/01930000-0000-7000-8000-000000000384/1024.webp",
       "aspect": "square",
       "alt": "Ana's bakery",
       "placeholder": "#3B82F6"
@@ -111,13 +111,13 @@ expression: public_checked(s)
       "children": [
         {
           "type": "image",
-          "url": "https://baldosa-cdn.ehsandar.dev/tiles/i/01930000-0000-7000-8000-000000000385/256.webp",
+          "url": "https://cdn.baldosa.app/tiles/i/01930000-0000-7000-8000-000000000385/256.webp",
           "aspect": "square",
           "alt": "Ana's bakery picture"
         },
         {
           "type": "image",
-          "url": "https://baldosa-cdn.ehsandar.dev/tiles/i/01930000-0000-7000-8000-000000000386/256.webp",
+          "url": "https://cdn.baldosa.app/tiles/i/01930000-0000-7000-8000-000000000386/256.webp",
           "aspect": "square",
           "alt": "Ana's bakery picture"
         }

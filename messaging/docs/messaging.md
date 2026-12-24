@@ -102,7 +102,7 @@ required = false
 x = 12
 y = 40
 ends_at = "2026-12-22T18:00:00Z"
-tile_url = "https://ehsandar.dev/tiles/@12,40"
+tile_url = "https://baldosa.app/tiles/@12,40"
 ad_title = "Ehsan's bakery"
 ```
 
@@ -232,7 +232,7 @@ pub trait WebhookVerifier: Send + Sync {
   ```toml
   [channels.email]
   connector = "resend"                     # or "dev", "postmark", "smtp"…
-  from = "ehsandar.dev <hello@ehsandar.dev>"
+  from = "baldosa.app <hello@baldosa.app>"
   reply_to = ""                            # empty: no Reply-To
 
   [connectors.resend]
@@ -307,7 +307,7 @@ On **devices**: `transactional` always, `service` on by default, `marketing` onl
 - **Preferences** are per person, category and channel (`preferences`), with defaults from config
   (`[categories.service] email = true`). The person changes them on the inbox's **Preferences** screen; an
   unsubscribe link changes the same rows.
-- **Unsubscribe without signing in.** Non-transactional emails carry `List-Unsubscribe: <https://ehsandar.dev/messaging/u/{token}>`
+- **Unsubscribe without signing in.** Non-transactional emails carry `List-Unsubscribe: <https://baldosa.app/messaging/u/{token}>`
   and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 8058). The token is an HMAC of
   `(user id, category, channel, issued day)` with `[unsubscribe] secret`, so no table is needed; `POST` turns
   the preference off at once; `GET` shows a small page with the same button (mail scanners only `GET`).
@@ -791,7 +791,7 @@ Decisions: the provider is **Resend**; the sender is **per app**.
    (who, when, a note) and an `admin_log` entry. Checked at plan time for **every** category (also
    transactional) and again at send time (the address may have changed). A connector's
    `Permanent { suppress: true }` suppresses too (Resend's refusals do not ask for it).
-5. **Unsubscribe**: non-transactional emails carry `https://ehsandar.dev/messaging/u/<token>` in the footer,
+5. **Unsubscribe**: non-transactional emails carry `https://baldosa.app/messaging/u/<token>` in the footer,
    the text part and `List-Unsubscribe` with `List-Unsubscribe-Post: List-Unsubscribe=One-Click`; the token
    is `<user>.<category>.<channel>.<day>.<first 32 hex of HMAC-SHA256>` with `[unsubscribe] secret`, valid
    `unsubscribe_token_days`. `GET` shows a page with one button (nothing changes), `POST` (the page's form or
@@ -829,7 +829,7 @@ The first apps ask messaging for messages, through `messaging-client` on their o
    longer than that gets none) as reminded of that end (`rentals.reminded_until`) and publishes the
    request in the same transaction, correlated with the rental. A renewal moves the end and re-arms it
    ([Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)). Links always point at the public site
-   (`[messaging] links_base_url`, `https://ehsandar.dev/tiles`), since messaging takes `https` links on
+   (`[messaging] links_base_url`, `https://baldosa.app/tiles`), since messaging takes `https` links on
    its own origin only, whatever Baldosa's `web_base_url` is in development.
 2. **`store.receipt`** (transactional; inbox and email): `product`, `amount` (formatted in the currency
    charged: "£4.50", "120 coins"), `paid_at`, `order_number` (the short number the order page shows) and

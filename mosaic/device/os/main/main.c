@@ -154,7 +154,7 @@ static void on_platform_address(const char *args)
         account_moved();
     }
     char address[160];
-    box_shared_get_text("platform", address, sizeof(address), "https://ehsandar.dev");
+    box_shared_get_text("platform", address, sizeof(address), "https://baldosa.app");
     printf("platform: %s\n", address);
 }
 

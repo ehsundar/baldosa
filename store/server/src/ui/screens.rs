@@ -274,7 +274,7 @@ async fn product(
                 .into(),
         );
         body.push(
-            text("Buying is available on the web, at ehsandar.dev/store.")
+            text("Buying is available on the web, at baldosa.app/store.")
                 .tone(TextTone::Secondary)
                 .into(),
         );

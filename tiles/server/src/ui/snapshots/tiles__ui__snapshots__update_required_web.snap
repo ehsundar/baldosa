@@ -19,7 +19,7 @@ expression: "checked(update_required_screen(&c, &caps))"
         "style": "primary",
         "action": {
           "type": "open_url",
-          "url": "https://baldosa.ehsandar.dev",
+          "url": "https://baldosa.app/tiles",
           "trusted": true
         }
       }

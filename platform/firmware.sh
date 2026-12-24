@@ -8,7 +8,7 @@
 set -euo pipefail
 
 file="${1:?usage: firmware.sh <file> [cdn url]}"
-cdn_url="${2:-https://baldosa-cdn.ehsandar.dev}"
+cdn_url="${2:-https://cdn.baldosa.app}"
 device="$(cd "$(dirname "$0")/../mosaic/device" && pwd)"
 
 log() { printf 'firmware: %s\n' "$*" >&2; }

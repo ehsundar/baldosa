@@ -62,7 +62,7 @@ pub fn screen(config: &Config, user: &SessionUser) -> Screen {
             "Account",
             ui![row("Platform account")
                 .icon(Icon::User)
-                .subtitle("One name, picture and sign-in for every ehsandar.dev app.")],
+                .subtitle("One name, picture and sign-in for every baldosa.app app.")],
         )
         .footer("Signing out everywhere ends your sessions on every device and app.")
         .into(),

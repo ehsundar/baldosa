@@ -158,7 +158,7 @@ pub fn wallet_key() -> Key {
     Key("wallet".to_owned())
 }
 
-/// The site's origin (`https://ehsandar.dev`), from `public_url`; `return` paths are relative to it.
+/// The site's origin (`https://baldosa.app`), from `public_url`; `return` paths are relative to it.
 pub fn origin(config: &Config) -> &str {
     let url = config.public_url.as_str();
     let start = url.find("://").map_or(0, |i| i + 3);
@@ -447,7 +447,7 @@ mod tests {
     #[test]
     fn the_origin_comes_from_the_public_url() {
         let mut c = Config::defaults().unwrap();
-        assert_eq!(origin(&c), "https://ehsandar.dev");
+        assert_eq!(origin(&c), "https://baldosa.app");
         c.public_url = "http://localhost:8080".into();
         assert_eq!(origin(&c), "http://localhost:8080");
     }

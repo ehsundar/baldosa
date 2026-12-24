@@ -1017,7 +1017,7 @@ fn actions() -> Vec<Fixture> {
                     "Print or copy",
                     Action::Print {
                         fallback: Some(Box::new(Action::copy(
-                            "https://ehsandar.dev/c/cv",
+                            "https://baldosa.app/c/cv",
                             "Link copied"
                         ))),
                     }

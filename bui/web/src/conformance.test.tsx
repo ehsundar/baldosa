@@ -479,12 +479,12 @@ describe('BUI 1.3', () => {
   });
 
   it('offers the file name as the page title while printing, then puts the title back', () => {
-    document.title = 'ehsandar.dev';
+    document.title = 'baldosa.app';
     show(screenFixture('screen.document'));
     window.dispatchEvent(new Event('beforeprint'));
     expect(document.title).toBe('Ana Pérez – CV');
     window.dispatchEvent(new Event('afterprint'));
-    expect(document.title).toBe('ehsandar.dev');
+    expect(document.title).toBe('baldosa.app');
   });
 
   it('leaves the page alone for screens without a document', () => {

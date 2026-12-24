@@ -69,7 +69,7 @@ If mosaic's firmware has changed, the release also builds a new version of it, w
    the gateway (up to 60 s each: `/auth/readyz`, `/tiles/api/readyz`, `/c/api/healthz`, else
    `/<app>/api/healthz`). On a failure it points `current` back, restarts on the old release and fails the
    job. A web `release` only switches `current`.
-3. **Public check** of the same paths on `https://ehsandar.dev`.
+3. **Public check** of the same paths on `https://baldosa.app`.
 
 Migrations run when each app starts. To rebuild the whole bucket projection (e.g. after a fresh database),
 on the VM: `platform run tiles admin publish --all`.

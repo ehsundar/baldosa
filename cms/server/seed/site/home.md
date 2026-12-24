@@ -1,6 +1,6 @@
 +++
 kind = "page"
-title = "ehsandar.dev"
+title = "baldosa.app"
 summary = "Small apps, built carefully, on one platform."
 +++
 # Hello

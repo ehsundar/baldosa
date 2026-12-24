@@ -289,7 +289,7 @@ impl File {
                 p.max_len = Some(limits.param_text_chars);
             }
         }
-        let sample = params::check(&params, &self.sample, "ehsandar.dev")
+        let sample = params::check(&params, &self.sample, "baldosa.app")
             .map_err(|problems| bad(format!("the sample is not valid: {}", problems.join(" "))))?;
         let mut device = self.device;
         if let Some(d) = &mut device {
@@ -470,7 +470,7 @@ max_len = 60
 required = false
 [sample]
 x = 12
-tile_url = "https://ehsandar.dev/tiles/@12,40"
+tile_url = "https://baldosa.app/tiles/@12,40"
 "#;
 
     fn one(text: &str) -> Result<Template, TemplateError> {

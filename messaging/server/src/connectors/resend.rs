@@ -37,7 +37,7 @@ impl Resend {
             id: id.to_owned(),
             client: reqwest::Client::builder()
                 .timeout(timeout)
-                .user_agent("ehsandar.dev-messaging")
+                .user_agent("baldosa.app-messaging")
                 .build()?,
             api_key: config.api_key.clone(),
             endpoint: format!("{}/emails", config.base_url.trim_end_matches('/')),
@@ -401,8 +401,8 @@ mod tests {
             headers: BTreeMap::from([("List-Unsubscribe".into(), "<https://x/u>".into())]),
         });
         let sender = Sender {
-            from: "Baldosa <baldosa@ehsandar.dev>".into(),
-            reply_to: Some("help@ehsandar.dev".into()),
+            from: "Baldosa <baldosa@baldosa.app>".into(),
+            reply_to: Some("help@baldosa.app".into()),
         };
         let tags = [("template", "tiles.rental-expiring".to_owned())];
         let b = body(&Outgoing {
@@ -414,9 +414,9 @@ mod tests {
             tags: &tags,
         })
         .unwrap();
-        assert_eq!(b["from"], "Baldosa <baldosa@ehsandar.dev>");
+        assert_eq!(b["from"], "Baldosa <baldosa@baldosa.app>");
         assert_eq!(b["to"], json!(["ana@example.com"]));
-        assert_eq!(b["reply_to"], "help@ehsandar.dev");
+        assert_eq!(b["reply_to"], "help@baldosa.app");
         assert_eq!(b["headers"]["List-Unsubscribe"], "<https://x/u>");
         assert_eq!(
             b["tags"][0],

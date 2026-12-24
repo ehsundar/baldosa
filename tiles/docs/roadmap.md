@@ -52,7 +52,7 @@ gantt
 - [x] Backup container (nightly `pg_dump`, retention) and **one restore rehearsed locally** against MinIO
 - [ ] Nightly backups running against R2 — *needs a human (R2 bucket + token)*
 
-**Done when:** `https://ehsandar.dev/tiles/` shows seeded tiles at 60 fps on the author's phone and laptop.
+**Done when:** `https://baldosa.app/tiles/` shows seeded tiles at 60 fps on the author's phone and laptop.
 
 ## M2 · Server-driven UI core + sign-in
 

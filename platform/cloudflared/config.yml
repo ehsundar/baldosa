@@ -9,11 +9,11 @@
 tunnel: eb1763a1-303d-42ad-aa6e-e321810a5d33
 
 ingress:
-  - hostname: ehsandar.dev
+  - hostname: baldosa.app
     service: http://127.0.0.1:8000
     originRequest:
       connectTimeout: 10s
       keepAliveTimeout: 90s
-  - hostname: www.ehsandar.dev
+  - hostname: www.baldosa.app
     service: http://127.0.0.1:8000
   - service: http_status:404

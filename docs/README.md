@@ -1,6 +1,6 @@
 # Documentation
 
-The documents are the source of truth for *what* each part of `ehsandar.dev` is and *why* it is built the
+The documents are the source of truth for *what* each part of `baldosa.app` is and *why* it is built the
 way it is. Code comments explain *how*; these documents explain everything else. This page indexes all of
 them, wherever they live.
 
@@ -204,6 +204,7 @@ Step-by-step procedures for operating the service.
 | [Platform](../platform/docs/runbooks/platform.md) | Moving the VM to the platform layout; adding an app; identity operations |
 | [Code names](../platform/docs/runbooks/code-names.md) | One-off: production's `finexito` role, schema, OS user, secrets and site become `todos` (ADR-0038) |
 | [One process](../platform/docs/runbooks/one-process.md) | One-off: production's `baldosa@<app>` units become one `baldosa.service` (ADR-0040), and its rollback |
+| [Moving to `baldosa.app`](../platform/docs/runbooks/baldosa-app.md) | One-off: the platform leaves `ehsandar.dev` for `baldosa.app` |
 | [mosaic goes live](../platform/docs/runbooks/mosaic.md) | One-off: releasing mosaic's backend and website and pairing the first device |
 | [mosaic's app store goes live](../platform/docs/runbooks/mosaic-apps.md) | One-off: the bucket for mosaic's apps, and the first firmware that uses it |
 | [Admin operations](../tiles/docs/runbooks/admin-operations.md) | The admin site; granting coins, issuing vouchers, growing the world, hiding a tile |

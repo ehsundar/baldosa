@@ -12,7 +12,7 @@
 # off every link whose secret is empty or a development one (`dev-…`).
 environment = "development"
 # The platform's public address: which `https` links are our own (url parameters, links in copy).
-public_origin = "https://ehsandar.dev"
+public_origin = "https://baldosa.app"
 
 [server]
 # Loopback only. `bind` is the public API (the gateway sends /messaging/api/* here, prefix stripped, and
@@ -56,7 +56,7 @@ templates = ["store.*"]
 # (staging) lists the only user ids that are sent to. `track` keeps the provider's opened/clicked events.
 [channels.email]
 connector = "dev"
-from = "ehsandar.dev <hello@ehsandar.dev>"
+from = "baldosa.app <hello@baldosa.app>"
 reply_to = ""
 allow_dev_in_production = false
 allow_only = []
@@ -66,10 +66,10 @@ track = false
 bulk_per_second = 1
 
 [channels.email.senders]
-platform = "ehsandar.dev <hello@ehsandar.dev>"
-tiles = "Baldosa <baldosa@ehsandar.dev>"
-todos = "Finexito <finexito@ehsandar.dev>"
-store = "ehsandar.dev store <store@ehsandar.dev>"
+platform = "baldosa.app <hello@baldosa.app>"
+tiles = "Baldosa <baldosa@baldosa.app>"
+todos = "Finexito <finexito@baldosa.app>"
+store = "baldosa.app store <store@baldosa.app>"
 
 # Notifications on people's mosaic devices (messaging/docs/messaging.md §5a): mosaic takes them from the bus, so
 # there is no provider, address or secret. Campaigns are paced to spread mosaic's work, not for a provider.

@@ -259,18 +259,18 @@ mod tests {
     use super::*;
 
     const SITE: Site<'static> = Site {
-        origin: "https://ehsandar.dev",
-        host: "ehsandar.dev",
+        origin: "https://baldosa.app",
+        host: "baldosa.app",
     };
 
     #[test]
     fn html_keeps_only_safe_links_and_no_raw_html() {
         let html = body_html(
-            "Hi <b>there</b> [ok](https://ehsandar.dev/a) [bad](javascript:alert(1)) [route](/pages/x) \
+            "Hi <b>there</b> [ok](https://baldosa.app/a) [bad](javascript:alert(1)) [route](/pages/x) \
              [mail](mailto:a@b.c)\n\n![pic](https://cdn.test/a.png) ![no](http://x/a.png)",
         );
         assert!(!html.contains("<b>"));
-        assert!(html.contains("href=\"https://ehsandar.dev/a\""));
+        assert!(html.contains("href=\"https://baldosa.app/a\""));
         assert!(!html.contains("javascript"));
         assert!(!html.contains("href=\"/pages/x\""));
         assert!(html.contains("route"));
@@ -283,15 +283,15 @@ mod tests {
     #[test]
     fn text_has_lists_and_links() {
         let t = text(
-            "# Title\n\nA [link](https://ehsandar.dev/x) and **bold**.\n\n- one\n- two\n\n1. first\n2. second\n\nEnd.",
-            Some(("Go", "https://ehsandar.dev/go")),
+            "# Title\n\nA [link](https://baldosa.app/x) and **bold**.\n\n- one\n- two\n\n1. first\n2. second\n\nEnd.",
+            Some(("Go", "https://baldosa.app/go")),
             "Why you get this.",
             SITE,
         );
         assert_eq!(
             t,
-            "Title\n\nA link (https://ehsandar.dev/x) and bold.\n\n- one\n- two\n\n1. first\n2. second\n\nEnd.\
-             \n\nGo: https://ehsandar.dev/go\n\n-- \nWhy you get this.\nhttps://ehsandar.dev\n"
+            "Title\n\nA link (https://baldosa.app/x) and bold.\n\n- one\n- two\n\n1. first\n2. second\n\nEnd.\
+             \n\nGo: https://baldosa.app/go\n\n-- \nWhy you get this.\nhttps://baldosa.app\n"
         );
     }
 

@@ -1,6 +1,6 @@
 # Design system
 
-The look and feel of every app on `ehsandar.dev`: panels, sheets, forms, buttons, toasts and dialogs, and
+The look and feel of every app on `baldosa.app`: panels, sheets, forms, buttons, toasts and dialogs, and
 Baldosa's wall colours. It is real [shadcn/ui](https://ui.shadcn.com) — neutral greys, thin borders, small
 shadows, `rounded-md` controls, `text-sm` everywhere, a 3 px focus ring — on React, Radix and Tailwind
 CSS v4, in the shared package **`@ehsandar/bui`** (`bui/web/`, [ADR-0020](../../docs/adr/0020-shared-bui-react-shadcn-static-web.md)).

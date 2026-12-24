@@ -99,7 +99,7 @@ fn when(t: OffsetDateTime) -> DisplayValue {
 /// The app an item belongs to, as people know it.
 fn app_label(app: &str) -> String {
     match app {
-        "platform" => "ehsandar.dev".to_owned(),
+        "platform" => "baldosa.app".to_owned(),
         other => {
             let mut c = other.chars();
             c.next()

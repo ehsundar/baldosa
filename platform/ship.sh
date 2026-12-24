@@ -9,14 +9,14 @@
 #   folder    baldosa.tar.gz, <web>.tar.gz for every web app, mosaic-apps.tar.gz and, if the firmware is new, mosaic.bin
 #
 #   FIRMWARE_NOTES=text   what is new in the firmware
-#   PLATFORM_URL          the public origin to check afterwards (default https://ehsandar.dev)
+#   PLATFORM_URL          the public origin to check afterwards (default https://baldosa.app)
 set -euo pipefail
 
 host="${1:?usage: ship.sh <host> <id> <folder>}"
 id="${2:?usage: ship.sh <host> <id> <folder>}"
 folder="$(cd "${3:?usage: ship.sh <host> <id> <folder>}" && pwd)"
-platform_url="${PLATFORM_URL:-https://ehsandar.dev}"
-cdn_url=https://baldosa-cdn.ehsandar.dev
+platform_url="${PLATFORM_URL:-https://baldosa.app}"
+cdn_url=https://cdn.baldosa.app
 webs="tiles-web landing todos-web cms-web store-web admin-web mosaic-web"
 
 export COPYFILE_DISABLE=1 # macOS tar: no AppleDouble files or xattrs in the tarballs

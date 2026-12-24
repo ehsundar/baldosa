@@ -163,7 +163,7 @@ async fn an_invited_person_gets_the_invitation_end_to_end(pool: PgPool) {
         (ana, "platform.invitation", "messaging", "planned")
     );
     assert_eq!(inviter.as_deref(), Some(ben.to_string().as_str()));
-    assert_eq!(params["join_url"], "https://ehsandar.dev/tiles/");
+    assert_eq!(params["join_url"], "https://baldosa.app/tiles/");
 
     let (title, link): (String, Option<String>) =
         sqlx::query_as("SELECT title, link FROM inbox_items WHERE user_id = $1")
@@ -173,10 +173,7 @@ async fn an_invited_person_gets_the_invitation_end_to_end(pool: PgPool) {
             .unwrap();
     assert_eq!(
         (title.as_str(), link.as_deref()),
-        (
-            "Welcome to ehsandar.dev",
-            Some("https://ehsandar.dev/tiles/")
-        )
+        ("Welcome to baldosa.app", Some("https://baldosa.app/tiles/"))
     );
     let (masked, content): (String, Value) = sqlx::query_as(
         "SELECT o.address_masked, o.content FROM dev_outbox o
@@ -189,7 +186,7 @@ async fn an_invited_person_gets_the_invitation_end_to_end(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(masked, "a•••@example.com");
-    assert_eq!(content["subject"], "Ben Ortiz invited you to ehsandar.dev");
+    assert_eq!(content["subject"], "Ben Ortiz invited you to baldosa.app");
 
     // Re-delivered by identity under a new bus message: still one invitation (key invitation:<id>).
     w.created(ana, "invited", Some("tiles"), Some(ben)).await;

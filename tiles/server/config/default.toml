@@ -17,7 +17,7 @@ dev_auth = false
 
 [server]
 bind = "0.0.0.0:8080"
-# Browser origins allowed by CORS (with credentials). Production: ["https://ehsandar.dev"].
+# Browser origins allowed by CORS (with credentials). Production: ["https://baldosa.app"].
 cors_origins = ["http://localhost:8000", "http://localhost:5173"]
 cors_max_age_secs = 600
 # Cache-Control max-age for GET /v1/config and GET /v1/openapi.json (tiles/docs/api.md §2.1).
@@ -67,11 +67,11 @@ key_prefix = "tiles/"
 
 [public]
 # Base URL of the public bucket (the CDN), without this app's folder: clients get
-# `{cdn_base_url}/tiles`. Production: https://baldosa-cdn.ehsandar.dev
+# `{cdn_base_url}/tiles`. Production: https://cdn.baldosa.app
 cdn_base_url = "http://localhost:9000/baldosa-public"
 # The web app: the platform origin plus Baldosa's path. Share links (`/@x,y`) are built from it and only
 # offered when it is https. Locally the gateway (Caddy) serves everything on :8000.
-# Production: https://ehsandar.dev/tiles
+# Production: https://baldosa.app/tiles
 web_base_url = "http://localhost:8000/tiles"
 # App Store page for the update_required screen on iOS; unset until the app ships.
 # ios_app_url = "https://apps.apple.com/app/id0000000000"
@@ -199,7 +199,7 @@ internal_url      = "http://127.0.0.1:8087"
 # (ADR-0034); messaging takes it from there. Nothing to connect.
 # Links in messages point at the public site (messaging accepts https links on its own origin only),
 # whatever web_base_url is: /@x,y is appended.
-links_base_url = "https://ehsandar.dev/tiles"
+links_base_url = "https://baldosa.app/tiles"
 
 # ---------------------------------------------------------------------------------------------------
 # Limits (tiles/docs/limits.md). Generous defaults; raise freely.

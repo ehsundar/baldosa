@@ -535,7 +535,7 @@ mod tests {
         assert_eq!(s.route_of("listing/features"), "/pages/listing/features");
         assert_eq!(
             s.url_of(&c, "listing/features"),
-            "https://ehsandar.dev/tiles/pages/listing/features"
+            "https://baldosa.app/tiles/pages/listing/features"
         );
         let site = Space {
             mounted: false,

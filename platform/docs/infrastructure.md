@@ -1,6 +1,6 @@
 # Infrastructure
 
-**Summary.** One Hetzner Cloud VM serves everything on `ehsandar.dev`
+**Summary.** One Hetzner Cloud VM serves everything on `baldosa.app`
 ([ADR-0019](../../docs/adr/0019-native-processes-one-caddy-monorepo.md)). Cloudflare is the only way in: the
 Cloudflare Tunnel carries every hostname to **one native Caddy** on `127.0.0.1:8000`, which routes each path
 to **a process on loopback or a static directory** ([ADR-0017](../../docs/adr/0017-single-origin-path-routing.md)). The
@@ -19,21 +19,21 @@ R2. The deploy workflow builds binaries and web builds, copies them to the VM as
 
 | Hostname / path | Goes to | Purpose |
 |---|---|---|
-| `ehsandar.dev/auth/*` | `identity` on `127.0.0.1:8081` | Platform sign-in ([Identity](../../identity/docs/identity.md)) |
-| `ehsandar.dev/tiles/api/*` | `forward_auth` → `identity` `:8082/verify`, then `tiles` on `127.0.0.1:8080`, prefix stripped | Baldosa API (HTTP and WebSocket) |
-| `ehsandar.dev/tiles/*` | static `/srv/www/tiles/current` (SPA: unknown paths such as `/tiles/@12,-4` serve `index.html`; `/tiles/assets/*` immutable for a year, the shell `no-cache`) | Baldosa web app |
-| `ehsandar.dev/store/api/webhooks/stripe` | `store` on `127.0.0.1:8085` as `/webhooks/stripe`, **no `forward_auth`** (the store checks Stripe's signature) | Stripe's webhook ([Store](../../store/docs/store.md)) |
-| `ehsandar.dev/store/api/*` | `forward_auth` → `identity` `:8082/verify`, then `store` on `127.0.0.1:8085`, prefix stripped | Store and wallet API |
-| `ehsandar.dev/store/*` | static `/srv/www/store/current` (SPA, like Baldosa's; `/store/checkout/dev/{order}` is a screen route like any other) | Store web app |
-| `ehsandar.dev/<app>/api/v1/ui/screens/inbox[/*]`, `…/ui/actions/inbox.*`, `…/v1/inbox/*` (Baldosa, Finexito, the store) | `forward_auth` with the app's id, then `messaging` on `127.0.0.1:8088` as `/v1/mounts/<app>/…` (`messaging_inbox`) | Each app's inbox and its bell ([Messaging §8](../../messaging/docs/messaging.md#8-the-inbox)) |
-| `ehsandar.dev/messaging/api/*` | `forward_auth` → `identity` `:8082/verify`, then `messaging` on `127.0.0.1:8088`, prefix stripped | Messaging's admin section |
-| `ehsandar.dev/bus/api/*` | `forward_auth` → `identity` `:8082/verify`, then `bus` on `127.0.0.1:8091`, prefix stripped | The admin site's Bus section ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)) |
-| `ehsandar.dev/mosaic/api/*` | `forward_auth` → `identity` `:8082/verify`, then `mosaic` on `127.0.0.1:8092`, prefix stripped; devices send `X-Mosaic-Device` instead of an access token | mosaic's API ([Pairing](../../mosaic/docs/pairing.md)) |
-| `ehsandar.dev/mosaic/*` | static `/srv/www/mosaic/current` (SPA) | mosaic's website |
-| `ehsandar.dev/messaging/hooks/*`, `ehsandar.dev/messaging/u/*` | `messaging` on `127.0.0.1:8088` as `/hooks/…`, `/u/…`, **no `forward_auth`** (`messaging_public`: the provider's signature, or the link's token, is the check) | Resend's webhooks; unsubscribe links |
-| `ehsandar.dev/*` (anything else) | static `/srv/www/landing/current` | The personal landing page ([`landing/`](../../landing)) |
-| `www.ehsandar.dev` | `308` to `ehsandar.dev` | |
-| `baldosa-cdn.ehsandar.dev` | R2 bucket `baldosa-public` custom domain | All public reads, a folder per app ([ADR-0039](../../docs/adr/0039-platform-buckets-with-a-folder-per-app.md)): `tiles/` (`world.json`, chunks, tile documents, images), `cms/` (pictures), `mosaic/` (the device's apps) |
+| `baldosa.app/auth/*` | `identity` on `127.0.0.1:8081` | Platform sign-in ([Identity](../../identity/docs/identity.md)) |
+| `baldosa.app/tiles/api/*` | `forward_auth` → `identity` `:8082/verify`, then `tiles` on `127.0.0.1:8080`, prefix stripped | Baldosa API (HTTP and WebSocket) |
+| `baldosa.app/tiles/*` | static `/srv/www/tiles/current` (SPA: unknown paths such as `/tiles/@12,-4` serve `index.html`; `/tiles/assets/*` immutable for a year, the shell `no-cache`) | Baldosa web app |
+| `baldosa.app/store/api/webhooks/stripe` | `store` on `127.0.0.1:8085` as `/webhooks/stripe`, **no `forward_auth`** (the store checks Stripe's signature) | Stripe's webhook ([Store](../../store/docs/store.md)) |
+| `baldosa.app/store/api/*` | `forward_auth` → `identity` `:8082/verify`, then `store` on `127.0.0.1:8085`, prefix stripped | Store and wallet API |
+| `baldosa.app/store/*` | static `/srv/www/store/current` (SPA, like Baldosa's; `/store/checkout/dev/{order}` is a screen route like any other) | Store web app |
+| `baldosa.app/<app>/api/v1/ui/screens/inbox[/*]`, `…/ui/actions/inbox.*`, `…/v1/inbox/*` (Baldosa, Finexito, the store) | `forward_auth` with the app's id, then `messaging` on `127.0.0.1:8088` as `/v1/mounts/<app>/…` (`messaging_inbox`) | Each app's inbox and its bell ([Messaging §8](../../messaging/docs/messaging.md#8-the-inbox)) |
+| `baldosa.app/messaging/api/*` | `forward_auth` → `identity` `:8082/verify`, then `messaging` on `127.0.0.1:8088`, prefix stripped | Messaging's admin section |
+| `baldosa.app/bus/api/*` | `forward_auth` → `identity` `:8082/verify`, then `bus` on `127.0.0.1:8091`, prefix stripped | The admin site's Bus section ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens)) |
+| `baldosa.app/mosaic/api/*` | `forward_auth` → `identity` `:8082/verify`, then `mosaic` on `127.0.0.1:8092`, prefix stripped; devices send `X-Mosaic-Device` instead of an access token | mosaic's API ([Pairing](../../mosaic/docs/pairing.md)) |
+| `baldosa.app/mosaic/*` | static `/srv/www/mosaic/current` (SPA) | mosaic's website |
+| `baldosa.app/messaging/hooks/*`, `baldosa.app/messaging/u/*` | `messaging` on `127.0.0.1:8088` as `/hooks/…`, `/u/…`, **no `forward_auth`** (`messaging_public`: the provider's signature, or the link's token, is the check) | Resend's webhooks; unsubscribe links |
+| `baldosa.app/*` (anything else) | static `/srv/www/landing/current` | The landing page ([`landing/`](../../landing)) |
+| `www.baldosa.app` | `308` to `baldosa.app` | |
+| `cdn.baldosa.app` | R2 bucket `baldosa-public` custom domain | All public reads, a folder per app ([ADR-0039](../../docs/adr/0039-platform-buckets-with-a-folder-per-app.md)): `tiles/` (`world.json`, chunks, tile documents, images), `cms/` (pictures), `mosaic/` (the device's apps) |
 | `vpn.ehsandar.dev` | VM public IP, **DNS only** (not proxied) | Owner's personal WireGuard VPN, UDP 51820; see [`platform/vpn/`](../vpn/README.md) and [ADR-0014](../../docs/adr/0014-wireguard-vpn-on-the-vm.md) |
 
 DNS: every web hostname is a proxied CNAME to the tunnel (`<tunnel id>.cfargotunnel.com`; `cloudflared
@@ -158,7 +158,7 @@ secrets, `http` URLs).
 
 The buckets — names, public domain, CORS, lifecycle and lock rules — are described in
 [`platform/r2/buckets.json`](../r2/buckets.json) and applied with `just r2-apply`
-(wrangler); change the file, never the dashboard. CORS allows `https://ehsandar.dev` (and the local origins).
+(wrangler); change the file, never the dashboard. CORS allows `https://baldosa.app` (and the local origins).
 R2 API tokens are scoped per bucket with the least privilege. The backup bucket has a **bucket lock** on
 `pg/` for slightly less than the daily window, so a leaked token or a pruning bug cannot destroy recent
 dumps — which also means a second backup on the same day cannot overwrite that day's object.

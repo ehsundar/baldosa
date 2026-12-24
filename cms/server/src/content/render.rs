@@ -286,7 +286,7 @@ mod tests {
         assert_eq!(json["route"], "/pages/listing/features");
         assert_eq!(
             json["toolbar"][0]["action"]["url"],
-            "https://ehsandar.dev/tiles/pages/listing/features"
+            "https://baldosa.app/tiles/pages/listing/features"
         );
         assert_eq!(json["refresh"]["keys"][0], format!("page:{}", Uuid::nil()));
         let empty = PageView {

@@ -1,6 +1,6 @@
-# ehsandar.dev monorepo — instructions for Claude
+# baldosa.app monorepo — instructions for Claude
 
-This repository holds everything served on `ehsandar.dev` (ADR-0019): **Baldosa** (`tiles/`, its code name: a wrapping,
+This repository holds everything served on `baldosa.app` (ADR-0019): **Baldosa** (`tiles/`, its code name: a wrapping,
 zoomable wall of square tiles that people rent with internal coins), the platform sign-in service
 (`identity/`), **Finexito** (`todos/`: a task manager, `todos/docs/todos.md`), the **CMS** (`cms/`: pages, the
 blog and content other apps mount or embed, `cms/docs/cms.md`), the **store** (`store/`: products sold as

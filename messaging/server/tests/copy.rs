@@ -161,7 +161,7 @@ async fn copy_check_keeps_every_revision_and_uses_the_newest_valid(pool: PgPool)
         "{detail}"
     );
     assert!(
-        detail.contains("Ana López invited you to ehsandar.dev"),
+        detail.contains("Ana López invited you to baldosa.app"),
         "{detail}"
     );
     let one = screen(

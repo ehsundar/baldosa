@@ -4,7 +4,7 @@
 # message:platform.news from these fields; after that, editors change it in the CMS. Parameters:
 # {{headline}} and {{message}} (the admin's text, the same for everyone), {{link_url}} (optional link).
 email_subject = "{{headline}}"
-email_preheader = "News from ehsandar.dev."
+email_preheader = "News from baldosa.app."
 email_body = """
 Hello,
 

@@ -2,7 +2,7 @@
 
 **Summary.** Everything a visitor needs to browse the wall is **pre-computed when it changes** and
 **published as static, immutable files** to the public R2 bucket, served at
-`https://baldosa-cdn.ehsandar.dev`. The client reads `world.json`, then chunk files, then tile-detail
+`https://cdn.baldosa.app`. The client reads `world.json`, then chunk files, then tile-detail
 files and images — all from the bucket, never from the API. PostgreSQL remains the source of truth; a
 publisher on the bus turns database changes into bucket objects. Decisions:
 [ADR-0011](../../docs/adr/0011-bucket-first-public-reads.md), [ADR-0041](../../docs/adr/0041-every-queue-is-the-bus.md).
@@ -26,7 +26,7 @@ flowchart LR
     end
 
     subgraph read[Read path · almost all traffic]
-        c2[Client] -- GET --> cdn[Cloudflare cache<br/>baldosa-cdn.ehsandar.dev]
+        c2[Client] -- GET --> cdn[Cloudflare cache<br/>cdn.baldosa.app]
         cdn -- miss --> r2
     end
 ```
@@ -286,10 +286,10 @@ dead is in the Bus admin section (subscription `tiles.publisher`).
 
 ## 6. Bucket settings
 
-- **Public access** only through the custom domain `baldosa-cdn.ehsandar.dev` (not the `r2.dev` URL).
-- **CORS**: `GET`/`HEAD` from `https://ehsandar.dev`, `http://localhost:8000` and `http://localhost:5173`. Required for `fetch` of JSON
+- **Public access** only through the custom domain `cdn.baldosa.app` (not the `r2.dev` URL).
+- **CORS**: `GET`/`HEAD` from `https://baldosa.app`, `http://localhost:8000` and `http://localhost:5173`. Required for `fetch` of JSON
   and for using images as WebGL textures.
-- **Cache rule**: "Cache everything" on `baldosa-cdn.ehsandar.dev`, respecting object `Cache-Control`; 404 responses are not cached.
+- **Cache rule**: "Cache everything" on `cdn.baldosa.app`, respecting object `Cache-Control`; 404 responses are not cached.
 - Write access only via the API's scoped R2 token.
 
 ## 7. Costs and limits

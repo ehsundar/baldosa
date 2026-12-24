@@ -8,7 +8,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 };
 
 export default defineConfig({
-  // The app's path on the platform origin (ADR-0017): https://ehsandar.dev/tiles/. The gateway strips
+  // The app's path on the platform origin (ADR-0017): https://baldosa.app/tiles/. The gateway strips
   // it before nginx; the shell strips it before routing (src/base-path.ts).
   base: '/tiles/',
   plugins: [react(), tailwindcss()],

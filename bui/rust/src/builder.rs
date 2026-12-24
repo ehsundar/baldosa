@@ -1218,7 +1218,7 @@ mod tests {
             .toolbar(ui![icon_button(
                 Icon::Share,
                 "Share",
-                Action::share("https://baldosa.ehsandar.dev/@3,-4", None)
+                Action::share("https://baldosa.app/tiles/@3,-4", None)
             )]);
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
@@ -1227,7 +1227,7 @@ mod tests {
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",
-                    "action": { "type": "share", "url": "https://baldosa.ehsandar.dev/@3,-4" } }]
+                    "action": { "type": "share", "url": "https://baldosa.app/tiles/@3,-4" } }]
             })
         );
     }

@@ -13,7 +13,7 @@ environment = "development"
 # The platform's public address: share links, links between apps in content, and which `https`
 # links are our own (opened without asking). BUI allows only `https` links, so local development
 # keeps the real origin too.
-public_origin = "https://ehsandar.dev"
+public_origin = "https://baldosa.app"
 
 [server]
 # Loopback only: the gateway (Caddy) is the way in and adds the identity headers.
@@ -96,7 +96,7 @@ request_timeout_secs = 30
 key_prefix = "cms/"
 
 [public]
-# Base URL of the public bucket. Production: https://baldosa-cdn.ehsandar.dev
+# Base URL of the public bucket. Production: https://cdn.baldosa.app
 cdn_base_url = "http://localhost:9000/baldosa-public"
 
 [media]

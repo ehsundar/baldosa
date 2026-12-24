@@ -7,7 +7,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string;
 };
 
-// A static build served by Caddy at https://ehsandar.dev/todos/ (ADR-0019, ADR-0020): no server.
+// A static build served by Caddy at https://baldosa.app/todos/ (ADR-0019, ADR-0020): no server.
 export default defineConfig({
   base: '/todos/',
   appType: 'spa',

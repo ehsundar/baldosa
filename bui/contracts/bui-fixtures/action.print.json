@@ -12,7 +12,7 @@
     {
       "action": {
         "fallback": {
-          "text": "https://ehsandar.dev/c/cv",
+          "text": "https://baldosa.app/c/cv",
           "toast": "Link copied",
           "type": "copy"
         },

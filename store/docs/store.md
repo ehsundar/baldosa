@@ -9,7 +9,7 @@
 > [ADR-0026](../../docs/adr/0026-platform-wallet.md) (one platform coin wallet, next to the store),
 > [ADR-0027](../../docs/adr/0027-postgres-bus.md) (the Postgres bus that carries payments and fulfilment).
 
-**Summary.** The store is a platform service at `https://ehsandar.dev/store/` that sells **digital
+**Summary.** The store is a platform service at `https://baldosa.app/store/` that sells **digital
 products** for every app, for money in any currency (Stripe) or for coins. It owns everything about a sale: the catalogue,
 orders, payments, invoices, refunds, history and, later, subscriptions. It does **not** know what a product
 *means*. A product is a price plus a list of **grants**, small JSON payloads addressed to an app
@@ -505,7 +505,7 @@ secret_key = ""
 webhook_secret = ""
 invoice_creation = true
 api_base = "https://api.stripe.com"   # a fake in tests
-# Success and cancel URLs are built from the top-level `public_url` (https://ehsandar.dev/store).
+# Success and cancel URLs are built from the top-level `public_url` (https://baldosa.app/store).
 
 [coins]
 # Coins per major unit, as decimal strings (no floats near money). "coin": "auto:<currency>" =

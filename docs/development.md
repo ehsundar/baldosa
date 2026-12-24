@@ -13,7 +13,7 @@ at the root wraps common commands.
 
 ## 1. Repository layout
 
-One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
+One repository for everything on `baldosa.app` ([ADR-0019](adr/0019-native-processes-one-caddy-monorepo.md)).
 
 ```
 ./
@@ -88,7 +88,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 │   ├── apps/, contracts/            # the device's apps as BUI packages; what its system offers them
 │   ├── web/                         # createApp from @ehsandar/bui (served under /mosaic/)
 │   └── device/                      # own toolchain, not part of just check. ESP-IDF firmware: os/, components/, apps/ and ./dev (`just device …`)
-├── landing/                         # the personal landing page (static)
+├── landing/                         # the landing page (static)
 └── .github/workflows/
     ├── server.yml  bui.yml  identity.yml  web.yml   # checks (also called by deploy.yml)
     ├── messaging.yml                # messaging's checks (not deployed yet)

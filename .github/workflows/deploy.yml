@@ -14,7 +14,7 @@
 # Needs, set by a human (platform/docs/runbooks/deploy.md):
 #   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS (server-setup.md §4)
 #            MOSAIC_FIRMWARE_KEY, in the `production` environment: the key that signs the firmware
-#   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check
+#   vars (optional): PLATFORM_URL (default https://baldosa.app), for the public check
 # Which apps run is `[serve] apps` in platform/config/production.toml.
 name: deploy
 
@@ -161,7 +161,7 @@ jobs:
         env:
           KEY: ${{ secrets.MOSAIC_FIRMWARE_KEY }}
           MOSAIC_IDF_ACTIVATE: /opt/esp/idf/export.sh
-          PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
+          PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://baldosa.app' }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           export MOSAIC_SIGNING_KEY="$RUNNER_TEMP/signing-key.pem"
@@ -209,7 +209,7 @@ jobs:
 
       - name: Deploy, smoke test, public check
         env:
-          PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
+          PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://baldosa.app' }}
         run: |
           # The checkout has the commit; the tag with its message is fetched for itself
           git fetch -q --force --depth 1 origin "$GITHUB_REF:$GITHUB_REF"

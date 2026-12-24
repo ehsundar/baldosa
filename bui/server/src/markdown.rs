@@ -234,7 +234,7 @@ impl Converter<'_> {
     }
 }
 
-/// Converts Markdown to BUI components. `own_host` is the platform's host (`ehsandar.dev`).
+/// Converts Markdown to BUI components. `own_host` is the platform's host (`baldosa.app`).
 pub fn to_components(markdown: &str, own_host: &str) -> Vec<Component> {
     let mut c = Converter {
         own_host,
@@ -265,7 +265,7 @@ mod tests {
     use serde_json::{Value, json};
 
     fn convert(md: &str) -> Value {
-        serde_json::to_value(to_components(md, "ehsandar.dev")).unwrap()
+        serde_json::to_value(to_components(md, "baldosa.app")).unwrap()
     }
 
     #[test]
@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn links_are_allow_listed() {
         let v = convert(
-            "[own](https://ehsandar.dev/c/) [far](https://example.com) [js](javascript:alert(1)) [mail](mailto:a@b.c)",
+            "[own](https://baldosa.app/c/) [far](https://example.com) [js](javascript:alert(1)) [mail](mailto:a@b.c)",
         );
         let spans = v[0]["spans"].as_array().unwrap();
         let own = spans.iter().find(|s| s["text"] == "own").unwrap();
@@ -364,10 +364,10 @@ mod tests {
 
     #[test]
     fn output_is_a_valid_bui_document() {
-        let md = "# Hello\n\nA paragraph with **bold**, *italic* and [a link](https://ehsandar.dev/c/).\n\n\
+        let md = "# Hello\n\nA paragraph with **bold**, *italic* and [a link](https://baldosa.app/c/).\n\n\
                   ## Lists\n\n- one\n- two\n  - deep\n\n1. first\n2. second\n\n> A quote.\n\n\
                   ```\nlet x = 1;\n```\n\n![A picture](https://cdn.test/a.webp)\n\n---\n\nThe end.";
-        let screen = bui::Screen::push("t", "/t").body(to_components(md, "ehsandar.dev"));
+        let screen = bui::Screen::push("t", "/t").body(to_components(md, "baldosa.app"));
         let policy = bui::validate::Policy {
             max_document_bytes: 100_000,
             ..Default::default()

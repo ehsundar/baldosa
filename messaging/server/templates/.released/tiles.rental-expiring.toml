@@ -47,5 +47,5 @@ x = 12
 y = 40
 ends_at = "2026-12-22T18:00:00Z"
 grace_days = 3
-tile_url = "https://ehsandar.dev/tiles/@12,40"
+tile_url = "https://baldosa.app/tiles/@12,40"
 ad_title = "Ehsan's bakery"

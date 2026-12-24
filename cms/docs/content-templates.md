@@ -384,7 +384,7 @@ accent) for apps that render their own sizes from a master (Baldosa, §9.2).
 | | Today (Baldosa) | Proposed (CMS) |
 |---|---|---|
 | Private bucket | `baldosa-private` | `cms-private`: `incoming/`, `originals/`, and `masters/{id}.webp` (the cropped square, lossless, at most 2048 px) |
-| Public bucket / CDN | `baldosa-public` / `baldosa-cdn.ehsandar.dev` | `cms-public` / `cms-cdn.ehsandar.dev`, for the CMS's own screens |
+| Public bucket / CDN | `baldosa-public` / `cdn.baldosa.app` | `cms-public` / `cms-cdn.baldosa.app`, for the CMS's own screens |
 | Variants | `i/{id}/{64,256,1024}.webp` | the same keys |
 | Caps | `[limits.images]` | the same section, in the CMS's config |
 

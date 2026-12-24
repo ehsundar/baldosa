@@ -11,7 +11,7 @@
 #   SKIP_LOCAL_CI=1          skip `just ci` (only when it has just passed on this very commit)
 #   FIRMWARE_NOTES=text      what is new in the device's firmware, if this release has a new one
 #   SKIP_FIRMWARE=1          leave a new firmware and new apps in C out (this machine has no ESP-IDF or signing key)
-#   PLATFORM_URL             the public origin to check afterwards (default https://ehsandar.dev)
+#   PLATFORM_URL             the public origin to check afterwards (default https://baldosa.app)
 #   RELEASE_ONLY=build       build the bundle and stop (it is left in target/release-bundle)
 #   RELEASE_ONLY=deploy      deploy the bundle a RELEASE_ONLY=build run left, for this same commit, without
 #                            checking or building again (a short downtime: build first, then deploy)
@@ -21,8 +21,8 @@
 set -euo pipefail
 
 host="${1:-hetzner}"
-platform_url="${PLATFORM_URL:-https://ehsandar.dev}"
-cdn_url=https://baldosa-cdn.ehsandar.dev
+platform_url="${PLATFORM_URL:-https://baldosa.app}"
+cdn_url=https://cdn.baldosa.app
 target=x86_64-unknown-linux-gnu
 glibc=2.39
 

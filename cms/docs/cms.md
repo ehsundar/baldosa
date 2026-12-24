@@ -1,7 +1,7 @@
 # CMS (content)
 
 **Summary.** The CMS is the platform's content service ([ADR-0021](../../docs/adr/0021-cms-content-service-mounts-and-embeds.md)):
-the site's pages and blog at `https://ehsandar.dev/c/`, and pages and snippets that other apps show as
+the site's pages and blog at `https://baldosa.app/c/`, and pages and snippets that other apps show as
 their own. Content lives in **spaces** (`site`, `tiles`, `todos`); a page is Markdown and BUI blocks,
 edited as a draft and published as immutable revisions. Apps show a CMS page at their own path through a
 **gateway mount** (`/tiles/pages/listing/features`) and a piece of one inside their screens with the BUI
@@ -101,7 +101,7 @@ layout](shared-pages-and-print.md) §2): `{"print": "a4"?, "look": "screen" | "p
 button; ⌘P prints only the body on A4. Fragments never print as documents; revision screens show as web pages.
 
 Posts show their summary and published date above the blocks; pages and posts get a share button
-(`public_origin` + the space's `base_path` + route). `public_origin` is `https://ehsandar.dev` in every
+(`public_origin` + the space's `base_path` + route). `public_origin` is `https://baldosa.app` in every
 environment because BUI links must be `https`.
 
 ## 4. Admin (BUI, editors only)

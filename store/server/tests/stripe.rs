@@ -528,7 +528,7 @@ async fn checkout_creates_a_session_and_leads_to_it(pool: PgPool) {
     assert_eq!(get("customer_email"), "ana@example.com");
     assert_eq!(
         get("success_url"),
-        format!("https://ehsandar.dev/store/orders/{order}")
+        format!("https://baldosa.app/store/orders/{order}")
     );
     assert!(
         get("expires_at").parse::<i64>().unwrap()

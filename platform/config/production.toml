@@ -28,7 +28,7 @@ dev_auth = false
 [identity.server]
 bind = "127.0.0.1:8081"
 internal_bind = "127.0.0.1:8082"
-public_origin = "https://ehsandar.dev"
+public_origin = "https://baldosa.app"
 client_ip_header = "cf-connecting-ip"
 
 [identity.database]
@@ -44,7 +44,7 @@ dev_auth = false
 [tiles.server]
 bind = "127.0.0.1:8080"
 trust_cf_connecting_ip = true
-cors_origins = ["https://ehsandar.dev"]
+cors_origins = ["https://baldosa.app"]
 
 [tiles.auth]
 identity_internal_url = "http://127.0.0.1:8082"
@@ -53,8 +53,8 @@ identity_internal_url = "http://127.0.0.1:8082"
 url = "postgres://tiles@localhost/baldosa?host=/var/run/postgresql"
 
 [tiles.public]
-web_base_url = "https://ehsandar.dev/tiles"
-cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
+web_base_url = "https://baldosa.app/tiles"
+cdn_base_url = "https://cdn.baldosa.app"
 
 # --- todos: 8083 public (/todos/api) -------------------------------------------------------------
 [todos.server]
@@ -74,7 +74,7 @@ bind = "127.0.0.1:8087"
 url = "postgres://cms@localhost/baldosa?host=/var/run/postgresql"
 
 [cms.public]
-cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
+cdn_base_url = "https://cdn.baldosa.app"
 
 # --- store: 8085 public (/store/api), 8086 internal ----------------------------------------------------
 [store.server]
@@ -117,8 +117,8 @@ url = "postgres://mosaic@localhost/baldosa?host=/var/run/postgresql"
 
 # The app store's bucket (mosaic/docs/apps.md); its keys are in the secrets file (deploy.sh, mosaic_storage).
 [mosaic.public]
-cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
-device_cdn = "https://baldosa-cdn.ehsandar.dev"
+cdn_base_url = "https://cdn.baldosa.app"
+device_cdn = "https://cdn.baldosa.app"
 
 # --- bus: 8091 public (/bus/api); the admin site's Bus section and the bus's upkeep ---------------------
 [bus.server]

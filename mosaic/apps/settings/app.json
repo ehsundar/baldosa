@@ -2,7 +2,7 @@
   "id": "settings",
   "name": "Settings",
   "summary": "Sound, screen, Wi-Fi, apps and the account of this device.",
-  "version": 5,
+  "version": 6,
   "api": 5,
   "permissions": ["account", "settings", "wifi", "apps", "pairing"],
   "screens": {
@@ -159,7 +159,7 @@
               "type": "text",
               "style": "caption",
               "tone": "secondary",
-              "text": "Add this code at ehsandar.dev/mosaic, then enter the six digits from there."
+              "text": "Add this code at baldosa.app/mosaic, then enter the six digits from there."
             },
             {
               "type": "button",

@@ -21,7 +21,7 @@
 
 import snippets.caddy
 
-http://ehsandar.dev {
+http://baldosa.app {
 	import identity_headers
 	import security_headers
 	encode zstd gzip
@@ -115,6 +115,6 @@ http://ehsandar.dev {
 	}
 }
 
-http://www.ehsandar.dev {
-	redir https://ehsandar.dev{uri} 308
+http://www.baldosa.app {
+	redir https://baldosa.app{uri} 308
 }

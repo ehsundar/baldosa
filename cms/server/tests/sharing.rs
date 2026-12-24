@@ -304,7 +304,7 @@ async fn restricted_pages_are_read_only_by_editors_and_the_people_they_are_share
     let shared = &rows[4].1;
     assert_eq!(shared["user_id"], json!(bo));
     assert_eq!(shared["email"], "bo@example.com");
-    assert_eq!(shared["url"], "https://ehsandar.dev/c/cv");
+    assert_eq!(shared["url"], "https://baldosa.app/c/cv");
     assert_eq!(shared["published"], true);
     assert_eq!(shared["shared_by"], json!(ed.id.unwrap()));
     assert_eq!(shared["shared_by_name"], "Ana");

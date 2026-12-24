@@ -37,7 +37,7 @@ migrate_on_start = true
 
 [google]
 # Web OAuth client (Google Cloud Console → Credentials). Redirect URI to authorise:
-#   <public_origin>/auth/google/callback   (production: https://ehsandar.dev/auth/google/callback)
+#   <public_origin>/auth/google/callback   (production: https://baldosa.app/auth/google/callback)
 # Empty client_id: Google is not offered.
 client_id = ""
 client_secret = ""
@@ -144,7 +144,7 @@ name = "Baldosa"
 path_prefix = "/tiles"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false
-redirect_uris = ["dev.ehsandar.tiles:/auth/callback"]
+redirect_uris = ["app.baldosa.tiles:/auth/callback"]
 service_secret = "dev-tiles-service-secret"
 
 [apps.todos]
@@ -159,7 +159,7 @@ service_secret = ""
 device_permissions = ["todos.device.*"]
 
 [apps.cms]
-name = "ehsandar.dev"
+name = "baldosa.app"
 path_prefix = "/c"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false

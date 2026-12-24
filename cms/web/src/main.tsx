@@ -10,7 +10,7 @@ declare const __CMS_VERSION__: string;
 
 createApp({
   appId: 'cms',
-  name: 'ehsandar.dev',
+  name: 'baldosa.app',
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/c/api',
   version: __CMS_VERSION__,
