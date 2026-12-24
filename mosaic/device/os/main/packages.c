@@ -116,6 +116,10 @@ const uint16_t *packages_icon(const char *id)
     if (package) {
         return package->icon;
     }
+    const manifest_t *module = apps_find(id);
+    if (module) { // before the store's, which may be of another version
+        return module->icon;
+    }
     for (int i = 0; i < KEPT_ICONS; i++) {
         if (kept[i].icon && strcmp(kept[i].id, id) == 0) {
             return kept[i].icon;

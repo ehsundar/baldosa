@@ -289,9 +289,6 @@ static lv_obj_t *draw_picture(lv_obj_t *parent, const char *url, int size, void 
         }
     }
     const uint16_t *icon = packages_icon(id);
-    if (icon == NULL && apps_find(id)) {
-        icon = apps_find(id)->icon;
-    }
     return icon ? tile_create(parent, size, icon) : NULL;
 }
 

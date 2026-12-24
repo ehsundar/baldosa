@@ -2,7 +2,6 @@
 
 #include <string.h>
 #include "account.h"
-#include "apps.h"
 #include "box_system.h"
 #include "cJSON.h"
 #include "esp_log.h"
@@ -139,9 +138,6 @@ static void show_next(void)
 
     const char *app = text_of(notice, "app"), *text = text_of(notice, "text");
     const uint16_t *icon = packages_icon(app);
-    if (icon == NULL && apps_find(app)) {
-        icon = apps_find(app)->icon;
-    }
     if (icon) {
         lv_obj_set_clickable(tile_create(card, 72, icon), false);
     }
