@@ -1,6 +1,6 @@
 # Runbook · mosaic's app store goes live (one-off)
 
-**Not done yet.** Two steps, for the same reason as [last time](mosaic.md): a binary from before the store refuses its
+**Done on 2026-12-24.** Kept for the rollback at the end. Two steps, for the same reason as [last time](mosaic.md): a binary from before the store refuses its
 configuration, so the release comes first. Design: [Apps](../../../mosaic/docs/apps.md).
 
 Devices with the older firmware keep working throughout: they ignore what they do not know.

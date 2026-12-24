@@ -385,14 +385,15 @@ install-only release, switch, release, failed release, bad config, rollback, swi
 messaging-link), the production configuration with `baldosa check`, and every app served by one local
 process through the gateway. Not done: shellcheck (not installed), and the VM switch-over (the owner's).
 
-## mosaic: apps as BUI packages, and the app store — 2026-12-24 (built, not released)
+## mosaic: apps as BUI packages, and the app store — 2026-12-24 (live)
 
 [ADR-0050](adr/0050-mosaic-apps-are-bui-packages.md), [Apps](../mosaic/docs/apps.md). The launcher, settings, store, Timer and
 Counter are JSON packages; the device fetches newer ones from the bucket by ETag, reaches the system through `system.*`
 actions with permissions, and follows the installs kept on the server. Every change is a bus event. Verified on the real
 device against the local server: pairing from the store, install, update of an app and of the launcher without flashing,
-deleting offline, falling back from a crashing launcher, all shared BUI fixtures. To release: the
-[runbook](../platform/docs/runbooks/mosaic-apps.md). Next: Finexito on the device; review and signatures before other
+deleting offline, falling back from a crashing launcher, all shared BUI fixtures. Released as `122b70f`, then the
+bucket was switched on ([runbook](../platform/docs/runbooks/mosaic-apps.md)); the owner's device uses the store in production. Watch: with
+HTTPS to the server and the bucket at once, the device had only 7 KB of internal RAM left at the lowest. Next: Finexito on the device; review and signatures before other
 people publish.
 
 ## mosaic — 2026-12-24 (live)

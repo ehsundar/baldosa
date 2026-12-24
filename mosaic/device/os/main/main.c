@@ -10,6 +10,7 @@
 #include "loader.h"
 #include "packages.h"
 #include "runtime.h"
+#include "splash.h"
 #include "sync.h"
 #include "system.h"
 
@@ -144,12 +145,18 @@ static void on_first_sync(lv_timer_t *timer)
 void app_main(void)
 {
     box_start();
+    splash_start();
+
+    // Every step has the lock on its own, so that the splash screen moves on in between
+    void (*const steps[])(void) = {apps_init, packages_init, loader_init, system_init};
+    for (int i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
+        box_lock();
+        steps[i]();
+        box_unlock();
+    }
+    splash_finish();
 
     box_lock();
-    apps_init();
-    packages_init();
-    loader_init();
-    system_init();
     report_crash();
     runtime_start();
     box_home_set(runtime_go_home);

@@ -24,7 +24,7 @@ which are BUI screens as well. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-
 | 2. Pairing (ADR-0049, [pairing](pairing.md)): the server and the website | Live since 2026-12-24 |
 | 2b. Pairing on the device: Settings, Account | Built |
 | 3. Fetch screens and send actions over HTTPS, with idempotency keys and results | Built, used by the store |
-| 4. Apps as packages of BUI screens; the store, installs and updates (ADR-0050) | Built; not released |
+| 4. Apps as packages of BUI screens; the store, installs and updates (ADR-0050) | Live since 2026-12-24 |
 | 5. Finexito as an app; checkbox rows (BUI 1.1) | Not started. A device's token is good for mosaic's own API only (ADR-0049) |
 | 6. Pictures besides icons; text input | Not started |
 | 7. Other people's apps: review and signatures | Not started |
