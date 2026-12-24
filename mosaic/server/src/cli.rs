@@ -12,6 +12,7 @@ use crate::{
     app::AppState,
     apps::{self, Published},
     config::Config,
+    firmware, jobs,
     package::{self, Checked},
 };
 
@@ -30,6 +31,28 @@ pub enum Command {
     Publish { folder: PathBuf },
     /// Take an app out of the store and off every device.
     Withdraw { app: String },
+    /// Versions of the device's own system.
+    #[command(subcommand)]
+    Firmware(Firmware),
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Firmware {
+    /// Offer an image to every device: `os/build/mosaic.bin` of `./dev build os release`.
+    Publish {
+        image: PathBuf,
+        /// What is new.
+        #[arg(long, default_value = "")]
+        notes: String,
+    },
+    /// Stop offering a version. Devices that have it wait for a higher one.
+    Withdraw {
+        // Not by its own name, which is that of `--version`
+        #[arg(id = "number", value_name = "VERSION")]
+        version: i32,
+    },
+    /// Every version, the newest first.
+    List,
 }
 
 fn read(folder: &Path, system: bool, config: &Config) -> anyhow::Result<Checked> {
@@ -83,6 +106,51 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
             );
             println!("{app} is withdrawn");
         }
+        Command::Firmware(command) => run_firmware(config, command).await?,
     }
     Ok(ExitCode::SUCCESS)
+}
+
+async fn run_firmware(config: Config, command: Firmware) -> anyhow::Result<()> {
+    match command {
+        Firmware::Publish { image, notes } => {
+            let bytes = std::fs::read(&image).with_context(|| image.display().to_string())?;
+            let checked = firmware::check(bytes, &config.limits.firmware)?;
+            let version = checked.version;
+            let db = crate::connect(&config).await?;
+            let state = AppState::new(config, db)?;
+            // Makes sure the subscription is there, also if this version of the server has never run: a message
+            // without one reaches nobody
+            jobs::build(&state).await?;
+            match firmware::publish(&state, checked, &notes).await? {
+                firmware::Published::Yes => println!("firmware {version} is published"),
+                firmware::Published::Unchanged => println!("firmware {version} is there already"),
+                firmware::Published::Refused { newest } => anyhow::bail!(
+                    "version {newest} was published before: only a higher version reaches devices"
+                ),
+            }
+        }
+        Firmware::Withdraw { version } => {
+            let db = crate::connect(&config).await?;
+            anyhow::ensure!(
+                firmware::withdraw(&AppState::new(config, db)?, version).await?,
+                "firmware {version} is not offered"
+            );
+            println!("firmware {version} is withdrawn");
+        }
+        Firmware::List => {
+            let db = crate::connect(&config).await?;
+            for r in firmware::releases(&db).await? {
+                println!(
+                    "{:>6}  {}  {} KB{}  {}",
+                    r.version,
+                    r.published_at.date(),
+                    r.size / 1024,
+                    if r.withdrawn { "  withdrawn" } else { "" },
+                    r.notes
+                );
+            }
+        }
+    }
+    Ok(())
 }

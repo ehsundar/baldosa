@@ -1,5 +1,5 @@
 //! What mosaic publishes on the bus (bus/docs/bus.md §7), each in the transaction of the change. The key
-//! is the device or the app, so what happens to one of them is handled in order.
+//! is the device or the app (`firmware` for the system), so what happens to one of them is handled in order.
 //!
 //! | Topic | Payload | When |
 //! |---|---|---|
@@ -12,6 +12,8 @@
 //! | `mosaic.app.installed` | `{device_id, user_id, app_id, version}` | Someone got it in the store |
 //! | `mosaic.app.uninstalled` | `{device_id, user_id, app_id, reason}` | `removed`, `withdrawn`, or `new_owner` |
 //! | `mosaic.app.updated` | `{device_id, app_id, from, to}` | The device runs another version; `from` is null the first time |
+//! | `mosaic.firmware.published` | `{version}` | Devices are offered a new version of their system |
+//! | `mosaic.firmware.withdrawn` | `{version}` | They are not offered this one any more |
 
 use bus::Message;
 use serde_json::{Value, json};
@@ -20,6 +22,7 @@ use uuid::Uuid;
 
 pub const APP_PUBLISHED: &str = "mosaic.app.published";
 pub const APP_WITHDRAWN: &str = "mosaic.app.withdrawn";
+pub const FIRMWARE: &str = "mosaic.firmware.*";
 
 async fn publish(
     bus: &bus::Publisher,
@@ -90,4 +93,15 @@ pub async fn withdrawn(
     app: &str,
 ) -> Result<(), bus::Error> {
     publish(bus, tx, APP_WITHDRAWN, app, json!({ "app_id": app })).await
+}
+
+/// Something about the device's system: `mosaic.firmware.<event>`.
+pub async fn firmware(
+    bus: &bus::Publisher,
+    tx: &mut PgConnection,
+    event: &str,
+    version: i32,
+) -> Result<(), bus::Error> {
+    let topic = format!("mosaic.firmware.{event}");
+    publish(bus, tx, &topic, "firmware", json!({ "version": version })).await
 }

@@ -49,7 +49,7 @@ Through the gateway under `/mosaic/api`. Every call but the first carries `X-Mos
 | `POST /v1/device/apps` | The apps it should have ([Apps §7](apps.md#7-the-store-and-installs)) |
 | `/v1/device/ui/…` | The store's screens and actions, with the owner's access token as well |
 
-Every answer with a `code` also has `packages`: where the bucket is, as a URL or a path on the server's address.
+Every answer with a `code` also has `packages`: where the bucket is, as a URL or a path on the server's address, and `firmware`: where to see which [version of the system](firmware.md) there is, in the same form.
 
 `hardware_id` is 12 and `secret` 64 lower-case hexadecimal digits. Errors are `{"error": {"code", "message"}}`; `401
 unknown_device` means that the device has to register again.

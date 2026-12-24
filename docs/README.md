@@ -102,6 +102,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | [mosaic on the platform](../mosaic/docs/platform.md) | mosaic as a client of the platform: platform apps and modules, the BUI renderer, sign-in, what is built |
 | [Pairing](../mosaic/docs/pairing.md) | How a device and a person are paired from both sides, one owner at a time; the device API; threats |
 | [Apps](../mosaic/docs/apps.md) | Apps for the device as packages of BUI screens: format, placeholders, permissions and `system.*` actions, the store, installs, updates from the bucket |
+| [Firmware](../mosaic/docs/firmware.md) | Versions of the device's own system: the bucket, publishing and withdrawing |
 | [Native modules](../mosaic/docs/modules.md) | Apps in C for what BUI cannot draw: writing, packaging, crashes |
 | [UI kit](../mosaic/docs/ui.md) | The device's design rules and components |
 | [System library](../mosaic/docs/system.md) | Storage, sound, clock, Wi-Fi; operating the board from a computer |
@@ -171,7 +172,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0048](adr/0048-bui-on-the-device.md) | mosaic renders BUI natively, as a BUI 1.0 client in the system firmware | Accepted |
 | [0049](adr/0049-device-sign-in.md) | Devices are paired from both sides, belong to one person, and get their tokens through mosaic | Accepted |
 | [0050](adr/0050-mosaic-apps-are-bui-packages.md) | mosaic's apps are packages of BUI screens, and the system is reached through `system.*` actions | Accepted; amends 0046 |
-| [0051](adr/0051-mosaic-firmware-updates.md) | mosaic updates its own firmware from the bucket: signed, with rollback, released by `just release` | Accepted; the device's base is built |
+| [0051](adr/0051-mosaic-firmware-updates.md) | mosaic updates its own firmware from the bucket: signed, with rollback, released by `just release` | Accepted; the device's base and the server are built |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

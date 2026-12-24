@@ -25,7 +25,7 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 | `firmware/factory/` | The original Waveshare app. Do not modify |
 | `backup/` | Private full dump of the board, git-ignored. Never delete or commit |
 
-The server (`mosaic/server`, crate `mosaic`) and the website (`mosaic/web`) follow the root `CLAUDE.md` and `kit/docs/app-template.md`; their design is `docs/pairing.md` and `docs/apps.md`.
+The server (`mosaic/server`, crate `mosaic`) and the website (`mosaic/web`) follow the root `CLAUDE.md` and `kit/docs/app-template.md`; their design is `docs/pairing.md`, `docs/apps.md` and `docs/firmware.md`.
 
 Decisions about mosaic are ADRs in the repository's `docs/adr/`, from ADR-0045.
 

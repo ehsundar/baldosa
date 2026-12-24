@@ -1,6 +1,6 @@
 # ADR-0051 · mosaic updates its own firmware from the bucket, released with everything else
 
-- **Status:** Accepted (the owner's direction; the details are this ADR's). The device's base is built
+- **Status:** Accepted (the owner's direction; the details are this ADR's). The device's base and the server are built
 - **Date:** 2026-12-24
 - **Builds on:** [ADR-0046](0046-mosaic-apps-as-modules-in-a-system-firmware.md) §5, [ADR-0011](0011-bucket-first-public-reads.md), [ADR-0024](0024-admin-site-assembled-from-app-sections.md), [ADR-0041](0041-every-queue-is-the-bus.md), [ADR-0050](0050-mosaic-apps-are-bui-packages.md)
 
@@ -68,6 +68,6 @@ What is there, checked on 2026-12-24 with ESP-IDF 6.1.1:
 - Watch out: writing flash may make the screen stutter, which only the board can show. Erase in steps as the download goes, not 3 MB at once.
 - Watch out: the image has to stay under 3 MB; the build should warn well before.
 
-**Follow-up,** in this order: the device's base (rollback, signing, version, streamed downloads), done on 2026-12-24; the server; the step
+**Follow-up,** in this order: the device's base (rollback, signing, version, streamed downloads), and the server, both done on 2026-12-24; the step
 in `just release`; updates on the device, and with them the last USB flash, because only then does a device look for updates itself; the admin section. Before the first real release, test on the board: a good update,
 a build that crashes on purpose, a wrong signature, and losing power or Wi-Fi halfway.

@@ -102,6 +102,7 @@ pub struct Limits {
     pub api: ApiLimits,
     pub devices: DeviceLimits,
     pub apps: AppLimits,
+    pub firmware: FirmwareLimits,
     pub bus: bus::Limits,
 }
 
@@ -117,6 +118,13 @@ pub struct AppLimits {
     pub per_device: i64,
     /// APIs a package may name as its `server`.
     pub servers: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FirmwareLimits {
+    pub image_bytes: usize,
+    pub notes_bytes: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -183,8 +191,22 @@ impl Config {
 
     /// The folder of all packages, for devices.
     pub fn device_packages(&self) -> String {
-        let cdn = self.public.device_cdn.trim_end_matches('/');
-        format!("{cdn}/{}apps", self.storage.key_prefix)
+        self.device_url(&format!("{}apps", self.storage.key_prefix))
+    }
+
+    /// Where devices find something in the bucket.
+    pub fn device_url(&self, key: &str) -> String {
+        format!("{}/{key}", self.public.device_cdn.trim_end_matches('/'))
+    }
+
+    /// Where an image of the system is in the bucket.
+    pub fn firmware_key(&self, version: i32) -> String {
+        format!("{}firmware/{version}/mosaic.bin", self.storage.key_prefix)
+    }
+
+    /// Which version of the system devices are offered.
+    pub fn latest_firmware_key(&self) -> String {
+        format!("{}firmware/latest.json", self.storage.key_prefix)
     }
 
     /// An app's icon, for browsers and BUI documents.

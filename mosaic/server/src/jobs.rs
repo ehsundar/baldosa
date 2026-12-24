@@ -4,12 +4,13 @@
 //! |---|---|---|
 //! | `mosaic.packages` | `mosaic.app.published` | [`write_package`] |
 //! | `mosaic.packages-withdrawn` | `mosaic.app.withdrawn` | [`write_package`] |
+//! | `mosaic.firmware` | `mosaic.firmware.*` | [`write_latest_firmware`] |
 
 use bus::{Bus, Ctx, Delivered, HandlerError, HandlerResult, Outcome};
 use media::storage::{CACHE_MUTABLE, JSON, ObjectStore};
 use serde::Deserialize;
 
-use crate::{SCHEMA, app::AppState, events};
+use crate::{SCHEMA, app::AppState, events, firmware};
 
 /// Declares mosaic's subscriptions on the (migrated) database and returns the bus to run.
 pub async fn build(state: &AppState) -> Result<Bus, bus::Error> {
@@ -23,6 +24,7 @@ pub async fn build(state: &AppState) -> Result<Bus, bus::Error> {
     .state(state.clone())
     .subscribe("packages", events::APP_PUBLISHED, write_package)
     .subscribe("packages-withdrawn", events::APP_WITHDRAWN, write_package)
+    .subscribe("firmware", events::FIRMWARE, write_latest_firmware)
     .build()
     .await
 }
@@ -32,9 +34,7 @@ struct AboutApp {
     app_id: String,
 }
 
-/// Makes the bucket look like the app's row as it is now, so late and repeated messages do no harm. The
-/// icon goes first: whoever sees the new package finds it.
-pub async fn write_package(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+fn state_with_bucket(ctx: &Ctx) -> Result<AppState, HandlerError> {
     let state = ctx
         .state::<AppState>()
         .cloned()
@@ -44,6 +44,38 @@ pub async fn write_package(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             "there is no bucket yet: set mosaic.storage",
         ));
     }
+    Ok(state)
+}
+
+/// Writes `latest.json` from the table as it is now, so late and repeated messages do no harm.
+pub async fn write_latest_firmware(ctx: &mut Ctx, _msg: &Delivered) -> HandlerResult {
+    let state = state_with_bucket(ctx)?;
+    // Two at once would each write what they have read, in any order
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtext('mosaic.firmware'))")
+        .execute(&mut *ctx.tx())
+        .await?;
+    let key = state.config.latest_firmware_key();
+    let Some(latest) = firmware::latest(&state.config, &mut *ctx.tx()).await? else {
+        state
+            .bucket
+            .delete(&[key])
+            .await
+            .map_err(HandlerError::retry)?;
+        return Ok(Outcome::done_with("deleted"));
+    };
+    let json = serde_json::to_vec(&latest).map_err(HandlerError::fatal)?;
+    state
+        .bucket
+        .put(&key, json, JSON, CACHE_MUTABLE)
+        .await
+        .map_err(HandlerError::retry)?;
+    Ok(Outcome::done_with(latest.version))
+}
+
+/// Makes the bucket look like the app's row as it is now, so late and repeated messages do no harm. The
+/// icon goes first: whoever sees the new package finds it.
+pub async fn write_package(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
+    let state = state_with_bucket(ctx)?;
     let app = msg.payload_as::<AboutApp>()?.app_id;
     // The lock makes two of these for one app wait for each other: they are different subscriptions
     let row = sqlx::query!(

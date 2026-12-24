@@ -65,6 +65,8 @@ struct Shown {
     owner: Option<String>,
     /// Where packages are: `<packages>/<app>/app.json`. A URL, or a path on the address the device called.
     packages: String,
+    /// Which version of the system there is (mosaic/docs/firmware.md), as a URL or path like that.
+    firmware: String,
 }
 
 async fn shown(state: &AppState, d: &Device) -> Shown {
@@ -77,6 +79,7 @@ async fn shown(state: &AppState, d: &Device) -> Shown {
         name: d.name.clone(),
         owner,
         packages: state.config.device_packages(),
+        firmware: state.config.device_url(&state.config.latest_firmware_key()),
     }
 }
 

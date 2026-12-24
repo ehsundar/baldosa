@@ -194,6 +194,7 @@ Every change is on the [bus](../../bus/docs/bus.md), published in its transactio
 | `mosaic.device.registered`, `.paired`, `.released`, `.renamed` | device |
 | `mosaic.app.published`, `.withdrawn` | app |
 | `mosaic.app.installed`, `.uninstalled`, `.updated` | device |
+| `mosaic.firmware.published`, `.withdrawn` ([firmware](firmware.md)) | `firmware` |
 
 ## Open questions
 

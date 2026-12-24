@@ -31,7 +31,7 @@ timeout_secs   = 10
 [storage]
 # The platform's buckets (MinIO locally, R2 in production). Packages are public, under key_prefix:
 # `mosaic/apps/<id>/app.json` and `icon.png` (mosaic/docs/apps.md §6). With the development key in production,
-# nothing is published and the store is empty.
+# nothing is published and the store is empty. The device's system is at `mosaic/firmware/` (mosaic/docs/firmware.md).
 endpoint = "http://localhost:9000"
 region = "auto"
 access_key_id = "baldosa-dev"
@@ -81,6 +81,12 @@ summary_bytes = 255
 per_device    = 24
 # APIs of the platform that a package may name as its `server`.
 servers = ["/mosaic/api/v1/device/ui"]
+
+[limits.firmware]
+# The device has 3 MB for its system (mosaic/device/board/partitions.csv).
+image_bytes = 3_145_728
+# What is new in a version.
+notes_bytes = 500
 
 [limits.api]
 # Largest request body, in bytes.
