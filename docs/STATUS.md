@@ -406,7 +406,7 @@ bucket was switched on ([runbook](../platform/docs/runbooks/mosaic-apps.md)); th
 HTTPS to the server and the bucket at once, the device had only 7 KB of internal RAM left at the lowest. Next: Finexito on the device; review and signatures before other
 people publish.
 
-## Finexito on the desk — 2026-12-24 (not released)
+## Finexito on the desk — 2026-12-24 (released as v0.1.11)
 
 [ADR-0059](adr/0059-devices-in-other-apps.md), [Finexito §8](../todos/docs/todos.md#8-on-a-device). Tasks have a day, a Today page, time spent by day and voice memos (BUI has an `audio` island). mosaic has a C app for them: today's
 tasks, all tasks by project, priority, day, labels, a focus timer per task that starts by turning the device, memos by holding `+`, all without a network too. Tested on the board against the local servers, with the
