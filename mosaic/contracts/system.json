@@ -1,0 +1,88 @@
+{
+  "about": "What mosaic's system offers to apps (mosaic/docs/apps.md). `data` is a sample of what placeholders can read, `calls` the actions with their parameters: a type, or the allowed values. `basic` needs no permission. The server checks packages against this file; device/os/main/system.c implements it.",
+  "api": 1,
+  "capabilities": {
+    "basic": {
+      "data": {
+        "clock": { "set": true, "time": "14:05", "date": "24 Dec 2026" },
+        "battery": { "present": true, "charging": false, "percent": 80 },
+        "account": { "paired": true },
+        "app": { "id": "sample", "name": "Sample", "version": 1 }
+      },
+      "calls": { "system.app.close": {} }
+    },
+    "sound": {
+      "summary": "Plays sounds",
+      "calls": { "system.sound.play": { "sound": ["tick", "up", "down"] } }
+    },
+    "screen": {
+      "summary": "Keeps the screen on while it is open",
+      "calls": { "system.screen.keep_on": { "on": "boolean" } }
+    },
+    "timer": {
+      "summary": "Starts a timer that rings after you leave the app",
+      "data": { "timer": { "running": true, "remaining": "4:59", "label": "Tea" } },
+      "calls": {
+        "system.timer.start": { "minutes": "integer", "seconds": "integer", "label": "text" },
+        "system.timer.stop": {}
+      }
+    },
+    "storage": {
+      "summary": "Remembers things on this device",
+      "data": { "data": {} },
+      "calls": {
+        "system.data.set": { "*": "any" },
+        "system.data.add": { "key": "text", "by": "integer" },
+        "system.data.clear": {}
+      }
+    },
+    "account": {
+      "summary": "Sees your name",
+      "data": { "account": { "paired": true, "owner": "Ana" } }
+    },
+    "settings": {
+      "system": true,
+      "data": {
+        "settings": { "volume": 60, "brightness": 80, "always_on": true },
+        "device": { "firmware": "1.0.0", "free": "9.1 MB" }
+      },
+      "calls": {
+        "system.settings.set": { "volume": "integer", "brightness": "integer", "always_on": "boolean" },
+        "system.clock.edit": { "part": ["time", "date"] }
+      }
+    },
+    "wifi": {
+      "system": true,
+      "data": { "wifi": { "networks": [{ "name": "Home" }] } },
+      "calls": { "system.wifi.remove": { "name": "text" } }
+    },
+    "apps": {
+      "system": true,
+      "data": {
+        "apps": {
+          "all": [
+            { "id": "sample", "name": "Sample", "version": 1, "size": "9 KB", "system": false, "store": true, "icon": "https://cdn.baldosa.test/mosaic/apps/sample/icon.png" }
+          ],
+          "by_id": {
+            "sample": { "id": "sample", "name": "Sample", "version": 1, "size": "9 KB", "system": false, "store": true, "icon": "https://cdn.baldosa.test/mosaic/apps/sample/icon.png" }
+          }
+        }
+      },
+      "calls": {
+        "system.apps.open": { "id": "text" },
+        "system.apps.install": { "id": "text" },
+        "system.apps.remove": { "id": "text" },
+        "system.apps.sync": {}
+      }
+    },
+    "pairing": {
+      "system": true,
+      "data": { "pairing": { "code": "ABCD-EFGH", "busy": true, "problem": "The server cannot be reached." } },
+      "calls": {
+        "system.account.refresh": {},
+        "system.account.pair": {},
+        "system.account.release": {}
+      }
+    }
+  }
+}

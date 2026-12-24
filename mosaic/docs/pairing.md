@@ -46,6 +46,10 @@ Through the gateway under `/mosaic/api`. Every call but the first carries `X-Mos
 | `POST /v1/device/pairing` `{digits}` | `{code, name, owner}`, or `409`: `wrong_digits`, `no_pairing`, `pairing_ended`, `device_paired`, `account_unavailable` |
 | `DELETE /v1/device/pairing` | `204`; the device lets go of its owner |
 | `POST /v1/device/token` | `{access_token, expires_in}`, or `409 not_paired` |
+| `POST /v1/device/apps` | The apps it should have ([Apps §7](apps.md#7-the-store-and-installs)) |
+| `/v1/device/ui/…` | The store's screens and actions, with the owner's access token as well |
+
+Every answer with a `code` also has `packages`: where the bucket is, as a URL or a path on the server's address.
 
 `hardware_id` is 12 and `secret` 64 lower-case hexadecimal digits. Errors are `{"error": {"code", "message"}}`; `401
 unknown_device` means that the device has to register again.
@@ -79,7 +83,7 @@ machine, from `mosaic/device/`. Put the address back afterwards:
 ./dev send "platform https://ehsandar.dev"
 ```
 
-Through the machine's address, the development gateway answers only the device API. The website is at
+Through the machine's address, the development gateway answers only the device API and the public bucket (`/cdn`). The website is at
 `http://localhost:8000/mosaic/`.
 
 ## 7. Production

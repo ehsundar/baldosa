@@ -1,0 +1,68 @@
+{
+  "id": "timer",
+  "name": "Timer",
+  "summary": "A kitchen timer. It rings even when another app is open.",
+  "version": 1,
+  "api": 1,
+  "permissions": ["timer"],
+  "screens": {
+    "/": {
+      "title": "Timer",
+      "body": [
+        {
+          "$if": "timer.running",
+          "type": "vstack",
+          "align": "centre",
+          "children": [
+            { "type": "text", "tone": "secondary", "text": "{{timer.label}}" },
+            { "type": "text", "style": "title", "text": "{{timer.remaining}}" },
+            {
+              "type": "button",
+              "style": "destructive",
+              "label": "Stop",
+              "action": { "type": "call", "action_id": "system.timer.stop" }
+            }
+          ]
+        },
+        {
+          "$unless": "timer.running",
+          "type": "section",
+          "children": [
+            {
+              "type": "row",
+              "title": "Tea",
+              "trailing": { "type": "text", "text": "4 min" },
+              "action": { "type": "call", "action_id": "system.timer.start", "params": { "minutes": 4, "label": "Tea" } }
+            },
+            {
+              "type": "row",
+              "title": "Eggs",
+              "trailing": { "type": "text", "text": "7 min" },
+              "action": { "type": "call", "action_id": "system.timer.start", "params": { "minutes": 7, "label": "Eggs" } }
+            },
+            {
+              "type": "row",
+              "title": "Pasta",
+              "trailing": { "type": "text", "text": "10 min" },
+              "action": { "type": "call", "action_id": "system.timer.start", "params": { "minutes": 10, "label": "Pasta" } }
+            }
+          ]
+        },
+        {
+          "$unless": "timer.running",
+          "type": "form",
+          "id": "own",
+          "children": [
+            { "type": "stepper", "name": "minutes", "label": "Minutes", "min": 1, "max": 120, "step": 1, "value": 15 },
+            {
+              "type": "button",
+              "style": "primary",
+              "label": "Start",
+              "action": { "type": "submit", "action_id": "system.timer.start", "extra": { "label": "Timer" } }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

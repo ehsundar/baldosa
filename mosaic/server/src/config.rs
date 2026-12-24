@@ -31,7 +31,27 @@ pub struct Config {
     pub server: ServerConfig,
     pub database: DatabaseConfig,
     pub identity: IdentityConfig,
+    pub storage: StorageConfig,
+    pub public: PublicConfig,
+    pub bus: bus::Config,
     pub limits: Limits,
+}
+
+/// `[storage]`: the `media` crate's S3 settings plus the folder of mosaic's objects (ADR-0039).
+#[derive(Debug, Clone, Deserialize)]
+pub struct StorageConfig {
+    #[serde(flatten)]
+    pub s3: media::StorageConfig,
+    /// `mosaic/`: every key starts with this.
+    pub key_prefix: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublicConfig {
+    pub cdn_base_url: String,
+    /// A URL, or a path on the platform's address as the device knows it.
+    pub device_cdn: String,
 }
 
 /// `[identity]`: identity's internal API, which issues the devices' sessions.
@@ -81,6 +101,22 @@ impl std::fmt::Debug for DatabaseConfig {
 pub struct Limits {
     pub api: ApiLimits,
     pub devices: DeviceLimits,
+    pub apps: AppLimits,
+    pub bus: bus::Limits,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppLimits {
+    pub package_bytes: usize,
+    pub icon_bytes: usize,
+    pub screens: usize,
+    pub depth: usize,
+    pub name_bytes: usize,
+    pub summary_bytes: usize,
+    pub per_device: i64,
+    /// APIs a package may name as its `server`.
+    pub servers: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -120,7 +156,50 @@ impl Config {
                     .into(),
             ));
         }
+        let prefix = &config.storage.key_prefix;
+        if !prefix.ends_with('/') || prefix.starts_with('/') {
+            return Err(ConfigError::Invalid(
+                "storage.key_prefix is `name/` (no leading /, a trailing /)".into(),
+            ));
+        }
+        config
+            .bus
+            .validate()
+            .and_then(|()| config.limits.bus.validate())
+            .map_err(|e| ConfigError::Invalid(e.to_string()))?;
         Ok(config)
+    }
+
+    /// Whether there is a bucket to publish to: in production not before it has real keys.
+    pub fn storage_on(&self) -> bool {
+        self.environment != Environment::Production
+            || self.storage.s3.access_key_id != "baldosa-dev"
+    }
+
+    /// Where a package's files are in the bucket: `mosaic/apps/<id>/<file>`.
+    pub fn package_key(&self, app: &str, file: &str) -> String {
+        format!("{}apps/{app}/{file}", self.storage.key_prefix)
+    }
+
+    /// The folder of all packages, for devices.
+    pub fn device_packages(&self) -> String {
+        let cdn = self.public.device_cdn.trim_end_matches('/');
+        format!("{cdn}/{}apps", self.storage.key_prefix)
+    }
+
+    /// An app's icon, for browsers and BUI documents.
+    pub fn icon_url(&self, app: &str) -> String {
+        let cdn = self.public.cdn_base_url.trim_end_matches('/');
+        format!("{cdn}/{}", self.package_key(app, "icon.png"))
+    }
+
+    /// Hosts whose pictures may use plain http: the local bucket.
+    pub fn insecure_media_hosts(&self) -> Vec<String> {
+        let host = self.public.cdn_base_url.strip_prefix("http://");
+        host.and_then(|rest| rest.split('/').next())
+            .map(str::to_owned)
+            .into_iter()
+            .collect()
     }
 }
 

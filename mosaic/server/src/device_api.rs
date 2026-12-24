@@ -1,6 +1,8 @@
-//! What a device calls (mosaic/docs/pairing.md §3). It signs its requests with
+//! What a device calls (mosaic/docs/pairing.md §3, mosaic/docs/apps.md §7). It signs its requests with
 //! `X-Mosaic-Device: <hardware id>:<secret>`; the gateway passes that on and adds no person, because the
 //! device sends no access token here.
+
+use std::collections::BTreeMap;
 
 use axum::{
     Json,
@@ -12,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     app::AppState,
+    apps,
     devices::{self, Device, Registration},
     error::ApiError,
 };
@@ -21,7 +24,7 @@ pub const HEADER: &str = "x-mosaic-device";
 const SECRET_LENGTH: usize = 64;
 
 /// The device that is calling.
-pub struct Calling(Device);
+pub struct Calling(pub Device);
 
 impl FromRequestParts<AppState> for Calling {
     type Rejection = ApiError;
@@ -60,6 +63,8 @@ struct Shown {
     name: String,
     /// Who it is paired with, or null.
     owner: Option<String>,
+    /// Where packages are: `<packages>/<app>/app.json`. A URL, or a path on the address the device called.
+    packages: String,
 }
 
 async fn shown(state: &AppState, d: &Device) -> Shown {
@@ -71,6 +76,7 @@ async fn shown(state: &AppState, d: &Device) -> Shown {
         code: devices::show_code(&d.code),
         name: d.name.clone(),
         owner,
+        packages: state.config.device_packages(),
     }
 }
 
@@ -119,7 +125,7 @@ pub async fn register(
         secret: &r.secret,
         firmware: &r.firmware,
     };
-    let device = devices::register(&state.db, &registration, limits).await?;
+    let device = devices::register(&state, &registration).await?;
     Ok(answer(shown(&state, &device).await))
 }
 
@@ -159,4 +165,31 @@ pub async fn token(
     Calling(d): Calling,
 ) -> Result<Response, ApiError> {
     Ok(answer(devices::access_token(&state, &d).await?))
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sync {
+    /// The versions of the apps it has, without the system's own.
+    installed: BTreeMap<String, i32>,
+    /// What was deleted on the device since the last time.
+    #[serde(default)]
+    removed: Vec<String>,
+}
+
+/// `POST /v1/device/apps`: the apps a paired device should have.
+pub async fn sync_apps(
+    State(state): State<AppState>,
+    Calling(d): Calling,
+    Json(s): Json<Sync>,
+) -> Result<Response, ApiError> {
+    if d.owner_id.is_none() {
+        return Err(ApiError::Refused(
+            StatusCode::CONFLICT,
+            "not_paired",
+            "Pair the device first.",
+        ));
+    }
+    let wanted = apps::sync(&state, &d, &s.installed, &s.removed).await?;
+    Ok(answer(serde_json::json!({ "apps": wanted })))
 }

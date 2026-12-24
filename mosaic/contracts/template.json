@@ -1,0 +1,28 @@
+{
+  "about": "Placeholders in packages (mosaic/docs/apps.md §3): what `template` becomes with `data`. Rust (server/src/template.rs) and C (device/os/main/template.c) both pass every case.",
+  "data": {
+    "name": "Ana", "n": 3, "zero": 0, "on": true, "off": false, "empty": "", "none": [],
+    "list": [{ "id": "a", "ok": true }, { "id": "b", "ok": false }],
+    "by_id": { "a": { "title": "First" } },
+    "nested": [{ "tags": [{ "t": "x" }, { "t": "y" }] }],
+    "route": { "id": "a" }
+  },
+  "cases": [
+    { "name": "plain values stay", "template": { "a": 1, "b": [true, "x"] }, "result": { "a": 1, "b": [true, "x"] } },
+    { "name": "a placeholder is always text", "template": { "a": "{{n}}", "b": "{{on}}", "c": "{{ name }}" }, "result": { "a": "3", "b": "true", "c": "Ana" } },
+    { "name": "value keeps the type", "template": { "a": { "$value": "n" }, "b": { "$value": "on" }, "c": { "$value": "by_id.{{route.id}}" } }, "result": { "a": 3, "b": true, "c": { "title": "First" } } },
+    { "name": "inside a text", "template": ["{{n}} for {{name}}, {{off}}", "[{{missing}}{{list}}{{empty}}]"], "result": ["3 for Ana, false", "[]"] },
+    { "name": "a missing value leaves the field out", "template": { "a": { "$value": "missing" }, "b": { "$value": "name.first" }, "c": 1, "d": null }, "result": { "c": 1 } },
+    { "name": "a missing value leaves the entry out", "template": [{ "$value": "missing" }, "{{missing}}", "x"], "result": ["", "x"] },
+    { "name": "each repeats", "template": [{ "$each": "list", "id": "{{item.id}}" }, "end"], "result": [{ "id": "a" }, { "id": "b" }, "end"] },
+    { "name": "each with an object uses it once", "template": [{ "$each": "by_id.{{route.id}}", "t": "{{item.title}}" }], "result": [{ "t": "First" }] },
+    { "name": "each of nothing is nothing", "template": [{ "$each": "missing", "a": 1 }, { "$each": "none", "a": 1 }, { "$each": "name", "a": 1 }], "result": [] },
+    { "name": "each inside each", "template": [{ "$each": "nested", "tags": [{ "$each": "item.tags", "t": "{{item.t}}" }] }], "result": [{ "tags": [{ "t": "x" }, { "t": "y" }] }] },
+    { "name": "if keeps what is there", "template": [{ "$if": "on", "a": 1 }, { "$if": "n", "a": 2 }, { "$if": "name", "a": 3 }, { "$if": "list", "a": 4 }], "result": [{ "a": 1 }, { "a": 2 }, { "a": 3 }, { "a": 4 }] },
+    { "name": "if drops false, zero, empty and missing", "template": [{ "$if": "off" }, { "$if": "zero" }, { "$if": "empty" }, { "$if": "none" }, { "$if": "missing" }], "result": [] },
+    { "name": "unless is the opposite", "template": { "a": { "$unless": "on", "x": 1 }, "b": { "$unless": "off", "x": 1 } }, "result": { "b": { "x": 1 } } },
+    { "name": "if filters each", "template": [{ "$each": "list", "$if": "item.ok", "id": "{{item.id}}" }], "result": [{ "id": "a" }] },
+    { "name": "both conditions count", "template": [{ "$if": "on", "$unless": "name", "a": 1 }, { "$if": "on", "$unless": "off", "a": 2 }], "result": [{ "a": 2 }] },
+    { "name": "braces that are not a placeholder stay", "template": ["{{", "{{}} {name}", "{{a b}}"], "result": ["{{", "{{}} {name}", "{{a b}}"] }
+  ]
+}

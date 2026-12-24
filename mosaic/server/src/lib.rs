@@ -1,13 +1,21 @@
-//! mosaic's server: the devices, who each is paired with, and their sessions (mosaic/docs/pairing.md).
+//! mosaic's server: the devices, who each is paired with, and their sessions (mosaic/docs/pairing.md); the
+//! app store and what is installed where (mosaic/docs/apps.md).
 //! The device itself, its firmware, is in mosaic/device.
 
 pub mod app;
+pub mod apps;
+pub mod builtin;
 pub mod cli;
 pub mod config;
 pub mod device_api;
 pub mod devices;
 pub mod error;
+pub mod events;
 pub mod identity;
+pub mod jobs;
+pub mod package;
+pub mod store_ui;
+pub mod template;
 pub mod ui;
 
 use std::{process::ExitCode, time::Duration};
@@ -19,6 +27,13 @@ use crate::{app::AppState, config::Config};
 
 /// Embedded migrations (`migrations/`), run by `baldosa mosaic migrate` and at start-up.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
+
+/// Applies mosaic's migrations, then the bus's.
+pub async fn migrate(pool: &sqlx::PgPool) -> anyhow::Result<()> {
+    MIGRATOR.run(pool).await?;
+    bus::migrate(pool).await?;
+    Ok(())
+}
 
 /// The app's schema in the one database (ADR-0034): its tables, its `_sqlx_migrations`.
 pub const SCHEMA: &str = "mosaic";
@@ -51,7 +66,7 @@ impl kit::App for App {
     async fn start(config: Config) -> anyhow::Result<Self> {
         let db = connect(&config).await?;
         if config.database.migrate_on_start {
-            MIGRATOR.run(&db).await.context("migrations")?;
+            migrate(&db).await.context("migrations")?;
         }
         Ok(Self {
             state: AppState::new(config, db)?,
@@ -69,8 +84,14 @@ impl kit::App for App {
         Ok(())
     }
 
-    /// Nothing: mosaic has no background work yet.
-    async fn consume(&self, _: kit::Shutdown) -> anyhow::Result<()> {
+    /// mosaic's part of the bus (`jobs`), which writes packages into the bucket; our own apps first.
+    async fn consume(&self, shutdown: kit::Shutdown) -> anyhow::Result<()> {
+        let bus = jobs::build(&self.state).await.context("building the bus")?;
+        // After the subscriptions exist, or the message would reach nobody
+        if let Err(e) = apps::publish_builtin(&self.state).await {
+            tracing::error!(error = %e, "our own apps were not published");
+        }
+        bus.run(shutdown.receiver()).await;
         Ok(())
     }
 

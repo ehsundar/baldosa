@@ -1,0 +1,11 @@
+{
+  "id": "store",
+  "name": "Store",
+  "summary": "Finds and installs apps.",
+  "version": 1,
+  "api": 1,
+  "permissions": ["apps"],
+  "requires": "account",
+  "server": "/mosaic/api/v1/device/ui",
+  "screens": {}
+}

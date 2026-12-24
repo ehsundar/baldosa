@@ -43,6 +43,12 @@ impl From<sqlx::Error> for ApiError {
     }
 }
 
+impl From<bus::Error> for ApiError {
+    fn from(e: bus::Error) -> Self {
+        Self::Internal(e.into())
+    }
+}
+
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, code, message) = match &self {

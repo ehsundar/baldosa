@@ -5,6 +5,7 @@
 //! needed, and a device has at most one owner because its row has room for one.
 
 use axum::http::StatusCode;
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -14,6 +15,7 @@ use crate::{
     app::AppState,
     config::DeviceLimits,
     error::{ActionError, ApiError, invalid},
+    events,
     identity::AccessToken,
 };
 
@@ -95,13 +97,10 @@ pub struct Registration<'a> {
 
 /// Registers a device or recognises it. A device that lost its secret (its memory was erased) starts over
 /// with a new code while nobody owns it; one that is paired is refused until its owner removes it.
-pub async fn register(
-    db: &PgPool,
-    r: &Registration<'_>,
-    limits: &DeviceLimits,
-) -> Result<Device, ApiError> {
+pub async fn register(state: &AppState, r: &Registration<'_>) -> Result<Device, ApiError> {
+    let limits = &state.config.limits.devices;
     let hash = hash(r.secret);
-    let mut tx = db.begin().await?;
+    let mut tx = state.db.begin().await?;
     let known = sqlx::query_as!(
         Device,
         "SELECT id, hardware_id, secret_hash, code, name, firmware, owner_id, session_id, paired_at, last_seen_at
@@ -143,6 +142,8 @@ pub async fn register(
             )
             .execute(&mut *tx)
             .await?;
+            let payload = json!({ "hardware_id": r.hardware_id, "again": true });
+            events::device(&state.bus, &mut tx, "registered", d.id, payload).await?;
             d.id
         }
         None => {
@@ -181,6 +182,8 @@ pub async fn register(
             )
             .execute(&mut *tx)
             .await?;
+            let payload = json!({ "hardware_id": r.hardware_id, "again": false });
+            events::device(&state.bus, &mut tx, "registered", id, payload).await?;
             id
         }
     };
@@ -275,12 +278,35 @@ pub async fn finish_pairing(
         )
         .execute(&mut *tx)
         .await?;
-        tx.commit().await
+        // Someone else's apps do not come with the device; one's own are still there
+        let others = sqlx::query!(
+            "DELETE FROM installs WHERE device_id = $1 AND user_id <> $2 RETURNING app_id, user_id",
+            device.id,
+            p.user_id
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        for i in others {
+            let payload = json!({ "user_id": i.user_id, "reason": "new_owner" });
+            events::install(
+                &state.bus,
+                &mut tx,
+                "uninstalled",
+                device.id,
+                &i.app_id,
+                payload,
+            )
+            .await?;
+        }
+        let payload = json!({ "user_id": p.user_id });
+        events::device(&state.bus, &mut tx, "paired", device.id, payload).await?;
+        tx.commit().await?;
+        Ok::<_, ApiError>(())
     }
     .await;
     if let Err(e) = saved {
         end_session(state, session).await;
-        return Err(e.into());
+        return Err(e);
     }
     tracing::info!(device = %device.id, user = %p.user_id, "paired");
     Ok(p.user_id)
@@ -297,7 +323,7 @@ pub async fn access_token(state: &AppState, device: &Device) -> Result<AccessTok
     match state.identity.token(session).await? {
         Some(token) => Ok(token),
         None => {
-            unpair(&state.db, device.id, session).await?;
+            unpair(state, device.id, session, "session_ended").await?;
             tracing::info!(device = %device.id, "its session has ended, so it is no longer paired");
             Err(not_paired)
         }
@@ -305,9 +331,9 @@ pub async fn access_token(state: &AppState, device: &Device) -> Result<AccessTok
 }
 
 /// Ends the pairing of a device: from the device itself, or by its owner on the website.
-pub async fn release(state: &AppState, device: &Device) -> Result<(), sqlx::Error> {
+pub async fn release(state: &AppState, device: &Device) -> Result<(), ApiError> {
     if let Some(session) = device.session_id
-        && unpair(&state.db, device.id, session).await?
+        && unpair(state, device.id, session, "removed").await?
     {
         tracing::info!(device = %device.id, "released");
         end_session(state, session).await;
@@ -316,17 +342,29 @@ pub async fn release(state: &AppState, device: &Device) -> Result<(), sqlx::Erro
 }
 
 /// Only while it still has that session, so that a late release never ends a newer pairing.
-async fn unpair(db: &PgPool, device: Uuid, session: Uuid) -> Result<bool, sqlx::Error> {
-    Ok(sqlx::query!(
-        "UPDATE devices SET owner_id = NULL, session_id = NULL, paired_at = NULL
-          WHERE id = $1 AND session_id = $2",
+async fn unpair(
+    state: &AppState,
+    device: Uuid,
+    session: Uuid,
+    reason: &str,
+) -> Result<bool, ApiError> {
+    let mut tx = state.db.begin().await?;
+    let owner = sqlx::query_scalar!(
+        r#"UPDATE devices d SET owner_id = NULL, session_id = NULL, paired_at = NULL
+             FROM (SELECT id, owner_id FROM devices WHERE id = $1 AND session_id = $2 FOR UPDATE) old
+            WHERE d.id = old.id RETURNING old.owner_id"#,
         device,
         session
     )
-    .execute(db)
-    .await?
-    .rows_affected()
-        == 1)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(owner) = owner else {
+        return Ok(false);
+    };
+    let payload = json!({ "user_id": owner, "reason": reason });
+    events::device(&state.bus, &mut tx, "released", device, payload).await?;
+    tx.commit().await?;
+    Ok(true)
 }
 
 /// Nobody holds the session any more, so a failure only leaves it to expire.
@@ -449,10 +487,19 @@ pub async fn cancel_pairing(db: &PgPool, user: Uuid, device: Uuid) -> Result<(),
     Ok(())
 }
 
-pub async fn rename(db: &PgPool, device: Uuid, name: &str) -> Result<(), sqlx::Error> {
+pub async fn rename(
+    state: &AppState,
+    user: Uuid,
+    device: Uuid,
+    name: &str,
+) -> Result<(), ApiError> {
+    let mut tx = state.db.begin().await?;
     sqlx::query!("UPDATE devices SET name = $2 WHERE id = $1", device, name)
-        .execute(db)
+        .execute(&mut *tx)
         .await?;
+    let payload = json!({ "user_id": user, "name": name });
+    events::device(&state.bus, &mut tx, "renamed", device, payload).await?;
+    tx.commit().await?;
     Ok(())
 }
 

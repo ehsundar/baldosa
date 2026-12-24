@@ -1,0 +1,31 @@
+{
+  "id": "home",
+  "name": "mosaic",
+  "summary": "The home screen: the time and every app.",
+  "version": 1,
+  "api": 1,
+  "permissions": ["apps"],
+  "screens": {
+    "/": {
+      "title": "{{clock.time}}",
+      "presentation": "root",
+      "body": [
+        {
+          "type": "hstack",
+          "wrap": true,
+          "children": [
+            {
+              "$each": "apps.all",
+              "type": "card",
+              "action": { "type": "call", "action_id": "system.apps.open", "params": { "id": "{{item.id}}" } },
+              "children": [
+                { "type": "image", "aspect": "square", "url": "{{item.icon}}", "alt": "" },
+                { "type": "text", "style": "caption", "text": "{{item.name}}" }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

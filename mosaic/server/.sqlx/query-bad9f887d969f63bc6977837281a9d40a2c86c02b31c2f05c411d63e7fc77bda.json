@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE installs SET version = $3 WHERE device_id = $1 AND app_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bad9f887d969f63bc6977837281a9d40a2c86c02b31c2f05c411d63e7fc77bda"
+}

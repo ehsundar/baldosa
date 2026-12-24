@@ -23,7 +23,7 @@ which every app already has; no broker process.
 
 | Term | Meaning |
 |---|---|
-| **App** | Who owns a topic, subscription or schedule: `identity`, `tiles`, `todos`, `cms`, `store`, `messaging` |
+| **App** | Who owns a topic, subscription or schedule: `identity`, `tiles`, `todos`, `cms`, `store`, `messaging`, `mosaic` |
 | **Topic** | `<app>.<event>`, dotted: `store.order.paid`, `store.grant.issued`, `identity.user.created`. Only `<app>` publishes it |
 | **Message** | `topic`, JSON `payload`, optional `key` (ordering), `dedup_key`, `correlation_id`, `causation_id`, `available_at` |
 | **Subscription** | `<app>.<name>`: an app's consumer of a topic pattern (any app's: `store.grant.*`, `*.grant.result`), with its retry policy. Each gets its own copy (fan-out) |
@@ -244,6 +244,8 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `store.wallet.hold.expire`, `store.stripe.reconcile`, `store.subscribers.refresh`, `store.lines.dead_scan`, `store.idempotency.sweep` | the store's delayed messages and schedules | `store.holds`, `store.stripe-reconcile`, `store.subscribers-refresh`, `store.dead-scan`, `store.idempotency-sweep` |
 | `store.messaging.request` | the store asks for receipts | `messaging.requests` |
 | `messaging.message.requested`, `messaging.dispatch.send.<channel>[.bulk]`, `messaging.campaign.started`, `messaging.campaign.page`, `messaging.provider.event` | messaging's own flow ([Messaging §7](../../messaging/docs/messaging.md#7-the-flow-on-the-bus)) | `messaging.message-plan`, `messaging.dispatch-send.*`, `messaging.campaign-*`, `messaging.dispatch-status` |
+| `mosaic.app.published`, `.withdrawn` | mosaic's store ([Apps](../../mosaic/docs/apps.md)); key = app id | `mosaic.packages`, `mosaic.packages-withdrawn` (write the bucket) |
+| `mosaic.app.installed`, `.uninstalled`, `.updated`; `mosaic.device.registered`, `.paired`, `.released`, `.renamed` | mosaic, in the transaction of the change; key = device id | none yet |
 | `messaging.provider_events.prune`, `messaging.idempotency.sweep` | messaging's schedules | `messaging.provider-events-prune`, `messaging.idempotency-sweep` |
 
 - **Answering another app** is publishing on one's own topic: a grant for Baldosa is answered on

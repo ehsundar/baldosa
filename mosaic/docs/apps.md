@@ -1,90 +1,202 @@
-# Apps, packages and the store
+# Apps
 
-An app is a small module with only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../device/os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0046](../../docs/adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md).
+**Summary.** An app on mosaic is one JSON file: a manifest and BUI screens with placeholders for live values. It holds no
+code. The launcher, the settings and the store are apps too. What an app can do beyond drawing is a list of `system.*`
+actions that it needs permission for. Packages are in the public bucket, the device asks there for newer ones, and the
+server keeps what is installed where. Decision: [ADR-0050](../../docs/adr/0050-mosaic-apps-are-bui-packages.md).
+Native code, for what BUI cannot draw, is in [modules](modules.md).
 
-## An app's folder
+## 1. Write one
+
+A folder in [`mosaic/apps`](../apps) with two files. Its name is the app's id: a-z, 0-9 and `_`, a letter first, at most 15
+characters, for ever.
 
 | File | Contents |
-| --- | --- |
-| `app.json` | `name`, `summary` and `version`, a whole number that goes up with every release |
-| `icon.svg` | The drawing of the icon, see [Icons](#icons) |
-| `icon.png` | Made from it by `./dev icon`: 124 × 124 pixels in full colour |
-| `main/*.c` | The code. C only, there is no build file |
-| `test/*.c` | Optional tests that run on the Mac |
+|---|---|
+| `app.json` | The manifest and the screens |
+| `icon.png` | 124 × 124 pixels, made from `icon.svg` by `./dev icon <app>` ([drawing icons](modules.md#icons)) |
 
-The folder's name is the app's id: a-z, 0-9 and `_`, at most 15 characters. It must never change, because updates and saved data depend on it.
+```json
+{
+  "id": "counter",
+  "name": "Counter",
+  "summary": "Counts anything, one tap at a time, and remembers it.",
+  "version": 1,
+  "api": 1,
+  "permissions": ["storage"],
+  "screens": {
+    "/": {
+      "title": "Counter",
+      "body": [
+        { "type": "text", "style": "title", "text": "{{data.count}}" },
+        { "type": "button", "label": "Count",
+          "action": { "type": "call", "action_id": "system.data.add", "params": { "key": "count", "by": 1 } } }
+      ]
+    }
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `version` | A whole number that goes up with every release |
+| `api` | The system it was made for: `api` in [`system.json`](../contracts/system.json). Older devices refuse it |
+| `permissions` | Capabilities it uses, §4. The store shows them |
+| `requires` | `"account"`: the device must be paired. If it is not, the system shows the pairing page first |
+| `server` | A platform API with the screens and actions that are not in the package, §5 |
+| `screens` | By route. A part `:name` matches anything and is `{{route.name}}`. `/` comes first |
+
+Check it, then try it on the board over USB, without a store:
 
 ```bash
-./dev new my_app
+just run mosaic check mosaic/apps/counter
 ```
 
 ```bash
-rm apps/my_app/icon.svg && ./dev icon my_app timer '#FF453A'
+just device run counter
+```
+
+## 2. Screens
+
+They are [BUI](../../bui/docs/server-driven-ui.md) screens. `id`, `route`, `presentation` and `bui` may be left out. The
+device draws BUI 1.0, and these rules are its own:
+
+- An `hstack` with `wrap` whose children are `card`s is a grid of tiles, three to a line. The launcher is one.
+- A `form` whose own `submit` is a `system.*` action runs it whenever something in the form changes, as settings should.
+  Every other form waits for its button.
+- `navigate`, `dismiss`, `refresh`, `call` and `submit` work. Everything that needs a browser or a keyboard does not, and the
+  check refuses it: `open_url`, `share`, `copy`, `text_field`, `text_area`, `native`, `embed`.
+- The only pictures are icons of apps.
+
+A screen is drawn again when one of its values changes, but not under a finger, behind a dialog, or over a form that is
+half filled in.
+
+## 3. Placeholders
+
+They look values up; there is nothing to compute with. The rules are in Rust and in C, and
+[`template.json`](../contracts/template.json) has a case for each.
+
+| Written | Becomes |
+|---|---|
+| `"{{battery.percent}}%"` | Text. A missing value is an empty text |
+| `{ "$value": "settings.volume" }` | The value with its type, for a `stepper`, a `toggle` or a parameter. A missing one leaves the field out |
+| `"$each": "apps.all"` in an entry of a list | The entry once for each, as `item`. With one object instead of a list: once |
+| `"$if": "account.paired"`, `"$unless": …` in an object | The object, if the value is there and not false, 0 or empty. Both together: both must hold |
+
+A path may contain placeholders itself: `"$each": "apps.by_id.{{route.id}}"`.
+
+## 4. What the system offers
+
+[`contracts/system.json`](../contracts/system.json) has every value and action with its parameters. The server checks
+packages against it, and the device checks again when an action runs, also one that a server's answer asks for.
+
+| Permission | Values | Actions |
+|---|---|---|
+| none | `clock`, `battery`, `app`, `route`, `account.paired` | `system.app.close` |
+| `sound` | | `system.sound.play` |
+| `screen` | | `system.screen.keep_on` |
+| `timer` | `timer` | `system.timer.start`, `.stop`: one timer for the device; it rings over any app |
+| `storage` | `data`, the app's own | `system.data.set`, `.add`, `.clear`: 4 KB of JSON, deleted with the app |
+| `account` | `account.owner` | |
+| `settings` ● | `settings`, `device` | `system.settings.set`, `system.clock.edit` |
+| `wifi` ● | `wifi.networks` | `system.wifi.remove` |
+| `apps` ● | `apps.all`, `apps.by_id` | `system.apps.open`, `.install`, `.remove`, `.sync` |
+| `pairing` ● | `pairing` | `system.account.refresh`, `.pair`, `.release` |
+
+● Only for the system's own apps, which are those in the firmware.
+
+**Adding something, such as the motion sensor.** Decide which of the three it is ([ADR-0050](../../docs/adr/0050-mosaic-apps-are-bui-packages.md) §4):
+
+| Kind | When | Example |
+|---|---|---|
+| A value | An app shows it, and once a second is enough | `motion.steps` |
+| A service | The system does it, perhaps after the app is closed | `system.timer.start` |
+| A sheet | It needs controls of its own or something the app must not see | `system.account.pair` |
+
+Add it to `system.json` under a permission, to the table in [`system.c`](../device/os/main/system.c), and to this page. Raise `api`
+there and `SYSTEM_API` in `system.h`, so that older devices refuse apps that use it. Something fast, such as a game that is steered by tilting,
+is a [module](modules.md).
+
+## 5. Screens from a server
+
+With `server`, a route that is not in the package is fetched from `<server>/screens<route>`, and an action without `system.` is
+sent to `<server>/actions/<id>`, both as BUI describes. The device signs in with its owner's access token. An action's
+result may end in a `system.*` action, within the app's permissions.
+
+Which APIs a package may name is `servers` in `[limits.apps]`. The **store** is such an app: its package has no screens at all, so
+it changes with the server. Only mosaic's own API is also told which device is asking.
+
+## 6. The bucket, and updates
+
+```
+mosaic/apps/<id>/app.json    the latest package, with the icon in it
+mosaic/apps/<id>/icon.png    for the store and the website
+```
+
+Three seconds after its start, the device registers, then asks for each `app.json` it has with `If-None-Match`. A `304` costs 20 ms. A
+new one replaces the old in one step. The device keeps an app it cannot use, or whose `api` is too new, as it is. The same
+happens with **Settings, Apps, Check for updates**.
+
+The system's own apps are in the firmware as well:
+
+- A higher version from the bucket is used instead, and dropped once the firmware has the same or a newer one.
+- If the device crashes while such a version is in front, it goes back to the one in the firmware and waits for the next version.
+
+## 7. The store and installs
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant D as Device
+    participant M as mosaic server
+    participant B as Bucket
+    D->>M: store.install {app}
+    M->>M: installs row, mosaic.app.installed
+    M-->>D: ok, then system.apps.install
+    D->>B: GET apps/timer/app.json
+    D->>M: POST /v1/device/apps {installed: {timer: 1}}
+    M->>M: mosaic.app.updated
+    M-->>D: {apps: [timer]}
+```
+
+`POST /v1/device/apps` is also sent at every start. The device says what it has and what was deleted on it, gets the list of what
+it should have, and follows it. So an app deleted without a network is deleted on the server later, and one withdrawn from
+the store disappears from the device. It answers `409 not_paired` without an owner; the device then keeps everything.
+
+- Apps belong to the pairing. The same person gets them back; another owner starts without them.
+- What was installed over USB is left alone.
+- At most 24 apps on a device, and the other limits: `[limits.apps]`.
+
+## 8. Publishing
+
+**Our own apps** are compiled into the server ([`builtin.rs`](../server/src/builtin.rs)). When it starts, it publishes those whose `version` is
+higher than what is in the store. To change the launcher, raise `version` in `mosaic/apps/home/app.json` and release the server.
+While developing, the same version can be published again and again.
+
+**Any other app**, on the machine with the server's configuration:
+
+```bash
+just run mosaic publish path/to/folder
 ```
 
 ```bash
-./dev run my_app
+just run mosaic withdraw its_id
 ```
 
-`run` installs over USB, so it needs neither Wi-Fi nor the store. Icon names are on [phosphoricons.com](https://phosphoricons.com).
+Both change the row in `apps` and publish an event; the bus writes the bucket (`mosaic.packages`).
 
-## Icons
+## 9. Events
 
-Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to update `icon.png`. The system's own icons are in `os/main/icons`; `./dev icon os` updates those.
+Every change is on the [bus](../../bus/docs/bus.md), published in its transaction. Payloads: [`events.rs`](../server/src/events.rs).
 
-- Fill the whole square and leave the corners alone: the system rounds them.
-- Use a vertical gradient as background, lighter at the top, and one large object of about 80 pixels in front of it with a soft shadow. The existing icons share the same shadow.
-- Keep details at least 2 pixels wide. The home screen shows the icon at 104 pixels, the store at 72.
+| Topic | Key |
+|---|---|
+| `mosaic.device.registered`, `.paired`, `.released`, `.renamed` | device |
+| `mosaic.app.published`, `.withdrawn` | app |
+| `mosaic.app.installed`, `.uninstalled`, `.updated` | device |
 
-`./dev icon my_app <name> <colour>` creates a simple `icon.svg` with a white Phosphor symbol to start with.
+## Open questions
 
-## Life of an app
-
-1. The system calls `app_main()`. It must call `ui_nav_root()` and return soon.
-2. From then on, the app runs in LVGL callbacks and timers. One app runs at a time, and never in the background.
-3. When the user swipes up from the bottom edge, all its screens are deleted. Save what should survive in `LV_EVENT_DELETE` of the root screen, as Pomodoro does.
-4. Its LVGL timers, KEY button functions and commands are removed, and then its code and variables are gone.
-
-The app has to clean up the rest itself: memory from `malloc()`, and animations on anything but an LVGL object.
-
-If an app crashes or hangs for 8 seconds, the board restarts, shows the home screen and says which app stopped.
-
-## What apps can use
-
-- everything in `ui.h` and `box.h`
-- all public LVGL functions
-- the C library and ESP-IDF functions in [`os/main/exports.txt`](../device/os/main/exports.txt)
-
-The build fails with a list if an app uses anything else. FreeRTOS tasks, networking and files are not available yet. When an app needs one, add it to `box`.
-
-`BOX_API` in `box.h` is the version of all this. Its comment explains when to change it. The system refuses apps that need a newer version or are too old.
-
-## Package format
-
-`<id>.app` consists of `MAPP`, the length of the JSON as a 32-bit little-endian number, the JSON, zeros up to a multiple of 4 bytes, and a stripped ELF file. The JSON holds `id`, `name`, `summary`, `version`, `api` and `icon`: 124 × 124 pixels in RGB565, little-endian, row by row, in Base64. Older packages have 64 × 64 opacities of a white picture instead, and a `color` behind it. The system still shows those.
-
-## The store
-
-The store is a folder of plain files: `catalog.json` and the packages. The catalogue lists the same JSON for every app, plus `file`, `size` and `sha256`. Any web server can offer it, including an S3 bucket. The board loads at most 1 MB, which is enough for about 24 apps because every entry includes its icon.
-
-```bash
-./dev publish pomodoro
-```
-
-```bash
-./dev serve
-```
-
-`publish` writes to `store/`, which git ignores. `serve` offers that folder in the local network on port 8080 and saves its address on the board. The Mac's address can change, so run it again if the store cannot be reached.
-
-To move to S3, upload the contents of `store/`, make them readable and set the address:
-
-```bash
-./dev send "store https://example-bucket.s3.eu-central-1.amazonaws.com"
-```
-
-**Before offering it to other people**, packages need signatures. An app can do anything the board can, and the checksum only detects damaged downloads, not a manipulated store.
-
-## Looking up a crash
-
-`./dev run` and `./dev logs` show a backtrace. For addresses inside the app, subtract the address from the log line `loader: <id> at 0x...` and add the address of `.text` in `apps/<id>/build/<id>.elf`. Then use `xtensa-esp32s3-elf-addr2line -e` with that file.
+- Before other people publish: a review state for versions, who may submit, and signed packages.
+- Asking for a permission when it is first used, instead of showing the list in the store.
+- Text input, and adding a Wi-Fi network on the device.

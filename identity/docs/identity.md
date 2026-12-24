@@ -239,7 +239,7 @@ What each person can do ([ADR-0023](../../docs/adr/0023-permissions-per-action.m
 
 | Role | Permissions | Who |
 |---|---|---|
-| `member` (default) | the customer-facing actions: `tiles.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.attach_ad`, `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem`; `mosaic.devices.*` | everyone who signs in |
+| `member` (default) | the customer-facing actions: `tiles.session.revoke_all`, `.rental.create`, `.rental.renew`, `.rental.attach_ad`, `.listing.report`, `.media.upload` and `.content.document.*` (ads and uploads, answered by the CMS, ADR-0029); `todos.todos.*`, `todos.content.document.*`; `store.shop.checkout`, `.shop.buy_with_coins`, `.wallet.voucher.redeem`; `mosaic.devices.*`, `mosaic.store.*` | everyone who signs in |
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
 | `tiles.admin` | `tiles.admin.*` | Baldosa's moderators |

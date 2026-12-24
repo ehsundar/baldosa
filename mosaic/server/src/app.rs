@@ -1,5 +1,6 @@
 //! Application state and the router. The gateway mounts this API at `/mosaic/api` and strips that prefix.
-//! People use the BUI routes (`ui`); devices use `/v1/device…` (`device_api`).
+//! People use the BUI routes (`ui`); devices use `/v1/device…` (`device_api`), and there the store's screens
+//! under `/v1/device/ui` (`store_ui`).
 
 use std::sync::Arc;
 
@@ -8,22 +9,30 @@ use axum::{
     extract::DefaultBodyLimit,
     routing::{delete, get, post},
 };
+use media::storage::{S3Bucket, Storage};
 use sqlx::PgPool;
 use tower_http::trace::TraceLayer;
 
-use crate::{config::Config, device_api, error::ApiError, identity::Identity, ui};
+use crate::{
+    SCHEMA, config::Config, device_api, error::ApiError, identity::Identity, store_ui, ui,
+};
 
 #[derive(Clone)]
 pub struct AppState {
     pub config: Arc<Config>,
     pub db: PgPool,
     pub identity: Identity,
+    /// Where devices download packages from.
+    pub bucket: S3Bucket,
+    pub bus: bus::Publisher,
 }
 
 impl AppState {
     pub fn new(config: Config, db: PgPool) -> anyhow::Result<Self> {
         Ok(Self {
             identity: Identity::new(&config.identity)?,
+            bucket: Storage::new(&config.storage.s3).public(),
+            bus: bus::Publisher::new(SCHEMA, config.limits.bus.clone()),
             config: Arc::new(config),
             db,
         })
@@ -43,6 +52,13 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/device/pairing", post(device_api::pair))
         .route("/v1/device/pairing", delete(device_api::release))
         .route("/v1/device/token", post(device_api::token))
+        .route("/v1/device/apps", post(device_api::sync_apps))
+        .route("/v1/device/ui/screens/", get(store_ui::get_root_screen))
+        .route("/v1/device/ui/screens/{*route}", get(store_ui::get_screen))
+        .route(
+            "/v1/device/ui/actions/{action_id}",
+            post(store_ui::post_action),
+        )
         .route("/healthz", get(healthz))
         .layer(DefaultBodyLimit::max(body_limit))
         .layer(TraceLayer::new_for_http())

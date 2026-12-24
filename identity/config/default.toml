@@ -239,6 +239,7 @@ permissions = [
     "store.shop.buy_with_coins",
     "store.wallet.voucher.redeem",
     "mosaic.devices.*",
+    "mosaic.store.*",
     # Messaging's inbox where it is mounted (messaging/docs/messaging.md §8): read, archive, preferences.
     "tiles.inbox.*",
     "todos.inbox.*",

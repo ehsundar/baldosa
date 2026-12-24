@@ -1,0 +1,44 @@
+{
+  "id": "counter",
+  "name": "Counter",
+  "summary": "Counts anything, one tap at a time, and remembers it.",
+  "version": 1,
+  "api": 1,
+  "permissions": ["storage", "sound"],
+  "screens": {
+    "/": {
+      "title": "Counter",
+      "body": [
+        {
+          "type": "vstack",
+          "align": "centre",
+          "spacing": "l",
+          "children": [
+            { "$if": "data.count", "type": "text", "style": "title", "text": "{{data.count}}" },
+            { "$unless": "data.count", "type": "text", "style": "title", "text": "0" },
+            {
+              "type": "button",
+              "style": "primary",
+              "label": "Count",
+              "icon": "add",
+              "action": { "type": "call", "action_id": "system.data.add", "params": { "key": "count", "by": 1 } }
+            },
+            {
+              "type": "button",
+              "label": "One less",
+              "action": { "type": "call", "action_id": "system.data.add", "params": { "key": "count", "by": -1 } }
+            },
+            {
+              "$if": "data.count",
+              "type": "button",
+              "style": "plain",
+              "label": "Start again",
+              "confirm": { "title": "Start again?", "confirm_label": "Start again", "cancel_label": "Cancel" },
+              "action": { "type": "call", "action_id": "system.data.clear" }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

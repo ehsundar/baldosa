@@ -1,0 +1,261 @@
+{
+  "id": "settings",
+  "name": "Settings",
+  "summary": "Sound, screen, Wi-Fi, apps and the account of this device.",
+  "version": 1,
+  "api": 1,
+  "permissions": ["account", "settings", "wifi", "apps", "pairing"],
+  "screens": {
+    "/": {
+      "title": "Settings",
+      "body": [
+        {
+          "type": "section",
+          "children": [
+            {
+              "type": "row",
+              "$if": "account.paired",
+              "leading": { "type": "icon", "icon": "user" },
+              "title": "Account",
+              "subtitle": "{{account.owner}}",
+              "action": { "type": "navigate", "route": "/account" }
+            },
+            {
+              "type": "row",
+              "$unless": "account.paired",
+              "leading": { "type": "icon", "icon": "user" },
+              "title": "Account",
+              "subtitle": "Not paired",
+              "action": { "type": "navigate", "route": "/account" }
+            },
+            {
+              "type": "row",
+              "leading": { "type": "icon", "icon": "link" },
+              "title": "Wi-Fi",
+              "action": { "type": "navigate", "route": "/wifi" }
+            },
+            {
+              "type": "row",
+              "leading": { "type": "icon", "icon": "grid" },
+              "title": "Apps",
+              "trailing": { "type": "text", "text": "{{device.free}} free" },
+              "action": { "type": "navigate", "route": "/apps" }
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "Sound and screen",
+          "children": [
+            {
+              "type": "form",
+              "id": "settings",
+              "submit": { "type": "submit", "action_id": "system.settings.set" },
+              "children": [
+                { "type": "stepper", "name": "volume", "label": "Volume", "min": 0, "max": 100, "step": 10, "value": { "$value": "settings.volume" } },
+                { "type": "stepper", "name": "brightness", "label": "Brightness", "min": 10, "max": 100, "step": 10, "value": { "$value": "settings.brightness" } },
+                { "type": "toggle", "name": "always_on", "label": "Always on", "value": { "$value": "settings.always_on" } }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "section",
+          "title": "Device",
+          "children": [
+            {
+              "type": "row",
+              "title": "Time",
+              "trailing": { "type": "text", "text": "{{clock.time}}" },
+              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "time" } }
+            },
+            {
+              "type": "row",
+              "title": "Date",
+              "trailing": { "type": "text", "text": "{{clock.date}}" },
+              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "date" } }
+            },
+            {
+              "type": "row",
+              "$if": "battery.present",
+              "$unless": "battery.charging",
+              "title": "Battery",
+              "trailing": { "type": "text", "text": "{{battery.percent}}%" }
+            },
+            {
+              "type": "row",
+              "$if": "battery.charging",
+              "title": "Battery",
+              "trailing": { "type": "text", "text": "{{battery.percent}}%, charging" }
+            },
+            {
+              "type": "row",
+              "title": "System",
+              "trailing": { "type": "text", "text": "{{device.firmware}}" }
+            }
+          ]
+        }
+      ]
+    },
+    "/account": {
+      "title": "Account",
+      "refresh": { "on_appear": true, "keys": ["pairing"] },
+      "body": [
+        {
+          "$if": "pairing.problem",
+          "type": "banner",
+          "tone": "warning",
+          "text": "{{pairing.problem}}",
+          "button": { "label": "Try again", "action": { "type": "call", "action_id": "system.account.refresh" } }
+        },
+        { "$if": "pairing.busy", "$unless": "account.paired", "type": "text", "tone": "secondary", "text": "Connecting" },
+        {
+          "$if": "account.paired",
+          "type": "section",
+          "footer": "Without an account the settings and your apps keep working. The store needs one.",
+          "children": [
+            { "type": "row", "title": "Paired with", "trailing": { "type": "text", "text": "{{account.owner}}" } },
+            { "type": "row", "$if": "pairing.code", "title": "Code", "trailing": { "type": "text", "text": "{{pairing.code}}" } }
+          ]
+        },
+        {
+          "$if": "account.paired",
+          "type": "button",
+          "style": "destructive",
+          "label": "Remove account",
+          "confirm": {
+            "title": "Remove account?",
+            "message": "Anyone who has this device can then pair it.",
+            "confirm_label": "Remove",
+            "cancel_label": "Cancel",
+            "destructive": true
+          },
+          "action": { "type": "call", "action_id": "system.account.release" }
+        },
+        {
+          "$if": "pairing.code",
+          "$unless": "account.paired",
+          "type": "vstack",
+          "align": "centre",
+          "children": [
+            { "type": "text", "style": "title", "text": "{{pairing.code}}" },
+            {
+              "type": "text",
+              "style": "caption",
+              "tone": "secondary",
+              "text": "Add this code at ehsandar.dev/mosaic, then enter the six digits from there."
+            },
+            {
+              "type": "button",
+              "style": "primary",
+              "label": "Enter code",
+              "action": { "type": "call", "action_id": "system.account.pair" }
+            }
+          ]
+        }
+      ]
+    },
+    "/wifi": {
+      "title": "Wi-Fi",
+      "body": [
+        {
+          "$each": "wifi.networks",
+          "type": "card",
+          "children": [
+            {
+              "type": "hstack",
+              "align": "centre",
+              "children": [
+                { "type": "text", "text": "{{item.name}}" },
+                { "type": "spacer" },
+                {
+                  "type": "icon_button",
+                  "icon": "delete",
+                  "label": "Forget",
+                  "confirm": {
+                    "title": "Forget {{item.name}}?",
+                    "confirm_label": "Forget",
+                    "cancel_label": "Cancel",
+                    "destructive": true
+                  },
+                  "action": { "type": "call", "action_id": "system.wifi.remove", "params": { "name": "{{item.name}}" } }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "$unless": "wifi.networks",
+          "type": "empty_state",
+          "icon": "link",
+          "title": "No networks saved",
+          "message": "Add one over USB for now: ./dev wifi add"
+        }
+      ]
+    },
+    "/apps": {
+      "title": "Apps",
+      "body": [
+        {
+          "type": "list",
+          "rows": [
+            {
+              "$each": "apps.all",
+              "leading": { "type": "image", "url": "{{item.icon}}", "alt": "" },
+              "title": "{{item.name}}",
+              "trailing": { "type": "text", "text": "{{item.size}}" },
+              "action": { "type": "navigate", "route": "/apps/{{item.id}}" }
+            }
+          ]
+        },
+        { "type": "row", "title": "Free storage", "trailing": { "type": "text", "text": "{{device.free}}" } },
+        {
+          "type": "button",
+          "label": "Check for updates",
+          "action": { "type": "call", "action_id": "system.apps.sync" }
+        }
+      ]
+    },
+    "/apps/:id": {
+      "title": "App",
+      "body": [
+        {
+          "$each": "apps.by_id.{{route.id}}",
+          "type": "vstack",
+          "align": "centre",
+          "children": [
+            { "type": "image", "aspect": "square", "url": "{{item.icon}}", "alt": "" },
+            { "type": "text", "style": "title", "text": "{{item.name}}" },
+            {
+              "type": "section",
+              "children": [
+                { "type": "row", "title": "Version", "trailing": { "type": "value", "value": { "type": "number", "value": { "$value": "item.version" } } } },
+                { "type": "row", "title": "Size", "trailing": { "type": "text", "text": "{{item.size}}" } }
+              ]
+            },
+            {
+              "$unless": "item.system",
+              "type": "button",
+              "style": "destructive",
+              "label": "Delete app",
+              "confirm": {
+                "title": "Delete {{item.name}}?",
+                "message": "This also deletes everything the app has saved.",
+                "confirm_label": "Delete",
+                "cancel_label": "Cancel",
+                "destructive": true
+              },
+              "action": { "type": "call", "action_id": "system.apps.remove", "params": { "id": "{{item.id}}" } }
+            }
+          ]
+        },
+        {
+          "$unless": "apps.by_id.{{route.id}}",
+          "type": "text",
+          "tone": "secondary",
+          "text": "This app has been deleted."
+        }
+      ]
+    }
+  }
+}

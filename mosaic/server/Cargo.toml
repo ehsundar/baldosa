@@ -9,10 +9,13 @@ publish.workspace = true
 [dependencies]
 bui.workspace = true
 bui-server.workspace = true
+bus.workspace = true
 kit.workspace = true
+media.workspace = true
 
 anyhow.workspace = true
 axum.workspace = true
+base64.workspace = true
 clap.workspace = true
 figment.workspace = true
 getrandom = "0.3"

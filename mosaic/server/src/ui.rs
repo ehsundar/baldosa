@@ -10,7 +10,7 @@ use axum::{
 };
 use bui::{
     ActionResult, Autocapitalise, CoinTokens, Colour, DateStyle, FormValue, Icon, Key, Params,
-    Policy, Presentation, Screen, TextTone, Theme, Tone, build::*,
+    Policy, Presentation, RowLeading, Screen, TextTone, Theme, Tone, build::*,
 };
 use bui_server::gateway::Caller;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -18,13 +18,14 @@ use uuid::Uuid;
 
 use crate::{
     app::AppState,
+    apps,
     config::Config,
     devices::{self, Device},
     error::{ActionError, ApiError, invalid},
 };
 
 /// This app's id: permissions are `mosaic.<…>`.
-const APP: &str = "mosaic";
+pub(crate) const APP: &str = "mosaic";
 const ACTIONS: [&str; 4] = [
     "devices.add",
     "devices.cancel",
@@ -34,10 +35,10 @@ const ACTIONS: [&str; 4] = [
 /// Every screen here depends on the person's devices.
 const DEVICES: &str = "devices";
 
-fn policy(config: &Config) -> Policy {
+pub(crate) fn policy(config: &Config) -> Policy {
     Policy {
         max_document_bytes: config.limits.api.bui_screen_bytes,
-        insecure_media_hosts: Vec::new(),
+        insecure_media_hosts: config.insecure_media_hosts(),
     }
 }
 
@@ -228,12 +229,31 @@ async fn device_screen(state: &AppState, user: Uuid, id: Uuid) -> Result<Screen,
     if !d.firmware.is_empty() {
         facts.push(("Software".to_owned(), DisplayValue::text(&d.firmware)));
     }
+    let installed: Vec<_> = apps::installed(&state.db, d.id)
+        .await?
+        .into_iter()
+        .map(|i| {
+            let version = i
+                .version
+                .map_or("On its way".to_owned(), |v| format!("Version {v}"));
+            row(i.name)
+                .leading(RowLeading::Image {
+                    url: state.config.icon_url(&i.app_id),
+                    alt: String::new(),
+                })
+                .trailing_text(version)
+        })
+        .collect();
+    let mut body = vec![key_value(facts).into()];
+    if !installed.is_empty() {
+        body.push(section("Apps", vec![list(installed).into()]).into());
+    }
     let remove = Action::call("devices.remove").param("id", d.id.to_string());
     Ok(Screen::push("devices.device", route)
         .title(&d.name)
         .refresh_on([key()])
         .refresh_on_appear()
-        .body(vec![key_value(facts).into()])
+        .body(body)
         .footer(vec![
             button(
                 "Rename",
@@ -270,7 +290,7 @@ pub async fn get_theme(headers: HeaderMap) -> Result<Response, ApiError> {
 
 // ---- Actions ----
 
-fn no_store(result: ActionResult) -> Response {
+pub(crate) fn no_store(result: ActionResult) -> Response {
     (
         [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
         Json(result),
@@ -295,13 +315,7 @@ pub async fn post_action(
             "You don't have permission to do this.",
         )));
     }
-    let params: Params = if body.iter().all(u8::is_ascii_whitespace) {
-        Params::new()
-    } else {
-        serde_json::from_slice(&body).map_err(|e| {
-            ApiError::InvalidRequest(format!("the body must be a flat JSON object: {e}"))
-        })?
-    };
+    let params = params(&body)?;
     let result = match run(&state, caller.user_id, &action, &params).await {
         Ok(r) => r,
         Err(ActionError::Invalid { field, message }) => {
@@ -314,7 +328,16 @@ pub async fn post_action(
     Ok(no_store(result))
 }
 
-fn text_param<'a>(p: &'a Params, name: &str) -> Result<&'a str, ApiError> {
+/// The body of an action: a flat JSON object, or nothing.
+pub(crate) fn params(body: &[u8]) -> Result<Params, ApiError> {
+    if body.iter().all(u8::is_ascii_whitespace) {
+        return Ok(Params::new());
+    }
+    serde_json::from_slice(body)
+        .map_err(|e| ApiError::InvalidRequest(format!("the body must be a flat JSON object: {e}")))
+}
+
+pub(crate) fn text_param<'a>(p: &'a Params, name: &str) -> Result<&'a str, ApiError> {
     match p.get(name) {
         Some(FormValue::Text(t)) => Ok(t.trim()),
         _ => Err(ApiError::InvalidRequest(format!("{name} must be a text"))),
@@ -363,7 +386,7 @@ async fn run(
                 ));
             }
             let device = devices::owned(db, user, id_param(p)?).await?;
-            devices::rename(db, device.id, name).await?;
+            devices::rename(state, user, device.id, name).await?;
             done(Some("Renamed"), Action::dismiss())
         }
         _ => {

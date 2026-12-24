@@ -1,6 +1,6 @@
 # ADR-0046 · mosaic: apps are modules inside a system firmware
 
-- **Status:** Accepted
+- **Status:** Accepted; its store of modules replaced by [ADR-0050](0050-mosaic-apps-are-bui-packages.md)
 - **Date:** 2026-12-23
 - **Was:** ADR-0003 of the mosaic repository, before it moved here ([ADR-0047](0047-mosaic-lives-in-this-repository.md))
 
