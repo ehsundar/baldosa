@@ -129,7 +129,9 @@ static void close_connections(void)
 typedef struct {
     net_answer_t answer;
     size_t capacity;
-    bool too_large;
+    const net_request_t *request;
+    bool failed;   // too large, or refused by the request's own receive()
+    bool streamed; // receive() has had some of it, so there is no second attempt
 } receiving_t;
 
 static esp_err_t on_event(esp_http_client_event_t *event)
@@ -138,14 +140,20 @@ static esp_err_t on_event(esp_http_client_event_t *event)
     net_answer_t *answer = &receiving->answer;
     if (event->event_id == HTTP_EVENT_ON_HEADER && strcasecmp(event->header_key, "ETag") == 0) {
         strlcpy(answer->etag, event->header_value, sizeof(answer->etag));
-    } else if (event->event_id == HTTP_EVENT_ON_DATA && !receiving->too_large) {
+    } else if (event->event_id == HTTP_EVENT_ON_DATA && !receiving->failed && receiving->request->receive
+               && esp_http_client_get_status_code(event->client) == 200) {
+        receiving->streamed = true;
+        answer->size += event->data_len;
+        receiving->failed = !receiving->request->receive(receiving->request->arg, event->data, event->data_len);
+    } else if (event->event_id == HTTP_EVENT_ON_DATA && !receiving->failed) {
         size_t needed = answer->size + event->data_len + 1;
         if (needed > receiving->capacity) {
             size_t capacity = needed < 4096 ? 4096 : needed * 2;
             char *grown = needed > NET_ANSWER_MAX ? NULL
                                                   : heap_caps_realloc(answer->data, capacity, MALLOC_CAP_SPIRAM);
             if (grown == NULL) {
-                receiving->too_large = true;
+                ESP_LOGE(TAG, "the answer is too large");
+                receiving->failed = true;
                 return ESP_OK;
             }
             answer->data = grown;
@@ -255,14 +263,14 @@ net_answer_t net_request(const net_request_t *request)
     receiving_t receiving = {0};
     esp_err_t error = ESP_FAIL;
     // A server closes a connection that was idle, which only shows when it is used again
-    for (int attempt = 0; attempt < 2 && error != ESP_OK; attempt++) {
+    for (int attempt = 0; attempt < 2 && error != ESP_OK && !receiving.streamed; attempt++) {
         connection_t *connection = connect_to(url);
         if (connection == NULL) {
             break;
         }
         bool reused = connection->used != 0;
         free(receiving.answer.data);
-        receiving = (receiving_t){0};
+        receiving = (receiving_t){.request = request};
         error = perform(connection, url, request, &receiving);
         connection->used = esp_log_timestamp() + 1;
         receiving.answer.status = error == ESP_OK ? esp_http_client_get_status_code(connection->client) : 0;
@@ -273,8 +281,7 @@ net_answer_t net_request(const net_request_t *request)
             }
         }
     }
-    if (receiving.too_large) {
-        ESP_LOGE(TAG, "the answer is too large");
+    if (receiving.failed) {
         receiving.answer.status = 0;
     }
     if (receiving.answer.status == 0) {

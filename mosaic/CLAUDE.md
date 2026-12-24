@@ -12,7 +12,7 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 | --- | --- |
 | `../apps/<name>/` | Apps made of BUI screens, one `app.json` each, the launcher, settings and store too. **Read `docs/apps.md`** |
 | `../contracts/` | What the system offers to apps (`system.json`) and how placeholders work (`template.json`): the server and the firmware are held to both |
-| `os/` | The system firmware, the only ESP-IDF project: `runtime.c` runs apps, `system.c` is what they can use, `packages.c` and `sync.c` keep them, `loader.c` runs modules |
+| `os/` | The system firmware, the only ESP-IDF project: `runtime.c` runs apps, `system.c` is what they can use, `packages.c` and `sync.c` keep them, `loader.c` runs modules, `update.c` replaces the system itself |
 | `apps/<name>/` | Native modules, for what BUI cannot draw. **Read `docs/modules.md`**. `apps/hello` is the starter that `./dev new` copies |
 | `board/` | Hardware settings (`sdkconfig.defaults`), partition layout and the tools behind `./dev` |
 | `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
@@ -41,6 +41,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 ./dev test <app>            # run the app's tests on this Mac; also: test os, test bui
 ./dev icon <app>            # make icon.png from icon.svg, see docs/modules.md
 ./dev build os              # compile the system; also: run os, clean os
+./dev build os release      # the same with a version for devices; everything must be committed
 ./dev wifi                  # list saved networks; also: wifi add, wifi remove <name>
 ./dev logs [seconds]        # restart the board and show logs
 ./dev shot [file.png]       # save what is on the screen
@@ -93,6 +94,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 - I2C is shared: get the bus from `bsp_i2c_get_handle()`, do not create a second one.
 - Put large buffers in PSRAM with `heap_caps_malloc(size, MALLOC_CAP_SPIRAM)`; internal RAM is scarce.
 - The partition layout is `board/partitions.csv`. Changing it erases installed apps and settings on every board.
+- The system is signed with a key outside the repository (`docs/system.md`). Never copy it into the repository, print it or replace it: devices accept no other.
 - `wifi.local.json` holds the owner's Wi-Fi networks for `./dev run os`. It is git-ignored: never commit it or print its passwords.
 - Requests are jobs of `net.c`, never an HTTP client of your own.
 - Wi-Fi belongs to the system. Neither apps nor the store handle networks or passwords.

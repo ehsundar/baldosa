@@ -29,6 +29,8 @@ Then create `~/esp/activate.sh`, which `./dev` loads (set `MOSAIC_IDF_ACTIVATE` 
 export IDF_CCACHE_ENABLE=1
 ```
 
+The system is signed. Copy the key from your backup to `~/.config/mosaic/signing-key.pem`; a new one would not fit the devices there are ([updates](system.md#updates-of-the-system)).
+
 If `install.sh` fails with an `_ssl` or `libssl.3.dylib` error, the first `python3` on the `PATH` is broken. Put a working Python 3.10-3.13 first on the `PATH`, both when installing and at the top of `activate.sh`. This Mac uses uv's Python 3.13 for that reason.
 
 ## Choosing a framework

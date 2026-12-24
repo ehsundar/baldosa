@@ -14,11 +14,15 @@ typedef struct {
     const char *etag;   // ask only for something else than this, or NULL
     const char *token;  // access token of the owner, or NULL
     bool as_device;     // prove which device this is. Only for mosaic's own server
+    // Gets the body of a 200 piece by piece, for what does not fit in memory; `data` then stays NULL. After it
+    // returns false it is not called again, and the status is 0.
+    bool (*receive)(void *arg, const void *data, size_t size);
+    void *arg;
 } net_request_t;
 
 typedef struct {
     int status;    // 0 if the server could not be reached
-    char *data;    // in PSRAM with a zero at the end, or NULL. Free it
+    char *data;    // at most NET_ANSWER_MAX, in PSRAM with a zero at the end, or NULL. Free it
     size_t size;
     char etag[80]; // empty if there was none
 } net_answer_t;

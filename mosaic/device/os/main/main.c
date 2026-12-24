@@ -15,6 +15,7 @@
 #include "splash.h"
 #include "sync.h"
 #include "system.h"
+#include "update.h"
 
 #define FIRST_SYNC_MS 3000 // after the start, so that the launcher is there first
 #define LOAD_STACK    6144
@@ -95,6 +96,16 @@ static void on_open(const char *args)
 static void on_home(const char *args) { runtime_go_home(); }
 static void on_sync(const char *args) { sync_start(false); }
 
+// Replace the system: "update URL"
+static void on_update(const char *args)
+{
+    if (args[0]) {
+        update_start(args);
+    } else {
+        printf("#FAILED which address?\n");
+    }
+}
+
 static void on_apps(const char *args)
 {
     for (int i = 0; i < packages_count(); i++) {
@@ -126,6 +137,12 @@ static void on_platform_address(const char *args)
 // the version in the firmware takes over, or the device might never get past it.
 static void report_crash(void)
 {
+    char message[96];
+    if (update_failed()) { // that was the new system's fault, not the app's
+        snprintf(message, sizeof(message), "Version %s did not work. The one before is back.", update_failed());
+        ui_alert("Update undone", message);
+        return;
+    }
     const char *name, *id = loader_crashed(&name);
     if (id == NULL) {
         return;
@@ -172,6 +189,7 @@ void app_main(void)
 
     box_lock();
     system_init();
+    update_init();
     report_crash();
     runtime_start();
     box_home_set(runtime_go_home);
@@ -182,6 +200,7 @@ void app_main(void)
     box_console_add("home", on_home);
     box_console_add("apps", on_apps);
     box_console_add("sync", on_sync);
+    box_console_add("update", on_update);
     box_console_add("platform", on_platform_address);
     box_unlock();
 }

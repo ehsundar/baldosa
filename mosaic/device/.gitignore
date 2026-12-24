@@ -83,5 +83,8 @@ sdkconfig.old
 # Python
 __pycache__/
 
+# Link to the key that signs the system, made by ./dev. The key itself is never in this folder
+/signing-key.pem
+
 # Wi-Fi networks for the board, with passwords
 /wifi.local.json

@@ -53,6 +53,7 @@ The system and all apps can be controlled over USB, without restarting it:
 | `apps` | List installed apps |
 | `open ID`, `home` | Open an app, or leave it |
 | `sync` | Look for new versions and installs now, as at the start ([apps](apps.md#6-the-bucket-and-updates)) |
+| `update URL` | Download a system, check its signature and restart into it ([updates](#updates-of-the-system)) |
 | `platform [ADDRESS]` | Show or change the Baldosa server of the device: its account, store and apps |
 | `sleep SECONDS` | Wait before the next command |
 
@@ -82,6 +83,21 @@ While the board starts, [`splash.c`](../device/os/main/splash.c) lets a wall of 
 - The launcher waits for the end of the animation. If the start ever takes longer, a quiet loop of 1.6 s follows.
 - The screen deletes itself, with its memory, as soon as the launcher is loaded.
 
+## Updates of the system
+
+[`update.c`](../device/os/main/update.c) replaces the system over the internet ([ADR-0051](../../docs/adr/0051-mosaic-firmware-updates.md)). For now only the `update` command starts it: the
+device does not look for new versions yet.
+
+1. The download goes straight into the place that is not running. Nothing changes until it is complete and its signature fits the running system's.
+2. After the restart, the new system is on trial. It is accepted after a minute if the bucket answers, or if no saved network is in range; otherwise it is asked again every minute.
+3. Any restart before that, a crash or a pulled cable too, brings the old system back, and the launcher says so.
+
+- `./dev logs` restarts the board, so using it within that minute undoes an update. `./dev send "logs 10"` does not.
+- **The key** that signs the system is `~/.config/mosaic/signing-key.pem` (`MOSAIC_SIGNING_KEY` for another path). A device only accepts updates
+  signed with the key of the system it runs, so losing it means flashing every device over USB. `./dev key` made it; keep a copy elsewhere.
+- **The version** is the number of commits that touched `os`, `components` or `board`. Builds of `./dev` end in `-dev`; `./dev build os release` leaves that out and wants everything committed.
+- A system flashed over USB is not on trial.
+
 ## Adding a service
 
 Add it here if a second app could use it. Prefix it with `box_`, make its callbacks run in the LVGL task, and never block there: slow work belongs in its own task, as in [`box_sound.c`](../device/components/box/src/box_sound.c).
@@ -103,5 +119,5 @@ Defined in [`board/partitions.csv`](../device/board/partitions.csv).
 | Partition | Size | Contents |
 | --- | --- | --- |
 | `nvs` | 256 KB | Settings, data of all apps and saved Wi-Fi networks, unencrypted |
-| `ota_0`, `ota_1` | 3 MB each | The system. The second place is for updates over the internet, not built yet ([ADR-0051](../../docs/adr/0051-mosaic-firmware-updates.md)) |
+| `ota_0`, `ota_1` | 3 MB each | The system. An [update](#updates-of-the-system) goes into the one that is not running |
 | `files` | 9.7 MB | LittleFS: downloaded packages with their ETags in `/files/packages`, what apps save in `/files/data`, modules in `/files/apps` |

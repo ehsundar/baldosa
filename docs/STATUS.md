@@ -385,6 +385,14 @@ install-only release, switch, release, failed release, bad config, rollback, swi
 messaging-link), the production configuration with `baldosa check`, and every app served by one local
 process through the gateway. Not done: shellcheck (not installed), and the VM switch-over (the owner's).
 
+## mosaic: firmware updates over the internet — started 2026-12-24
+
+[ADR-0051](adr/0051-mosaic-firmware-updates.md), [how it works](../mosaic/docs/system.md#updates-of-the-system). Built: the device's base. The system is signed and has a
+version number, `update URL` on the console replaces it over Wi-Fi, and a system that does not prove itself is undone. Verified on
+the real device: a good update, one that crashes at the start, a foreign signature, a download that breaks off, a reset
+during a download. Next: versions on the server and in the bucket, the step in `just release`, the device looking for updates itself, the
+admin section.
+
 ## mosaic: apps as BUI packages, and the app store — 2026-12-24 (live)
 
 [ADR-0050](adr/0050-mosaic-apps-are-bui-packages.md), [Apps](../mosaic/docs/apps.md). The launcher, settings, store, Timer and

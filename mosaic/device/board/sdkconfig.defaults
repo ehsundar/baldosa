@@ -50,3 +50,10 @@ CONFIG_ELF_LOADER_ESPIDF_SYMBOLS=n
 # An app that hangs restarts the board into the home screen
 CONFIG_ESP_TASK_WDT_TIMEOUT_S=8
 CONFIG_ESP_TASK_WDT_PANIC=y
+
+# Updates over the internet (ADR-0051): a new system that does not prove itself is replaced by the old one, and only
+# systems signed with our key are accepted. This is not hardware secure boot: nothing is burnt into the chip
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+CONFIG_SECURE_SIGNED_APPS_NO_SECURE_BOOT=y
+CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=y
+CONFIG_SECURE_BOOT_SIGNING_KEY="../signing-key.pem"
