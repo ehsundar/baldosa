@@ -16,7 +16,7 @@ environment = "development"
 dev_auth = false
 
 [server]
-bind = "0.0.0.0:8080"
+bind = "127.0.0.1:8080"
 # Browser origins allowed by CORS (with credentials). Production: ["https://baldosa.app"].
 cors_origins = ["http://localhost:8000", "http://localhost:5173"]
 cors_max_age_secs = 600

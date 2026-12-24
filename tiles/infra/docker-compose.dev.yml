@@ -75,24 +75,17 @@ services:
     restart: "no"
 
   # The platform gateway: /auth → identity, /tiles/api → API (after forward_auth), /tiles → Vite,
-  # anything else → Tasks' dev server if one runs on :3000.
+  # anything else → the landing page (landing/), with the icons every app uses.
   gateway:
     image: caddy:2.10
     ports:
       - "8000:8000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    environment:
-      PLATFORM_SITE: "http://localhost:8000"
-      PLATFORM_HOST: "localhost:8000"
-      IDENTITY_UPSTREAM: "host.docker.internal:8081"
-      IDENTITY_INTERNAL_UPSTREAM: "host.docker.internal:8082"
-      BALDOSA_API_UPSTREAM: "host.docker.internal:8080"
-      BALDOSA_WEB_UPSTREAM: "host.docker.internal:5173"
-      TODOS_UPSTREAM: "host.docker.internal:3000"
     volumes:
       - ../../platform/caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
       - ../../platform/caddy/snippets.caddy:/etc/caddy/snippets.caddy:ro
+      - ../../landing:/srv/landing:ro
 
 volumes:
   devdb:

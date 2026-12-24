@@ -20,10 +20,10 @@ default_roles = ["member"]
 
 [server]
 # Public listener: everything under /auth that browsers and apps reach through the gateway.
-bind = "0.0.0.0:8081"
+bind = "127.0.0.1:8081"
 # Internal listener: /verify (the gateway's forward_auth) and /internal/… (app-to-identity calls).
-# Never routed by the gateway; only containers on the platform network reach it.
-internal_bind = "0.0.0.0:8082"
+# Loopback only, like every app's; never routed by the gateway.
+internal_bind = "127.0.0.1:8082"
 # The browser-facing origin the gateway serves (Google redirect URI, web redirect URI, token issuer).
 public_origin = "http://localhost:8000"
 # Take the client address from this header (set by the gateway) for the sign-in trail. Empty: peer address.

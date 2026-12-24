@@ -84,9 +84,13 @@ http://localhost:8000 {
 		reverse_proxy host.docker.internal:5176
 	}
 
-	# The landing page or anything else you run on :3000.
+	# The landing page, and the icons and web app manifest every app's pages link to.
 	handle {
-		reverse_proxy host.docker.internal:3000
+		root * /srv/landing
+		header Cache-Control "no-cache"
+		@manifest path /manifest.webmanifest
+		header @manifest Content-Type "application/manifest+json"
+		file_server
 	}
 }
 
