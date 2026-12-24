@@ -8,6 +8,7 @@ code. Everything else is filled in when the system loads them. The format is in 
 import base64
 import concurrent.futures
 import json
+import os
 import pathlib
 import re
 import shlex
@@ -18,7 +19,7 @@ import sys
 from icon import read_icon
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-SYSTEM = ROOT / "os/build"
+SYSTEM = ROOT / os.environ.get("MOSAIC_SYSTEM", "os/build")
 TOOL = "xtensa-esp32s3-elf-"
 
 

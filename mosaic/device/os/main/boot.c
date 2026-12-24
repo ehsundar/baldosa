@@ -57,6 +57,7 @@ static void report_start(void)
 static void daily_job(void *unused)
 {
     if (net_join() == NULL) {
+        sync_run();
         update_check(false);
     }
 }

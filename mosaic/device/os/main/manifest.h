@@ -17,6 +17,7 @@ typedef struct {
     int api;        // BOX_API it was built with
     uint16_t icon[ICON_SIZE * ICON_SIZE]; // RGB565, fills the whole square
     int size;       // of the package in bytes
+    bool from_store; // not installed over USB
 } manifest_t;
 
 // a-z, 0-9 and _, starting with a letter, at most 15 characters

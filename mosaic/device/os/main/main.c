@@ -66,7 +66,7 @@ static void on_push(const char *args)
     if (package) {
         bool changed = true;
         const char *problem = package[0] == '{' ? packages_install(NULL, (char *)package, size, NULL, &changed)
-                                                : apps_install(package, size);
+                                                : apps_install(package, size, NULL, NULL);
         if (problem == NULL && !changed) {
             problem = "the board has a newer version, or this one in its firmware";
         }

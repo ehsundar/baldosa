@@ -255,6 +255,8 @@ static esp_err_t perform(connection_t *connection, const char *url, const net_re
     set_header(client, "Baldosa-Client", "mosaic/1.0.0");
     snprintf(number, sizeof(number), "%d", SYSTEM_API);
     set_header(client, "X-Mosaic-Api", number);
+    snprintf(number, sizeof(number), "%d", BOX_API); // for apps in C
+    set_header(client, "X-Mosaic-Box-Api", number);
     if (post) {
         char key[33];
         for (int i = 0; i < 4; i++) {

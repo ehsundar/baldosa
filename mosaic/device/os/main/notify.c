@@ -9,6 +9,7 @@
 #include "net.h"
 #include "packages.h"
 #include "runtime.h"
+#include "sync.h"
 #include "tile.h"
 
 #define URL        "/mosaic/api/v1/device/notifications"
@@ -248,6 +249,7 @@ static void ask_job(void *unused)
             remove_first(shown, shown_count);
             remove_first(opened, opened_count);
             take(cJSON_GetObjectItemCaseSensitive(json, "notifications"));
+            sync_notice(text_of(json, "apps"));
         }
         box_unlock();
         free(answer.data);

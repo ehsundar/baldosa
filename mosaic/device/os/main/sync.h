@@ -12,6 +12,10 @@ void sync_install(const char *id);
 // The user deleted an app: tell the server, now or whenever it can be reached. Call with the LVGL lock held.
 void sync_removed(const char *id);
 
+// The server's name for the list of apps this device should have. If it is another than the last one, someone has
+// changed the list on the website, and the device follows in the background. Call with the LVGL lock held.
+void sync_notice(const char *revision);
+
 // For network jobs, connected and without the lock. Returns how many apps are new or different, or -1.
 int sync_run(void);
 

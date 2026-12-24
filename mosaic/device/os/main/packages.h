@@ -29,8 +29,9 @@ int packages_count(void);
 const package_t *packages_get(int index);
 const package_t *packages_find(const char *id);
 
-// Store a package from the bucket. Returns NULL, or why not. `changed` tells if the app is another now: an older
-// version than the present one is ignored. `id` and `etag` may be NULL. Can be called with or without the lock.
+// Store a package. From the bucket, `id` is the app it has to be and `etag` its tag there; over USB both are NULL. Returns
+// NULL, or why not. `changed` tells if the app is another now. An older version than the present one replaces it only if
+// it is from the bucket and not the system's own: the store went back to it. Can be called with or without the lock.
 const char *packages_install(const char *id, const char *json, size_t size, const char *etag, bool *changed);
 
 // Also deletes what the app has saved. Not for the system's own.
@@ -39,8 +40,11 @@ void packages_remove(const char *id);
 // Forget a downloaded version of a system app because it crashed. Returns false if there is none.
 bool packages_revert(const char *id);
 
-// What the bucket called the version that was looked at last, or an empty text.
+// What the bucket called the version that was looked at last, or an empty text. Also for native modules.
 void packages_get_tag(const char *id, char etag[PACKAGE_TAG_SIZE]);
+
+// Remember it, after looking at an app. NULL forgets it: the app is not from the bucket, or not there any more.
+void packages_save_tag(const char *id, const char *etag);
 
 // Did it come from the bucket? What a developer has installed over USB is left alone.
 bool packages_is_from_store(const char *id);

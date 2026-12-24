@@ -333,6 +333,8 @@ const package_t *packages_find(const char *id)
 // ---- Changes ----
 
 // The tag also tells which system refused or accepted the version: a newer one may think differently.
+#define TAG_SYSTEM (SYSTEM_API * 1000 + BOX_API)
+
 void packages_get_tag(const char *id, char etag[PACKAGE_TAG_SIZE])
 {
     char path[48];
@@ -340,7 +342,7 @@ void packages_get_tag(const char *id, char etag[PACKAGE_TAG_SIZE])
     get_path(path, id, "tag");
     char *text = read_file(path, &size);
     char *tag = text ? strchr(text, ' ') : NULL;
-    strlcpy(etag, tag && atoi(text) == SYSTEM_API ? tag + 1 : "", PACKAGE_TAG_SIZE);
+    strlcpy(etag, tag && atoi(text) == TAG_SYSTEM ? tag + 1 : "", PACKAGE_TAG_SIZE);
     free(text);
 }
 
@@ -352,12 +354,12 @@ bool packages_is_from_store(const char *id)
     return stat(path, &info) == 0;
 }
 
-static void save_tag(const char *id, const char *etag)
+void packages_save_tag(const char *id, const char *etag)
 {
     char path[48], text[PACKAGE_TAG_SIZE + 12];
     get_path(path, id, "tag");
     if (etag && etag[0]) {
-        write_file(path, text, snprintf(text, sizeof(text), "%d %s", SYSTEM_API, etag));
+        write_file(path, text, snprintf(text, sizeof(text), "%d %s", TAG_SYSTEM, etag));
     } else {
         unlink(path);
     }
@@ -374,7 +376,7 @@ const char *packages_install(const char *id, const char *json, size_t size, cons
     }
     if (problem) {
         if (id && packages_find(id)) {
-            save_tag(id, etag); // do not download it again at every start
+            packages_save_tag(id, etag); // do not download it again at every start
         }
         return problem;
     }
@@ -384,11 +386,12 @@ const char *packages_install(const char *id, const char *json, size_t size, cons
     strlcpy(name, package.id, sizeof(name));
     const package_t *present = packages_find(name);
     // The firmware's own stays unless there is something newer. A file can be replaced by the same version,
-    // which happens while developing.
-    if (present && (package.version < present->version
+    // which happens while developing, and by an older one if the store went back to it.
+    bool back = etag && !package.system;
+    if (present && ((package.version < present->version && !back)
                     || (package.version == present->version && !present->downloaded))) {
         release(&package);
-        save_tag(name, etag);
+        packages_save_tag(name, etag);
         box_unlock();
         return NULL;
     }
@@ -398,7 +401,7 @@ const char *packages_install(const char *id, const char *json, size_t size, cons
         release(&package);
         problem = "Not enough storage.";
     } else {
-        save_tag(name, etag);
+        packages_save_tag(name, etag);
         package.downloaded = true;
         ESP_LOGI(TAG, "%s %d installed", name, package.version);
         if (put(&package)) {
@@ -409,7 +412,7 @@ const char *packages_install(const char *id, const char *json, size_t size, cons
             runtime_app_changed(name);
         } else {
             unlink(path);
-            save_tag(name, NULL);
+            packages_save_tag(name, NULL);
             problem = "There are too many apps.";
         }
     }
@@ -426,7 +429,7 @@ void packages_remove(const char *id)
     char path[48];
     get_path(path, id, "json");
     unlink(path);
-    save_tag(id, NULL);
+    packages_save_tag(id, NULL);
     system_forget(id);
     system_stop_timer(id);
     release(&packages[place]);

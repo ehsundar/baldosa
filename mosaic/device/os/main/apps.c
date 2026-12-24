@@ -121,6 +121,7 @@ static void scan(void)
         char path[48];
         snprintf(path, sizeof(path), FOLDER "/%.19s", entry->d_name);
         if (read_manifest(path, &apps[count])) {
+            apps[count].from_store = packages_is_from_store(apps[count].id);
             count++;
         } else {
             ESP_LOGE(TAG, "%s is damaged", path);
@@ -182,7 +183,7 @@ int apps_free_kb(void)
 
 // ---- Changes ----
 
-const char *apps_install(const uint8_t *package, size_t size)
+const char *apps_install(const uint8_t *package, size_t size, const char *expected, const char *etag)
 {
     const header_t *header = (const header_t *)package;
     if (size <= sizeof(*header) || !header_is_valid(header, size)) {
@@ -199,6 +200,8 @@ const char *apps_install(const uint8_t *package, size_t size)
     char path[48];
     if (!parse((const char *)(header + 1), header->json_size, manifest)) {
         problem = "This is not an app.";
+    } else if (expected && strcmp(manifest->id, expected) != 0) {
+        problem = "This is another app.";
     } else if (!manifest_is_compatible(manifest)) {
         problem = manifest->api > BOX_API ? "It needs a newer system." : "It was made for an older system.";
     }
@@ -221,6 +224,7 @@ const char *apps_install(const uint8_t *package, size_t size)
     bool renamed = rename(TEMPORARY, path) == 0; // in one step, so the old version stays if power fails
     if (renamed) {
         packages_remove(id); // it was made of BUI screens before
+        packages_save_tag(id, etag);
     }
     scan();
     runtime_refresh();
@@ -244,6 +248,7 @@ void apps_remove(const char *id)
     system_stop_timer(id);
     system_forget(id);
     unlink(path);
+    packages_save_tag(id, NULL);
     scan();
     runtime_refresh();
 }

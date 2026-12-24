@@ -514,7 +514,11 @@ static const char *remove_app(app_t *app, const cJSON *params)
     const char *id = text_of(params, "id");
     const package_t *package = packages_find(id);
     if (package == NULL && apps_find(id)) {
+        bool from_store = apps_find(id)->from_store;
         apps_remove(id);
+        if (from_store) {
+            sync_removed(id);
+        }
     } else if (package && package->system) {
         return "This app belongs to the system.";
     } else if (package) {
@@ -735,7 +739,7 @@ static void add_apps(cJSON *data)
     for (int i = 0; i < apps_count(); i++) {
         const manifest_t *module = apps_get(i);
         if (packages_find(module->id) == NULL) {
-            add_app(all, by_id, module->id, module->name, module->version, module->size, false, false);
+            add_app(all, by_id, module->id, module->name, module->version, module->size, false, module->from_store);
         }
     }
 }
