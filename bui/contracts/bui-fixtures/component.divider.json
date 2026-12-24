@@ -16,7 +16,7 @@
       "type": "text"
     }
   ],
-  "bui": "1.3",
+  "bui": "1.4",
   "id": "component.divider",
   "presentation": "push",
   "route": "/dev/gallery/component.divider",

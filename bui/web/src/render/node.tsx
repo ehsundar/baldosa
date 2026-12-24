@@ -15,6 +15,7 @@ import {
   EmptyStateNode,
   ImageNode,
   KeyValueNode,
+  ProgressNode,
   RichTextNode,
   TextNode,
 } from './content';
@@ -107,6 +108,8 @@ export function BuiNode({ node }: { node: unknown }): ReactNode {
       return <MenuNode node={c} />;
     case 'embed':
       return <EmbedNode node={c} />;
+    case 'progress':
+      return <ProgressNode node={c} />;
     case 'native': {
       const Island = islands[c.island];
       if (!Island) return <BuiNode node={c.fallback} />;

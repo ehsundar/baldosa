@@ -235,7 +235,7 @@ documented prop schema like any component. **Every island usage must declare a `
 core components (no nested `native`). Input islands (`image_upload`, `colour_picker`) must sit inside a form;
 their fallback may be a `hidden` input that keeps the current value.
 
-#### Later additions (BUI 1.1, 1.2, 1.3)
+#### Later additions (BUI 1.1 to 1.4)
 
 Additions are not core: the server rewrites them for older clients (`Screen::for_client`), so they never
 see them.
@@ -246,6 +246,19 @@ see them.
 | `row.leading` `check`, `row.badges`, `row.indent` | 1.1 | A checkbox row, badges after the title, nesting (0–4) | a `check` icon (or nothing); the props are ignored |
 | `embed` | 1.2 | `route`, required core-only `fallback`: the **body** of the screen at `route`, fetched from the same API as the enclosing screen and drawn in place ([ADR-0021](../../docs/adr/0021-cms-content-service-mounts-and-embeds.md)) | its `fallback` |
 | Screen `document`, action `print`, `hstack.wrap`, icon `print` | 1.3 | Print layout (§4.1, §4.3; [ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md)) | no `document`, no toolbar items that `print`; `wrap` and the icon are ignored |
+| `progress` | 1.4 | How far along something is: `value` (integer ≥ 0, default 0) out of `max` (integer ≥ 1, default 100), `style` (`bar` default, `ring`), optional `label`, `caption` and `tone` | a `text`: the label and caption ("24:59 · Focus"), or the percentage when it has neither |
+
+**`progress` rules.** A `value` above `max` is drawn as full. A `ring` is a circle that fills clockwise from the
+top, with the `label` large in its middle and the `caption` small under it, inside the ring; a `bar` is
+horizontal, with the `label` on the left and the `caption` on the right above it. `tone` is one of the badge
+tones (`neutral·info·positive·warning·danger`); without it the filled part has the theme's accent colour. The
+texts are the server's (nothing is computed from the numbers) and together are the accessible name; on the web
+it is `role="progressbar"` with `aria-valuenow` (at most `max`), `aria-valuemin` and `aria-valuemax`. It shows a
+state only and has no action.
+
+```json
+{ "type": "progress", "value": 1499, "max": 1500, "style": "ring", "label": "24:59", "caption": "Focus", "tone": "danger" }
+```
 
 **`embed` rules.** The embedded screen's title, toolbar, footer, presentation and refresh keys are ignored.
 An `embed` inside embedded content renders its fallback (one level only). The client shows a skeleton while it
@@ -403,7 +416,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 Every request carries:
 
 ```
-Baldosa-UI: 1.3                          # highest BUI version the client implements (the server builds 1.3)
+Baldosa-UI: 1.4                          # highest BUI version the client implements (the server builds 1.4)
 Baldosa-Client: ios/1.4.0 (build 87)     # platform/app version
 Baldosa-Islands: image_upload,colour_picker,tile_preview,sign_in
 ```

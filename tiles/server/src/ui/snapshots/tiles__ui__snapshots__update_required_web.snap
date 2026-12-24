@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(update_required_screen(&c, &caps))"
 ---
 {
-  "bui": "1.3",
+  "bui": "1.4",
   "id": "update_required",
   "route": "/update-required",
   "title": "Update required",

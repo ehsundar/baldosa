@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     capabilities::{BuiVersion, Capabilities},
-    components::{Align, Button, ButtonStyle, Component, Menu, Row, RowLeading, Spacing, Stack},
+    components::{
+        Align, Button, ButtonStyle, Component, Menu, Progress, Row, RowLeading, Spacing, Stack,
+        Text, TextTone, Tone,
+    },
     values::{Icon, Key},
 };
 
@@ -148,17 +151,19 @@ impl Screen {
 }
 
 /// Fits a component tree to the client, recursively (§9 rule 2): undeclared islands and, below 1.2,
-/// `embed`s become their fallback, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
+/// `embed`s become their fallback, below 1.4 a `progress` becomes a `text`, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
 /// buttons, a `check` row leading a `check` icon (or nothing). Props added in 1.1 (`row.badges`,
 /// `row.indent`) and new icon names stay: older clients ignore them.
 pub fn adapt(c: &mut Component, caps: &Capabilities) {
     let v1_0 = !caps.supports(BuiVersion::V1_1);
     let below_1_2 = !caps.supports(BuiVersion::V1_2);
+    let below_1_4 = !caps.supports(BuiVersion::V1_4);
     loop {
         let replacement = match c {
             Component::Native(n) if !caps.has_island(n.island.kind()) => (*n.fallback).clone(),
             Component::Embed(e) if below_1_2 => (*e.fallback).clone(),
             Component::Menu(m) if v1_0 => menu_as_buttons(m),
+            Component::Progress(p) if below_1_4 => progress_as_text(p),
             _ => break,
         };
         *c = replacement;
@@ -215,6 +220,34 @@ fn menu_as_buttons(m: &Menu) -> Component {
     })
 }
 
+/// "24:59 · Focus": the texts of a `progress`, or the percentage (rounded down) when it has none.
+fn progress_as_text(p: &Progress) -> Component {
+    let texts: Vec<&str> = [&p.label, &p.caption]
+        .into_iter()
+        .flatten()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
+        .collect();
+    let text = if texts.is_empty() {
+        let max = u128::from(p.max.max(1));
+        format!("{}%", u128::from(p.value).min(max) * 100 / max)
+    } else {
+        texts.join(" · ")
+    };
+    Component::Text(Text {
+        id: p.id.clone(),
+        text,
+        tone: match p.tone {
+            None | Some(Tone::Info) => TextTone::Default,
+            Some(Tone::Neutral) => TextTone::Secondary,
+            Some(Tone::Positive) => TextTone::Positive,
+            Some(Tone::Warning) => TextTone::Warning,
+            Some(Tone::Danger) => TextTone::Danger,
+        },
+        ..Text::default()
+    })
+}
+
 fn downgrade_row(r: &mut Row) {
     if let Some(RowLeading::Check { checked, .. }) = &r.leading {
         r.leading = checked.then_some(RowLeading::Icon { icon: Icon::Check });
@@ -225,7 +258,7 @@ fn downgrade_row(r: &mut Row) {
 mod tests {
     use super::*;
     use crate::{
-        components::{Banner, Stack, Text, Tone},
+        components::Banner,
         islands::{GridLocatorProps, Island, IslandKind, Native},
     };
     use serde_json::json;
@@ -390,6 +423,37 @@ mod tests {
         assert_eq!(old.document, None);
         assert_eq!(old.toolbar.len(), 1);
         assert!(matches!(&old.body[0], Component::HStack(s) if s.wrap));
+    }
+
+    #[test]
+    fn clients_below_1_4_get_progress_as_text() {
+        use crate::build::*;
+        let screen = Screen::push("t", "/t").body(ui![card(ui![
+            progress(1499, 1500)
+                .ring()
+                .label("24:59")
+                .caption("Focus")
+                .tone(Tone::Danger)
+                .id("timer"),
+            progress(2, 3),
+            progress(9, 3).label(" "),
+        ])]);
+        screen.validate(&crate::fixtures::policy()).unwrap();
+        assert_eq!(screen.clone().for_client(&Capabilities::full()), screen);
+        for version in [BuiVersion::V1_0, BuiVersion::V1_3] {
+            let mut caps = Capabilities::baseline();
+            caps.version = version;
+            let old = screen.clone().for_client(&caps);
+            assert!(old.walk().iter().all(|c| c.is_core()));
+            assert_eq!(
+                serde_json::to_value(&old.body[0]).unwrap()["children"],
+                json!([
+                    { "type": "text", "id": "timer", "text": "24:59 · Focus", "style": "body", "tone": "danger" },
+                    { "type": "text", "text": "66%", "style": "body", "tone": "default" },
+                    { "type": "text", "text": "100%", "style": "body", "tone": "default" },
+                ])
+            );
+        }
     }
 
     #[test]

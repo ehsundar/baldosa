@@ -53,7 +53,8 @@ shadcn components are added with `pnpm -C bui/web ui:add <name>` and imported wi
 renderer maps BUI onto them: `row` / `list` → Item (a checkbox row's box beside its button, never inside),
 `section` → a muted heading over a bordered card, `empty_state` → Empty, `banner` → Alert, `choice` →
 ToggleGroup (segmented) / RadioGroup cards (list) / Select (menu), `toggle` → Switch, `menu` → DropdownMenu,
-confirmations → AlertDialog, toasts → Sonner. The shared app shell adds a sidebar (wide) or top bar and
+confirmations → AlertDialog, toasts → Sonner. `progress` is drawn from tokens (its tone, or `--brand`, over the
+same colour at 20 %). The shared app shell adds a sidebar (wide) or top bar and
 bottom nav (narrow), sheets (right ≥ 900 px, bottom below) and full-screen dialogs.
 
 Rules:

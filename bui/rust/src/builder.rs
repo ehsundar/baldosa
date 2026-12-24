@@ -274,7 +274,7 @@ component_from!(
     EmptyState => EmptyState, Banner => Banner, TextField => TextField, TextArea => TextArea,
     Choice => Choice, Toggle => Toggle, Stepper => Stepper, Hidden => Hidden, Button => Button,
     IconButton => IconButton, Link => Link, Form => Form, Native => Native, Menu => Menu,
-    Embed => Embed,
+    Embed => Embed, Progress => Progress,
 );
 
 macro_rules! with_id {
@@ -319,6 +319,7 @@ with_id!(
     Native,
     Menu,
     Embed,
+    Progress,
 );
 
 // --- Layout -----------------------------------------------------------------------------------
@@ -1164,6 +1165,37 @@ pub fn embed(route: impl Into<String>, fallback: impl Into<Component>) -> Embed 
     }
 }
 
+/// A `progress` bar at `value` out of `max` (BUI 1.4); [`Progress::ring`] makes it a ring.
+pub fn progress(value: u64, max: u64) -> Progress {
+    Progress {
+        value,
+        max,
+        ..Progress::default()
+    }
+}
+
+impl Progress {
+    pub fn ring(mut self) -> Self {
+        self.style = ProgressStyle::Ring;
+        self
+    }
+
+    pub fn label(mut self, l: impl Into<String>) -> Self {
+        self.label = Some(l.into());
+        self
+    }
+
+    pub fn caption(mut self, c: impl Into<String>) -> Self {
+        self.caption = Some(c.into());
+        self
+    }
+
+    pub fn tone(mut self, t: Tone) -> Self {
+        self.tone = Some(t);
+        self
+    }
+}
+
 /// Typed `published` map helper for tests and handlers.
 pub fn published(entries: impl IntoIterator<Item = ((i32, i32), i64)>) -> BTreeMap<String, i64> {
     entries
@@ -1191,7 +1223,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
             json!({
-                "bui": "1.3", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
+                "bui": "1.4", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",

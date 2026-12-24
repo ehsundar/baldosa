@@ -1,0 +1,48 @@
+{
+  "body": [
+    {
+      "caption": "Focus",
+      "id": "timer",
+      "label": "24:59",
+      "max": 1500,
+      "style": "ring",
+      "tone": "danger",
+      "type": "progress",
+      "value": 1499
+    },
+    {
+      "max": 100,
+      "style": "ring",
+      "type": "progress",
+      "value": 25
+    },
+    {
+      "caption": "3 of 8",
+      "label": "Glasses of water",
+      "max": 8,
+      "style": "bar",
+      "tone": "positive",
+      "type": "progress",
+      "value": 3
+    },
+    {
+      "max": 100,
+      "style": "bar",
+      "type": "progress",
+      "value": 0
+    },
+    {
+      "label": "Over budget",
+      "max": 100,
+      "style": "bar",
+      "tone": "warning",
+      "type": "progress",
+      "value": 130
+    }
+  ],
+  "bui": "1.4",
+  "id": "component.progress",
+  "presentation": "push",
+  "route": "/dev/gallery/component.progress",
+  "title": "progress"
+}

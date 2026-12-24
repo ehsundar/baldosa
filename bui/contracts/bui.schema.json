@@ -1280,6 +1280,20 @@
           "type": "object"
         },
         {
+          "$ref": "#/$defs/Progress",
+          "description": "How far along something is, as a bar or a ring (a timer, a goal). BUI 1.4: older clients get\nits label and caption as a `text` ([`crate::screen::adapt`]).",
+          "properties": {
+            "type": {
+              "const": "progress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/$defs/Native",
           "description": "A hand-written native piece with a mandatory core fallback.",
           "properties": {
@@ -2207,6 +2221,73 @@
         {
           "const": "root",
           "description": "Clear the stack and show this screen at its root.",
+          "type": "string"
+        }
+      ]
+    },
+    "Progress": {
+      "description": "`progress`: `value` out of `max`, as a bar or a ring. It only shows a state; the texts are not\ncomputed from the numbers.",
+      "properties": {
+        "caption": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max": {
+          "default": 100,
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "style": {
+          "$ref": "#/$defs/ProgressStyle",
+          "default": "bar"
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Tone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Colour of the filled part; the theme's accent when absent."
+        },
+        "value": {
+          "default": 0,
+          "description": "More than `max` is drawn as full.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "ProgressStyle": {
+      "description": "How a `progress` is drawn.",
+      "oneOf": [
+        {
+          "const": "bar",
+          "description": "A horizontal bar, with the label (start) and the caption (end) above it.",
+          "type": "string"
+        },
+        {
+          "const": "ring",
+          "description": "A circle that fills clockwise from the top, with the label large in its middle and the caption\nsmall under the label.",
           "type": "string"
         }
       ]
@@ -3142,6 +3223,6 @@
       "$ref": "#/$defs/Theme"
     }
   ],
-  "description": "BUI 1.3 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.",
+  "description": "BUI 1.4 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.",
   "title": "BuiDocument"
 }

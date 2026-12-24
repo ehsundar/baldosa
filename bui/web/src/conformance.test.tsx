@@ -68,6 +68,35 @@ describe('content', () => {
     expect(screen.getByText('−120 ¢')).toBeTruthy();
   });
 
+  it('draws progress as rings and bars with an accessible name and value', () => {
+    show(screenFixture('component.progress'));
+    const timer = screen.getByRole('progressbar', { name: '24:59, Focus' });
+    expect(timer.getAttribute('aria-valuenow')).toBe('1499');
+    expect(timer.getAttribute('aria-valuemin')).toBe('0');
+    expect(timer.getAttribute('aria-valuemax')).toBe('1500');
+    expect(timer.querySelector('svg')?.getAttribute('class')).toContain('text-destructive');
+    expect(screen.getByText('24:59')).toBeTruthy();
+
+    const water = screen.getByRole('progressbar', { name: 'Glasses of water, 3 of 8' });
+    expect(water.querySelector('svg')).toBeNull();
+    expect(water.querySelector<HTMLElement>('[data-progress]')?.style.width).toBe('37.5%');
+
+    const over = screen.getByRole('progressbar', { name: 'Over budget' });
+    expect(over.getAttribute('aria-valuenow')).toBe('100');
+    expect(over.querySelector<HTMLElement>('[data-progress]')?.style.width).toBe('100%');
+    expect(screen.getAllByRole('progressbar', { name: 'Progress' })).toHaveLength(2);
+  });
+
+  it('falls back to an accent bar out of 100 for missing or unknown progress props', () => {
+    const base = screenFixture('component.progress');
+    const body = [{ type: 'progress', value: 40, style: 'spiral', tone: 'neon' }];
+    show({ ...base, body } as unknown as Screen);
+    const bar = screen.getByRole('progressbar', { name: 'Progress' });
+    expect(bar.getAttribute('aria-valuemax')).toBe('100');
+    expect(bar.querySelector('.text-brand')).toBeTruthy();
+    expect(bar.querySelector<HTMLElement>('[data-progress]')?.style.width).toBe('40%');
+  });
+
   it('renders an empty list as its empty state', () => {
     show(screenFixture('state.empty'));
     expect(screen.getByText('No history')).toBeTruthy();

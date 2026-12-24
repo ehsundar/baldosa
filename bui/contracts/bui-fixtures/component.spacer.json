@@ -23,7 +23,7 @@
       "type": "hstack"
     }
   ],
-  "bui": "1.3",
+  "bui": "1.4",
   "id": "component.spacer",
   "presentation": "push",
   "route": "/dev/gallery/component.spacer",

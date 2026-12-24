@@ -783,6 +783,11 @@ impl<'p> Validator<'p> {
                     self.action(&format!("{p}.action"), &item.action, form);
                 }
             }
+            Component::Progress(p) => {
+                if p.max == 0 {
+                    self.issue(path, "progress needs max ≥ 1");
+                }
+            }
             Component::Embed(e) => {
                 if let Err(err) = check_route(&e.route) {
                     self.issue(&format!("{path}.route"), err);
@@ -1031,6 +1036,20 @@ mod tests {
                 }),
             ],
         }
+    }
+
+    #[test]
+    fn progress_needs_a_positive_max_and_may_overflow() {
+        use crate::build::*;
+        let check = |p: crate::Progress| {
+            crate::Screen::push("t", "/t")
+                .body(ui![p])
+                .validate(&crate::fixtures::policy())
+        };
+        assert!(check(progress(0, 1)).is_ok());
+        assert!(check(progress(150, 100).ring()).is_ok(), "drawn as full");
+        let issues = format!("{:?}", check(progress(0, 0)).unwrap_err());
+        assert!(issues.contains("max ≥ 1"), "{issues}");
     }
 
     #[test]

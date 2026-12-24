@@ -50,6 +50,16 @@ export const ALERT_TONE: Readonly<Record<Tone, string>> = {
   danger: 'border-destructive/30 bg-destructive/5',
 };
 
+/** The filled part of a `progress`, as a text colour (its shapes draw in `currentColor`). */
+export const PROGRESS_TONE: Readonly<Record<Tone | 'accent', string>> = {
+  accent: 'text-brand',
+  neutral: 'text-muted-foreground',
+  info: 'text-info',
+  positive: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-destructive',
+};
+
 /** BUI button styles → shadcn Button variants. */
 export const BUTTON_VARIANT: Readonly<
   Record<ButtonStyle, 'default' | 'outline' | 'destructive' | 'ghost'>

@@ -733,6 +733,31 @@ fn components() -> Vec<Fixture> {
             ]),
         )
         .since("1.2"),
+        fx(
+            "component.progress",
+            "BUI 1.4. Five progress indicators. Two rings that fill clockwise from the top: one all but full in the \
+             danger colour with \"24:59\" large in the middle and \"Focus\" small under it; one a quarter full in \
+             the accent colour without texts. Three bars: 3 of 8 in the positive colour with \"Glasses of water\" \
+             on the left and \"3 of 8\" on the right above it; an empty one with every default; and one whose value \
+             is above its max, drawn full in the warning colour with \"Over budget\" on the left. Clients without \
+             1.4 get a text instead: the label and caption joined by \" · \", or the percentage.",
+            screen("component.progress", "progress").body(ui![
+                progress(1499, 1500)
+                    .ring()
+                    .label("24:59")
+                    .caption("Focus")
+                    .tone(Tone::Danger)
+                    .id("timer"),
+                progress(25, 100).ring(),
+                progress(3, 8)
+                    .label("Glasses of water")
+                    .caption("3 of 8")
+                    .tone(Tone::Positive),
+                progress(0, 100),
+                progress(130, 100).label("Over budget").tone(Tone::Warning),
+            ]),
+        )
+        .since("1.4"),
     ]
 }
 

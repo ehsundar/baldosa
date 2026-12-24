@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(sign_in::screen(&ctx(None), Some(\"/rent/3/-4\")))"
 ---
 {
-  "bui": "1.3",
+  "bui": "1.4",
   "id": "sign_in",
   "route": "/sign-in?then=/rent/3/-4",
   "title": "Sign in",

@@ -2,7 +2,7 @@
 // run `just gen`.
 
 /**
- * BUI 1.3 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.
+ * BUI 1.4 documents: Screen, ActionResult or Theme. See bui/docs/server-driven-ui.md.
  */
 export type BuiDocument = (Screen | ActionResult | Theme)
 /**
@@ -68,6 +68,8 @@ type: "form"
 type: "menu"
 }) | (Embed & {
 type: "embed"
+}) | (Progress & {
+type: "progress"
 }) | (Native & {
 type: "native"
 }))
@@ -997,6 +999,8 @@ type: "form"
 type: "menu"
 }) | (Embed & {
 type: "embed"
+}) | (Progress & {
+type: "progress"
 }) | (Native & {
 type: "native"
 }))
@@ -1005,6 +1009,28 @@ id?: (string | null)
  * The route to fetch, in the enclosing screen's API (e.g. `/pages/blocks/listing-tips`).
  */
 route: string
+}
+/**
+ * `progress`: `value` out of `max`, as a bar or a ring. It only shows a state; the texts are not
+ * computed from the numbers.
+ */
+export interface Progress {
+caption?: (string | null)
+id?: (string | null)
+label?: (string | null)
+max?: number
+/**
+ * How a `progress` is drawn.
+ */
+style?: ("bar" | "ring")
+/**
+ * Colour of the filled part; the theme's accent when absent.
+ */
+tone?: (Tone | null)
+/**
+ * More than `max` is drawn as full.
+ */
+value?: number
 }
 /**
  * Props of `tile_preview`.

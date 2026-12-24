@@ -99,6 +99,11 @@ pub enum Component {
     /// through a `/pages/` mount, ADR-0021). BUI 1.2: older clients get its `fallback`.
     Embed(Embed),
 
+    // --- BUI 1.4 ------------------------------------------------------------------------------
+    /// How far along something is, as a bar or a ring (a timer, a goal). BUI 1.4: older clients get
+    /// its label and caption as a `text` ([`crate::screen::adapt`]).
+    Progress(Progress),
+
     // --- Native islands -----------------------------------------------------------------------
     /// A hand-written native piece with a mandatory core fallback.
     Native(Native),
@@ -138,6 +143,7 @@ impl Component {
             Self::Form(_) => "form",
             Self::Menu(_) => "menu",
             Self::Embed(_) => "embed",
+            Self::Progress(_) => "progress",
             Self::Native(_) => "native",
         }
     }
@@ -174,6 +180,7 @@ impl Component {
             Self::Form(c) => Some(&c.id),
             Self::Menu(c) => c.id.as_deref(),
             Self::Embed(c) => c.id.as_deref(),
+            Self::Progress(c) => c.id.as_deref(),
             Self::Native(c) => c.id.as_deref(),
         }
     }
@@ -224,7 +231,10 @@ impl Component {
     /// Core components (§9 rule 5) are every BUI 1.0 component except native islands: frozen at 1.0
     /// and implemented by every client. Island fallbacks and the pre-built public screens use only these.
     pub fn is_core(&self) -> bool {
-        !matches!(self, Self::Native(_) | Self::Menu(_) | Self::Embed(_))
+        !matches!(
+            self,
+            Self::Native(_) | Self::Menu(_) | Self::Embed(_) | Self::Progress(_)
+        )
     }
 }
 
@@ -918,6 +928,26 @@ mod tests {
     }
 
     #[test]
+    fn progress_defaults_to_an_empty_accent_bar_out_of_a_hundred() {
+        let c: Component = serde_json::from_value(json!({ "type": "progress" })).unwrap();
+        assert_eq!(c, Component::Progress(Progress::default()));
+        assert_eq!(
+            serde_json::to_value(c).unwrap(),
+            json!({ "type": "progress", "value": 0, "max": 100, "style": "bar" })
+        );
+        let ring = json!({
+            "type": "progress", "value": 1499, "max": 1500, "style": "ring", "label": "24:59",
+            "caption": "Focus", "tone": "danger"
+        });
+        let c: Component = serde_json::from_value(ring.clone()).unwrap();
+        assert_eq!(serde_json::to_value(c).unwrap(), ring);
+        for bad in [json!(-1), json!(1.5), json!("1")] {
+            let doc = json!({ "type": "progress", "value": bad });
+            assert!(serde_json::from_value::<Component>(doc).is_err());
+        }
+    }
+
+    #[test]
     fn text_rules_are_flattened_into_inputs() {
         let f = TextField {
             name: "title".into(),
@@ -1005,4 +1035,61 @@ pub struct Embed {
     pub route: String,
     /// Shown by clients without BUI 1.2, and when the content cannot be loaded. Core components only.
     pub fallback: Box<Component>,
+}
+
+// --- BUI 1.4 ----------------------------------------------------------------------------------
+
+/// How a `progress` is drawn.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ProgressStyle {
+    /// A horizontal bar, with the label (start) and the caption (end) above it.
+    #[default]
+    Bar,
+    /// A circle that fills clockwise from the top, with the label large in its middle and the caption
+    /// small under the label.
+    Ring,
+}
+
+/// `progress`: `value` out of `max`, as a bar or a ring. It only shows a state; the texts are not
+/// computed from the numbers.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Progress {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// More than `max` is drawn as full.
+    #[serde(default)]
+    pub value: u64,
+    #[serde(default = "Progress::default_max")]
+    #[schemars(range(min = 1))]
+    pub max: u64,
+    #[serde(default)]
+    pub style: ProgressStyle,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    /// Colour of the filled part; the theme's accent when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tone: Option<Tone>,
+}
+
+impl Progress {
+    fn default_max() -> u64 {
+        100
+    }
+}
+
+impl Default for Progress {
+    fn default() -> Self {
+        Self {
+            id: None,
+            value: 0,
+            max: Self::default_max(),
+            style: ProgressStyle::default(),
+            label: None,
+            caption: None,
+            tone: None,
+        }
+    }
 }
