@@ -55,13 +55,13 @@ static void net_task(void *unused)
     vTaskDelete(NULL);
 }
 
-bool net_start(void (*run)(void *arg), void *arg)
+static bool start(void (*run)(void *arg), void *arg, bool first)
 {
     if (jobs == NULL) {
         jobs = xQueueCreate(JOBS, sizeof(job_t));
     }
     job_t job = {run, arg};
-    if (!xQueueSend(jobs, &job, 0)) {
+    if (!(first ? xQueueSendToFront(jobs, &job, 0) : xQueueSend(jobs, &job, 0))) {
         ESP_LOGE(TAG, "too many jobs, one is lost");
         return false;
     }
@@ -70,6 +70,9 @@ bool net_start(void (*run)(void *arg), void *arg)
     }
     return true;
 }
+
+bool net_start(void (*run)(void *arg), void *arg) { return start(run, arg, false); }
+bool net_start_first(void (*run)(void *arg), void *arg) { return start(run, arg, true); }
 
 void net_set_linger(int seconds) { linger_s = LV_MAX(seconds, LINGER_S); }
 
@@ -83,6 +86,7 @@ const char *net_join(void)
     case BOX_WIFI_CONNECTED: return NULL;
     case BOX_WIFI_NONE_SAVED: return "No Wi-Fi network is saved.";
     case BOX_WIFI_NOT_IN_RANGE: return "No saved Wi-Fi network is in range.";
+    case BOX_WIFI_WRONG_PASSWORD: return "The password of the Wi-Fi network has changed.";
     default: return "Could not join the Wi-Fi network.";
     }
 }

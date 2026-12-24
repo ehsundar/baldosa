@@ -20,7 +20,7 @@
 |---|---|---|
 | Time | `clock.time`, `.date`, `.weekday`, `.set` | `box_clock_*` |
 | Battery and cable | `battery.percent`, `.charging`, `.plugged_in` | `box_battery_read()`, `box_power_is_external()`; events |
-| Network | `network.online` | `box_is_online()`; events |
+| Network | `network.online`, `network.set_up`, `system.network.open` | `box_is_online()`; events |
 | Owner | `account.paired`, `account.owner` | `box_owner()` |
 | Buttons | `keys` of a screen | `box_key_set()`, `box_key_is_down()` |
 | Sound | `system.sound.play`, `.notes` | `box_sound_play()`, `box_sound_notes()` |

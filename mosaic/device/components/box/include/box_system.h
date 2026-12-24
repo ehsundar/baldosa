@@ -92,12 +92,33 @@ typedef enum {
     BOX_WIFI_CONNECTED,
     BOX_WIFI_NONE_SAVED,
     BOX_WIFI_NOT_IN_RANGE,
-    BOX_WIFI_FAILED, // in range, but wrong password or no address
+    BOX_WIFI_FAILED, // in range, but no address, for example
+    BOX_WIFI_WRONG_PASSWORD,
 } box_wifi_result_t;
 
 // Join the strongest saved network. Blocks for up to about 20 seconds per network, so call it from a
 // task of your own, WITHOUT the lock. Returns at once if already connected.
 box_wifi_result_t box_wifi_connect(void);
+
+typedef struct {
+    char name[BOX_WIFI_NAME_SIZE];
+    int signal; // dBm
+    bool open;  // needs no password
+    bool company; // needs a user name, which this device cannot send
+} box_wifi_found_t;
+
+// Look for networks: every name once, the strongest first. Takes 3 seconds; from a task of your own, WITHOUT the lock.
+int box_wifi_scan(box_wifi_found_t *found, int max);
+
+// Leave the present network and join this one, saved or not. `password` is NULL to use the saved one. Does not save
+// anything. Blocks like box_wifi_connect().
+box_wifi_result_t box_wifi_join(const char *name, const char *password);
+
+// From any task
+bool box_wifi_is_saved(const char *name);
+bool box_wifi_is_refused(const char *name); // its saved password was wrong the last time
+bool box_wifi_is_full(void); // all places are taken
+bool box_wifi_get_current(char name[BOX_WIFI_NAME_SIZE]); // false if not connected right now
 
 // Switch the radio off. Also without the lock.
 void box_wifi_disconnect(void);

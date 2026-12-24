@@ -406,7 +406,12 @@ bucket was switched on ([runbook](../platform/docs/runbooks/mosaic-apps.md)); th
 HTTPS to the server and the bucket at once, the device had only 7 KB of internal RAM left at the lowest. Next: Finexito on the device; review and signatures before other
 people publish.
 
-## mosaic: a framework for apps in C — started 2026-12-24 (not released)
+## mosaic: Wi-Fi on the device — 2026-12-24 (not released)
+
+[ADR-0057](adr/0057-wifi-is-set-up-on-the-device.md), [Wi-Fi](../mosaic/docs/wifi.md). Networks nearby, a keyboard for the password, clear messages, and lines on the home screen for what is still to be set up. Tested on
+the board from no networks to connected, over USB. **Not checked:** typing with a finger; the lines for the time and the account (the board has both).
+
+## mosaic: a framework for apps in C — 2026-12-24 (released as v0.1.9)
 
 [ADR-0056](adr/0056-apps-with-logic-are-written-in-c.md), [modules](../mosaic/docs/modules.md). Built: events (turned, shaken, face down, loud, power, network, screen), tilt for games, noise level,
 melodies, buttons, files in the device and on the SD card, alarms, screens in JSON for C apps, signatures for C apps, and a picture that turns with the device (Settings, Turn picture). Pomodoro is written in C again, with JSON screens; turning the device starts it. The store still has its last JSON version. Tested on the board, turning only by command. **Not checked:** turning

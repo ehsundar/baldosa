@@ -20,6 +20,7 @@
 
 static const char *TAG = "boot";
 static uint32_t retry_ms = RETRY_MS;
+static bool running, done; // with the LVGL lock
 
 static const char *reason(void)
 {
@@ -72,6 +73,7 @@ static void boot_job(void *unused)
         box_lock();
         lv_timer_set_repeat_count(lv_timer_create(on_retry, retry_ms, NULL), 1);
         retry_ms = LV_MIN(retry_ms * 2, RETRY_MAX);
+        running = false;
         box_unlock();
         return;
     }
@@ -81,6 +83,7 @@ static void boot_job(void *unused)
     }
     sync_with(registered);
     box_lock();
+    done = true;
     notify_check();
     lv_timer_create(on_day, EVERY_DAY, NULL);
     box_unlock();
@@ -89,9 +92,12 @@ static void boot_job(void *unused)
 
 void boot_start(void)
 {
+    if (running || done) { // a network was added while this was waiting for another attempt
+        return;
+    }
     char names[BOX_WIFI_MAX][BOX_WIFI_NAME_SIZE];
     if (box_wifi_names(names) > 0) {
-        net_start(boot_job, NULL);
+        running = net_start(boot_job, NULL);
     } else { // one may be saved over USB later
         lv_timer_set_repeat_count(lv_timer_create(on_retry, RETRY_MS, NULL), 1);
     }

@@ -387,7 +387,7 @@ static lv_obj_t *add_row(place_t place, lv_obj_t *group, const cJSON *node)
     lv_obj_t *middle = column(row, 2);
     lv_obj_set_flex_grow(middle, 1);
     paragraph(middle, &ui_font_body, UI_TEXT, text_of(node, "title"), false);
-    if (get(node, "subtitle")) {
+    if (text_of(node, "subtitle")[0]) {
         paragraph(middle, &ui_font_caption, UI_TEXT_2, text_of(node, "subtitle"), false);
     }
     if (get(node, "badges")) {

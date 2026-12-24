@@ -16,6 +16,7 @@
 #include "system.h"
 #include "template.h"
 #include "tile.h"
+#include "wifi.h"
 
 #define TICK_MS    250
 #define ROUTE_SIZE 128
@@ -338,6 +339,10 @@ static void show_note(page_t *page, const char *problem)
                   "\"icon\":\"warning\",\"button\":{\"label\":\"Try again\",\"action\":{\"type\":\"refresh\",\"keys\":[\"*\"]}}}]}"
                 : "{\"id\":\"note\",\"route\":\"/\",\"presentation\":\"push\",\"body\":[{\"type\":\"empty_state\"}]}");
     cJSON *state = cJSON_GetArrayItem(get(document, "body"), 0);
+    if (problem && page->screen == NULL && !wifi_is_set_up()) { // trying again would not help
+        cJSON_ReplaceItemInObject(state, "button", cJSON_Parse(
+            "{\"label\":\"Connect to Wi-Fi\",\"action\":{\"type\":\"call\",\"action_id\":\"system.network.open\"}}"));
+    }
     cJSON_AddStringToObject(state, "title", problem ? problem : "Loading");
     show(page, document);
 }

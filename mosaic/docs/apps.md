@@ -136,7 +136,7 @@ packages against it, and the device checks again when an action runs, also one t
 
 | Permission | Values | Actions |
 |---|---|---|
-| none | `clock`, `battery`, `network.online`, `app`, `route`, `account.paired` | `system.app.close`, `system.page.scroll`, `system.input.next`, `.step` |
+| none | `clock`, `battery`, `network.online`, `network.set_up` (a network was saved), `app`, `route`, `account.paired` | `system.app.close`, `system.network.open` (the Wi-Fi settings), `system.page.scroll`, `system.input.next`, `.step` |
 | `sound` | | `system.sound.play`; `system.sound.notes` plays a melody: `{"notes": "C5 E5 G5:2", "ms": 150}` |
 | `screen` | | `system.screen.keep_on`, `.wake`, `.off` |
 | `motion` | `motion.up` is the edge that is on top: `top`, `right`, `bottom` or `left`; `motion.face_down` | |
@@ -145,7 +145,7 @@ packages against it, and the device checks again when an action runs, also one t
 | `storage` | `data`, the app's own; `history` | `system.data.set`, `.add` (starting again at `wrap`), `.toggle`, `.clear`; `system.history.add` counts per day for a week, once the date is set. 4 KB of JSON, deleted with the app |
 | `account` | `account.owner` | |
 | `settings` ● | `settings`, `device` | `system.settings.set`, `system.clock.edit`, `system.update.restart` |
-| `wifi` ● | `wifi.networks` | `system.wifi.remove` |
+| `wifi` ● | `wifi`, what the [Wi-Fi](wifi.md) page shows | `system.wifi.scan`, `.join`, `.remove` |
 | `apps` ● | `apps.all`, `apps.by_id` | `system.apps.open`, `.install`, `.remove`, `.sync` |
 | `pairing` ● | `pairing` | `system.account.refresh`, `.pair`, `.release` |
 
@@ -248,4 +248,4 @@ Every change is on the [bus](../../bus/docs/bus.md), published in its transactio
 
 - Before other people publish: a review state for versions, who may submit, and signed packages.
 - Asking for a permission when it is first used, instead of showing the list in the store.
-- Text input, and adding a Wi-Fi network on the device.
+- Text fields in BUI screens. The [keyboard](wifi.md#the-keyboard) is there.

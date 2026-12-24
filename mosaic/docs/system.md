@@ -80,7 +80,7 @@ Modules can add their own with `box_console_add()`.
 ]
 ```
 
-`./dev wifi add` saves one without a file.
+`./dev wifi add` saves one without a file. Everyone else does it [on the device](wifi.md).
 
 ## The splash screen
 

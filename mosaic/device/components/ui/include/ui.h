@@ -127,6 +127,17 @@ void ui_offer(const char *title, const char *message, const char *decline, const
 // Tell the user about something that went wrong. Prefer showing it in the page itself.
 void ui_alert(const char *title, const char *message);
 
+// ---- Text entry -------------------------------------------------------------------------------
+
+// A page with one line of text and a keyboard. `on_done` gets the text when the blue key is pressed, which needs at least
+// `min` characters. The page stays open until ui_nav_pop(), so that something wrong can be corrected.
+// Returns an object for the next function, which is deleted with the page.
+lv_obj_t *ui_entry_push(const char *title, const char *hint, const char *done, int min, int max,
+                        void (*on_done)(const char *text, void *user_data), void *user_data);
+
+// Show `text` instead of what was entered, and ignore the keyboard. NULL goes back to normal.
+void ui_entry_set_busy(lv_obj_t *entry, const char *text);
+
 // ---- Lists -----------------------------------------------------------------------------------
 
 // Card that holds rows, as in the iOS Settings app. `header` may be NULL.

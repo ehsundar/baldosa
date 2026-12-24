@@ -2,8 +2,8 @@
   "id": "settings",
   "name": "Settings",
   "summary": "Sound, screen, Wi-Fi, apps and the account of this device.",
-  "version": 4,
-  "api": 4,
+  "version": 5,
+  "api": 5,
   "permissions": ["account", "settings", "wifi", "apps", "pairing"],
   "screens": {
     "/": {
@@ -37,6 +37,7 @@
               "type": "row",
               "leading": { "type": "icon", "icon": "link" },
               "title": "Wi-Fi",
+              "subtitle": "{{wifi.state}}",
               "action": { "type": "navigate", "route": "/wifi" }
             },
             {
@@ -121,6 +122,14 @@
           "text": "{{pairing.problem}}",
           "button": { "label": "Try again", "action": { "type": "call", "action_id": "system.account.refresh" } }
         },
+        {
+          "$unless": "network.set_up",
+          "type": "empty_state",
+          "icon": "link",
+          "title": "Wi-Fi comes first",
+          "message": "Your account needs a connection. Everything else works without.",
+          "button": { "label": "Connect to Wi-Fi", "action": { "type": "navigate", "route": "/wifi" } }
+        },
         { "$if": "pairing.busy", "$unless": "account.paired", "type": "text", "tone": "secondary", "text": "Connecting" },
         {
           "$if": "account.paired",
@@ -168,8 +177,71 @@
         }
       ]
     },
+    "/time": {
+      "title": "Time",
+      "body": [
+        {
+          "type": "section",
+          "children": [
+            {
+              "type": "row",
+              "title": "Time",
+              "trailing": { "type": "text", "text": "{{clock.time}}" },
+              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "time" } }
+            },
+            {
+              "type": "row",
+              "title": "Date",
+              "trailing": { "type": "text", "text": "{{clock.date}}" },
+              "action": { "type": "call", "action_id": "system.clock.edit", "params": { "part": "date" } }
+            }
+          ]
+        }
+      ]
+    },
     "/wifi": {
       "title": "Wi-Fi",
+      "refresh": { "on_appear": true, "keys": ["wifi"] },
+      "body": [
+        { "$if": "wifi.problem", "type": "banner", "tone": "warning", "text": "{{wifi.problem}}" },
+        {
+          "$if": "wifi.no_internet",
+          "type": "banner",
+          "tone": "warning",
+          "text": "Connected to {{wifi.current}}, but the internet cannot be reached from there."
+        },
+        {
+          "$if": "wifi.nearby",
+          "type": "section",
+          "title": "Nearby",
+          "footer": "Only 2.4 GHz networks can be used. Passwords stay on this device.",
+          "children": [
+            {
+              "$each": "wifi.nearby",
+              "type": "row",
+              "title": "{{item.name}}",
+              "subtitle": "{{item.detail}}",
+              "action": { "type": "call", "action_id": "system.wifi.join", "params": { "name": "{{item.name}}" } }
+            }
+          ]
+        },
+        { "$if": "wifi.searching", "type": "text", "tone": "secondary", "text": "Looking for networks" },
+        {
+          "$unless": "wifi.searching",
+          "type": "button",
+          "label": "Search again",
+          "action": { "type": "call", "action_id": "system.wifi.scan" }
+        },
+        {
+          "$if": "wifi.networks",
+          "type": "row",
+          "title": "Saved networks",
+          "action": { "type": "navigate", "route": "/wifi/saved" }
+        }
+      ]
+    },
+    "/wifi/saved": {
+      "title": "Saved",
       "body": [
         {
           "$each": "wifi.networks",
@@ -202,7 +274,7 @@
           "type": "empty_state",
           "icon": "link",
           "title": "No networks saved",
-          "message": "Add one over USB for now: ./dev wifi add"
+          "message": "Choose one under Wi-Fi."
         }
       ]
     },

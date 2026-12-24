@@ -16,6 +16,7 @@
 #include "packages.h"
 #include "sync.h"
 #include "update.h"
+#include "wifi.h"
 
 #define SAVED_MAX   4096 // bytes of JSON per app
 #define TIMER_MAX_S (24 * 60 * 60)
@@ -478,9 +479,13 @@ static const char *remove_wifi(app_t *app, const cJSON *params)
     return box_wifi_remove(text_of(params, "name")) ? NULL : "This network is not saved.";
 }
 
+static const char *open_network(app_t *app, const cJSON *params) { runtime_open_at("settings", "/wifi"); return NULL; }
+static const char *scan_wifi(app_t *app, const cJSON *params) { wifi_scan(); return NULL; }
+static const char *join_wifi(app_t *app, const cJSON *params) { return wifi_join(text_of(params, "name")); }
+
 static const char *open_app(app_t *app, const cJSON *params)
 {
-    runtime_open(text_of(params, "id"));
+    runtime_open_at(text_of(params, "id"), text_of(params, "route"));
     return NULL;
 }
 
@@ -523,6 +528,7 @@ const char *system_call(app_t *app, const char *id, const cJSON *params)
         const char *(*run)(app_t *app, const cJSON *params);
     } calls[] = {
         {"system.app.close", NULL, close_app},
+        {"system.network.open", NULL, open_network},
         {"system.sound.play", "sound", play_sound},
         {"system.sound.notes", "sound", play_notes},
         {"system.screen.keep_on", "screen", keep_screen_on},
@@ -539,6 +545,8 @@ const char *system_call(app_t *app, const char *id, const cJSON *params)
         {"system.settings.set", "settings", set_settings},
         {"system.update.restart", "settings", restart_update},
         {"system.clock.edit", "settings", edit_clock},
+        {"system.wifi.scan", "wifi", scan_wifi},
+        {"system.wifi.join", "wifi", join_wifi},
         {"system.wifi.remove", "wifi", remove_wifi},
         {"system.apps.open", "apps", open_app},
         {"system.apps.install", "apps", install_app},
@@ -723,7 +731,9 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
     cJSON *data = cJSON_CreateObject();
     add_clock(data);
     add_battery(data);
-    cJSON_AddBoolToObject(cJSON_AddObjectToObject(data, "network"), "online", box_is_online());
+    cJSON *network = cJSON_AddObjectToObject(data, "network");
+    cJSON_AddBoolToObject(network, "online", box_is_online());
+    cJSON_AddBoolToObject(network, "set_up", wifi_is_set_up());
     if (may(app, "motion")) {
         add_motion(data);
     }
@@ -763,14 +773,7 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
         add_text(device, "update", update_ready());
     }
     if (may(app, "wifi")) {
-        cJSON *networks = cJSON_AddArrayToObject(cJSON_AddObjectToObject(data, "wifi"), "networks");
-        char names[BOX_WIFI_MAX][BOX_WIFI_NAME_SIZE];
-        int count = box_wifi_names(names);
-        for (int i = 0; i < count; i++) {
-            cJSON *network = cJSON_CreateObject();
-            add_text(network, "name", names[i]);
-            cJSON_AddItemToArray(networks, network);
-        }
+        cJSON_AddItemToObject(data, "wifi", wifi_describe());
     }
     if (may(app, "apps")) {
         add_apps(data);
@@ -779,7 +782,7 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
         cJSON *pairing = cJSON_AddObjectToObject(data, "pairing");
         add_text(pairing, "code", account_code());
         cJSON_AddBoolToObject(pairing, "busy", account_is_busy());
-        add_text(pairing, "problem", account_problem());
+        add_text(pairing, "problem", wifi_is_set_up() ? account_problem() : ""); // else the page says that itself
     }
     if (app->code) {
         app->code->fill((box_values_t *)data);
@@ -824,6 +827,8 @@ void system_refresh(const app_t *app, const char *key)
 {
     if (strcmp(key, "pairing") == 0 && may(app, "pairing") && !account_is_busy()) {
         account_refresh();
+    } else if (strcmp(key, "wifi") == 0 && may(app, "wifi")) {
+        wifi_scan();
     }
 }
 

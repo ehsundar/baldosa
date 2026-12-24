@@ -5,7 +5,7 @@
 #include "cJSON.h"
 #include "runtime.h"
 
-#define SYSTEM_API         4 // `api` in system.json
+#define SYSTEM_API         5 // `api` in system.json
 #define SYSTEM_DATA_FOLDER "/files/data"
 
 // Everything this app may see. `route` has the parameters of its route and is copied; it may be NULL.

@@ -2,14 +2,38 @@
   "id": "home",
   "name": "mosaic",
   "summary": "The home screen: the time and every app.",
-  "version": 1,
-  "api": 1,
+  "version": 2,
+  "api": 5,
   "permissions": ["apps"],
   "screens": {
     "/": {
       "title": "{{clock.time}}",
       "presentation": "root",
       "body": [
+        {
+          "$unless": "network.set_up",
+          "type": "row",
+          "leading": { "type": "icon", "icon": "link" },
+          "title": "Connect to Wi-Fi",
+          "subtitle": "For the store and updates",
+          "action": { "type": "call", "action_id": "system.network.open" }
+        },
+        {
+          "$unless": "clock.set",
+          "type": "row",
+          "leading": { "type": "icon", "icon": "clock" },
+          "title": "Set the time",
+          "action": { "type": "call", "action_id": "system.apps.open", "params": { "id": "settings", "route": "/time" } }
+        },
+        {
+          "$if": "network.set_up",
+          "$unless": "account.paired",
+          "type": "row",
+          "leading": { "type": "icon", "icon": "user" },
+          "title": "Add your account",
+          "subtitle": "To install apps",
+          "action": { "type": "call", "action_id": "system.apps.open", "params": { "id": "settings", "route": "/account" } }
+        },
         {
           "type": "hstack",
           "wrap": true,

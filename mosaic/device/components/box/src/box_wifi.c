@@ -16,6 +16,7 @@
 #define GOT_IP     BIT0
 #define LOST       BIT1
 #define TIMEOUT_MS 15000
+#define REFUSED_MS (10 * 60 * 1000)
 
 static const char *TAG = "wifi";
 
@@ -112,10 +113,44 @@ void box_wifi_print(void)
     printf("%d of %d networks saved\n", count, BOX_WIFI_MAX);
 }
 
+bool box_wifi_is_saved(const char *name)
+{
+    network_t networks[BOX_WIFI_MAX];
+    load(networks);
+    return name[0] && find(networks, name) >= 0;
+}
+
+bool box_wifi_is_full(void)
+{
+    network_t networks[BOX_WIFI_MAX];
+    load(networks);
+    return find(networks, "") < 0;
+}
+
 // ---- Connection ----
 
 static EventGroupHandle_t events;
 static bool radio_on;
+static char joining[BOX_WIFI_NAME_SIZE]; // the last one tried
+static volatile int reason;              // why it was lost
+static struct {
+    char name[BOX_WIFI_NAME_SIZE];
+    uint32_t at;
+} refused; // the last one whose saved password was wrong
+
+// Trying again and again would keep the network task busy for 10 s each time. After a while it may have been a bad signal.
+static bool is_refused(const char *name)
+{
+    return refused.name[0] && strcmp(refused.name, name) == 0 && esp_log_timestamp() - refused.at < REFUSED_MS;
+}
+
+bool box_wifi_is_refused(const char *name) { return is_refused(name); }
+
+static void remember_refused(const char *name)
+{
+    strlcpy(refused.name, name, sizeof(refused.name));
+    refused.at = esp_log_timestamp();
+}
 
 static void on_event(void *unused, esp_event_base_t base, int32_t id, void *data)
 {
@@ -123,7 +158,8 @@ static void on_event(void *unused, esp_event_base_t base, int32_t id, void *data
         xEventGroupClearBits(events, LOST);
         xEventGroupSetBits(events, GOT_IP);
     } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-        ESP_LOGI(TAG, "disconnected, reason %d", ((wifi_event_sta_disconnected_t *)data)->reason);
+        reason = ((wifi_event_sta_disconnected_t *)data)->reason;
+        ESP_LOGI(TAG, "disconnected, reason %d", reason);
         xEventGroupClearBits(events, GOT_IP);
         xEventGroupSetBits(events, LOST);
     }
@@ -151,45 +187,126 @@ static esp_err_t start_radio(void)
     return esp_wifi_start();
 }
 
-static bool join(const network_t *network)
+static bool is_connected(void) { return events && (xEventGroupGetBits(events) & GOT_IP); }
+
+static box_wifi_result_t join(const network_t *network)
 {
-    wifi_config_t config = {0};
-    memcpy(config.sta.ssid, network->name, strlen(network->name));
-    memcpy(config.sta.password, network->password, strlen(network->password));
+    wifi_config_t config = {.sta = {
+        .scan_method = WIFI_ALL_CHANNEL_SCAN, // the strongest of several with this name
+        .sort_method = WIFI_CONNECT_AP_BY_SIGNAL,
+        .sae_pwe_h2e = WPA3_SAE_PWE_BOTH,
+    }};
+    memcpy(config.sta.ssid, network->name, strnlen(network->name, sizeof(config.sta.ssid)));
+    memcpy(config.sta.password, network->password, strnlen(network->password, sizeof(config.sta.password)));
+    strlcpy(joining, network->name, sizeof(joining));
+    if (is_connected()) {
+        esp_wifi_disconnect();
+        xEventGroupWaitBits(events, LOST, pdFALSE, pdFALSE, pdMS_TO_TICKS(1000));
+    }
     if (esp_wifi_set_config(WIFI_IF_STA, &config) != ESP_OK) {
-        return false;
+        return BOX_WIFI_FAILED;
     }
     // One more attempt, because the first one after switching on sometimes fails
+    reason = 0;
     for (int attempt = 0; attempt < 2; attempt++) {
         xEventGroupClearBits(events, GOT_IP | LOST);
         if (esp_wifi_connect() != ESP_OK) {
-            return false;
+            return BOX_WIFI_FAILED;
         }
         EventBits_t bits = xEventGroupWaitBits(events, GOT_IP | LOST, pdFALSE, pdFALSE, pdMS_TO_TICKS(TIMEOUT_MS));
         if (bits & GOT_IP) {
-            return true;
+            refused.name[0] = '\0';
+            return BOX_WIFI_CONNECTED;
         }
         if (!(bits & LOST)) {
             esp_wifi_disconnect();
             xEventGroupWaitBits(events, LOST, pdFALSE, pdFALSE, pdMS_TO_TICKS(1000));
+            reason = 0; // it let us in, but gave no address
         }
     }
-    return false;
+    switch (reason) {
+    case WIFI_REASON_AUTH_FAIL:
+    case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_HANDSHAKE_TIMEOUT:
+    case WIFI_REASON_MIC_FAILURE: return BOX_WIFI_WRONG_PASSWORD;
+    case WIFI_REASON_NO_AP_FOUND: return BOX_WIFI_NOT_IN_RANGE;
+    default: return BOX_WIFI_FAILED;
+    }
+}
+
+box_wifi_result_t box_wifi_join(const char *name, const char *password)
+{
+    network_t network = {0};
+    if (password) {
+        strlcpy(network.name, name, sizeof(network.name));
+        strlcpy(network.password, password, sizeof(network.password));
+    } else {
+        network_t networks[BOX_WIFI_MAX];
+        load(networks);
+        int place = find(networks, name);
+        if (place < 0) {
+            return BOX_WIFI_NONE_SAVED;
+        }
+        network = networks[place];
+    }
+    box_wifi_result_t result = start_radio() == ESP_OK ? join(&network) : BOX_WIFI_FAILED;
+    if (result == BOX_WIFI_WRONG_PASSWORD && password == NULL) {
+        remember_refused(name);
+    }
+    return result;
+}
+
+bool box_wifi_get_current(char name[BOX_WIFI_NAME_SIZE])
+{
+    bool connected = is_connected();
+    strlcpy(name, connected ? joining : "", BOX_WIFI_NAME_SIZE);
+    return connected;
+}
+
+int box_wifi_scan(box_wifi_found_t *found, int max)
+{
+    int count = 0;
+    if (start_radio() != ESP_OK || esp_wifi_scan_start(NULL, true) != ESP_OK) {
+        return 0;
+    }
+    wifi_ap_record_t record;
+    while (count < max && esp_wifi_scan_get_ap_record(&record) == ESP_OK) { // strongest first
+        const char *name = (const char *)record.ssid;
+        bool known = name[0] == '\0'; // it hides its name
+        for (int i = 0; i < count; i++) {
+            known |= strcmp(found[i].name, name) == 0;
+        }
+        if (!known) {
+            wifi_auth_mode_t mode = record.authmode;
+            found[count] = (box_wifi_found_t){
+                .signal = record.rssi,
+                .open = mode == WIFI_AUTH_OPEN || mode == WIFI_AUTH_OWE,
+                .company = mode == WIFI_AUTH_WPA2_ENTERPRISE || mode == WIFI_AUTH_WPA3_ENTERPRISE
+                           || mode == WIFI_AUTH_WPA2_WPA3_ENTERPRISE || mode == WIFI_AUTH_WPA_ENTERPRISE,
+            };
+            strlcpy(found[count++].name, name, BOX_WIFI_NAME_SIZE);
+        }
+    }
+    esp_wifi_clear_ap_list();
+    return count;
 }
 
 box_wifi_result_t box_wifi_connect(void)
 {
-    if (events && (xEventGroupGetBits(events) & GOT_IP)) {
+    if (is_connected()) {
         return BOX_WIFI_CONNECTED;
     }
     network_t networks[BOX_WIFI_MAX];
     load(networks);
-    bool any = false;
+    bool any = false, any_good = false;
     for (int i = 0; i < BOX_WIFI_MAX; i++) {
+        bool bad = is_refused(networks[i].name);
         any |= networks[i].name[0] != '\0';
+        networks[i].name[0] = bad ? '\0' : networks[i].name[0];
+        any_good |= networks[i].name[0] != '\0';
     }
-    if (!any) {
-        return BOX_WIFI_NONE_SAVED;
+    if (!any_good) {
+        return any ? BOX_WIFI_WRONG_PASSWORD : BOX_WIFI_NONE_SAVED;
     }
 
     if (start_radio() != ESP_OK || esp_wifi_scan_start(NULL, true) != ESP_OK) {
@@ -204,11 +321,13 @@ box_wifi_result_t box_wifi_connect(void)
             continue;
         }
         ESP_LOGI(TAG, "joining a saved network, signal %d dBm", found.rssi);
-        if (join(&networks[place])) {
-            result = BOX_WIFI_CONNECTED;
+        result = join(&networks[place]);
+        if (result == BOX_WIFI_CONNECTED) {
             break;
         }
-        result = BOX_WIFI_FAILED;
+        if (result == BOX_WIFI_WRONG_PASSWORD) {
+            remember_refused(networks[place].name);
+        }
         networks[place].name[0] = '\0'; // do not try its other access points as well
     }
     esp_wifi_clear_ap_list();

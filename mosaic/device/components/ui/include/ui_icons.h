@@ -23,4 +23,6 @@
 #define UI_ICON_BATTERY    "\xEE\x83\x82" // E0C2
 #define UI_ICON_CLOCK      "\xEE\x86\x9A" // E19A
 #define UI_ICON_WIFI       "\xEE\x93\xAA" // E4EA
+#define UI_ICON_DELETE     "\xEE\x82\xAE" // E0AE
+#define UI_ICON_SHIFT      "\xEE\x94\xAE" // E52E
 #define UI_ICON_STORE      "\xEE\x91\xB0" // E470

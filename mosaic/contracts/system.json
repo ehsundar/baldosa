@@ -1,17 +1,18 @@
 {
   "about": "What mosaic's system offers to apps, in JSON and in C (mosaic/docs/sdk.md). `capabilities` is for JSON: `data` is a sample of what placeholders can read, `calls` the actions with their parameters: a type (`action` is one of the package's own `actions`, as `app.<name>`), or the allowed values. `basic` needs no permission. The server checks packages against this file; device/os/main/system.c implements it.",
-  "api": 4,
+  "api": 5,
   "capabilities": {
     "basic": {
       "data": {
         "clock": { "set": true, "time": "14:05", "date": "24 Dec 2026", "weekday": "Thursday" },
         "battery": { "present": true, "charging": false, "percent": 80, "plugged_in": true },
-        "network": { "online": true },
+        "network": { "online": true, "set_up": true },
         "account": { "paired": true },
         "app": { "id": "sample", "name": "Sample", "version": 1 }
       },
       "calls": {
         "system.app.close": {},
+        "system.network.open": {},
         "system.page.scroll": { "by": ["up", "down"] },
         "system.input.next": {},
         "system.input.step": { "name": "text", "by": "integer" }
@@ -74,8 +75,14 @@
     },
     "wifi": {
       "system": true,
-      "data": { "wifi": { "networks": [{ "name": "Home" }] } },
-      "calls": { "system.wifi.remove": { "name": "text" } }
+      "data": {
+        "wifi": {
+          "current": "Home", "state": "Not connected", "joining": "Home", "searching": true, "no_internet": true, "problem": "Wrong password.",
+          "nearby": [{ "name": "Home", "detail": "Connected, weak signal" }],
+          "networks": [{ "name": "Home" }]
+        }
+      },
+      "calls": { "system.wifi.scan": {}, "system.wifi.join": { "name": "text" }, "system.wifi.remove": { "name": "text" } }
     },
     "apps": {
       "system": true,
@@ -90,7 +97,7 @@
         }
       },
       "calls": {
-        "system.apps.open": { "id": "text" },
+        "system.apps.open": { "id": "text", "route": "text" },
         "system.apps.install": { "id": "text" },
         "system.apps.remove": { "id": "text" },
         "system.apps.sync": {}
