@@ -1,8 +1,9 @@
-// The placeholders of packages, against the cases that the server passes too.
+// The placeholders of packages, against the cases that the server passes too, and the name on the splash screen.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../main/template.c"
+#include "../main/wordmark.c"
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations" // sprintf()
 #include "../managed_components/espressif__cjson/cJSON/cJSON.c"
@@ -26,6 +27,32 @@ static char *read_file(const char *path)
     return text;
 }
 
+// The name has to fill its mask, with every pixel around it empty and the inside of letters too
+static int check_wordmark(void)
+{
+    static uint8_t mask[WORDMARK_HEIGHT][WORDMARK_WIDTH + 1];
+    int left = WORDMARK_WIDTH, right = 0, top = WORDMARK_HEIGHT, bottom = 0;
+    bool drawn = wordmark_draw(mask[0], sizeof(mask[0]));
+    for (int y = 0; y < WORDMARK_HEIGHT; y++) {
+        for (int x = 0; x < WORDMARK_WIDTH; x++) {
+            if (mask[y][x] > 0) {
+                left = x < left ? x : left;
+                right = x > right ? x : right;
+                top = y < top ? y : top;
+                bottom = y > bottom ? y : bottom;
+            }
+        }
+    }
+    bool fills = left == 0 && right == WORDMARK_WIDTH - 1 && top == 0 && bottom == WORDMARK_HEIGHT - 1;
+    bool letters_open = mask[70][253] == 0 && mask[50][15] == 255; // inside the o, and the stem of the B
+    if (!drawn || !fills || !letters_open) {
+        printf("FAILED: the name covers %d-%d x %d-%d, o %d, B %d\n", left, right, top, bottom, mask[70][253],
+               mask[50][15]);
+        return 1;
+    }
+    return 0;
+}
+
 int main(void)
 {
     char *text = read_file("../contracts/template.json");
@@ -46,5 +73,5 @@ int main(void)
     cJSON_Delete(contract);
     free(text);
     printf("%d of %d cases passed\n", count - failed, count);
-    return failed || count == 0;
+    return check_wordmark() || failed || count == 0;
 }

@@ -72,6 +72,14 @@ Apps can add their own, for example `ff SECONDS` and `state` in the Pomodoro app
 
 `./dev wifi add` saves one without a file.
 
+## The splash screen
+
+While the board starts, [`splash.c`](../device/os/main/splash.c) shows a dark wall of tiles that lights up, and then the name. There are no pictures in it: the tiles are rounded rectangles, and [`wordmark.c`](../device/os/main/wordmark.c) draws the name from 2 KB of curves made by `board/wordmark.sh`.
+
+- The clock decides on the frame, and only what changes is redrawn. If a step of the start holds the LVGL lock, the missed frames are applied together.
+- The system needs about 0.6 s after the display is on, less than the animation. The launcher waits for it: 1.7 s until the name is lit and 0.4 s to read it (`SHOW_MS`). If the start ever takes longer, the outline of the big tile blinks slowly.
+- The screen deletes itself, with its memory, as soon as the launcher is loaded.
+
 ## Adding a service
 
 Add it here if a second app could use it. Prefix it with `box_`, make its callbacks run in the LVGL task, and never block there: slow work belongs in its own task, as in [`box_sound.c`](../device/components/box/src/box_sound.c).

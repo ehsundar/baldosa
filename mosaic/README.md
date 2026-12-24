@@ -55,4 +55,4 @@ Then install an app over USB:
 
 ## Licence
 
-[GPL-3.0](LICENSE). The bundled fonts are [Inter](device/components/ui/fonts/LICENSE.inter) (OFL-1.1) and [Phosphor](device/components/ui/fonts/LICENSE.phosphor) (MIT).
+[GPL-3.0](LICENSE). The bundled fonts are [Inter](device/components/ui/fonts/LICENSE.inter) (OFL-1.1) and [Phosphor](device/components/ui/fonts/LICENSE.phosphor) (MIT), and the name on the splash screen is drawn from [Cormorant Garamond](device/os/main/LICENSE.cormorant) (OFL-1.1).
