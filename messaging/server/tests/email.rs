@@ -312,6 +312,7 @@ async fn webhooks_move_dispatches_and_suppress_hard_bounces(pool: PgPool) {
     let resend = Arc::new(Scripted::new("resend", Channel::Email));
     resend.then(Ok(Sent {
         provider_id: Some("re-1".into()),
+        publish: None,
     }));
     let r = resend.clone();
     let w = world(&pool, "", move |c| c.with(r)).await;

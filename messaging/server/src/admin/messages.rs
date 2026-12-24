@@ -257,13 +257,23 @@ pub async fn detail(ctx: &Ctx, id: &str) -> Result<Screen, ApiError> {
         );
     }
     let dispatches = sqlx::query!(
-        "SELECT id, channel, connector, status, reason, address_masked, provider_id, attempts,
-                queued_at, sent_at
-           FROM dispatches WHERE message_id = $1 ORDER BY channel",
+        r#"SELECT id, channel, connector, status, reason, address_masked, provider_id, attempts,
+                  queued_at, sent_at,
+                  CASE WHEN channel = 'device' THEN content END AS notification,
+                  EXISTS (SELECT 1 FROM dev_outbox o WHERE o.dispatch_id = dispatches.id) AS "kept!"
+             FROM dispatches WHERE message_id = $1 ORDER BY channel"#,
         id
     )
     .fetch_all(ctx.db())
     .await?;
+    let notifications: Vec<Component> = dispatches
+        .iter()
+        .filter_map(|d| serde_json::from_value(d.notification.clone()?).ok())
+        .filter_map(|c| match c {
+            Content::Device(n) => Some(super::templates::device_section(&n)),
+            Content::Email(_) => None,
+        })
+        .collect();
     let rows: Vec<bui::Row> = dispatches
         .into_iter()
         .map(|d| {
@@ -282,13 +292,14 @@ pub async fn detail(ctx: &Ctx, id: &str) -> Result<Screen, ApiError> {
                 .subtitle(sub.join(" · "))
                 .badge(status_badge(&d.status))
                 .trailing_value(when(d.sent_at.unwrap_or(d.queued_at)));
-            if d.status == "sent" {
+            if d.kept {
                 r = r.action(Action::navigate(format!("/admin/outbox/{}", d.id)));
             }
             r
         })
         .collect();
     body.push(section("Channels", ui![list(rows).empty(empty_state("Inbox only"))]).into());
+    body.extend(notifications);
     Ok(
         Screen::push("messaging_admin_message", format!("/admin/messages/{id}"))
             .title(m.template)
@@ -302,7 +313,7 @@ pub async fn outbox(ctx: &Ctx, query: &BTreeMap<String, String>) -> Result<Scree
     let page = page_of(query)?;
     let rows = sqlx::query!(
         r#"SELECT o.dispatch_id, o.channel, o.connector, o.address_masked, o.created_at,
-                  o.content->>'subject' AS subject, m.template
+                  coalesce(o.content->>'subject', o.content->>'title') AS subject, m.template
              FROM dev_outbox o JOIN dispatches d ON d.id = o.dispatch_id
              JOIN messages m ON m.id = d.message_id
             ORDER BY o.created_at DESC, o.dispatch_id DESC
@@ -368,7 +379,17 @@ async fn kept(db: &sqlx::PgPool, dispatch: Uuid) -> Result<(Content, String, Uui
 pub async fn outbox_item(ctx: &Ctx, dispatch: &str) -> Result<Screen, ApiError> {
     let dispatch: Uuid = dispatch.parse().map_err(|_| ApiError::NotFound)?;
     let (content, address, message) = kept(ctx.db(), dispatch).await?;
-    let Content::Email(e) = content;
+    let e = match content {
+        Content::Email(e) => e,
+        Content::Device(n) => {
+            let body = ui![
+                key_value([("To".to_owned(), DisplayValue::text(address))]),
+                super::templates::device_section(&n),
+                message_button(message)
+            ];
+            return Ok(outbox_screen(dispatch, body));
+        }
+    };
     let mut links = Vec::new();
     // Signed with the secret of the unsubscribe links; without one there is no link.
     let expires =
@@ -386,13 +407,7 @@ pub async fn outbox_item(ctx: &Ctx, dispatch: &str) -> Result<Screen, ApiError> 
             button("Open the HTML", Action::open_url_trusted(html)).icon(Icon::External),
         ));
     }
-    links.push(
-        button(
-            "The message",
-            Action::navigate(format!("/admin/messages/{message}")),
-        )
-        .into(),
-    );
+    links.push(message_button(message));
     let body = ui![
         key_value([
             ("To".to_owned(), DisplayValue::text(address)),
@@ -405,13 +420,25 @@ pub async fn outbox_item(ctx: &Ctx, dispatch: &str) -> Result<Screen, ApiError> 
             ui![card(ui![text(e.text).style(bui::TextStyle::Mono)])]
         )
     ];
-    Ok(Screen::push(
+    Ok(outbox_screen(dispatch, body))
+}
+
+fn message_button(message: Uuid) -> Component {
+    button(
+        "The message",
+        Action::navigate(format!("/admin/messages/{message}")),
+    )
+    .into()
+}
+
+fn outbox_screen(dispatch: Uuid, body: Vec<Component>) -> Screen {
+    Screen::push(
         "messaging_admin_outbox_item",
         format!("/admin/outbox/{dispatch}"),
     )
     .title("Outbox")
     .refresh_on([super::key()])
-    .body(body))
+    .body(body)
 }
 
 /// What a link to a kept email's HTML signs (never an unsubscribe token, which starts with a user id).
@@ -441,7 +468,9 @@ pub async fn outbox_html(
     if !good {
         return Err(ApiError::Forbidden);
     }
-    let (Content::Email(e), _, _) = kept(&state.db, dispatch).await?;
+    let (Content::Email(e), _, _) = kept(&state.db, dispatch).await? else {
+        return Err(ApiError::NotFound);
+    };
     Ok((
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),

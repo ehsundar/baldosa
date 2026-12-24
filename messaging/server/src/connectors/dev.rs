@@ -38,6 +38,7 @@ impl Connector for Dev {
         Box::pin(async move {
             Ok(Sent {
                 provider_id: Some(format!("dev-{id}")),
+                publish: None,
             })
         })
     }

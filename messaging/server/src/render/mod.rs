@@ -7,7 +7,9 @@
 //!   parameter is only ever a link's target.
 //! - The inbox gets BUI components (`bui_server::markdown`, as the CMS's pages).
 //! - Email gets one HTML layout (`email.html`: light and dark, inline styles) and a plain-text part.
+//! - A device gets a short plain-text notification ([`device`]).
 
+pub mod device;
 pub mod email;
 
 use std::collections::BTreeMap;
@@ -58,6 +60,8 @@ pub struct Rendered {
     pub inbox: Inbox,
     /// When the template uses email.
     pub email: Option<Email>,
+    /// When the template notifies devices; the error says why these values make no notification.
+    pub device: Option<Result<device::Notification, String>>,
 }
 
 /// Why the person gets this email: the footer's sentence per category. A code fallback until a CMS
@@ -158,7 +162,15 @@ pub fn render(
             headers: BTreeMap::new(),
         }
     });
-    Rendered { inbox, email }
+    let device = template
+        .device
+        .as_ref()
+        .map(|target| device::notification(target, copy, values, names));
+    Rendered {
+        inbox,
+        email,
+        device,
+    }
 }
 
 #[cfg(test)]
@@ -206,6 +218,10 @@ mod tests {
                 assert!(!e.subject.is_empty() && !e.text.is_empty());
                 assert!(e.html.contains("<!DOCTYPE html>"));
                 assert!(!e.html.contains("{{"), "{}: a placeholder was left", t.id);
+            }
+            assert_eq!(r.device.is_some(), t.external.contains(&Channel::Device));
+            if let Some(d) = r.device {
+                assert!(!d.unwrap().text.contains("{{"), "{}", t.id);
             }
         }
     }
@@ -270,6 +286,59 @@ mod tests {
         assert!(e.text.contains("£4.50, paid"), "{}", e.text);
         assert!(e.text.contains("Order 0193a2b4"), "{}", e.text);
         assert_eq!(r.inbox.title, "Receipt: 3 tile passes, 30 days each");
+    }
+
+    #[test]
+    fn device_notifications_are_plain_and_short() {
+        let ts = templates();
+        let t = ts.get("mosaic.notice").unwrap();
+        let mut copy = parse_seed(crate::copy::seed("mosaic.notice")).unwrap();
+        copy.push_title = "Hello: {{headline}}".into();
+        let with = |headline: &str, app: &str, route: Option<&str>| {
+            let mut given = json!({ "headline": headline, "message": "**a** <b>", "app": app });
+            if let Some(r) = route {
+                given["route"] = json!(r);
+            }
+            let values = t
+                .check_params(given.as_object().unwrap(), SITE.host)
+                .unwrap();
+            render(t, &copy, &values, &BTreeMap::new(), SITE)
+                .device
+                .unwrap()
+        };
+        let n = with("Hi", "timer", Some("/start/10")).unwrap();
+        assert_eq!(
+            serde_json::to_value(&n).unwrap(),
+            json!({ "app": "timer", "route": "/start/10", "title": "Hello: Hi",
+                    "text": "**a** <b>", "sound": "notice" })
+        );
+        assert_eq!(with("Hi", "home", None).unwrap().route, "/");
+        let long = with(&"é".repeat(60), "timer", None).unwrap().title;
+        assert_eq!(long.chars().count(), 60);
+        assert!(long.ends_with("é…"), "{long}");
+        assert!(with("Hi", "Timer!", None).unwrap_err().contains("app id"));
+        assert!(
+            with("Hi", "timer", Some("start"))
+                .unwrap_err()
+                .contains("start with /")
+        );
+        let route = format!("/{}", "é".repeat(100));
+        assert!(
+            with("Hi", "timer", Some(&route))
+                .unwrap_err()
+                .contains("127 bytes")
+        );
+        copy.push_title = "{{route}}".into();
+        let values = t
+            .check_params(
+                json!({ "headline": "h", "message": "m", "app": "timer" })
+                    .as_object()
+                    .unwrap(),
+                SITE.host,
+            )
+            .unwrap();
+        let r = render(t, &copy, &values, &BTreeMap::new(), SITE);
+        assert!(r.device.unwrap().unwrap_err().contains("no title"));
     }
 
     fn hostile_template() -> Template {

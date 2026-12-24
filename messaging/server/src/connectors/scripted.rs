@@ -68,6 +68,7 @@ impl Connector for Scripted {
         let outcome = lock(&self.outcomes).pop_front().unwrap_or_else(|| {
             Ok(Sent {
                 provider_id: Some(format!("scripted-{}", out.dispatch_id)),
+                publish: None,
             })
         });
         Box::pin(async move { outcome })

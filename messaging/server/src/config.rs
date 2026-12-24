@@ -192,6 +192,19 @@ pub enum ConnectorConfig {
     Dev,
     /// Resend's HTTPS API (email).
     Resend(ResendConfig),
+    /// A bus message for mosaic (device).
+    Mosaic,
+}
+
+impl ConnectorConfig {
+    /// Whether it can serve `channel`.
+    fn serves(&self, channel: &str) -> bool {
+        match self {
+            Self::Dev => true,
+            Self::Resend(_) => channel == "email",
+            Self::Mosaic => channel == "device",
+        }
+    }
 }
 
 /// `kind = "resend"`.
@@ -276,6 +289,17 @@ pub struct MessagingLimits {
     pub campaign_batch_size: i64,
     /// Campaigns: most user ids pasted as an audience.
     pub campaign_ids_max: usize,
+    pub device: DeviceLimits,
+}
+
+/// `[limits.messaging.device]`: what a notification may hold, agreed with mosaic's firmware.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceLimits {
+    pub app_chars: usize,
+    pub route_bytes: usize,
+    pub title_chars: usize,
+    pub text_chars: usize,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -482,8 +506,12 @@ impl Config {
             || m.provider_events_prune_secs == 0
             || m.campaign_batch_size <= 0
             || m.campaign_ids_max == 0
+            || m.device.app_chars == 0
+            || m.device.route_bytes == 0
+            || m.device.title_chars == 0
+            || m.device.text_chars == 0
         {
-            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, outbox_link_secs, webhook_body_bytes, provider_events_days, provider_events_prune_secs, campaign_batch_size and campaign_ids_max must be positive".into());
+            return bad("limits.messaging: recipients_per_request, inbox_page_size, inbox_poll_secs, params_bytes, unsubscribe_token_days, outbox_link_secs, webhook_body_bytes, provider_events_days, provider_events_prune_secs, campaign_batch_size, campaign_ids_max and every device cap must be positive".into());
         }
         if let Some((name, _)) = self.channels.iter().find(|(_, c)| c.bulk_per_second == 0) {
             return bad(format!(
@@ -555,7 +583,14 @@ impl Config {
                     );
                 }
             }
-            if self.production() && c.from.trim().is_empty() && !c.connector.is_empty() {
+            if connector.is_some_and(|k| !k.serves(name)) {
+                add(
+                    Part::Channel(name.clone()),
+                    format!("the connector {} does not serve this channel", c.connector),
+                );
+            }
+            let email = name == crate::templates::Channel::Email.as_str();
+            if self.production() && email && c.from.trim().is_empty() && !c.connector.is_empty() {
                 add(Part::Channel(name.clone()), "from is empty".into());
             }
         }
@@ -675,6 +710,20 @@ mod tests {
         assert!(c.consent_default("invitation", "email"));
         assert!(!c.consent_default("marketing", "email"));
         assert!(!c.consent_default("service", "sms"));
+        assert!(c.consent_default("transactional", "device"));
+        assert!(c.consent_default("service", "device"));
+        assert!(!c.consent_default("invitation", "device"));
+        assert!(!c.consent_default("marketing", "device"));
+    }
+
+    #[test]
+    fn a_connector_serves_its_own_channel() {
+        let c = Config::with_overrides("environment = \"production\"").unwrap();
+        assert!(c.channel("device").is_some(), "on in production too");
+        let c = Config::with_overrides("[channels.device]\nconnector = \"resend\"").unwrap();
+        assert!(c.channel("device").is_none());
+        let c = Config::with_overrides("[channels.email]\nconnector = \"mosaic\"").unwrap();
+        assert!(c.channel("email").is_none());
     }
 
     #[test]

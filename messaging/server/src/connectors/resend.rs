@@ -60,10 +60,11 @@ fn tag_value(s: &str) -> String {
         .collect()
 }
 
-/// The request body for one send.
-pub fn body(out: &Outgoing<'_>) -> Value {
-    let Address::Email(to) = out.address;
-    let Content::Email(e) = out.content;
+/// The request body for one send; `None` when it is not an email.
+pub fn body(out: &Outgoing<'_>) -> Option<Value> {
+    let (Address::Email(to), Content::Email(e)) = (out.address, out.content) else {
+        return None;
+    };
     let mut b = json!({
         "from": out.sender.from,
         "to": [to],
@@ -78,7 +79,7 @@ pub fn body(out: &Outgoing<'_>) -> Value {
     if !e.headers.is_empty() {
         b["headers"] = json!(e.headers);
     }
-    b
+    Some(b)
 }
 
 #[derive(Deserialize)]
@@ -136,12 +137,18 @@ impl Connector for Resend {
 
     fn send<'a>(&'a self, out: Outgoing<'a>) -> BoxFuture<'a, Result<Sent, SendError>> {
         Box::pin(async move {
+            let Some(request) = body(&out) else {
+                return Err(SendError::Permanent {
+                    reason: "not an email".into(),
+                    suppress: false,
+                });
+            };
             let response = self
                 .client
                 .post(&self.endpoint)
                 .bearer_auth(&self.api_key)
                 .header("Idempotency-Key", out.dispatch_id.to_string())
-                .json(&body(&out))
+                .json(&request)
                 .send()
                 .await
                 .map_err(|e| SendError::Retry {
@@ -166,6 +173,7 @@ impl Connector for Resend {
                 })?;
                 Ok(Sent {
                     provider_id: Some(a.id),
+                    publish: None,
                 })
             } else {
                 Err(refusal(status, &bytes, retry_after))
@@ -404,7 +412,8 @@ mod tests {
             sender: &sender,
             category: Category::Service,
             tags: &tags,
-        });
+        })
+        .unwrap();
         assert_eq!(b["from"], "Baldosa <baldosa@ehsandar.dev>");
         assert_eq!(b["to"], json!(["ana@example.com"]));
         assert_eq!(b["reply_to"], "help@ehsandar.dev");

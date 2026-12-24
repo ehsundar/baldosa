@@ -1,0 +1,42 @@
+# A notice an admin sends as a campaign to people's mosaic devices (messaging/docs/messaging.md §5a): "start a
+# timer", "this is on offer". A tap opens `app` at `route`; `home` is the launcher, for the platform's own
+# notices. People can turn it off for their devices; the inbox always has it.
+id = "mosaic.notice"
+name = "Notice on mosaic devices"
+category = "service"
+channels = ["inbox", "device"]
+senders = ["messaging"]
+
+[device]
+app = "{{app}}"
+route = "{{route}}"
+sound = "notice"
+
+[[params]]
+name = "headline"
+type = "text"
+max_len = 60
+
+[[params]]
+name = "message"
+type = "text"
+max_len = 180
+
+# A mosaic app id: timer, store, home.
+[[params]]
+name = "app"
+type = "text"
+max_len = 15
+
+# Where in the app a tap goes, such as /start/10; none: its first screen.
+[[params]]
+name = "route"
+type = "text"
+max_len = 127
+required = false
+
+[sample]
+headline = "Time for a break?"
+message = "Tap to start a ten-minute timer."
+app = "timer"
+route = "/start/10"

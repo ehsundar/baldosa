@@ -192,7 +192,12 @@ async fn world(pool: &PgPool, extra: &str) -> World {
     let state = AppState::new(config, pool.clone()).unwrap();
     let services = Services::new(state.config.clone(), state.templates.clone()).unwrap();
     let bus = jobs::build(pool.clone(), services).await.unwrap();
-    for template in ["platform.notice", "platform.news", "platform.invitation"] {
+    for template in [
+        "platform.notice",
+        "platform.news",
+        "platform.invitation",
+        "mosaic.notice",
+    ] {
         let (_, file) = SEEDS.iter().find(|(id, _)| *id == template).unwrap();
         sqlx::query(
             "INSERT INTO copies (document_id, rev, template, fields, status)
@@ -579,6 +584,58 @@ async fn a_test_reaches_the_admin_marked_whatever_their_preferences(pool: PgPool
     .await
     .unwrap();
     assert_eq!(reason.as_deref(), Some("no opt-in for marketing"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_campaign_reaches_mosaic_devices(pool: PgPool) {
+    let w = world(&pool, "").await;
+    let p = w.add(person("p@example.com", true, &[], "sign_in"));
+    let id = w
+        .create(json!({
+            "template": "mosaic.notice", "name": "Break",
+            "p_headline": "Time for a break?", "p_message": "Tap to start.",
+            "p_app": "timer", "p_route": "", "audience": "ids", "ids": p.to_string(),
+        }))
+        .await;
+    let detail = w.screen(&format!("/admin/campaigns/{id}")).await;
+    assert!(detail.contains("timer at /"), "the preview: {detail}");
+    let r = w.act("admin.campaign.test", json!({ "id": id })).await;
+    assert_eq!(
+        r["toast"]["text"],
+        "A test is on its way to your inbox and devices."
+    );
+    w.run_all().await;
+    w.act("admin.campaign.start", json!({ "id": id })).await;
+    w.run_all().await;
+    let sent: Vec<(String, Value)> = sqlx::query_as(
+        "SELECT key, payload->'notification' FROM bus.messages
+          WHERE topic = 'messaging.device.notify' ORDER BY id",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let notification = |title: &str| {
+        json!({ "app": "timer", "route": "/", "title": title, "text": "Tap to start.",
+                "sound": "notice" })
+    };
+    assert_eq!(
+        sent,
+        vec![
+            (
+                w.admin.to_string(),
+                notification("[test] Time for a break?")
+            ),
+            (p.to_string(), notification("Time for a break?")),
+        ]
+    );
+    let bulk: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM bus.deliveries
+          WHERE subscription = 'messaging.dispatch-send.device.bulk' AND status = 'done'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(bulk, 2);
 }
 
 #[sqlx::test(migrations = false)]

@@ -8,7 +8,8 @@
 > events arrive as bus messages, not signed HTTP). Step 1, identity's
 > part: [Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events). Step 2, the messaging core:
 > as built in §15a; the inbox in apps §15b, email §15c, the first real messages §15d, campaigns §15e.
-> Step 7 (other channels) is not built.
+> The `device` channel (notifications on mosaic devices) is §5a, as built §15f. The rest of step 7 (other
+> channels) is not built.
 
 **Summary.** `messaging/` is a platform service that sends **templated messages to identity user ids**
 over any **channel**: the in-app **inbox** always, **email** first, and later SMS, WhatsApp, Telegram and
@@ -30,8 +31,8 @@ that was sent to them.
 | **Message template** | A file `messaging/server/templates/<id>.toml`: id, category, channels, parameters, who may request it. Code |
 | **Copy** | The wording of a message template: a CMS document of template `messaging.copy`, `external_ref = message:<id>`. Content |
 | **Message** | One request for one person: template, user id, parameters, the copy revision used, the requesting app and its idempotency key |
-| **Channel** | `inbox`, `email`; later `sms`, `whatsapp`, `telegram`, `push` |
-| **Connector** | Code that sends to one provider for one channel (`dev`, `resend`, `postmark`, `smtp`, `twilio-sms`, `telegram-bot`, `web-push`…) |
+| **Channel** | `inbox`, `email`, `device` (a person's mosaic devices, §5a); later `sms`, `whatsapp`, `telegram`, `push` |
+| **Connector** | Code that sends to one provider for one channel (`dev`, `resend`, `mosaic`, `postmark`, `smtp`, `twilio-sms`, `telegram-bot`, `web-push`…) |
 | **Dispatch** | One message on one external channel: the connector used, a masked address, its status, the provider's id |
 | **Category** | Why the message is sent, which decides consent: `transactional`, `service`, `invitation`, `marketing` (§6) |
 | **Campaign** | One template sent to an audience, in batches, by an admin (§9) |
@@ -50,6 +51,8 @@ flowchart LR
     plan -- inbox item --> mdb[(PostgreSQL baldosa<br/>schema messaging)]
     plan -- messaging.dispatch.send.email --> ds[dispatch-send.email]
     ds -- connector --> prov[Email provider]
+    plan -- messaging.dispatch.send.device --> dd[dispatch-send.device]
+    dd -- messaging.device.notify --> mos[mosaic]
     prov -- webhook --> mp[messaging public :8088<br/>/messaging/hooks/…]
     mp -- messaging.provider.event --> mbus
     plan -. GET /internal/users/{id} .-> ii[identity internal :8082]
@@ -127,8 +130,8 @@ The CMS gains one template file, `cms/server/templates/messaging.copy.toml` ([Te
 | `email_button` | `text` | 40 | email (the label of the `link` button; none when empty) |
 | `inbox_title` | `text` | 120 | inbox |
 | `inbox_body` | `markdown` | 5 000 | inbox |
+| `push_title`, `push_body` | `text` | 60, 180 | device (plain text, one line each; later push too) |
 | `sms_text` *(later)* | `long_text` | 640 | sms, whatsapp |
-| `push_title`, `push_body` *(later)* | `text` | 60, 180 | push |
 
 Policy: space `messaging` (not mounted), `create = "editor"`, `read = "owner"` (editors only in practice),
 `publish = "on_save"`: the CMS's `version` is the revision, and a half-edited wording is held back by
@@ -145,7 +148,7 @@ for it (`[apps.messaging] templates = ["messaging.copy"]` only says who owns the
 1. finds the message template from `external_ref` (unknown: stored as refused, "Copy for no template" in
    the admin's Templates; another CMS template or no `message:` name: skipped);
 2. checks every `{{name}}` in every field against the template's parameters, and that every channel the
-   template uses has its fields (email needs subject and body);
+   template uses has its fields (email needs subject and body; device needs `push_title` and `push_body`);
 3. stores the revision in `copies` as `valid` or `refused` with the reasons. A refused revision never
    replaces the last valid one; the admin's Templates screen shows it in red with the problem.
 
@@ -164,6 +167,7 @@ withdrawn until it is shown again; a deleted one's for good. For a fresh databas
   - **email**: one HTML layout in code (`messaging/server/src/render/email.html`, the platform's brand,
     light and dark), inline CSS, the body, the button, a footer with why the person gets it (the category's
     sentence, from a CMS fragment) and, unless transactional, the unsubscribe link; plus a plain-text part;
+  - **device**: the title and text as plain text, cut with `…` to `[limits.messaging.device]`;
   - **inbox**: BUI components, by the Markdown-to-BUI code that moves from the CMS to `bui-server`.
 - Rendering is pure (`render(template, copy, params, person) -> Rendered`), tested with every template's
   sample, and run again for the admin preview.
@@ -253,14 +257,52 @@ pub trait WebhookVerifier: Send + Sync {
 - Connectors run in `dispatch-send.<channel>` (§7), so a connector never touches the database: it gets an
   `Outgoing` and returns an outcome. A test double (`connectors::scripted`) returns scripted outcomes.
 
+## 5a. The device channel
+
+A message may also be a **notification on the person's mosaic devices** ([ADR-0047](../../docs/adr/0047-mosaic.md)),
+with a sound; a tap opens an app at a route. A template that lists `device` in `channels` has a table:
+
+```toml
+channels = ["inbox", "device"]
+
+[device]
+app = "timer"                # a mosaic app id; `home`, the launcher, for the platform's own notices
+route = "/start/{{minutes}}" # default "/": the app's first screen
+sound = "notice"             # notice (default), up, down, tick, none
+```
+
+- `app` and `route` may hold placeholders of `text` and `integer` parameters (an integer is written
+  plainly, `1234`). They are checked when the template loads (known parameters, and a valid result with the
+  sample) and again for each message: a bad app or route skips the dispatch with the reason, and the inbox
+  still has the message. An empty route is `/`.
+- **The connector is `mosaic`**, on by default in development and production: no provider, address or
+  secret. `dispatch-send.device` publishes, in the transaction that marks the dispatch `sent`, topic
+  `messaging.device.notify`, key the user id, dedup `device:<dispatch id>`:
+
+  ```json
+  {"dispatch_id": "0193…", "user_id": "0193…",
+   "notification": {"app": "timer", "route": "/start/10", "title": "…", "text": "…", "sound": "notice"}}
+  ```
+
+  `app` is `[a-z][a-z0-9_]{0,14}`; `route` starts with `/`, at most 127 bytes; `title` is 1 to 60
+  characters and `text` 0 to 180. mosaic (`mosaic.notifications`) knows which devices the person has. `sent`
+  means handed to mosaic, not shown: a person with no device is `sent` too.
+- Consent is per category as for email (§6). There are no unsubscribe links (the preferences screen has
+  the toggles), so `[unsubscribe] secret` does not matter here, and invitations never go to devices.
+- **`mosaic.notice`** (service; inbox and device; sent by messaging) is the template for campaigns: `headline`
+  (60), `message` (180), `app` (15) and an optional `route` (127).
+
 ## 6. Categories and consent
 
-| Category | Examples | Inbox | Email (and later channels) | Unsubscribe link |
+| Category | Examples | Inbox | Email | Unsubscribe link (email) |
 |---|---|---|---|---|
 | `transactional` | Receipt, rental expiring, a report on your ad resolved, sign-in from a new device | always | always (unless suppressed) | no |
 | `service` | A new feature, a change to terms, planned downtime | always | on by default; the person may turn it off per channel | yes |
 | `invitation` | "Ana invited you to Baldosa" | always | only to people who have **never signed in**, at most `limits.messaging.invitations_per_person` in `invitation_window_days`, and one per inviter | yes (also stops further invitations) |
 | `marketing` | Offers, newsletters | always | **only with an opt-in** for that channel | yes |
+
+On **devices**: `transactional` always, `service` on by default, `marketing` only with an opt-in for devices,
+`invitation` never.
 
 - **Preferences** are per person, category and channel (`preferences`), with defaults from config
   (`[categories.service] email = true`). The person changes them on the inbox's **Preferences** screen; an
@@ -321,6 +363,7 @@ app publishes: `publisher.publish(tx, messaging_client::send("tiles", "tiles.ren
 |---|---|---|
 | `messaging.message.requested` | `message-plan` (local; calls identity first) | Person facts from identity; status and `reach_never_signed_in`; newest valid copy; render; insert the **inbox item**; per external channel of the template: consent, cap, suppression, endpoint → a `dispatches` row `queued` (publish `messaging.dispatch.send.<channel>`, key `user:channel`) or `skipped` with the reason. Message `planned` |
 | `messaging.dispatch.send.<channel>` | `dispatch-send.email` (remote; one per channel) | Resolve the address (identity's email at send time), connector `send` with the dispatch id as idempotency key → `sent` + provider id; `Retry` → back-off; `Permanent` → `failed` (and a suppression when asked). Bus retry policy per channel in `[channels.*] retry` |
+| `messaging.dispatch.send.device` | `dispatch-send.device` | Publishes `messaging.device.notify` for mosaic (§5a) → `sent` |
 | `messaging.provider.event` | `dispatch-status` (local) | Match by provider id (or the tags): `delivered`, `bounced` (suppress if hard), `complained` (suppress, and turn marketing off), `opened` and `clicked` only if `[channels.email] track = true` (off by default) |
 | `cms.document.saved` · `deleted` | `copy-check` (local) | §3 |
 | `messaging.campaign.started` · `messaging.campaign.page` | `campaign-start`, `campaign-page` (local) | §9 |
@@ -465,7 +508,8 @@ invitations (`invitation`, to people an admin or an import created in identity).
   beyond the count of pasted ids. Pausing stops at the next page (the page in flight still goes out);
   cancelling also skips the campaign's messages not yet planned. User parameters (an invitation's
   inviter) default to the composing admin. Campaign templates so far: `platform.notice` (service),
-  `platform.news` (marketing), and `platform.invitation`.
+  `platform.news` (marketing), `mosaic.notice` (service, to devices, §5a) and `platform.invitation`. A
+  template on several channels is paced at the slowest one's `bulk_per_second` (`device`: 10).
 
 ## 10. Data (schema `messaging` in `baldosa`)
 
@@ -574,8 +618,10 @@ templates = ["store.*"]
 [categories.service]
 inbox = true
 email = true
+device = true
 [categories.marketing]
 email = false                        # opt-in
+device = false
 
 [unsubscribe]
 secret = ""
@@ -594,6 +640,11 @@ campaign_ids_max = 1000
 unsubscribe_token_days = 365
 max_delay_days = 60
 webhook_body_bytes = 262144
+[limits.messaging.device]            # agreed with mosaic's firmware (§5a)
+app_chars = 15
+route_bytes = 127
+title_chars = 60
+text_chars = 180
 ```
 
 Every cap is also listed in [Limits](../../tiles/docs/limits.md#8-configuration).
@@ -819,3 +870,18 @@ The first apps ask messaging for messages, through `messaging-client` on their o
 
 Not done: an audience estimate for roles and everyone (identity has no count), editing a draft (cancel it
 and compose again), quiet hours (§16).
+
+## 15f. The device channel as built (2026-12-24)
+
+1. A connector still never touches the database: `Sent` may carry a bus message (`publish`), which
+   `dispatch_send` publishes as it marks the dispatch `sent`. The `mosaic` connector is only that.
+2. The dispatch's masked address is "mosaic devices" (its hash is of the user id, so nothing suppresses it).
+   A sent notification's content stays on the dispatch, unlike an email's, so the admin's message screen
+   shows what the device got; erasing the person deletes it with their messages.
+3. The admin's template and campaign previews have a **Device** section, or say why devices would get
+   nothing. A message's channel row opens the Outbox only when the `dev` connector kept something.
+4. The preferences sheet is now titled **Message preferences**; each category has "On your mosaic devices".
+5. mosaic is not in `[apps]`: it asks for no messages itself. An app that wants its own device messages adds
+   a template of its own (`<app>.<name>`) with a `[device]` table.
+6. After the release that brings it, `cms seed` creates the wording of `mosaic.notice`; until then its
+   messages wait for copy (§3).

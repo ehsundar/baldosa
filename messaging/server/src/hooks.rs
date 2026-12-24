@@ -94,7 +94,9 @@ pub async fn post(
             resend::verify(secret, &headers, &body, now, limits.webhook_tolerance_secs)
                 .map_err(|e| e.to_string())
         }
-        ConnectorConfig::Dev => Err("this connector has no webhooks".into()),
+        ConnectorConfig::Dev | ConnectorConfig::Mosaic => {
+            Err("this connector has no webhooks".into())
+        }
     };
     let e = match read {
         Ok(e) => e,

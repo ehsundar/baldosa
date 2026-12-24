@@ -8,7 +8,7 @@ id = "messaging.copy"
 space = "messaging"
 name = "Message wording"
 plural = "Message wording"
-description = "What one message says, in the inbox and by email."
+description = "What one message says, in the inbox, by email and on mosaic devices."
 
 [policy]
 create = "editor"
@@ -60,6 +60,20 @@ label = "Email button"
 help = "The button's label; it opens the template's link. Empty: no button."
 max_len = 40
 
+[[fields]]
+name = "push_title"
+type = "text"
+label = "Device title"
+help = "The notification's title on a mosaic device. Required when the template notifies devices."
+max_len = 60
+
+[[fields]]
+name = "push_body"
+type = "text"
+label = "Device text"
+help = "Plain text, one or two sentences. Required when the template notifies devices."
+max_len = 180
+
 [form]
 submit_label = "Save"
 
@@ -93,6 +107,16 @@ node = "text"
 field = "email_button"
 label = "Button"
 
+[[view]]
+node = "text"
+field = "push_title"
+label = "Device title"
+
+[[view]]
+node = "text"
+field = "push_body"
+label = "Device text"
+
 [projection]
 # Every field as written: Messaging fills in the parameters and renders the messages itself.
 inbox_title = "inbox_title"
@@ -101,3 +125,5 @@ email_subject = "email_subject"
 email_preheader = "email_preheader"
 email_body = "email_body"
 email_button = "email_button"
+push_title = "push_title"
+push_body = "push_body"

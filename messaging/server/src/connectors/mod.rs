@@ -4,10 +4,12 @@
 //! code never names a provider outside this module.
 //!
 //! - [`dev`]: keeps what would be sent (`dev_outbox`, the admin's Outbox).
+//! - [`mosaic`]: a notification on the person's mosaic devices, as a bus message mosaic takes.
 //! - [`resend`]: email through Resend's API; its webhooks are read by [`resend::verify`].
 //! - [`scripted`]: a test double that answers scripted outcomes and remembers what it was given.
 
 pub mod dev;
+pub mod mosaic;
 pub mod resend;
 pub mod scripted;
 
@@ -19,7 +21,7 @@ use uuid::Uuid;
 
 use crate::{
     config::{Config, ConnectorConfig},
-    render::Email,
+    render::{Email, device::Notification},
     templates::{Category, Channel},
 };
 
@@ -30,6 +32,8 @@ pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Address {
     Email(String),
+    /// Every mosaic device of this person: mosaic knows which they are.
+    Devices(Uuid),
 }
 
 impl Address {
@@ -37,6 +41,7 @@ impl Address {
     pub fn masked(&self) -> String {
         match self {
             Self::Email(e) => mask_email(e),
+            Self::Devices(_) => "mosaic devices".to_owned(),
         }
     }
 
@@ -44,6 +49,7 @@ impl Address {
     pub fn hash(&self) -> Vec<u8> {
         match self {
             Self::Email(e) => Sha256::digest(e.trim().to_lowercase().as_bytes()).to_vec(),
+            Self::Devices(user) => Sha256::digest(format!("devices:{user}").as_bytes()).to_vec(),
         }
     }
 }
@@ -63,12 +69,14 @@ fn mask_email(e: &str) -> String {
 #[serde(tag = "channel", rename_all = "snake_case")]
 pub enum Content {
     Email(Email),
+    Device(Notification),
 }
 
 impl Content {
     pub fn channel(&self) -> Channel {
         match self {
             Self::Email(_) => Channel::Email,
+            Self::Device(_) => Channel::Device,
         }
     }
 }
@@ -95,10 +103,13 @@ pub struct Outgoing<'a> {
 }
 
 /// Accepted by the provider.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Sent {
     /// Matches the provider's webhooks to the dispatch.
     pub provider_id: Option<String>,
+    /// Published in the transaction that marks the dispatch sent (a connector never has the database):
+    /// how a channel that another app serves goes out.
+    pub publish: Option<bus::Message>,
 }
 
 /// Not sent.
@@ -204,7 +215,10 @@ impl Connectors {
                         }
                     }
                 }
-                Some(ConnectorConfig::Resend(_)) | None => continue,
+                Some(ConnectorConfig::Mosaic) if channel == Channel::Device => {
+                    Arc::new(mosaic::Mosaic::new(connector))
+                }
+                Some(ConnectorConfig::Resend(_) | ConnectorConfig::Mosaic) | None => continue,
             };
             out.by_channel.insert(channel, c);
         }
@@ -259,18 +273,26 @@ mod tests {
             Address::Email("ana.lopez@example.com".into()).hash()
         );
         assert_eq!(Address::Email("nope".into()).masked(), "•••");
+        assert_eq!(Address::Devices(Uuid::nil()).masked(), "mosaic devices");
     }
 
     #[test]
     fn the_configuration_picks_the_connectors() {
         let c = Connectors::from_config(&Config::defaults().unwrap());
         assert_eq!(c.get(Channel::Email).unwrap().id(), "dev");
+        assert_eq!(c.get(Channel::Device).unwrap().id(), "mosaic");
         let off = Config::with_overrides("[channels.email]\nconnector = \"\"\n").unwrap();
         assert!(Connectors::from_config(&off).get(Channel::Email).is_none());
         let prod = Config::with_overrides("environment = \"production\"\n").unwrap();
         assert!(
             Connectors::from_config(&prod).get(Channel::Email).is_none(),
             "dev is refused in production"
+        );
+        assert!(
+            Connectors::from_config(&prod)
+                .get(Channel::Device)
+                .is_some(),
+            "devices need no provider"
         );
         let resend = Config::with_overrides(
             "[channels.email]\nconnector = \"resend\"\n[connectors.resend]\napi_key = \"re_test\"\nwebhook_secret = \"whsec_dGVzdA==\"\n",

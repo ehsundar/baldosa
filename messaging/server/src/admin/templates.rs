@@ -18,7 +18,7 @@ use crate::{
     cms::{self, CopyRow},
     copy::REF_PREFIX,
     error::ApiError,
-    render::{self, Site},
+    render::{self, Site, device::Notification},
     templates::{Template, params},
     ui::Ctx,
 };
@@ -187,7 +187,31 @@ pub fn preview_with(
             .into(),
         );
     }
+    if let Some(d) = r.device {
+        out.push(match d {
+            Ok(n) => device_section(&n),
+            Err(why) => banner(Tone::Danger, format!("Devices get nothing: {why}.")).into(),
+        });
+    }
     out
+}
+
+/// A notification as a mosaic device shows it, with what a tap opens.
+pub fn device_section(n: &Notification) -> Component {
+    section(
+        "Device",
+        ui![
+            card(ui![title(n.title.clone()), text(n.text.clone())]),
+            key_value([
+                (
+                    "Opens".to_owned(),
+                    DisplayValue::text(format!("{} at {}", n.app, n.route)),
+                ),
+                ("Sound".to_owned(), DisplayValue::text(n.sound.as_str())),
+            ])
+        ],
+    )
+    .into()
 }
 
 pub async fn detail(ctx: &Ctx, id: &str) -> Result<Screen, ApiError> {

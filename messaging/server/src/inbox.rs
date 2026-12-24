@@ -166,7 +166,7 @@ async fn inbox_list(
     }
     let mut toolbar: Vec<Component> = ui![icon_button(
         Icon::Settings,
-        "Email preferences",
+        "Message preferences",
         Action::navigate_as("/inbox/preferences", Presentation::Sheet)
     )];
     if !empty {
@@ -269,6 +269,7 @@ fn channels_on(config: &crate::config::Config) -> Vec<Channel> {
 fn channel_label(c: Channel) -> &'static str {
     match c {
         Channel::Email => "Email",
+        Channel::Device => "On your mosaic devices",
         Channel::Inbox => "Inbox",
     }
 }
@@ -330,7 +331,7 @@ async fn preferences(ctx: &Ctx, user: Uuid) -> Result<Screen, ApiError> {
         );
     }
     Ok(Screen::sheet("inbox_preferences", "/inbox/preferences")
-        .title("Email preferences")
+        .title("Message preferences")
         .refresh_on([preferences_key()])
         .body(ui![
             form("preferences", fields).on_submit(Action::submit("inbox.preferences.save"))

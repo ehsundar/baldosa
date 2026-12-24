@@ -71,12 +71,22 @@ tiles = "Baldosa <baldosa@ehsandar.dev>"
 todos = "Finexito <finexito@ehsandar.dev>"
 store = "ehsandar.dev store <store@ehsandar.dev>"
 
+# Notifications on people's mosaic devices (messaging/docs/messaging.md §5a): mosaic takes them from the bus, so
+# there is no provider, address or secret. Campaigns are paced to spread mosaic's work, not for a provider.
+[channels.device]
+connector = "mosaic"
+bulk_per_second = 10
+
 # Connectors by name. Kinds: "dev" (keeps what would be sent in dev_outbox, shown in the admin's Outbox)
-# and "resend" (Resend's API; webhooks at /messaging/hooks/<name>). Production sets
+# "mosaic" (a bus message for mosaic; channel device only) and "resend" (Resend's API; email only;
+# webhooks at /messaging/hooks/<name>). For email, production sets
 # connector = "resend" (platform/config/production.toml) and the key and webhook secret in
 # /etc/baldosa/secrets.toml.
 [connectors.dev]
 kind = "dev"
+
+[connectors.mosaic]
+kind = "mosaic"
 
 [connectors.resend]
 kind = "resend"
@@ -88,12 +98,15 @@ base_url = "https://api.resend.com"
 # messages always go; invitations also follow the invitation caps in [limits.messaging].
 [categories.service]
 email = true
+device = true
 
 [categories.invitation]
 email = true
+device = false                     # and no invitation template may use it
 
 [categories.marketing]
 email = false
+device = false
 
 [bus]
 # The bus (bus/docs/bus.md): every step of a message, copy checks and people events. Admin: the admin site's Bus section.
@@ -146,6 +159,14 @@ max_delay_days = 60
 identity_timeout_secs = 10
 # One send through a connector.
 connector_timeout_secs = 30
+
+# A notification on a mosaic device (§5a), agreed with its firmware: the app id, the route a tap opens,
+# and the title and text, which are cut to fit.
+[limits.messaging.device]
+app_chars = 15
+route_bytes = 127
+title_chars = 60
+text_chars = 180
 
 [limits.api]
 # Largest request body on the public listener, and on the internal one (a request with

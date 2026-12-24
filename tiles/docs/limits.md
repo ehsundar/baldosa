@@ -216,7 +216,8 @@ Messaging's caps live in `messaging/server/config/default.toml` ([Messaging](../
 `[limits.messaging]` (recipients per request, parameter bytes, `text` parameter length and parameters per
 template, non-transactional emails per person per day, invitations per person and window, inbox page size,
 the bell's poll interval (`inbox_poll_secs`, sent to the shells with the count), `send_at` horizon, idempotency key length, identity and connector timeouts, how long an unsubscribe link works (`unsubscribe_token_days`, 365), provider webhooks (`webhook_body_bytes` 256 KB, `webhook_tolerance_secs` 300) and how long their events are kept and how often pruned (`provider_events_days` 90, `provider_events_prune_secs`), campaigns (`campaign_batch_size` 500 people per bus delivery, `campaign_ids_max` 1,000 pasted ids)),
-`[channels.email] bulk_per_second` (campaign messages a second, 1),
+`[limits.messaging.device]` (a notification on a mosaic device: app id 15 characters, route 127 bytes, title 60 and
+text 180 characters), `[channels.*] bulk_per_second` (campaign messages a second: `email` 1, `device` 10),
 `[limits.api]` (request bodies: 64 KB public, 128 KB internal; BUI screen size; action idempotency),
 `[limits.admin]` (page size, search length, note length) and `[limits.bus]`; override with `messaging.limits.<GROUP>.<KEY>`.
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, channel, connector, status, reason, address_masked, provider_id, attempts,\n                queued_at, sent_at\n           FROM dispatches WHERE message_id = $1 ORDER BY channel",
+  "query": "SELECT id, channel, connector, status, reason, address_masked, provider_id, attempts,\n                  queued_at, sent_at,\n                  CASE WHEN channel = 'device' THEN content END AS notification,\n                  EXISTS (SELECT 1 FROM dev_outbox o WHERE o.dispatch_id = dispatches.id) AS \"kept!\"\n             FROM dispatches WHERE message_id = $1 ORDER BY channel",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,18 @@
             "name": "sent_at"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "notification",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "kept!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -129,8 +141,10 @@
       true,
       false,
       false,
-      true
+      true,
+      null,
+      null
     ]
   },
-  "hash": "4c32f6efa7ff5458e1501110cbd22fa9a4f5a03615df1e7bbf93f9520ef63319"
+  "hash": "3f64383fef24ba77b4e1ed204193d93fa08ce3d25676ca15767266b35ae454e1"
 }

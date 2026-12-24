@@ -2,6 +2,7 @@
 //! with which parameters. One TOML file per template in `messaging/server/templates/`, compiled in and
 //! checked at start-up ([`Templates::load`]); the wording is a CMS document ([`crate::copy`]).
 
+pub mod device;
 pub mod params;
 
 use std::collections::BTreeMap;
@@ -17,6 +18,10 @@ pub const FILES: &[(&str, &str)] = &[
     (
         "tiles.rental-expiring.toml",
         include_str!("../../templates/tiles.rental-expiring.toml"),
+    ),
+    (
+        "mosaic.notice.toml",
+        include_str!("../../templates/mosaic.notice.toml"),
     ),
     (
         "platform.invitation.toml",
@@ -86,20 +91,23 @@ impl Category {
 pub enum Channel {
     Inbox,
     Email,
+    /// A notification on the person's mosaic devices.
+    Device,
 }
 
 impl Channel {
-    pub const EXTERNAL: [Self; 1] = [Self::Email];
+    pub const EXTERNAL: [Self; 2] = [Self::Email, Self::Device];
 
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Inbox => "inbox",
             Self::Email => "email",
+            Self::Device => "device",
         }
     }
 
     pub fn parse(s: &str) -> Option<Self> {
-        [Self::Inbox, Self::Email]
+        [Self::Inbox, Self::Email, Self::Device]
             .into_iter()
             .find(|c| c.as_str() == s)
     }
@@ -119,6 +127,8 @@ struct File {
     reach_never_signed_in: bool,
     #[serde(default)]
     link: Option<String>,
+    #[serde(default)]
+    device: Option<device::Target>,
     #[serde(default)]
     params: Vec<Param>,
     #[serde(default)]
@@ -140,6 +150,8 @@ pub struct Template {
     pub reach_never_signed_in: bool,
     /// The `url` parameter the inbox item and the email button point at.
     pub link: Option<String>,
+    /// `[device]`: where a device's notification belongs. Present exactly when `external` has the device.
+    pub device: Option<device::Target>,
     pub params: Vec<Param>,
     /// Sample parameters: tests, the admin preview, "send me a test".
     pub sample: Map<String, Value>,
@@ -235,6 +247,13 @@ impl File {
                 "an invitation must set reach_never_signed_in = true (it only reaches people who never signed in)".into(),
             ));
         }
+        let to_devices = external.contains(&Channel::Device);
+        if to_devices != self.device.is_some() {
+            return Err(bad("channel device and a [device] table go together".into()));
+        }
+        if to_devices && self.category == Category::Invitation {
+            return Err(bad("an invitation never goes to devices".into()));
+        }
         if self.params.len() > limits.params_per_template {
             return Err(bad(format!(
                 "at most {} parameters",
@@ -270,11 +289,14 @@ impl File {
                 p.max_len = Some(limits.param_text_chars);
             }
         }
-        if let Err(problems) = params::check(&params, &self.sample, "ehsandar.dev") {
-            return Err(bad(format!(
-                "the sample is not valid: {}",
-                problems.join(" ")
-            )));
+        let sample = params::check(&params, &self.sample, "ehsandar.dev")
+            .map_err(|problems| bad(format!("the sample is not valid: {}", problems.join(" "))))?;
+        let mut device = self.device;
+        if let Some(d) = &mut device {
+            d.limits = limits.device;
+            d.check_definition(&params).map_err(bad)?;
+            d.resolve(&sample)
+                .map_err(|why| bad(format!("[device] with the sample: {why}")))?;
         }
         Ok(Template {
             id: self.id,
@@ -284,6 +306,7 @@ impl File {
             senders,
             reach_never_signed_in: self.reach_never_signed_in,
             link,
+            device,
             params,
             sample: self.sample,
         })
@@ -487,6 +510,59 @@ tile_url = "https://ehsandar.dev/tiles/@12,40"
             Templates::from_files(&[("other.toml", BASE)], &limits()).is_err(),
             "file name"
         );
+    }
+
+    #[test]
+    fn the_device_table_is_checked() {
+        let base = BASE
+            .replace("\"email\"]", "\"email\", \"device\"]")
+            .replace(
+                "[[params]]\nname = \"x\"",
+                "[device]\napp = \"tiles\"\nroute = \"/at/{{x}}\"\n[[params]]\nname = \"x\"",
+            );
+        let t = one(&base).unwrap();
+        assert_eq!(t.external, vec![Channel::Email, Channel::Device]);
+        let d = t.device.as_ref().unwrap();
+        assert_eq!(d.sound, device::Sound::Notice);
+        let at = |x: i64| d.resolve(&Values::from([("x".into(), ParamValue::Integer(x))]));
+        assert_eq!(at(1234), Ok(("tiles".into(), "/at/1234".into())));
+        let bare = one(&base.replace("route = \"/at/{{x}}\"\n", "")).unwrap();
+        assert_eq!(bare.device.unwrap().route, "/");
+        let long = format!("/{}", "a".repeat(127));
+        for (what, text) in [
+            ("no table", BASE.replace("\"email\"]", "\"device\"]")),
+            ("no channel", base.replace(", \"device\"]", "]")),
+            (
+                "app id",
+                base.replace("\"tiles\"\nroute", "\"Tiles\"\nroute"),
+            ),
+            (
+                "long app id",
+                base.replace("\"tiles\"\nroute", "\"abcdefghijklmnop\"\nroute"),
+            ),
+            ("unknown parameter", base.replace("/at/{{x}}", "/at/{{y}}")),
+            (
+                "a url parameter",
+                base.replace("/at/{{x}}", "/{{tile_url}}"),
+            ),
+            ("malformed", base.replace("/at/{{x}}", "/at/{{X}}")),
+            ("relative route", base.replace("/at/{{x}}", "at/{{x}}")),
+            ("long route", base.replace("/at/{{x}}", &long)),
+            (
+                "unknown sound",
+                base.replace("app = \"tiles\"", "app = \"tiles\"\nsound = \"bang\""),
+            ),
+            (
+                "invitation",
+                base.replace(
+                    "\"transactional\"",
+                    "\"invitation\"\nreach_never_signed_in = true",
+                ),
+            ),
+        ] {
+            assert_ne!(text, base, "{what}");
+            assert!(one(&text).is_err(), "{what}");
+        }
     }
 
     #[test]

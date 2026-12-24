@@ -247,6 +247,12 @@ async fn preferences_are_shown_and_saved(pool: PgPool) {
         text.contains(r#""name":"marketing.email","type":"toggle","value":false"#),
         "{text}"
     );
+    assert!(
+        text.contains("On your mosaic devices")
+            && text.contains(r#""name":"service.device","type":"toggle","value":true"#)
+            && text.contains(r#""name":"marketing.device","type":"toggle","value":false"#),
+        "{text}"
+    );
     let (status, _) = screen(&s, ana, "tiles.inbox.read", "/inbox/preferences").await;
     assert_eq!(
         status,

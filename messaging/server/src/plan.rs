@@ -11,6 +11,8 @@
 //!
 //! Before queueing, a channel's `allow_only` (staging) and suppressions are checked for every category,
 //! and non-transactional emails get the person's unsubscribe link (none without the secret: skipped).
+//! A device notification has neither an address nor such a link; its app and route are checked once the
+//! parameters are in.
 //!
 //! Campaign messages ([`crate::campaigns`]): a cancelled campaign's are skipped; their dispatches go to
 //! `messaging.dispatch.send.<channel>.bulk`; an admin's test is marked `[test]` and, like a transactional message,
@@ -18,8 +20,9 @@
 //!
 //! **Send** (`messaging.dispatch.send.<channel>`, key = `user:channel`): the address as identity has it now (and
 //! not suppressed), the sender of the template's app, the connector's outcome: `sent` (provider id), `failed` (permanent, or the bus's attempts ran out) or
-//! retried. The rendered content is cleared once the dispatch is final; the `dev` connector's is kept in
-//! `dev_outbox`.
+//! retried. A bus message the connector hands back (the device channel's `messaging.device.notify`) is published in
+//! the same transaction. The rendered content is cleared once the dispatch is final, except a sent device
+//! notification's (a line or two, for the admin); the `dev` connector's is kept in `dev_outbox`.
 
 use std::collections::BTreeMap;
 
@@ -36,7 +39,7 @@ use crate::{
     copy::REF_PREFIX,
     identity::{IdentityError, Person},
     jobs::{Services, services},
-    render::{self, Site},
+    render::{self, Email, Site},
     suppressions::{self, Suppress},
     templates::{Category, Channel, params},
     unsubscribe::{self, Unsubscribe},
@@ -161,6 +164,12 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         if let Some(e) = &mut rendered.email {
             e.subject = format!("{TEST_MARK}{}", e.subject);
         }
+        if let Some(Ok(n)) = &mut rendered.device {
+            n.title = render::device::shortened(
+                &format!("{TEST_MARK}{}", n.title),
+                s.config.limits.messaging.device.title_chars,
+            );
+        }
     }
     let body = serde_json::to_value(&rendered.inbox.body).map_err(HandlerError::fatal)?;
     sqlx::query!(
@@ -189,38 +198,20 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     };
     let mut dispatches = Vec::new();
     for &channel in &t.external {
-        let address = Address::Email(person.email.clone());
-        // Non-transactional emails carry the person's unsubscribe link; without a secret, none can.
-        let link = (t.category != Category::Transactional)
-            .then(|| s.config.unsubscribe_secret())
-            .map(|secret| {
-                secret.and_then(|secret| {
-                    let u = Unsubscribe {
-                        user: m.user_id,
-                        category: t.category,
-                        channel,
-                    };
-                    unsubscribe::token(secret, u, unsubscribe::today())
-                        .map(|tok| unsubscribe::url(&s.config.public_origin, &tok))
-                })
-            });
-        let content = match (channel, &rendered.email) {
-            (Channel::Email, Some(e)) => {
-                let mut e = e.clone();
-                if let Some(Some(url)) = &link {
-                    render::email::with_unsubscribe(&mut e, url);
-                }
-                Some(Content::Email(e))
-            }
-            _ => None,
-        };
+        let address = address(channel, m.user_id, &person);
+        let content = match channel {
+            Channel::Inbox => None,
+            Channel::Email => rendered
+                .email
+                .clone()
+                .map(|e| email_content(&s, m.user_id, t.category, e)),
+            Channel::Device => rendered.device.clone().map(|n| n.map(Content::Device)),
+        }
+        .unwrap_or_else(|| Err("nothing rendered for this channel".to_owned()));
         let decision = match (&content, s.connectors.get(channel)) {
-            (None, _) => Err("nothing rendered for this channel".to_owned()),
             (_, None) => Err("channel off".to_owned()),
-            (Some(_), Some(_)) if matches!(link, Some(None)) => {
-                Err("no unsubscribe link (the [unsubscribe] secret is off)".to_owned())
-            }
-            (Some(_), Some(_)) => decide(ctx.tx(), &s, channel, &facts, &address).await?,
+            (Err(why), Some(_)) => Err(why.clone()),
+            (Ok(_), Some(_)) => decide(ctx.tx(), &s, channel, &facts, &address).await?,
         };
         let id = Uuid::now_v7();
         let (status, reason) = match &decision {
@@ -228,7 +219,7 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             Err(r) => ("skipped", Some(r.as_str())),
         };
         let content_json = match (&decision, &content) {
-            (Ok(()), Some(c)) => Some(serde_json::to_value(c).map_err(HandlerError::fatal)?),
+            (Ok(()), Ok(c)) => Some(serde_json::to_value(c).map_err(HandlerError::fatal)?),
             _ => None,
         };
         sqlx::query!(
@@ -277,6 +268,39 @@ pub async fn message_plan(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         "inbox": true,
         "dispatches": dispatches,
     })))
+}
+
+/// Where `channel` reaches the person.
+fn address(channel: Channel, user: Uuid, person: &Person) -> Address {
+    match channel {
+        Channel::Device => Address::Devices(user),
+        Channel::Email | Channel::Inbox => Address::Email(person.email.clone()),
+    }
+}
+
+/// The email as it goes out: a non-transactional one carries the person's unsubscribe link, and without
+/// a secret none can.
+fn email_content(
+    s: &Services,
+    user: Uuid,
+    category: Category,
+    mut email: Email,
+) -> Result<Content, String> {
+    if category != Category::Transactional {
+        let u = Unsubscribe {
+            user,
+            category,
+            channel: Channel::Email,
+        };
+        let token = s
+            .config
+            .unsubscribe_secret()
+            .and_then(|secret| unsubscribe::token(secret, u, unsubscribe::today()))
+            .ok_or("no unsubscribe link (the [unsubscribe] secret is off)")?;
+        let url = unsubscribe::url(&s.config.public_origin, &token);
+        render::email::with_unsubscribe(&mut email, &url);
+    }
+    Ok(Content::Email(email))
 }
 
 /// What [`decide`] looks at.
@@ -466,7 +490,7 @@ pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
         finish(ctx.tx(), dispatch_id, "failed", Some(why), attempts).await?;
         return Ok(Outcome::done_with(json!({ "failed": why })));
     };
-    let address = Address::Email(person.email.clone());
+    let address = address(channel, d.user_id, &person);
     // The address may have changed since planning.
     if suppressions::is_suppressed(&mut *ctx.tx(), channel.as_str(), &address.hash()).await? {
         let why = "the address is suppressed";
@@ -496,7 +520,8 @@ pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             sqlx::query!(
                 "UPDATE dispatches
                     SET status = 'sent', sent_at = now(), provider_id = $2, attempts = $3,
-                        connector = $4, address_masked = $5, address_hash = $6, content = NULL
+                        connector = $4, address_masked = $5, address_hash = $6,
+                        content = CASE WHEN channel = 'device' THEN content END
                   WHERE id = $1",
                 dispatch_id,
                 sent.provider_id,
@@ -507,6 +532,9 @@ pub async fn dispatch_send(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             )
             .execute(&mut *ctx.tx())
             .await?;
+            if let Some(message) = sent.publish {
+                ctx.publish(message).await?;
+            }
             if connector.keeps_outbox() {
                 sqlx::query!(
                     "INSERT INTO dev_outbox (dispatch_id, channel, connector, address_masked, content)

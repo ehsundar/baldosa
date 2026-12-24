@@ -35,10 +35,14 @@ pub const COPY_TEMPLATE: &str = "messaging.copy";
 pub const COPY_REF_PREFIX: &str = "message:";
 
 /// `(message template id, file)` of every message's first wording, from Messaging's directory.
-pub const COPY: [(&str, &str); 5] = [
+pub const COPY: [(&str, &str); 6] = [
     (
         "tiles.rental-expiring",
         include_str!("../../../messaging/server/copy/tiles.rental-expiring.md"),
+    ),
+    (
+        "mosaic.notice",
+        include_str!("../../../messaging/server/copy/mosaic.notice.md"),
     ),
     (
         "platform.invitation",

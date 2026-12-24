@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.dispatch_id, o.channel, o.connector, o.address_masked, o.created_at,\n                  o.content->>'subject' AS subject, m.template\n             FROM dev_outbox o JOIN dispatches d ON d.id = o.dispatch_id\n             JOIN messages m ON m.id = d.message_id\n            ORDER BY o.created_at DESC, o.dispatch_id DESC\n            LIMIT $1 OFFSET $2",
+  "query": "SELECT o.dispatch_id, o.channel, o.connector, o.address_masked, o.created_at,\n                  coalesce(o.content->>'subject', o.content->>'title') AS subject, m.template\n             FROM dev_outbox o JOIN dispatches d ON d.id = o.dispatch_id\n             JOIN messages m ON m.id = d.message_id\n            ORDER BY o.created_at DESC, o.dispatch_id DESC\n            LIMIT $1 OFFSET $2",
   "describe": {
     "columns": [
       {
@@ -92,5 +92,5 @@
       false
     ]
   },
-  "hash": "01d92db2d8b824e347e7fee7465ba9fcd6d049a258aa85c061872576ed16359b"
+  "hash": "fd9125e78d56689da20fbb77205659c68ee2766a5a604bf6c21832a4c7aa3f32"
 }

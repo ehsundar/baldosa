@@ -27,6 +27,9 @@ pub struct CopyFields {
     pub inbox_title: String,
     /// Markdown.
     pub inbox_body: String,
+    /// A device notification's title and text: plain lines.
+    pub push_title: String,
+    pub push_body: String,
 }
 
 /// Whether a field is Markdown (placeholders become escaped text, links may use url parameters) or a
@@ -39,7 +42,7 @@ pub enum FieldKind {
 
 impl CopyFields {
     /// Every field with its name and kind.
-    pub fn fields(&self) -> [(&'static str, &str, FieldKind); 6] {
+    pub fn fields(&self) -> [(&'static str, &str, FieldKind); 8] {
         [
             ("email_subject", &self.email_subject, FieldKind::Line),
             ("email_preheader", &self.email_preheader, FieldKind::Line),
@@ -47,6 +50,8 @@ impl CopyFields {
             ("email_button", &self.email_button, FieldKind::Line),
             ("inbox_title", &self.inbox_title, FieldKind::Line),
             ("inbox_body", &self.inbox_body, FieldKind::Markdown),
+            ("push_title", &self.push_title, FieldKind::Line),
+            ("push_body", &self.push_body, FieldKind::Line),
         ]
     }
 
@@ -66,6 +71,8 @@ impl CopyFields {
             email_button: get("email_button"),
             inbox_title: get("inbox_title"),
             inbox_body: get("inbox_body"),
+            push_title: get("push_title"),
+            push_body: get("push_body"),
         }
     }
 }
@@ -159,6 +166,18 @@ pub fn check(template: &Template, copy: &CopyFields) -> Vec<String> {
             problems.push("email_body: the template sends email, so it needs a body.".into());
         }
     }
+    if template.external.contains(&Channel::Device) {
+        for (field, text) in [
+            ("push_title", &copy.push_title),
+            ("push_body", &copy.push_body),
+        ] {
+            if text.trim().is_empty() {
+                problems.push(format!(
+                    "{field}: the template notifies devices, so it needs one."
+                ));
+            }
+        }
+    }
     if !copy.email_button.trim().is_empty() && template.link.is_none() {
         problems.push("email_button: the template has no link for a button.".into());
     }
@@ -187,6 +206,7 @@ pub const SEEDS: &[(&str, &str)] = &[
         "tiles.rental-expiring",
         include_str!("../copy/tiles.rental-expiring.md"),
     ),
+    ("mosaic.notice", include_str!("../copy/mosaic.notice.md")),
     (
         "platform.invitation",
         include_str!("../copy/platform.invitation.md"),
@@ -272,6 +292,25 @@ mod tests {
         let mut c = good;
         c.email_body = String::new();
         assert_eq!(check(t, &c).len(), 1);
+    }
+
+    #[test]
+    fn device_copy_is_needed_only_by_templates_that_use_it() {
+        let ts = templates();
+        let t = ts.get("mosaic.notice").unwrap();
+        let mut c = parse_seed(seed("mosaic.notice")).unwrap();
+        c.push_title = String::new();
+        c.push_body = " ".into();
+        let problems = check(t, &c);
+        assert_eq!(problems.len(), 2, "{problems:?}");
+        assert!(problems[0].starts_with("push_title") && problems[1].starts_with("push_body"));
+        c.push_title = "{{headline}}".into();
+        c.push_body = "{{nobody}}".into();
+        assert_eq!(check(t, &c).len(), 1);
+        // Older copy of an email template has neither field and stays valid.
+        let email = parse_seed(seed("platform.notice")).unwrap();
+        assert!(email.push_title.is_empty());
+        assert!(check(ts.get("platform.notice").unwrap(), &email).is_empty());
     }
 
     #[test]

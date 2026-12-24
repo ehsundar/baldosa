@@ -30,7 +30,7 @@ use uuid::Uuid;
 use crate::{
     campaigns::{self, Audience, Request},
     error::{ActionError, ApiError, invalid, refused},
-    templates::{ParamType, Template},
+    templates::{Channel, ParamType, Template},
     ui::Ctx,
 };
 
@@ -236,7 +236,7 @@ pub async fn compose(ctx: &Ctx, query: &BTreeMap<String, String>) -> Result<Scre
             ("Category".to_owned(), DisplayValue::text(t.category.as_str())),
         ]),
         caption(format!(
-            "Consent decides at sending time who gets an email; everyone in the audience gets the inbox item. {reach}"
+            "Consent decides at sending time who also gets it outside the inbox; everyone in the audience gets the inbox item. {reach}"
         )),
         form("campaign", fields)
     ]))
@@ -537,9 +537,9 @@ async fn log(
     Ok(())
 }
 
-fn done(text: &str) -> ActionResult {
+fn done(text: impl Into<String>) -> ActionResult {
     ActionResult::ok()
-        .toast(text.to_owned(), Tone::Positive)
+        .toast(text, Tone::Positive)
         .invalidate([super::key()])
 }
 
@@ -705,7 +705,17 @@ async fn test(ctx: &Ctx, me: Uuid, id: Uuid) -> Result<ActionResult, ActionError
     .await?;
     log(&mut tx, me, "campaign.test", id, json!({})).await?;
     tx.commit().await?;
-    Ok(done("A test is on its way to your inbox and email."))
+    let to: Vec<&str> = std::iter::once("inbox")
+        .chain(t.external.iter().map(|c| match c {
+            Channel::Inbox => "inbox",
+            Channel::Email => "email",
+            Channel::Device => "devices",
+        }))
+        .collect();
+    Ok(done(format!(
+        "A test is on its way to your {}.",
+        to.join(" and ")
+    )))
 }
 
 /// Moves a campaign from one of `from` to `to` (recorded as `action`); refused when it is elsewhere.
