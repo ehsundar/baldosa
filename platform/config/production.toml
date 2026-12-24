@@ -19,7 +19,7 @@ filter = "info,sqlx=warn,tower_http=info"
 # What baldosa.service runs (`baldosa serve`), in start order, each with both roles. Adding an app to
 # production or dropping one is this line (and its routes in the Caddyfile); `deploy.sh config` restarts
 # the process.
-apps = ["identity", "tiles", "todos", "cms", "store", "messaging", "bus"]
+apps = ["identity", "tiles", "todos", "cms", "store", "messaging", "mosaic", "bus"]
 
 # --- identity: 8081 public (/auth), 8082 internal ----------------------------------------------------
 [identity]
@@ -106,15 +106,14 @@ url = "postgres://messaging@localhost/baldosa?host=/var/run/postgresql"
 connector = "resend"
 
 # --- mosaic: 8092 public (/mosaic/api) -------------------------------------------------------------------
-# Not live yet. To switch it on, once a release that knows mosaic runs: platform/docs/runbooks/mosaic.md.
-#[mosaic.server]
-#bind = "127.0.0.1:8092"
-#
-#[mosaic.identity]
-#internal_url = "http://127.0.0.1:8082"
-#
-#[mosaic.database]
-#url = "postgres://mosaic@localhost/baldosa?host=/var/run/postgresql"
+[mosaic.server]
+bind = "127.0.0.1:8092"
+
+[mosaic.identity]
+internal_url = "http://127.0.0.1:8082"
+
+[mosaic.database]
+url = "postgres://mosaic@localhost/baldosa?host=/var/run/postgresql"
 
 # --- bus: 8091 public (/bus/api); the admin site's Bus section and the bus's upkeep ---------------------
 [bus.server]
