@@ -115,12 +115,10 @@ internal_url = "http://127.0.0.1:8082"
 [mosaic.database]
 url = "postgres://mosaic@localhost/baldosa?host=/var/run/postgresql"
 
-# The app store (mosaic/docs/apps.md). Switched on after the first release that knows it, because an older
-# binary refuses these keys: remove the `#`, then `just deploy-config` (platform/docs/runbooks/mosaic-apps.md).
-# That also gives mosaic the bucket's keys. Until then the store is empty.
-#[mosaic.public]
-#cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
-#device_cdn = "https://baldosa-cdn.ehsandar.dev"
+# The app store's bucket (mosaic/docs/apps.md); its keys are in the secrets file (deploy.sh, mosaic_storage).
+[mosaic.public]
+cdn_base_url = "https://baldosa-cdn.ehsandar.dev"
+device_cdn = "https://baldosa-cdn.ehsandar.dev"
 
 # --- bus: 8091 public (/bus/api); the admin site's Bus section and the bus's upkeep ---------------------
 [bus.server]
