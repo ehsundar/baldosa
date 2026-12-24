@@ -709,6 +709,16 @@ async fn ads_from_the_cms_are_attached_to_one_tile(pool: PgPool) {
             a
         }
     };
+    // What editors own has no owner, such as the wording of messages. It arrives here too, and is not ours.
+    let wording: SavedDoc = serde_json::from_value(json!({
+        "document_id": Uuid::now_v7(), "template": "messaging.copy", "space": "messaging",
+        "owner_id": null, "version": 1, "hidden": false, "projection": { "inbox_title": "Hello" },
+    }))
+    .unwrap();
+    assert_eq!(
+        apply(wording).await,
+        Applied::Skipped("messaging.copy is not an ad".into())
+    );
     // The CMS's `document.saved`: an ad waits for its tile picture, then becomes a listing whose
     // picture Baldosa renders.
     assert!(matches!(

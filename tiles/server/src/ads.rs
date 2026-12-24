@@ -89,7 +89,8 @@ pub struct Projection {
 pub struct SavedDoc {
     pub document_id: Uuid,
     pub template: String,
-    pub owner_id: Uuid,
+    /// None for what editors own, such as the wording of messages. An ad always has one.
+    pub owner_id: Option<Uuid>,
     pub version: i32,
     #[serde(default)]
     pub hidden: bool,
@@ -116,9 +117,12 @@ pub async fn apply_saved(
     if d.template != TEMPLATE {
         return Ok(Applied::Skipped(format!("{} is not an ad", d.template)));
     }
+    let Some(owner_id) = d.owner_id else {
+        return Ok(Applied::Skipped("an ad without an owner".into()));
+    };
     let owner_known = sqlx::query_scalar!(
         r#"SELECT EXISTS (SELECT 1 FROM members WHERE user_id = $1) AS "e!""#,
-        d.owner_id
+        owner_id
     )
     .fetch_one(&mut *conn)
     .await?;
@@ -134,7 +138,7 @@ pub async fn apply_saved(
     .fetch_optional(&mut *conn)
     .await?;
     if let Some(e) = &existing {
-        if e.owner_id != d.owner_id {
+        if e.owner_id != owner_id {
             return Ok(Applied::Skipped("the ad changed owner".into()));
         }
         if e.cms_version > d.version {
@@ -168,7 +172,7 @@ pub async fn apply_saved(
             "INSERT INTO images (id, owner_id, status) VALUES ($1, $2, 'processing')
              ON CONFLICT (id) DO NOTHING RETURNING id",
             t.id,
-            d.owner_id
+            owner_id
         )
         .fetch_optional(&mut *conn)
         .await?;
@@ -188,7 +192,7 @@ pub async fn apply_saved(
              cms_hidden = EXCLUDED.cms_hidden,
              updated_at = now()",
         d.document_id,
-        d.owner_id,
+        owner_id,
         title,
         accent,
         d.version,
