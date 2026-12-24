@@ -112,6 +112,11 @@ def command(link, text):
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
         line = link.readline().rstrip()
+        # The log may be cut off in the middle of a line, with the answer right after it
+        log, answer, rest = line.partition(b"#SHOT ")
+        if log and answer:
+            print(log.decode(errors="replace"))
+            line = answer + rest
         if line == b"#OK":
             return
         if line.startswith(b"#ERROR"):
