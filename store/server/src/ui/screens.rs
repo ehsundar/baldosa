@@ -100,6 +100,13 @@ pub fn line_badge(status: &str) -> bui::Badge {
     }
 }
 
+/// [`line_badge`] on an order in `order_status`: nothing is on its way before it is paid for, nor after the
+/// payment failed or ran out.
+pub fn order_line_badge(order_status: &str, line_status: &str) -> Option<bui::Badge> {
+    let unpaid = matches!(order_status, "pending" | "failed" | "expired");
+    (!(unpaid && line_status == "pending")).then(|| line_badge(line_status))
+}
+
 /// Why `p` cannot be bought now, if it cannot.
 pub fn unavailable(p: &Product, registry: &Registry, now: OffsetDateTime) -> Option<String> {
     if p.archived {
@@ -422,13 +429,16 @@ pub fn order_facts(o: &Order) -> bui::KeyValue {
     key_value(kv)
 }
 
-/// One row per grant line, with its state.
-pub fn line_rows(lines: &[Line]) -> Vec<bui::Row> {
+/// One row per grant line of an order in `order_status`, with its state.
+pub fn line_rows(order_status: &str, lines: &[Line]) -> Vec<bui::Row> {
     lines
         .iter()
         .map(|l| {
             let detail = l.summary.clone().or_else(|| l.reason.clone());
-            let mut r = row(l.display.title.clone()).badge(line_badge(&l.status));
+            let mut r = row(l.display.title.clone());
+            if let Some(b) = order_line_badge(order_status, &l.status) {
+                r = r.badge(b);
+            }
             if let Some(d) =
                 detail.or_else(|| (!l.display.lines.is_empty()).then(|| l.display.lines.join("\n")))
             {
@@ -483,7 +493,7 @@ async fn order(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         ),
         _ => {}
     }
-    body.push(section("What you get", ui![list(line_rows(&lines))]).into());
+    body.push(section("What you get", ui![list(line_rows(&o.status, &lines))]).into());
     if !docs.is_empty() {
         let rows = docs
             .into_iter()
@@ -718,4 +728,18 @@ async fn dev_checkout(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         .title("Pay")
         .refresh_on([orders_key()])
         .body(body))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nothing_is_on_its_way_before_it_is_paid_for() {
+        for order in ["pending", "failed", "expired"] {
+            assert!(order_line_badge(order, "pending").is_none(), "{order}");
+        }
+        assert!(order_line_badge("paid", "pending").is_some());
+        assert!(order_line_badge("refunded", "revoked").is_some());
+    }
 }

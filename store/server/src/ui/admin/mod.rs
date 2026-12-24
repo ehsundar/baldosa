@@ -28,7 +28,7 @@ use uuid::Uuid;
 
 use super::{
     Ctx, rfc3339,
-    screens::{grant_rows, line_badge, order_badge, order_facts, unavailable},
+    screens::{grant_rows, order_badge, order_facts, order_line_badge, unavailable},
     when,
 };
 use crate::{
@@ -698,14 +698,15 @@ async fn order(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
     let line_rows = lines
         .iter()
         .map(|l| {
-            let mut r = row(format!("{} × {}", l.grant_type, l.quantity))
-                .subtitle(
-                    l.reason
-                        .clone()
-                        .or_else(|| l.summary.clone())
-                        .unwrap_or_else(|| l.display.title.clone()),
-                )
-                .badge(line_badge(&l.status));
+            let mut r = row(format!("{} × {}", l.grant_type, l.quantity)).subtitle(
+                l.reason
+                    .clone()
+                    .or_else(|| l.summary.clone())
+                    .unwrap_or_else(|| l.display.title.clone()),
+            );
+            if let Some(b) = order_line_badge(&o.status, &l.status) {
+                r = r.badge(b);
+            }
             if l.status == "dead" && can_replay {
                 r = r
                     .action(Action::call("admin.order.replay").param("grant_id", l.id.to_string()));
