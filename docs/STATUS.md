@@ -415,7 +415,7 @@ people publish.
 ## Finexito is called Tasks — 2026-12-24 (released as v0.1.19)
 
 A new label everywhere people read it: the web app, admin, landing page, sign-in, email, the CMS's space and the app on the device (version 3). The code name stays `todos`, and the id in mosaic's store `finexito`
-([decision log](decision-log.md)). Tasks 3 is in the store. **To do:** change the name in the CMS where editors own the text: the home page, the first blog post and the wording of the invitation.
+([decision log](decision-log.md)). Tasks 3 is in the store, and the CMS's home page, first blog post and invitation say Tasks.
 
 ## Finexito on the desk — 2026-12-24 (released as v0.1.11)
 
