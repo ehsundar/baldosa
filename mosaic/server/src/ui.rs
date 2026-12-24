@@ -10,7 +10,7 @@ use axum::{
 };
 use bui::{
     ActionResult, Autocapitalise, CoinTokens, Colour, DateStyle, FormValue, Icon, Key, Params,
-    Policy, Presentation, Row, RowLeading, Screen, TextTone, Theme, Tone, build::*,
+    Policy, Presentation, Row, RowLeading, RowTrailing, Screen, TextTone, Theme, Tone, build::*,
 };
 use bui_server::gateway::Caller;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -317,7 +317,10 @@ async fn store_screen(state: &AppState, d: &Device) -> Result<Screen, ApiError> 
         .map(|app| {
             let r = app_row(state, d.id, &app.id, &app.name).subtitle(&app.summary);
             if installed.contains(&app.id) {
-                r.trailing_text("Installed")
+                r.trailing(RowTrailing::Badge {
+                    text: "Installed".to_owned(),
+                    tone: Tone::Positive,
+                })
             } else {
                 r
             }

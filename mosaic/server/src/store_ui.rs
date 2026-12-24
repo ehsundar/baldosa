@@ -9,7 +9,8 @@ use axum::{
     response::Response,
 };
 use bui::{
-    Action, ActionResult, Align, Component, Icon, Key, RowLeading, Screen, TextTone, Tone, build::*,
+    Action, ActionResult, Align, Component, Icon, Key, RowLeading, RowTrailing, Screen, TextTone,
+    Tone, build::*,
 };
 use bui_server::gateway::Caller;
 
@@ -103,7 +104,10 @@ fn home(state: &AppState, offered: &[App], installed: impl Fn(&App) -> bool) -> 
                 .subtitle(&app.summary)
                 .action(Action::navigate(format!("/apps/{}", app.id)));
             if installed(app) {
-                r.trailing_text("Installed")
+                r.trailing(RowTrailing::Badge {
+                    text: "Installed".to_owned(),
+                    tone: Tone::Positive,
+                })
             } else {
                 r
             }

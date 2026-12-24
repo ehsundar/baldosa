@@ -357,24 +357,29 @@ static void add_leading(place_t place, lv_obj_t *row, const cJSON *leading)
 }
 
 // Gives way to the title when both are long
-static void add_trailing_text(lv_obj_t *row, lv_color_t color, const char *text)
+static void add_trailing_text(lv_obj_t *row, lv_color_t color, const char *text, bool below)
 {
+    if (below) {
+        paragraph(row, &ui_font_caption, color, text, false);
+        return;
+    }
     lv_obj_t *label = ui_text(row, &ui_font_body, color, text);
     lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_set_style_max_width(label, TRAILING, 0);
     lv_obj_set_style_max_height(label, lv_font_get_line_height(&ui_font_body), 0);
 }
 
-static void add_trailing(lv_obj_t *row, const cJSON *trailing)
+// `below`: on a line of its own under the subtitle, in small letters
+static void add_trailing(lv_obj_t *row, const cJSON *trailing, bool below)
 {
     char text[128];
     if (is(trailing, "type", "badge")) {
         add_badge(row, trailing);
     } else if (is(trailing, "type", "value")) {
         format_value(text, sizeof(text), get(trailing, "value"), true);
-        add_trailing_text(row, UI_TEXT_2, text);
+        add_trailing_text(row, UI_TEXT_2, text, below);
     } else if (trailing) {
-        add_trailing_text(row, tone_of(trailing, UI_TEXT_2), text_of(trailing, "text"));
+        add_trailing_text(row, tone_of(trailing, UI_TEXT_2), text_of(trailing, "text"), below);
     }
 }
 
@@ -396,7 +401,16 @@ static lv_obj_t *add_row(place_t place, lv_obj_t *group, const cJSON *node)
             add_badge(badges, item);
         }
     }
-    add_trailing(row, get(node, "trailing"));
+    // Next to a picture and a description there is no room for a third column of words. Values are
+    // short and stay on the right, below each other.
+    const cJSON *trailing = get(node, "trailing");
+    if (trailing && !is(trailing, "type", "value") && get(node, "leading") && text_of(node, "subtitle")[0]) {
+        lv_obj_t *last = line(middle, 0);
+        lv_obj_set_style_pad_top(last, 6, 0);
+        add_trailing(last, trailing, true);
+    } else {
+        add_trailing(row, trailing, false);
+    }
     if (is(action, "type", "navigate")) {
         ui_icon(row, &ui_font_icons_32, UI_SURFACE_3, UI_ICON_FORWARD);
     } else if (is(action, "type", "open_url")) {
