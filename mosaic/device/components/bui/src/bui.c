@@ -16,12 +16,18 @@ LV_FONT_DECLARE(bui_font_icons)
 
 static const char *TAG = "bui";
 
-typedef struct {
+#define COLUMN     144 // of a grid: three fit between the margins
+#define TILE       104 // a picture in a grid
+#define PICTURE    124
+#define THUMBNAIL  72  // in a row
+#define TRAILING   220 // widest text at the end of a row
+
+typedef struct bui_view {
     cJSON *document;
     cJSON *forms; // {form id: {input name: value}}
     lv_obj_t *content;
-    bui_action_cb_t on_action;
-    void *user_data;
+    bui_host_t host;
+    bool edited;
 } page_t;
 
 // Where something is being drawn
@@ -29,6 +35,7 @@ typedef struct {
     page_t *page;
     const cJSON *form; // around it, or NULL
     int depth;
+    bool in_grid;
 } place_t;
 
 // What a control belongs to
@@ -143,13 +150,25 @@ static void run(page_t *page, const cJSON *action, const cJSON *form)
         ui_nav_pop();
     } else if (is(action, "type", "submit")) {
         const char *id = text_of(action, "form");
-        page->on_action(action, get(page->forms, id[0] ? id : text_of(form, "id")), page->user_data);
+        page->host.on_action(action, get(page->forms, id[0] ? id : text_of(form, "id")), page->host.user_data);
     } else if (is_any(text_of(action, "type"), known)) {
-        page->on_action(action, NULL, page->user_data);
+        page->host.on_action(action, NULL, page->host.user_data);
     } else if (get(action, "fallback")) {
         run(page, get(action, "fallback"), form);
     } else {
         ui_alert("Not available here", UPDATE);
+    }
+}
+
+// The user changed an input. A form whose own `submit` is for the system acts at once, as settings do. One that
+// belongs to a server waits for its button.
+static void on_edited(const binding_t *binding)
+{
+    const cJSON *submit = get(binding->form, "submit");
+    if (strncmp(text_of(submit, "action_id"), "system.", 7) == 0) {
+        run(binding->page, submit, binding->form);
+    } else {
+        binding->page->edited = true;
     }
 }
 
@@ -243,6 +262,12 @@ static lv_obj_t *paragraph(lv_obj_t *parent, const lv_font_t *font, lv_color_t c
     return label;
 }
 
+static lv_obj_t *add_picture(place_t place, lv_obj_t *parent, const char *url, int size)
+{
+    const bui_host_t *host = &place.page->host;
+    return host->picture ? host->picture(parent, url, size, host->user_data) : NULL;
+}
+
 static void add_icon(lv_obj_t *parent, const char *name, lv_color_t color)
 {
     if (icon_of(name)) {
@@ -303,8 +328,11 @@ static void format_value(char *text, size_t size, const cJSON *value, bool sign)
 
 // ---- Rows ----
 
-static void add_leading(lv_obj_t *row, const cJSON *leading)
+static void add_leading(place_t place, lv_obj_t *row, const cJSON *leading)
 {
+    if (is(leading, "type", "image") && add_picture(place, row, text_of(leading, "url"), THUMBNAIL)) {
+        return;
+    }
     if (is(leading, "type", "avatar")) {
         add_avatar(row, leading);
     } else if (is(leading, "type", "colour")) {
@@ -314,6 +342,15 @@ static void add_leading(lv_obj_t *row, const cJSON *leading)
     }
 }
 
+// Gives way to the title when both are long
+static void add_trailing_text(lv_obj_t *row, lv_color_t color, const char *text)
+{
+    lv_obj_t *label = ui_text(row, &ui_font_body, color, text);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_style_max_width(label, TRAILING, 0);
+    lv_obj_set_style_max_height(label, lv_font_get_line_height(&ui_font_body), 0);
+}
+
 static void add_trailing(lv_obj_t *row, const cJSON *trailing)
 {
     char text[128];
@@ -321,9 +358,9 @@ static void add_trailing(lv_obj_t *row, const cJSON *trailing)
         add_badge(row, trailing);
     } else if (is(trailing, "type", "value")) {
         format_value(text, sizeof(text), get(trailing, "value"), true);
-        ui_text(row, &ui_font_body, UI_TEXT_2, text);
+        add_trailing_text(row, UI_TEXT_2, text);
     } else if (trailing) {
-        ui_text(row, &ui_font_body, tone_of(trailing, UI_TEXT_2), text_of(trailing, "text"));
+        add_trailing_text(row, tone_of(trailing, UI_TEXT_2), text_of(trailing, "text"));
     }
 }
 
@@ -331,7 +368,8 @@ static lv_obj_t *add_row(place_t place, lv_obj_t *group, const cJSON *node)
 {
     const cJSON *action = get(node, "action"), *item;
     lv_obj_t *row = ui_row_box(group, action ? on_tap : NULL, action ? bind(place, group, node) : NULL);
-    add_leading(row, get(node, "leading"));
+    lv_obj_set_style_text_align(row, LV_TEXT_ALIGN_LEFT, 0); // also inside something centred
+    add_leading(place, row, get(node, "leading"));
     lv_obj_t *middle = column(row, 2);
     lv_obj_set_flex_grow(middle, 1);
     paragraph(middle, &ui_font_body, UI_TEXT, text_of(node, "title"), false);
@@ -436,10 +474,15 @@ static void set_input(page_t *page, const cJSON *form, const char *name, cJSON *
     }
 }
 
+static void set_toggle(const binding_t *binding, bool on)
+{
+    set_input(binding->page, binding->form, text_of(binding->node, "name"), cJSON_CreateBool(on));
+}
+
 static void on_toggle(int on, void *user_data)
 {
-    binding_t *binding = user_data;
-    set_input(binding->page, binding->form, text_of(binding->node, "name"), cJSON_CreateBool(on));
+    set_toggle(user_data, on);
+    on_edited(user_data);
 }
 
 static void draw_toggle(place_t place, lv_obj_t *parent, const cJSON *node)
@@ -448,7 +491,7 @@ static void draw_toggle(place_t place, lv_obj_t *parent, const cJSON *node)
     lv_obj_t *row = ui_row_switch(ui_group(parent, NULL), text_of(node, "label"), flag(node, "value"), on_toggle,
                                   binding);
     ui_set_enabled(row, !flag(node, "disabled"));
-    on_toggle(flag(node, "value"), binding);
+    set_toggle(binding, flag(node, "value"));
 }
 
 static void on_choice(lv_event_t *event)
@@ -463,6 +506,7 @@ static void on_choice(lv_event_t *event)
     }
     const char *name = lv_obj_get_user_data(group);
     set_input(binding->page, binding->form, name, cJSON_CreateString(text_of(binding->node, "value")));
+    on_edited(binding);
 }
 
 static void draw_choice(place_t place, lv_obj_t *parent, const cJSON *node)
@@ -488,7 +532,8 @@ static void draw_choice(place_t place, lv_obj_t *parent, const cJSON *node)
     }
 }
 
-static void step(binding_t *binding, int direction)
+// Returns false at either end
+static bool step(binding_t *binding, int direction)
 {
     const cJSON *node = binding->node;
     const char *name = text_of(node, "name");
@@ -496,15 +541,25 @@ static void step(binding_t *binding, int direction)
     double low = number_of(node, "min", 0), high = number_of(node, "max", 0);
     double value = number_of(values, name, number_of(node, "value", low)) + direction * number_of(node, "step", 1);
     char text[32];
-    if (value >= low && value <= high) {
-        set_input(binding->page, binding->form, name, cJSON_CreateNumber(value));
-        bui_format_number(text, sizeof(text), value, false);
-        lv_label_set_text(binding->label, text);
+    if (value < low || value > high) {
+        return false;
+    }
+    set_input(binding->page, binding->form, name, cJSON_CreateNumber(value));
+    bui_format_number(text, sizeof(text), value, false);
+    lv_label_set_text(binding->label, text);
+    return true;
+}
+
+static void on_step(lv_event_t *event, int direction)
+{
+    binding_t *binding = lv_event_get_user_data(event);
+    if (step(binding, direction)) {
+        on_edited(binding);
     }
 }
 
-static void on_minus(lv_event_t *event) { step(lv_event_get_user_data(event), -1); }
-static void on_plus(lv_event_t *event) { step(lv_event_get_user_data(event), 1); }
+static void on_minus(lv_event_t *event) { on_step(event, -1); }
+static void on_plus(lv_event_t *event) { on_step(event, 1); }
 
 static void draw_stepper(place_t place, lv_obj_t *parent, const cJSON *node)
 {
@@ -622,9 +677,12 @@ static void draw_empty_state(place_t place, lv_obj_t *parent, const cJSON *node)
     draw_optional_button(place, box, node);
 }
 
-// The device cannot decode the bucket's pictures yet, so it shows the description
-static void draw_image(lv_obj_t *parent, const cJSON *node)
+// Shows the description of pictures that the host does not have
+static void draw_image(place_t place, lv_obj_t *parent, const cJSON *node)
 {
+    if (add_picture(place, parent, text_of(node, "url"), place.in_grid ? TILE : PICTURE)) {
+        return;
+    }
     lv_obj_t *box = card(parent);
     lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_text_align(box, LV_TEXT_ALIGN_CENTER, 0);
@@ -636,6 +694,30 @@ static void draw_image(lv_obj_t *parent, const cJSON *node)
 }
 
 // ---- Layout ----
+
+static bool is_grid(const cJSON *node)
+{
+    return flag(node, "wrap") && is(cJSON_GetArrayItem(get(node, "children"), 0), "type", "card");
+}
+
+// Cards in a line that wraps are tiles, three to a line, as on the home screen
+static void draw_grid(place_t place, lv_obj_t *parent, const cJSON *node)
+{
+    lv_obj_t *box = line(parent, 0);
+    lv_obj_set_style_pad_row(box, UI_MARGIN, 0);
+    lv_obj_set_flex_align(box, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+    place.in_grid = true;
+    const cJSON *card;
+    cJSON_ArrayForEach(card, get(node, "children")) {
+        lv_obj_t *tile = column(box, UI_GAP_S);
+        lv_obj_set_width(tile, COLUMN);
+        lv_obj_set_flex_align(tile, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+        lv_obj_set_style_text_align(tile, LV_TEXT_ALIGN_CENTER, 0);
+        lv_obj_set_style_opa(tile, LV_OPA_60, LV_STATE_PRESSED);
+        make_tappable(place, tile, card);
+        draw_children(place, tile, get(card, "children"), false);
+    }
+}
 
 static void draw_stack(place_t place, lv_obj_t *parent, const cJSON *node)
 {
@@ -703,7 +785,9 @@ static void draw(place_t place, lv_obj_t *parent, const cJSON *node, bool side_b
     }
 
     char text[64];
-    if (strcmp(type, "vstack") == 0 || strcmp(type, "hstack") == 0) {
+    if (strcmp(type, "hstack") == 0 && is_grid(node)) {
+        draw_grid(place, parent, node);
+    } else if (strcmp(type, "vstack") == 0 || strcmp(type, "hstack") == 0) {
         draw_stack(place, parent, node);
     } else if (strcmp(type, "section") == 0) {
         draw_section(place, parent, node);
@@ -732,7 +816,7 @@ static void draw(place_t place, lv_obj_t *parent, const cJSON *node, bool side_b
     } else if (strcmp(type, "rich_text") == 0) {
         draw_rich_text(place, parent, node);
     } else if (strcmp(type, "image") == 0) {
-        draw_image(parent, node);
+        draw_image(place, parent, node);
     } else if (strcmp(type, "badge") == 0) {
         add_badge(parent, node);
     } else if (strcmp(type, "avatar") == 0) {
@@ -801,17 +885,35 @@ static void on_deleted(lv_event_t *event)
     free(page);
 }
 
-bool bui_page_push(const char *json, size_t size, bui_action_cb_t on_action, void *user_data)
+bui_view_t *bui_view_create(lv_obj_t *content, const bui_host_t *host)
 {
-    cJSON *document = cJSON_ParseWithLength(json, size);
-    if (!text_of(document, "id")[0] || !text_of(document, "route")[0] || !get(document, "presentation")) {
+    page_t *page = calloc(1, sizeof(*page));
+    LV_ASSERT_MALLOC(page);
+    page->content = content;
+    page->host = *host;
+    lv_obj_add_event_cb(content, on_deleted, LV_EVENT_DELETE, page);
+    return page;
+}
+
+static bool is_screen(const cJSON *document)
+{
+    return text_of(document, "id")[0] && text_of(document, "route")[0] && get(document, "presentation");
+}
+
+bool bui_view_show(bui_view_t *page, cJSON *document)
+{
+    if (!is_screen(document)) {
         cJSON_Delete(document);
         return false;
     }
-    page_t *page = malloc(sizeof(*page));
-    LV_ASSERT_MALLOC(page);
-    *page = (page_t){document, cJSON_CreateObject(), ui_page_push(text_of(document, "title")), on_action, user_data};
-    lv_obj_add_event_cb(page->content, on_deleted, LV_EVENT_DELETE, page);
+    int scrolled = lv_obj_get_scroll_y(page->content);
+    lv_obj_clean(page->content); // before the document, which its objects refer to
+    cJSON_Delete(page->document);
+    cJSON_Delete(page->forms);
+    page->document = document;
+    page->forms = cJSON_CreateObject();
+    page->edited = false;
+    ui_page_set_title(page->content, text_of(document, "title"));
 
     // The screen is too small to keep the toolbar and the footer in view
     place_t place = {.page = page};
@@ -820,5 +922,22 @@ bool bui_page_push(const char *json, size_t size, bui_action_cb_t on_action, voi
         draw_children(place, line(page->content, UI_GAP), get(document, "toolbar"), true);
     }
     draw_children(place, page->content, get(document, "footer"), false);
+    lv_obj_update_layout(page->content);
+    lv_obj_scroll_to_y(page->content, scrolled, LV_ANIM_OFF);
     return true;
+}
+
+bool bui_view_is_edited(const bui_view_t *page)
+{
+    return page->edited;
+}
+
+bool bui_page_push(const char *json, size_t size, bui_action_cb_t on_action, void *user_data)
+{
+    cJSON *document = cJSON_ParseWithLength(json, size);
+    if (!is_screen(document)) {
+        cJSON_Delete(document);
+        return false;
+    }
+    return bui_view_show(bui_view_create(ui_page_push(""), &(bui_host_t){on_action, NULL, user_data}), document);
 }

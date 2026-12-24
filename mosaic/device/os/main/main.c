@@ -2,20 +2,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "account.h"
 #include "apps.h"
 #include "box_system.h"
 #include "bui.h"
 #include "esp_heap_caps.h"
 #include "loader.h"
-#include "pages.h"
+#include "packages.h"
+#include "runtime.h"
+#include "sync.h"
+#include "system.h"
 
-void pages_refresh(void)
-{
-    home_refresh();
-    settings_page_refresh();
-    store_page_refresh();
-    app_page_refresh();
-}
+#define FIRST_SYNC_MS 3000 // after the start, so that the launcher is there first
 
 // ---- Console commands, used by ./dev ----
 
@@ -41,14 +39,19 @@ static uint8_t *receive(size_t size)
     return data;
 }
 
-// Install a package: "push SIZE"
+// Install an app or a module: "push SIZE"
 static void on_push(const char *args)
 {
     size_t size = atoi(args);
-    loader_go_home();
+    runtime_go_home();
     uint8_t *package = receive(size);
     if (package) {
-        const char *problem = apps_install(package, size, NULL);
+        bool changed = true;
+        const char *problem = package[0] == '{' ? packages_install(NULL, (char *)package, size, NULL, &changed)
+                                                : apps_install(package, size);
+        if (problem == NULL && !changed) {
+            problem = "the board has a newer version, or this one in its firmware";
+        }
         free(package);
         if (problem) {
             printf("#FAILED %s\n", problem);
@@ -64,11 +67,11 @@ static void print_action(const cJSON *action, const cJSON *values, void *user_da
     cJSON_free(form);
 }
 
-// Show a BUI document: "screen SIZE". Its actions are only printed, see mosaic/docs/platform.md.
+// Show a BUI document: "screen SIZE". Its actions are only printed.
 static void on_screen(const char *args)
 {
     size_t size = atoi(args);
-    loader_go_home();
+    runtime_go_home();
     char *json = (char *)receive(size);
     if (json && !bui_page_push(json, size, print_action, NULL)) {
         printf("#FAILED not a BUI screen\n");
@@ -78,34 +81,65 @@ static void on_screen(const char *args)
 
 static void on_open(const char *args)
 {
-    if (!loader_open(args)) {
-        printf("#FAILED cannot open '%s'\n", args);
+    if (packages_find(args) || apps_find(args)) {
+        runtime_open(args);
+    } else {
+        printf("#FAILED there is no '%s'\n", args);
     }
 }
 
-static void on_home(const char *args) { loader_go_home(); }
+static void on_home(const char *args) { runtime_go_home(); }
+static void on_sync(const char *args) { sync_start(false); }
 
 static void on_apps(const char *args)
 {
+    for (int i = 0; i < packages_count(); i++) {
+        const package_t *app = packages_get(i);
+        printf("%s, version %d, %u bytes%s%s\n", app->id, app->version, (unsigned)app->size,
+               app->system ? ", system" : "", app->downloaded ? ", downloaded" : "");
+    }
     for (int i = 0; i < apps_count(); i++) {
         const manifest_t *app = apps_get(i);
-        printf("%s, version %d, API %d, %d bytes\n", app->id, app->version, app->api, app->size);
+        printf("%s, version %d, module for API %d, %d bytes\n", app->id, app->version, app->api, app->size);
     }
     printf("%d KB free\n", apps_free_kb());
 }
 
-static void show_address(const char *name, const char *args, const char *fallback)
+static void on_platform_address(const char *args)
 {
     if (args[0]) {
-        box_shared_set_text(name, args);
+        box_shared_set_text("platform", args);
+        account_moved();
     }
     char address[160];
-    box_shared_get_text(name, address, sizeof(address), fallback);
-    printf("%s: %s\n", name, address);
+    box_shared_get_text("platform", address, sizeof(address), "https://ehsandar.dev");
+    printf("platform: %s\n", address);
 }
 
-static void on_store_address(const char *args) { show_address("store", args, "not set"); }
-static void on_platform_address(const char *args) { show_address("platform", args, "https://ehsandar.dev"); }
+// ---- Start ----
+
+// An app that crashed or hung has restarted the board. If it was one of the system's own that came from the bucket,
+// the version in the firmware takes over, or the device might never get past it.
+static void report_crash(void)
+{
+    const char *name, *id = loader_crashed(&name);
+    if (id == NULL) {
+        return;
+    }
+    bool reverted = packages_revert(id);
+    char title[48];
+    snprintf(title, sizeof(title), "%s stopped", name);
+    ui_alert(title, reverted ? "It ran into a problem. An older version is used instead."
+                             : "It ran into a problem and was closed.");
+}
+
+static void on_first_sync(lv_timer_t *timer)
+{
+    char names[BOX_WIFI_MAX][BOX_WIFI_NAME_SIZE];
+    if (box_wifi_names(names) > 0) {
+        sync_start(false);
+    }
+}
 
 void app_main(void)
 {
@@ -113,15 +147,19 @@ void app_main(void)
 
     box_lock();
     apps_init();
-    ui_nav_root(home_create());
-    box_home_set(loader_go_home);
+    packages_init();
     loader_init();
+    system_init();
+    report_crash();
+    runtime_start();
+    box_home_set(runtime_go_home);
+    lv_timer_set_repeat_count(lv_timer_create(on_first_sync, FIRST_SYNC_MS, NULL), 1);
     box_console_add("push", on_push);
     box_console_add("screen", on_screen);
     box_console_add("open", on_open);
     box_console_add("home", on_home);
     box_console_add("apps", on_apps);
-    box_console_add("store", on_store_address);
+    box_console_add("sync", on_sync);
     box_console_add("platform", on_platform_address);
     box_unlock();
 }

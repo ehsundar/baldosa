@@ -10,9 +10,10 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 
 | Path | Contents |
 | --- | --- |
-| `os/` | The system firmware, the only ESP-IDF project: home screen, store, app manager and app loader |
-| `apps/<name>/` | One small loadable module per app. **Read `docs/apps.md`**. `apps/hello` is the starter that `./dev new` copies |
-| `store/` | Local copy of the app store, git-ignored. Made by `./dev publish`. Not the platform's store service (`/store` in the root) |
+| `../apps/<name>/` | Apps made of BUI screens, one `app.json` each, the launcher, settings and store too. **Read `docs/apps.md`** |
+| `../contracts/` | What the system offers to apps (`system.json`) and how placeholders work (`template.json`): the server and the firmware are held to both |
+| `os/` | The system firmware, the only ESP-IDF project: `runtime.c` runs apps, `system.c` is what they can use, `packages.c` and `sync.c` keep them, `loader.c` runs modules |
+| `apps/<name>/` | Native modules, for what BUI cannot draw. **Read `docs/modules.md`**. `apps/hello` is the starter that `./dev new` copies |
 | `board/` | Hardware settings (`sdkconfig.defaults`), partition layout and the tools behind `./dev` |
 | `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
 | `components/box/` | System library (`box_*`): storage, sound, clock, screen dimming, KEY button, battery, shared settings, console. `box.h` is for apps, `box_system.h` (Wi-Fi and more) only for `os/`. **Read `docs/system.md`** |
@@ -24,7 +25,7 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 | `firmware/factory/` | The original Waveshare app. Do not modify |
 | `backup/` | Private full dump of the board, git-ignored. Never delete or commit |
 
-The server (`mosaic/server`, crate `mosaic`) and the website (`mosaic/web`) follow the root `CLAUDE.md` and `kit/docs/app-template.md`; their design is `docs/pairing.md`.
+The server (`mosaic/server`, crate `mosaic`) and the website (`mosaic/web`) follow the root `CLAUDE.md` and `kit/docs/app-template.md`; their design is `docs/pairing.md` and `docs/apps.md`.
 
 Decisions about mosaic are ADRs in the repository's `docs/adr/`, from ADR-0045.
 
@@ -33,14 +34,13 @@ Decisions about mosaic are ADRs in the repository's `docs/adr/`, from ADR-0045.
 Run them in `mosaic/device/`, or as `just device <command>` from the repository root.
 
 ```bash
-./dev new <app>             # create an app from the starter
+./dev run <app>             # an app of mosaic/apps: install over USB, open. Check it: just run mosaic check mosaic/apps/<app>
+./dev new <app>             # create a native module from the starter; the next three are for modules too
 ./dev build <app>           # compile into a package
 ./dev run <app> [seconds]   # compile, install over USB, open, then show logs (default 10 s)
-./dev test <app>            # run the app's tests on this Mac
-./dev icon <app>            # make icon.png from icon.svg, see docs/apps.md
-./dev publish <app>         # put it into the local store
+./dev test <app>            # run the app's tests on this Mac; also: test os, test bui
+./dev icon <app>            # make icon.png from icon.svg, see docs/modules.md
 ./dev build os              # compile the system; also: run os, clean os
-./dev serve                 # offer the local store to the board, runs until stopped
 ./dev wifi                  # list saved networks; also: wifi add, wifi remove <name>
 ./dev logs [seconds]        # restart the board and show logs
 ./dev shot [file.png]       # save what is on the screen
@@ -63,20 +63,27 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 5. Ask the user to confirm what that cannot show: sound, real touch, smoothness of animations, brightness and colours on the panel. Do not claim those work before they do.
 6. Commit.
 
+## Rules for apps made of BUI screens
+
+- Start here. Write a module only for what BUI cannot draw.
+- Raise `version` in `app.json` with every change that is released: the server publishes our apps when it starts, but only newer ones.
+- BUI gets no hardware. A new ability of the device is a value, a service or a sheet in `system.c`, behind a permission: `docs/apps.md` §4.
+- Changing `system.json` or the placeholder rules means changing both sides. `./dev test os` and `cargo test -p mosaic` run the shared cases.
+
 ## Shared components first
 
-- Build every app on `ui` and `box`. Look in `ui.h` and `box.h` before writing any UI or system code, and do not style raw LVGL widgets in an app.
+- Build every module on `ui` and `box`. Look in `ui.h` and `box.h` before writing any UI or system code, and do not style raw LVGL widgets in an app.
 - If something is missing and another app could use it, add it to the shared component rather than to the app, then document it in the header and in `docs/ui.md` or `docs/system.md`. Do not add options nobody uses yet.
 - Follow the Apple-style design rules in `docs/ui.md`, and use only the colours, fonts and spacing defined in `ui.h`.
 - `ui` must stay free of hardware code. `box` may use `ui`, never the other way round.
 - Shared components are part of the system: after changing one, run `./dev run os`. After changing `ui.h`, `box.h`, `os/main/exports.txt` or LVGL, follow the comment at `BOX_API` in `box.h`, because installed apps depend on them.
 - Keep an app's rules and calculations in plain C files without LVGL or ESP-IDF, so `./dev test` can check them. See `apps/pomodoro`.
 
-## Rules for app code
+## Rules for module code
 
 - `app_main()` runs in the LVGL task, like every callback. Call `ui_nav_root()` and return; never block.
 - Save what should survive in `LV_EVENT_DELETE` of the root screen. Free your own `malloc()` memory.
-- Apps can only use what the system exports, see `docs/apps.md`. Raise `version` in `app.json` before publishing a change.
+- Modules can only use what the system exports, see `docs/modules.md`.
 
 ## Rules for system code
 
@@ -87,6 +94,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 - Put large buffers in PSRAM with `heap_caps_malloc(size, MALLOC_CAP_SPIRAM)`; internal RAM is scarce.
 - The partition layout is `board/partitions.csv`. Changing it erases installed apps and settings on every board.
 - `wifi.local.json` holds the owner's Wi-Fi networks for `./dev run os`. It is git-ignored: never commit it or print its passwords.
+- Requests are jobs of `net.c`, never an HTTP client of your own.
 - Wi-Fi belongs to the system. Neither apps nor the store handle networks or passwords.
 - Settings go in `board/sdkconfig.defaults`. Run `./dev clean os` after changing it. Never edit or commit the generated `sdkconfig`.
 - Add libraries in `os/main/idf_component.yml` and commit the resulting `dependencies.lock`.

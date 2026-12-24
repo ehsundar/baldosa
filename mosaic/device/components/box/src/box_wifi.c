@@ -89,16 +89,25 @@ bool box_wifi_remove(const char *name)
     return save(networks);
 }
 
-void box_wifi_print(void)
+int box_wifi_names(char names[BOX_WIFI_MAX][BOX_WIFI_NAME_SIZE])
 {
     network_t networks[BOX_WIFI_MAX];
     load(networks);
     int count = 0;
     for (int i = 0; i < BOX_WIFI_MAX; i++) {
         if (networks[i].name[0]) {
-            printf("%s\n", networks[i].name);
-            count++;
+            strlcpy(names[count++], networks[i].name, BOX_WIFI_NAME_SIZE);
         }
+    }
+    return count;
+}
+
+void box_wifi_print(void)
+{
+    char names[BOX_WIFI_MAX][BOX_WIFI_NAME_SIZE];
+    int count = box_wifi_names(names);
+    for (int i = 0; i < count; i++) {
+        printf("%s\n", names[i]);
     }
     printf("%d of %d networks saved\n", count, BOX_WIFI_MAX);
 }

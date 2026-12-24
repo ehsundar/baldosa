@@ -1,13 +1,19 @@
-// Runs one app at a time. Call with the LVGL lock held.
+// Runs native modules, one at a time. Call with the LVGL lock held.
 #pragma once
 
 #include <stdbool.h>
 
-// Prepares the loader. If an app crashed or hung just before this start, tells the user.
 void loader_init(void);
 
-// Load an installed app and call its app_main(). Tells the user if that fails, and returns false.
+// Remember what is running, in memory that survives a crash. NULL for nothing in particular.
+void loader_mark(const char *id, const char *name);
+
+// The app that was running if the board just restarted because of a crash or a hang. NULL if not. Both texts are
+// valid until something else is marked.
+const char *loader_crashed(const char **name);
+
+// Load an installed module and call its app_main(). Tells the user if that fails, and returns false.
 bool loader_open(const char *id);
 
-// Leave the app, or the system's own pages, and show the home screen.
-void loader_go_home(void);
+// Unload the module, if there is one. Its screens must be gone already.
+void loader_close(void);

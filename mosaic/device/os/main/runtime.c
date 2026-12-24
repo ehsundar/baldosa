@@ -1,0 +1,663 @@
+#include "runtime.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "account.h"
+#include "apps.h"
+#include "box_system.h"
+#include "bui.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "loader.h"
+#include "net.h"
+#include "packages.h"
+#include "sync.h"
+#include "system.h"
+#include "template.h"
+#include "tile.h"
+
+#define TICK_MS    250
+#define ROUTE_SIZE 128
+#define MAX_PAGES  9 // the UI kit has room for 12, with the launcher and the system's own pages
+#define ICONS_MAX  24 // pictures loaded for one screen
+
+static const char *TAG = "runtime";
+
+typedef struct page {
+    struct page *next;
+    app_t *app;
+    unsigned serial; // jobs know the page by this, because it may be gone when they are done
+    char route[ROUTE_SIZE];
+    lv_obj_t *content;
+    bui_view_t *view;
+    const cJSON *screen; // in the package. NULL if it comes from the app's server
+    cJSON *params;       // of the route
+    char *shown;         // the document on the screen as text, to see if anything has changed
+    cJSON *refresh;      // `refresh` of the document on the screen
+    cJSON *received;     // from the server, not drawn yet
+    bool visible, loading, stale;
+} page_t;
+
+static page_t *pages;
+static unsigned last_serial;
+static app_t *launcher, *current; // `current` is NULL while the launcher or a module is in front
+static unsigned current_serial;   // counts the apps that were opened
+static bool launcher_changed, dirty;
+static int waiting;
+static char after_pairing[16]; // app to open once the device has an owner
+
+static void open_page(app_t *app, const char *route);
+static void run_action(page_t *page, const cJSON *action, const cJSON *values);
+
+// ---- Reading JSON ----
+
+static const cJSON *get(const cJSON *node, const char *key)
+{
+    return cJSON_GetObjectItemCaseSensitive(node, key);
+}
+
+static const char *text_of(const cJSON *node, const char *key)
+{
+    const char *text = cJSON_GetStringValue(get(node, key));
+    return text ? text : "";
+}
+
+static bool is(const cJSON *node, const char *key, const char *value)
+{
+    return strcmp(text_of(node, key), value) == 0;
+}
+
+// ---- Apps ----
+
+static app_t *load_app(const package_t *package)
+{
+    app_t *app = calloc(1, sizeof(*app));
+    LV_ASSERT_MALLOC(app);
+    strlcpy(app->id, package->id, sizeof(app->id));
+    strlcpy(app->name, package->name, sizeof(app->name));
+    app->version = package->version;
+    app->system = package->system;
+    app->package = cJSON_Duplicate(package->json, true);
+    app->data = system_load(package->id);
+    return app;
+}
+
+static void free_app(app_t *app)
+{
+    cJSON_Delete(app->package);
+    cJSON_Delete(app->data);
+    free(app);
+}
+
+// Without `current`, the launcher is in front. Its crash is worth knowing too, if it is a downloaded one.
+static void close_current(void)
+{
+    if (current) {
+        box_app_end();
+        free_app(current);
+        current = NULL;
+        after_pairing[0] = '\0';
+    }
+    box_home_show_bar(false);
+    loader_mark(launcher->id, launcher->name);
+}
+
+static void on_last_page_gone(void *serial)
+{
+    if (current && current_serial == (uintptr_t)serial) {
+        close_current();
+    }
+}
+
+void runtime_go_home(void)
+{
+    ui_nav_home(); // a module's code must still exist here, because it may handle LV_EVENT_DELETE
+    loader_close();
+    close_current();
+}
+
+static void open_app(const package_t *package, const char *route)
+{
+    runtime_go_home();
+    current = load_app(package);
+    current_serial++;
+    box_app_begin(current->id);
+    loader_mark(current->id, current->name);
+    open_page(current, route);
+    box_home_show_bar(true);
+}
+
+static void open_now(void *arg)
+{
+    char *id = arg;
+    const package_t *package = packages_find(id);
+    if (strcmp(id, launcher->id) == 0) {
+        runtime_go_home();
+    } else if (package && is(package->json, "requires", "account") && !account_owner()[0]) {
+        open_app(packages_find("settings"), "/account");
+        strlcpy(after_pairing, id, sizeof(after_pairing));
+    } else if (package) {
+        open_app(package, "/");
+    } else if (apps_find(id)) {
+        runtime_go_home();
+        if (loader_open(id)) {
+            box_home_show_bar(true);
+        } else {
+            loader_mark(launcher->id, launcher->name);
+        }
+    } else {
+        ui_alert("Not installed", "The app is not on this device yet.");
+    }
+    free(id);
+}
+
+void runtime_open(const char *id)
+{
+    char *copy = strdup(id);
+    if (copy) {
+        lv_async_call(open_now, copy);
+    }
+}
+
+void runtime_app_changed(const char *id)
+{
+    launcher_changed |= launcher && strcmp(id, launcher->id) == 0;
+    dirty = true;
+}
+
+void runtime_refresh(void)
+{
+    dirty = true;
+}
+
+// ---- Routes ----
+
+// Does "/apps/timer" match "/apps/:id"? Puts the parts with a name into `params`.
+static bool matches(const char *pattern, const char *route, cJSON *params)
+{
+    while (*pattern && *route && *route != '?') {
+        if (*pattern == ':') {
+            char name[32], value[ROUTE_SIZE];
+            size_t name_length = strcspn(++pattern, "/"), length = strcspn(route, "/?");
+            if (length == 0 || name_length >= sizeof(name)) {
+                return false;
+            }
+            snprintf(name, sizeof(name), "%.*s", (int)name_length, pattern);
+            snprintf(value, sizeof(value), "%.*s", (int)length, route);
+            cJSON_DeleteItemFromObjectCaseSensitive(params, name);
+            cJSON_AddStringToObject(params, name, value);
+            pattern += name_length;
+            route += length;
+        } else if (*pattern++ != *route++) {
+            return false;
+        }
+    }
+    return *pattern == '\0' && (*route == '\0' || *route == '?');
+}
+
+static const cJSON *find_screen(const app_t *app, const char *route, cJSON **params)
+{
+    const cJSON *screen;
+    cJSON_ArrayForEach(screen, get(app->package, "screens")) {
+        cJSON *found = cJSON_CreateObject();
+        if (matches(screen->string, route, found)) {
+            *params = found;
+            return screen;
+        }
+        cJSON_Delete(found);
+    }
+    return NULL;
+}
+
+// ---- Drawing ----
+
+static lv_obj_t *draw_picture(lv_obj_t *parent, const char *url, int size, void *user_data)
+{
+    // Only icons of apps, which are at .../apps/<id>/icon.png in the bucket
+    char id[16];
+    if (strncmp(url, RUNTIME_ICON, strlen(RUNTIME_ICON)) == 0) {
+        strlcpy(id, url + strlen(RUNTIME_ICON), sizeof(id));
+    } else {
+        const char *folder = strstr(url, "/apps/");
+        if (folder == NULL || sscanf(folder, "/apps/%15[a-z0-9_]/icon.png", id) != 1) {
+            return NULL;
+        }
+    }
+    const uint16_t *icon = packages_icon(id);
+    if (icon == NULL && apps_find(id)) {
+        icon = apps_find(id)->icon;
+    }
+    return icon ? tile_create(parent, size, icon) : NULL;
+}
+
+static void show(page_t *page, cJSON *document)
+{
+    if (!text_of(document, "title")[0]) {
+        cJSON_DeleteItemFromObjectCaseSensitive(document, "title");
+        cJSON_AddStringToObject(document, "title", page->app->name);
+    }
+    cJSON_Delete(page->refresh);
+    page->refresh = cJSON_Duplicate(get(document, "refresh"), true);
+    if (!bui_view_show(page->view, document)) {
+        ESP_LOGE(TAG, "%s%s is not a screen", page->app->id, page->route);
+    }
+}
+
+// Fill in the placeholders, and draw if the result is another one
+static void update(page_t *page)
+{
+    cJSON *data = system_get_data(page->app, page->params);
+    cJSON *document = template_expand(page->screen, data);
+    cJSON_Delete(data);
+    const char *defaults[][2] = {{"id", page->app->id}, {"route", page->route}, {"presentation", "push"}};
+    for (int i = 0; i < 3; i++) {
+        if (get(document, defaults[i][0]) == NULL) {
+            cJSON_AddStringToObject(document, defaults[i][0], defaults[i][1]);
+        }
+    }
+    char *text = cJSON_PrintUnformatted(document);
+    if (text && page->shown && strcmp(text, page->shown) == 0) {
+        cJSON_free(text);
+        cJSON_Delete(document);
+        return;
+    }
+    cJSON_free(page->shown);
+    page->shown = text;
+    show(page, document);
+}
+
+// A screen of the system's own on a page of an app: while loading, or instead of what cannot be loaded
+static void show_note(page_t *page, const char *problem)
+{
+    cJSON *document = cJSON_Parse(
+        problem ? "{\"id\":\"note\",\"route\":\"/\",\"presentation\":\"push\",\"body\":[{\"type\":\"empty_state\","
+                  "\"icon\":\"warning\",\"button\":{\"label\":\"Try again\",\"action\":{\"type\":\"refresh\",\"keys\":[\"*\"]}}}]}"
+                : "{\"id\":\"note\",\"route\":\"/\",\"presentation\":\"push\",\"body\":[{\"type\":\"empty_state\"}]}");
+    cJSON *state = cJSON_GetArrayItem(get(document, "body"), 0);
+    cJSON_AddStringToObject(state, "title", problem ? problem : "Loading");
+    show(page, document);
+}
+
+// ---- Screens and actions of an app's server ----
+
+typedef struct {
+    unsigned page;
+    bool as_device;
+    char url[256];
+    char *body; // for an action. NULL for a screen
+} request_t;
+
+static page_t *find_page(unsigned serial)
+{
+    for (page_t *page = pages; page; page = page->next) {
+        if (page->serial == serial) {
+            return page;
+        }
+    }
+    return NULL;
+}
+
+// Load the icons of apps that a screen shows and the device does not have
+static void load_icons(const cJSON *node, const char *base, int *left)
+{
+    const char *folder = strstr(text_of(node, "url"), "/apps/");
+    char id[16], url[224];
+    if (folder && *left > 0 && sscanf(folder, "/apps/%15[a-z0-9_]/icon.png", id) == 1) {
+        box_lock();
+        bool known = packages_icon(id) != NULL;
+        box_unlock();
+        if (!known) {
+            (*left)--;
+            snprintf(url, sizeof(url), "%s/%s/icon.png", base, id);
+            net_answer_t answer = net_request(&(net_request_t){.url = url});
+            if (answer.status == 200 && answer.data) {
+                packages_keep_icon(id, (const uint8_t *)answer.data, answer.size);
+            }
+            free(answer.data);
+        }
+    }
+    const cJSON *child;
+    if (cJSON_IsObject(node) || cJSON_IsArray(node)) {
+        cJSON_ArrayForEach(child, node) {
+            load_icons(child, base, left);
+        }
+    }
+}
+
+static bool shares_key(const cJSON *keys, const cJSON *others)
+{
+    const cJSON *key, *other;
+    cJSON_ArrayForEach(key, keys) {
+        cJSON_ArrayForEach(other, others) {
+            if (cJSON_Compare(key, other, true)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void invalidate(const app_t *app, const cJSON *keys)
+{
+    for (page_t *page = pages; page; page = page->next) {
+        if (page->app == app && page->screen == NULL && shares_key(get(page->refresh, "keys"), keys)) {
+            page->stale = true;
+        }
+    }
+}
+
+static void take_result(page_t *page, const cJSON *result)
+{
+    const char *message = text_of(get(result, "banner"), "text");
+    if (is(result, "status", "ok")) {
+        run_action(page, get(result, "then"), NULL); // first, so that screens are loaded after what it does
+        invalidate(page->app, get(result, "invalidate"));
+        return;
+    }
+    if (is(result, "status", "invalid") && get(result, "field_errors")) {
+        const char *error = cJSON_GetStringValue(get(result, "field_errors")->child);
+        message = error ? error : message;
+    }
+    ui_alert("Not done", message[0] ? message : "Something went wrong.");
+}
+
+static void remote_job(void *arg)
+{
+    request_t *request = arg;
+    const char *problem = net_join();
+    const char *token = problem ? NULL : account_token();
+    net_answer_t answer = {0};
+    cJSON *json = NULL;
+    if (token) {
+        answer = net_request(&(net_request_t){
+            .method = request->body ? "POST" : NULL,
+            .url = request->url,
+            .body = request->body,
+            .token = token,
+            .as_device = request->as_device,
+        });
+        json = answer.data ? cJSON_ParseWithLength(answer.data, answer.size) : NULL;
+    }
+    if (answer.status == 409) {
+        account_lost(); // the one conflict there is: this device has another owner, or none
+    }
+    if (answer.status == 200 && json && !request->body) {
+        char base[160];
+        int left = ICONS_MAX;
+        box_lock();
+        box_shared_get_text("packages", base, sizeof(base), "");
+        box_unlock();
+        load_icons(json, base, &left);
+    }
+
+    box_lock();
+    if (problem == NULL && (answer.status != 200 || json == NULL)) {
+        const char *message = text_of(get(json, "error"), "message");
+        problem = !account_owner()[0] ? "This device is not paired."
+                  : message[0]        ? message
+                                      : "The server cannot be reached.";
+    }
+    page_t *page = find_page(request->page);
+    if (page && request->body) {
+        if (problem) {
+            ui_alert("Not done", problem);
+        } else {
+            take_result(page, json);
+        }
+    } else if (page) {
+        page->loading = false;
+        cJSON_Delete(page->received);
+        page->received = NULL;
+        if (problem == NULL) {
+            page->received = json;
+            json = NULL;
+        } else if (page->refresh == NULL) { // what is there already is better than a message
+            page->received = cJSON_CreateString(problem);
+        }
+    } else if (request->body && problem == NULL) {
+        sync_start(false); // the user has left before the answer, so do what it would have done
+    }
+    if (request->body) {
+        runtime_wait(false);
+    }
+    dirty = true;
+    box_unlock();
+    cJSON_Delete(json);
+    free(answer.data);
+    free(request->body);
+    free(request);
+}
+
+// Takes `body` over
+static void ask_server(page_t *page, const char *what, const char *path, char *body)
+{
+    const char *server = text_of(page->app->package, "server");
+    request_t *request = calloc(1, sizeof(*request));
+    if (request == NULL || server[0] != '/'
+        || snprintf(request->url, sizeof(request->url), "%s/%s%s", server, what, path) >= sizeof(request->url)) {
+        free(request);
+        cJSON_free(body);
+        ui_alert("Not available here", "Update the device to see this.");
+        return;
+    }
+    request->page = page->serial;
+    request->as_device = strncmp(server, "/mosaic/api/", 12) == 0; // no other app may learn the device's secret
+    request->body = body;
+    if (body) {
+        runtime_wait(true);
+    } else {
+        page->loading = true;
+    }
+    net_start(remote_job, request);
+}
+
+// ---- Actions ----
+
+static void call(page_t *page, const char *id, cJSON *params)
+{
+    if (strncmp(id, "system.", 7) == 0) {
+        const char *problem = system_call(page->app, id, params);
+        if (problem) {
+            ui_alert("Not possible", problem);
+        }
+        dirty = true;
+    } else {
+        char path[80];
+        snprintf(path, sizeof(path), "/%.70s", id);
+        ask_server(page, "actions", path, cJSON_PrintUnformatted(params));
+    }
+}
+
+static void run_action(page_t *page, const cJSON *action, const cJSON *values)
+{
+    if (is(action, "type", "navigate")) {
+        open_page(page->app, text_of(action, "route"));
+    } else if (is(action, "type", "dismiss")) {
+        ui_nav_pop();
+    } else if (is(action, "type", "call") || is(action, "type", "submit")) {
+        const cJSON *given = get(action, "params"), *item;
+        cJSON *params = given    ? cJSON_Duplicate(given, true)
+                        : values ? cJSON_Duplicate(values, true)
+                                 : cJSON_CreateObject();
+        cJSON_ArrayForEach(item, get(action, "extra")) {
+            cJSON_DeleteItemFromObjectCaseSensitive(params, item->string);
+            cJSON_AddItemToObject(params, item->string, cJSON_Duplicate(item, true));
+        }
+        call(page, text_of(action, "action_id"), params);
+        cJSON_Delete(params);
+    } else if (is(action, "type", "refresh")) {
+        if (strcmp(cJSON_GetStringValue(cJSON_GetArrayItem(get(action, "keys"), 0)) ?: "", "*") == 0) {
+            page->stale = true; // from show_note()
+        }
+        invalidate(page->app, get(action, "keys"));
+    } else if (action) {
+        ui_alert("Not available here", "This works on the website only.");
+    }
+}
+
+static void on_action(const cJSON *action, const cJSON *values, void *user_data)
+{
+    if (waiting == 0) {
+        run_action(user_data, action, values);
+    }
+}
+
+// ---- Pages ----
+
+static void on_deleted(lv_event_t *event)
+{
+    page_t *page = lv_event_get_user_data(event);
+    bool last = true;
+    for (page_t **link = &pages; *link;) {
+        if (*link == page) {
+            *link = page->next;
+        } else {
+            last &= (*link)->app != page->app;
+            link = &(*link)->next;
+        }
+    }
+    if (last && page->app == current) {
+        lv_async_call(on_last_page_gone, (void *)(uintptr_t)current_serial);
+    }
+    cJSON_Delete(page->params);
+    cJSON_Delete(page->refresh);
+    cJSON_Delete(page->received);
+    cJSON_free(page->shown);
+    free(page);
+}
+
+static void open_page(app_t *app, const char *route)
+{
+    int count = 0;
+    for (const page_t *page = pages; page; page = page->next) {
+        count++;
+    }
+    if (count >= MAX_PAGES || route[0] != '/' || strlen(route) >= ROUTE_SIZE) {
+        ESP_LOGW(TAG, "%s: cannot open '%s'", app->id, route);
+        return;
+    }
+    page_t *page = calloc(1, sizeof(*page));
+    LV_ASSERT_MALLOC(page);
+    page->app = app;
+    page->serial = ++last_serial;
+    strlcpy(page->route, route, sizeof(page->route));
+    page->screen = find_screen(app, route, &page->params);
+    page->content = pages ? ui_page_push(app->name) : ui_page_root(app->name);
+    page->next = pages;
+    pages = page;
+    page->view = bui_view_create(page->content, &(bui_host_t){on_action, draw_picture, page});
+    lv_obj_add_event_cb(page->content, on_deleted, LV_EVENT_DELETE, page);
+    if (page->screen) {
+        update(page);
+    } else {
+        show_note(page, NULL);
+        cJSON_Delete(page->refresh);
+        page->refresh = NULL;
+        ask_server(page, "screens", route, NULL);
+    }
+}
+
+static void on_appear(page_t *page, bool first)
+{
+    if (!cJSON_IsTrue(get(page->refresh, "on_appear"))) {
+        return;
+    }
+    const cJSON *key;
+    cJSON_ArrayForEach(key, get(page->refresh, "keys")) {
+        if (page->screen && cJSON_IsString(key)) {
+            system_refresh(page->app, key->valuestring);
+        }
+    }
+    if (page->screen == NULL && !first) {
+        page->stale = true;
+    }
+}
+
+// Drawing deletes everything on a page: not under a finger, a dialog that refers to it, or unsent input
+static bool may_draw(const page_t *page)
+{
+    for (lv_indev_t *indev = lv_indev_get_next(NULL); indev; indev = lv_indev_get_next(indev)) {
+        if (lv_indev_get_state(indev) == LV_INDEV_STATE_PRESSED || lv_indev_get_scroll_obj(indev)) {
+            return false;
+        }
+    }
+    return lv_obj_get_child_count(lv_layer_top()) == 0 && !bui_view_is_edited(page->view);
+}
+
+// A newer launcher from the bucket
+static void replace_launcher(page_t *page)
+{
+    app_t *old = launcher;
+    launcher = load_app(packages_find(old->id));
+    launcher_changed = false;
+    page->app = launcher;
+    cJSON_Delete(page->params);
+    page->params = NULL;
+    page->screen = find_screen(launcher, "/", &page->params);
+    free_app(old);
+    loader_mark(launcher->id, launcher->name);
+}
+
+static void on_tick(lv_timer_t *timer)
+{
+    static int ticks;
+    bool second = ++ticks % (1000 / TICK_MS) == 0;
+    page_t *front = NULL;
+    for (page_t *page = pages; page; page = page->next) {
+        bool visible = lv_obj_get_screen(page->content) == lv_screen_active();
+        if (visible && !page->visible) {
+            on_appear(page, page->shown == NULL && page->refresh == NULL);
+            dirty = true;
+        }
+        page->visible = visible;
+        front = visible ? page : front;
+    }
+    if (after_pairing[0] && account_owner()[0]) {
+        runtime_open(after_pairing);
+        after_pairing[0] = '\0';
+        return;
+    }
+    if (front == NULL || !(dirty || second || front->stale) || !may_draw(front)) {
+        return;
+    }
+    dirty = false;
+    if (launcher_changed && front->app == launcher && front->next == NULL) {
+        replace_launcher(front);
+    }
+    if (front->screen) {
+        update(front);
+        return;
+    }
+    if (front->received) {
+        cJSON *received = front->received;
+        front->received = NULL;
+        if (cJSON_IsString(received)) {
+            show_note(front, received->valuestring);
+            cJSON_Delete(received);
+        } else {
+            show(front, received);
+        }
+    }
+    if (front->stale && !front->loading) {
+        front->stale = false;
+        ask_server(front, "screens", front->route, NULL);
+    }
+}
+
+void runtime_wait(bool begin)
+{
+    waiting += begin ? 1 : -1;
+    for (page_t *page = pages; page; page = page->next) {
+        lv_obj_set_style_opa(page->content, waiting ? LV_OPA_50 : LV_OPA_COVER, 0);
+    }
+    dirty = true;
+}
+
+void runtime_start(void)
+{
+    launcher = load_app(packages_find("home"));
+    loader_mark(launcher->id, launcher->name);
+    open_page(launcher, "/");
+    lv_timer_create(on_tick, TICK_MS, NULL);
+}

@@ -4,10 +4,15 @@ The Baldosa platform on a device: a small operating system with an app store for
 
 ## Apps
 
-Apps are modules of about 50 KB that the system downloads and runs. See [apps and the store](docs/apps.md).
+An app is one JSON file of BUI screens, without code. The device gets apps from the store and keeps them up to date. See [apps](docs/apps.md).
+
+- **Home, Settings and Store**: the system's own, updated like any other app
+- **Timer** and **Counter**
+
+What needs code is a [native module](docs/modules.md), installed over USB:
 
 - **[Pomodoro](device/apps/pomodoro/README.md)**: focus timer with breaks, pause, skip and weekly statistics
-- **Hello**: the starter that new apps are copied from
+- **Hello**: the starter that new modules are copied from
 
 They share an Apple-style [UI kit](docs/ui.md) and a [system library](docs/system.md).
 
@@ -33,14 +38,13 @@ Write the system to the board. **This replaces the original firmware and its set
 Then install an app over USB:
 
 ```bash
-./dev run pomodoro
+./dev run timer
 ```
-
-Create your own with `./dev new my_app`.
 
 ## Docs
 
-- [Apps and the store](docs/apps.md): writing, packaging and publishing apps
+- [Apps](docs/apps.md): writing and publishing them, what the system offers, updates and installs
+- [Native modules](docs/modules.md): apps in C
 - [UI kit](docs/ui.md): design rules and components
 - [System library](docs/system.md): storage, sound, clock and more, plus operating the board from a computer
 - [mosaic on the platform](docs/platform.md): how it joins Baldosa through BUI and the platform sign-in

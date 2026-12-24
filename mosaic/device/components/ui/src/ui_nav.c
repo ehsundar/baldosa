@@ -60,10 +60,13 @@ static void on_gesture(lv_event_t *event)
     }
 }
 
-lv_obj_t *ui_page_push(const char *title)
+// Returns the content, whose user data is the label of the title
+static lv_obj_t *create_page(const char *title, bool can_go_back)
 {
     lv_obj_t *screen = ui_screen();
-    lv_obj_add_event_cb(screen, on_gesture, LV_EVENT_GESTURE, NULL);
+    if (can_go_back) {
+        lv_obj_add_event_cb(screen, on_gesture, LV_EVENT_GESTURE, NULL);
+    }
 
     lv_obj_t *content = ui_box(screen);
     lv_obj_set_size(content, lv_pct(100), lv_pct(100));
@@ -94,13 +97,35 @@ lv_obj_t *ui_page_push(const char *title)
     lv_obj_set_style_bg_main_opa(bar, LV_OPA_90, 0);
     lv_obj_set_style_bg_grad_opa(bar, LV_OPA_50, 0);
     ui_blur_behind(bar, content);
-    lv_obj_t *back = ui_icon_button(bar, UI_ICON_BACK, 64, on_back, NULL);
-    lv_obj_align(back, LV_ALIGN_TOP_LEFT, UI_CORNER, UI_CORNER);
-    lv_obj_t *label = ui_text(bar, &ui_font_title, UI_TEXT, title);
-    lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
-    lv_obj_set_size(label, 480 - 100 - UI_MARGIN, lv_font_get_line_height(&ui_font_title));
-    lv_obj_align_to(label, back, LV_ALIGN_OUT_RIGHT_MID, UI_GAP, 0);
-
-    ui_nav_push(screen);
+    lv_obj_t *label = ui_text(bar, can_go_back ? &ui_font_title : &ui_font_headline, UI_TEXT, title);
+    if (can_go_back) {
+        lv_obj_t *back = ui_icon_button(bar, UI_ICON_BACK, 64, on_back, NULL);
+        lv_obj_align(back, LV_ALIGN_TOP_LEFT, UI_CORNER, UI_CORNER);
+        lv_label_set_long_mode(label, LV_LABEL_LONG_MODE_DOTS);
+        lv_obj_set_size(label, 480 - 100 - UI_MARGIN, lv_font_get_line_height(&ui_font_title));
+        lv_obj_align_to(label, back, LV_ALIGN_OUT_RIGHT_MID, UI_GAP, 0);
+    } else {
+        lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 18);
+    }
+    lv_obj_set_user_data(content, label);
     return content;
+}
+
+lv_obj_t *ui_page_push(const char *title)
+{
+    lv_obj_t *content = create_page(title, true);
+    ui_nav_push(lv_obj_get_screen(content));
+    return content;
+}
+
+lv_obj_t *ui_page_root(const char *title)
+{
+    lv_obj_t *content = create_page(title, false);
+    ui_nav_root(lv_obj_get_screen(content));
+    return content;
+}
+
+void ui_page_set_title(lv_obj_t *content, const char *title)
+{
+    lv_label_set_text(lv_obj_get_user_data(content), title);
 }

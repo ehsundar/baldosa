@@ -1,18 +1,20 @@
 # mosaic on the platform
 
 **Summary.** mosaic is a client of the Baldosa platform, next to the web and iOS. Its system firmware draws BUI screens
-with the device's own UI kit, is paired with a person from both sides, and then shows any platform app without
-installing anything. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-lives-in-this-repository.md) (one repository),
-[ADR-0048](../../docs/adr/0048-bui-on-the-device.md) (BUI), [ADR-0049](../../docs/adr/0049-device-sign-in.md) (pairing).
+with the device's own UI kit, is paired with a person from both sides, and then installs apps from the store,
+which are BUI screens as well. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-lives-in-this-repository.md) (one repository),
+[ADR-0048](../../docs/adr/0048-bui-on-the-device.md) (BUI), [ADR-0049](../../docs/adr/0049-device-sign-in.md) (pairing),
+[ADR-0050](../../docs/adr/0050-mosaic-apps-are-bui-packages.md) (apps).
 
 ## Two kinds of app on the device
 
-| | Platform app | Module |
+| | [App](apps.md) | [Module](modules.md) |
 |---|---|---|
-| Example | Finexito | Pomodoro |
-| Its screens | BUI from the server | C code using `ui` and `box` |
-| Works offline | No | Yes |
-| Reaches the device | By itself, once the person may use it | From the device's app store ([apps](apps.md)) |
+| Example | Launcher, settings, store, Timer | Pomodoro |
+| Its screens | BUI, from its package or from a server | C code using `ui` and `box` |
+| Works offline | Yes, the screens in its package | Yes |
+| Can do | What its permissions say | Anything the board can |
+| Reaches the device | From the store; the system's own with the firmware | Over USB |
 
 ## Steps
 
@@ -21,15 +23,17 @@ installing anything. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-lives-in-t
 | 1. Draw BUI documents | Built: [`components/bui`](../device/components/bui) |
 | 2. Pairing (ADR-0049, [pairing](pairing.md)): the server and the website | Live since 2026-12-24 |
 | 2b. Pairing on the device: Settings, Account | Built |
-| 3. Fetch screens and send actions over HTTPS, with idempotency keys and results | Not started |
-| 4. Finexito on the home screen; checkbox rows (BUI 1.1) | Not started |
-| 5. Pictures in a format the device can decode; text input | Not started |
-| 6. The device's app store served by the platform, with signed packages | Not started |
+| 3. Fetch screens and send actions over HTTPS, with idempotency keys and results | Built, used by the store |
+| 4. Apps as packages of BUI screens; the store, installs and updates (ADR-0050) | Built; not released |
+| 5. Finexito as an app; checkbox rows (BUI 1.1) | Not started. A device's token is good for mosaic's own API only (ADR-0049) |
+| 6. Pictures besides icons; text input | Not started |
+| 7. Other people's apps: review and signatures | Not started |
 
 ## The BUI renderer
 
-[`bui.h`](../device/components/bui/include/bui.h) has one function: `bui_page_push()` opens a document as a page. The renderer
+[`bui.h`](../device/components/bui/include/bui.h) draws a document into a page, and draws it again when it changes. The renderer
 handles `dismiss` and `confirm` dialogs itself and hands every other action to its caller, with the form's values for `submit`.
+The caller is [`runtime.c`](../device/os/main/runtime.c), which runs apps.
 
 How BUI looks here, where it differs from the web:
 
@@ -37,7 +41,8 @@ How BUI looks here, where it differs from the web:
 - Neighbouring rows form one card, as in a list.
 - `choice` is always a list with a tick. `stepper` has a minus and a plus button.
 - A list with `next` ends in **Show more**, which opens the next page.
-- Text fields show their value and submit it unchanged. Pictures show their description.
+- Text fields show their value and submit it unchanged. Icons of apps are drawn; other pictures show their description.
+- What a package may rely on beyond that is in [Apps §2](apps.md#2-screens). A `toast` is not shown yet.
 - Dates are shown in UTC, and relative dates as a date, until the device knows its time zone.
 - Unknown components show their `fallback`, or "Update the device to see this".
 
@@ -47,7 +52,7 @@ Show any document over USB, from `mosaic/device/`:
 ./dev screen ../../bui/contracts/bui-fixtures/component.button.json
 ```
 
-Actions are printed to the console, because step 3 does not exist yet. Open every shared fixture on the board, which fails
+Its actions are only printed to the console. Open every shared fixture on the board, which fails
 if one does not open or crashes the board:
 
 ```bash

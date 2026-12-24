@@ -83,6 +83,12 @@ void ui_nav_home(void);
 // Returns its scrolling content column. To clean up, handle LV_EVENT_DELETE on that.
 lv_obj_t *ui_page_push(const char *title);
 
+// The same as the first screen, see ui_nav_root(): with a small title in the middle and no way back.
+lv_obj_t *ui_page_root(const char *title);
+
+// For the content of either. A page keeps its title there, so do not use its user data.
+void ui_page_set_title(lv_obj_t *content, const char *title);
+
 // ---- Controls --------------------------------------------------------------------------------
 
 // Round icon button. Its colours can be changed later with ui_icon_button_set().

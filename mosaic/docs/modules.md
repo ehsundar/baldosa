@@ -1,6 +1,8 @@
-# Apps, packages and the store
+# Native modules
 
-An app is a small module with only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../device/os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0046](../../docs/adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md).
+Most apps are BUI screens and need no code: see [apps](apps.md). A module is an app in C, for what BUI cannot draw, such as Pomodoro's ring. It can do anything the board can, so modules are not in the store: they are installed over USB.
+
+A module has only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../device/os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0046](../../docs/adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md).
 
 ## An app's folder
 
@@ -26,11 +28,11 @@ rm apps/my_app/icon.svg && ./dev icon my_app timer '#FF453A'
 ./dev run my_app
 ```
 
-`run` installs over USB, so it needs neither Wi-Fi nor the store. Icon names are on [phosphoricons.com](https://phosphoricons.com).
+`run` installs over USB. Icon names are on [phosphoricons.com](https://phosphoricons.com).
 
 ## Icons
 
-Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to update `icon.png`. The system's own icons are in `os/main/icons`; `./dev icon os` updates those.
+Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to update `icon.png`. Icons of apps made of BUI screens are drawn the same way.
 
 - Fill the whole square and leave the corners alone: the system rounds them.
 - Use a vertical gradient as background, lighter at the top, and one large object of about 80 pixels in front of it with a soft shadow. The existing icons share the same shadow.
@@ -62,28 +64,6 @@ The build fails with a list if an app uses anything else. FreeRTOS tasks, networ
 ## Package format
 
 `<id>.app` consists of `MAPP`, the length of the JSON as a 32-bit little-endian number, the JSON, zeros up to a multiple of 4 bytes, and a stripped ELF file. The JSON holds `id`, `name`, `summary`, `version`, `api` and `icon`: 124 × 124 pixels in RGB565, little-endian, row by row, in Base64. Older packages have 64 × 64 opacities of a white picture instead, and a `color` behind it. The system still shows those.
-
-## The store
-
-The store is a folder of plain files: `catalog.json` and the packages. The catalogue lists the same JSON for every app, plus `file`, `size` and `sha256`. Any web server can offer it, including an S3 bucket. The board loads at most 1 MB, which is enough for about 24 apps because every entry includes its icon.
-
-```bash
-./dev publish pomodoro
-```
-
-```bash
-./dev serve
-```
-
-`publish` writes to `store/`, which git ignores. `serve` offers that folder in the local network on port 8080 and saves its address on the board. The Mac's address can change, so run it again if the store cannot be reached.
-
-To move to S3, upload the contents of `store/`, make them readable and set the address:
-
-```bash
-./dev send "store https://example-bucket.s3.eu-central-1.amazonaws.com"
-```
-
-**Before offering it to other people**, packages need signatures. An app can do anything the board can, and the checksum only detects damaged downloads, not a manipulated store.
 
 ## Looking up a crash
 

@@ -3,7 +3,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_heap_caps.h"
-#include "pages.h"
+#include "tile.h"
 
 typedef struct {
     lv_image_dsc_t image;

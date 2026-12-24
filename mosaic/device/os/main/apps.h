@@ -1,4 +1,5 @@
-// App manager: installed apps are packages in /files/apps. See docs/apps.md for the format.
+// Native modules: installed ones are packages in /files/apps. See docs/modules.md for the format. Apps made of BUI
+// screens are in packages.h.
 // Call with the LVGL lock held unless noted otherwise.
 #pragma once
 
@@ -13,9 +14,9 @@ int apps_count(void);
 const manifest_t *apps_get(int index);
 const manifest_t *apps_find(const char *id);
 
-// Check and store a complete package, replacing an older version. `sha256` may be NULL.
+// Check and store a complete package, replacing an older version.
 // Returns NULL, or what went wrong. Slow; can be called with or without the lock.
-const char *apps_install(const uint8_t *package, size_t size, const char *sha256);
+const char *apps_install(const uint8_t *package, size_t size);
 
 // Also deletes the app's data.
 void apps_remove(const char *id);

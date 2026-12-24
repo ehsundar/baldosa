@@ -1,4 +1,4 @@
-// What the system knows about an app. The same JSON describes it in packages and in the catalogue.
+// What the system knows about a native module (mosaic/docs/modules.md). Apps made of BUI screens are in packages.h.
 #pragma once
 
 #include <stdbool.h>
@@ -17,9 +17,10 @@ typedef struct {
     int api;        // BOX_API it was built with
     uint16_t icon[ICON_SIZE * ICON_SIZE]; // RGB565, fills the whole square
     int size;       // of the package in bytes
-    char sha256[65]; // only in the catalogue, in hexadecimal
-    char file[64];   // only in the catalogue
 } manifest_t;
+
+// a-z, 0-9 and _, starting with a letter, at most 15 characters
+bool manifest_id_is_valid(const char *id);
 
 // Returns false if anything required is missing or invalid.
 bool manifest_parse(const cJSON *json, manifest_t *manifest);

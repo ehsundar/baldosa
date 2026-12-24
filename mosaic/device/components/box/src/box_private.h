@@ -18,13 +18,7 @@ void box_console_begin_app(void);
 void box_home_init(void);
 void box_touch_init(void);
 
-int box_sound_volume(void);
-void box_sound_set_volume(int percent);
-int box_screen_brightness(void);
-void box_screen_set_brightness(int percent, bool save);
 bool box_screen_is_off(void);
-bool box_screen_always_on(void);
-void box_screen_set_always_on(bool on);
 void box_key_simulate(bool long_press);
 
 // Chips on the shared I2C bus

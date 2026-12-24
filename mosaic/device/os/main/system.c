@@ -1,0 +1,475 @@
+#include "system.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include "account.h"
+#include "apps.h"
+#include "box_system.h"
+#include "esp_app_desc.h"
+#include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "packages.h"
+#include "sync.h"
+
+#define SAVED_MAX   4096 // bytes of JSON per app
+#define TIMER_MAX_S (24 * 60 * 60)
+#define BATTERY_MS  10000 // reading it uses the bus that the touch screen needs
+
+static const char *TAG = "system";
+
+// ---- Permissions ----
+
+static bool may(const app_t *app, const char *permission)
+{
+    static const char *const for_system[] = {"settings", "wifi", "apps", "pairing"};
+    for (int i = 0; i < sizeof(for_system) / sizeof(for_system[0]); i++) {
+        if (strcmp(permission, for_system[i]) == 0 && !app->system) {
+            return false;
+        }
+    }
+    const cJSON *item;
+    cJSON_ArrayForEach(item, cJSON_GetObjectItemCaseSensitive(app->package, "permissions")) {
+        if (cJSON_IsString(item) && strcmp(item->valuestring, permission) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// ---- Parameters ----
+
+static const char *text_of(const cJSON *params, const char *key)
+{
+    const char *text = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(params, key));
+    return text ? text : "";
+}
+
+static int number_of(const cJSON *params, const char *key, int otherwise)
+{
+    const cJSON *item = cJSON_GetObjectItemCaseSensitive(params, key);
+    return cJSON_IsNumber(item) ? item->valueint : otherwise;
+}
+
+// ---- Timer: one for the whole device. It goes on when the app is closed ----
+
+static struct {
+    int64_t end_us; // 0 if none is running
+    char label[40];
+} countdown;
+
+static void on_second(lv_timer_t *timer)
+{
+    if (countdown.end_us && esp_timer_get_time() >= countdown.end_us) {
+        countdown.end_us = 0;
+        box_screen_wake();
+        box_sound_play(BOX_SOUND_DOWN);
+        ui_alert(countdown.label[0] ? countdown.label : "Timer", "Time is up.");
+        runtime_refresh();
+    }
+}
+
+static const char *start_timer(app_t *app, const cJSON *params)
+{
+    int64_t seconds = 60LL * number_of(params, "minutes", 0) + number_of(params, "seconds", 0);
+    if (seconds < 1 || seconds > TIMER_MAX_S) {
+        return "A timer can run for a second to a day.";
+    }
+    countdown.end_us = esp_timer_get_time() + seconds * 1000000;
+    strlcpy(countdown.label, text_of(params, "label"), sizeof(countdown.label));
+    return NULL;
+}
+
+static const char *stop_timer(app_t *app, const cJSON *params)
+{
+    countdown.end_us = 0;
+    return NULL;
+}
+
+// ---- What an app saves ----
+
+static void get_path(char path[48], const char *id)
+{
+    snprintf(path, 48, SYSTEM_DATA_FOLDER "/%s.json", id);
+}
+
+cJSON *system_load(const char *id)
+{
+    char path[48];
+    get_path(path, id);
+    cJSON *data = NULL;
+    FILE *file = fopen(path, "rb");
+    char *text = file ? heap_caps_malloc(SAVED_MAX, MALLOC_CAP_SPIRAM) : NULL;
+    if (text) {
+        data = cJSON_ParseWithLength(text, fread(text, 1, SAVED_MAX, file));
+    }
+    free(text);
+    if (file) {
+        fclose(file);
+    }
+    if (!cJSON_IsObject(data)) {
+        cJSON_Delete(data);
+        data = cJSON_CreateObject();
+    }
+    return data;
+}
+
+void system_forget(const char *id)
+{
+    char path[48];
+    get_path(path, id);
+    unlink(path);
+}
+
+// Keeps `changed` if it could be saved
+static const char *save(app_t *app, cJSON *changed)
+{
+    char path[48], temporary[56];
+    get_path(path, app->id);
+    snprintf(temporary, sizeof(temporary), "%s.new", path);
+    char *text = cJSON_PrintUnformatted(changed);
+    size_t size = text ? strlen(text) : 0;
+    const char *problem = NULL;
+    if (size == 0 || size > SAVED_MAX) {
+        problem = "The app wants to save too much.";
+    } else {
+        FILE *file = fopen(temporary, "wb");
+        bool written = file && fwrite(text, 1, size, file) == size;
+        written = file && fclose(file) == 0 && written;
+        problem = written && rename(temporary, path) == 0 ? NULL : "Not enough storage.";
+    }
+    cJSON_free(text);
+    if (problem) {
+        cJSON_Delete(changed);
+    } else {
+        cJSON_Delete(app->data);
+        app->data = changed;
+    }
+    return problem;
+}
+
+static void put(cJSON *object, const char *key, cJSON *value)
+{
+    cJSON_DeleteItemFromObjectCaseSensitive(object, key);
+    cJSON_AddItemToObject(object, key, value);
+}
+
+static const char *set_data(app_t *app, const cJSON *params)
+{
+    cJSON *changed = cJSON_Duplicate(app->data, true);
+    const cJSON *item;
+    cJSON_ArrayForEach(item, params) {
+        put(changed, item->string, cJSON_Duplicate(item, true));
+    }
+    return save(app, changed);
+}
+
+static const char *add_data(app_t *app, const cJSON *params)
+{
+    const char *key = text_of(params, "key");
+    if (!key[0]) {
+        return "Nothing to add to.";
+    }
+    cJSON *changed = cJSON_Duplicate(app->data, true);
+    const cJSON *present = cJSON_GetObjectItemCaseSensitive(changed, key);
+    double value = cJSON_IsNumber(present) ? present->valuedouble : 0;
+    put(changed, key, cJSON_CreateNumber(value + number_of(params, "by", 1)));
+    return save(app, changed);
+}
+
+static const char *clear_data(app_t *app, const cJSON *params)
+{
+    return save(app, cJSON_CreateObject());
+}
+
+// ---- Other actions ----
+
+static void go_home(void *unused) { runtime_go_home(); }
+
+static const char *close_app(app_t *app, const cJSON *params)
+{
+    lv_async_call(go_home, NULL); // the button that was pressed is on a page that this deletes
+    return NULL;
+}
+
+static const char *play_sound(app_t *app, const cJSON *params)
+{
+    const char *sound = text_of(params, "sound");
+    box_sound_play(strcmp(sound, "up") == 0 ? BOX_SOUND_UP : strcmp(sound, "down") == 0 ? BOX_SOUND_DOWN : BOX_SOUND_TICK);
+    return NULL;
+}
+
+static const char *keep_screen_on(app_t *app, const cJSON *params)
+{
+    box_screen_keep_on(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(params, "on")));
+    return NULL;
+}
+
+// Only what is different: a form sends all of its values
+static const char *set_settings(app_t *app, const cJSON *params)
+{
+    int volume = number_of(params, "volume", box_sound_volume());
+    if (volume != box_sound_volume()) {
+        box_sound_set_volume(LV_CLAMP(0, volume, 100));
+        box_sound_play(BOX_SOUND_UP);
+    }
+    int brightness = number_of(params, "brightness", box_screen_brightness());
+    if (brightness != box_screen_brightness()) {
+        box_screen_set_brightness(LV_CLAMP(10, brightness, 100), true);
+    }
+    const cJSON *always_on = cJSON_GetObjectItemCaseSensitive(params, "always_on");
+    if (cJSON_IsBool(always_on) && cJSON_IsTrue(always_on) != box_screen_always_on()) {
+        box_screen_set_always_on(cJSON_IsTrue(always_on));
+    }
+    return NULL;
+}
+
+static const char *edit_clock(app_t *app, const cJSON *params)
+{
+    if (strcmp(text_of(params, "part"), "date") == 0) {
+        box_clock_edit_date();
+    } else {
+        box_clock_edit_time();
+    }
+    return NULL;
+}
+
+static const char *remove_wifi(app_t *app, const cJSON *params)
+{
+    return box_wifi_remove(text_of(params, "name")) ? NULL : "This network is not saved.";
+}
+
+static const char *open_app(app_t *app, const cJSON *params)
+{
+    runtime_open(text_of(params, "id"));
+    return NULL;
+}
+
+static const char *install_app(app_t *app, const cJSON *params)
+{
+    if (!manifest_id_is_valid(text_of(params, "id"))) {
+        return "There is no such app.";
+    }
+    sync_install(text_of(params, "id"));
+    return NULL;
+}
+
+static const char *remove_app(app_t *app, const cJSON *params)
+{
+    const char *id = text_of(params, "id");
+    const package_t *package = packages_find(id);
+    if (package == NULL && apps_find(id)) {
+        apps_remove(id);
+    } else if (package && package->system) {
+        return "This app belongs to the system.";
+    } else if (package) {
+        bool from_store = packages_is_from_store(id);
+        packages_remove(id);
+        if (from_store) {
+            sync_removed(id);
+        }
+    }
+    return NULL;
+}
+
+static const char *sync_apps(app_t *app, const cJSON *params) { sync_start(true); return NULL; }
+static const char *refresh_account(app_t *app, const cJSON *params) { account_refresh(); return NULL; }
+static const char *enter_code(app_t *app, const cJSON *params) { account_enter_code(); return NULL; }
+static const char *release_account(app_t *app, const cJSON *params) { account_release(); return NULL; }
+
+const char *system_call(app_t *app, const char *id, const cJSON *params)
+{
+    static const struct {
+        const char *id, *permission; // NULL: every app
+        const char *(*run)(app_t *app, const cJSON *params);
+    } calls[] = {
+        {"system.app.close", NULL, close_app},
+        {"system.sound.play", "sound", play_sound},
+        {"system.screen.keep_on", "screen", keep_screen_on},
+        {"system.timer.start", "timer", start_timer},
+        {"system.timer.stop", "timer", stop_timer},
+        {"system.data.set", "storage", set_data},
+        {"system.data.add", "storage", add_data},
+        {"system.data.clear", "storage", clear_data},
+        {"system.settings.set", "settings", set_settings},
+        {"system.clock.edit", "settings", edit_clock},
+        {"system.wifi.remove", "wifi", remove_wifi},
+        {"system.apps.open", "apps", open_app},
+        {"system.apps.install", "apps", install_app},
+        {"system.apps.remove", "apps", remove_app},
+        {"system.apps.sync", "apps", sync_apps},
+        {"system.account.refresh", "pairing", refresh_account},
+        {"system.account.pair", "pairing", enter_code},
+        {"system.account.release", "pairing", release_account},
+    };
+    for (int i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+        if (strcmp(calls[i].id, id) == 0) {
+            if (calls[i].permission && !may(app, calls[i].permission)) {
+                ESP_LOGW(TAG, "%s may not use %s", app->id, id);
+                return "This app does not have the permission for that.";
+            }
+            return calls[i].run(app, params);
+        }
+    }
+    ESP_LOGW(TAG, "there is no %s", id);
+    return "This needs a newer system.";
+}
+
+// ---- Values ----
+
+static void add_text(cJSON *object, const char *key, const char *text)
+{
+    cJSON_AddItemToObject(object, key, cJSON_CreateString(text));
+}
+
+static void add_clock(cJSON *data)
+{
+    cJSON *clock = cJSON_AddObjectToObject(data, "clock");
+    bool set = box_clock_is_set();
+    struct tm now = box_clock_now();
+    char time[8] = "", date[24] = "";
+    if (set) {
+        strftime(time, sizeof(time), "%H:%M", &now);
+        strftime(date, sizeof(date), "%e %b %Y", &now);
+    }
+    cJSON_AddBoolToObject(clock, "set", set);
+    add_text(clock, "time", time);
+    add_text(clock, "date", date[0] == ' ' ? date + 1 : date);
+}
+
+static void add_battery(cJSON *data)
+{
+    static box_battery_t battery;
+    static uint32_t read_at;
+    if (read_at == 0 || lv_tick_elaps(read_at) > BATTERY_MS) {
+        battery = box_battery_read();
+        read_at = LV_MAX(lv_tick_get(), 1);
+    }
+    cJSON *object = cJSON_AddObjectToObject(data, "battery");
+    cJSON_AddBoolToObject(object, "present", battery.present);
+    cJSON_AddBoolToObject(object, "charging", battery.present && battery.charging);
+    cJSON_AddNumberToObject(object, "percent", battery.percent);
+}
+
+static void add_timer(cJSON *data)
+{
+    cJSON *timer = cJSON_AddObjectToObject(data, "timer");
+    char text[16] = "";
+    int64_t left = countdown.end_us ? (countdown.end_us - esp_timer_get_time() + 999999) / 1000000 : 0;
+    left = LV_MAX(left, 0);
+    if (left >= 3600) {
+        snprintf(text, sizeof(text), "%d:%02d:%02d", (int)(left / 3600), (int)(left / 60 % 60), (int)(left % 60));
+    } else {
+        snprintf(text, sizeof(text), "%d:%02d", (int)(left / 60), (int)(left % 60));
+    }
+    cJSON_AddBoolToObject(timer, "running", countdown.end_us != 0);
+    add_text(timer, "remaining", text);
+    add_text(timer, "label", countdown.label);
+}
+
+static void add_app(cJSON *all, cJSON *by_id, const char *id, const char *name, int version, size_t size, bool system,
+                    bool store)
+{
+    char text[48];
+    cJSON *app = cJSON_CreateObject();
+    add_text(app, "id", id);
+    add_text(app, "name", name);
+    cJSON_AddNumberToObject(app, "version", version);
+    snprintf(text, sizeof(text), "%u KB", (unsigned)(size + 1023) / 1024);
+    add_text(app, "size", text);
+    cJSON_AddBoolToObject(app, "system", system);
+    cJSON_AddBoolToObject(app, "store", store);
+    snprintf(text, sizeof(text), RUNTIME_ICON "%s", id);
+    add_text(app, "icon", text);
+    cJSON_AddItemToArray(all, app);
+    cJSON_AddItemToObject(by_id, id, cJSON_Duplicate(app, true));
+}
+
+// All but the launcher itself
+static void add_apps(cJSON *data)
+{
+    cJSON *apps = cJSON_AddObjectToObject(data, "apps");
+    cJSON *all = cJSON_AddArrayToObject(apps, "all"), *by_id = cJSON_AddObjectToObject(apps, "by_id");
+    for (int i = 0; i < packages_count(); i++) {
+        const package_t *p = packages_get(i);
+        if (strcmp(p->id, "home") != 0) {
+            add_app(all, by_id, p->id, p->name, p->version, p->size, p->system, p->downloaded);
+        }
+    }
+    for (int i = 0; i < apps_count(); i++) {
+        const manifest_t *module = apps_get(i);
+        if (packages_find(module->id) == NULL) {
+            add_app(all, by_id, module->id, module->name, module->version, module->size, false, false);
+        }
+    }
+}
+
+cJSON *system_get_data(const app_t *app, const cJSON *route)
+{
+    cJSON *data = cJSON_CreateObject();
+    add_clock(data);
+    add_battery(data);
+    cJSON *about = cJSON_AddObjectToObject(data, "app");
+    add_text(about, "id", app->id);
+    add_text(about, "name", app->name);
+    cJSON_AddNumberToObject(about, "version", app->version);
+    cJSON *account = cJSON_AddObjectToObject(data, "account");
+    cJSON_AddBoolToObject(account, "paired", account_owner()[0] != '\0');
+    if (route) {
+        cJSON_AddItemToObject(data, "route", cJSON_Duplicate(route, true));
+    }
+    if (may(app, "account")) {
+        add_text(account, "owner", account_owner());
+    }
+    if (may(app, "timer")) {
+        add_timer(data);
+    }
+    if (may(app, "storage")) {
+        cJSON_AddItemToObject(data, "data", cJSON_Duplicate(app->data, true));
+    }
+    if (may(app, "settings")) {
+        cJSON *settings = cJSON_AddObjectToObject(data, "settings");
+        cJSON_AddNumberToObject(settings, "volume", box_sound_volume());
+        cJSON_AddNumberToObject(settings, "brightness", box_screen_brightness());
+        cJSON_AddBoolToObject(settings, "always_on", box_screen_always_on());
+        cJSON *device = cJSON_AddObjectToObject(data, "device");
+        char text[24];
+        add_text(device, "firmware", esp_app_get_description()->version);
+        snprintf(text, sizeof(text), "%.1f MB", apps_free_kb() / 1024.0);
+        add_text(device, "free", text);
+    }
+    if (may(app, "wifi")) {
+        cJSON *networks = cJSON_AddArrayToObject(cJSON_AddObjectToObject(data, "wifi"), "networks");
+        char names[BOX_WIFI_MAX][BOX_WIFI_NAME_SIZE];
+        int count = box_wifi_names(names);
+        for (int i = 0; i < count; i++) {
+            cJSON *network = cJSON_CreateObject();
+            add_text(network, "name", names[i]);
+            cJSON_AddItemToArray(networks, network);
+        }
+    }
+    if (may(app, "apps")) {
+        add_apps(data);
+    }
+    if (may(app, "pairing")) {
+        cJSON *pairing = cJSON_AddObjectToObject(data, "pairing");
+        add_text(pairing, "code", account_code());
+        cJSON_AddBoolToObject(pairing, "busy", account_is_busy());
+        add_text(pairing, "problem", account_problem());
+    }
+    return data;
+}
+
+void system_refresh(const app_t *app, const char *key)
+{
+    if (strcmp(key, "pairing") == 0 && may(app, "pairing") && !account_is_busy()) {
+        account_refresh();
+    }
+}
+
+void system_init(void)
+{
+    lv_timer_create(on_second, 500, NULL);
+}

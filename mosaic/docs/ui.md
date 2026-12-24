@@ -23,7 +23,7 @@ The kit follows **watchOS** rather than iOS: at 480 × 480 pixels and about 313 
 | Need | Use |
 | --- | --- |
 | First screen | `ui_screen()` + `ui_nav_root()` |
-| Page with title, back and scrolling | `ui_page_push()` |
+| Page with title, back and scrolling | `ui_page_push()`; `ui_page_root()` for a first page without a way back |
 | Settings list | `ui_group()` with `ui_row()`, `ui_row_switch()`, `ui_row_slider()`, `ui_row_action()`; `ui_row_box()` for your own content |
 | Choose a number | `ui_picker_push()`, or `ui_wheel()` inside your own page |
 | Buttons | `ui_icon_button()`, `ui_button()` |

@@ -12,7 +12,7 @@ What every app on this board needs besides its UI. The functions for apps are in
 | Battery | `box_battery_read()` | Also disables the temperature measurement that disturbs charging |
 | Settings | `box_settings_add()` | Rows for all of the above, saved once for all apps |
 | Console | `box_console_add()` | Your own commands for `./dev send` |
-| Wi-Fi | `box_wifi_*` | System only. Up to 6 networks; joins the strongest. On only while the store needs it |
+| Wi-Fi | `box_wifi_*` | System only. Up to 6 networks; joins the strongest. On only while something is loading, and 15 s longer |
 | Home gesture | `box_home_*` | System only. Swipe up from the bottom edge |
 
 A minimal app:
@@ -26,7 +26,7 @@ void app_main(void)
 }
 ```
 
-See [apps.md](apps.md) for everything around it.
+See [modules.md](modules.md) for everything around it. Apps made of BUI screens reach some of this through `system.*` actions: [apps.md](apps.md#4-what-the-system-offers).
 
 ## Operating the board from the Mac
 
@@ -52,8 +52,8 @@ The system and all apps can be controlled over USB, without restarting it:
 | `forget` | Delete everything the running app has stored. Open it again afterwards |
 | `apps` | List installed apps |
 | `open ID`, `home` | Open an app, or leave it |
-| `store [ADDRESS]` | Show or change the store's address |
-| `platform [ADDRESS]` | Show or change the Baldosa server that the device pairs with |
+| `sync` | Look for new versions and installs now, as at the start ([apps](apps.md#6-the-bucket-and-updates)) |
+| `platform [ADDRESS]` | Show or change the Baldosa server of the device: its account, store and apps |
 | `sleep SECONDS` | Wait before the next command |
 
 Run several commands in one `send`: connecting takes a few seconds. Screenshots do not show brightness, real panel colours or how smooth animations are.
@@ -80,6 +80,7 @@ Add it here if a second app could use it. Prefix it with `box_`, make its callba
 
 - `bsp_display_lock()` returns false on success, because the board package converts `ESP_OK` to a bool. `box_lock()` hides this.
 - Never erase the `nvs` partition when it fails to open, as ESP-IDF examples do. It holds the data of all apps and the saved networks.
+- Reading JSON takes stack for every level. `CONFIG_CJSON_NESTING_LIMIT` is 64 for that reason, and the server allows 32 in packages.
 - Internal RAM is tight while Wi-Fi is on. `box_display.c` therefore limits how much is sent to the display at once.
 - LVGL ignores touches while a page slides in, so a swipe during those 0.2 s does nothing.
 - Drawing a deeply nested screen takes a lot of stack. LVGL's task and the console have 16 KB for that reason; with 8 KB, BUI screens crashed the board now and then. Check `info` after building something nested.
@@ -93,4 +94,4 @@ Defined in [`board/partitions.csv`](../device/board/partitions.csv).
 | --- | --- | --- |
 | `nvs` | 256 KB | Settings, data of all apps and saved Wi-Fi networks, unencrypted |
 | `ota_0`, `ota_1` | 3 MB each | The system. The second place is for future updates |
-| `files` | 9.7 MB | Installed apps in `/files/apps` (LittleFS) |
+| `files` | 9.7 MB | LittleFS: downloaded packages with their ETags in `/files/packages`, what apps save in `/files/data`, modules in `/files/apps` |

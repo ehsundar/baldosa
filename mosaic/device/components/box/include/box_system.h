@@ -39,6 +39,17 @@ void box_shared_set_int(const char *key, int value);
 void box_shared_get_text(const char *key, char *text, size_t size, const char *fallback);
 void box_shared_set_text(const char *key, const char *text);
 
+int box_sound_volume(void);
+void box_sound_set_volume(int percent);
+int box_screen_brightness(void);
+void box_screen_set_brightness(int percent, bool save);
+bool box_screen_always_on(void);
+void box_screen_set_always_on(bool on);
+
+// Pages with wheels that set the clock.
+void box_clock_edit_time(void);
+void box_clock_edit_date(void);
+
 // ---- Wi-Fi --------------------------------------------------------------------------------------
 
 #define BOX_WIFI_MAX           6  // saved networks
@@ -48,6 +59,9 @@ void box_shared_set_text(const char *key, const char *text);
 // Replaces the password if the network is already known. Returns false if all places are taken.
 bool box_wifi_save(const char *name, const char *password);
 bool box_wifi_remove(const char *name);
+
+// Copy the names of the saved networks. Returns how many there are.
+int box_wifi_names(char names[BOX_WIFI_MAX][BOX_WIFI_NAME_SIZE]);
 
 // Print the names of the saved networks, never their passwords.
 void box_wifi_print(void);

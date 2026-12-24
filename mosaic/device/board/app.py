@@ -1,14 +1,12 @@
-"""Build an app into a package. Used by ./dev, needs an activated ESP-IDF and a built system.
+"""Build a native module into a package. Used by ./dev, needs an activated ESP-IDF and a built system.
 
-app.py build APP       compile apps/APP into apps/APP/build/APP.app
-app.py publish APP     copy that package into the store folder and list it in the catalogue
+app.py APP       compile apps/APP into apps/APP/build/APP.app
 
 Apps are compiled with exactly the settings and headers of the system, and contain only their own
-code. Everything else is filled in when the system loads them. The formats are in docs/apps.md.
+code. Everything else is filled in when the system loads them. The format is in docs/modules.md.
 """
 import base64
 import concurrent.futures
-import hashlib
 import json
 import pathlib
 import re
@@ -21,7 +19,6 @@ from icon import read_icon
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SYSTEM = ROOT / "os/build"
-STORE = ROOT / "store"
 TOOL = "xtensa-esp32s3-elf-"
 
 
@@ -90,32 +87,13 @@ def build(folder):
     exported = set(re.findall(r'\.asciz "(\w+)"', (SYSTEM / "esp-idf/main/exports.S").read_text()))
     missing = sorted({line.split()[-1] for line in symbols.splitlines()} - exported)
     if missing:
-        sys.exit(f"apps cannot use: {', '.join(missing)}\nSee \"What apps can use\" in docs/apps.md")
+        sys.exit(f"apps cannot use: {', '.join(missing)}\nSee \"What apps can use\" in docs/modules.md")
 
     text = json.dumps(manifest, separators=(",", ":")).encode()
     header = b"MAPP" + struct.pack("<I", len(text)) + text
     package = output / f"{folder.name}.app"
     package.write_bytes(header + bytes(-len(header) % 4) + elf.read_bytes())
     print(f"Built {package.relative_to(ROOT)}, {package.stat().st_size / 1024:.1f} KB")
-    return manifest, package
 
 
-def publish(folder):
-    manifest, package = build(folder)
-    STORE.mkdir(exist_ok=True)
-    catalog = STORE / "catalog.json"
-    apps = json.loads(catalog.read_text())["apps"] if catalog.exists() else []
-    old = next((app for app in apps if app["id"] == folder.name), None)
-    data = package.read_bytes()
-    entry = {**manifest, "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
-             "file": f"{folder.name}-{manifest['version']}.app"}
-    if old and old["version"] >= entry["version"] and old["sha256"] != entry["sha256"]:
-        sys.exit(f"version {old['version']} is already in the store. Raise 'version' in app.json")
-    (STORE / entry["file"]).write_bytes(data)
-    apps = sorted([app for app in apps if app["id"] != folder.name] + [entry], key=lambda app: app["name"].lower())
-    catalog.write_text(json.dumps({"apps": apps}, indent=1) + "\n")
-    print(f"Published {manifest['name']}, version {manifest['version']}")
-
-
-action, name = sys.argv[1:]
-{"build": build, "publish": publish}[action](ROOT / "apps" / name)
+build(ROOT / "apps" / sys.argv[1])

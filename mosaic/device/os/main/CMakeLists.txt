@@ -1,7 +1,7 @@
 # exports.S lists everything apps may use. It is generated from the headers and libraries.
 set(exports "${CMAKE_CURRENT_BINARY_DIR}/exports.S")
-idf_component_register(SRCS "main.c" "manifest.c" "apps.c" "loader.c" "store.c" "home.c" "app_page.c"
-                            "settings_page.c" "account.c" "tile.c" "${exports}"
+idf_component_register(SRCS "main.c" "runtime.c" "template.c" "system.c" "packages.c" "sync.c" "net.c"
+                            "account.c" "manifest.c" "apps.c" "loader.c" "tile.c" "${exports}"
                        INCLUDE_DIRS "."
                        PRIV_REQUIRES box bui ui esp_timer esp_http_client esp_app_format mbedtls)
 
@@ -17,12 +17,14 @@ if(NOT CMAKE_BUILD_EARLY_EXPANSION)
                 "${root}/components/box/include/box.h" "${CMAKE_CURRENT_LIST_DIR}/exports.txt"
         VERBATIM)
 
-    foreach(name store settings)
-        set(icon "${CMAKE_CURRENT_BINARY_DIR}/${name}.rgb565")
-        add_custom_command(OUTPUT "${icon}"
-            COMMAND python "${root}/board/icon.py" "${CMAKE_CURRENT_LIST_DIR}/icons/${name}.png" "${icon}"
-            DEPENDS "${root}/board/icon.py" "${CMAKE_CURRENT_LIST_DIR}/icons/${name}.png"
+    # The system's own apps, so that the device works before it has seen the bucket (packages.c)
+    foreach(name home store settings)
+        set(app "${root}/../apps/${name}")
+        set(package "${CMAKE_CURRENT_BINARY_DIR}/${name}.json")
+        add_custom_command(OUTPUT "${package}"
+            COMMAND python "${root}/board/pack.py" "${app}" "${package}"
+            DEPENDS "${root}/board/pack.py" "${app}/app.json" "${app}/icon.png"
             VERBATIM)
-        target_add_binary_data(${COMPONENT_LIB} "${icon}" BINARY)
+        target_add_binary_data(${COMPONENT_LIB} "${package}" BINARY)
     endforeach()
 endif()

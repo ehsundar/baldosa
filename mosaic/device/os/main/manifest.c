@@ -18,9 +18,9 @@ static int get_int(const cJSON *json, const char *key)
     return cJSON_IsNumber(item) ? item->valueint : 0;
 }
 
-static bool id_is_valid(const char *id)
+bool manifest_id_is_valid(const char *id)
 {
-    return id[0] >= 'a' && id[0] <= 'z' && strspn(id, "abcdefghijklmnopqrstuvwxyz0123456789_") == strlen(id);
+    return strlen(id) < sizeof(((manifest_t *)0)->id) && id[0] >= 'a' && id[0] <= 'z' && strspn(id, "abcdefghijklmnopqrstuvwxyz0123456789_") == strlen(id);
 }
 
 // Until December 2026, icons were 64 x 64 opacities of a white picture on one colour.
@@ -72,7 +72,7 @@ static bool get_icon(const cJSON *json, uint16_t *icon)
 bool manifest_parse(const cJSON *json, manifest_t *manifest)
 {
     memset(manifest, 0, sizeof(*manifest));
-    if (!get_text(json, "id", manifest->id, sizeof(manifest->id)) || !id_is_valid(manifest->id)
+    if (!get_text(json, "id", manifest->id, sizeof(manifest->id)) || !manifest_id_is_valid(manifest->id)
         || !get_text(json, "name", manifest->name, sizeof(manifest->name))
         || !get_text(json, "summary", manifest->summary, sizeof(manifest->summary))) {
         return false;
@@ -80,9 +80,6 @@ bool manifest_parse(const cJSON *json, manifest_t *manifest)
     manifest->version = get_int(json, "version");
     manifest->api = get_int(json, "api");
     manifest->size = get_int(json, "size");
-    get_text(json, "sha256", manifest->sha256, sizeof(manifest->sha256));
-    get_text(json, "file", manifest->file, sizeof(manifest->file));
-
     return manifest->version > 0 && manifest->api > 0 && get_icon(json, manifest->icon);
 }
 

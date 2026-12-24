@@ -2,10 +2,13 @@
 
 #include <stdio.h>
 
-static lv_obj_t *time_row, *date_row; // valid while the settings page exists
+static lv_obj_t *time_row, *date_row; // NULL unless the settings page exists
 
 static void show_clock(void)
 {
+    if (time_row == NULL) {
+        return; // the wheels were opened from somewhere else
+    }
     struct tm now = box_clock_now();
     char text[24] = "Not set";
     if (box_clock_is_set()) {
@@ -19,7 +22,11 @@ static void show_clock(void)
 }
 
 static void on_clock_timer(lv_timer_t *timer) { show_clock(); }
-static void on_page_deleted(lv_event_t *event) { lv_timer_delete(lv_event_get_user_data(event)); }
+static void on_page_deleted(lv_event_t *event)
+{
+    lv_timer_delete(lv_event_get_user_data(event));
+    time_row = date_row = NULL;
+}
 
 // ---- Time and date wheels ----
 
@@ -54,7 +61,7 @@ static void add_wheel(lv_obj_t *row, int min, int max, int value, const char *fo
     lv_obj_set_flex_grow(wheel, 1);
 }
 
-static void on_time(lv_event_t *event)
+void box_clock_edit_time(void)
 {
     struct tm now = box_clock_now();
     lv_obj_t *row = wheel_row("Time");
@@ -62,7 +69,7 @@ static void on_time(lv_event_t *event)
     add_wheel(row, 0, 59, now.tm_min, "%02d", 'M');
 }
 
-static void on_date(lv_event_t *event)
+void box_clock_edit_date(void)
 {
     struct tm now = box_clock_now();
     lv_obj_t *row = wheel_row("Day, month, year");
@@ -70,6 +77,9 @@ static void on_date(lv_event_t *event)
     add_wheel(row, 1, 12, now.tm_mon + 1, "%02d", 'm');
     add_wheel(row, 2026, 2060, now.tm_year + 1900, "%d", 'Y');
 }
+
+static void on_time(lv_event_t *event) { box_clock_edit_time(); }
+static void on_date(lv_event_t *event) { box_clock_edit_date(); }
 
 // ---- Sound and screen ----
 

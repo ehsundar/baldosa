@@ -29,6 +29,11 @@ CONFIG_LV_USE_CLIB_MALLOC=y
 CONFIG_LV_USE_CLIB_STRING=y
 CONFIG_LV_USE_CLIB_SPRINTF=y
 CONFIG_LV_DEF_REFR_PERIOD=15
+# Icons of apps are PNGs
+CONFIG_LV_USE_LODEPNG=y
+
+# Deeper JSON would overflow the stack of the task that reads it. Packages have at most 32 levels
+CONFIG_CJSON_NESTING_LIMIT=64
 
 # Wi-Fi, with its buffers in PSRAM where possible, because internal RAM is scarce
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y

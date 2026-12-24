@@ -11,8 +11,7 @@
 #include "esp_heap_caps.h"
 #include "esp_littlefs.h"
 #include "esp_log.h"
-#include "pages.h"
-#include "psa/crypto.h"
+#include "runtime.h"
 
 #define FOLDER    "/files/apps"
 #define TEMPORARY "/files/apps/new" // without .app, so an interrupted installation is ignored
@@ -157,26 +156,8 @@ int apps_free_kb(void)
 
 // ---- Changes ----
 
-static bool checksum_matches(const uint8_t *data, size_t size, const char *expected)
+const char *apps_install(const uint8_t *package, size_t size)
 {
-    uint8_t hash[32];
-    size_t length;
-    if (psa_crypto_init() != PSA_SUCCESS
-        || psa_hash_compute(PSA_ALG_SHA_256, data, size, hash, sizeof(hash), &length) != PSA_SUCCESS) {
-        return false;
-    }
-    char text[65];
-    for (int i = 0; i < 32; i++) {
-        snprintf(text + 2 * i, 3, "%02x", hash[i]);
-    }
-    return strcmp(text, expected) == 0;
-}
-
-const char *apps_install(const uint8_t *package, size_t size, const char *sha256)
-{
-    if (sha256 && !checksum_matches(package, size, sha256)) {
-        return "The download is damaged.";
-    }
     const header_t *header = (const header_t *)package;
     if (size <= sizeof(*header) || !header_is_valid(header, size)) {
         return "This is not an app.";
@@ -208,7 +189,7 @@ const char *apps_install(const uint8_t *package, size_t size, const char *sha256
     box_lock();
     bool renamed = rename(TEMPORARY, path) == 0; // in one step, so the old version stays if power fails
     scan();
-    pages_refresh();
+    runtime_refresh();
     box_unlock();
     return renamed ? NULL : "It could not be saved.";
 }
@@ -220,7 +201,7 @@ void apps_remove(const char *id)
     box_app_forget(id);
     unlink(path);
     scan();
-    pages_refresh();
+    runtime_refresh();
 }
 
 uint8_t *apps_read(const char *id, const uint8_t **code, size_t *code_size)
