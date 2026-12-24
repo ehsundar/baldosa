@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.layout AS \"layout: Json<Layout>\",\n                  r.published_at,\n                  u.email AS \"published_by_email?\",\n                  (p.published_revision_id IS NOT DISTINCT FROM r.id) AS \"live!\"\n             FROM page_revisions r JOIN pages p ON p.id = r.page_id\n             LEFT JOIN people u ON u.id = r.published_by\n            WHERE r.id = $1",
+  "query": "SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,\n                  r.blocks AS \"blocks: Json<Vec<Block>>\", r.layout AS \"layout: Json<Layout>\",\n                  r.published_at,\n                  (SELECT u.email FROM people u WHERE u.id = r.published_by) AS \"published_by_email\",\n                  (p.published_revision_id IS NOT DISTINCT FROM r.id) AS \"live!\"\n             FROM page_revisions r JOIN pages p ON p.id = r.page_id\n            WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -104,14 +104,9 @@
       },
       {
         "ordinal": 9,
-        "name": "published_by_email?",
+        "name": "published_by_email",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "people",
-            "name": "email"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 10,
@@ -135,9 +130,9 @@
       false,
       false,
       false,
-      true,
+      null,
       null
     ]
   },
-  "hash": "4d1ace0a9d8d9d072b09cea43a7672dc37642416af6542d9a9100eb893768eb5"
+  "hash": "53426dc0323eaa2276995e0d9d27528dcee7a529bdbfb249d0b38b911092460b"
 }

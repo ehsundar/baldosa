@@ -169,19 +169,22 @@ impl Page {
 }
 
 pub async fn page(db: &PgPool, id: Uuid) -> Result<Option<Page>, sqlx::Error> {
+    // Sub-selects, not LEFT JOINs: sqlx reads from Postgres's plan which side of an outer join may be null,
+    // so whether this compiles would depend on what the dev database holds.
     sqlx::query_as!(
         Page,
         r#"SELECT p.id, p.space_id, p.path, p.kind, p.title, p.summary,
                   p.blocks AS "blocks: Json<Vec<Block>>", p.layout AS "layout: Json<Layout>",
                   p.version,
                   p.published_revision_id, p.published_version,
-                  r.number AS "published_number?",
+                  (SELECT r.number FROM page_revisions r WHERE r.id = p.published_revision_id)
+                      AS "published_number",
                   (SELECT count(*) FROM page_revisions x WHERE x.page_id = p.id) AS "revisions!",
-                  p.updated_at, u.email AS "updated_by_email?", p.visibility,
+                  p.updated_at,
+                  (SELECT u.email FROM people u WHERE u.id = p.updated_by) AS "updated_by_email",
+                  p.visibility,
                   (SELECT count(*) FROM page_shares s WHERE s.page_id = p.id) AS "shares!"
              FROM pages p
-             LEFT JOIN page_revisions r ON r.id = p.published_revision_id
-             LEFT JOIN people u ON u.id = p.updated_by
             WHERE p.id = $1"#,
         id
     )
@@ -511,10 +514,9 @@ pub async fn revisions(db: &PgPool, page: Uuid, limit: i64) -> Result<Vec<Revisi
         r#"SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,
                   r.blocks AS "blocks: Json<Vec<Block>>", r.layout AS "layout: Json<Layout>",
                   r.published_at,
-                  u.email AS "published_by_email?",
+                  (SELECT u.email FROM people u WHERE u.id = r.published_by) AS "published_by_email",
                   (p.published_revision_id IS NOT DISTINCT FROM r.id) AS "live!"
              FROM page_revisions r JOIN pages p ON p.id = r.page_id
-             LEFT JOIN people u ON u.id = r.published_by
             WHERE r.page_id = $1 ORDER BY r.number DESC LIMIT $2"#,
         page,
         limit
@@ -529,10 +531,9 @@ pub async fn revision(db: &PgPool, id: Uuid) -> Result<Option<Revision>, sqlx::E
         r#"SELECT r.id, r.page_id, r.number, r.kind, r.title, r.summary,
                   r.blocks AS "blocks: Json<Vec<Block>>", r.layout AS "layout: Json<Layout>",
                   r.published_at,
-                  u.email AS "published_by_email?",
+                  (SELECT u.email FROM people u WHERE u.id = r.published_by) AS "published_by_email",
                   (p.published_revision_id IS NOT DISTINCT FROM r.id) AS "live!"
              FROM page_revisions r JOIN pages p ON p.id = r.page_id
-             LEFT JOIN people u ON u.id = r.published_by
             WHERE r.id = $1"#,
         id
     )

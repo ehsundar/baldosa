@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.space_id, p.path, p.kind, p.title, p.summary,\n                  p.blocks AS \"blocks: Json<Vec<Block>>\", p.layout AS \"layout: Json<Layout>\",\n                  p.version,\n                  p.published_revision_id, p.published_version,\n                  r.number AS \"published_number?\",\n                  (SELECT count(*) FROM page_revisions x WHERE x.page_id = p.id) AS \"revisions!\",\n                  p.updated_at, u.email AS \"updated_by_email?\", p.visibility,\n                  (SELECT count(*) FROM page_shares s WHERE s.page_id = p.id) AS \"shares!\"\n             FROM pages p\n             LEFT JOIN page_revisions r ON r.id = p.published_revision_id\n             LEFT JOIN people u ON u.id = p.updated_by\n            WHERE p.id = $1",
+  "query": "SELECT p.id, p.space_id, p.path, p.kind, p.title, p.summary,\n                  p.blocks AS \"blocks: Json<Vec<Block>>\", p.layout AS \"layout: Json<Layout>\",\n                  p.version,\n                  p.published_revision_id, p.published_version,\n                  (SELECT r.number FROM page_revisions r WHERE r.id = p.published_revision_id)\n                      AS \"published_number\",\n                  (SELECT count(*) FROM page_revisions x WHERE x.page_id = p.id) AS \"revisions!\",\n                  p.updated_at,\n                  (SELECT u.email FROM people u WHERE u.id = p.updated_by) AS \"updated_by_email\",\n                  p.visibility,\n                  (SELECT count(*) FROM page_shares s WHERE s.page_id = p.id) AS \"shares!\"\n             FROM pages p\n            WHERE p.id = $1",
   "describe": {
     "columns": [
       {
@@ -126,14 +126,9 @@
       },
       {
         "ordinal": 11,
-        "name": "published_number?",
+        "name": "published_number",
         "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "page_revisions",
-            "name": "number"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 12,
@@ -154,14 +149,9 @@
       },
       {
         "ordinal": 14,
-        "name": "updated_by_email?",
+        "name": "updated_by_email",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "people",
-            "name": "email"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 15,
@@ -198,13 +188,13 @@
       false,
       true,
       true,
-      true,
+      null,
       null,
       false,
-      true,
+      null,
       false,
       null
     ]
   },
-  "hash": "80e76b3b50a836009d21f0987168bbacf5e4aa8c9d19debbe8cb79634a2c4d2a"
+  "hash": "8c50866c69a6e095e0787658c13ae194fd1455a14a2abae25d77606032c835cc"
 }
