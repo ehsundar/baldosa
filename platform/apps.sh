@@ -42,8 +42,15 @@ if [[ -z "$new" ]]; then
 elif [[ "${SKIP_FIRMWARE:-}" == 1 ]]; then
     log "SKIPPED, a later release has them:" $new
 else
-    # Apps are compiled with the settings and headers of the system
-    device/dev build os release >&2 || die "the system is not built. To release without it: SKIP_FIRMWARE=1"
+    # Apps are compiled with the settings and headers of the system. platform/firmware.sh may have just built it, and a
+    # build can change the lock of its libraries, after which the tree is not clean enough for another one
+    version="$(device/dev version dev)"
+    built="$(dd if=device/os/build-release/mosaic.bin bs=1 skip=48 count=32 2>/dev/null | tr -d '\0' || true)"
+    if [[ "$built" == "${version%-dev}" ]]; then
+        log "the system $built is built already"
+    else
+        device/dev build os release >&2 || die "the system is not built. To release without it: SKIP_FIRMWARE=1"
+    fi
     for id in $new; do
         device/dev build "$id" release >&2 || die "$id is not built"
         cp "device/apps/$id/build/$id.app" "$work/mosaic-apps/"

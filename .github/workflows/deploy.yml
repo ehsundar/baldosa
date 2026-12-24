@@ -171,6 +171,7 @@ jobs:
           mkdir -p firmware
           platform/firmware.sh firmware/mosaic.bin
           platform/apps.sh firmware/mosaic-apps.tar.gz "$PLATFORM_URL"
+          git status --short # what the build has changed, if anything
       - uses: actions/upload-artifact@v4
         with:
           name: release-firmware

@@ -28,7 +28,8 @@ The system, called "os":
   build os release       Compile what devices get over the internet, with a version
                          without '-dev', into os/build-release. Everything must
                          be committed. platform/firmware.sh does it for a release
-  version                The version a release would have now
+  version [dev]          The version a release would have now. With "dev", also
+                         while there are changes that are not committed
   key                    Make the key that signs the system, once and for ever
   run os [seconds]       Compile, write to the board, show logs, then save the
                          networks from wifi.local.json on the board
@@ -87,7 +88,8 @@ system_version() {
     [ "$(git rev-parse --is-shallow-repository)" = false ] || die "the version needs the whole history: git fetch --unshallow"
     local number; number=$(git rev-list --count --full-history HEAD -- os components board)
     if [ "$1" = release ]; then
-        [ -z "$(git status --porcelain -- os components board ../apps)" ] || die "commit your changes first"
+        local changed; changed=$(git status --porcelain -- os components board ../apps)
+        [ -z "$changed" ] || die "commit your changes first:"$'\n'"$changed"
         echo "$number"
     else
         echo "$number-dev"
@@ -173,7 +175,7 @@ monitor|menuconfig)
     need_key
     if [ "$command" = monitor ]; then idf.py -C os -p "$(find_port)" monitor; else idf.py -C os menuconfig; fi
     ;;
-version) system_version release ;;
+version) system_version "${1:-release}" ;;
 key)
     [ ! -e "$signing_key" ] || die "there is a key already: $signing_key"
     activate
