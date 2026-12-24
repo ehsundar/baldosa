@@ -77,7 +77,8 @@ Check:
 - <https://baldosa.app/admin/>, <https://baldosa.app/todos/>, <https://baldosa.app/store/> and <https://baldosa.app/c/> open.
 - An invitation from the admin site arrives from `hello@baldosa.app`.
 
-The mosaic box remembers its server. Over USB, from `mosaic/device/`, then pair it again at <https://baldosa.app/mosaic/>:
+The mosaic box remembers its server. Over USB, from `mosaic/device/` (it stays paired). It needs TLS 1.2, so the zone's minimum TLS version must not
+be higher:
 
 ```bash
 ./dev send "platform https://baldosa.app"
