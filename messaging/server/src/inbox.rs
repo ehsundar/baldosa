@@ -96,16 +96,14 @@ fn when(t: OffsetDateTime) -> DisplayValue {
     )
 }
 
-/// The app an item belongs to, as people know it.
-fn app_label(app: &str) -> String {
+/// What an app is called where people read it; its code name is not that (ADR-0038).
+fn app_label(app: &str) -> &str {
     match app {
-        "platform" => "baldosa.app".to_owned(),
-        other => {
-            let mut c = other.chars();
-            c.next()
-                .map(|f| f.to_uppercase().chain(c).collect())
-                .unwrap_or_default()
-        }
+        "platform" => "baldosa.app",
+        "tiles" => "Baldosa",
+        "todos" => "Tasks",
+        "store" => "Store",
+        other => other,
     }
 }
 
@@ -586,4 +584,16 @@ pub async fn post_action(
     bui_server::documents::check(result.validate(&policy(ctx.config())), "action result", "")
         .map_err(|e| ApiError::Internal(e.into()))?;
     Ok(action_json(&result))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apps_are_shown_under_their_product_names() {
+        assert_eq!(app_label("tiles"), "Baldosa");
+        assert_eq!(app_label("todos"), "Tasks");
+        assert_eq!(app_label("mosaic"), "mosaic");
+    }
 }

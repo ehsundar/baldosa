@@ -266,18 +266,18 @@ mod tests {
         let e = r.email.unwrap();
         assert_eq!(
             e.subject,
-            "Your tile at 12, 40 is paid until Tue 22 Dec, 18:00 UTC"
+            "Your tile at -12, 40 is paid until Tue 22 Dec, 18:00 UTC"
         );
         assert!(e.text.contains("3 more days"), "{}", e.text);
         assert!(
             e.text
-                .contains("Open the tile: https://baldosa.app/tiles/@12,40"),
+                .contains("Open the tile: https://baldosa.app/tiles/@-12,40"),
             "{}",
             e.text
         );
         assert_eq!(
             r.inbox.link.as_deref(),
-            Some("https://baldosa.app/tiles/@12,40")
+            Some("https://baldosa.app/tiles/@-12,40")
         );
 
         let r = rendered("store.receipt");

@@ -9,15 +9,14 @@ channels = ["inbox", "email"]
 senders = ["tiles"]
 link = "{{tile_url}}"
 
+# The tile. The world has its origin in the middle, so both may be negative.
 [[params]]
 name = "x"
 type = "integer"
-min = 0
 
 [[params]]
 name = "y"
 type = "integer"
-min = 0
 
 # The end of the paid period.
 [[params]]
@@ -30,7 +29,7 @@ name = "grace_days"
 type = "integer"
 min = 0
 
-# The tile on the wall (`/tiles/@x,y`), where its sheet offers Renew.
+# The tile on the wall (`/tiles/@x,y`), where its sheet offers Extend.
 [[params]]
 name = "tile_url"
 type = "url"
@@ -43,9 +42,9 @@ max_len = 60
 required = false
 
 [sample]
-x = 12
+x = -12
 y = 40
 ends_at = "2026-12-22T18:00:00Z"
 grace_days = 3
-tile_url = "https://baldosa.app/tiles/@12,40"
+tile_url = "https://baldosa.app/tiles/@-12,40"
 ad_title = "Ehsan's bakery"
