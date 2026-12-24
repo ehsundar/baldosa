@@ -177,6 +177,11 @@ pub fn html(
     LAYOUT
         .replacen("{{subject}}", &escape_html(subject), 1)
         .replacen("{{preheader}}", &escape_html(preheader), 1)
+        .replacen(
+            "{{icon}}",
+            &format!("{}/icons/icon-192.png", escape_html(site.origin)),
+            1,
+        )
         .replacen("{{footer}}", &footer, 1)
         .replacen("{{button}}", &button, 1)
         .replacen("{{body}}", &body_html(markdown), 1)

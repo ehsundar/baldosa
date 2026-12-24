@@ -32,6 +32,7 @@ export { endSession, forgetSession, webFetch } from './protocol/session';
 export * from './protocol/types';
 
 // Pieces for apps that build their own shell (Baldosa: the wall with a panel over it).
+export { BrandMark } from './shell/brand';
 export { useConfirm } from './shell/confirm';
 export {
   UnreadPoller,

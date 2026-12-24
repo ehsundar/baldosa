@@ -260,14 +260,14 @@ pub fn escape(s: &str) -> String {
 /// Headers of a page without scripts.
 pub fn html_headers() -> [(header::HeaderName, HeaderValue); 5] {
     page_headers(HeaderValue::from_static(
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     ))
 }
 
 /// Headers of the two pages that run `/auth/web.js` (and nothing else).
 pub fn script_page_headers() -> [(header::HeaderName, HeaderValue); 5] {
     page_headers(HeaderValue::from_static(
-        "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; img-src 'self'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
     ))
 }
 
@@ -287,7 +287,10 @@ fn page_headers(csp: HeaderValue) -> [(header::HeaderName, HeaderValue); 5] {
     ]
 }
 
-/// A minimal page: no external assets.
+/// The platform's symbol (docs/baldosa-logo/web/favicon.svg), in the page itself.
+const MARK: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="mark" role="img" aria-label="Baldosa"><rect x="0" y="0" width="32" height="32" rx="7" fill="#0B1310"/><rect x="5" y="5" width="6" height="6" rx="1.2" fill="#D4B26A"/><rect x="5" y="13" width="6" height="6" rx="1.2" fill="#D4B26A"/><rect x="5" y="21" width="6" height="6" rx="1.2" fill="#D4B26A"/><rect x="13" y="13" width="14" height="14" rx="1.98" fill="#E3C47E"/><rect x="18" y="18" width="4" height="4" rx="0.8" fill="#0B1310"/></svg>"##;
+
+/// A minimal page: no external assets but the site's favicon.
 pub fn page(title: &str, body: &str) -> String {
     format!(
         r#"<!doctype html>
@@ -297,9 +300,12 @@ pub fn page(title: &str, body: &str) -> String {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>{title}</title>
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <style>
   body {{ font: 16px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; }}
   main {{ width: min(22rem, 90vw); }}
+  .mark {{ display: block; width: 3rem; height: 3rem; margin: 0 0 1.25rem; }}
   h1 {{ font-size: 1.25rem; margin: 0 0 1rem; }}
   .methods {{ display: grid; gap: .75rem; }}
   a.button, button {{ display: block; text-align: center; padding: .7rem 1rem; border-radius: 999px; border: 1px solid #8884;
@@ -308,7 +314,7 @@ pub fn page(title: &str, body: &str) -> String {
   .muted {{ opacity: .7; font-size: .875rem; }}
 </style>
 </head>
-<body><main>{body}</main></body>
+<body><main>{MARK}{body}</main></body>
 </html>"#,
         title = escape(title),
     )

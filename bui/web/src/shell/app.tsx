@@ -39,6 +39,7 @@ import type { BuiHost } from '../render/host';
 import { BuiIcon } from '../render/icons';
 import { BuiScreen } from '../render/screen';
 import { BuiAvatar } from '../render/values';
+import { BrandMark } from './brand';
 import { useConfirm } from './confirm';
 import { useThemeStyle } from './theme';
 import { showToast } from './toast';
@@ -810,6 +811,7 @@ function Sidebar({
       className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex"
     >
       <div className="flex items-center gap-2 py-3.5 pr-2 pl-4">
+        <BrandMark />
         <span className="flex-1 truncate text-base font-semibold tracking-tight">
           {config.name}
         </span>
@@ -909,6 +911,7 @@ function MobileTopBar({
       className="flex items-center justify-between gap-2 border-b px-4 py-2 md:hidden"
     >
       {grouped(nav) && <NavMenu nav={nav} route={route} host={host} />}
+      <BrandMark />
       <span className="flex-1 font-semibold tracking-tight">{config.name}</span>
       <InboxBell bell={bell} route={route} host={host} base={normaliseBase(config.basePath)} />
       <AccountMenu user={user} host={host} />

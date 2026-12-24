@@ -69,7 +69,8 @@ Rules:
   handlers on a `button` or link, not a `div`: `bui/web/src/cursor.test.ts` fails on both, across every app.
   A different cursor on purpose (the wall's grab, the colour field's crosshair) is a utility class.
 - The site is one installable web app: every app's `index.html` links the shared icons and
-  `/manifest.webmanifest` from `landing/` (see its README).
+  `/manifest.webmanifest` from `landing/` (see its README). The brand is [`docs/baldosa-logo/`](../../docs/baldosa-logo/README.md);
+  the shell shows its symbol with `BrandMark` (`bui/web/src/shell/brand.tsx`).
 
 ## 4. The wall
 

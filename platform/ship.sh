@@ -29,7 +29,7 @@ cd "$(dirname "$0")/.."
 
 work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
 mkdir "$work/releases"
-tar --no-xattrs -czf "$work/releases/landing.tar.gz" -C landing --exclude README.md --exclude icons/generate.py .
+tar --no-xattrs -czf "$work/releases/landing.tar.gz" -C landing --exclude README.md .
 for name in baldosa $webs; do
     [[ "$name" == landing ]] || cp "$folder/$name.tar.gz" "$work/releases/" || die "$name was not built"
 done

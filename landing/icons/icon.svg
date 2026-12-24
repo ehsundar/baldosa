@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <title>baldosa.app</title>
-  <rect width="512" height="512" rx="112" fill="#18181b"/>
-  <rect x="128" y="128" width="116" height="116" rx="28" fill="#2b4fd8"/>
-  <rect x="268" y="128" width="116" height="116" rx="28" fill="#14b8a6"/>
-  <rect x="128" y="268" width="116" height="116" rx="28" fill="#f5a524"/>
-  <rect x="268" y="268" width="116" height="116" rx="28" fill="#fafafa"/>
-</svg>

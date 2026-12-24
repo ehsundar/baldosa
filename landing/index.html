@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>baldosa.app</title>
+  <title>Baldosa</title>
   <meta name="description" content="Small apps on one platform.">
-  <meta name="theme-color" content="#18181b">
+  <meta name="theme-color" content="#0B1310">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
-  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <style>
@@ -17,7 +17,8 @@
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
            font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
     main { width: min(36rem, 100% - 3rem); padding: 4rem 0; }
-    h1 { font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 0.25rem; }
+    h1 { margin: 0 0 1rem; line-height: 0; }
+    h1 img { height: 3.5rem; width: auto; }
     p { color: var(--muted); margin: 0 0 2.5rem; }
     ul { list-style: none; padding: 0; margin: 0; border-top: 1px solid var(--line); }
     li { border-bottom: 1px solid var(--line); }
@@ -28,7 +29,10 @@
 </head>
 <body>
   <main>
-    <h1>baldosa.app</h1>
+    <h1><picture>
+      <source srcset="/icons/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+      <img src="/icons/logo-on-light.svg" alt="Baldosa" height="56">
+    </picture></h1>
     <p>Small apps, one sign-in.</p>
     <ul>
       <li><a href="/tiles/"><span>Baldosa</span><span>a wall of tiles you can rent</span></a></li>

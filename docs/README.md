@@ -15,6 +15,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | Document | What it answers |
 |---|---|
 | [Development](development.md) | Repo layout, tooling, conventions, local setup |
+| [Baldosa logo](baldosa-logo/README.md) | The brand: symbol, name, favicon and app icons, and which one goes where |
 
 ### Baldosa, the tile wall (`tiles/docs/`)
 

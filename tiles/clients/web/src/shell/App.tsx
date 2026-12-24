@@ -6,6 +6,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { Bell, Grid3x3, Image, LogIn, Wallet } from 'lucide-react';
 import {
+  BrandMark,
   BuiEnvProvider,
   Toaster,
   initials,
@@ -58,6 +59,13 @@ export function App() {
         tabIndex={0}
         className="block size-full cursor-grab touch-none outline-none active:cursor-grabbing"
       />
+      <a
+        href="/"
+        aria-label="Baldosa, all apps"
+        className="absolute top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg shadow-md outline-offset-2"
+      >
+        <BrandMark className="size-9" />
+      </a>
       {snap.error !== null && (
         <div
           className="pointer-events-none absolute inset-0 grid place-items-center p-8"

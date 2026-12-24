@@ -1,3 +1,8 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/baldosa-logo/logo/logo-on-dark.svg">
+  <img src="docs/baldosa-logo/logo/logo-on-light.svg" alt="Baldosa" height="64">
+</picture>
+
 # baldosa.app
 
 One repository for everything served on [baldosa.app](https://baldosa.app): a small platform of
