@@ -12,6 +12,10 @@
 The home screen has a line for everything that is still to do, and each disappears by itself: **Connect to Wi-Fi**, **Set the time**, which happens [by itself](time.md) once there is Wi-Fi, and then **Add your account**. The store
 and the account page lead to Wi-Fi as well, and any app can do so with `system.network.open`.
 
+When a network is saved but the device did not reach the platform the last time it tried, for whatever reason, a small crossed-out cloud
+stands next to the time on the home screen. A tap opens Wi-Fi. It goes with the next answer. (`net_is_cut_off()`; `network.online`
+is something else: whether anything on the internet answered.)
+
 ## Choosing a network
 
 ```mermaid

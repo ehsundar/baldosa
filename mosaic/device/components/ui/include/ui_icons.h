@@ -26,3 +26,4 @@
 #define UI_ICON_DELETE     "\xEE\x82\xAE" // E0AE
 #define UI_ICON_SHIFT      "\xEE\x94\xAE" // E52E
 #define UI_ICON_STORE      "\xEE\x91\xB0" // E470
+#define UI_ICON_OFFLINE    "\xEE\x86\xB6" // E1B6

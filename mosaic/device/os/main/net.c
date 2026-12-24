@@ -32,6 +32,7 @@ typedef struct {
 
 static QueueHandle_t jobs;
 static volatile int linger_s = LINGER_S;
+static volatile bool cut_off;
 static bool task_running; // protected by the LVGL lock
 
 static void close_connections(void);
@@ -76,6 +77,8 @@ static bool start(void (*run)(void *arg), void *arg, bool first)
 bool net_start(void (*run)(void *arg), void *arg) { return start(run, arg, false); }
 bool net_start_first(void (*run)(void *arg), void *arg) { return start(run, arg, true); }
 
+bool net_is_cut_off(void) { return cut_off; }
+
 void net_set_linger(int seconds) { linger_s = LV_MAX(seconds, LINGER_S); }
 
 const char *net_join(void)
@@ -83,6 +86,7 @@ const char *net_join(void)
     box_wifi_result_t result = box_wifi_connect();
     if (result != BOX_WIFI_CONNECTED) {
         box_set_online(false);
+        cut_off = true;
     }
     switch (result) {
     case BOX_WIFI_CONNECTED: return NULL;
@@ -302,6 +306,9 @@ net_answer_t net_request(const net_request_t *request)
     }
     if (error == ESP_OK || !receiving.failed) {
         box_set_online(error == ESP_OK);
+    }
+    if (request->url[0] == '/') { // the bucket may answer while the platform does not. 5xx is from the servers in front of it too
+        cut_off = error != ESP_OK || receiving.answer.status >= 500;
     }
     if (receiving.utc && request->url[0] == '/' && !receiving.streamed) { // from the platform, and just now
         box_lock();

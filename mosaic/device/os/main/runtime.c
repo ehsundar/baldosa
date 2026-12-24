@@ -892,10 +892,37 @@ static void replace_launcher(page_t *page)
     page->held = !is_ready(launcher); // the old picture stays until then
 }
 
+static void open_wifi(lv_event_t *event) { runtime_open_at("settings", "/wifi"); }
+
+// A small cloud next to the time on the home screen while the platform is out of reach. Without a saved network, the
+// screen says so itself.
+static void show_connection(void)
+{
+    static lv_obj_t *cloud; // belongs to the first page, which is never closed
+    page_t *home = pages;
+    while (home && home->next) {
+        home = home->next;
+    }
+    if (home == NULL) {
+        return;
+    }
+    if (cloud == NULL) {
+        cloud = ui_icon(lv_obj_get_screen(home->content), &ui_font_icons_32, UI_TEXT_2, UI_ICON_OFFLINE);
+        lv_obj_set_clickable(cloud, true);
+        lv_obj_set_ext_click_area(cloud, (UI_TOUCH - 32) / 2);
+        lv_obj_add_event_cb(cloud, open_wifi, LV_EVENT_CLICKED, NULL);
+    }
+    lv_obj_align_to(cloud, lv_obj_get_user_data(home->content), LV_ALIGN_OUT_RIGHT_MID, UI_GAP_S, 0);
+    lv_obj_set_hidden(cloud, !net_is_cut_off() || !wifi_is_set_up());
+}
+
 static void on_tick(lv_timer_t *timer)
 {
     static int ticks;
     bool second = ++ticks % (1000 / TICK_MS) == 0;
+    if (second) {
+        show_connection();
+    }
     page_t *front = NULL;
     for (page_t *page = pages; page; page = page->next) {
         bool visible = lv_obj_get_screen(page->content) == lv_screen_active();

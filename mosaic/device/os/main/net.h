@@ -35,6 +35,9 @@ bool net_start(void (*job)(void *arg), void *arg);
 // The same before all others that wait, for what the user is looking at.
 bool net_start_first(void (*job)(void *arg), void *arg);
 
+// The last time it tried, the device did not reach the platform. False until the first try after a start.
+bool net_is_cut_off(void);
+
 // How long the radio stays on after the last job, at least 15 s. With power from USB it can stay on until the next one.
 void net_set_linger(int seconds);
 
