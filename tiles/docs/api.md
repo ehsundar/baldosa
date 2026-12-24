@@ -176,7 +176,7 @@ is served from M4.
 | Action id | Params | Effect | Coins? |
 |---|---|---|:-:|
 | `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` one of the member's ads not on a tile). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](coins-and-rentals.md#8-passes-from-the-store)). Then the ad picker (`/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`) when no ad | ✅ |
-| `rental.renew` | `rental_id, days, pay_with?` | Debits price (`store` mode: holds it in the platform wallet and captures after commit, [Coins §6.1](coins-and-rentals.md#61-paying-from-the-platform-wallet-storewallet--store); the wallet unreachable is `wallet_unavailable`) (or, with `pay_with: "pass"`, uses a renewal pass of exactly `days`), extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
+| `rental.renew` | `rental_id, days, pay_with?` | Debits price (`store` mode: holds it in the platform wallet and captures after commit, [Coins §6.1](coins-and-rentals.md#61-paying-from-the-platform-wallet); the wallet unreachable is `wallet_unavailable`) (or, with `pay_with: "pass"`, uses a renewal pass of exactly `days`), extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
 | `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `tiles.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use` | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |
@@ -205,7 +205,7 @@ Lists paginate with `?before={cursor}` routes (`/wallet?before=…`, `/admin/aud
 `limits.api.idempotency_claim_secs` is taken over by the next retry; the abandoned request can then neither
 store its result nor release the key (claims are fenced by a per-claim id). Records are kept
 `limits.api.idempotency_ttl_secs` (1 day). Coin movements also carry their own unique ledger key
-([Coins §3](coins-and-rentals.md#3-transfer-kinds)).
+([Coins §3](coins-and-rentals.md#2-the-wallet)).
 
 ### 3.3 Field limits
 

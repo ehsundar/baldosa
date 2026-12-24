@@ -193,7 +193,7 @@ A daily job inside `baldosa serve` (`[media] cleanup_*`; by hand: `baldosa tiles
   (`abandoned_upload_retention_days`);
 - sweeps orphans older than a day: `i/{id}/` objects without an image row, and private objects that are not
   their upload's current key;
-- deletes superseded published documents ([Published content §5.2](../../tiles/docs/published-content.md#52-loop), step 5).
+- deletes superseded published documents ([Published content §5.2](../../tiles/docs/published-content.md#52-the-publisher-tilespublisher), step 5).
 
 Rows are deleted before objects, so a row never points at a deleted object; the sweep catches leftovers. An image
 row is only deleted if its own conditions still hold when the delete gets the row lock (`unreferenced_since` set

@@ -3,7 +3,7 @@
  *
  * - `GET {api}/v1/ui/screens{route}` (with `If-None-Match`), `POST {api}/v1/ui/actions/{id}`,
  *   `GET {api}/v1/ui/theme`.
- * - Every request sends `Baldosa-Client: web/<app>/<version>`, `Baldosa-UI`, `Baldosa-Islands` and `Baldosa-Day`, and
+ * - Every request sends `Baldosa-Client: web/<version>`, `Baldosa-UI`, `Baldosa-Islands` and `Baldosa-Day`, and
  *   the access token when signed in (`webFetch`; the gateway turns it into identity headers,
  *   identity/docs/identity.md §5).
  * - Every write sends a JSON body and, for `call` and `submit`, an `Idempotency-Key`.

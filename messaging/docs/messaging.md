@@ -259,7 +259,7 @@ pub trait WebhookVerifier: Send + Sync {
 
 ## 5a. The device channel
 
-A message may also be a **notification on the person's mosaic devices** ([ADR-0047](../../docs/adr/0047-mosaic.md)),
+A message may also be a **notification on the person's mosaic devices** ([ADR-0053](../../docs/adr/0053-notifications-on-the-device.md)),
 with a sound; a tap opens an app at a route. A template that lists `device` in `channels` has a table:
 
 ```toml
@@ -806,7 +806,7 @@ Decisions: the provider is **Resend**; the sender is **per app**.
    skipped ("not on this channel's allow_only").
 8. **Admin**: Suppressions (in force, or with lifted ones; search by address, hashed in the action and
    never put in a URL; lift with a note, `messaging.admin.suppression.lift`).
-9. **Hosting**: `baldosa@messaging.service` (127.0.0.1:8088 / :8089, user and database `messaging`), the gateway's
+9. **Hosting** (one `baldosa.service` for every app since ADR-0040): then `baldosa@messaging.service` (127.0.0.1:8088 / :8089, user and database `messaging`), the gateway's
    inbox mounts in Baldosa, Tasks and the store, `/messaging/api`, `/messaging/hooks/*` and
    `/messaging/u/*`; `deploy.sh` knows `messaging-api` and `messaging-link` (fills the secrets shared with
    identity and the CMS, and the unsubscribe secret, without changing set values); `deploy.yml` builds and

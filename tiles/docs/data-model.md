@@ -326,7 +326,7 @@ taken over can neither overwrite nor delete the newer claim.
   platform's): `public_tiles` shows neither. Deleting a person's content (account deletion or a privacy
   request, admin procedure) deletes their listings, images and rentals by owner id, after queueing
   `unpublish_listing` for their listings (`outbox::user_deleting`,
-  [Published content §5.1](published-content.md#51-outbox)); nothing cascades from a person any more. Their
+  [Published content §5.1](published-content.md#51-queueing-on-the-bus)); nothing cascades from a person any more. Their
   coins are in the wallet, not here.
 
 ## 4. Migrations

@@ -223,7 +223,7 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 
 | Topic | Published by (what) | Subscriptions |
 |---|---|---|
-| `identity.user.created`, `.first_sign_in`, `.updated`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction, with the person's `profile` ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync`, `tiles.people`, `cms.people`, `store.people` (each `identity.user.*`; ADR-0037) |
+| `identity.user.created`, `.first_sign_in`, `.updated`, `.suspended`, `.restored`, `.erased` | identity, in the change's transaction, with the person's `profile` ([Identity §14](../../identity/docs/identity.md#14-people-before-they-sign-in-and-events)); key = user id | `messaging.people-sync`, `tiles.people`, `todos.people`, `cms.people`, `store.people` (each `identity.user.*`; ADR-0037); `cms.shares-forget-people` (`.erased`) |
 | `identity.people.erase` | identity's schedule `people-erase` (people who never signed in) | `identity.people-erase` |
 | `tiles.rental.started`, `.renewed`, `.listing_changed`, `.ended`; `tiles.listing.hidden`, `.unhidden`, `.reported`; `tiles.report.resolved` | Baldosa (`tiles::events`); key = the renter or the listing | none yet (history in the bus admin) |
 | `tiles.rentals.sweep`, `tiles.rentals.remind` | Baldosa's schedules (sweeper on) | `tiles.rentals-sweep`, `tiles.rentals-remind` (asks messaging for rental reminders, [Coins §6](../../tiles/docs/coins-and-rentals.md#6-rental-lifecycle)) |
@@ -237,6 +237,7 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `todos.task-body.sync`, `todos.task-body.delete` | Tasks: a description to the CMS; the body of a deleted task | `todos.task-body-sync`, `todos.task-body-delete` |
 | `cms.document.saved`, `cms.document.deleted` | the CMS, in the document's transaction ([Templates and documents](../../cms/docs/content-templates.md) §8) | `tiles.ads-project`, `todos.task-body-project`, `messaging.copy-check` (each `cms.document.*`, filtering on template) |
 | `cms.page.created`, `.updated`, `.published`, `.unpublished`, `.deleted` | the CMS (`cms::content::events`); key = page id | none yet |
+| `cms.page.shared` | the CMS, when a restricted page is shared with someone ([Shared pages](../../cms/docs/shared-pages-and-print.md)) | none yet |
 | `cms.media.image.submitted`, `cms.media.image.settled`, `cms.media.cleanup` | the CMS's picture processing and daily cleanup | `cms.media-process`, `cms.documents-image-settled`, `cms.media-cleanup` |
 | `store.stripe.event`, `store.payment.result`, `store.payment.settle`, `store.order.paid`, `store.order.refunded` | the store's checkout ([Store §5](../../store/docs/store.md#5-events-the-pubsub-interface)) | `store.payments`, `store.settlement`, `store.orders`, `store.fulfil`, `store.receipt` |
 | `store.grant.issued`, `store.grant.revoke_requested` | the store, per order line ([Store contract](../../store/docs/store-contract.md)) | `store.wallet` (coin grants), `tiles.grants` (`tiles.*` grant types) |
@@ -245,11 +246,12 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `store.messaging.request` | the store asks for receipts | `messaging.requests` |
 | `messaging.message.requested`, `messaging.dispatch.send.<channel>[.bulk]`, `messaging.campaign.started`, `messaging.campaign.page`, `messaging.provider.event` | messaging's own flow ([Messaging §7](../../messaging/docs/messaging.md#7-the-flow-on-the-bus)) | `messaging.message-plan`, `messaging.dispatch-send.*`, `messaging.campaign-*`, `messaging.dispatch-status` |
 | `messaging.device.notify` | messaging, in the transaction of the send: a notification for a person's mosaic devices ([Messaging §5a](../../messaging/docs/messaging.md#5a-the-device-channel)); key = user id | `mosaic.notifications` |
+| `mosaic.app.uploaded` | mosaic, for every new version an admin can publish ([Apps §8](../../mosaic/docs/apps.md#8-versions-and-publishing)); key = app id | none yet |
 | `mosaic.app.published`, `.withdrawn` | mosaic's store ([Apps](../../mosaic/docs/apps.md)); key = app id | `mosaic.packages`, `mosaic.packages-withdrawn` (write the bucket) |
 | `mosaic.app.installed`, `.uninstalled`, `.updated`; `mosaic.device.registered`, `.started`, `.paired`, `.released`, `.renamed` | mosaic, in the transaction of the change; key = device id | none yet |
 | `mosaic.notification.requested` | mosaic's command `notify`, now or at a time ([Notifications](../../mosaic/docs/notifications.md)); no key | `mosaic.notifications-fan-out` |
 | `mosaic.notification.opened` | mosaic, when a notification is first opened on a device; key = device id | none yet |
-| `mosaic.notifications.prune` | mosaic's schedule `notifications-prune` (daily) | `mosaic.notifications-prune` |
+| `mosaic.notifications.prune`, `mosaic.activity.prune` | mosaic's daily schedules | `mosaic.notifications-prune`, `mosaic.activity-prune` |
 | `messaging.provider_events.prune`, `messaging.idempotency.sweep` | messaging's schedules | `messaging.provider-events-prune`, `messaging.idempotency-sweep` |
 
 - **Answering another app** is publishing on one's own topic: a grant for Baldosa is answered on
@@ -258,5 +260,4 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 - **Asking messaging** is publishing `<app>.messaging.request`; messaging takes it only from apps listed
   in its `[apps]` (and from itself), keyed `<app>:<first recipient>` so one dead request blocks only that
   app's requests for that person.
-- A service that is down or a link that is off only delays these: the messages wait and retry. Baldosa's
-  publisher outbox has **not** moved to the bus (it recovers on its own; see §0 of Templates and documents).
+- A service that is down or a link that is off only delays these: the messages wait and retry.

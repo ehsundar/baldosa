@@ -52,7 +52,7 @@ Control). The apps run natively; Docker runs only PostgreSQL (`baldosa_dev`, a s
    ```bash
    just dev-user you@example.test cms.editor
    ```
-   Roles: `admin`, `cms.editor`, `tiles.admin`, `store.admin`, `todos.admin` (`just run identity admin
+   Roles: `admin`, `platform.admin`, `cms.editor`, and `<app>.admin` for tiles, todos, store, messaging, mosaic and bus (`just run identity admin
    roles`). A role granted to someone already signed in takes effect after they sign out and in again.
    Baldosa's admin is the role `tiles.admin` (or `admin`), like every other app's (ADR-0037).
    The store (http://localhost:8000/store/) needs its demo catalogue once: `just store-seed`; its admin

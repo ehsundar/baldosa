@@ -23,7 +23,7 @@ One repository for everything on `baldosa.app` ([ADR-0019](adr/0019-native-proce
 ├── cli/                             # crate `baldosa`: the one binary; routes commands, config tree, logging, serve
 ├── kit/                             # crate `kit`: the App trait every app implements, shutdown, bind (kit/docs/app-template.md)
 ├── config/                          # dev.toml (committed), secrets.toml (yours, ignored), secrets.example.toml
-├── justfile                         # task runner: just dev, just test, just gen, just deploy …
+├── justfile                         # task runner: just dev, just test, just gen, just release …
 ├── package.json  pnpm-workspace.yaml  pnpm-lock.yaml   # web workspace: bui/web and the apps on it
 ├── .env.example                     # local env (cp to .env, git-ignored)
 ├── docs/                            # index of every doc, ADRs, decision log, cross-module docs (this folder)
@@ -51,10 +51,9 @@ One repository for everything on `baldosa.app` ([ADR-0019](adr/0019-native-proce
 │   │   │   └── src/                 # shell/ grid/ bui/ islands/ gen/ (generated, do not edit)
 │   │   └── ios/                     # Swift + SwiftUI + Metal
 │   └── infra/
-│       ├── docker-compose.dev.yml   # local: minio + gateway (Caddy on :8000), project `baldosa`
-│       ├── minio/init.sh            # creates baldosa-public (anonymous read) and baldosa-private
-│       └── r2/                      # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
-├── todos/                        # the task manager (todos/docs/todos.md)
+│       ├── docker-compose.dev.yml   # local: PostgreSQL, MinIO, gateway (Caddy on :8000), project `baldosa`
+│       └── minio/init.sh            # creates baldosa-public (anonymous read) and baldosa-private
+├── todos/                           # the task manager (todos/docs/todos.md)
 │   ├── server/                      # crate `todos`: axum, hand-written SQL, BUI screens and actions
 │   └── web/                         # createApp from @ehsandar/bui (served under /todos/)
 ├── cms/                             # content: pages, blog, mounts and embeds (cms/docs/cms.md)
@@ -78,11 +77,12 @@ One repository for everything on `baldosa.app` ([ADR-0019](adr/0019-native-proce
 │   ├── env/                         # templates of cloudflared's and the backup's secret files
 │   ├── postgres/setup-host.sh       # PostgreSQL 17 on the VM: roles, databases, pg_hba, ufw
 │   ├── postgres/peer-map.sh         # the peer map: OS user baldosa as each app's role (ADR-0040)
+│   ├── r2/                          # buckets.json (every R2 bucket and its rules) + apply.sh (just r2-apply)
 │   ├── backup/                      # nightly pg_dump → R2, retention, restore, local rehearsal
 │   ├── vpn/                         # personal WireGuard VPN (ADR-0014)
 │   ├── setup.sh                     # idempotent host setup
 │   └── deploy.sh                    # config, releases, rollback, run, smoke, status (`platform` on the VM)
-├── admin/web/                        # the admin site at /admin/ (admin/docs/admin.md): createAdminApp, nothing app-specific
+├── admin/web/                       # the admin site at /admin/ (admin/docs/admin.md): createAdminApp, nothing app-specific
 ├── mosaic/                          # the device and its server (mosaic/docs/platform.md, ADR-0047)
 │   ├── server/                      # crate `mosaic`: devices, pairing, the app store (mosaic/docs/pairing.md, apps.md)
 │   ├── apps/, contracts/            # the device's apps as BUI packages; what its system offers them
@@ -90,8 +90,8 @@ One repository for everything on `baldosa.app` ([ADR-0019](adr/0019-native-proce
 │   └── device/                      # own toolchain, not part of just check. ESP-IDF firmware: os/, components/, apps/ and ./dev (`just device …`)
 ├── landing/                         # the landing page (static)
 └── .github/workflows/
-    ├── server.yml  bui.yml  identity.yml  web.yml   # checks (also called by deploy.yml)
-    ├── messaging.yml                # messaging's checks (not deployed yet)
+    ├── rust.yml  bui.yml            # checks of the Rust workspace and of BUI (also called by deploy.yml)
+    ├── web.yml  todos.yml  cms.yml  store.yml   # each web app's checks
     └── deploy.yml                   # a v* tag checks, builds and releases production (ADR-0052)
 ```
 

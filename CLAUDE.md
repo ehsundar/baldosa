@@ -116,7 +116,7 @@ Code runs with Remote Control). The same rules hold on each; `hostname` tells yo
   units (`baldosa.service`, the old `baldosa@<app>` until they are removed, the backup), `/opt/baldosa`,
   `/opt/platform`, `/etc/baldosa` (its configuration and secrets), PostgreSQL's `pg_hba.conf` and
   `pg_ident.conf`, the Caddy and cloudflared config, `/root/platform-db-credentials`, `/root/*.env`, the firewall, WireGuard. Changes to them
-  go through `platform/` in Git and `just deploy` / `just deploy-config`, when the owner says so. The VM has
+  go through `platform/` in Git and a release / `just deploy-config`, when the owner says so. The VM has
   2 vCPUs and 4 GB shared with production: one cargo build at a time (one `target/` for the workspace: clean
 it when the disk fills), no `just dev` (it starts every app), stop the dev containers (`just infra-down`)
   when you are done, and stop anything else you started.

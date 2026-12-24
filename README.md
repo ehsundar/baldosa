@@ -28,10 +28,10 @@ first app, a wall of rentable tiles.
 | **BUI** (`bui/`) | Our server-driven UI: the server sends screens as data, clients (React + shadcn/ui, SwiftUI) render them. | [Server-driven UI](bui/docs/server-driven-ui.md) |
 | **CMS** (`cms/`) | Pages, blog and templated documents that apps mount at `/<app>/pages/` or embed in screens. | [CMS](cms/docs/cms.md) |
 | **Media** (`media/`) | Direct uploads to a private bucket, square crops, published variants. | [Media pipeline](media/docs/media-pipeline.md) |
-| **Store & wallet** (`store/`) | Products sold as grants to apps, Stripe, invoices; the platform coin ledger. *Built, not deployed.* | [Store](store/docs/store.md) |
-| **Messaging** (`messaging/`) | Templated messages to people over inbox and email. *Built, not switched on.* | [Messaging](messaging/docs/messaging.md) |
+| **Store & wallet** (`store/`) | Products sold as grants to apps, Stripe, invoices; the platform coin ledger. *Live, with payments in money off until Stripe is set up.* | [Store](store/docs/store.md) |
+| **Messaging** (`messaging/`) | Templated messages to people over inbox, email and mosaic devices. | [Messaging](messaging/docs/messaging.md) |
 | **Admin site** (`admin/`) | One admin at `/admin/`, assembled from a section each app declares. | [Admin](admin/docs/admin.md) |
-| **Platform** (`platform/`) | Hetzner VM → Cloudflare Tunnel → one Caddy; every app in one `baldosa.service` process; static web builds; nightly backups to R2; releases from a local build. | [Infrastructure](platform/docs/infrastructure.md) |
+| **Platform** (`platform/`) | Hetzner VM → Cloudflare Tunnel → one Caddy; every app in one `baldosa.service` process; static web builds; nightly backups to R2; releases on GitHub from a `v*` tag. | [Infrastructure](platform/docs/infrastructure.md) |
 
 ### Apps
 

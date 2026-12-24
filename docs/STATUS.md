@@ -103,6 +103,14 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   sweep, media).
 - Backups: `just backup-rehearse`; gateway validation: `just caddy-check`.
 
+## Audit of the whole platform — 2026-12-24 (not released)
+
+Every app tried as people with each role on the local stack. Fixed: reminders that a rental is about to end were refused by messaging for every tile
+with a negative coordinate (the template asked for `x`, `y` ≥ 0), and each refused one held up that person's later messages; a tile that is paid for
+but shows no ad was offered for sale on its sheet; an unpaid or failed order said its contents were on their way; identity and tiles listened on every
+network interface in development. **After the release:** replay the dead `tiles.messaging.request` deliveries in the Bus section, for rentals that have
+not ended yet, and skip the others.
+
 ## Moving to `baldosa.app` — 2026-12-24
 
 Released as v0.1.15 ([runbook](../platform/docs/runbooks/baldosa-app.md)): every app, the sign-in and the bucket (`cdn.baldosa.app`) are on
