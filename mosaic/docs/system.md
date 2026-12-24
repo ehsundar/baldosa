@@ -103,5 +103,5 @@ Defined in [`board/partitions.csv`](../device/board/partitions.csv).
 | Partition | Size | Contents |
 | --- | --- | --- |
 | `nvs` | 256 KB | Settings, data of all apps and saved Wi-Fi networks, unencrypted |
-| `ota_0`, `ota_1` | 3 MB each | The system. The second place is for future updates |
+| `ota_0`, `ota_1` | 3 MB each | The system. The second place is for updates over the internet, not built yet ([ADR-0051](../../docs/adr/0051-mosaic-firmware-updates.md)) |
 | `files` | 9.7 MB | LittleFS: downloaded packages with their ETags in `/files/packages`, what apps save in `/files/data`, modules in `/files/apps` |
