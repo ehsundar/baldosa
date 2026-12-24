@@ -74,10 +74,12 @@ Apps can add their own, for example `ff SECONDS` and `state` in the Pomodoro app
 
 ## The splash screen
 
-While the board starts, [`splash.c`](../device/os/main/splash.c) shows a dark wall of tiles that lights up, and then the name. There are no pictures in it: the tiles are rounded rectangles, and [`wordmark.c`](../device/os/main/wordmark.c) draws the name from 2 KB of curves made by `board/wordmark.sh`.
+While the board starts, [`splash.c`](../device/os/main/splash.c) lets a wall of tiles come alive within one second: tiles pop up, two rows slide past each other, a gold tile grows and pushes its neighbours away, and the name rises letter by letter. There are no pictures in it: the tiles are rounded rectangles, and [`wordmark.c`](../device/os/main/wordmark.c) draws the name from 2 KB of curves made by `board/wordmark.sh`.
 
-- The clock decides on the frame, and only what changes is redrawn. If a step of the start holds the LVGL lock, the missed frames are applied together.
-- The system needs about 0.6 s after the display is on, less than the animation. The launcher waits for it: 1.7 s until the name is lit and 0.4 s to read it (`SHOW_MS`). If the start ever takes longer, the outline of the big tile blinks slowly.
+- The clock decides where everything is, so slow drawing gives fewer pictures, never a longer animation. The log says how many there were: about 36.
+- Only the parts in `changes` are redrawn. After changing a movement, check that its part is still large enough and its time long enough, or traces stay behind.
+- Reading the flash stops all drawing. `main.c` therefore loads the apps in a task of its own while the display powers up, before the splash screen.
+- The launcher waits for the end of the animation. If the start ever takes longer, a quiet loop of 1.6 s follows.
 - The screen deletes itself, with its memory, as soon as the launcher is loaded.
 
 ## Adding a service

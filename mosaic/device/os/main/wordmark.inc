@@ -30,13 +30,13 @@ static const int16_t outline_s[] = {
 };
 static const struct {
     const int16_t *outline;
-    int16_t x;
+    int16_t x, left, right; // where it starts, and what it covers
 } letters[] = {
-    {outline_B, -39},
-    {outline_a, 543},
-    {outline_l, 963},
-    {outline_d, 1228},
-    {outline_o, 1739},
-    {outline_s, 2225},
-    {outline_a, 2562},
+    {outline_B, -39, 0, 492},
+    {outline_a, 543, 589, 967},
+    {outline_l, 963, 979, 1199},
+    {outline_d, 1228, 1261, 1738},
+    {outline_o, 1739, 1772, 2191},
+    {outline_s, 2225, 2269, 2525},
+    {outline_a, 2562, 2608, 2986},
 };

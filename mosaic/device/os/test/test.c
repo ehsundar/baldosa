@@ -45,6 +45,24 @@ static int check_wordmark(void)
     }
     bool fills = left == 0 && right == WORDMARK_WIDTH - 1 && top == 0 && bottom == WORDMARK_HEIGHT - 1;
     bool letters_open = mask[70][253] == 0 && mask[50][15] == 255; // inside the o, and the stem of the B
+    // Letters move on their own, so together they have to cover every column that is not empty, and none twice
+    int end = 0;
+    bool apart = true;
+    for (int i = 0; i < WORDMARK_LETTERS; i++) {
+        int from, to;
+        wordmark_letter(i, &from, &to);
+        apart = apart && from >= end && to > from && to <= WORDMARK_WIDTH;
+        for (int y = 0; y < WORDMARK_HEIGHT; y++) {
+            for (int x = end; x < from; x++) {
+                apart = apart && mask[y][x] == 0;
+            }
+        }
+        end = to;
+    }
+    if (!apart) {
+        printf("FAILED: the letters of the name overlap, or miss a part of it\n");
+        return 1;
+    }
     if (!drawn || !fills || !letters_open) {
         printf("FAILED: the name covers %d-%d x %d-%d, o %d, B %d\n", left, right, top, bottom, mask[70][253],
                mask[50][15]);

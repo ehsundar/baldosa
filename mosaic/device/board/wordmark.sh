@@ -56,10 +56,11 @@ for letter in sorted(set(NAME)):
         print(f"    {len(contour) // 2}, {', '.join(numbers)},")
     print("    0,\n};")
 
-print("static const struct {\n    const int16_t *outline;\n    int16_t x;\n} letters[] = {")
+print("static const struct {\n    const int16_t *outline;\n    int16_t x, left, right; // where it starts, and what it covers\n} letters[] = {")
 x = -bounds(NAME[0])[0]
 for letter in NAME:
-    print(f"    {{outline_{letter}, {round(x)}}},")
+    left, _, right, _ = bounds(letter)
+    print(f"    {{outline_{letter}, {round(x)}, {round(x + left)}, {round(x + right)}}},")
     x += glyphs[names[ord(letter)]].width
 print("};")
 PY

@@ -7,6 +7,8 @@
 #include "box_system.h"
 #include "bui.h"
 #include "esp_heap_caps.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "loader.h"
 #include "packages.h"
 #include "runtime.h"
@@ -15,6 +17,7 @@
 #include "system.h"
 
 #define FIRST_SYNC_MS 3000 // after the start, so that the launcher is there first
+#define LOAD_STACK    6144
 
 // ---- Console commands, used by ./dev ----
 
@@ -142,21 +145,33 @@ static void on_first_sync(lv_timer_t *timer)
     }
 }
 
+// Reads all apps while the display powers up, which is mostly waiting. Later it would make the splash screen
+// stutter: drawing stops whenever the flash is read.
+static void load_apps(void *main_task)
+{
+    apps_init();
+    while (!lv_is_initialized()) { // by box_start(). Icons are decoded with LVGL
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    packages_init();
+    xTaskNotifyGive(main_task);
+    vTaskDelete(NULL);
+}
+
 void app_main(void)
 {
+    if (xTaskCreate(load_apps, "load", LOAD_STACK, xTaskGetCurrentTaskHandle(), 1, NULL) != pdPASS) {
+        abort();
+    }
     box_start();
     splash_start();
 
-    // Every step has the lock on its own, so that the splash screen moves on in between
-    void (*const steps[])(void) = {apps_init, packages_init, loader_init, system_init};
-    for (int i = 0; i < sizeof(steps) / sizeof(steps[0]); i++) {
-        box_lock();
-        steps[i]();
-        box_unlock();
-    }
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY); // until all apps are loaded
+    loader_init();
     splash_finish();
 
     box_lock();
+    system_init();
     report_crash();
     runtime_start();
     box_home_set(runtime_go_home);

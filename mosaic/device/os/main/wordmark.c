@@ -59,13 +59,21 @@ static point_t point_at(const int16_t *numbers, int x)
     return (point_t){MARGIN + (numbers[0] + x) * SCALE, MARGIN + numbers[1] * SCALE};
 }
 
+_Static_assert(sizeof(letters) / sizeof(letters[0]) == WORDMARK_LETTERS, "WORDMARK_LETTERS is wrong");
+
+void wordmark_letter(int index, int *left, int *right)
+{
+    *left = (int)(MARGIN + letters[index].left * SCALE);
+    *right = (int)ceilf(MARGIN + letters[index].right * SCALE);
+}
+
 bool wordmark_draw(uint8_t *mask, int stride)
 {
     float *changes = calloc(COLUMNS * WORDMARK_HEIGHT, sizeof(*changes));
     if (changes == NULL) {
         return false;
     }
-    for (size_t i = 0; i < sizeof(letters) / sizeof(letters[0]); i++) {
+    for (int i = 0; i < WORDMARK_LETTERS; i++) {
         // Per contour: how many curves, the start, then a control point and an end for each. Ends with 0
         const int16_t *numbers = letters[i].outline;
         for (int curves; (curves = *numbers++) > 0;) {
