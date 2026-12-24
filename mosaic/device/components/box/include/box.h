@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <time.h>
 #include "ui.h"
 
@@ -17,7 +18,7 @@ extern "C" {
 // were built with. Add 1 whenever something is added, so that older systems refuse newer apps.
 // After an incompatible change, such as a removed function, a changed struct or another LVGL
 // version, also set BOX_API_OLDEST to the new number: all older apps then need to be rebuilt.
-#define BOX_API        6
+#define BOX_API        7
 #define BOX_API_OLDEST 1
 
 // ---- Start -----------------------------------------------------------------------------------
@@ -37,6 +38,30 @@ void box_store_set_int(const char *key, int value);
 bool box_store_get_blob(const char *key, void *data, size_t size);
 void box_store_set_blob(const char *key, const void *data, size_t size);
 
+// ---- Files: levels, pictures, saved games. Every app has its own folder ------------------------
+
+// Names are like "levels/1.bin": a-z, A-Z, 0-9 and _ - . /, at most 63 characters. Folders are made as needed. A name
+// that starts with "card/" is on the SD card, everything else in the device: about 9 MB for all apps together.
+// Files in the device are deleted with the app, those on the card stay. Reading and writing blocks, and writing stops
+// all drawing for a moment: do it between levels, not in every frame.
+
+// The whole file, with a zero behind it, or NULL. Free it with free(). `size` may be NULL.
+void *box_file_load(const char *name, size_t *size);
+
+// Replace the whole file in one step: without power in the middle, the old one is still there.
+bool box_file_save(const char *name, const void *data, size_t size);
+
+// For more than fits in memory, as fopen(). Use fread(), fwrite(), fseek() and fclose() with it, and close it before the app ends.
+FILE *box_file_open(const char *name, const char *mode);
+
+bool box_file_delete(const char *name);
+
+// Calls `on_file` for each file in a folder, "" for the app's own, or "card". Returns how many there were.
+int box_file_list(const char *folder, void (*on_file)(const char *name, size_t size, void *user_data), void *user_data);
+
+// Is there an SD card (FAT32)? Looks for one if there was none, which can take a moment.
+bool box_card_is_there(void);
+
 // ---- Sound -----------------------------------------------------------------------------------
 
 typedef enum {
@@ -48,6 +73,10 @@ typedef enum {
 
 // Plays in the background at the user's volume.
 void box_sound_play(box_sound_t sound);
+
+// A melody of up to 32 notes: "C5 E5 G5:2 - A#4". A number after ":" makes it that many times longer, "-" is a rest.
+// `ms` is the length of a simple note. It replaces a melody that is still playing.
+void box_sound_notes(const char *notes, int ms);
 
 // ---- Clock: local time, kept by the RTC chip while the board has power -------------------------
 
@@ -68,12 +97,72 @@ void box_screen_keep_on(bool keep_on);
 // Back to full brightness, for example because something needs attention.
 void box_screen_wake(void);
 
+// Switch it off until it is touched or a button is pressed.
+void box_screen_sleep(void);
+
 // ---- KEY button on the case, marked + ----------------------------------------------------------
 
 typedef void (*box_key_cb_t)(void);
 
 // Either may be NULL. Holding for 0.6 s counts as a long press. With both NULL, the system decides.
 void box_key_set(box_key_cb_t on_click, box_key_cb_t on_long_press);
+
+// Is it held down right now? For games. Presses of + also go to box_key_set(); the power button cannot be read.
+typedef enum { BOX_KEY_PLUS, BOX_KEY_MINUS, BOX_KEY_POWER } box_key_t;
+bool box_key_is_down(box_key_t key);
+
+// ---- Events: something happened to the device -------------------------------------------------
+
+typedef enum {
+    BOX_EVENT_TURNED,       // by a quarter or half; box_motion_turned() says which way
+    BOX_EVENT_SHAKEN,
+    BOX_EVENT_FACE_DOWN,
+    BOX_EVENT_FACE_UP,      // after having been face down
+    BOX_EVENT_LOUD,         // a loud noise, while box_microphone_listen() is on
+    BOX_EVENT_PLUGGED_IN,   // power from USB
+    BOX_EVENT_UNPLUGGED,
+    BOX_EVENT_BATTERY_LOW,  // 15% left, and no cable
+    BOX_EVENT_ONLINE,       // the server can be reached again
+    BOX_EVENT_OFFLINE,
+    BOX_EVENT_SCREEN_ON,
+    BOX_EVENT_SCREEN_OFF,
+} box_event_t;
+
+typedef void (*box_event_cb_t)(box_event_t event);
+
+// One handler for the whole app, called in the LVGL task until the user leaves the app.
+void box_event_set(box_event_cb_t on_event);
+
+// As far as is known: the system only tries now and then, on the battery every few minutes.
+bool box_is_online(void);
+
+// Other devices may lack some of these. Their functions then do nothing, and their events never come.
+typedef enum { BOX_PART_MOTION, BOX_PART_MICROPHONE } box_part_t;
+bool box_has(box_part_t part);
+
+// ---- Motion -----------------------------------------------------------------------------------
+
+typedef struct {
+    float x, y, z;    // acceleration in g: right, up and towards the viewer, as the screen is turned now. At rest, 1 g points up
+    float gx, gy, gz; // turning speed around the same axes in degrees per second, counterclockwise
+} box_motion_t;
+
+// The latest measurement, at most 20 ms old. Cheap enough for every frame.
+box_motion_t box_motion_read(void);
+
+// The last turn: 1 counterclockwise, -1 clockwise, 2 half a turn.
+int box_motion_turned(void);
+
+// The picture turns with the device, unless the user has switched that off. A game that is steered by tilting stops it here.
+void box_screen_lock_turn(bool lock);
+
+// ---- Microphone --------------------------------------------------------------------------------
+
+// Only measures how loud it is. Off again when the user leaves the app.
+void box_microphone_listen(bool on);
+
+// 0-100, a silent room to shouting. 0 while the device itself plays a sound.
+int box_microphone_level(void);
 
 // ---- Battery -----------------------------------------------------------------------------------
 

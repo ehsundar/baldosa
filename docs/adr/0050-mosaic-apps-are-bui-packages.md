@@ -1,6 +1,6 @@
 # ADR-0050 · mosaic's apps are packages of BUI screens, and the system is reached through `system.*` actions
 
-- **Status:** Accepted (the owner's direction; the details are this ADR's)
+- **Status:** Accepted (the owner's direction; the details are this ADR's); amended by [ADR-0056](0056-apps-with-logic-are-written-in-c.md): logic is C
 - **Date:** 2026-12-24
 - **Builds on:** [ADR-0008](0008-own-sdui-protocol.md), [ADR-0011](0011-bucket-first-public-reads.md), [ADR-0048](0048-bui-on-the-device.md), [ADR-0049](0049-device-sign-in.md)
 - **Amends:** [ADR-0046](0046-mosaic-apps-as-modules-in-a-system-firmware.md): its store of modules is replaced; modules stay as a developer's tool over USB

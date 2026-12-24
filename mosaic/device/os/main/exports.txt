@@ -8,6 +8,7 @@ strlen strnlen strcmp strncmp strcasecmp strncasecmp strcpy strncpy strlcpy strc
 strchr strrchr strstr strspn strcspn strpbrk strtok_r strdup
 atoi atol atoll atof strtol strtoul strtoll strtoull strtod strtof
 printf puts putchar snprintf vsnprintf sscanf
+fread fwrite fseek ftell fclose feof ferror fflush fgets fputs fprintf # with box_file_open()
 qsort bsearch abs rand srand esp_random esp_fill_random
 
 # time

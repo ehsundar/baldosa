@@ -13,10 +13,10 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 | `../apps/<name>/` | Apps made of BUI screens, one `app.json` each, the launcher, settings and store too. **Read `docs/apps.md`** |
 | `../contracts/` | What the system offers to apps (`system.json`) and how placeholders work (`template.json`): the server and the firmware are held to both |
 | `os/` | The system firmware, the only ESP-IDF project: `boot.c` is what every start does, `runtime.c` runs apps, `system.c` is what they can use, `notify.c` shows notifications, `packages.c` and `sync.c` keep them, `loader.c` runs modules, `update.c` replaces the system itself |
-| `apps/<name>/` | Native modules, for what BUI cannot draw. **Read `docs/modules.md`**. `apps/hello` is the starter that `./dev new` copies |
+| `apps/<name>/` | Native modules: games, and apps with logic. **Read `docs/modules.md`**. `apps/hello` is the starter that `./dev new` copies |
 | `board/` | Hardware settings (`sdkconfig.defaults`), partition layout and the tools behind `./dev` |
 | `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
-| `components/box/` | System library (`box_*`): storage, sound, clock, screen dimming, KEY button, battery, shared settings, console. `box.h` is for apps, `box_system.h` (Wi-Fi and more) only for `os/`. **Read `docs/system.md`** |
+| `components/box/` | System library (`box_*`): storage, files, events, motion, microphone, sound, clock, screen dimming, KEY button, battery, shared settings, console. `box.h` is for apps, `box_system.h` (Wi-Fi and more) only for `os/`. **Read `docs/system.md`** |
 | `components/bui/` | Draws the platform's BUI documents with the UI kit. System only. Held to `bui/contracts/bui-fixtures/` |
 | `docs/platform.md` | mosaic as a client of the platform: BUI on the device, sign-in, what is built |
 | `docs/hardware.md` | Pins, I2C addresses and peripheral quirks. **Read before touching hardware** |
@@ -38,7 +38,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 ./dev new <app>             # create a native module from the starter; the next three are for modules too
 ./dev build <app>           # compile into a package
 ./dev run <app> [seconds]   # compile, install over USB, open, then show logs (default 10 s)
-./dev test <app>            # run the app's tests on this Mac; also: test os, test bui
+./dev test <app>            # run the app's tests on this Mac; also: test os, bui, box
 ./dev icon <app>            # make icon.png from icon.svg, see docs/modules.md
 ./dev build os              # compile the system; also: run os, clean os
 ./dev build os release      # the same with a version for devices; everything must be committed
@@ -66,7 +66,7 @@ Run them in `mosaic/device/`, or as `just device <command>` from the repository 
 
 ## Rules for apps made of BUI screens
 
-- Start here. Write a module only for what BUI cannot draw.
+- For pages, forms and lists. Games and apps with logic are modules in C, and packages get no more ways to express logic (ADR-0056).
 - What the buttons on the case do is `keys` of a screen, and what follows from something else is `actions` of the package: `docs/apps.md` §2. What it does when it opens is `boot`: `docs/boot.md`.
 - Raise `version` in `app.json` with every change that is released: the server publishes our apps when it starts, but only newer ones.
 - BUI gets no hardware. A new ability of the device is a value, a service or a sheet in `system.c`, behind a permission: `docs/apps.md` §4.

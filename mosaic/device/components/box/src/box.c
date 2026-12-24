@@ -34,6 +34,8 @@ void box_start(void)
     box_console_init();
     box_home_init(); // this and the next after everything that creates a touch input
     box_touch_init();
+    box_motion_init();
+    box_event_init();
     box_unlock();
 
     ESP_LOGI(TAG, "API %d started, free internal RAM %u KB, free PSRAM %u KB", BOX_API,
@@ -55,6 +57,7 @@ void box_unlock(void)
 void box_app_begin(const char *id)
 {
     box_store_select(id);
+    box_file_select(id);
     box_console_begin_app();
 }
 
@@ -62,8 +65,12 @@ void box_app_end(void)
 {
     box_key_set(NULL, NULL);
     box_screen_keep_on(false);
+    box_screen_lock_turn(false);
+    box_event_set(NULL);
+    box_microphone_listen(false);
     box_console_forget_app();
     box_store_select(NULL);
+    box_file_select(NULL);
 }
 
 i2c_master_dev_handle_t box_i2c_open(uint8_t address)

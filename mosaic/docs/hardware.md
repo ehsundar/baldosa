@@ -4,7 +4,7 @@ Boxed ESP32-S3 board with a 2.16" square AMOLED touchscreen, battery charging, I
 
 SKUs: `33969` (ESP32-S3-Touch-AMOLED-2.16) and `33970` (ESP32-S3-Touch-AMOLED-2.16-EN).
 
-**Sources.** Unmarked facts come from Waveshare's product documentation. Facts marked **[code]** come from [Waveshare's example repository](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.16), and those marked **[note]** are general ESP32-S3 knowledge or inference. Nothing here has been measured on the actual device. Retrieved 2026-12-23.
+**Sources.** Unmarked facts come from Waveshare's product documentation. Facts marked **[code]** come from [Waveshare's example repository](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.16), and those marked **[note]** are general ESP32-S3 knowledge or inference. What we have measured ourselves is [at the end](#measured-on-the-device). Retrieved 2026-12-23.
 
 ## At a glance
 
@@ -222,6 +222,12 @@ All in millimetres.
 | Screw inset | 4.50 from the sides, 6.00 from the top |
 
 With the screen facing you and the buttons on top, the TF slot is on the left and USB-C is at the bottom. "Front face" is inferred from how the views are arranged in the drawing. **[note]**
+
+## Measured on the device
+
+- QMI8658: seen from the front, x points right, y up and z at the viewer (z measured lying flat; x and y follow from Waveshare's example). The gyroscope of our board is off by 10 degrees per second around x, which `motion_correct()` removes.
+- Microphones at 30 dB gain: about -68 dB of full scale in a quiet room, -14 dB during a melody of its own speaker. Playing and listening at once works at the same sample rate.
+- SD card: without one, looking for it takes about 30 ms.
 
 ## Datasheets and schematic
 

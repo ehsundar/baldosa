@@ -349,6 +349,10 @@ static const char *set_settings(app_t *app, const cJSON *params)
     if (cJSON_IsBool(always_on) && cJSON_IsTrue(always_on) != box_screen_always_on()) {
         box_screen_set_always_on(cJSON_IsTrue(always_on));
     }
+    const cJSON *auto_turn = cJSON_GetObjectItemCaseSensitive(params, "auto_turn");
+    if (cJSON_IsBool(auto_turn) && cJSON_IsTrue(auto_turn) != box_screen_auto_turn()) {
+        box_screen_set_auto_turn(cJSON_IsTrue(auto_turn));
+    }
     return NULL;
 }
 
@@ -614,6 +618,7 @@ cJSON *system_get_data(const app_t *app, const cJSON *route)
         cJSON_AddNumberToObject(settings, "volume", box_sound_volume());
         cJSON_AddNumberToObject(settings, "brightness", box_screen_brightness());
         cJSON_AddBoolToObject(settings, "always_on", box_screen_always_on());
+        cJSON_AddBoolToObject(settings, "auto_turn", box_screen_auto_turn());
         cJSON *device = cJSON_AddObjectToObject(data, "device");
         char text[24];
         add_text(device, "firmware", esp_app_get_description()->version);

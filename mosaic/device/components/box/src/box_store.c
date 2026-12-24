@@ -40,6 +40,7 @@ void box_store_select(const char *app)
 
 void box_app_forget(const char *id)
 {
+    box_file_forget(id);
     nvs_handle_t store = open_store(id);
     if (store) {
         if (nvs_erase_all(store) != ESP_OK || nvs_commit(store) != ESP_OK) {

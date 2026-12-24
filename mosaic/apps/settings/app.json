@@ -2,8 +2,8 @@
   "id": "settings",
   "name": "Settings",
   "summary": "Sound, screen, Wi-Fi, apps and the account of this device.",
-  "version": 3,
-  "api": 3,
+  "version": 4,
+  "api": 4,
   "permissions": ["account", "settings", "wifi", "apps", "pairing"],
   "screens": {
     "/": {
@@ -59,7 +59,8 @@
               "children": [
                 { "type": "stepper", "name": "volume", "label": "Volume", "min": 0, "max": 100, "step": 10, "value": { "$value": "settings.volume" } },
                 { "type": "stepper", "name": "brightness", "label": "Brightness", "min": 10, "max": 100, "step": 10, "value": { "$value": "settings.brightness" } },
-                { "type": "toggle", "name": "always_on", "label": "Always on", "value": { "$value": "settings.always_on" } }
+                { "type": "toggle", "name": "always_on", "label": "Always on", "value": { "$value": "settings.always_on" } },
+                { "type": "toggle", "name": "auto_turn", "label": "Turn picture", "value": { "$value": "settings.auto_turn" } }
               ]
             }
           ]

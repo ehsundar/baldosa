@@ -8,6 +8,9 @@
 void box_store_init(void);
 void box_store_forget(void); // delete everything the running app has stored
 void box_store_select(const char *app); // whose values box_store_* uses, or NULL for none
+void box_file_select(const char *app);  // whose files box_file_* uses, or NULL for none
+void box_file_forget(const char *app);  // delete all it has in the device
+void box_file_forget_app(void);        // of the one that is running
 void box_clock_init(void);
 void box_screen_init(void);
 void box_key_init(void);
@@ -17,6 +20,16 @@ void box_console_forget_app(void); // remove the commands added since box_app_be
 void box_console_begin_app(void);
 void box_home_init(void);
 void box_touch_init(void);
+void box_event_init(void);
+void box_motion_init(void);
+bool box_motion_is_there(void);
+void box_motion_simulate(int turns); // counterclockwise quarters
+void box_motion_print(void);
+void box_microphone_print(void);
+
+void box_event_emit(box_event_t event); // in the LVGL task
+void box_event_post(box_event_t event); // from any other, without the lock: emitted there a moment later
+bool box_sound_is_playing(void);        // or was, a moment ago
 
 bool box_screen_is_off(void);
 void box_key_simulate(box_key_t key, box_press_t how);

@@ -194,15 +194,23 @@ static bool run_command(char *line)
                          : strstr(args, "power") ? BOX_KEY_POWER
                                                  : BOX_KEY_PLUS,
                          strstr(args, "long") ? BOX_PRESS_HOLD : BOX_PRESS_CLICK);
+    } else if (strcmp(line, "turn") == 0) {
+        box_motion_simulate(strstr(args, "clockwise") == args ? -1 : 1);
+    } else if (strcmp(line, "event") == 0 && args[0]) {
+        box_event_emit(atoi(args)); // by its number in box_event_t
+    } else if (strcmp(line, "sensors") == 0) {
+        box_motion_print();
+        box_microphone_print();
     } else if (strcmp(line, "time") == 0 && atoll(args) > 0) {
         time_t local = atoll(args);
         struct tm fields;
         gmtime_r(&local, &fields);
         box_clock_set(fields);
     } else if (strcmp(line, "info") == 0) {
-        printf("free internal RAM %u KB (lowest %u), free PSRAM %u KB, brightness %d%%\n",
+        printf("free internal RAM %u KB (lowest %u, largest piece %u), free PSRAM %u KB, brightness %d%%\n",
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
                (unsigned)(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
+               (unsigned)(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA) / 1024),
                (unsigned)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024), bsp_display_brightness_get());
         for (int i = 0; i < sizeof(stack_tasks) / sizeof(stack_tasks[0]); i++) {
             TaskHandle_t task = xTaskGetHandle(stack_tasks[i]);
@@ -218,6 +226,7 @@ static bool run_command(char *line)
         found = box_wifi_remove(args);
     } else if (strcmp(line, "forget") == 0) {
         box_store_forget();
+        box_file_forget_app();
     } else {
         found = false;
         for (int i = 0; i < command_count && !found; i++) {

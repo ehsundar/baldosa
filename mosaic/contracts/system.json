@@ -1,6 +1,6 @@
 {
   "about": "What mosaic's system offers to apps (mosaic/docs/apps.md). `data` is a sample of what placeholders can read, `calls` the actions with their parameters: a type (`action` is one of the package's own `actions`, as `app.<name>`), or the allowed values. `basic` needs no permission. The server checks packages against this file; device/os/main/system.c implements it.",
-  "api": 3,
+  "api": 4,
   "capabilities": {
     "basic": {
       "data": {
@@ -51,11 +51,11 @@
     "settings": {
       "system": true,
       "data": {
-        "settings": { "volume": 60, "brightness": 80, "always_on": true },
+        "settings": { "volume": 60, "brightness": 80, "always_on": true, "auto_turn": true },
         "device": { "firmware": "1.0.0", "free": "9.1 MB", "update": "21" }
       },
       "calls": {
-        "system.settings.set": { "volume": "integer", "brightness": "integer", "always_on": "boolean" },
+        "system.settings.set": { "volume": "integer", "brightness": "integer", "always_on": "boolean", "auto_turn": "boolean" },
         "system.update.restart": {},
         "system.clock.edit": { "part": ["time", "date"] }
       }

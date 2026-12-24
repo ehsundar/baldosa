@@ -5,7 +5,11 @@ What every app on this board needs besides its UI. The functions for apps are in
 | Service | Functions | Good to know |
 | --- | --- | --- |
 | Storage | `box_store_*` | Separate for every app, kept in the `nvs` partition |
-| Sound | `box_sound_play()` | Synthesised chimes, played in the background |
+| Sound | `box_sound_play()`, `box_sound_notes()` | Synthesised chimes and melodies, played in the background |
+| Files | `box_file_*` | In the device (`/files/home/<app>`) and on the SD card (`mosaic/<app>`), see [modules](modules.md#files) |
+| Events | `box_event_set()` | One handler for the app in front, see [modules](modules.md#events-and-sensors) |
+| Motion | `box_motion_*` | Read 50 times a second. `motion.c` finds turns and shakes, tested by `./dev test box`. The panel turns the picture itself, so that costs no time |
+| Microphone | `box_microphone_*` | Only how loud it is, and only while an app listens |
 | Clock | `box_clock_*` | Local time from the RTC chip. Lost without power, so check `box_clock_is_set()` |
 | Screen | `box_screen_*` | Dims after 30 s and switches off after 2 min. The touch that wakes it presses nothing |
 | Buttons | `box_key_set()`, `box_keys_set()` | Modules get click and long press of `+`; the rest is the system's. A press while the screen is off only switches it on |
@@ -46,6 +50,9 @@ The system and all apps can be controlled over USB, without restarting it:
 | `drag X1 Y1 X2 Y2 [MS]` | Swipe or scroll |
 | `key [plus\|minus\|power] [long]` | Press a button on the case, `plus` if none is named |
 | `notify APP ROUTE TITLE` | Show a notification ([notifications](notifications.md)). `notify` alone asks the server for new ones now |
+| `turn [clockwise]` | As if the device had been turned by a quarter, counterclockwise if nothing else is said |
+| `event NUMBER` | Send an event of `box_event_t` to the app |
+| `sensors` | What the motion sensor and the microphone measure |
 | `shot FILE.png` | Save exactly what is sent to the panel |
 | `time` | Set the clock to the Mac's local time (also `./dev time`) |
 | `info` | Free memory, current brightness and unused stack of the tasks that draw |
@@ -112,7 +119,7 @@ Add it here if a second app could use it. Prefix it with `box_`, make its callba
 - `bsp_display_lock()` returns false on success, because the board package converts `ESP_OK` to a bool. `box_lock()` hides this.
 - Never erase the `nvs` partition when it fails to open, as ESP-IDF examples do. It holds the data of all apps and the saved networks.
 - Reading JSON takes stack for every level. `CONFIG_CJSON_NESTING_LIMIT` is 64 for that reason, and the server allows 32 in packages.
-- Internal RAM is tight while Wi-Fi is on. `box_display.c` therefore limits how much is sent to the display at once.
+- Internal RAM is tight while Wi-Fi is on. Without a piece of 8 KB, parts of the picture stay missing and the log says `Draw bitmap failed`. `info` shows the largest piece. Large buffers and the stacks of tasks that never write to flash belong in PSRAM. `box_display.c` therefore limits how much is sent to the display at once.
 - LVGL ignores touches while a page slides in, so a swipe during those 0.2 s does nothing.
 - Drawing a deeply nested screen takes a lot of stack. LVGL's task and the console have 16 KB for that reason; with 8 KB, BUI screens crashed the board now and then. Check `info` after building something nested.
 - LVGL draws in software. Code in the sound or console task must leave the CPU time to do so.
@@ -125,4 +132,4 @@ Defined in [`board/partitions.csv`](../device/board/partitions.csv).
 | --- | --- | --- |
 | `nvs` | 256 KB | Settings, data of all apps and saved Wi-Fi networks, unencrypted |
 | `ota_0`, `ota_1` | 3 MB each | The system. An [update](#updates-of-the-system) goes into the one that is not running |
-| `files` | 9.7 MB | LittleFS: downloaded packages with their ETags in `/files/packages`, what apps save in `/files/data`, modules in `/files/apps` |
+| `files` | 9.7 MB | LittleFS: downloaded packages with their ETags in `/files/packages`, what packages save in `/files/data`, files of modules in `/files/home`, modules in `/files/apps` |

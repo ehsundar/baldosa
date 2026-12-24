@@ -31,8 +31,6 @@ void box_home_set(void (*on_home)(void));
 
 // ---- Buttons on the case ------------------------------------------------------------------------
 
-typedef enum { BOX_KEY_PLUS, BOX_KEY_MINUS, BOX_KEY_POWER } box_key_t;
-
 typedef enum {
     BOX_PRESS_CLICK,
     BOX_PRESS_HOLD,   // after 0.6 s. Never for the power button, where it belongs to the chip
@@ -44,9 +42,6 @@ typedef void (*box_press_cb_t)(box_key_t key, box_press_t how);
 // Gets every press except those of + while a module uses it (box_key_set()). While the screen is off, a press only
 // switches it on.
 void box_keys_set(box_press_cb_t callback);
-
-// Switch the screen off until it is touched or a button is pressed.
-void box_screen_sleep(void);
 
 // Milliseconds since the last touch or button.
 uint32_t box_screen_idle_ms(void);
@@ -70,6 +65,11 @@ int box_screen_brightness(void);
 void box_screen_set_brightness(int percent, bool save);
 bool box_screen_always_on(void);
 void box_screen_set_always_on(bool on);
+bool box_screen_auto_turn(void);
+void box_screen_set_auto_turn(bool on);
+
+// Could the server be reached just now? From any task, without the lock.
+void box_set_online(bool online);
 
 // Pages with wheels that set the clock.
 void box_clock_edit_time(void);

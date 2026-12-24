@@ -1,6 +1,6 @@
 # ADR-0054 · mosaic's packages get named actions and the buttons on the case; Pomodoro becomes one
 
-- **Status:** Accepted (the owner's direction; the details are this ADR's)
+- **Status:** Accepted (the owner's direction; the details are this ADR's); amended by [ADR-0056](0056-apps-with-logic-are-written-in-c.md): packages get no more logic
 - **Date:** 2026-12-24
 - **Builds on:** [ADR-0008](0008-own-sdui-protocol.md), [ADR-0050](0050-mosaic-apps-are-bui-packages.md)
 - **Amends:** [ADR-0046](0046-mosaic-apps-as-modules-in-a-system-firmware.md) and ADR-0050: no app of ours is a native module any more

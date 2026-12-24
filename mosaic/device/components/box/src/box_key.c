@@ -90,6 +90,11 @@ void box_key_init(void)
     lv_timer_create(on_power_poll, POWER_POLL_MS, NULL);
 }
 
+bool box_key_is_down(box_key_t key)
+{
+    return key < BUTTONS && gpio_get_level(buttons[key].gpio) == 0;
+}
+
 void box_key_set(box_key_cb_t click, box_key_cb_t long_press)
 {
     on_click = click;

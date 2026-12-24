@@ -1,6 +1,6 @@
 # Native modules
 
-Most apps are BUI screens and need no code: see [apps](apps.md). A module is an app in C, for what BUI cannot draw, such as a game. None of our apps is one any more ([ADR-0054](../../docs/adr/0054-named-actions-and-buttons-in-packages.md)). It can do anything the board can, so modules are not in the store: they are installed over USB.
+A module is an app in C: games, and everything with logic of its own ([ADR-0056](../../docs/adr/0056-apps-with-logic-are-written-in-c.md)). Pages, forms and lists are BUI screens and need no code: see [apps](apps.md). A module can do anything the board can, so for now modules are not in the store: they are installed over USB.
 
 A module has only its own code, about 10-20 KB plus 41 KB for its icon. The system in [`os/`](../device/os) contains everything else, such as LVGL, `ui` and `box`. It loads an app into PSRAM, connects it to those functions and calls its `app_main()`. The reasons are in [ADR-0046](../../docs/adr/0046-mosaic-apps-as-modules-in-a-system-firmware.md).
 
@@ -30,6 +30,52 @@ rm apps/my_app/icon.svg && ./dev icon my_app timer '#FF453A'
 
 `run` installs over USB. Icon names are on [phosphoricons.com](https://phosphoricons.com).
 
+## Events and sensors
+
+[`box.h`](../device/components/box/include/box.h) has everything, and [`apps/sensors`](../device/apps/sensors/main/main.c) uses most of it: a ball that rolls when the device is tilted.
+
+```c
+static void on_event(box_event_t event)
+{
+    if (event == BOX_EVENT_TURNED) {
+        start(box_motion_turned()); // 1 counterclockwise, -1 clockwise, 2 half a turn
+    } else if (event == BOX_EVENT_SHAKEN) {
+        shuffle();
+    }
+}
+
+void app_main(void)
+{
+    box_event_set(on_event);
+    ui_nav_root(create_screen());
+}
+```
+
+| Events | When |
+| --- | --- |
+| `TURNED`, `SHAKEN`, `FACE_DOWN`, `FACE_UP` | The device was moved. Turning also counts while it lies on a table, if it is quicker than 15 degrees a second |
+| `LOUD` | A clap or a shout, while `box_microphone_listen(true)`. Nothing is recorded |
+| `PLUGGED_IN`, `UNPLUGGED`, `BATTERY_LOW` | Within a second |
+| `ONLINE`, `OFFLINE` | When a request succeeds or fails after the others did not. On the battery that is only every few minutes |
+| `SCREEN_ON`, `SCREEN_OFF` | The app goes on running while the screen is off |
+
+- **Tilting:** call `box_motion_read()` in every frame, and `box_screen_lock_turn(true)` at the start, or the picture turns in the middle of the game.
+- **Buttons:** `box_key_is_down()` for `+` and `-` in a game, `box_key_set()` for single presses of `+`.
+- **Other devices** may lack a sensor. Ask `box_has()` before a game depends on one.
+- The handler runs in the LVGL task, so it may use `ui_*` and files, but not block.
+
+Try events without moving the device: `./dev send "turn clockwise"`, or `"event 1"` with the number from `box_event_t`. `./dev send sensors` prints what they measure.
+
+## Files
+
+```c
+box_file_save("save.bin", &game, sizeof(game));       // replaces the old one in one step
+uint8_t *level = box_file_load("levels/3.bin", &size); // free() it
+FILE *music = box_file_open("card/theme.raw", "rb");   // on the SD card, for more than fits in memory
+```
+
+Every app sees only its own folder. What is in the device is deleted with the app. On a card (FAT32) it is in `mosaic/<app>/` and stays, so a computer can put files there. Writing in the device takes about 5 ms per KB and stops drawing: save between levels.
+
 ## Icons
 
 Draw `icon.svg` with a `viewBox` of 124 × 124, then run `./dev icon my_app` to update `icon.png`. Icons of apps made of BUI screens are drawn the same way.
@@ -57,7 +103,7 @@ If an app crashes or hangs for 8 seconds, the board restarts, shows the home scr
 - all public LVGL functions
 - the C library and ESP-IDF functions in [`os/main/exports.txt`](../device/os/main/exports.txt)
 
-The build fails with a list if an app uses anything else. FreeRTOS tasks, networking and files are not available yet. When an app needs one, add it to `box`.
+The build fails with a list if an app uses anything else. FreeRTOS tasks and networking are not available yet. When an app needs one, add it to `box`.
 
 `BOX_API` in `box.h` is the version of all this. Its comment explains when to change it. The system refuses apps that need a newer version or are too old.
 

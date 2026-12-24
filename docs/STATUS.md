@@ -406,7 +406,13 @@ bucket was switched on ([runbook](../platform/docs/runbooks/mosaic-apps.md)); th
 HTTPS to the server and the bucket at once, the device had only 7 KB of internal RAM left at the lowest. Next: Finexito on the device; review and signatures before other
 people publish.
 
-## mosaic: boot sequence and automatic firmware updates — 2026-12-24 (not released)
+## mosaic: a framework for apps in C — started 2026-12-24 (not released)
+
+[ADR-0056](adr/0056-apps-with-logic-are-written-in-c.md), [modules](../mosaic/docs/modules.md). Built: events (turned, shaken, face down, loud, power, network, screen), tilt for games, noise level,
+melodies, buttons, files in the device and on the SD card, and a picture that turns with the device (Settings, Turn picture). Tested on the board with `apps/sensors`, turning only by command. **Not checked:** turning
+and shaking by hand, whether the picture turns the right way, the SD card (none was inserted). Next: files that sync, C apps with JSON screens (Pomodoro first), C apps in the store.
+
+## mosaic: boot sequence and automatic firmware updates — 2026-12-24 (released as v0.1.8)
 
 [ADR-0055](adr/0055-boot-sequences.md), [boot](../mosaic/docs/boot.md). The device joins Wi-Fi behind the splash screen, reports its start, updates its apps, and downloads new firmware, which it offers to restart into. Packages may have a `boot`
 with `sync` and `async` steps. The server knows when devices are on (`baldosa mosaic devices`). Tested on the board with a good and a crashing version. Devices need this firmware over USB once; from then on they update themselves.

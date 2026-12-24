@@ -16,7 +16,7 @@ Native modules, in apps, for example hello:
   new <app>              Create a module from apps/hello
   build <app>            Compile into a package
   run <app> [seconds]    Compile, install over USB, open, and show logs (default 10 seconds)
-  test <app>             Run the app's tests on this computer. Also: test os, test bui
+  test <app>             Run the app's tests on this computer. Also: test os, bui, box
   icon <app>             Turn its icon.svg into icon.png
   icon <app> <name> <colour>
                          Make a simple icon first, from a picture on
@@ -177,7 +177,7 @@ clean)
     echo "Cleaned $1"
     ;;
 test)
-    case "$1" in bui) dir=components/bui ;; os) dir=os ;; *) dir=$(app_dir "$1") ;; esac
+    case "$1" in bui|box) dir=components/$1 ;; os) dir=os ;; *) dir=$(app_dir "$1") ;; esac
     [ -d "$dir/test" ] || die "$dir has no tests"
     binary=$(mktemp)
     cc -std=c17 -Wall -Wextra -Werror -fsanitize=address,undefined -I"$dir/main" -Ios/managed_components/espressif__cjson/cJSON \

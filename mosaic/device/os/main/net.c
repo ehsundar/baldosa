@@ -75,7 +75,11 @@ void net_set_linger(int seconds) { linger_s = LV_MAX(seconds, LINGER_S); }
 
 const char *net_join(void)
 {
-    switch (box_wifi_connect()) {
+    box_wifi_result_t result = box_wifi_connect();
+    if (result != BOX_WIFI_CONNECTED) {
+        box_set_online(false);
+    }
+    switch (result) {
     case BOX_WIFI_CONNECTED: return NULL;
     case BOX_WIFI_NONE_SAVED: return "No Wi-Fi network is saved.";
     case BOX_WIFI_NOT_IN_RANGE: return "No saved Wi-Fi network is in range.";
@@ -284,6 +288,9 @@ net_answer_t net_request(const net_request_t *request)
                 break;
             }
         }
+    }
+    if (error == ESP_OK || !receiving.failed) {
+        box_set_online(error == ESP_OK);
     }
     if (receiving.failed) {
         receiving.answer.status = 0;

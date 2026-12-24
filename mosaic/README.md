@@ -12,6 +12,7 @@ An app is one JSON file of BUI screens, without code. The device gets apps from 
 What needs code is a [native module](docs/modules.md), installed over USB:
 
 - **Hello**: the starter that new modules are copied from
+- **Sensors**: a ball that rolls when you tilt the device, and every event it notices
 
 They share an Apple-style [UI kit](docs/ui.md) and a [system library](docs/system.md).
 
