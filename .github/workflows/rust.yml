@@ -55,7 +55,6 @@ jobs:
           --health-timeout 3s
           --health-retries 30
     env:
-      PG: postgres://ci:ci@localhost:5432
       BUS_DATABASE_URL: postgres://bus_ci:bus_ci@localhost:5432/baldosa_ci
       IDENTITY_DATABASE_URL: postgres://identity_ci:identity_ci@localhost:5432/baldosa_ci
       TILES_DATABASE_URL: postgres://tiles_ci:tiles_ci@localhost:5432/baldosa_ci
@@ -86,7 +85,9 @@ jobs:
       - name: One database, a schema and role per app
         run: |
           log() { echo "$*"; }
-          psql_root() { psql "$PG/ci" -X -q -v ON_ERROR_STOP=1 "$@"; }
+          # Not an address: a later `-d <database>` would replace all of it
+          export PGHOST=localhost PGUSER=ci PGPASSWORD=ci
+          psql_root() { psql -X -q -v ON_ERROR_STOP=1 -d ci "$@"; }
           psql_root -c "CREATE ROLE testers NOLOGIN"
           for r in bus identity tiles todos cms store messaging mosaic; do
             psql_root -c "CREATE ROLE ${r}_ci LOGIN CREATEDB PASSWORD '${r}_ci' IN ROLE testers"
