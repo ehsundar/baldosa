@@ -28,19 +28,19 @@ registers ([pairing](pairing.md)). There is no file when no version is offered.
 
 ## 2. Release a version
 
-`just release` does it with everything else. [`platform/firmware.sh`](../../platform/firmware.sh) compares the version of the code
+A release of the platform does it with everything else ([deploy](../../platform/docs/runbooks/deploy.md)). [`platform/firmware.sh`](../../platform/firmware.sh) compares the version of the code
 ([how it is counted](system.md#updates-of-the-system)) with the one in `latest.json`:
 
-- **Higher:** it builds and signs the firmware on the releasing machine, before anything else. It is published after the server is live and has passed its checks.
+- **Higher:** the firmware is built and signed with the other builds. It is published after the server is live and has passed its checks.
 - **Not higher:** the release leaves the firmware alone.
 
-Say what is new with `FIRMWARE_NOTES`:
+The message of the release's tag says what is new. From the laptop it is `FIRMWARE_NOTES`:
 
 ```bash
 FIRMWARE_NOTES="Updates over Wi-Fi" just release
 ```
 
-A machine without ESP-IDF or the signing key stops the release when there is a new version. To release without it, use `SKIP_FIRMWARE=1`: the
+There, a machine without ESP-IDF or the signing key stops the release when there is a new version. To release without it, use `SKIP_FIRMWARE=1`: the
 next release has it then.
 
 Releases are built in `os/build-release` with settings made from `board/sdkconfig.defaults` each time, so nothing tried out with `./dev menuconfig` gets in.

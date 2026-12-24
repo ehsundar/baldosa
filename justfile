@@ -340,8 +340,8 @@ caddy-check:
         docker run --rm -v "$PWD/platform/caddy:/etc/caddy:ro" caddy:2.10 caddy validate --adapter caddyfile --config /etc/caddy/$f 2>&1 | tail -n 1
     done
 
-# Check, build and deploy the checked-out `main` to production from this machine (platform/release.sh; no
-# GitHub Actions). SKIP_LOCAL_CI=1 skips `just ci` (right after a green run); RELEASE_ONLY=build builds the
+# The fallback for releasing: a `v*` tag does it on GitHub (ADR-0052). Check, build and deploy the checked-out `main`
+# to production from this machine (platform/release.sh). SKIP_LOCAL_CI=1 skips `just ci` (right after a green run); RELEASE_ONLY=build builds the
 # bundle without deploying it. A changed mosaic firmware goes with it: FIRMWARE_NOTES="what is new", or
 # SKIP_FIRMWARE=1. `just release` (the VM) or `just release <ssh host>`.
 release host="hetzner":

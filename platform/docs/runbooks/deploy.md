@@ -8,11 +8,32 @@ Files: [`.github/workflows/deploy.yml`](../../../.github/workflows/deploy.yml),
 [ADR-0033](../../../docs/adr/0033-one-binary.md), [ADR-0040](../../../docs/adr/0040-one-process-in-production.md).
 One-time prerequisites: [server setup](server-setup.md).
 
-## Normal deploy (`just release`, from the laptop)
+## Normal deploy: a tag on GitHub
 
-Production is released from a local build of the checked-out `main`
-([`platform/release.sh`](../../release.sh)); GitHub Actions is not used
-([Infrastructure §6](../infrastructure.md#6-cicd)). From a clean `main`: `just release` (or
+[ADR-0052](../../../docs/adr/0052-releases-on-github-from-a-tag.md). On a clean `main`, with the next version number:
+
+```bash
+git tag -a v1.2.3 -m "What is new"
+```
+
+```bash
+git push origin main v1.2.3
+```
+
+[`deploy.yml`](../../../.github/workflows/deploy.yml) runs every check, builds everything, and then [`platform/ship.sh`](../../ship.sh) deploys it. The tag's
+message is shown to people when the release has a new firmware. If a job fails, nothing was deployed: fix it and use a new
+tag. If only GitHub was at fault, `gh run rerun --failed <run>` tries again.
+
+**Set up once:** the SSH secrets ([server setup](server-setup.md) §4), and the key that signs the firmware:
+
+```bash
+gh secret set MOSAIC_FIRMWARE_KEY --env production < ~/.config/mosaic/signing-key.pem
+```
+
+## From the laptop (`just release`)
+
+For when GitHub does not work.
+It builds and deploys the checked-out `main` ([`platform/release.sh`](../../release.sh)). From a clean `main`: `just release` (or
 `just release <ssh host>`, which must log in to the VM as root). Needs the dev databases and MinIO for
 `just ci`, `cargo-zigbuild` with `zig`, the Rust target `x86_64-unknown-linux-gnu`, and pnpm.
 `SKIP_LOCAL_CI=1` skips `just ci` (right after a green run on the same commit); `RELEASE_ONLY=build` builds

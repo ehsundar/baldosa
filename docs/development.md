@@ -92,7 +92,7 @@ One repository for everything on `ehsandar.dev` ([ADR-0019](adr/0019-native-proc
 └── .github/workflows/
     ├── server.yml  bui.yml  identity.yml  web.yml   # checks (also called by deploy.yml)
     ├── messaging.yml                # messaging's checks (not deployed yet)
-    └── deploy.yml                   # manual only; production is released with `just release` (platform/release.sh)
+    └── deploy.yml                   # a v* tag checks, builds and releases production (ADR-0052)
 ```
 
 ## 2. Contracts flow

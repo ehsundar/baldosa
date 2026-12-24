@@ -75,6 +75,9 @@ app_dir() {
 signing_key="${MOSAIC_SIGNING_KEY:-$HOME/.config/mosaic/signing-key.pem}"
 need_key() {
     [ -f "$signing_key" ] || die "no signing key at $signing_key. Copy it from your backup. Only if there never was one: ./dev key"
+    # Devices would refuse a system signed with any other
+    [ "$(openssl pkey -in "$signing_key" -pubout -outform DER | openssl dgst -sha256 | sed 's/.* //')" = "$(cat signing-key.sha256)" ] \
+        || die "$signing_key is not the key that devices know (signing-key.sha256)"
     ln -sfn "$signing_key" signing-key.pem
 }
 
@@ -166,6 +169,7 @@ key)
     activate
     mkdir -p "$(dirname "$signing_key")"
     (umask 077; python -m espsecure generate-signing-key --version 2 "$signing_key")
+    openssl pkey -in "$signing_key" -pubout -outform DER | openssl dgst -sha256 | sed 's/.* //' > signing-key.sha256
     echo "Keep a copy somewhere safe, away from this computer. Without it, every device needs a cable for its next update"
     ;;
 clean)

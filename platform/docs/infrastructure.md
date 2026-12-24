@@ -176,13 +176,11 @@ flowchart LR
     rel --> smoke[smoke through the gateway<br/>+ public check]
 ```
 
-- **No GitHub Actions** (the owner does not pay for minutes, 2026-12-19). `just ci` runs the checks, tests
-  and web builds locally. The workflows stay in `.github/workflows/` for a manual run only; tags deploy
-  nothing.
-- **Production is released from the laptop** ([`platform/release.sh`](../release.sh), `just release`):
-  mosaic's firmware if it has changed, `just ci`, then the builds, then the same bundle and `deploy.sh` steps the deploy workflow ran. The release
-  id is the commit's sha.
-- **The binary** (every app compiled in) is cross-compiled with `cargo zigbuild` for
+- **A `v*` tag releases** on GitHub Actions ([ADR-0052](../../docs/adr/0052-releases-on-github-from-a-tag.md), [`deploy.yml`](../../.github/workflows/deploy.yml)): all
+  checks, the builds, then [`ship.sh`](../ship.sh), which runs `deploy.sh` on the VM. The release id is the commit's sha. Pushes to
+  branches run nothing; `just ci` runs the checks locally.
+- **The fallback is the laptop** ([`platform/release.sh`](../release.sh), `just release`): `just ci`, the same builds, the same `ship.sh`.
+- **The binary** (every app compiled in) is built on Ubuntu 24.04, or cross-compiled on the laptop with `cargo zigbuild` for
   `x86_64-unknown-linux-gnu`, linked against glibc 2.39, so it runs on the VM's Ubuntu (2.43) and anything
   from 24.04 on. TLS is rustls; C code (aws-lc, ring) is compiled by zig.
 - **Config** (`deploy.sh config`): the Caddyfile is validated before it replaces the old one and Caddy only

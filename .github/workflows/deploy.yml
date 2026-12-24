@@ -1,26 +1,25 @@
-# Production deploy (ADR-0019, platform/docs/infrastructure.md §6, platform/docs/runbooks/deploy.md).
+# A release (ADR-0052, platform/docs/runbooks/deploy.md): pushing a `v*` tag checks, builds and deploys that commit.
 #
-# Only on a pushed `v*` tag (`just release v1.2.3`), or manually on a `v*` tag (Actions → deploy → Run
-# workflow with the tag as ref, or `just deploy v1.2.3`). Pushes to branches run no CI at all; dev is
-# deployed from a local build. In parallel it runs the Rust workspace checks (rust.yml) and the web checks,
-# compiles the one `baldosa` binary natively (ADR-0033; warm rust-cache) and builds the web apps. Once
-# everything is green it copies one bundle to the VM — platform/, landing/ and the release tarballs — and
-# runs platform/deploy.sh there: `config` (gateway, tunnel, units, /etc/baldosa/production.toml; only what
-# changed reloads), then a release of the binary (checks the served apps' configuration, points `current`
-# at it, restarts baldosa.service, checks each app's health and rolls back on failure; ADR-0040), then the
-# web builds and landing, then a smoke test through the gateway.
+#   git tag -a v1.2.3 -m "What is new"      the message is also shown with a new firmware
+#   git push origin main v1.2.3
 #
-# No images and no containers: binaries and static files only.
+# Pushes to branches run nothing. In parallel: every check, the one `baldosa` binary (ADR-0033), the web apps, and
+# mosaic's firmware if it has changed (platform/firmware.sh, ADR-0051). When all are green, platform/ship.sh deploys
+# to the VM, the same script as from the laptop (platform/release.sh), and rolls the binary back if an app is not
+# healthy. A new firmware is offered to devices last.
 #
-# Needs (set by a human, platform/docs/runbooks/server-setup.md §4) in the `production` environment:
-#   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS
-#   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check;
-#                    Which apps run is `[serve] apps` in platform/config/production.toml, not a variable.
+# Can also be started by hand on a `v*` tag (Actions → deploy → Run workflow), for example to try again.
+#
+# Needs, set by a human (platform/docs/runbooks/deploy.md):
+#   secrets: SSH_HOST, SSH_USER, SSH_DEPLOY_KEY, SSH_KNOWN_HOSTS (server-setup.md §4)
+#            MOSAIC_FIRMWARE_KEY, in the `production` environment: the key that signs the firmware
+#   vars (optional): PLATFORM_URL (default https://ehsandar.dev), for the public check
+# Which apps run is `[serve] apps` in platform/config/production.toml.
 name: deploy
 
-# Not triggered by tags any more: production is released from a local build (`just release`,
-# platform/release.sh). Kept for a manual run on a v* tag only.
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -75,7 +74,7 @@ jobs:
   binary:
     name: compile baldosa
     needs: ref-guard
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
       CARGO_TERM_COLOR: always
@@ -102,136 +101,23 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-  tiles-web:
-    name: build tiles-web
+  web:
+    name: build ${{ matrix.name }}
     needs: ref-guard
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      matrix:
+        include:
+          - { name: tiles-web, dir: tiles/clients/web, env: VITE_API_BASE_URL=/tiles/api }
+          - { name: todos-web, dir: todos/web }
+          - { name: cms-web, dir: cms/web }
+          - { name: store-web, dir: store/web }
+          - { name: admin-web, dir: admin/web }
+          - { name: mosaic-web, dir: mosaic/web }
     defaults:
       run:
-        working-directory: tiles/clients/web
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: package.json
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - name: Build (served at /tiles/, API on the same origin)
-        env:
-          VITE_API_BASE_URL: /tiles/api
-        run: pnpm build
-      - name: Release tarball
-        run: tar -czf "$GITHUB_WORKSPACE/tiles-web.tar.gz" -C dist .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-tiles-web
-          path: tiles-web.tar.gz
-          retention-days: 7
-          if-no-files-found: error
-
-  todos-web:
-    name: build todos-web
-    needs: ref-guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: todos/web
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: package.json
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - name: Build (served at /todos/, API on the same origin)
-        run: pnpm build
-      - name: Release tarball
-        run: tar -czf "$GITHUB_WORKSPACE/todos-web.tar.gz" -C dist .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-todos-web
-          path: todos-web.tar.gz
-          retention-days: 7
-          if-no-files-found: error
-
-  cms-web:
-    name: build cms-web
-    needs: ref-guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: cms/web
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: package.json
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - name: Build (served at /c/, API on the same origin)
-        run: pnpm build
-      - name: Release tarball
-        run: tar -czf "$GITHUB_WORKSPACE/cms-web.tar.gz" -C dist .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-cms-web
-          path: cms-web.tar.gz
-          retention-days: 7
-          if-no-files-found: error
-
-  store-web:
-    name: build store-web
-    needs: ref-guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: store/web
-    steps:
-      - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: package.json
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
-      - run: pnpm install --frozen-lockfile
-      - name: Build (served at /store/, API on the same origin)
-        run: pnpm build
-      - name: Release tarball
-        run: tar -czf "$GITHUB_WORKSPACE/store-web.tar.gz" -C dist .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-store-web
-          path: store-web.tar.gz
-          retention-days: 7
-          if-no-files-found: error
-
-  admin-web:
-    name: build admin-web
-    needs: ref-guard
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: admin/web
+        working-directory: ${{ matrix.dir }}
     steps:
       - uses: actions/checkout@v5
       - uses: pnpm/action-setup@v4
@@ -245,26 +131,57 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Types and formatting
         run: pnpm typecheck && pnpm lint
-      - name: Build (served at /admin/; every app's section comes from its own API)
-        run: pnpm build
+      - name: Build (every API is on the same origin)
+        run: ${{ matrix.env }} pnpm build
       - name: Release tarball
-        run: tar -czf "$GITHUB_WORKSPACE/admin-web.tar.gz" -C dist .
+        run: tar -czf "$GITHUB_WORKSPACE/${{ matrix.name }}.tar.gz" -C dist .
       - uses: actions/upload-artifact@v4
         with:
-          name: release-admin-web
-          path: admin-web.tar.gz
+          name: release-${{ matrix.name }}
+          path: ${{ matrix.name }}.tar.gz
           retention-days: 7
           if-no-files-found: error
 
+  firmware:
+    name: build mosaic's firmware, if it has changed
+    needs: ref-guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    container: espressif/idf:v6.1.1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the version is a number of commits
+      - name: Build and sign
+        env:
+          KEY: ${{ secrets.MOSAIC_FIRMWARE_KEY }}
+          MOSAIC_IDF_ACTIVATE: /opt/esp/idf/export.sh
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          export MOSAIC_SIGNING_KEY="$RUNNER_TEMP/signing-key.pem"
+          trap 'rm -f "$MOSAIC_SIGNING_KEY"' EXIT
+          (umask 077; printf '%s\n' "$KEY" > "$MOSAIC_SIGNING_KEY")
+          unset KEY
+          mkdir -p firmware
+          platform/firmware.sh firmware/mosaic.bin
+      # Nothing to upload if the firmware has not changed
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-firmware
+          path: firmware/mosaic.bin
+          retention-days: 7
+          if-no-files-found: ignore
+
   deploy:
     name: deploy to the VM + smoke test
-    needs: [rust-checks, bui-checks, todos-checks, cms-checks, store-checks, web-checks, binary, tiles-web, todos-web, cms-web, store-web, admin-web]
+    needs: [rust-checks, bui-checks, todos-checks, cms-checks, store-checks, web-checks, binary, web, firmware]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production
-    env:
-      PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
-      CDN_URL: https://baldosa-cdn.ehsandar.dev
     steps:
       - uses: actions/checkout@v5
 
@@ -274,63 +191,29 @@ jobs:
           path: releases
           merge-multiple: true
 
-      - name: Bundle
-        run: |
-          tar -czf releases/landing.tar.gz -C landing --exclude README.md --exclude icons/generate.py .
-          tar -czf bundle.tar.gz platform landing releases
-          ls -l releases bundle.tar.gz
-
       - name: SSH key and pinned host key
         env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
           SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
         run: |
           install -d -m 700 ~/.ssh
-          printf '%s\n' "$SSH_DEPLOY_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
+          (umask 077; printf '%s\n' "$SSH_DEPLOY_KEY" > ~/.ssh/deploy_key)
           printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host vm\n  HostName %s\n  User %s\n  IdentityFile ~/.ssh/deploy_key\n  StrictHostKeyChecking yes\n' \
+            "$SSH_HOST" "$SSH_USER" > ~/.ssh/config
 
-      - name: Copy, configure, release, smoke test
+      - name: Deploy, smoke test, public check
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
+          PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
         run: |
-          ssh_vm() { ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "$SSH_USER@$SSH_HOST" "$@"; }
-          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes bundle.tar.gz \
-            "$SSH_USER@$SSH_HOST:/tmp/deploy-$GITHUB_SHA.tar.gz"
-          ssh_vm "set -euo pipefail
-            b=/tmp/deploy-$GITHUB_SHA.tar.gz; trap 'rm -f \$b' EXIT
-            rm -rf /opt/platform/src.next && mkdir -p /opt/platform/src.next
-            tar -xzf \$b -C /opt/platform/src.next --no-same-owner
-            rm -rf /opt/platform/src && mv /opt/platform/src.next /opt/platform/src
-            d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
-            \$d config /opt/platform/src --releases-follow
-            # baldosa.service runs [serve] apps of platform/config/production.toml (ADR-0040).
-            \$d release baldosa $GITHUB_SHA \$r/baldosa.tar.gz
-            \$d release tiles-web $GITHUB_SHA \$r/tiles-web.tar.gz
-            \$d release landing $GITHUB_SHA \$r/landing.tar.gz
-            \$d release todos-web $GITHUB_SHA \$r/todos-web.tar.gz
-            \$d release cms-web $GITHUB_SHA \$r/cms-web.tar.gz
-            \$d release store-web $GITHUB_SHA \$r/store-web.tar.gz
-            # Plans and products from the repository (store/catalogue.json, compiled in); fails the
-            # deploy when one cannot be applied (store/docs/store.md §3.2).
-            \$d run store catalogue apply
-            \$d release admin-web $GITHUB_SHA \$r/admin-web.tar.gz
-            rm -rf \$r
-            \$d smoke"
-
-      - name: Public check
-        run: |
-          paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /"
-          for p in $paths; do
-            curl -fsS -o /dev/null "$PLATFORM_URL$p" || { echo "::error::$PLATFORM_URL$p failed"; exit 1; }
-          done
-          # Browsers only read the wall from the bucket if its CORS rules allow the site's origin
-          # (platform/r2/buckets.json, applied with `just r2-apply`); curl alone would not notice.
-          curl -fsSI -H "Origin: $PLATFORM_URL" "$CDN_URL/world.json?cors-check=$GITHUB_RUN_ID" \
-            | grep -qi "^access-control-allow-origin: $PLATFORM_URL" \
-            || { echo "::error::$CDN_URL does not allow the origin $PLATFORM_URL (CORS): run just r2-apply"; exit 1; }
+          # The checkout has the commit; the tag with its message is fetched for itself
+          git fetch -q --force --depth 1 origin "$GITHUB_REF:$GITHUB_REF"
+          FIRMWARE_NOTES="$(git for-each-ref --format='%(contents:subject)' "$GITHUB_REF")"
+          export FIRMWARE_NOTES
+          platform/ship.sh vm "$(git rev-parse HEAD)" releases
 
       - name: Remove the key
         if: always()
-        run: rm -f ~/.ssh/deploy_key
+        run: rm -rf ~/.ssh
