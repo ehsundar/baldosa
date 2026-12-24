@@ -41,7 +41,8 @@ the bundle into `target/release-bundle` and stops, and `RELEASE_ONLY=deploy` the
 commit) without checking or building again. Which apps run is not a switch of the release: it is
 `[serve] apps` in `platform/config/production.toml`. The release id is the commit's sha.
 If mosaic's firmware has changed, the release also builds a new version of it, which needs ESP-IDF and the signing key;
-`FIRMWARE_NOTES="…"` says what is new and `SKIP_FIRMWARE=1` leaves it out ([Firmware](../../../mosaic/docs/firmware.md#2-release-a-version)). Then:
+`FIRMWARE_NOTES="…"` says what is new and `SKIP_FIRMWARE=1` leaves it out ([Firmware](../../../mosaic/docs/firmware.md#2-release-a-version)), together with new versions of its apps in C
+([Apps §8](../../../mosaic/docs/apps.md#8-versions-and-publishing)). Then:
 
 1. **Checks and builds, in order.** The firmware, if it is new; `just ci` (fmt, clippy, the sqlx caches, every crate's tests, the web
    checks and builds); the one binary `baldosa` is cross-compiled for the VM
@@ -58,6 +59,7 @@ If mosaic's firmware has changed, the release also builds a new version of it, w
    # then todos-web, cms-web, store-web, `platform run store catalogue apply`, admin-web
    platform smoke                              # every served app's health and the sites, via the gateway
    platform run mosaic firmware publish …      # only with a new firmware: devices may now have it
+   platform run mosaic upload mosaic-apps      # new versions wait for an admin, who publishes them on the admin site
    ```
    `config` reloads Caddy only when the Caddyfile changed (after `caddy validate`), PostgreSQL only when the
    peer map changed, and restarts cloudflared only when its unit or ingress changed. `release baldosa`

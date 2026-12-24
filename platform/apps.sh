@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# The part of a release for mosaic's apps (platform/release.sh, mosaic/docs/apps.md §8): packs every app of BUI screens,
+# and builds and signs the apps in C whose version the server does not have yet. Publishes nothing: an admin does.
+#
+#   platform/apps.sh <file.tar.gz> [platform url]
+#
+#   SKIP_FIRMWARE=1    without the apps in C, from a machine without ESP-IDF or the signing key
+set -euo pipefail
+
+file="${1:?usage: apps.sh <file.tar.gz> [platform url]}"
+mkdir -p "$(dirname "$file")"
+file="$(cd "$(dirname "$file")" && pwd)/$(basename "$file")"
+platform_url="${2:-https://ehsandar.dev}"
+cd "$(dirname "$0")/../mosaic"
+
+export COPYFILE_DISABLE=1 # macOS tar: no AppleDouble files
+log() { printf 'apps: %s\n' "$*" >&2; }
+die() { log "error: $*"; exit 1; }
+
+work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+mkdir "$work/mosaic-apps"
+for app in apps/*/; do
+    id="$(basename "$app")"
+    mkdir "$work/mosaic-apps/$id"
+    cp "$app/app.json" "$app/icon.png" "$work/mosaic-apps/$id/"
+done
+
+# Without an answer everything is built, and the server leaves out what it has
+curl -fsS -o "$work/known.json" "$platform_url/mosaic/api/v1/apps" || { log "the server does not say what it has"; echo '{}' >"$work/known.json"; }
+new="$(python3 - "$work/known.json" device/apps/*/app.json <<'PY'
+import json, pathlib, sys
+
+known = json.load(open(sys.argv[1])).get("apps", {})
+for path in map(pathlib.Path, sys.argv[2:]):
+    if json.loads(path.read_text())["version"] not in known.get(path.parent.name, []):
+        print(path.parent.name)
+PY
+)"
+
+if [[ -z "$new" ]]; then
+    log "no new versions in C"
+elif [[ "${SKIP_FIRMWARE:-}" == 1 ]]; then
+    log "SKIPPED, a later release has them:" $new
+else
+    # Apps are compiled with the settings and headers of the system
+    device/dev build os release >&2 || die "the system is not built. To release without it: SKIP_FIRMWARE=1"
+    for id in $new; do
+        device/dev build "$id" release >&2 || die "$id is not built"
+        cp "device/apps/$id/build/$id.app" "$work/mosaic-apps/"
+        cp "device/apps/$id/icon.png" "$work/mosaic-apps/$id.png"
+    done
+fi
+tar -czf "$file" -C "$work" mosaic-apps
+log "packed" $(ls "$work/mosaic-apps" | grep -v '\.png$')

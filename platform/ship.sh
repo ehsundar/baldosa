@@ -6,7 +6,7 @@
 #
 #   host      an SSH host that logs in as root on the VM
 #   id        the release's id: the commit's sha
-#   folder    baldosa.tar.gz, <web>.tar.gz for every web app and, if the firmware is new, mosaic.bin
+#   folder    baldosa.tar.gz, <web>.tar.gz for every web app, mosaic-apps.tar.gz and, if the firmware is new, mosaic.bin
 #
 #   FIRMWARE_NOTES=text   what is new in the firmware
 #   PLATFORM_URL          the public origin to check afterwards (default https://ehsandar.dev)
@@ -33,6 +33,7 @@ tar --no-xattrs -czf "$work/releases/landing.tar.gz" -C landing --exclude README
 for name in baldosa $webs; do
     [[ "$name" == landing ]] || cp "$folder/$name.tar.gz" "$work/releases/" || die "$name was not built"
 done
+cp "$folder/mosaic-apps.tar.gz" "$work/releases/" || die "mosaic's apps were not packed"
 # Offered to devices last, when everything they talk to is live. --if-newer: the version may have been withdrawn since
 firmware=:
 if [[ -f "$folder/mosaic.bin" ]]; then
@@ -58,6 +59,9 @@ d=/opt/platform/src/platform/deploy.sh; r=/opt/platform/src/releases
 for web in $webs; do \$d release \$web $id \$r/\$web.tar.gz; done
 \$d smoke
 $firmware
+# Only uploaded: an admin publishes them (mosaic/docs/apps.md §8)
+tar -xzf \$r/mosaic-apps.tar.gz -C \$r --no-same-owner
+\$d run mosaic upload \$r/mosaic-apps --if-new --source $id
 rm -rf \$r
 REMOTE
 

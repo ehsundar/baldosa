@@ -3,14 +3,14 @@
 # Releases normally run on GitHub, from a tag (.github/workflows/deploy.yml, ADR-0052); this is for when that does
 # not work. The checks run here (`just ci`), the binary is cross-compiled for the VM (x86_64 Linux, glibc 2.39 or
 # newer) with cargo-zigbuild, the web apps build with pnpm, mosaic's firmware is built if it has changed
-# (platform/firmware.sh), and platform/ship.sh deploys it all.
+# (platform/firmware.sh), new versions of its apps are built (platform/apps.sh), and platform/ship.sh deploys it all.
 #
 #   platform/release.sh [host]          host: an SSH host that logs in as root on the VM (default hetzner)
 #
 # Environment:
 #   SKIP_LOCAL_CI=1          skip `just ci` (only when it has just passed on this very commit)
 #   FIRMWARE_NOTES=text      what is new in the device's firmware, if this release has a new one
-#   SKIP_FIRMWARE=1          leave a new firmware out (this machine has no ESP-IDF or signing key)
+#   SKIP_FIRMWARE=1          leave a new firmware and new apps in C out (this machine has no ESP-IDF or signing key)
 #   PLATFORM_URL             the public origin to check afterwards (default https://ehsandar.dev)
 #   RELEASE_ONLY=build       build the bundle and stop (it is left in target/release-bundle)
 #   RELEASE_ONLY=deploy      deploy the bundle a RELEASE_ONLY=build run left, for this same commit, without
@@ -47,6 +47,7 @@ rm -rf "$out"
 mkdir -p "$out/releases"
 # First, because it fails soonest: it needs ESP-IDF and the signing key
 platform/firmware.sh "$out/releases/mosaic.bin" "$cdn_url"
+platform/apps.sh "$out/releases/mosaic-apps.tar.gz" "$platform_url"
 
 if [[ "${SKIP_LOCAL_CI:-}" != 1 ]]; then just ci; fi
 

@@ -6,7 +6,8 @@
 # Pushes to branches run nothing. In parallel: every check, the one `baldosa` binary (ADR-0033), the web apps, and
 # mosaic's firmware if it has changed (platform/firmware.sh, ADR-0051). When all are green, platform/ship.sh deploys
 # to the VM, the same script as from the laptop (platform/release.sh), and rolls the binary back if an app is not
-# healthy. A new firmware is offered to devices last.
+# healthy. A new firmware is offered to devices last. New versions of mosaic's apps are uploaded (platform/apps.sh), and
+# an admin publishes them on the admin site.
 #
 # Can also be started by hand on a `v*` tag (Actions → deploy → Run workflow), for example to try again.
 #
@@ -143,7 +144,7 @@ jobs:
           if-no-files-found: error
 
   firmware:
-    name: build mosaic's firmware, if it has changed
+    name: build mosaic's apps, and its firmware if it has changed
     needs: ref-guard
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -160,6 +161,7 @@ jobs:
         env:
           KEY: ${{ secrets.MOSAIC_FIRMWARE_KEY }}
           MOSAIC_IDF_ACTIVATE: /opt/esp/idf/export.sh
+          PLATFORM_URL: ${{ vars.PLATFORM_URL || 'https://ehsandar.dev' }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           export MOSAIC_SIGNING_KEY="$RUNNER_TEMP/signing-key.pem"
@@ -168,13 +170,13 @@ jobs:
           unset KEY
           mkdir -p firmware
           platform/firmware.sh firmware/mosaic.bin
-      # Nothing to upload if the firmware has not changed
+          platform/apps.sh firmware/mosaic-apps.tar.gz "$PLATFORM_URL"
       - uses: actions/upload-artifact@v4
         with:
           name: release-firmware
-          path: firmware/mosaic.bin
+          path: firmware/
           retention-days: 7
-          if-no-files-found: ignore
+          if-no-files-found: error
 
   deploy:
     name: deploy to the VM + smoke test
