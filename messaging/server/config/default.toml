@@ -68,7 +68,7 @@ bulk_per_second = 1
 [channels.email.senders]
 platform = "baldosa.app <hello@baldosa.app>"
 tiles = "Baldosa <baldosa@baldosa.app>"
-todos = "Finexito <finexito@baldosa.app>"
+todos = "Tasks <tasks@baldosa.app>"
 store = "baldosa.app store <store@baldosa.app>"
 
 # Notifications on people's mosaic devices (messaging/docs/messaging.md §5a): mosaic takes them from the bus, so

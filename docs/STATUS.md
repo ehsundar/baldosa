@@ -412,6 +412,11 @@ bucket was switched on ([runbook](../platform/docs/runbooks/mosaic-apps.md)); th
 HTTPS to the server and the bucket at once, the device had only 7 KB of internal RAM left at the lowest. Next: Finexito on the device; review and signatures before other
 people publish.
 
+## Finexito is called Tasks — 2026-12-24 (not released)
+
+A new label everywhere people read it: the web app, admin, landing page, sign-in, email, the CMS's space and the app on the device (version 3). The code name stays `todos`, and the id in mosaic's store `finexito`
+([decision log](decision-log.md)). **To do after the release:** publish Tasks 3 on the admin site, and change the name in the CMS where editors own the text: the home page, the first blog post and the wording of the invitation.
+
 ## Finexito on the desk — 2026-12-24 (released as v0.1.11)
 
 [ADR-0059](adr/0059-devices-in-other-apps.md), [Finexito §8](../todos/docs/todos.md#8-on-a-device). Tasks have a day, a Today page, time spent by day and voice memos (BUI has an `audio` island). mosaic has a C app for them: today's
@@ -460,7 +465,7 @@ public address, and a real device registered with production. Next: platform app
 [ADR-0060](adr/0060-mosaic-app-versions-published-by-an-admin.md), [apps §6 to §8](../mosaic/docs/apps.md#8-versions-and-publishing). The server keeps every version of every app, in JSON and in C; releases upload them, and
 an admin publishes one on the admin site. The website installs and deletes apps, and the device follows within its poll. Checked on the board against a local server: a C app published, installed from the website,
 updated, taken back to the version before, deleted on the website while it was open, and deleted offline against a new install on the website (the device won). The release uploaded
-every app and offered firmware 28; the one before, v0.1.13, failed while building and deployed nothing. **To do:** publish the waiting versions (Pomodoro 9, Finexito, Battleship) on the admin site.
+every app and offered firmware 28; the one before, v0.1.13, failed while building and deployed nothing. **To do:** publish the waiting versions (Pomodoro 10, Tasks 3, Battleship 2) on the admin site.
 
 ## Decisions taken
 

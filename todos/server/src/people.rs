@@ -1,5 +1,5 @@
 //! Other people (ADR-0037, `kit::people`): a cache of who people are, for the admin screens only
-//! (Finexito shows nobody else's name to members). Filled by identity's events (`todos.people`) and
+//! (Tasks shows nobody else's name to members). Filled by identity's events (`todos.people`) and
 //! by each person's own writes, from the gateway's headers. A missing row shows the id's short form.
 
 use bui_server::gateway::Caller;

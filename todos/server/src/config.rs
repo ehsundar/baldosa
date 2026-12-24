@@ -1,4 +1,4 @@
-//! Finexito's configuration, the `[todos]` section of the one configuration tree (kit/docs/app-template.md §4):
+//! Tasks' configuration, the `[todos]` section of the one configuration tree (kit/docs/app-template.md §4):
 //! compiled-in `config/default.toml` under whatever the `baldosa` binary layers over it.
 
 use figment::{

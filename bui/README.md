@@ -19,7 +19,7 @@ The protocol is specified in [bui/docs/server-driven-ui.md](docs/server-driven-u
 Server (Rust): `bui = { path = "../../bui/rust" }` and `bui-server = { path = "../../bui/server" }`. Build
 screens with `bui::build::*` and answer `GET /v1/ui/screens{route}`, `POST /v1/ui/actions/{id}` and
 `GET /v1/ui/theme` with `bui_server::http` (headers, ETags), `bui_server::documents` (checks) and
-`bui_server::idempotency::run_once` (implement its `Store` with the app's SQL; Finexito's `ui.rs` is a
+`bui_server::idempotency::run_once` (implement its `Store` with the app's SQL; Tasks' `ui.rs` is a
 compact example).
 
 Web: a Vite app with `"@ehsandar/bui": "workspace:*"`, a stylesheet and one call:
@@ -36,7 +36,7 @@ import './main.css';
 
 createApp({
   appId: 'todos',
-  name: 'Finexito',
+  name: 'Tasks',
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/todos/api',
   version: '0.1.0',

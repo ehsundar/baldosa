@@ -69,7 +69,7 @@ pub enum Command {
     #[cfg(feature = "tiles")]
     #[command(subcommand)]
     Tiles(tiles::cli::Command),
-    /// Finexito: the task manager.
+    /// Tasks: the task manager.
     #[cfg(feature = "todos")]
     #[command(subcommand)]
     Todos(todos::cli::Command),

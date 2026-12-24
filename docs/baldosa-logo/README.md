@@ -84,7 +84,7 @@ Both are free under the SIL Open Font License.
 **App icons** are flat, on a 124 px square with a grid of 3 × 3 tiles. The SVGs have square corners: the device cuts
 them, and on the web `border-radius: 22%` does. [How to draw another one](guide/app-icons.png)
 
-- On the device: `home`, `settings`, `store`, `timer`, `counter`, `finexito`, `battleship`, `pomodoro`, `hello`, `sensors`
+- On the device: `home`, `settings`, `store`, `timer`, `counter`, `todos`, `battleship`, `pomodoro`, `hello`, `sensors`
 - On the web: `tiles`, `blog`, `wallet`, `messages`, `account`, `admin`, `devices`
 - For apps that do not exist yet: `voice`, `music`, `clock`, `weather`, `calendar`, `photos`, `dice`
 

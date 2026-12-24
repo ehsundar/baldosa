@@ -234,7 +234,7 @@ app. Payloads, keys and the reasons behind each are in the owning app's doc.
 | `tiles.idempotency.sweep` | Baldosa's schedule | `tiles.idempotency-sweep` |
 | `tiles.grant.result` | Baldosa's answer to a `tiles.*` grant | `store.lines` (`*.grant.result`) |
 | `tiles.messaging.request` | Baldosa asks for a message (`messaging_client::request`) | `messaging.requests` (`*.messaging.request`) |
-| `todos.task-body.sync`, `todos.task-body.delete` | Finexito: a description to the CMS; the body of a deleted task | `todos.task-body-sync`, `todos.task-body-delete` |
+| `todos.task-body.sync`, `todos.task-body.delete` | Tasks: a description to the CMS; the body of a deleted task | `todos.task-body-sync`, `todos.task-body-delete` |
 | `cms.document.saved`, `cms.document.deleted` | the CMS, in the document's transaction ([Templates and documents](../../cms/docs/content-templates.md) §8) | `tiles.ads-project`, `todos.task-body-project`, `messaging.copy-check` (each `cms.document.*`, filtering on template) |
 | `cms.page.created`, `.updated`, `.published`, `.unpublished`, `.deleted` | the CMS (`cms::content::events`); key = page id | none yet |
 | `cms.media.image.submitted`, `cms.media.image.settled`, `cms.media.cleanup` | the CMS's picture processing and daily cleanup | `cms.media-process`, `cms.documents-image-settled`, `cms.media-cleanup` |

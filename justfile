@@ -67,7 +67,7 @@ device *args:
 api:
     {{ baldosa }} serve tiles
 
-# Run only Finexito's server (:8083) and web app (:5174); through the gateway: http://localhost:8000/todos/.
+# Run only Tasks' server (:8083) and web app (:5174); through the gateway: http://localhost:8000/todos/.
 todos:
     #!/usr/bin/env bash
     set -euo pipefail

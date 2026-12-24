@@ -85,7 +85,7 @@ pub async fn get_root_screen(
     get_screen(state, viewer, Path(String::new()), query, headers).await
 }
 
-/// `GET /v1/admin`: Finexito's section of the admin site, as this caller may see it (ADR-0024).
+/// `GET /v1/admin`: Tasks' section of the admin site, as this caller may see it (ADR-0024).
 pub async fn get_admin_section(MaybeViewer(viewer): MaybeViewer) -> Response {
     bui_server::admin::respond(
         &admin::admin_section(),
@@ -121,7 +121,7 @@ pub async fn get_theme(headers: HeaderMap) -> Result<Response, ApiError> {
     Ok(bui_server::http::screen_json(&headers, &theme())?)
 }
 
-/// Finexito's brand: an indigo accent; it has no coins, so their words are generic.
+/// Tasks' brand: an indigo accent; it has no coins, so their words are generic.
 pub fn theme() -> Theme {
     Theme {
         bui: bui::BUI_VERSION.to_owned(),
@@ -201,7 +201,7 @@ async fn run(ctx: &Ctx, action_id: &str, params: Params) -> Result<ActionResult,
     }
 }
 
-/// Action results in `action_idempotency`, with Finexito's SQL.
+/// Action results in `action_idempotency`, with Tasks' SQL.
 struct IdempotencyStore<'a> {
     db: &'a sqlx::PgPool,
     ttl_secs: i64,

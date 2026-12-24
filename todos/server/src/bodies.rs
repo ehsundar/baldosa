@@ -1,5 +1,5 @@
 //! Task descriptions are CMS documents (ADR-0029, `cms/docs/content-templates.md` §2.2): template
-//! `todos.task-body`, one per task, owned by its owner. Finexito keeps the text as `description`
+//! `todos.task-body`, one per task, owned by its owner. Tasks keeps the text as `description`
 //! (search, previews, and the task screen's fallback) and the CMS holds the document; the task
 //! screen embeds the CMS's view of it. Everything runs on the one bus (ADR-0034), so either side can
 //! be down and catch up:
@@ -387,7 +387,7 @@ pub async fn forget_deleted(
     Ok(n)
 }
 
-/// Finexito's bus: the CMS link's subscriptions (when it is on).
+/// Tasks' bus: the CMS link's subscriptions (when it is on).
 pub async fn build_bus(pool: sqlx::PgPool, config: &Config) -> anyhow::Result<bus::Bus> {
     let mut b = bus::Bus::builder(
         pool,

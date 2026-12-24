@@ -148,12 +148,12 @@ redirect_uris = ["app.baldosa.tiles:/auth/callback"]
 service_secret = "dev-tiles-service-secret"
 
 [apps.todos]
-name = "Finexito"
+name = "Tasks"
 path_prefix = "/todos"
 sign_in_methods = ["google", "dev"]
 skip_chooser = false
 redirect_uris = []
-# Empty: Finexito does not call the internal API.
+# Empty: Tasks does not call the internal API.
 service_secret = ""
 # mosaic's devices show the owner's tasks (todos/docs/todos.md §8, ADR-0059).
 device_permissions = ["todos.device.*"]
@@ -262,7 +262,7 @@ description = "Baldosa's admin: users, coin grants, wallet attention, moderation
 permissions = ["tiles.admin.*"]
 
 [roles."todos.admin"]
-description = "Finexito's admin: how the app is used (counts only)."
+description = "Tasks' admin: how the app is used (counts only)."
 permissions = ["todos.admin.*"]
 
 [roles."store.admin"]

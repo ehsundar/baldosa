@@ -41,7 +41,7 @@ http://baldosa.app {
 		import spa /srv/www/tiles/current
 	}
 
-	# --- Finexito (todos/docs/todos.md) --------------------------------------------------------------
+	# --- Tasks (todos/docs/todos.md) --------------------------------------------------------------
 	import cms_pages /todos todos 127.0.0.1:8082 127.0.0.1:8084
 	import cms_content /todos todos 127.0.0.1:8082 127.0.0.1:8084
 	import messaging_inbox /todos todos 127.0.0.1:8082 127.0.0.1:8088

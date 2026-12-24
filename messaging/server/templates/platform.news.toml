@@ -24,6 +24,6 @@ type = "url"
 required = false
 
 [sample]
-headline = "Finexito now has shared lists"
+headline = "Tasks now has shared lists"
 message = "Share a list with anyone on baldosa.app and tick things off together."
 link_url = "https://baldosa.app/todos/pages/shared-lists"

@@ -510,7 +510,7 @@ mod tests {
         assert!(c.validate().is_err(), "the dev service secret is refused");
         c.apps.get_mut("tiles").unwrap().service_secret = "s".repeat(40);
         c.validate().unwrap();
-        // Finexito has no internal API access, so no secret.
+        // Tasks has no internal API access, so no secret.
         assert!(c.app("todos").unwrap().service_secret.is_empty());
         c.dev_auth = true;
         assert!(c.validate().is_err());

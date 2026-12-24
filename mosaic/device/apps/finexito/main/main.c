@@ -1,4 +1,4 @@
-// Finexito on the desk: what to do today, one task at a time, and how long it takes. Tasks are written on the web. The
+// Tasks on the desk: what to do today, one task at a time, and how long it takes. Tasks are written on the web. The
 // screens are in app.json; this fills them in. The tasks are in board.c and sync.c, the timer in focus.c.
 #include <stdlib.h>
 #include <string.h>

@@ -8,7 +8,7 @@ Every project I start ends up needing the same things: a way to sign in, a few s
 ## What is here
 
 1. **Baldosa** — a wall of square tiles anyone can buy with coins.
-2. **Finexito** — a task manager.
+2. **Tasks** — a task manager.
 3. **This blog** — and the content service behind it.
 
 > Build each screen once, on the server, and let every platform draw it natively.

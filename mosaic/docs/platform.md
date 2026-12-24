@@ -26,7 +26,7 @@ which are BUI screens as well. Decisions: [ADR-0047](../../docs/adr/0047-mosaic-
 | 3. Fetch screens and send actions over HTTPS, with idempotency keys and results | Built, used by the store |
 | 4. Apps as packages of BUI screens; the store, installs and updates (ADR-0050) | Live since 2026-12-24 |
 | 4b. Apps in C in the store, versions published by an admin, installs from the website ([ADR-0060](../../docs/adr/0060-mosaic-app-versions-published-by-an-admin.md)) | Live since 2026-12-24 |
-| 5. Finexito as an app ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)) | Built, in C; not released |
+| 5. Tasks as an app ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)) | Built, in C; not released |
 | 6. Pictures besides icons; text fields in BUI screens | Not started. The [keyboard](wifi.md#the-keyboard) exists |
 | 6b. Notifications ([ADR-0053](../../docs/adr/0053-notifications-on-the-device.md)), buttons and named actions ([ADR-0054](../../docs/adr/0054-named-actions-and-buttons-in-packages.md)) | Built, not released |
 | 7. Other people's apps: review and signatures | Not started |

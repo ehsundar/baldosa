@@ -41,7 +41,7 @@ that was sent to them.
 flowchart LR
     subgraph apps[Apps]
         bal[Baldosa]
-        fin[Finexito]
+        fin[Tasks]
         idn[identity]
     end
     bal & fin & idn -- "&lt;app&gt;.messaging.request" --> mbus[(the one bus)]
@@ -142,7 +142,7 @@ in the CMS admin's **Documents** (**+** new, **Edit**), and `cms seed` creates t
 template projects every field, so `cms.document.saved` carries the whole wording.
 
 **Messaging keeps the copy it may use.** Messaging's `copy-check` subscription (`messaging.copy-check`)
-takes the CMS's `cms.document.*` from the one bus, like Baldosa and Finexito do; the CMS needs no link
+takes the CMS's `cms.document.*` from the one bus, like Baldosa and Tasks do; the CMS needs no link
 for it (`[apps.messaging] templates = ["messaging.copy"]` only says who owns the template):
 
 1. finds the message template from `external_ref` (unknown: stored as refused, "Copy for no template" in
@@ -748,10 +748,10 @@ invitation from identity's CLI (no inviter) is not sent.
 
 1. **Gateway**: the `messaging_inbox` snippet is in `platform/caddy/snippets.caddy` as §8 shows (one
    rewrite, `<app>/api/v1/ → /v1/mounts/<app>/`, under a named matcher per app as `cms_content` does).
-   `Caddyfile.dev` imports it for Baldosa, Finexito and the store; production's `Caddyfile` imports it with
+   `Caddyfile.dev` imports it for Baldosa, Tasks and the store; production's `Caddyfile` imports it with
    messaging's deploy (step 4), together with `/messaging/api`.
 2. **Permissions**: `member` has `tiles.inbox.*`, `todos.inbox.*` and `store.inbox.*`.
-3. **The bell**: `inbox: true` in Finexito's and the store's `createApp`; Baldosa's dock has an Inbox tab.
+3. **The bell**: `inbox: true` in Tasks' and the store's `createApp`; Baldosa's dock has an Inbox tab.
    The interval is `limits.messaging.inbox_poll_secs`, sent with the count; a `404` (no mount, as in
    production until step 4) hides the bell (§8).
 4. **Development**: `just dev` also runs messaging. Wording reaches messaging only from the CMS: after
@@ -807,7 +807,7 @@ Decisions: the provider is **Resend**; the sender is **per app**.
 8. **Admin**: Suppressions (in force, or with lifted ones; search by address, hashed in the action and
    never put in a URL; lift with a note, `messaging.admin.suppression.lift`).
 9. **Hosting**: `baldosa@messaging.service` (127.0.0.1:8088 / :8089, user and database `messaging`), the gateway's
-   inbox mounts in Baldosa, Finexito and the store, `/messaging/api`, `/messaging/hooks/*` and
+   inbox mounts in Baldosa, Tasks and the store, `/messaging/api`, `/messaging/hooks/*` and
    `/messaging/u/*`; `deploy.sh` knows `messaging-api` and `messaging-link` (fills the secrets shared with
    identity and the CMS, and the unsubscribe secret, without changing set values); `deploy.yml` builds and
    checks it always and releases it once `vars.MESSAGING_ENABLED` is true; backups and `setup-host.sh` list

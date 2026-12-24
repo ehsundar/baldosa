@@ -15,7 +15,7 @@ offline, and an app that is removed from the identity service's registry disappe
 | Admin site | `admin/web/` | A static build of `createAdminApp`, served by Caddy at `/admin/` |
 | App registry | identity `GET /auth/admin/apps` | Every `[apps.<id>]`: id, name, path and API (`api`, default `<path_prefix>/api`) |
 | Platform section | identity `/auth/admin` ([Identity §13](../../identity/docs/identity.md#13-the-platform-admin-section)) | People, roles, sign-ins, admin audit |
-| App sections | each app's `GET /v1/admin` | Baldosa, the CMS, Finexito, the store, messaging, the bus (below) |
+| App sections | each app's `GET /v1/admin` | Baldosa, the CMS, Tasks, the store, messaging, the bus (below) |
 
 ```mermaid
 sequenceDiagram
@@ -47,7 +47,7 @@ opens the first section the person may see (the platform's overview for admins).
 | Platform (identity) | Platform | Overview, People, Roles, Sign-ins | `platform.admin.view` |
 | Baldosa | Baldosa | Overview, Users, Wallet (holds and attention), Reports, World, Audit log | `tiles.admin.view` |
 | CMS | CMS | Content | `cms.admin.view` |
-| Finexito | Finexito | Overview, People (counts only) | `todos.admin.view` |
+| Tasks | Tasks | Overview, People (counts only) | `todos.admin.view` |
 | Store (proposed, [Store §10](../../store/docs/store.md#10-admin)) | Store | Overview, Plans, Products (JSON editor, revisions), Orders (refund, replay a grant), Invoices | `store.admin.view` |
 | Messaging | Messaging | Overview, Messages, Templates, Campaigns, Suppressions (search by address, lift with a note), Outbox | `messaging.admin.view` |
 | mosaic ([Apps §8](../../mosaic/docs/apps.md#8-versions-and-publishing)) | mosaic | Apps: every version, publish, take out of the store | `mosaic.admin.view` |
@@ -68,7 +68,7 @@ store's Wallet entries sit in its Store section.
 
    ```rust
    pub fn admin_section() -> bui_server::admin::Section {
-       bui_server::admin::Section::new("todos", "Finexito")
+       bui_server::admin::Section::new("todos", "Tasks")
            .icon(Icon::Check)
            .entry("Overview", "/admin", Icon::Admin)
            .entry("People", "/admin/people", Icon::User)

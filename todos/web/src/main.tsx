@@ -1,5 +1,5 @@
 /**
- * Finexito's web app: the shared BUI shell (ADR-0020) with Finexito's name, path and nav. Every screen
+ * Tasks' web app: the shared BUI shell (ADR-0020) with Tasks' name, path and nav. Every screen
  * comes from the server (todos/server); nothing here knows about tasks.
  */
 import { createApp } from '@ehsandar/bui';
@@ -9,8 +9,8 @@ declare const __TODOS_VERSION__: string;
 
 createApp({
   appId: 'todos',
-  name: 'Finexito',
-  icon: '/icons/app/finexito.svg',
+  name: 'Tasks',
+  icon: '/icons/app/todos.svg',
   basePath: import.meta.env.BASE_URL,
   apiBaseUrl: '/todos/api',
   version: __TODOS_VERSION__,

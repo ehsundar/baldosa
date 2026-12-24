@@ -18,7 +18,7 @@ This is the home of a few small apps that share one sign-in, one design and one 
       { "type": "text", "text": "One wall of square tiles that everyone shares. Buy a tile, make it yours.", "style": "body", "tone": "secondary" }
     ] },
     { "type": "card", "action": { "type": "open_url", "url": "{{origin}}/todos/", "trusted": true }, "children": [
-      { "type": "text", "text": "Finexito", "style": "headline", "tone": "default" },
+      { "type": "text", "text": "Tasks", "style": "headline", "tone": "default" },
       { "type": "text", "text": "A calm task manager: an Inbox, projects, labels and one-line quick add.", "style": "body", "tone": "secondary" }
     ] }
   ]

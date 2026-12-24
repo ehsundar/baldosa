@@ -37,7 +37,7 @@ first app, a wall of rentable tiles.
 
 - **Baldosa** (`tiles/`) — a wrapping, zoomable wall of square tiles people rent with coins. Hand-written
   WebGL2 on the web, Metal on iOS. [Product](tiles/docs/product.md)
-- **Finexito** (`todos/`) — a task manager. [Finexito](todos/docs/todos.md)
+- **Tasks** (`todos/`) — a task manager. [Tasks](todos/docs/todos.md)
 - **Landing page** (`landing/`) — the site's front page.
 - **mosaic** (`mosaic/`) — the platform on a device: a small operating system for an ESP32-S3 touchscreen box.
   [mosaic](mosaic/README.md)

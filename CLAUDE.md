@@ -2,7 +2,7 @@
 
 This repository holds everything served on `baldosa.app` (ADR-0019): **Baldosa** (`tiles/`, its code name: a wrapping,
 zoomable wall of square tiles that people rent with internal coins), the platform sign-in service
-(`identity/`), **Finexito** (`todos/`: a task manager, `todos/docs/todos.md`), the **CMS** (`cms/`: pages, the
+(`identity/`), **Tasks** (`todos/`: a task manager, `todos/docs/todos.md`), the **CMS** (`cms/`: pages, the
 blog and content other apps mount or embed, `cms/docs/cms.md`), the **store** (`store/`: products sold as
 grants to apps, Stripe, invoices, refunds, and the platform coin wallet, `store/docs/store.md`; its wire contract
 with apps is `store/docs/store-contract.md`), the shared server-driven
@@ -27,7 +27,7 @@ spans modules (development guide, ADRs, decision log, STATUS, local-development 
 - **Code names are fixed and apart from product labels.** Each app has one code name for everything in
   code and operations (crate, folder, schema, config, app id, URL, permissions, CMS space, templates, bus):
   the tile wall is `tiles`, the task manager `todos`. `baldosa` names only the platform (the binary, the
-  databases, `BALDOSA_*`, `baldosa.service`, the BUI protocol's headers). "Baldosa" and "Finexito" are
+  databases, `BALDOSA_*`, `baldosa.service`, the BUI protocol's headers). "Baldosa" and "Tasks" are
   product labels: plain text where people read them, no brand configuration. — ADR-0038
 - **One database, a schema per app** (`baldosa`; `baldosa_dev` in development): each app's role owns its
   schema (`identity`, `tiles`, `todos`, `cms`, `store`, `messaging`) and its SQL stays unqualified (the

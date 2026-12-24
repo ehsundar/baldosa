@@ -112,7 +112,7 @@ box_server_ask("/todos/api/v1/device/board?day=2026-12-24", NULL, on_answer, NUL
 ```
 
 The system joins Wi-Fi, signs the request as the device's owner and calls back, unless the app was closed. An app's server lets devices in only where it says so
-([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)). Keep in a file what has to arrive, and give it an id, because an answer may get lost: [`sync.c`](../device/apps/finexito/main/sync.c) in Finexito does both.
+([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)). Keep in a file what has to arrive, and give it an id, because an answer may get lost: [`sync.c`](../device/apps/finexito/main/sync.c) in Tasks does both.
 
 ## Recording
 

@@ -1,7 +1,7 @@
 {
-  "name": "Finexito",
+  "name": "Tasks",
   "summary": "Your tasks for today, one at a time, with a timer that writes down how long they take.",
-  "version": 2,
+  "version": 3,
   "screens": {
     "/": {
       "title": "Today",

@@ -1,4 +1,4 @@
-//! Finexito: a personal task manager whose screens are BUI documents (todos/docs/todos.md).
+//! Tasks: a personal task manager whose screens are BUI documents (todos/docs/todos.md).
 
 pub mod admin;
 pub mod app;
@@ -23,7 +23,7 @@ use crate::{app::AppState, config::Config};
 /// Embedded migrations (`migrations/`), run by `baldosa todos migrate` and at start-up.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
-/// Finexito's migrations, then the bus's (schema `bus`).
+/// Tasks' migrations, then the bus's (schema `bus`).
 pub async fn migrate(pool: &sqlx::PgPool) -> anyhow::Result<()> {
     MIGRATOR.run(pool).await?;
     bus::migrate(pool).await?;
@@ -43,7 +43,7 @@ pub async fn connect(config: &Config) -> anyhow::Result<sqlx::PgPool> {
         .context("connecting to the database")
 }
 
-/// Finexito, run by the `baldosa` binary (kit/docs/app-template.md).
+/// Tasks, run by the `baldosa` binary (kit/docs/app-template.md).
 pub struct App {
     state: AppState,
 }

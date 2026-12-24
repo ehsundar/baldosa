@@ -75,7 +75,7 @@ services:
     restart: "no"
 
   # The platform gateway: /auth → identity, /tiles/api → API (after forward_auth), /tiles → Vite,
-  # anything else → Finexito's dev server if one runs on :3000.
+  # anything else → Tasks' dev server if one runs on :3000.
   gateway:
     image: caddy:2.10
     ports:

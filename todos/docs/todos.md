@@ -1,16 +1,16 @@
-# Finexito
+# Tasks
 
-**Summary.** Finexito is a personal task manager at `https://baldosa.app/todos/`: an Inbox, projects,
+**Summary.** Tasks is a personal task manager at `https://baldosa.app/todos/`: an Inbox, projects,
 sections, tasks and sub-tasks, priorities, labels, built-in filters, search, and one-line quick add. It is
 the second app on BUI ([ADR-0020](../../docs/adr/0020-shared-bui-react-shadcn-static-web.md)) and the first built
 on it from scratch: the server (`todos/server`, Rust, axum, hand-written SQL) describes every screen as a
 BUI document; the web app (`todos/web`) is a few lines that start the shared `@ehsandar/bui` shell with
-Finexito's name and nav. It replaces the earlier Python/A2UI Finexito, whose todo app it ports; the rest of
+Tasks' name and nav. The app was called Finexito until 2026-12-24; its code name is `todos`. It replaces the earlier Python/A2UI Finexito, whose todo app it ports; the rest of
 that codebase (its own sign-in, live updates, content, jobs) is not carried over.
 
-> **Built (ADR-0029):** a task's description is a CMS document of the `todos.task-body` template. Finexito
+> **Built (ADR-0029):** a task's description is a CMS document of the `todos.task-body` template. Tasks
 > keeps the text as the fallback and for search, sends edits to the CMS through the bus (`todos.task-body.sync`), takes the
-> CMS's `cms.document.*` events from the one bus (ADR-0034), and shows the CMS's view with `embed` — [Templates and documents §10](../../cms/docs/content-templates.md#10-todos-as-built),
+> CMS's `cms.document.*` events from the one bus (ADR-0034), and shows the CMS's view with `embed` — [Templates and documents §10](../../cms/docs/content-templates.md#10-tasks-as-built),
 > [ADR-0029](../../docs/adr/0029-cms-templates-and-documents.md).
 
 ## 1. Pieces
@@ -28,7 +28,7 @@ flowchart LR
 |---|---|---|
 | Server | `todos/server` (crate `todos`) → the `baldosa` binary, `baldosa.service`, `127.0.0.1:8083` | BUI screens and actions, migrations at start-up, health `/healthz` |
 | Web app | `todos/web` → `/srv/www/todos` | `createApp({ appId: 'todos', nav: Inbox, Browse })`; a Vite static build |
-| Sign-in | the platform identity service ([Identity](../../identity/docs/identity.md)) | App id `todos`, path `/todos`; no service secret (Finexito never calls the internal API) |
+| Sign-in | the platform identity service ([Identity](../../identity/docs/identity.md)) | App id `todos`, path `/todos`; no service secret (Tasks never calls the internal API) |
 | Data | host PostgreSQL, database `todos` | `migrations/`; no users table: the caller comes from the gateway headers, `user_id` columns are platform ids, and the admin screens name people from a `people` cache kept by `todos.people` (`identity.user.*`; ADR-0037) |
 
 ## 2. API
@@ -106,7 +106,7 @@ project, labels, nesting depths, text lengths, body and document sizes, idempote
 
 ## 6. Admin
 
-Finexito's section of the admin site ([Admin site](../../admin/docs/admin.md)) is `src/admin.rs`: `/admin` (people, tasks
+Tasks' section of the admin site ([Admin site](../../admin/docs/admin.md)) is `src/admin.rs`: `/admin` (people, tasks
 open and completed, this week's activity, projects) and `/admin/people` (each person's email, when they
 joined and how many tasks they have open and completed, newest first, at most `limits.admin.people_shown`).
 Counts only: admins never see what anyone wrote. The screens need `todos.admin.view` (role
@@ -121,7 +121,7 @@ gateway: `http://localhost:8000/todos/` (sign in with the identity service's dev
 
 ## 8. On a device
 
-[Finexito for mosaic](../../mosaic/device/apps/finexito) shows the owner's tasks on the desk: today's first, then all by project. There, tasks are finished, moved to another day, get
+[Tasks for mosaic](../../mosaic/device/apps/finexito) (its id in mosaic's store stays `finexito`: versions and installs hang on it) shows the owner's tasks on the desk: today's first, then all by project. There, tasks are finished, moved to another day, get
 another priority or labels, are worked on with a Pomodoro timer, and get voice memos. Everything else is done on the web. It keeps working without a network and sends what was done later.
 
 Its calls are under `/v1/device/`, the only ones a device's token opens, with `todos.device.*` ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)):

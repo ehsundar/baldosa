@@ -6,7 +6,7 @@ const apps: RegisteredApp[] = [
   { id: 'platform', name: 'Platform', path: '/admin', api: '/auth/admin' },
   { id: 'tiles', name: 'Baldosa', path: '/tiles', api: '/tiles/api' },
   { id: 'cms', name: 'CMS', path: '/c', api: '/c/api' },
-  { id: 'todos', name: 'Finexito', path: '/todos', api: '/todos/api' },
+  { id: 'todos', name: 'Tasks', path: '/todos', api: '/todos/api' },
 ];
 
 const section = (app: string, name: string, routes: string[]) => ({
@@ -21,7 +21,7 @@ const section = (app: string, name: string, routes: string[]) => ({
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-/** The platform: people may see Platform and Baldosa; the CMS says no; Finexito is down. */
+/** The platform: people may see Platform and Baldosa; the CMS says no; Tasks is down. */
 function fakeFetch(calls: string[]): typeof fetch {
   return (input) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
@@ -82,7 +82,7 @@ describe('admin site', () => {
     expect(nav.map((n) => [n.group, n.route, n.note])).toEqual([
       ['Baldosa', '/tiles', undefined],
       ['Baldosa', '/tiles/users', undefined],
-      ['Finexito', '/todos', 'Offline'],
+      ['Tasks', '/todos', 'Offline'],
     ]);
   });
 

@@ -60,7 +60,7 @@ Each app is registered under `[apps.<id>]` in `identity/config/default.toml` (ov
 | `sign_in_methods` | Offered on the chooser, in order: `google`, and `dev` while `dev_auth` is on |
 | `skip_chooser` | Go straight to the first available method; also implied when only one method is available |
 | `redirect_uris` | Native redirect URIs, exact match (`app.baldosa.tiles:/auth/callback`) |
-| `service_secret` | Bearer secret the app uses for `/internal/*`; empty means no internal access (Finexito); production refuses a short or `dev-` one |
+| `service_secret` | Bearer secret the app uses for `/internal/*`; empty means no internal access (Tasks); production refuses a short or `dev-` one |
 | `api` | The app's API through the gateway, for the admin site (§13); default `<path_prefix>/api` |
 | `create_people` | May create people before they sign in, `POST /internal/users` (§14); default false |
 | `list_people` | May page through people's ids, `GET /internal/users`; default false |
@@ -207,7 +207,7 @@ In production: `platform run identity admin suspend someone@example.com`.
 
 ## 11. Adding an app
 
-Finexito ([Finexito](../../todos/docs/todos.md)) is the worked example.
+[Tasks](../../todos/docs/todos.md) is the worked example.
 
 1. Register it in `identity/config/default.toml` (`[apps.<id>]`). Only if it calls the internal API, give it
    a service secret (`identity.apps.<ID>.service_secret` in `/etc/baldosa/secrets.toml`); otherwise leave it empty.
@@ -244,7 +244,7 @@ What each person can do ([ADR-0023](../../docs/adr/0023-permissions-per-action.m
 | `admin` | `*` | the owner |
 | `cms.editor` | `cms.admin.*` | people who edit content |
 | `tiles.admin` | `tiles.admin.*` | Baldosa's moderators |
-| `todos.admin` | `todos.admin.*` | who may see how Finexito is used (counts only) |
+| `todos.admin` | `todos.admin.*` | who may see how Tasks is used (counts only) |
 | `store.admin` | `store.admin.*` | the store's and wallet's admin: catalogue, orders and refunds, the bus, coin grants, vouchers ([Store §9](../../store/docs/store.md#9-permissions-adr-0023)) |
 | `platform.admin` | `platform.admin.*` | who may manage people and roles on the admin site (§13) |
 

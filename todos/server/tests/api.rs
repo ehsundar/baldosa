@@ -446,11 +446,11 @@ fn admin_req(route: &str, permissions: Option<&str>) -> Request<Body> {
     b.body(Body::empty()).unwrap()
 }
 
-/// The admin site's Finexito section (ADR-0024): admins see counts, members get 403, visitors 401.
+/// The admin site's Tasks section (ADR-0024): admins see counts, members get 403, visitors 401.
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn the_admin_section_shows_counts_to_admins_only(pool: PgPool) {
     let ana = User::new();
-    // A write: her first task makes her someone who uses Finexito, and her headers name her.
+    // A write: her first task makes her someone who uses Tasks, and her headers name her.
     act(
         &pool,
         &ana,

@@ -1,6 +1,6 @@
 name: todos
 
-# Finexito (todos/docs/todos.md): the server (todos/server) and the web app (todos/web), which
+# Tasks (todos/docs/todos.md): the server (todos/server) and the web app (todos/web), which
 # builds on the shared @ehsandar/bui, so BUI changes run these checks too.
 on:
   # No push or pull_request runs (CI minutes): these checks run only inside deploy.yml, on a v* tag,

@@ -207,7 +207,7 @@ Content links (ADR-0029, [Templates and documents](../../cms/docs/content-templa
 
 - Baldosa `[limits.cms]`: `request_timeout_secs` (calls to the CMS's internal API), `master_bytes` (largest
   master picture it will download to render a tile picture). The CMS's document events arrive on the bus.
-- Finexito `[limits.cms]`: `request_timeout_secs`; plus `[limits.bus]`. Override with
+- Tasks `[limits.cms]`: `request_timeout_secs`; plus `[limits.bus]`. Override with
   `todos.limits.cms.<KEY>`.
 - The CMS: `[limits.documents]` (fields per template, text and Markdown sizes, items per list field,
   documents per owner, document size, projection text, page size, revisions kept, signature tolerance), `[limits.images]` (as §2) and `[limits.bus]`; override with `cms.limits.<GROUP>.<KEY>`.

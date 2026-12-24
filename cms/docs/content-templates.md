@@ -8,7 +8,7 @@
 A template is a file in the repository that says which **fields** a document has, how each is
 **validated**, how the document is **shown** and how its **form** looks; the CMS generates the BUI screens
 and answers the actions, so apps write no content code. People own their documents (a Baldosa ad, a
-Finexito task's body); apps show them through **gateway mounts** (`/content/…`, `content.*`,
+task's body in Tasks); apps show them through **gateway mounts** (`/content/…`, `content.*`,
 `/v1/content/media/…`) and `embed`, and learn what changed through **events** carrying a small
 **projection** (an ad's title, tile picture and accent for the wall). Images belong to the CMS through a
 shared **`media/` crate** extracted from Baldosa's pipeline. **Every event and background step runs on the
@@ -34,7 +34,7 @@ less to change at once):
 | Editor content (`owner_id` null, `external_ref`, §3) from the start | Added with Messaging (migration `0004_messaging_copy`, [23](../../messaging/docs/messaging.md) §3): `owner_id` may be null only for `create = "editor"` templates, `external_ref` is unique per template and only editors set it (admin screens, `cms seed`); both are in `document.saved` and `document.deleted`. The first editor template is `messaging.copy` in the unmounted space `messaging` | Built when the first app needed it |
 | Admin documents: moderation only | Also **+** new (`/admin/documents/new/{template}`) and **Edit** (`/admin/documents/{id}/edit`) for editor templates, with the generated form; actions `admin.document.create` · `save` | Editor content needs a place to be written |
 | `cms admin resend --app <app> [--template t]` | `cms resend [--document id] [--template t] [--app a]` | The CLI has no `admin` group |
-| Finexito creates an empty document and opens the CMS's form | Finexito keeps its one-field sheet; `description` is its projection, sent to the CMS through the bus (`todos.task-body.sync`); the task screen embeds the CMS's view | Writing works while the CMS is down; `create = "app"` stays |
+| Tasks creates an empty document and opens the CMS's form | Tasks keeps its one-field sheet; `description` is its projection, sent to the CMS through the bus (`todos.task-body.sync`); the task screen embeds the CMS's view | Writing works while the CMS is down; `create = "app"` stays |
 
 ### 0.1 First deploy
 
@@ -44,7 +44,7 @@ less to change at once):
 missing. Baldosa's start-up ran a one-off warm-up, `2026-12-ads-from-the-cms` (recorded in table `warmups`),
 that rebuilt every chunk and `world.json` and deleted the dropped listings' documents (`l/`), tile pictures
 (`i/`) and uploads; every environment has run it and it was removed with ADR-0041. Migrations drop the old
-listings, pictures, uploads and Finexito descriptions (fresh start). Delete `cms_link_setup` once every
+listings, pictures, uploads and task descriptions (fresh start). Delete `cms_link_setup` once every
 environment has run it ([deploy runbook](../../platform/docs/runbooks/deploy.md)).
 
 A missing or development secret never stops a service: the link is off, logged at start-up, and work queued
@@ -58,7 +58,7 @@ on the bus waits for it.
 flowchart LR
     subgraph clients[Clients]
         bw[Baldosa web]
-        fw[Finexito web]
+        fw[Tasks web]
     end
     bw -- /tiles/api/v1/ui/screens/content/* · actions content.* · /v1/content/media/* --> gw[Caddy]
     fw -- /todos/api/… the same three --> gw
@@ -84,7 +84,7 @@ flowchart LR
 | Gateway | New snippet `cms_content` per app (§6) |
 | BUI 1.3 | `image_upload.endpoint` (§6.2) |
 | Baldosa | `ads` projection and its own tile pictures, both from bus subscriptions; rentals point at ads; publisher on the bus; chunk `schema: 2`; listings, uploads and `l/` documents retired (§9) |
-| Finexito | Bus subscriptions, `tasks.body_document`, the description shown with `embed` (§10) |
+| Tasks | Bus subscriptions, `tasks.body_document`, the description shown with `embed` (§10) |
 
 ## 2. Templates
 
@@ -179,7 +179,7 @@ tile_image = "images[0]"     # image id + accent colour once ready
 accent = "accent"
 ```
 
-### 2.2 Example: a Finexito task body
+### 2.2 Example: a task's body
 
 ```toml
 id = "todos.task-body"
@@ -187,7 +187,7 @@ space = "todos"
 name = "Description"
 
 [policy]
-create = "app"              # Finexito creates it for a task (§10)
+create = "app"              # Tasks creates it for a task (§10)
 read = "owner"
 publish = "on_save"
 
@@ -206,7 +206,7 @@ text = "plain(body)"        # plain text, capped at limits.content.projection_te
 ```
 
 A free-form template for tasks later is another file (say `todos.task-rich`, one field of type `blocks`:
-the page block model of [CMS §3](cms.md#3-content-model) with images); Finexito only changes which template
+the page block model of [CMS §3](cms.md#3-content-model) with images); Tasks only changes which template
 it asks for.
 
 ### 2.3 Field types and rules
@@ -413,7 +413,7 @@ off the wall, as today).
 
 On every change the CMS publishes a `cms.document.*` message on the one bus (ADR-0034) in the same
 transaction (key = document id, so each document's events stay in order). An app that shows a template
-subscribes to `cms.document.*` itself (Baldosa `tiles.ads-project`, Finexito `todos.task-body-project`,
+subscribes to `cms.document.*` itself (Baldosa `tiles.ads-project`, Tasks `todos.task-body-project`,
 messaging `messaging.copy-check`), skips other templates and does its work in the delivery's
 transaction, with its own retries. The CMS knows nothing of who listens; there is no signing and no
 re-publishing.
@@ -443,10 +443,10 @@ hold. Only the projection's values ever leave the CMS.
 
 | Request | Called from | Does |
 |---|---|---|
-| `POST /internal/documents` `{template, owner_id, external_ref}` | A Finexito action (synchronous: the person waits for the form) | For `create = app` templates of the app's space: creates an empty draft, idempotent on `(template, external_ref)`; returns `{id}` |
+| `POST /internal/documents` `{template, owner_id, external_ref}` | An action of Tasks (synchronous: the person waits for the form) | For `create = app` templates of the app's space: creates an empty draft, idempotent on `(template, external_ref)`; returns `{id}` |
 | `GET /internal/documents/{id}` | A Baldosa action (synchronous read) | State and projection (when an event has not arrived yet) |
 | `GET /internal/media/images/{id}/master` | Baldosa's `tiles.tile-images.render` (bus) | The cropped square master (WebP, lossless), for images used by a document of a template the app subscribes to |
-| `DELETE /internal/documents/{id}` | Finexito's `cms.delete-body` (bus, remote) | For documents the app created; a missing document is `200` |
+| `DELETE /internal/documents/{id}` | Tasks' `cms.delete-body` (bus, remote) | For documents the app created; a missing document is `200` |
 
 Writes from apps to the CMS go through the app's bus (a remote subscription), except a create the person is
 waiting for, which is idempotent and simply retried by the person.
@@ -455,7 +455,7 @@ waiting for, which is idempotent and simply retried by the person.
 
 | What fails | What happens | Recovery |
 |---|---|---|
-| Baldosa or Finexito is down, or its handler fails | Its subscription's deliveries wait or retry with back-off; documents keep being saved | Automatic when it is back; after its attempts the delivery is dead: replay it in the bus admin |
+| Baldosa or Tasks is down, or its handler fails | Its subscription's deliveries wait or retry with back-off; documents keep being saved | Automatic when it is back; after its attempts the delivery is dead: replay it in the bus admin |
 | The CMS is down | Mounted screens fail (embeds show their fallback, the tile sheet shows the native sheet from the chunk); `tiles.tile-images.render` and `cms.delete-body` retry | Automatic |
 | A bucket is unreachable | `media.process`, `tiles.tile-images.render` or a `publish.*` delivery retries | Automatic |
 | A bad image | `media.process` fails it at once (`Fatal`): image `failed`, the form says why | The owner uploads another |
@@ -535,7 +535,7 @@ Reports stay in Baldosa. Baldosa's admin *Hide* sets `moderation`; the CMS's mod
 every app (`cms_hidden`). Either takes the tile off the wall and purges its picture; a picture that comes back
 is rendered again from the CMS's master (`tile-images.render`, queued when it comes back).
 
-## 10. Finexito (as built)
+## 10. Tasks (as built)
 
 - Migration `0002_task_bodies_in_the_cms.sql`: drops every description (fresh start); adds
   `tasks.body_document` (the CMS document, once created), `tasks.body_version` and `tasks.body_pending`
@@ -547,8 +547,8 @@ is rendered again from the CMS's master (`tile-images.render`, queued when it co
   the task's), updates (`PUT`) or, for an empty description, deletes the document, then clears
   `body_pending`, all while holding the task's row.
 - **Show.** While the description is in the CMS, the task screen `embed`s `/content/documents/{id}` (through
-  Finexito's mount), with the text as the fallback; while an edit is on its way, the text.
-- **From the CMS.** Finexito's subscription `task-body-project` (`cms.document.*` on the one bus) writes the projection's `body` (newer version only, never over a pending edit) or
+  Tasks' mount), with the text as the fallback; while an edit is on its way, the text.
+- **From the CMS.** Tasks' subscription `task-body-project` (`cms.document.*` on the one bus) writes the projection's `body` (newer version only, never over a pending edit) or
   clears a deleted document.
 - **Delete.** Deleting a task, a section or a project publishes `todos.task-body.delete` for every body
   of a task the deletion removed (cascades included: the owner's bodies before and after are compared),
@@ -574,7 +574,7 @@ is rendered again from the CMS's master (`tile-images.render`, queued when it co
 | `signature_tolerance_secs` | 300 | Signed internal requests |
 
 The CMS also has `[limits.images]` (as Baldosa's were). Baldosa has `[limits.cms]` (`request_timeout_secs`,
-`master_bytes`) and Finexito `[limits.cms]` (`request_timeout_secs`); see
+`master_bytes`) and Tasks `[limits.cms]` (`request_timeout_secs`); see
 [Limits](../../tiles/docs/limits.md).
 
 ## 12. Build order
@@ -591,7 +591,7 @@ subscriptions and the apps' internal listeners for CMS events named below are go
    `endpoint`), media in the CMS with its buckets and masters, internal API, the bus with `deliver.<app>`
    subscriptions, `cms resend`, admin documents. Templates `tiles.ad` and `todos.task-body` (and,
    with Messaging, `messaging.copy`).
-4. **Finexito:** its bus, body documents, internal listener, search projection, `cms.delete-body`.
+4. **Tasks:** its bus, body documents, internal listener, search projection, `cms.delete-body`.
 5. **Baldosa:** internal listener for CMS events, `ads.project`, `tiles.tile-images.render`, the attach flow, chunk
    `schema: 2`, the tile sheet from the mount; retire listings and uploads; `publish --all`.
 6. **Production:** buckets and CDN host, secrets, gateway, deploy order (CMS before the apps), runbook.

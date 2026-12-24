@@ -1,5 +1,5 @@
-# A Finexito task's description (cms/docs/content-templates.md §2.2): one Markdown body, readable only by
-# the task's owner. Finexito creates it through the internal API when someone first writes one.
+# A task's description in Tasks (cms/docs/content-templates.md §2.2): one Markdown body, readable only by
+# the task's owner. Tasks creates it through the internal API when someone first writes one.
 id = "todos.task-body"
 space = "todos"
 name = "Description"
@@ -26,6 +26,6 @@ node = "markdown"
 field = "body"
 
 [projection]
-# The Markdown itself: Finexito keeps it for search, previews and offline display.
+# The Markdown itself: Tasks keeps it for search, previews and offline display.
 body = "body"
 text = "plain(body)"

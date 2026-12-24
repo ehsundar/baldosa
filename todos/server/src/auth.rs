@@ -1,8 +1,8 @@
 //! Who is signed in (identity/docs/identity.md §5): the gateway asks the identity service about the
-//! platform session and adds `X-Auth-*` headers; Finexito trusts only those (it is reachable only
+//! platform session and adds `X-Auth-*` headers; Tasks trusts only those (it is reachable only
 //! through the gateway, which drops any `X-Auth-*` header a client sends).
 //!
-//! - The caller is built from the headers alone (`bui_server::gateway::Caller`); Finexito keeps no
+//! - The caller is built from the headers alone (`bui_server::gateway::Caller`); Tasks keeps no
 //!   users table (ADR-0037). A write also brings the caller's row of the people cache up to date.
 //! - Every action needs the permission `todos.<action id>` (ADR-0023), from `X-Auth-Permissions`;
 //!   identity's `member` role grants `todos.todos.*`.

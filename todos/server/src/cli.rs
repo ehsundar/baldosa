@@ -1,4 +1,4 @@
-//! `baldosa todos …`: Finexito's commands (kit/docs/app-template.md §3).
+//! `baldosa todos …`: Tasks' commands (kit/docs/app-template.md §3).
 
 use std::process::ExitCode;
 
@@ -8,7 +8,7 @@ use crate::config::Config;
 
 #[derive(Debug, Subcommand)]
 pub enum Command {
-    /// Apply pending migrations (Finexito's and the bus's) and exit.
+    /// Apply pending migrations (Tasks' and the bus's) and exit.
     Migrate,
 }
 

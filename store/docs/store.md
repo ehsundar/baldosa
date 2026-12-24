@@ -253,7 +253,7 @@ not_revocable`. The order's state is derived from its payment and its lines.
 ## 5. Events (the pub/sub interface)
 
 The store gives grants to apps only through events on the one bus (ADR-0034); it asks them only what
-their grant types are and how to describe one. Nothing about Baldosa or Finexito is compiled into the store.
+their grant types are and how to describe one. Nothing about Baldosa or Tasks is compiled into the store.
 
 ### 5.1 Subscriptions
 
@@ -586,7 +586,7 @@ and only coin payments, balances and grants fail (`wallet_unavailable`). Details
 the store, balances from the wallet ([Coins §6.1](../../tiles/docs/coins-and-rentals.md#61-paying-from-the-platform-wallet)).
 Baldosa's own ledger is retired ([ADR-0028](../../docs/adr/0028-baldosa-local-ledger-retired.md)); a database that held
 coins moves them first ([Platform runbook §7](../../platform/docs/runbooks/platform.md)).
-**Finexito** later: e.g. `todos.plan {plan, days}` extending a Plus period, with limits per tier in its
+**Tasks** later: e.g. `todos.plan {plan, days}` extending a Plus period, with limits per tier in its
 config. The store needs no change for it.
 
 ## 15. Build order
@@ -599,7 +599,7 @@ config. The store needs no change for it.
 3. **Built 2026-12-12.** **Baldosa as first subscriber**: passes, "use a pass"; then the **ledger move** (migrate accounts,
    transfers and vouchers into the wallet, rentals through holds, Baldosa's ledger tables retired). Coin
    products are not deployed to production before this step, so nobody ever has two balances.
-4. Later: subscriptions (recurring prices, `subscription.*` events), Stripe Tax, Finexito tiers, buying from
+4. Later: subscriptions (recurring prices, `subscription.*` events), Stripe Tax, Tasks tiers, buying from
    inside other apps' screens with a store `embed` once BUI can embed across APIs.
 
 ## 16. Open questions
@@ -608,6 +608,6 @@ config. The store needs no change for it.
   charges are converted by Stripe at its rate and fee, which the settled amount records.
 - Seller identity and tax: the owner's country, VAT registration, whether to switch on Stripe Tax.
 - Do bought coins expire or become refundable under consumer law once sold for money (ADR-0010)?
-- Exact free/paid split for Finexito, if any.
+- Exact free/paid split for Tasks, if any.
 - Should members see a pass's or coin pack's grants in the app that owns them only, or also in the store's
   order page (today: both — the store shows the app's display snapshot and the line's state).

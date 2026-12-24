@@ -63,7 +63,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | Document | What it answers |
 |---|---|
 | [CMS (content)](../cms/docs/cms.md) | The content service at `/c`: spaces, pages and blocks, the blog, gateway mounts and `embed`, admin screens |
-| [Templates and documents](../cms/docs/content-templates.md) | All content from the CMS (built; §0 lists what differs from the design): templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and Finexito task bodies |
+| [Templates and documents](../cms/docs/content-templates.md) | All content from the CMS (built; §0 lists what differs from the design): templates (fields, validation, view, generated BUI forms), people's documents, mounts, media in the CMS, events to apps; Baldosa ads and task bodies |
 | [Shared pages and print layout](../cms/docs/shared-pages-and-print.md) | Restricted pages shared with named people, `cms.page.shared` (built); an A4 print layout (BUI 1.3) and résumé blocks `entry` and `tags` (proposed) |
 
 ### Messaging (`messaging/docs/`)
@@ -90,11 +90,11 @@ development guide, the ADRs, the decision log, build status and the local-develo
 |---|---|
 | [Admin site](../admin/docs/admin.md) | One admin site at `/admin/` assembled from each app's section; the admin kit; people and roles |
 
-### Finexito (`todos/docs/`)
+### Tasks (`todos/docs/`)
 
 | Document | What it answers |
 |---|---|
-| [Finexito](../todos/docs/todos.md) | The task manager at `/todos`: screens, rules, what it took from the earlier Finexito |
+| [Tasks](../todos/docs/todos.md) | The task manager at `/todos`: screens, rules, what it took from the earlier Finexito |
 
 ### mosaic, the device (`mosaic/docs/`)
 
@@ -186,7 +186,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0056](adr/0056-apps-with-logic-are-written-in-c.md) | On mosaic, logic and games are written in C, with events, sensors and files; JSON draws screens | Accepted; amends 0050 and 0054; partly built |
 | [0057](adr/0057-wifi-is-set-up-on-the-device.md) | Wi-Fi is set up on the device itself, with a keyboard on its screen | Accepted |
 | [0058](adr/0058-the-clock-sets-itself.md) | mosaic's clock sets itself, with the platform's time and the country of the request | Accepted |
-| [0059](adr/0059-devices-in-other-apps.md) | mosaic's devices reach other apps with their own token, for the few calls an app has for devices; Finexito is the first | Accepted; amends 0049 |
+| [0059](adr/0059-devices-in-other-apps.md) | mosaic's devices reach other apps with their own token, for the few calls an app has for devices; Tasks is the first | Accepted; amends 0049 |
 | [0060](adr/0060-mosaic-app-versions-published-by-an-admin.md) | mosaic's store has JSON and C apps, releases upload versions, an admin publishes them, and a device's own changes win | Accepted; amends 0050 and 0056; built |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the

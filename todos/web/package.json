@@ -2,7 +2,7 @@
   "name": "@todos/web",
   "version": "0.1.0",
   "private": true,
-  "description": "Finexito's web app: the shared BUI shell with Finexito's nav. Built statically, served by Caddy at /todos/.",
+  "description": "Tasks' web app: the shared BUI shell with Tasks' nav. Built statically, served by Caddy at /todos/.",
   "type": "module",
   "scripts": {
     "dev": "vite --port 5174 --strictPort",

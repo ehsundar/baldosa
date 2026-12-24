@@ -253,7 +253,7 @@ fn nothing(message: &str, icon: Icon) -> EmptyState {
     empty_state(message).icon(icon)
 }
 
-/// Copy editors own (ADR-0021): the CMS fragment `blocks/{name}` (Finexito's space, through the gateway's
+/// Copy editors own (ADR-0021): the CMS fragment `blocks/{name}` (Tasks' space, through the gateway's
 /// `/pages/` mount) drawn in place; `fallback` shows on older clients or when the CMS cannot answer.
 fn cms_copy(name: &str, fallback: impl Into<Component>) -> Component {
     embed(format!("/pages/blocks/{name}"), fallback)

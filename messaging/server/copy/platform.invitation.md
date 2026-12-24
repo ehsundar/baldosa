@@ -8,7 +8,7 @@ email_body = """
 Hello,
 
 **{{inviter}}** invited you to **baldosa.app**, a small home for a few apps: Baldosa, a wall of tiles
-you can rent, and Finexito, a simple task manager.
+you can rent, and Tasks, a simple task manager.
 
 You don't need a password. Sign in with the Google account of this email address and you'll find this
 invitation, and anything else sent to you, in your inbox.

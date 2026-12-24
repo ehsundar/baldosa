@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Baldosa",
   "short_name": "Baldosa",
-  "description": "Baldosa, Finexito and the blog, in one app.",
+  "description": "Baldosa, Tasks and the blog, in one app.",
   "lang": "en-GB",
   "start_url": "/",
   "scope": "/",
@@ -16,7 +16,7 @@
   ],
   "shortcuts": [
     { "name": "Baldosa", "url": "/tiles/", "icons": [{ "src": "/icons/app/tiles.png", "sizes": "124x124" }] },
-    { "name": "Finexito", "url": "/todos/", "icons": [{ "src": "/icons/app/finexito.png", "sizes": "124x124" }] },
+    { "name": "Tasks", "url": "/todos/", "icons": [{ "src": "/icons/app/todos.png", "sizes": "124x124" }] },
     { "name": "Blog", "url": "/c/blog", "icons": [{ "src": "/icons/app/blog.png", "sizes": "124x124" }] }
   ]
 }

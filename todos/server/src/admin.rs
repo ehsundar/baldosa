@@ -1,4 +1,4 @@
-//! Finexito's section of the admin site (ADR-0024, todos/docs/todos.md §6): how the app is used,
+//! Tasks' section of the admin site (ADR-0024, todos/docs/todos.md §6): how the app is used,
 //! never what anyone wrote. Screens under `/admin` need `todos.admin.view` (401 signed out, 403
 //! without it); there are no admin actions yet. A new admin screen gets its route here and its entry
 //! in [`admin_section`].
@@ -7,9 +7,9 @@ use bui::{DateStyle, DisplayValue, Icon, Screen, build::*};
 
 use crate::{error::ApiError, ui::Ctx};
 
-/// Finexito's section: what the admin site's navigation offers.
+/// Tasks' section: what the admin site's navigation offers.
 pub fn admin_section() -> bui_server::admin::Section {
-    bui_server::admin::Section::new(crate::auth::APP, "Finexito")
+    bui_server::admin::Section::new(crate::auth::APP, "Tasks")
         .icon(Icon::Check)
         .entry("Overview", "/admin", Icon::Admin)
         .entry("People", "/admin/people", Icon::User)
@@ -52,7 +52,7 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
         )
     };
     Ok(Screen::root("todos_admin", "/admin")
-        .title("Finexito")
+        .title("Tasks")
         .refresh_on_appear()
         .body(ui![
             section(
@@ -75,7 +75,7 @@ async fn overview(ctx: &Ctx) -> Result<Screen, ApiError> {
             group(ui![list(vec![
                 row("People")
                     .icon(Icon::User)
-                    .subtitle("Who uses Finexito, newest first")
+                    .subtitle("Who uses Tasks, newest first")
                     .action(Action::navigate("/admin/people")),
             ])]),
             caption("Counts only: admins never see what people wrote."),

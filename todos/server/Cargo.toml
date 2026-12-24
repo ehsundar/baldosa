@@ -1,6 +1,6 @@
 [package]
 name = "todos"
-description = "Finexito's server: a personal task manager whose screens are BUI documents (run by the `baldosa` binary)."
+description = "Tasks' server: a personal task manager whose screens are BUI documents (run by the `baldosa` binary)."
 version = "0.1.0"
 edition = "2024"
 license = "UNLICENSED"
