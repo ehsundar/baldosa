@@ -311,6 +311,16 @@ On the web the image budget is split into fixed per-LOD texture-array atlases (L
 L3 48 MB); when more tiles are visible than a level's atlas holds, the farthest from the centre are
 requested at the next lower level instead ([decision log](../../docs/decision-log.md)).
 
+### 7.4 The wall on mosaic
+
+The device's app ([`mosaic/device/apps/tiles`](../../mosaic/device/apps/tiles)) follows this document with a smaller machine: 480 × 480 pixels, no GPU, one request at a time.
+It passes the groups of the vectors that it needs (§9): `wrap`, `canonical`, `chunk_of`, `visible_tiles`, `hit_test`, `camera_recentre` and the lower limit of `zoom_limits`. What differs:
+
+- Zoom has fixed steps of 8, 15, 30, 60, 120 and 240 px for each tile, chosen with the buttons + and -. Below 60 px a tap zooms into that spot, from there on it opens the tile. Pictures are shown from 30 px and scaled to exactly the size of a tile.
+- The whole screen is drawn into one picture in software. Empty tiles are dark squares, so that an empty wall is seen.
+- Chunks on the screen are kept, 20 at most, and 3.5 MB of pictures. `world.json` and small chunks are also kept in files, so that the wall is there without a network.
+- It only looks: renting is on the website.
+
 ## 8. Future optimisations
 
 1. **Chunk atlases.** The server renders, per chunk and LOD, one mosaic image (e.g. 32 × 32 thumbnails of
