@@ -19,7 +19,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "component.toggle",
   "presentation": "push",
   "route": "/dev/gallery/component.toggle",

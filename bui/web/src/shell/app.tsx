@@ -33,6 +33,7 @@ import {
   type Theme,
 } from '../protocol/types';
 import { AudioIsland } from '../render/audio';
+import { EditorIsland } from '../render/editor';
 import { BuiEnvProvider, type BuiEnv, type IslandRegistry } from '../render/context';
 import type { BuiHost } from '../render/host';
 import { BuiIcon } from '../render/icons';
@@ -132,7 +133,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const authPath = config.authPath ?? '/auth';
   const fetchFn = config.fetchFn ?? webFetch;
   const islands = useMemo<IslandRegistry>(
-    () => ({ audio: AudioIsland, ...config.islands }),
+    () => ({ audio: AudioIsland, editor: EditorIsland, ...config.islands }),
     [config.islands],
   );
   const islandNames = useMemo(() => Object.keys(islands).sort(), [islands]);
@@ -183,11 +184,17 @@ export function BuiApp({ config }: { config: AppConfig }) {
   });
   const bell = inboxRoute !== null && user ? { route: inboxRoute, unread } : null;
 
-  /** Fetches `route` into the entry with `key` (revalidating with its ETag when it has one). */
+  /** Fetches `route` into the entry with `key` (revalidating with its ETag when it has one). Only the
+   * latest fetch of an entry counts: an older answer that arrives late is dropped. */
+  const latestLoad = useRef(new Map<number, number>());
   const load = useCallback(
     async (key: number, route: string, etag: string | null) => {
+      const turn = (latestLoad.current.get(key) ?? 0) + 1;
+      latestLoad.current.set(key, turn);
+      const late = () => latestLoad.current.get(key) !== turn;
       try {
         const res = await fetchRoute(route, etag);
+        if (late()) return;
         if (res.kind === 'not_modified') return;
         commit(
           update(stackRef.current, key, (e) => ({
@@ -198,6 +205,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
           })),
         );
       } catch (err) {
+        if (late()) return;
         const status =
           err instanceof HttpError && err.status === 401
             ? 'sign_in'
@@ -363,6 +371,9 @@ export function BuiApp({ config }: { config: AppConfig }) {
       fetchFile(path) {
         return api.file(path);
       },
+      uploadPicture(endpoint, file) {
+        return api.uploadPicture(endpoint, file);
+      },
       postAction(actionId, body, key) {
         return api.action(actionId, body, key);
       },
@@ -446,6 +457,9 @@ export function BuiApp({ config }: { config: AppConfig }) {
         fetchFile(path) {
           return mountApi.file(path);
         },
+        uploadPicture(endpoint, file) {
+          return mountApi.uploadPicture(endpoint, file);
+        },
         postAction(actionId, body, key) {
           return mountApi.action(actionId, body, key);
         },
@@ -513,7 +527,8 @@ export function BuiApp({ config }: { config: AppConfig }) {
         <Sidebar config={config} route={pageRoute} user={user} host={host} bell={bell} />
         <div className="flex min-w-0 flex-1 flex-col">
           <MobileTopBar config={config} route={pageRoute} user={user} host={host} bell={bell} />
-          <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pt-4 pb-24 md:px-8 md:pt-8 md:pb-8">
+          {/* The tab bar's height on phones: a screen's footer sticks above it (render/screen.tsx). */}
+          <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-4 pt-4 pb-24 [--bui-tab-bar:calc(3.25rem+env(safe-area-inset-bottom))] md:px-8 md:pt-8 md:pb-8 md:[--bui-tab-bar:0px]">
             {page && (
               <BuiEnvProvider env={envOf(page)}>
                 <EntryView

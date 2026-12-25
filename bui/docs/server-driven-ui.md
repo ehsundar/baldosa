@@ -230,14 +230,15 @@ Tones of `badge`, `banner` and toasts are `neutral·info·positive·warning·dan
 | `sign_in` | Platform sign-in buttons | `providers` (`google`), `then?` (action after success) |
 | `grid_locator` | Mini-map with a "jump to tile" action | `x`, `y` |
 | `audio` | Plays a private recording: fetched with the access token once someone wants to hear it. Every web app has it | `src` (a path of the app's API), `label` |
+| `editor` | Rich text over Markdown, with the app's own blocks, pictures and autosave ([The editor](editor.md)). Every web app has it; since BUI 1.5 | `name`, `label`, `value`, `tools`, `blocks`, `images?`, `look`, `autosave?`, and `text_area`'s rules |
 | `purchase` *(later)* | Native payment sheet for coin packages | — (not in 1.0) |
 
 Islands are the escape hatch: anything that needs platform APIs or GPU rendering. Each island has a
 documented prop schema like any component. **Every island usage must declare a `fallback`**, built only from
-core components (no nested `native`). Input islands (`image_upload`, `colour_picker`) must sit inside a form;
+core components (no nested `native`). Input islands (`image_upload`, `colour_picker`, `editor`) must sit inside a form;
 their fallback may be a `hidden` input that keeps the current value.
 
-#### Later additions (BUI 1.1 to 1.4)
+#### Later additions (BUI 1.1 to 1.5)
 
 Additions are not core: the server rewrites them for older clients (`Screen::for_client`), so they never
 see them.
@@ -249,6 +250,7 @@ see them.
 | `embed` | 1.2 | `route`, required core-only `fallback`: the **body** of the screen at `route`, fetched from the same API as the enclosing screen and drawn in place ([ADR-0021](../../docs/adr/0021-cms-content-service-mounts-and-embeds.md)) | its `fallback` |
 | Screen `document`, action `print`, `hstack.wrap`, icon `print` | 1.3 | Print layout (§4.1, §4.3; [ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md)) | no `document`, no toolbar items that `print`; `wrap` and the icon are ignored |
 | `progress` | 1.4 | How far along something is: `value` (integer ≥ 0, default 0) out of `max` (integer ≥ 1, default 100), `style` (`bar` default, `ring`), optional `label`, `caption` and `tone` | a `text`: the label and caption ("24:59 · Focus"), or the percentage when it has neither |
+| `rich_text` spans' `code` and `strike`, `values` of an `ok` result | 1.5 | Fixed-width and crossed-out words; new values for a form's inputs (§4.4) | the words as plain text; `values` is ignored |
 
 **`progress` rules.** A `value` above `max` is drawn as full. A `ring` is a circle that fills clockwise from the
 top, with the `label` large in its middle and the `caption` small under it, inside the ring; a `bar` is
@@ -330,10 +332,13 @@ or, on validation failure:
 
 | `status` | Meaning | Client behaviour |
 |---|---|---|
-| `ok` | Done; optional `toast`, `invalidate`, `published`, `then` | Toast, invalidate, run `then` |
+| `ok` | Done; optional `toast`, `invalidate`, `published`, `values`, `then` | Toast, invalidate, run `then` |
 | `invalid` | `field_errors` (by input `name`), optional `banner` | Show inline errors, keep form state; errors for names not on screen go to the banner |
 | `error` | Business error: `code` (`insufficient_funds`, `tile_taken`, …; never shown), `banner`, optional `invalidate`, `then` | Show banner, keep the screen, invalidate, run `then` (e.g. navigate to wallet) |
 | `replace` | `screen`, optional `toast`, `invalidate` | Swap the current screen in place |
+
+`values` (BUI 1.5) maps input names of the submitted form to new values, such as a hidden `version`. With it the form keeps
+what people typed; without it a successful form starts again.
 
 `published` keys are `chunk:{cx},{cy}` (the `world.json` chunk key with a prefix) mapped to the chunk version
 just written, so the grid fetches it without waiting for `world.json`. A client that meets an unknown
@@ -418,7 +423,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 Every request carries:
 
 ```
-Baldosa-UI: 1.4                          # highest BUI version the client implements (the server builds 1.4)
+Baldosa-UI: 1.5                          # highest BUI version the client implements (the server builds 1.5)
 Baldosa-Client: ios/1.4.0 (build 87)     # platform/app version
 Baldosa-Islands: image_upload,colour_picker,tile_preview,sign_in
 ```

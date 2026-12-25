@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(wallet::screen(Some(0), &wallet::Passes::default(),\nwallet::store_wallet_url(&c, &web).as_deref(),))"
 ---
 {
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "wallet",
   "route": "/wallet",
   "title": "Wallet",

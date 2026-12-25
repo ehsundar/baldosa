@@ -653,6 +653,18 @@ impl Span {
         self
     }
 
+    /// Crossed out (BUI 1.5; plain text to older clients).
+    pub fn strike(mut self) -> Self {
+        self.strike = true;
+        self
+    }
+
+    /// Fixed-width code (BUI 1.5; plain text to older clients).
+    pub fn code(mut self) -> Self {
+        self.code = true;
+        self
+    }
+
     /// `navigate` or `open_url`.
     pub fn link(mut self, a: Action) -> Self {
         self.link = Some(a);
@@ -1156,6 +1168,199 @@ pub fn native(island: Island, fallback: impl Into<Component>) -> Native {
     }
 }
 
+/// The `editor` island for the form field `name`, with a plain `text_area` for clients without it.
+/// Shape it with [`Editor`]'s methods, or give it another fallback with [`Editor::fallback`].
+pub fn editor(name: impl Into<String>, label: impl Into<String>) -> Editor {
+    Editor {
+        props: EditorProps {
+            name: name.into(),
+            label: label.into(),
+            ..EditorProps::default()
+        },
+        fallback: None,
+    }
+}
+
+/// Builds the `editor` island ([`editor`]).
+#[derive(Debug, Clone)]
+pub struct Editor {
+    props: EditorProps,
+    fallback: Option<Component>,
+}
+
+impl Editor {
+    /// The Markdown to start with.
+    pub fn value(mut self, markdown: impl Into<String>) -> Self {
+        self.props.value = markdown.into();
+        self
+    }
+
+    pub fn placeholder(mut self, t: impl Into<String>) -> Self {
+        self.props.placeholder = Some(t.into());
+        self
+    }
+
+    pub fn help(mut self, t: impl Into<String>) -> Self {
+        self.props.help = Some(t.into());
+        self
+    }
+
+    pub fn required(mut self) -> Self {
+        self.props.required = true;
+        self
+    }
+
+    /// Most characters of the Markdown.
+    pub fn max_len(mut self, n: u32) -> Self {
+        self.props.max_len = Some(n);
+        self
+    }
+
+    /// Height to start with, in lines of text.
+    pub fn lines(mut self, n: u32) -> Self {
+        self.props.lines = Some(n);
+        self
+    }
+
+    /// The formatting offered, in the order of the toolbar ([`EditorTool::ALL`] by default).
+    pub fn tools(mut self, tools: impl IntoIterator<Item = EditorTool>) -> Self {
+        self.props.tools = tools.into_iter().collect();
+        self
+    }
+
+    /// Adds a kind of block people can insert and edit in place.
+    pub fn block(mut self, b: EditorBlock) -> Self {
+        self.props.blocks.push(b);
+        self
+    }
+
+    /// Lets people upload pictures.
+    pub fn images(mut self, i: EditorImages) -> Self {
+        self.props.images = Some(i);
+        self
+    }
+
+    /// Fills the page: no frame, and a toolbar that stays in view.
+    pub fn page(mut self) -> Self {
+        self.props.look = EditorLook::Page;
+        self
+    }
+
+    /// Saves the enclosing form with `action_id` while people write, `delay_ms` after they pause.
+    pub fn autosave(mut self, action_id: impl Into<String>, delay_ms: u32) -> Self {
+        self.props.autosave = Some(EditorAutosave {
+            action_id: action_id.into(),
+            delay_ms,
+        });
+        self
+    }
+
+    /// What clients without the island show instead of a `text_area`.
+    pub fn fallback(mut self, c: impl Into<Component>) -> Self {
+        self.fallback = Some(c.into());
+        self
+    }
+}
+
+impl From<Editor> for Component {
+    fn from(e: Editor) -> Self {
+        let p = e.props;
+        let fallback = e.fallback.unwrap_or_else(|| {
+            let mut area = text_area(p.name.clone(), p.label.clone())
+                .value(p.value.clone())
+                .lines(p.lines.unwrap_or(EDITOR_FALLBACK_LINES));
+            if let Some(t) = &p.placeholder {
+                area = area.placeholder(t.clone());
+            }
+            if let Some(t) = &p.help {
+                area = area.help(t.clone());
+            }
+            if p.required {
+                area = area.required();
+            }
+            if let Some(n) = p.max_len {
+                area = area.max_len(n);
+            }
+            area.into()
+        });
+        native(Island::Editor(p), fallback).into()
+    }
+}
+
+/// A kind of block for [`Editor::block`], stored as a fenced block named `kind`.
+pub fn editor_block(kind: impl Into<String>, label: impl Into<String>) -> EditorBlock {
+    EditorBlock {
+        kind: kind.into(),
+        label: label.into(),
+        description: None,
+        icon: None,
+        fields: Vec::new(),
+    }
+}
+
+impl EditorBlock {
+    pub fn description(mut self, t: impl Into<String>) -> Self {
+        self.description = Some(t.into());
+        self
+    }
+
+    pub fn icon(mut self, i: Icon) -> Self {
+        self.icon = Some(i);
+        self
+    }
+
+    pub fn field(mut self, f: EditorField) -> Self {
+        self.fields.push(f);
+        self
+    }
+}
+
+/// A field of an [`editor_block`].
+pub fn editor_field(
+    name: impl Into<String>,
+    label: impl Into<String>,
+    kind: EditorFieldKind,
+) -> EditorField {
+    EditorField {
+        name: name.into(),
+        label: label.into(),
+        kind,
+        required: false,
+        max_len: None,
+        max_items: None,
+        placeholder: None,
+        help: None,
+    }
+}
+
+impl EditorField {
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+
+    /// Most characters; of one item, for a list.
+    pub fn max_len(mut self, n: u32) -> Self {
+        self.max_len = Some(n);
+        self
+    }
+
+    pub fn max_items(mut self, n: u32) -> Self {
+        self.max_items = Some(n);
+        self
+    }
+
+    pub fn placeholder(mut self, t: impl Into<String>) -> Self {
+        self.placeholder = Some(t.into());
+        self
+    }
+
+    pub fn help(mut self, t: impl Into<String>) -> Self {
+        self.help = Some(t.into());
+        self
+    }
+}
+
 /// An `embed` of the screen at `route` (BUI 1.2) with its core-only `fallback`.
 pub fn embed(route: impl Into<String>, fallback: impl Into<Component>) -> Embed {
     Embed {
@@ -1223,7 +1428,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
             json!({
-                "bui": "1.4", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
+                "bui": "1.5", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",

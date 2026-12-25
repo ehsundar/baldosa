@@ -276,6 +276,9 @@ props: SignInProps
 island: "grid_locator"
 props: GridLocatorProps
 } | {
+island: "editor"
+props: EditorProps
+} | {
 island: "audio"
 props: AudioProps
 }))
@@ -283,6 +286,14 @@ props: AudioProps
  * Sign-in providers the `sign_in` island may show.
  */
 export type SignInProvider = "google"
+/**
+ * How an `editor` sits on the screen.
+ */
+export type EditorLook = ("field" | "page")
+/**
+ * Formatting an `editor` can offer. Clients skip tools they do not know.
+ */
+export type EditorTool = (("bold" | "italic" | "strike" | "link" | "bullet_list" | "ordered_list" | "quote" | "code_block" | "image" | "divider") | "heading" | "code")
 /**
  * Sheet heights.
  */
@@ -310,6 +321,13 @@ published?: {
 status: "ok"
 then?: (Action | null)
 toast?: (Toast | null)
+/**
+ * BUI 1.5: new values for the form's inputs, by `name` (a hidden `version` after a save). With
+ * them the form keeps what people typed instead of starting again.
+ */
+values?: {
+[k: string]: FormValue | undefined
+}
 } | {
 banner?: (Banner | null)
 field_errors: {
@@ -518,11 +536,19 @@ tone?: ("default" | "secondary" | "positive" | "warning" | "danger")
  */
 export interface Span {
 bold?: boolean
+/**
+ * Fixed-width code (BUI 1.5).
+ */
+code?: boolean
 italic?: boolean
 /**
  * Makes the span a link: `navigate` or `open_url` only.
  */
 link?: (Action | null)
+/**
+ * Crossed out (BUI 1.5).
+ */
+strike?: boolean
 text: string
 }
 /**
@@ -1124,6 +1150,118 @@ then?: (Action | null)
 export interface GridLocatorProps {
 x: number
 y: number
+}
+/**
+ * Props of `editor`: what people may write, and how it looks and saves. The value is Markdown; a block
+ * of the app's own is a fenced block whose info string is its `type` and whose body is a JSON object of
+ * its fields (`bui/docs/editor.md`).
+ */
+export interface EditorProps {
+autosave?: (EditorAutosave | null)
+/**
+ * Blocks of the app's own.
+ */
+blocks?: EditorBlock[]
+help?: (string | null)
+/**
+ * Picture uploads; without it the `image` tool takes an address only.
+ */
+images?: (EditorImages | null)
+label: string
+/**
+ * Height to start with, in lines of text; it grows with the text.
+ */
+lines?: (number | null)
+look?: EditorLook
+/**
+ * Most characters (Unicode code points) of the Markdown.
+ */
+max_len?: (number | null)
+/**
+ * Form field the Markdown is written to.
+ */
+name: string
+placeholder?: (string | null)
+required?: boolean
+/**
+ * The formatting offered, in this order; every tool when empty. Formatting already in `value` is kept
+ * even when its tool is not offered.
+ */
+tools?: EditorTool[]
+value?: string
+}
+/**
+ * Saving while people write: the client submits the enclosing form's values to `action_id`. The answer's
+ * `values` update the form (a new `version`), and nothing else on the screen moves.
+ */
+export interface EditorAutosave {
+action_id: string
+/**
+ * How long people pause before it saves, in milliseconds.
+ */
+delay_ms: number
+}
+/**
+ * A block of the app's own: a card in the text, edited in a small form.
+ */
+export interface EditorBlock {
+description?: (string | null)
+/**
+ * Its form; the first field is also the card's title.
+ */
+fields: EditorField[]
+icon?: (Icon | null)
+/**
+ * What people call it, e.g. `Tags`.
+ */
+label: string
+/**
+ * The fence's info string: lower-case words joined by `-` or `_`.
+ */
+type: string
+}
+/**
+ * One field of an [`EditorBlock`].
+ */
+export interface EditorField {
+help?: (string | null)
+/**
+ * What an [`EditorField`] holds.
+ */
+kind?: ("text" | "long_text" | "markdown" | "list" | "component")
+label: string
+/**
+ * Most items of a `list`.
+ */
+max_items?: (number | null)
+/**
+ * Most characters; of one item, for a `list`.
+ */
+max_len?: (number | null)
+/**
+ * Its key in the block's JSON.
+ */
+name: string
+placeholder?: (string | null)
+required?: boolean
+}
+/**
+ * Picture uploads of an `editor` (`media/docs/media-pipeline.md`): the same three calls as
+ * `image_upload`, asking for the picture's own shape instead of a square.
+ */
+export interface EditorImages {
+/**
+ * Accepted MIME types.
+ */
+accepted_types: string[]
+/**
+ * The app's media API, `/v1/media` (relative to its API).
+ */
+endpoint: string
+/**
+ * Largest file, in bytes.
+ */
+max_bytes: number
 }
 /**
  * Props of `audio`.

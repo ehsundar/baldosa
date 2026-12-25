@@ -70,7 +70,7 @@
       "type": "list"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "state.task_rows",
   "presentation": "push",
   "route": "/dev/gallery/state.task_rows",

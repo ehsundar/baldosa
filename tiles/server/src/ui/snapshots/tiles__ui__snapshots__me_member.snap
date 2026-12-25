@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(me::screen(&config(), &user(false)))"
 ---
 {
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "me",
   "route": "/me",
   "title": "Your profile",

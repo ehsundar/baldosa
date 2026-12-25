@@ -6,7 +6,11 @@ use std::{fmt, str::FromStr};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::{actions::Action, components::Component, values::Colour};
+use crate::{
+    actions::Action,
+    components::Component,
+    values::{Colour, Icon},
+};
 
 /// `{"type": "native", "island": …, "props": {…}, "fallback": {…}}`.
 ///
@@ -37,6 +41,9 @@ pub enum Island {
     SignIn(SignInProps),
     /// Mini-map centred on a tile with a "jump to tile" action (`grid_focus`).
     GridLocator(GridLocatorProps),
+    /// Rich text over Markdown, with blocks of the app's own; writes the Markdown into the enclosing form
+    /// under `name`. Every web app has it.
+    Editor(EditorProps),
     /// Plays a private recording, fetched as the signed-in person. Every web app has it.
     Audio(AudioProps),
 }
@@ -49,6 +56,7 @@ impl Island {
             Self::ColourPicker(_) => IslandKind::ColourPicker,
             Self::SignIn(_) => IslandKind::SignIn,
             Self::GridLocator(_) => IslandKind::GridLocator,
+            Self::Editor(_) => IslandKind::Editor,
             Self::Audio(_) => IslandKind::Audio,
         }
     }
@@ -58,6 +66,7 @@ impl Island {
         match self {
             Self::ImageUpload(p) => Some(&p.name),
             Self::ColourPicker(p) => Some(&p.name),
+            Self::Editor(p) => Some(&p.name),
             _ => None,
         }
     }
@@ -71,16 +80,18 @@ pub enum IslandKind {
     ColourPicker,
     SignIn,
     GridLocator,
+    Editor,
     Audio,
 }
 
 impl IslandKind {
-    pub const ALL: [IslandKind; 6] = [
+    pub const ALL: [IslandKind; 7] = [
         IslandKind::TilePreview,
         IslandKind::ImageUpload,
         IslandKind::ColourPicker,
         IslandKind::SignIn,
         IslandKind::GridLocator,
+        IslandKind::Editor,
         IslandKind::Audio,
     ];
 
@@ -91,6 +102,7 @@ impl IslandKind {
             Self::ColourPicker => "colour_picker",
             Self::SignIn => "sign_in",
             Self::GridLocator => "grid_locator",
+            Self::Editor => "editor",
             Self::Audio => "audio",
         }
     }
@@ -192,6 +204,177 @@ pub struct SignInProps {
 pub struct GridLocatorProps {
     pub x: i32,
     pub y: i32,
+}
+
+/// Lines of the `text_area` standing in for an `editor` that names none.
+pub(crate) const EDITOR_FALLBACK_LINES: u32 = 10;
+
+/// Props of `editor`: what people may write, and how it looks and saves. The value is Markdown; a block
+/// of the app's own is a fenced block whose info string is its `type` and whose body is a JSON object of
+/// its fields (`bui/docs/editor.md`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EditorProps {
+    /// Form field the Markdown is written to.
+    pub name: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub value: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+    #[serde(default, skip_serializing_if = "crate::actions::is_false")]
+    pub required: bool,
+    /// Most characters (Unicode code points) of the Markdown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_len: Option<u32>,
+    /// Height to start with, in lines of text; it grows with the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<u32>,
+    #[serde(default, skip_serializing_if = "is_field")]
+    pub look: EditorLook,
+    /// The formatting offered, in this order; every tool when empty. Formatting already in `value` is kept
+    /// even when its tool is not offered.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<EditorTool>,
+    /// Blocks of the app's own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<EditorBlock>,
+    /// Picture uploads; without it the `image` tool takes an address only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<EditorImages>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub autosave: Option<EditorAutosave>,
+}
+
+fn is_field(l: &EditorLook) -> bool {
+    *l == EditorLook::Field
+}
+
+/// How an `editor` sits on the screen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EditorLook {
+    /// A framed input among others.
+    #[default]
+    Field,
+    /// The screen's main content: no frame, and the toolbar stays in view.
+    Page,
+}
+
+/// Formatting an `editor` can offer. Clients skip tools they do not know.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum EditorTool {
+    /// Headings and subheadings.
+    Heading,
+    Bold,
+    Italic,
+    Strike,
+    /// Code inside a line.
+    Code,
+    Link,
+    BulletList,
+    OrderedList,
+    Quote,
+    CodeBlock,
+    Image,
+    Divider,
+}
+
+impl EditorTool {
+    pub const ALL: [Self; 12] = [
+        Self::Heading,
+        Self::Bold,
+        Self::Italic,
+        Self::Strike,
+        Self::Code,
+        Self::Link,
+        Self::BulletList,
+        Self::OrderedList,
+        Self::Quote,
+        Self::CodeBlock,
+        Self::Image,
+        Self::Divider,
+    ];
+}
+
+/// A block of the app's own: a card in the text, edited in a small form.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EditorBlock {
+    /// The fence's info string: lower-case words joined by `-` or `_`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    /// What people call it, e.g. `Tags`.
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<Icon>,
+    /// Its form; the first field is also the card's title.
+    pub fields: Vec<EditorField>,
+}
+
+/// One field of an [`EditorBlock`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EditorField {
+    /// Its key in the block's JSON.
+    pub name: String,
+    pub label: String,
+    #[serde(default)]
+    pub kind: EditorFieldKind,
+    #[serde(default, skip_serializing_if = "crate::actions::is_false")]
+    pub required: bool,
+    /// Most characters; of one item, for a `list`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_len: Option<u32>,
+    /// Most items of a `list`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_items: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub help: Option<String>,
+}
+
+/// What an [`EditorField`] holds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum EditorFieldKind {
+    /// One line of plain text.
+    #[default]
+    Text,
+    /// Plain text of several lines.
+    LongText,
+    /// Markdown, in an editor of its own without blocks.
+    Markdown,
+    /// Short texts, one per line: a JSON array of strings.
+    List,
+    /// A BUI component as JSON, drawn in the card.
+    Component,
+}
+
+/// Picture uploads of an `editor` (`media/docs/media-pipeline.md`): the same three calls as
+/// `image_upload`, asking for the picture's own shape instead of a square.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EditorImages {
+    /// The app's media API, `/v1/media` (relative to its API).
+    pub endpoint: String,
+    /// Largest file, in bytes.
+    pub max_bytes: u64,
+    /// Accepted MIME types.
+    pub accepted_types: Vec<String>,
+}
+
+/// Saving while people write: the client submits the enclosing form's values to `action_id`. The answer's
+/// `values` update the form (a new `version`), and nothing else on the screen moves.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct EditorAutosave {
+    pub action_id: String,
+    /// How long people pause before it saves, in milliseconds.
+    pub delay_ms: u32,
 }
 
 /// Props of `audio`.

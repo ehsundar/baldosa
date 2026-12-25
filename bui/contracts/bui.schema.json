@@ -321,6 +321,13 @@
                   "type": "null"
                 }
               ]
+            },
+            "values": {
+              "additionalProperties": {
+                "$ref": "#/$defs/FormValue"
+              },
+              "description": "BUI 1.5: new values for the form's inputs, by `name` (a hidden `version` after a save). With\nthem the form keeps what people typed instead of starting again.",
+              "type": "object"
             }
           },
           "required": [
@@ -1532,6 +1539,315 @@
         }
       ]
     },
+    "EditorAutosave": {
+      "description": "Saving while people write: the client submits the enclosing form's values to `action_id`. The answer's\n`values` update the form (a new `version`), and nothing else on the screen moves.",
+      "properties": {
+        "action_id": {
+          "type": "string"
+        },
+        "delay_ms": {
+          "description": "How long people pause before it saves, in milliseconds.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "action_id",
+        "delay_ms"
+      ],
+      "type": "object"
+    },
+    "EditorBlock": {
+      "description": "A block of the app's own: a card in the text, edited in a small form.",
+      "properties": {
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fields": {
+          "description": "Its form; the first field is also the card's title.",
+          "items": {
+            "$ref": "#/$defs/EditorField"
+          },
+          "type": "array"
+        },
+        "icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Icon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "description": "What people call it, e.g. `Tags`.",
+          "type": "string"
+        },
+        "type": {
+          "description": "The fence's info string: lower-case words joined by `-` or `_`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "label",
+        "fields"
+      ],
+      "type": "object"
+    },
+    "EditorField": {
+      "description": "One field of an [`EditorBlock`].",
+      "properties": {
+        "help": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/EditorFieldKind",
+          "default": "text"
+        },
+        "label": {
+          "type": "string"
+        },
+        "max_items": {
+          "description": "Most items of a `list`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_len": {
+          "description": "Most characters; of one item, for a `list`.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Its key in the block's JSON.",
+          "type": "string"
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "label"
+      ],
+      "type": "object"
+    },
+    "EditorFieldKind": {
+      "description": "What an [`EditorField`] holds.",
+      "oneOf": [
+        {
+          "const": "text",
+          "description": "One line of plain text.",
+          "type": "string"
+        },
+        {
+          "const": "long_text",
+          "description": "Plain text of several lines.",
+          "type": "string"
+        },
+        {
+          "const": "markdown",
+          "description": "Markdown, in an editor of its own without blocks.",
+          "type": "string"
+        },
+        {
+          "const": "list",
+          "description": "Short texts, one per line: a JSON array of strings.",
+          "type": "string"
+        },
+        {
+          "const": "component",
+          "description": "A BUI component as JSON, drawn in the card.",
+          "type": "string"
+        }
+      ]
+    },
+    "EditorImages": {
+      "description": "Picture uploads of an `editor` (`media/docs/media-pipeline.md`): the same three calls as\n`image_upload`, asking for the picture's own shape instead of a square.",
+      "properties": {
+        "accepted_types": {
+          "description": "Accepted MIME types.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "endpoint": {
+          "description": "The app's media API, `/v1/media` (relative to its API).",
+          "type": "string"
+        },
+        "max_bytes": {
+          "description": "Largest file, in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "endpoint",
+        "max_bytes",
+        "accepted_types"
+      ],
+      "type": "object"
+    },
+    "EditorLook": {
+      "description": "How an `editor` sits on the screen.",
+      "oneOf": [
+        {
+          "const": "field",
+          "description": "A framed input among others.",
+          "type": "string"
+        },
+        {
+          "const": "page",
+          "description": "The screen's main content: no frame, and the toolbar stays in view.",
+          "type": "string"
+        }
+      ]
+    },
+    "EditorProps": {
+      "description": "Props of `editor`: what people may write, and how it looks and saves. The value is Markdown; a block\nof the app's own is a fenced block whose info string is its `type` and whose body is a JSON object of\nits fields (`bui/docs/editor.md`).",
+      "properties": {
+        "autosave": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EditorAutosave"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "blocks": {
+          "description": "Blocks of the app's own.",
+          "items": {
+            "$ref": "#/$defs/EditorBlock"
+          },
+          "type": "array"
+        },
+        "help": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "images": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EditorImages"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Picture uploads; without it the `image` tool takes an address only."
+        },
+        "label": {
+          "type": "string"
+        },
+        "lines": {
+          "description": "Height to start with, in lines of text; it grows with the text.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "look": {
+          "$ref": "#/$defs/EditorLook"
+        },
+        "max_len": {
+          "description": "Most characters (Unicode code points) of the Markdown.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Form field the Markdown is written to.",
+          "type": "string"
+        },
+        "placeholder": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "tools": {
+          "description": "The formatting offered, in this order; every tool when empty. Formatting already in `value` is kept\neven when its tool is not offered.",
+          "items": {
+            "$ref": "#/$defs/EditorTool"
+          },
+          "type": "array"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "label"
+      ],
+      "type": "object"
+    },
+    "EditorTool": {
+      "description": "Formatting an `editor` can offer. Clients skip tools they do not know.",
+      "oneOf": [
+        {
+          "enum": [
+            "bold",
+            "italic",
+            "strike",
+            "link",
+            "bullet_list",
+            "ordered_list",
+            "quote",
+            "code_block",
+            "image",
+            "divider"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "heading",
+          "description": "Headings and subheadings.",
+          "type": "string"
+        },
+        {
+          "const": "code",
+          "description": "Code inside a line.",
+          "type": "string"
+        }
+      ]
+    },
     "Embed": {
       "description": "`embed`: the `body` of the screen at `route`, fetched from the same API as the enclosing screen\n(`GET /v1/ui/screens{route}`) and drawn in place. The embedded screen's title, toolbar, footer and\npresentation are ignored; an `embed` inside embedded content renders its fallback (one level only).\nWhile loading the client shows a skeleton; on any failure, the `fallback`.",
       "properties": {
@@ -2194,6 +2510,23 @@
           "type": "object"
         },
         {
+          "description": "Rich text over Markdown, with blocks of the app's own; writes the Markdown into the enclosing form\nunder `name`. Every web app has it.",
+          "properties": {
+            "island": {
+              "const": "editor",
+              "type": "string"
+            },
+            "props": {
+              "$ref": "#/$defs/EditorProps"
+            }
+          },
+          "required": [
+            "island",
+            "props"
+          ],
+          "type": "object"
+        },
+        {
           "description": "Plays a private recording, fetched as the signed-in person. Every web app has it.",
           "properties": {
             "island": {
@@ -2792,6 +3125,10 @@
         "bold": {
           "type": "boolean"
         },
+        "code": {
+          "description": "Fixed-width code (BUI 1.5).",
+          "type": "boolean"
+        },
         "italic": {
           "type": "boolean"
         },
@@ -2805,6 +3142,10 @@
             }
           ],
           "description": "Makes the span a link: `navigate` or `open_url` only."
+        },
+        "strike": {
+          "description": "Crossed out (BUI 1.5).",
+          "type": "boolean"
         },
         "text": {
           "type": "string"

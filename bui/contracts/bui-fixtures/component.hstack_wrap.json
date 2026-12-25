@@ -49,7 +49,7 @@
       "wrap": true
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "component.hstack_wrap",
   "presentation": "push",
   "route": "/dev/gallery/component.hstack_wrap",

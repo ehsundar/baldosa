@@ -4,7 +4,7 @@ assertion_line: 749
 expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
 ---
 {
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "my_tiles",
   "route": "/me/tiles",
   "title": "My tiles",

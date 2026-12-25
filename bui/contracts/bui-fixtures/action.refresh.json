@@ -13,7 +13,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "action.refresh",
   "presentation": "push",
   "refresh": {

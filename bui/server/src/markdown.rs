@@ -3,8 +3,8 @@
 //!
 //! | Markdown | BUI |
 //! |---|---|
-//! | `#` heading | `text` style `title`; `##` and deeper: `headline` |
-//! | paragraph | `rich_text` (bold, italic, links) |
+//! | `#` heading | `text` style `title`; `##` and deeper: `headline`; with formatting or a link, a `rich_text` |
+//! | paragraph | `rich_text` (bold, italic, ~~strike~~, `code`, links) |
 //! | list item | `rich_text` starting with `•`, `◦` (nested) or its number |
 //! | `> quote` | a `card` holding the quoted blocks |
 //! | fenced or indented code | `text` style `mono` |
@@ -13,9 +13,12 @@
 //!
 //! Links: `/route` navigates in the app showing the page; `https://` opens the address (trusted on
 //! our own origin); `mailto:` opens mail. Anything else stays plain text. Raw HTML is dropped.
+//!
+//! Text written with the `editor` island may also hold **blocks**: fenced blocks named after something of
+//! the app's own (`bui/docs/editor.md`). [`split_blocks`] takes them out of the text and [`fence`] writes them.
 
 use bui::{Action, Aspect, Component, TextStyle, build::*, validate::check_route};
-use pulldown_cmark::{Event, HeadingLevel, Parser, Tag, TagEnd};
+use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, Options, Parser, Tag, TagEnd};
 
 /// What a link may point at.
 fn link_action(url: &str, own_host: &str) -> Option<Action> {
@@ -47,12 +50,14 @@ struct ListCtx {
 #[derive(Default)]
 struct Converter<'h> {
     own_host: &'h str,
+    media_base: Option<&'h str>,
     out: Vec<Component>,
     spans: Vec<bui::Span>,
     /// Some text other than a list marker is waiting in `spans`.
     has_text: bool,
     bold: u32,
     italic: u32,
+    strike: u32,
     link: Option<Action>,
     heading: Option<HeadingLevel>,
     code: Option<String>,
@@ -63,6 +68,10 @@ struct Converter<'h> {
 
 impl Converter<'_> {
     fn push_text(&mut self, t: &str) {
+        self.push_span(t, false);
+    }
+
+    fn push_span(&mut self, t: &str, code: bool) {
         if let Some((_, alt)) = &mut self.image {
             alt.push_str(t);
             return;
@@ -78,6 +87,12 @@ impl Converter<'_> {
         if self.italic > 0 {
             s = s.italic();
         }
+        if self.strike > 0 {
+            s = s.strike();
+        }
+        if code {
+            s = s.code();
+        }
         if let Some(a) = &self.link {
             s = s.link(a.clone());
         }
@@ -87,6 +102,16 @@ impl Converter<'_> {
         self.spans.push(s);
     }
 
+    /// Whether a picture may come from `url`: `https`, or our own storage (plain `http` in development).
+    fn is_media(&self, url: &str) -> bool {
+        !url.chars().any(char::is_whitespace)
+            && (url.starts_with("https://")
+                || self
+                    .media_base
+                    .and_then(|b| url.strip_prefix(b.trim_end_matches('/')))
+                    .is_some_and(|rest| rest.starts_with('/')))
+    }
+
     /// Emits the waiting spans as a paragraph (or a heading).
     fn flush(&mut self) {
         let spans = std::mem::take(&mut self.spans);
@@ -94,22 +119,16 @@ impl Converter<'_> {
         if !had_text {
             return;
         }
-        if let Some(level) = self.heading {
-            let plain: String = spans.iter().map(|s| s.text.as_str()).collect();
-            let style = if level == HeadingLevel::H1 {
-                TextStyle::Title
-            } else {
-                TextStyle::Headline
-            };
-            self.out.push(text(plain.trim()).style(style).into());
-            return;
-        }
         // Merge neighbours with the same formatting, so links and words stay whole.
         let mut merged: Vec<bui::Span> = Vec::new();
         for s in spans {
             match merged.last_mut() {
                 Some(last)
-                    if last.bold == s.bold && last.italic == s.italic && last.link == s.link =>
+                    if last.bold == s.bold
+                        && last.italic == s.italic
+                        && last.strike == s.strike
+                        && last.code == s.code
+                        && last.link == s.link =>
                 {
                     last.text.push_str(&s.text);
                 }
@@ -126,7 +145,20 @@ impl Converter<'_> {
             last.text = last.text.trim_end().to_owned();
         }
         merged.retain(|s| !s.text.is_empty());
-        self.out.push(rich_text(merged).into());
+        let Some(level) = self.heading else {
+            self.out.push(rich_text(merged).into());
+            return;
+        };
+        let style = if level == HeadingLevel::H1 {
+            TextStyle::Title
+        } else {
+            TextStyle::Headline
+        };
+        // Most headings are plain; one with formatting or a link keeps it.
+        self.out.push(match merged.as_slice() {
+            [s] if *s == span(s.text.clone()) => text(s.text.clone()).style(style).into(),
+            _ => rich_text(merged).style(style).into(),
+        });
     }
 
     fn start(&mut self, tag: Tag<'_>) {
@@ -172,6 +204,7 @@ impl Converter<'_> {
             }
             Tag::Emphasis => self.italic += 1,
             Tag::Strong => self.bold += 1,
+            Tag::Strikethrough => self.strike += 1,
             Tag::Link { dest_url, .. } => self.link = link_action(&dest_url, self.own_host),
             Tag::Image { dest_url, .. } => {
                 self.flush();
@@ -219,11 +252,11 @@ impl Converter<'_> {
             }
             TagEnd::Emphasis => self.italic = self.italic.saturating_sub(1),
             TagEnd::Strong => self.bold = self.bold.saturating_sub(1),
+            TagEnd::Strikethrough => self.strike = self.strike.saturating_sub(1),
             TagEnd::Link => self.link = None,
             TagEnd::Image => {
                 if let Some((url, alt)) = self.image.take()
-                    && url.starts_with("https://")
-                    && !url.chars().any(char::is_whitespace)
+                    && self.is_media(&url)
                 {
                     self.out
                         .push(image(url, alt.trim()).aspect(Aspect::Original).into());
@@ -234,17 +267,34 @@ impl Converter<'_> {
     }
 }
 
+/// The Markdown we read: CommonMark with `~~strikethrough~~`.
+fn options() -> Options {
+    Options::ENABLE_STRIKETHROUGH
+}
+
 /// Converts Markdown to BUI components. `own_host` is the platform's host (`baldosa.app`).
 pub fn to_components(markdown: &str, own_host: &str) -> Vec<Component> {
+    to_components_with_media(markdown, own_host, None)
+}
+
+/// [`to_components`], also showing pictures under `media_base` (the public bucket's address), which is
+/// plain `http` in development.
+pub fn to_components_with_media(
+    markdown: &str,
+    own_host: &str,
+    media_base: Option<&str>,
+) -> Vec<Component> {
     let mut c = Converter {
         own_host,
+        media_base,
         ..Converter::default()
     };
-    for event in Parser::new(markdown) {
+    for event in Parser::new_ext(markdown, options()) {
         match event {
             Event::Start(tag) => c.start(tag),
             Event::End(tag) => c.end(tag),
-            Event::Text(t) | Event::Code(t) => c.push_text(&t),
+            Event::Text(t) => c.push_text(&t),
+            Event::Code(t) => c.push_span(&t, true),
             Event::SoftBreak => c.push_text(" "),
             Event::HardBreak => c.push_text("\n"),
             Event::Rule => {
@@ -259,6 +309,79 @@ pub fn to_components(markdown: &str, own_host: &str) -> Vec<Component> {
     c.out
 }
 
+/// A stretch of a text with blocks of the app's own.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Piece {
+    /// Markdown between blocks, trimmed, never empty.
+    Markdown(String),
+    /// A block: the fence's info string and what is inside it.
+    Block { kind: String, body: String },
+}
+
+/// Splits a text into Markdown and the app's blocks: the fenced blocks outside lists and quotes whose
+/// whole info string is a block's name (`is_block`). Every other fence is code, and stays Markdown.
+pub fn split_blocks(text: &str, is_block: impl Fn(&str) -> bool) -> Vec<Piece> {
+    fn markdown(out: &mut Vec<Piece>, s: &str) {
+        // Line ends only: spaces that start a line mean code.
+        let s = s.trim_end();
+        let start = s
+            .char_indices()
+            .find(|(_, c)| !c.is_whitespace())
+            .and_then(|(i, _)| s[..i].rfind('\n').map(|n| n + 1))
+            .unwrap_or(0);
+        if !s.trim().is_empty() {
+            out.push(Piece::Markdown(s[start..].to_owned()));
+        }
+    }
+    let mut out = Vec::new();
+    let mut from = 0;
+    let mut depth = 0usize;
+    let mut open: Option<(String, String)> = None;
+    for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
+        match event {
+            Event::Start(tag) => {
+                if depth == 0
+                    && let Tag::CodeBlock(CodeBlockKind::Fenced(info)) = &tag
+                    && is_block(info.trim())
+                {
+                    markdown(&mut out, &text[from..range.start]);
+                    open = Some((info.trim().to_owned(), String::new()));
+                }
+                depth += 1;
+            }
+            Event::End(_) => {
+                depth = depth.saturating_sub(1);
+                if depth == 0
+                    && let Some((kind, body)) = open.take()
+                {
+                    out.push(Piece::Block { kind, body });
+                    from = range.end;
+                }
+            }
+            Event::Text(t) => {
+                if let Some((_, body)) = &mut open {
+                    body.push_str(&t);
+                }
+            }
+            _ => {}
+        }
+    }
+    markdown(&mut out, &text[from..]);
+    out
+}
+
+/// `body` as a fenced block named `kind`, with a fence longer than any inside it.
+pub fn fence(kind: &str, body: &str) -> String {
+    let mut longest = 0;
+    let mut run = 0;
+    for c in body.chars() {
+        run = if c == '`' { run + 1 } else { 0 };
+        longest = longest.max(run);
+    }
+    let ticks = "`".repeat(longest.max(2) + 1);
+    format!("{ticks}{kind}\n{}\n{ticks}", body.trim_end_matches('\n'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,12 +393,12 @@ mod tests {
 
     #[test]
     fn headings_paragraphs_and_inline_formatting() {
-        let v = convert("# Title\n\n## Sub *x*\n\nSome **bold** and *italic*, [a link](/pages/x).");
+        let v = convert("# Title\n\n## Sub\n\nSome **bold** and *italic*, [a link](/pages/x).");
         assert_eq!(
             v[0],
             json!({"type": "text", "text": "Title", "style": "title", "tone": "default"})
         );
-        assert_eq!(v[1]["text"], "Sub x");
+        assert_eq!(v[1]["text"], "Sub");
         assert_eq!(v[1]["style"], "headline");
         let spans = &v[2]["spans"];
         assert_eq!(spans[0], json!({"text": "Some "}));
@@ -284,6 +407,15 @@ mod tests {
         assert_eq!(
             spans[5],
             json!({"text": "a link", "link": {"type": "navigate", "route": "/pages/x"}})
+        );
+    }
+
+    #[test]
+    fn a_heading_keeps_its_formatting() {
+        assert_eq!(
+            convert("## Sub *x*"),
+            json!([{"type": "rich_text", "style": "headline", "tone": "default",
+                    "spans": [{"text": "Sub "}, {"text": "x", "italic": true}]}])
         );
     }
 
@@ -360,6 +492,97 @@ mod tests {
         assert_eq!(v[5]["children"][0]["spans"][0]["text"], "quoted");
         assert_eq!(v[6]["style"], "mono");
         assert_eq!(v[7]["alt"], "Alt");
+    }
+
+    #[test]
+    fn code_and_strikethrough_in_a_line() {
+        let v = convert("Run `just dev`, not ~~make~~.");
+        assert_eq!(
+            v[0]["spans"],
+            json!([
+                {"text": "Run "}, {"text": "just dev", "code": true}, {"text": ", not "},
+                {"text": "make", "strike": true}, {"text": "."}
+            ])
+        );
+    }
+
+    #[test]
+    fn pictures_from_our_own_storage_may_be_http() {
+        let md = "![a](http://localhost:9000/pub/i/1.webp)\n\n![b](http://localhost:9000/public/i/1.webp)";
+        assert!(to_components(md, "baldosa.app").is_empty());
+        let shown = to_components_with_media(md, "baldosa.app", Some("http://localhost:9000/pub"));
+        assert_eq!(shown.len(), 1);
+    }
+
+    #[test]
+    fn blocks_are_split_from_the_text_around_them() {
+        let is_block = |s: &str| s == "tags" || s == "entry";
+        let md = "Hello\n\n```tags\n{\"items\":[\"a\"]}\n```\n\n```rust\nlet x;\n```\n\n- item\n\n  ```tags\n  inside a list\n  ```\n";
+        let pieces = split_blocks(md, is_block);
+        assert_eq!(pieces.len(), 3);
+        assert_eq!(pieces[0], Piece::Markdown("Hello".into()));
+        assert_eq!(
+            pieces[1],
+            Piece::Block {
+                kind: "tags".into(),
+                body: "{\"items\":[\"a\"]}\n".into()
+            }
+        );
+        // Code in another language, and a fence inside a list, stay Markdown.
+        assert!(
+            matches!(&pieces[2], Piece::Markdown(m) if m.starts_with("```rust") && m.contains("inside a list"))
+        );
+        assert!(split_blocks(" \n\n", is_block).is_empty());
+        // Four spaces are code, and stay so.
+        assert_eq!(
+            split_blocks("\n    code\n", is_block),
+            [Piece::Markdown("    code".into())]
+        );
+    }
+
+    #[test]
+    fn a_fence_outgrows_the_ones_inside_it() {
+        let body = "{\"body\":\"````x````\"}";
+        let text = fence("entry", body);
+        assert!(text.starts_with("`````entry\n"));
+        assert_eq!(
+            split_blocks(&text, |s| s == "entry"),
+            [Piece::Block {
+                kind: "entry".into(),
+                body: format!("{body}\n")
+            }]
+        );
+    }
+
+    /// `bui/contracts/editor-markdown.json`: what the web's editor turns a text into, checked there too.
+    /// Editing must never change how a text is shown.
+    #[test]
+    fn the_editors_markdown_shows_the_same() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../contracts/editor-markdown.json")).unwrap();
+        assert!(cases.len() > 10);
+        let shown = |md: &str| -> Vec<Value> {
+            split_blocks(md, |s| s == "tags" || s == "entry")
+                .into_iter()
+                .map(|p| match p {
+                    Piece::Markdown(m) => convert(&m),
+                    // The editor leaves out empty fields.
+                    Piece::Block { kind, body } => {
+                        let mut data: serde_json::Map<String, Value> =
+                            serde_json::from_str(&body).unwrap();
+                        data.retain(|_, v| *v != json!(""));
+                        json!({ "kind": kind, "data": data })
+                    }
+                })
+                .collect()
+        };
+        for c in cases {
+            let (from, to) = (
+                c["markdown"].as_str().unwrap(),
+                c["saved"].as_str().unwrap(),
+            );
+            assert_eq!(shown(from), shown(to), "{}", c["name"]);
+        }
     }
 
     #[test]

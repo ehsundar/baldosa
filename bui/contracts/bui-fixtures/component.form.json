@@ -30,7 +30,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "component.form",
   "presentation": "push",
   "route": "/dev/gallery/component.form",

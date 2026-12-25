@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(reports::detail_screen(&report_row(\"open\", \"visible\")))"
 ---
 {
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "admin_report",
   "route": "/admin/reports/01930000-0000-7000-8000-000000000258",
   "title": "Report",

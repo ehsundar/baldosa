@@ -13,7 +13,7 @@
       "type": "text"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "onboarding",
   "presentation": "full_screen",
   "route": "/onboarding",

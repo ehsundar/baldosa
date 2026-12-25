@@ -37,6 +37,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | Document | What it answers |
 |---|---|
 | [Server-driven UI](../bui/docs/server-driven-ui.md) | The Baldosa UI protocol: components, actions, versioning, native islands |
+| [The editor](../bui/docs/editor.md) | The rich-text editor every app can use: tools, blocks of an app's own, autosave, pictures, the stored Markdown |
 | [Design system](../bui/docs/design-system.md) | shadcn/ui in `@ehsandar/bui`: brand, tokens, components, Baldosa's chrome |
 
 ### The app template (`kit/docs/`)
@@ -190,6 +191,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0059](adr/0059-devices-in-other-apps.md) | mosaic's devices reach other apps with their own token, for the few calls an app has for devices; Tasks is the first | Accepted; amends 0049 |
 | [0060](adr/0060-mosaic-app-versions-published-by-an-admin.md) | mosaic's store has JSON and C apps, releases upload versions, an admin publishes them, and a device's own changes win | Accepted; amends 0050 and 0056; built |
 | [0061](adr/0061-modules-read-the-public-bucket.md) | mosaic's apps in C read the public bucket through the system, which decodes WebP; the wall of tiles is the first | Accepted; builds on 0011 and 0056 |
+| [0062](adr/0062-one-editor-in-bui.md) | One rich-text editor in BUI for every app, configured by the server, with Markdown as the stored format | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

@@ -1,5 +1,5 @@
 {
-  "bui": "1.4",
+  "bui": "1.5",
   "fixtures": [
     {
       "conforms": true,
@@ -88,6 +88,14 @@
       "kind": "screen",
       "name": "component.rich_text",
       "since": "1.0"
+    },
+    {
+      "conforms": true,
+      "description": "One paragraph: \"Run \" + just dev (fixed-width code) + \", not \" + ~~make~~ (crossed out). Clients below 1.5 show the same words as plain text.",
+      "file": "component.rich_text_code.json",
+      "kind": "screen",
+      "name": "component.rich_text_code",
+      "since": "1.5"
     },
     {
       "conforms": true,
@@ -299,6 +307,14 @@
     },
     {
       "conforms": true,
+      "description": "In a form: a rich-text editor labelled \"Text\" showing a heading \"Opening hours\", a paragraph with bold and a card for the block \"Tags\" with the title \"Skills\" and the items Rust and SQL. The toolbar offers headings, bold, link and bulleted lists only. Submitting sends the Markdown as body, the block as a fence. Without the island: a text area with the Markdown.",
+      "file": "island.editor.json",
+      "kind": "screen",
+      "name": "island.editor",
+      "since": "1.5"
+    },
+    {
+      "conforms": true,
       "description": "A button \"24 Dec, 14:05 (12 s)\" that fetches the recording with the access token and plays it. Without the island: the same words as text.",
       "file": "island.audio.json",
       "kind": "screen",
@@ -416,6 +432,14 @@
       "kind": "action_result",
       "name": "result.ok_minimal",
       "since": "1.0"
+    },
+    {
+      "conforms": true,
+      "description": "Nothing visible happens: the form's hidden input version becomes 8, and everything typed in the form stays (the form does not start again).",
+      "file": "result.ok_values.json",
+      "kind": "action_result",
+      "name": "result.ok_values",
+      "since": "1.5"
     },
     {
       "conforms": true,

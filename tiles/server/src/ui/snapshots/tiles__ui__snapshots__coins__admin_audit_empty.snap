@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(audit::screen(None, &[], None))"
 ---
 {
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "admin_audit",
   "route": "/admin/audit",
   "title": "Audit log",

@@ -39,7 +39,7 @@
       "type": "rich_text"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "component.rich_text",
   "presentation": "push",
   "route": "/dev/gallery/component.rich_text",

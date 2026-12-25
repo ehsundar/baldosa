@@ -51,7 +51,7 @@
       "type": "form"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "component.text_field",
   "presentation": "push",
   "route": "/dev/gallery/component.text_field",

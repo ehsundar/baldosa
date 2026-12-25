@@ -26,6 +26,7 @@ export {
 } from './render/context';
 export type { BuiHost, FormScope, ScreenScope } from './render/host';
 export { runAction, applyResult } from './render/actions';
+export { EditorIsland } from './render/editor';
 export { BuiIcon, knownIcon } from './render/icons';
 export { ApiClient, HttpError, DocumentError, isRoute } from './protocol/api';
 export { endSession, forgetSession, webFetch } from './protocol/session';

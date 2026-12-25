@@ -8,11 +8,11 @@ own: its screens and actions, and the odd native island.
 |---|---|
 | `rust/` | Crate `bui`: protocol types, builders, validation, capability negotiation, JSON Schema, fixtures |
 | `server/` | Crate `bui-server`: serving BUI from axum: capability headers, ETags, document checks, idempotent actions over an app's own `Store`, permissions, and the admin kit (`admin`: an app's section of the admin site) |
-| `contracts/` | Generated and committed: `bui.schema.json` and `bui-fixtures/` (the conformance fixtures) |
+| `contracts/` | Generated and committed: `bui.schema.json` and `bui-fixtures/` (the conformance fixtures); `editor-markdown.json`, written by hand (the editor's conversion) |
 | `web/` | Package `@ehsandar/bui`: shadcn/ui components, the BUI renderer, the app shell (with mounts) and the admin site (`createAdminApp`) (React, Tailwind v4) |
 
 The protocol is specified in [bui/docs/server-driven-ui.md](docs/server-driven-ui.md) and the look in
-[bui/docs/design-system.md](docs/design-system.md).
+[bui/docs/design-system.md](docs/design-system.md). The rich-text editor is in [bui/docs/editor.md](docs/editor.md).
 
 ## Using it in an app
 

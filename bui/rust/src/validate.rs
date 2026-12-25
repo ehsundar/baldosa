@@ -17,7 +17,7 @@ use thiserror::Error;
 use crate::{
     actions::{Action, Params},
     components::{Button, Component, Form, MAX_ROW_INDENT, Row, RowLeading, TextRules},
-    islands::Island,
+    islands::{EditorProps, Island},
     result::ActionResult,
     screen::Screen,
     values::{Colour, FormValue},
@@ -646,6 +646,46 @@ impl<'p> Validator<'p> {
         }
     }
 
+    fn editor(&mut self, path: &str, p: &EditorProps) {
+        self.label(path, &p.label);
+        let word = |s: &str| {
+            !s.is_empty()
+                && s.bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"-_".contains(&b))
+        };
+        if p.name.is_empty() {
+            self.issue(path, "an editor needs a name");
+        }
+        let mut kinds = BTreeSet::new();
+        for (i, b) in p.blocks.iter().enumerate() {
+            let at = format!("{path}.blocks[{i}]");
+            self.label(&at, &b.label);
+            if !word(&b.kind) || !kinds.insert(&b.kind) {
+                self.issue(&at, "block types must be unique lower-case words");
+            }
+            let names: BTreeSet<_> = b.fields.iter().map(|f| &f.name).collect();
+            if b.fields.is_empty() || names.len() != b.fields.len() {
+                self.issue(&at, "a block needs fields with unique names");
+            }
+            for f in &b.fields {
+                self.label(&at, &f.label);
+            }
+        }
+        if let Some(images) = &p.images
+            && (!images.endpoint.starts_with("/v1/")
+                || images.endpoint.contains("..")
+                || check_route(&images.endpoint).is_err())
+        {
+            // The app's own API: it is called with the person's token.
+            self.issue(path, "images need an endpoint under /v1/");
+        }
+        if let Some(a) = &p.autosave
+            && let Err(e) = check_action_id(&a.action_id)
+        {
+            self.issue(path, e);
+        }
+    }
+
     fn component(&mut self, path: &str, c: &Component, form: Option<&str>) {
         let names = |f: &Form| {
             let mut seen = BTreeSet::new();
@@ -826,6 +866,7 @@ impl<'p> Validator<'p> {
                         }
                     }
                     Island::GridLocator(_) => {}
+                    Island::Editor(p) => self.editor(&format!("{path}.props"), p),
                     Island::Audio(p) => {
                         // A file of the app's own API, never an address elsewhere: it is fetched with the person's token
                         if !p.src.starts_with("/v1/")

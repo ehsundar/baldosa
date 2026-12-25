@@ -58,7 +58,7 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
         </div>
         {hasFooter && (
           <footer
-            className="sticky bottom-0 flex flex-col gap-2 border-t bg-background/95 py-3 backdrop-blur"
+            className="sticky bottom-[var(--bui-tab-bar,0px)] flex flex-col gap-2 border-t bg-background/95 py-3 backdrop-blur"
             data-bui-chrome=""
           >
             <BuiChildren nodes={screen.footer} />

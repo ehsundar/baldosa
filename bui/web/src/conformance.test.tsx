@@ -305,6 +305,7 @@ describe('results (§4.4)', () => {
       scope: {
         screen: screenFixture('component.text'),
         findForm: () => null,
+        unsettledForms: () => [],
         showBanner: (b) => banners.push(b),
       },
       form: null,
@@ -319,7 +320,12 @@ describe('results (§4.4)', () => {
     const current = screenFixture('component.text');
     await applyResult(resultDoc('result.replace'), {
       host,
-      scope: { screen: current, findForm: () => null, showBanner: () => undefined },
+      scope: {
+        screen: current,
+        findForm: () => null,
+        unsettledForms: () => [],
+        showBanner: () => undefined,
+      },
       form: null,
       source: {},
     });

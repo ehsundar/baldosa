@@ -1,0 +1,86 @@
+{
+  "body": [
+    {
+      "children": [
+        {
+          "fallback": {
+            "autocapitalise": "sentences",
+            "keyboard": "text",
+            "label": "Text",
+            "lines": 10,
+            "max_len": 20000,
+            "name": "body",
+            "placeholder": "Write something…",
+            "required": true,
+            "type": "text_area",
+            "value": "## Opening hours\n\nWe open at **nine**.\n\n```tags\n{\"items\":[\"Rust\",\"SQL\"],\"label\":\"Skills\"}\n```"
+          },
+          "island": "editor",
+          "props": {
+            "blocks": [
+              {
+                "description": "A row of short words",
+                "fields": [
+                  {
+                    "kind": "text",
+                    "label": "Label",
+                    "max_len": 120,
+                    "name": "label"
+                  },
+                  {
+                    "kind": "list",
+                    "label": "Items",
+                    "max_items": 40,
+                    "max_len": 40,
+                    "name": "items",
+                    "required": true
+                  }
+                ],
+                "icon": "tag",
+                "label": "Tags",
+                "type": "tags"
+              }
+            ],
+            "images": {
+              "accepted_types": [
+                "image/jpeg",
+                "image/png"
+              ],
+              "endpoint": "/v1/media",
+              "max_bytes": 26214400
+            },
+            "label": "Text",
+            "max_len": 20000,
+            "name": "body",
+            "placeholder": "Write something…",
+            "required": true,
+            "tools": [
+              "heading",
+              "bold",
+              "link",
+              "bullet_list"
+            ],
+            "value": "## Opening hours\n\nWe open at **nine**.\n\n```tags\n{\"items\":[\"Rust\",\"SQL\"],\"label\":\"Skills\"}\n```"
+          },
+          "type": "native"
+        },
+        {
+          "action": {
+            "action_id": "page.save",
+            "type": "submit"
+          },
+          "label": "Save",
+          "style": "primary",
+          "type": "button"
+        }
+      ],
+      "id": "page",
+      "type": "form"
+    }
+  ],
+  "bui": "1.5",
+  "id": "island.editor",
+  "presentation": "push",
+  "route": "/dev/gallery/island.editor",
+  "title": "editor"
+}

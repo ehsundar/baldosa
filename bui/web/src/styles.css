@@ -271,6 +271,132 @@
   }
 }
 
+/*
+ * The editor (src/editor, bui/docs/editor.md): text looks as it does on the page (render/styles.ts). An
+ * app restyles it by overriding the tokens, or these selectors.
+ */
+.bui-editor-text {
+  min-height: calc(var(--editor-lines, 6) * 1.5rem);
+  outline: none;
+  font-size: var(--text-sm);
+  line-height: 1.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  font-variant-ligatures: none;
+}
+[data-look='page'] .bui-editor-text {
+  padding-bottom: 6rem;
+}
+.bui-editor-text > :first-child {
+  margin-top: 0;
+}
+.bui-editor-text :is(p, ul, ol, pre, blockquote, hr) {
+  margin-block: 0.75rem;
+}
+.bui-editor-text li :is(p, ul, ol) {
+  margin-block: 0.125rem;
+}
+.bui-editor-text :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.25rem 0.5rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-size: var(--text-lg);
+  line-height: 1.75rem;
+}
+.bui-editor-text h1 {
+  font-size: var(--text-2xl);
+  line-height: 2rem;
+}
+.bui-editor-text ul {
+  list-style: disc;
+  padding-inline-start: 1.25rem;
+}
+.bui-editor-text ul ul {
+  list-style: circle;
+}
+.bui-editor-text ol {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+}
+.bui-editor-text li::marker {
+  color: var(--muted-foreground);
+}
+.bui-editor-text a {
+  color: var(--brand);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: text;
+}
+.bui-editor-text strong {
+  font-weight: 600;
+}
+.bui-editor-text code {
+  border-radius: 0.25rem;
+  background: var(--muted);
+  padding: 0.125rem 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+.bui-editor-text pre {
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+  background: var(--muted);
+  padding: 0.75rem;
+  white-space: pre;
+}
+.bui-editor-text pre code {
+  background: none;
+  padding: 0;
+}
+.bui-editor-text blockquote {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 0.25rem 1rem;
+}
+.bui-editor-text hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding-block: 0.25rem;
+}
+.bui-editor-text hr.ProseMirror-selectednode {
+  border-color: var(--ring);
+  box-shadow: 0 -1px 0 var(--ring);
+}
+.bui-editor-text .bui-editor-selection {
+  background: color-mix(in oklab, var(--ring) 35%, transparent);
+}
+/* What to write, while there is nothing. */
+.bui-editor-text .is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+/* The cursor between two blocks, where there is no line. */
+.bui-editor-text .ProseMirror-gapcursor {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+}
+.bui-editor-text .ProseMirror-gapcursor::after {
+  content: '';
+  display: block;
+  position: absolute;
+  top: -2px;
+  width: 20px;
+  border-top: 1px solid var(--foreground);
+}
+.bui-editor-text.ProseMirror-focused .ProseMirror-gapcursor {
+  display: block;
+}
+.bui-editor-text .ProseMirror-separator {
+  display: inline !important;
+  width: 0 !important;
+  height: 0 !important;
+  margin: 0 !important;
+}
+
 /* Buttons and badges with a ground of their own */
 :is([data-variant='default'], [data-variant='destructive']) {
   --icon-lit: currentColor;

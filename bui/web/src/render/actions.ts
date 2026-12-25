@@ -15,6 +15,7 @@ import {
   type Action,
   type ActionResult,
   type Banner,
+  type Confirm,
   type FormValue,
   type Toast,
 } from '../protocol/types';
@@ -33,6 +34,14 @@ export interface ActionContext {
 const NETWORK_ERROR = 'Check your connection and try again.';
 const RATE_LIMITED = 'Too many requests. Please wait a moment and try again.';
 const FORBIDDEN = 'You do not have permission to do that.';
+const NOT_SAVED = 'Your last changes are not saved yet. Please try again in a moment.';
+const LEAVE: Confirm = {
+  title: 'Leave without saving?',
+  message: 'Your last changes are not saved.',
+  confirm_label: 'Leave',
+  cancel_label: 'Stay',
+  destructive: true,
+};
 const COPY_FAILED = 'Copying is not available in this browser.';
 
 /**
@@ -66,6 +75,17 @@ function formValues(v: unknown): Record<string, FormValue> {
   return out;
 }
 
+/**
+ * Lets the screen's forms finish first (an editor that saves while people write), so that what runs next
+ * finds everything saved. `false` when something could not be saved.
+ */
+async function settle(ctx: ActionContext): Promise<boolean> {
+  const forms = ctx.scope?.unsettledForms() ?? [];
+  if (forms.length === 0) return true;
+  const all = await Promise.all(forms.map((f) => f.settle()));
+  return all.every(Boolean);
+}
+
 const danger = (text: string): Banner => ({ tone: 'danger', text });
 
 /** Runs one action. Never throws: failures surface as banners or toasts. */
@@ -82,6 +102,7 @@ export async function runAction(action: unknown, ctx: ActionContext): Promise<vo
   switch (a.type) {
     case 'navigate':
       if (isRoute(a.route)) {
+        if (!(await settle(ctx)) && !(await host.confirm(LEAVE))) return;
         const p = a.presentation == null ? null : enumOr(a.presentation, PRESENTATIONS, 'push');
         await host.navigate(a.route, p);
       }
@@ -93,6 +114,7 @@ export async function runAction(action: unknown, ctx: ActionContext): Promise<vo
       await submit(a.action_id, a.form ?? null, formValues(a.extra), ctx);
       return;
     case 'call':
+      await settle(ctx);
       await post(a.action_id, formValues(a.params), null, ctx);
       return;
     case 'open_url':
@@ -154,16 +176,33 @@ async function submit(
     form.clearErrors();
     form.showBanner(null);
     if (!form.validate()) return;
+    if (form.unsettled) {
+      form.setBusy(true);
+      const saved = await form.settle().finally(() => {
+        form.setBusy(false);
+      });
+      if (!saved) {
+        form.showBanner(danger(NOT_SAVED));
+        return;
+      }
+    }
   }
   const body = { ...(form?.values() ?? {}), ...extra };
   form?.setBusy(true);
   let status: string | null;
+  // `values` in the answer: the form goes on with them instead of starting again.
+  let kept = false;
+  const keep = (values: Record<string, FormValue>) => {
+    kept = true;
+    form?.setValues(values);
+  };
   try {
-    status = await post(actionId, body, form, ctx);
+    status = await post(actionId, body, form, ctx, keep);
   } finally {
     form?.setBusy(false);
   }
-  if (status === 'ok') form?.reset();
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- `keep` sets it
+  if (status === 'ok' && !kept) form?.reset();
 }
 
 async function post(
@@ -171,6 +210,7 @@ async function post(
   body: Record<string, FormValue>,
   form: FormScope | null,
   ctx: ActionContext,
+  keep?: (values: Record<string, FormValue>) => void,
 ): Promise<string | null> {
   const key = intentKey(ctx.source);
   let result: ActionResult;
@@ -193,6 +233,7 @@ async function post(
     return null;
   }
   pendingKeys.delete(ctx.source);
+  if (result.status === 'ok' && isObject(result.values)) keep?.(formValues(result.values));
   await applyResult(result, { ...ctx, form: form ?? ctx.form });
   return result.status;
 }

@@ -19,6 +19,7 @@ import {
   type Theme,
 } from './types';
 import { webFetch } from './session';
+import { uploadPicture } from './upload';
 
 export class HttpError extends Error {
   constructor(
@@ -160,6 +161,11 @@ export class ApiClient {
     if (!res.ok)
       throw new HttpError(res.status, await errorCode(res), `GET ${path}: ${res.status}`);
     return res.blob();
+  }
+
+  /** Uploads a picture through the app's media API at `endpoint`; answers with its address. */
+  uploadPicture(endpoint: string, file: File): Promise<string> {
+    return uploadPicture((path, init) => this.request(path, init), endpoint, file);
   }
 
   /** `GET /v1/ui/theme`. */

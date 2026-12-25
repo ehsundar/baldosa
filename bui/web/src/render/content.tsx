@@ -62,16 +62,21 @@ function SpanLink({ action, children }: { action: unknown; children: React.React
 
 export function RichTextNode({ node }: { node: ComponentOf<'rich_text'> }) {
   const spans = Array.isArray(node.spans) ? node.spans : [];
+  const style = enumOr(node.style, TEXT_STYLES, 'body');
+  const Tag = style === 'title' ? 'h1' : style === 'headline' ? 'h2' : 'p';
   return (
-    <p className={textClass(node.style, node.tone)}>
+    <Tag className={textClass(node.style, node.tone)}>
       {spans.map((s, i) => {
         let el: React.ReactNode = str(s.text);
+        if (s.code)
+          el = <code className="rounded bg-muted px-1 py-0.5 font-mono text-[0.9em]">{el}</code>;
+        if (s.strike) el = <s>{el}</s>;
         if (s.bold) el = <strong className="font-semibold">{el}</strong>;
         if (s.italic) el = <em>{el}</em>;
         if (isObject(s.link)) el = <SpanLink action={s.link}>{el}</SpanLink>;
         return <span key={i}>{el}</span>;
       })}
-    </p>
+    </Tag>
   );
 }
 

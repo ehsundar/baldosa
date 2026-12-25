@@ -9,7 +9,7 @@ use crate::{
     actions::Action,
     components::{Banner, Tone},
     screen::Screen,
-    values::Key,
+    values::{FormValue, Key},
 };
 
 /// The outcome of an action, discriminated by `status`.
@@ -30,6 +30,10 @@ pub enum ActionResult {
         /// values are chunk versions.
         #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
         published: BTreeMap<String, i64>,
+        /// BUI 1.5: new values for the form's inputs, by `name` (a hidden `version` after a save). With
+        /// them the form keeps what people typed instead of starting again.
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        values: BTreeMap<String, FormValue>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         then: Option<Action>,
     },
@@ -76,6 +80,7 @@ impl ActionResult {
             toast: None,
             invalidate: Vec::new(),
             published: BTreeMap::new(),
+            values: BTreeMap::new(),
             then: None,
         }
     }
@@ -106,6 +111,14 @@ impl ActionResult {
     pub fn published_chunk(mut self, cx: i32, cy: i32, version: i64) -> Self {
         if let Self::Ok { published, .. } = &mut self {
             published.insert(format!("chunk:{cx},{cy}"), version);
+        }
+        self
+    }
+
+    /// Sets the form's input `name` to `value` and keeps the form as it is (`ok` only; BUI 1.5).
+    pub fn value(mut self, name: impl Into<String>, value: impl Into<FormValue>) -> Self {
+        if let Self::Ok { values, .. } = &mut self {
+            values.insert(name.into(), value.into());
         }
         self
     }

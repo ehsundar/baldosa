@@ -19,7 +19,7 @@
       "type": "native"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "island.tile_preview",
   "presentation": "push",
   "route": "/dev/gallery/island.tile_preview",

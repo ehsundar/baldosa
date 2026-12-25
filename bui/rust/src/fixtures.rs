@@ -14,8 +14,8 @@ use crate::{
     BUI_VERSION, Theme,
     build::*,
     islands::{
-        AudioProps, ColourPickerProps, GridLocatorProps, ImageUploadProps, SignInProps,
-        SignInProvider, TilePreviewProps,
+        AudioProps, ColourPickerProps, EditorFieldKind, EditorImages, EditorTool, GridLocatorProps,
+        ImageUploadProps, SignInProps, SignInProvider, TilePreviewProps,
     },
     result::ActionResult,
     theme::CoinTokens,
@@ -382,6 +382,18 @@ fn components() -> Vec<Fixture> {
                 span(" Literal <b>tags</b> and **stars**."),
             ])]),
         ),
+        fx(
+            "component.rich_text_code",
+            "One paragraph: \"Run \" + just dev (fixed-width code) + \", not \" + ~~make~~ (crossed out). Clients below 1.5 \
+             show the same words as plain text.",
+            screen("component.rich_text_code", "rich_text: code, strike").body(ui![rich_text(vec![
+                span("Run "),
+                span("just dev").code(),
+                span(", not "),
+                span("make").strike(),
+            ])]),
+        )
+        .since("1.5"),
         fx(
             "component.image",
             "Three images: square (1:1, orange placeholder while loading), wide (16:9) and original ratio; all with \
@@ -856,6 +868,54 @@ fn islands() -> Vec<Fixture> {
             )]),
         ),
         fx(
+            "island.editor",
+            "In a form: a rich-text editor labelled \"Text\" showing a heading \"Opening hours\", a paragraph with bold and \
+             a card for the block \"Tags\" with the title \"Skills\" and the items Rust and SQL. The toolbar offers \
+             headings, bold, link and bulleted lists only. Submitting sends the Markdown as body, the block as a \
+             fence. Without the island: a text area with the Markdown.",
+            screen("island.editor", "editor").body(ui![form(
+                "page",
+                ui![
+                    editor("body", "Text")
+                        .value(
+                            "## Opening hours\n\nWe open at **nine**.\n\n\
+                             ```tags\n{\"items\":[\"Rust\",\"SQL\"],\"label\":\"Skills\"}\n```",
+                        )
+                        .placeholder("Write something…")
+                        .required()
+                        .max_len(20_000)
+                        .tools([
+                            EditorTool::Heading,
+                            EditorTool::Bold,
+                            EditorTool::Link,
+                            EditorTool::BulletList,
+                        ])
+                        .block(
+                            editor_block("tags", "Tags")
+                                .description("A row of short words")
+                                .icon(Icon::Tag)
+                                .field(
+                                    editor_field("label", "Label", EditorFieldKind::Text)
+                                        .max_len(120)
+                                )
+                                .field(
+                                    editor_field("items", "Items", EditorFieldKind::List)
+                                        .required()
+                                        .max_len(40)
+                                        .max_items(40)
+                                )
+                        )
+                        .images(EditorImages {
+                            endpoint: "/v1/media".into(),
+                            max_bytes: 26_214_400,
+                            accepted_types: vec!["image/jpeg".into(), "image/png".into()],
+                        }),
+                    button("Save", Action::submit("page.save")).primary(),
+                ]
+            )]),
+        )
+        .since("1.5"),
+        fx(
             "island.audio",
             "A button \"24 Dec, 14:05 (12 s)\" that fetches the recording with the access token and plays it. Without the \
              island: the same words as text.",
@@ -1048,6 +1108,13 @@ fn results() -> Vec<Fixture> {
             "Nothing visible happens (no toast, no refetch, no follow-up); a submitting button returns to normal.",
             ActionResult::ok(),
         ),
+        result(
+            "result.ok_values",
+            "Nothing visible happens: the form's hidden input version becomes 8, and everything typed in the form stays \
+             (the form does not start again).",
+            ActionResult::ok().value("version", 8),
+        )
+        .since("1.5"),
         result(
             "result.ok_dismiss",
             "Shows a neutral toast \"Saved\", refetches screens depending on me, and closes the current sheet.",

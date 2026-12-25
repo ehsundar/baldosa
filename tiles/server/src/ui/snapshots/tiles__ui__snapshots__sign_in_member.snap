@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "checked(sign_in::screen(&ctx(Some(user(Role::Member))), None))"
 ---
 {
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "sign_in",
   "route": "/sign-in",
   "title": "Sign in",

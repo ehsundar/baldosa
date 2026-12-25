@@ -40,7 +40,7 @@
       "value": 130
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "component.progress",
   "presentation": "push",
   "route": "/dev/gallery/component.progress",

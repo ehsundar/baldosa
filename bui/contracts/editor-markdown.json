@@ -1,0 +1,142 @@
+[
+  {
+    "name": "headings and paragraphs",
+    "markdown": "# Title\n\nSome text\nover two lines.\n\n## Part\n\n### Smaller\n\nMore.",
+    "saved": "# Title\n\nSome text over two lines.\n\n## Part\n\n### Smaller\n\nMore."
+  },
+  {
+    "name": "formatting in a line",
+    "markdown": "Some **bold**, *italic*, ***both***, ~~gone~~ and `code *as is*`.",
+    "saved": "Some **bold**, *italic*, ***both***, ~~gone~~ and `code *as is*`."
+  },
+  {
+    "name": "other spellings of the same",
+    "markdown": "__bold__ and _italic_\n\nTitle\n=====\n\n* one\n* two\n\n***",
+    "saved": "**bold** and *italic*\n\n# Title\n\n- one\n- two\n\n---"
+  },
+  {
+    "name": "formatting inside words and next to punctuation",
+    "markdown": "a**b**c, **a:** b, x**(y)**, **bold***italic*",
+    "saved": "a**b**c, **a:** b, x\\*\\*(y)\\**, **bold***italic\\*"
+  },
+  {
+    "name": "code that is bold or a link",
+    "markdown": "**`just dev`** and [`run`](https://example.com/run)",
+    "saved": "**`just dev`** and [`run`](https://example.com/run)"
+  },
+  {
+    "name": "links",
+    "markdown": "[own](/pages/x), [far](https://example.com/a_b?q=1&r=2 \"A title\"), <https://example.com>, [mail](mailto:a@b.c)",
+    "saved": "[own](/pages/x), [far](https://example.com/a_b?q=1&r=2 \"A title\"), [https://example.com](https://example.com), [mail](mailto:a@b.c)"
+  },
+  {
+    "name": "a link with brackets in its address",
+    "markdown": "[wiki](https://example.com/a_(b))",
+    "saved": "[wiki](<https://example.com/a_(b)>)"
+  },
+  {
+    "name": "a message's placeholders",
+    "markdown": "**{{inviter}}** invited you, {{user_name}}.\n\n[Start exploring]({{join_url}})\n\n{{message}}",
+    "saved": "**{{inviter}}** invited you, {{user_name}}.\n\n[Start exploring]({{join_url}})\n\n{{message}}"
+  },
+  {
+    "name": "lists in lists",
+    "markdown": "- one\n- two\n  - deep\n    1. first\n    2. second\n- three\n\n  with a second paragraph",
+    "saved": "- one\n- two\n  - deep\n    1. first\n    2. second\n- three\n\n  with a second paragraph"
+  },
+  {
+    "name": "numbered lists",
+    "markdown": "3. three\n4. four\n\nText\n\n9. nine\n10. ten",
+    "saved": "3. three\n4. four\n\nText\n\n 9. nine\n10. ten"
+  },
+  {
+    "name": "two lists in a row",
+    "markdown": "- a\n- b\n\n* c\n* d",
+    "saved": "- a\n- b\n\n\n* c\n* d"
+  },
+  {
+    "name": "loose lists",
+    "markdown": "- a\n\n- b\n\n- c",
+    "saved": "- a\n- b\n- c"
+  },
+  {
+    "name": "quotes",
+    "markdown": "> First\n>\n> Second with **bold**\n\n> Another quote\n\n> - a list\n> - in it",
+    "saved": "> First\n>\n> Second with **bold**\n\n> Another quote\n\n> - a list\n> - in it"
+  },
+  {
+    "name": "code",
+    "markdown": "```rust\nlet x = 1;\n\n// two\n```\n\n    indented\n    code\n\n```\nplain\n```",
+    "saved": "```rust\nlet x = 1;\n\n// two\n```\n\n```\nindented\ncode\n```\n\n```\nplain\n```"
+  },
+  {
+    "name": "code with fences inside",
+    "markdown": "````md\n```rust\nlet x;\n```\n````",
+    "saved": "````md\n```rust\nlet x;\n```\n````"
+  },
+  {
+    "name": "pictures",
+    "markdown": "![A cat](https://cdn.test/a.webp)\n\nBefore ![in *text*](https://cdn.test/b.webp \"Title\") after.\n\n**Bold ![x](https://cdn.test/c.webp) more**",
+    "saved": "![A cat](https://cdn.test/a.webp)\n\nBefore\n\n![in text](https://cdn.test/b.webp \"Title\")\n\nafter.\n\n**Bold**\n\n![x](https://cdn.test/c.webp)\n\n**more**"
+  },
+  {
+    "name": "a picture in a list",
+    "markdown": "- ![x](https://cdn.test/a.webp)\n- text",
+    "saved": "- ![x](https://cdn.test/a.webp)\n- text"
+  },
+  {
+    "name": "dividers and line breaks",
+    "markdown": "One  \ntwo\\\nthree\n\n---\n\nFour",
+    "saved": "One\\\ntwo\\\nthree\n\n---\n\nFour"
+  },
+  {
+    "name": "characters that mean something",
+    "markdown": "\\# not a heading\n\n1\\. not a list\n\n\\- nor this\n\n2 \\* 3 \\* 4, snake_case, \\[not a link\\](x), \\`tick\\`, ~5 min, a \\\\ b",
+    "saved": "\\# not a heading\n\n1\\. not a list\n\n\\- nor this\n\n2 \\* 3 \\* 4, snake_case, \\[not a link\\](x), \\`tick\\`, \\~5 min, a \\\\ b"
+  },
+  {
+    "name": "signs after a line break",
+    "markdown": "a\\\n\\- b\\\n1\\. c\\\n\\# d",
+    "saved": "a\\\n\\- b\\\n1\\. c\\\n\\# d"
+  },
+  {
+    "name": "text that looks like HTML",
+    "markdown": "1 < 2 & 3 > 2, \\<b>not bold\\</b>, \\&amp; and AT&T, <3",
+    "saved": "1 < 2 & 3 > 2, \\<b>not bold\\</b>, \\&amp; and AT&T, <3"
+  },
+  {
+    "name": "other alphabets",
+    "markdown": "## Olá, coração\n\nسلام **دنیا**. 日本語**太字**です。 🙂",
+    "saved": "## Olá, coração\n\nسلام **دنیا**. 日本語**太字**です。 🙂"
+  },
+  {
+    "name": "a heading in a list and an empty item",
+    "markdown": "- # Big\n-\n- c",
+    "saved": "- # Big\n- \n- c"
+  },
+  {
+    "name": "a table is only text",
+    "markdown": "| a | b |\n|---|---|\n| 1 | 2 |",
+    "saved": "| a | b | |---|---| | 1 | 2 |"
+  },
+  {
+    "name": "a block of the app's own",
+    "markdown": "Before\n\n```tags\n{\"label\":\"Skills\",\"items\":[\"Rust\",\"`SQL`\"]}\n```\n\nAfter",
+    "saved": "Before\n\n```tags\n{\"items\":[\"Rust\",\"`SQL`\"],\"label\":\"Skills\"}\n```\n\nAfter"
+  },
+  {
+    "name": "a block with Markdown inside",
+    "markdown": "```entry\n{\"title\":\"Engineer\",\"org\":\"\",\"body\":\"- One\\n\\n```\\ncode\\n```\"}\n```",
+    "saved": "````entry\n{\"body\":\"- One\\n\\n```\\ncode\\n```\",\"title\":\"Engineer\"}\n````"
+  },
+  {
+    "name": "a block's name inside a list is code",
+    "markdown": "- x\n\n  ```tags\n  {\"items\":[\"a\"]}\n  ```",
+    "saved": "- x\n\n  ```tags\n  {\"items\":[\"a\"]}\n  ```"
+  },
+  {
+    "name": "empty",
+    "markdown": "",
+    "saved": ""
+  }
+]

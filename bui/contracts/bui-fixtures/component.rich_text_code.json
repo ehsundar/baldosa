@@ -1,0 +1,30 @@
+{
+  "body": [
+    {
+      "spans": [
+        {
+          "text": "Run "
+        },
+        {
+          "code": true,
+          "text": "just dev"
+        },
+        {
+          "text": ", not "
+        },
+        {
+          "strike": true,
+          "text": "make"
+        }
+      ],
+      "style": "body",
+      "tone": "default",
+      "type": "rich_text"
+    }
+  ],
+  "bui": "1.5",
+  "id": "component.rich_text_code",
+  "presentation": "push",
+  "route": "/dev/gallery/component.rich_text_code",
+  "title": "rich_text: code, strike"
+}

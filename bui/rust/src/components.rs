@@ -499,6 +499,12 @@ pub struct Span {
     pub bold: bool,
     #[serde(default, skip_serializing_if = "is_false")]
     pub italic: bool,
+    /// Crossed out (BUI 1.5).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub strike: bool,
+    /// Fixed-width code (BUI 1.5).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub code: bool,
     /// Makes the span a link: `navigate` or `open_url` only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<Action>,

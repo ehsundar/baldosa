@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import '../src/styles.css';
 import { Toaster } from '../src/components/ui/sonner';
 import { BuiEnvProvider } from '../src/render/context';
+import { EditorIsland } from '../src/render/editor';
 import { BuiScreen } from '../src/render/screen';
 import { fakeHost } from '../src/testing/fake-host';
 import { FIXTURES } from '../src/testing/fixtures';
@@ -58,7 +59,7 @@ function Gallery() {
     [],
   );
   return (
-    <BuiEnvProvider env={{ host, theme: DEFAULT_THEME, islands: {} }}>
+    <BuiEnvProvider env={{ host, theme: DEFAULT_THEME, islands: { editor: EditorIsland } }}>
       <div className="flex min-h-svh">
         <nav className="sticky top-0 h-svh w-64 shrink-0 overflow-y-auto border-r p-2 text-sm">
           {screens.map((f) => (

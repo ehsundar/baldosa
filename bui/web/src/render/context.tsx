@@ -107,6 +107,10 @@ export class ScreenScopeImpl implements ScreenScope {
     };
   }
 
+  unsettledForms(): readonly FormScope[] {
+    return [...new Set(this.forms.values())].filter((f) => f.unsettled);
+  }
+
   showBanner(banner: Banner | null): void {
     this.setBanner(banner);
   }
@@ -118,12 +122,16 @@ export function ScopeProvider({ scope, children }: { scope: ScreenScope; childre
 
 // Forms --------------------------------------------------------------------------------------------
 
-interface FieldHandle {
+export interface FieldHandle {
   value(): FormValue | undefined;
   /** Runs the field's declarative rules; `null` when valid. */
   check(): string | null;
   setError(message: string | null): void;
   focus(): void;
+  /** A new value from the server (an `ok` result's `values`). */
+  set?(value: FormValue): void;
+  /** Finishes what the input has under way; `false` when something is not saved. */
+  settle?(): Promise<boolean>;
 }
 
 /** A form's inputs by `name`, in the order they were registered (document order). */
@@ -184,6 +192,19 @@ export class FormStore implements FormScope {
     }
     first?.focus();
     return unmatched;
+  }
+
+  setValues(values: Readonly<Record<string, FormValue>>): void {
+    for (const [name, v] of Object.entries(values)) this.fields.get(name)?.set?.(v);
+  }
+
+  get unsettled(): boolean {
+    return [...this.fields.values()].some((f) => f.settle !== undefined);
+  }
+
+  async settle(): Promise<boolean> {
+    const waits = [...this.fields.values()].map((f) => f.settle?.() ?? Promise.resolve(true));
+    return (await Promise.all(waits)).every(Boolean);
   }
 
   setBusy(busy: boolean): void {
@@ -291,6 +312,11 @@ export function useField<T extends FormValue>(
       check: () => latest.current.check(latest.current.value),
       setError,
       focus: () => input.current?.focus(),
+      set: (v) => {
+        // The next submission may come before React draws: it must already send this.
+        latest.current = { ...latest.current, value: v as T };
+        setValue(v as T);
+      },
     });
   }, [form, name]);
   return {

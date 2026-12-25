@@ -42,8 +42,10 @@ impl BuiVersion {
     pub const V1_3: Self = Self::new(1, 3);
     /// BUI 1.4: `progress`.
     pub const V1_4: Self = Self::new(1, 4);
+    /// BUI 1.5: spans with `code` and `strike`, `ok` results with `values`, the `editor` island.
+    pub const V1_5: Self = Self::new(1, 5);
     /// The highest version this server builds documents for.
-    pub const CURRENT: Self = Self::V1_4;
+    pub const CURRENT: Self = Self::V1_5;
 
     pub const fn new(major: u16, minor: u16) -> Self {
         Self { major, minor }

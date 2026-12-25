@@ -29,7 +29,7 @@
       "type": "hstack"
     }
   ],
-  "bui": "1.4",
+  "bui": "1.5",
   "id": "component.avatar",
   "presentation": "push",
   "route": "/dev/gallery/component.avatar",

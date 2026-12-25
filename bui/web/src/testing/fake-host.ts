@@ -38,6 +38,10 @@ export function fakeHost(overrides: Partial<BuiHost> = {}): FakeHost {
       record('fetchFile', path);
       return Promise.resolve(new Blob(['RIFF'], { type: 'audio/wav' }));
     },
+    uploadPicture(endpoint, file) {
+      record('uploadPicture', endpoint, file.name);
+      return Promise.resolve(`https://cdn.baldosa.test/${file.name}`);
+    },
     postAction(actionId: string, body: Record<string, FormValue>, key: string, fromRoute: string) {
       record('postAction', actionId, body, key, fromRoute);
       const r = host.nextResult;
