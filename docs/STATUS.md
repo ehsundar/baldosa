@@ -1,6 +1,6 @@
 # Status
 
-**Updated 2026-12-25, v0.1.21.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
+**Updated 2026-12-25, v0.1.22.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
 and how it was checked, is in the [history](history.md). `just state` shows what is not pushed or not released.
 
 Everything is live on [baldosa.app](https://baldosa.app), in one process on one server ([infrastructure](../platform/docs/infrastructure.md)).

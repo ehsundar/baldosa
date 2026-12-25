@@ -6,6 +6,12 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## Sample tiles — 2026-12-25 (v0.1.22)
+
+`baldosa tiles admin samples put|remove` ([Sample tiles](../tiles/docs/samples.md)): the README's wall, 3,736 little posters that form a sunset
+from far away, for a new wall that would otherwise be empty. It grows the world to 64 × 64, square by preference and not by rule. Tried in the web app
+on local data with production's settings; how long it takes on the VM and on R2 was not measured before the release.
+
 ## The editor — 2026-12-25
 
 [ADR-0062](adr/0062-one-editor-in-bui.md), [The editor](../bui/docs/editor.md): BUI 1.5 has the island `editor`, and the CMS edits whole pages
