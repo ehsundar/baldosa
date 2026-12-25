@@ -12,7 +12,7 @@ The owner gives the idea, agrees to the design and looks at the result. Everythi
 - **Small** (a fix, a text, one screen, nothing new to decide): skip to step 3.
 - **Anything else** gets a design first. In doubt, it is not small.
 
-If the request is on the board ([docs/board.md](../../../docs/board.md)), move its line to **Doing**; if it is new and not small, add it there.
+If the request is on the board ([docs/board.md](../../../docs/board.md)), move its line to **Doing**; if it is new and not small, add it there. Commit `docs/board.md` alone at once: left uncommitted in the main folder, it would stop another session's `just worktree-done`.
 
 ## 2. Design, then wait for the go
 
@@ -35,7 +35,7 @@ If the owner asked for the whole thing in one go ("I'm going to sleep, do it"), 
 just worktree <short-name>
 ```
 
-It costs almost no disk. Run everything from there. A change with a **migration** stays in the main folder, because the development database is shared; if that folder is taken, ask the owner which goes first. Otherwise work on `main` in the main folder, starting with `git pull --ff-only`.
+It costs almost no disk, on the Mac. (On the VM one session writes at a time: wait, or ask the owner.) Run everything from there. A change with a **migration** stays in the main folder, because the development database is shared; if that folder is taken, ask the owner which goes first. Otherwise work on `main` in the main folder, starting with `git pull --ff-only`.
 
 ## 4. Build
 
@@ -55,7 +55,7 @@ It covers what changed and what depends on it. Fix what fails, also if it was br
 
 Tests do not see a squeezed label. For anything that people see:
 
-- **Web:** serve it (`.claude/launch.json`, through the gateway), sign in with the dev form, go through it from start to end, at desktop width and as a phone, and look at the pictures. Try the empty state and an error as well.
+- **Web:** serve it (`.claude/launch.json`, through the gateway), sign in with the dev form, go through it from start to end, at desktop width and as a phone, and look at the pictures. Try the empty state and an error as well. The ports are the same for every folder: if one is taken, another session may be serving its own code, so look whose it is (`lsof -iTCP:<port> -sTCP:LISTEN`) before you believe what you see. Do not stop it; ask.
 - **Device:** `./dev run`, `./dev send`, `./dev shot` (`mosaic/CLAUDE.md`), if the board is connected.
 
 Say plainly what you could not try, such as sound or a real finger. Stop the servers you started.
@@ -69,6 +69,6 @@ Run the `reviewer` agent on the diff, with one line on what the change is for. T
 - Docs that the change made untrue, in the same commit.
 - [docs/STATUS.md](../../../docs/STATUS.md) if what exists has changed.
 - The board: take the finished line out. Add what is left: for the owner under **Waiting on the owner**, else under **Next** or **Later**.
-- Commit the files by name (Conventional Commits). In a worktree, then `just worktree-done <name>`; if it says that `main` has moved, check again first.
+- Commit the files by name (Conventional Commits). In a worktree, then `just worktree-done <name>`; if it says that `main` has moved, check again first. If the merge refuses because a file is being edited in the main folder, wait or ask the owner: never stash or overwrite it.
 
 Do not push and do not release. End with what changed, what the owner should look at, what was not tried, and that it is not released.

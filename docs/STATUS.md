@@ -16,7 +16,7 @@ There are no active users yet, so data may still be thrown away when that makes 
 | [Identity](../identity/docs/identity.md) (`identity/`) | Live: Google sign-in, roles, devices, no cookies | |
 | [Admin site](../admin/docs/admin.md) (`admin/`) | Live: one site made of each app's section | |
 | [mosaic](../mosaic/docs/platform.md) (`mosaic/`) | Live: updates itself over Wi-Fi; its store has apps in JSON and C, which an admin publishes | An admin section for firmware |
-| [BUI](../bui/docs/server-driven-ui.md) (`bui/`) | 1.5, on the web and on mosaic | iOS |
+| [BUI](../bui/docs/server-driven-ui.md) (`bui/`) | 1.5 on the web; mosaic draws 1.0, and `progress` | iOS |
 | [Bus](../bus/docs/bus.md) (`bus/`) | Live: all background work of every app | |
 
 **Releases:** a `v*` tag checks, builds and deploys on GitHub in about ten minutes ([ADR-0052](adr/0052-releases-on-github-from-a-tag.md)).
@@ -28,4 +28,5 @@ There are no active users yet, so data may still be thrown away when that makes 
 - A hidden ad's pictures stay in Cloudflare's cache until they expire.
 - People who ever held coins cannot be deleted for good: the ledger refers to them.
 - An admin cannot cancel a rental with a refund.
+- The web client does not enforce `min_client_versions`, and forgets its screen cache when the page is closed.
 - mosaic: with two secure connections at once, little internal memory is left (7 KB at the lowest, 2026-12-24).

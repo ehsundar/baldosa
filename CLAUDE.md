@@ -136,7 +136,8 @@ it when the disk fills), no `just dev` (it starts every app), stop the dev conta
 ## Git
 
 - **One branch: `main`.** No feature branches or PRs: commit straight to `main`. The one exception: when another
-  session is writing in the main folder, work in `just worktree <name>` and finish with `just worktree-done <name>`.
+  session is writing in the main folder, work in `just worktree <name>` and finish with `just worktree-done <name>`
+  (on the Mac; on the VM one session writes at a time).
   In the main folder add files by name (a hook refuses `git add -A` and `commit -a`), and never stash, reset or
   restore files that you did not change. Start with
   `git pull --ff-only` (the other machine may have pushed), commit in small steps once the checks for what

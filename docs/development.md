@@ -177,7 +177,7 @@ The steps are skills in `.claude/skills/`, so that every session on every machin
 
 - **`just check-changed`** runs the checks and tests of what changed since `origin/main` and of what depends on it. `just ci` is the full run.
 - **`just worktree <name>`** makes a second folder with a branch, for a session that writes while another one does; **`just worktree-done <name>`** puts
-  its commits on `main` and removes it. On macOS it costs about 0.1 GB, because `target/` is an APFS clone, against 12 GB for a build from nothing.
+  its commits on `main` and removes it. Only on macOS: there it costs about 0.1 GB, because `target/` is an APFS clone, against 12 GB for a build from nothing.
   Two folders must never share one `target/`. The development database is shared, so a change with a migration stays in the main folder.
 - **`just tidy`** gives disk space back: `target/` grows by several GB on a busy day.
 - **The commit guard** (`.claude/hooks/guard-commit.py`) refuses `git add -A` and `git commit -a` in the main folder, where another session may have

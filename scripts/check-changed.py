@@ -10,6 +10,7 @@ with them. `just ci` stays the full run. Cargo commands run one after another (t
 apps and the device's tests run at the same time as them.
 """
 
+import functools
 import json
 import os
 import subprocess
@@ -54,8 +55,13 @@ def changed_files(base):
     return sorted({n for n in names.split("\0") if n})
 
 
+@functools.cache
+def workspace():
+    return json.loads(out("cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"))
+
+
 def crates_to_test(files):
-    meta = json.loads(out("cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"))
+    meta = workspace()
     folder, uses = {}, {}
     for p in meta["packages"]:
         folder[p["name"]] = str(Path(p["manifest_path"]).parent.relative_to(ROOT.resolve())) + "/"
@@ -128,8 +134,13 @@ def web_steps(files):
     return steps
 
 
+@functools.cache
+def device_tests():
+    return [t.removesuffix("/test/test.c") for t in out("git", "ls-files", f"{DEVICE}*/test/test.c").split()]
+
+
 def device_steps(files):
-    tests = [t.removesuffix("/test/test.c") for t in out("git", "ls-files", f"{DEVICE}*/test/test.c").split()]
+    tests = device_tests()
     shared = (DEVICE + "components/", DEVICE + "os/", DEVICE + "dev", "mosaic/contracts/", "bui/contracts/", "tiles/contracts/")
     everything = any(f.startswith(shared) for f in files)
     names = [Path(t).name for t in tests if everything or any(f.startswith(t + "/") for f in files)]
@@ -146,9 +157,20 @@ def other_steps(files):
     for f in files:
         if f.endswith(".sh") and (ROOT / f).exists():
             steps.append((f"bash -n {f}", ["bash", "-n", f], {}))
-    if any(f.startswith("scripts/") for f in files):
+    if "justfile" in files:
+        steps.append(("the justfile can be read", ["just", "--list"], {}))
+    if any(f.startswith(("scripts/", ".claude/hooks/")) for f in files):
         steps.append(("scripts' tests", ["python3", "scripts/test_scripts.py"], {}))
     return steps
+
+
+def uncovered(files):
+    """Changed files that select no check by themselves, documentation left out."""
+    def selects(f):
+        device, packages = device_steps([f])
+        return rust_steps([f]) or web_steps([f]) or device or packages or other_steps([f])
+
+    return [f for f in files if not f.endswith(".md") and "/docs/" not in f and not f.startswith("docs/") and not selects(f)]
 
 
 def run(step):
@@ -170,23 +192,30 @@ def main():
         print(f"Nothing changed since {base}.")
         return 0
     device, packages = device_steps(files)
+    notes = []
+    if device and not (ROOT / DEVICE / "os/managed_components").exists():
+        # ESP-IDF's component manager fetches it; a machine that never built the device's system has none.
+        notes.append(f"NOT RUN: {len(device)} device tests; `just device build os` fetches what they need.")
+        if any(f.startswith(DEVICE) for f in files):
+            print(f"FAIL the device's code changed. {notes[0]}")
+            return 1
+        device = []
+    if unknown := uncovered(files):
+        notes.append("No check covers: " + ", ".join(unknown))
     cargo = rust_steps(files) + packages  # one after another
     side = web_steps(files) + device + other_steps(files)  # at the same time
     print(f"{len(files)} files changed since {base}; {len(cargo) + len(side)} checks.", flush=True)
     if "--list" in sys.argv:
-        for name, *_ in cargo + side:
-            print(f"  {name}")
+        print("\n".join([f"  {name}" for name, *_ in cargo + side] + notes))
         return 0
-    if device and not (ROOT / DEVICE / "os/managed_components").exists():
-        print("FAIL the device's tests need mosaic/device/os/managed_components: `just device build os` fetches it.")
-        return 1
     with ThreadPoolExecutor(max_workers=3) as pool:
         beside = [pool.submit(run, s) for s in side]
         results = [run(s) for s in cargo] + [b.result() for b in beside]
     failed = [(n, t) for n, code, t in results if code != 0]
     for name, text in failed:
         print(f"\n--- {name}\n" + "\n".join(text.splitlines()[-60:]))
-    print(f"\n{len(failed)} of {len(results)} failed." if failed else f"\nAll {len(results)} passed.")
+    print(f"\n{len(failed)} of {len(results)} failed." if failed else f"\nAll {len(results)} passed." if results else "")
+    print("\n".join(notes))
     return 1 if failed else 0
 
 

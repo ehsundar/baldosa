@@ -29,6 +29,9 @@ class Guard(unittest.TestCase):
         git = ["git", "-c", "user.name=t", "-c", "user.email=t@t.test", "-c", "core.hooksPath=/dev/null"]
         subprocess.run([*git, "init", "-q", "-b", "main", cls.main], check=True)
         subprocess.run([*git, "-C", cls.main, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+        subprocess.run([*git, "init", "-q", f"{cls.tmp.name}/other"], check=True)
+        Path(cls.main, "docs").mkdir()
+        guard.PROJECT = cls.main
         subprocess.run([*git, "-C", cls.main, "worktree", "add", "-q", cls.tree], check=True, capture_output=True)
 
     @classmethod
@@ -40,7 +43,7 @@ class Guard(unittest.TestCase):
             "git add -A", "git add .", "git add --all && git commit -m x", "git add -u", "git add -Av",
             "git commit -am 'x'", "git commit -a", "git commit --all -m x", "git commit -qam x",
             "cargo fmt\ngit add -A\ngit commit -m x", "FOO=1 git add .", "git -c a.b=c add -A",
-            f"cd {self.main} && git add -A", f"git -C {self.main} add .", "(git add -A)", "true;git add -A",
+            f"cd {self.main} && git add -A", f"git -C {self.main} add .", "(git add -A)", "true;git add -A", "cd docs && git add -A",
         ]:
             self.assertIsNotNone(guard.verdict(command, self.main), command)
 
@@ -49,7 +52,7 @@ class Guard(unittest.TestCase):
             "git add a.rs b.rs", "git add -p a.rs", "git add ./a.rs .claude", "git add -A mosaic/docs", "git commit -m 'add -A'", "git commit -m '-a'",
             "git commit --amend --no-edit", "git commit -F - <<'E'\nfeat: x\n\ngit add -A\nE", "git commit -ma",
             "git commit -m \"$(cat <<'E'\nit's git commit -a\nE\n)\"", "echo git add -A", "git status", "git diff --all", "",
-            "git log --author=a -- .",
+            "git log --author=a -- .", "git add -n .", "cd docs && git add .", f"cd {self.tmp.name}/other && git add -A",
         ]:
             self.assertIsNone(guard.verdict(command, self.main), command)
 
@@ -80,6 +83,10 @@ class Changed(unittest.TestCase):
         files = ["docs/board.md", "cms/docs/cms.md", "README.md", "identity/docs/identity.md"]
         self.assertEqual(checks.rust_steps(files) + checks.web_steps(files) + checks.other_steps(files), [])
         self.assertEqual(checks.device_steps(files), ([], []))
+
+    def test_says_what_no_check_covers(self):
+        files = ["landing/index.html", "docs/x.svg", "todos/server/src/lib.rs", ".claude/hooks/guard-commit.py", "justfile"]
+        self.assertEqual(checks.uncovered(files), ["landing/index.html"])
 
     def test_the_lock_file_means_everything(self):
         self.assertIn("tiles-core", self.crates("Cargo.lock")[1])

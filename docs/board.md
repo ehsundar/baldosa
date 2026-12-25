@@ -4,7 +4,7 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-31**
+**Next number: B-32**
 
 ## Doing
 
@@ -20,6 +20,7 @@ Nothing.
 - **B-6** · platform · the move to `baldosa.app` is tidied up: the old CDN address, Google's old redirect, the old domain in Resend ([step 5](../platform/docs/runbooks/baldosa-app.md))
 - **B-7** · platform · a production backup is restored once as a rehearsal, then the dumps in `/var/backups/adr-0034` are deleted ([runbook](../platform/docs/runbooks/backup-restore.md))
 - **B-8** · platform · the server hardening list of 2026-12-05 is gone through; some of it may be done ([history](history.md#production--native-layout-since-2026-12-05))
+- **B-31** · platform · the VM's old development database `baldosa_dev` is dropped, if it is still there
 - **B-9** · mosaic · tried by hand: turning and shaking, the real buttons, typing with a finger, sounds, a voice memo, an SD card
 - **B-10** · store · Stripe: account, currency, tax, a run in test mode ([open questions](../store/docs/store.md#16-open-questions))
 - **B-11** · cms · the résumé is written as a page and printed

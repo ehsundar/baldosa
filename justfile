@@ -284,6 +284,7 @@ check:
     pnpm -C mosaic/web typecheck && pnpm -C mosaic/web lint
     pnpm -C tiles/clients/web typecheck && pnpm -C tiles/clients/web lint
     just gen-check
+    python3 scripts/test_scripts.py
 
 # All tests: Rust (unit + integration against each crate's dev database; `sqlx::test` makes a throwaway
 # database per test) and web. One cargo invocation per database (DATABASE_URL is read at run time).

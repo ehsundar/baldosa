@@ -18,6 +18,9 @@ GIT_VALUES = {"-c", "--git-dir", "--work-tree", "--namespace"}
 COMMIT_VALUES = {"-m", "-F", "-C", "-c", "-t", "--message", "--file", "--author", "--date", "--template", "--trailer", "--cleanup"}
 
 
+PROJECT = os.environ.get("CLAUDE_PROJECT_DIR") or os.path.dirname(os.path.abspath(__file__))
+
+
 def commands(text):
     """The simple commands in a shell text, as lists of words, without the contents of here-documents."""
     text = re.sub(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?\n\s*\2(?=\n|\)|$)", r"\3", text, flags=re.S)
@@ -42,6 +45,8 @@ def sweeping(words):
     """Why a git command takes everything along, or None."""
     sub, args = words[0], words[1:]
     if sub == "add":
+        if "-n" in args or "--dry-run" in args:
+            return None
         everything = [a for a in args if a in (".", "./", ":/", "*")]
         flags = [a for a in args if a in ("--all", "--update") or re.fullmatch(r"-[a-zA-Z]*[Au][a-zA-Z]*", a)]
         named = [a for a in args if not a.startswith("-") and a not in everything]
@@ -68,13 +73,22 @@ def sweeping(words):
     return None
 
 
-def in_main_folder(cwd):
+def folder(cwd):
+    """(its .git, the repository's .git, whether cwd is below the top), or None outside a repository."""
     done = subprocess.run(
-        ["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+        ["git", "-C", cwd, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir", "--show-prefix"],
         capture_output=True, text=True,
     )
-    dirs = done.stdout.split("\n")
-    return done.returncode == 0 and dirs[0] == dirs[1]
+    return (*done.stdout.split("\n")[:2], done.stdout.split("\n")[2] != "") if done.returncode == 0 else None
+
+
+def in_main_folder(cwd, what):
+    """Only this repository's main folder: other repositories have rules of their own."""
+    here, ours = folder(cwd), folder(PROJECT)
+    if not here or not ours or here[1] != ours[1] or here[0] != here[1]:
+        return False
+    # `cd mosaic/docs && git add .` names what it takes, as `git add mosaic/docs` does.
+    return not (here[2] and what in ("git add .", "git add ./", "git add *"))
 
 
 def verdict(command, cwd):
@@ -92,7 +106,7 @@ def verdict(command, cwd):
                 where = os.path.join(where, os.path.expanduser(words[1]))
             words = words[2:] if words[0] == "-C" or words[0] in GIT_VALUES else words[1:]
         what = sweeping(words) if words else None
-        if what and in_main_folder(where):
+        if what and in_main_folder(where, what):
             return what
     return None
 
