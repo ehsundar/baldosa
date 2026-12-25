@@ -114,6 +114,17 @@ box_server_ask("/todos/api/v1/device/board?day=2026-12-24", NULL, on_answer, NUL
 The system joins Wi-Fi, signs the request as the device's owner and calls back, unless the app was closed. An app's server lets devices in only where it says so
 ([ADR-0059](../../docs/adr/0059-devices-in-other-apps.md)). Keep in a file what has to arrive, and give it an id, because an answer may get lost: [`sync.c`](../device/apps/finexito/main/sync.c) in Tasks does both.
 
+## Public files and pictures
+
+```c
+box_public_ask("tiles/world.json", on_world, NULL);                 // JSON, answered as above
+box_public_picture("tiles/i/<image>/256.webp", 116, on_picture, NULL); // 116 x 116 pixels in RGB565, to be freed
+```
+
+These read the platform's public bucket, as its web clients do ([ADR-0061](../../docs/adr/0061-modules-read-the-public-bucket.md)). They need no owner. The system scales
+pictures while it decodes them, so ask for the size you show, and keep them yourself. Requests run one after the other: ask for what is on the screen first, and
+have no more than two or three waiting. [`main.c`](../device/apps/tiles/main/main.c) of Baldosa, the wall of tiles, does that.
+
 ## Recording
 
 `box_record_start()` and `box_record_stop()` make a WAV file in memory, a minute at most. Show that the device listens for as long as it does, as [`memo.c`](../device/apps/finexito/main/memo.c) does.

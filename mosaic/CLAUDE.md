@@ -18,6 +18,7 @@ Paths below, and in the comments of the code, are relative to `device/` unless t
 | `components/ui/` | Apple-style UI kit (`ui_*`): colours, fonts, icons, navigation, controls, lists. **Read `docs/ui.md` before building UI** |
 | `components/box/` | System library (`box_*`): storage, files, events, motion, microphone, sound, clock, screen dimming, KEY button, battery, shared settings, console. `box.h` is for apps, `box_system.h` (Wi-Fi and more) only for `os/`. **Read `docs/system.md`** |
 | `components/bui/` | Draws the platform's BUI documents with the UI kit. System only. Held to `bui/contracts/bui-fixtures/` |
+| `components/webp/` | The decoder of libwebp, copied unchanged. System only |
 | `docs/sdk.md` | Writing apps: JSON or C, and what the system offers to both. **Start here for a new app** |
 | `docs/platform.md` | mosaic as a client of the platform: BUI on the device, sign-in, what is built |
 | `docs/hardware.md` | Pins, I2C addresses and peripheral quirks. **Read before touching hardware** |

@@ -109,6 +109,7 @@ development guide, the ADRs, the decision log, build status and the local-develo
 | [Time](../mosaic/docs/time.md) | How the device knows the time, its time zone and summer time |
 | [Boot](../mosaic/docs/boot.md) | What the device does at its start, when devices are on, and what an app does when it opens |
 | [The SDK](../mosaic/docs/sdk.md) | Writing apps for mosaic: JSON or C, what the system offers to both, Battleship as an example |
+| [Baldosa on the device](../mosaic/docs/tiles.md) | The wall of tiles on mosaic, with screenshots: using it, how it loads and draws |
 | [Native modules](../mosaic/docs/modules.md) | Apps in C, such as games: events, sensors, files, packaging, crashes |
 | [UI kit](../mosaic/docs/ui.md) | The device's design rules and components |
 | [System library](../mosaic/docs/system.md) | Storage, sound, clock, Wi-Fi; operating the board from a computer |
@@ -188,6 +189,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0058](adr/0058-the-clock-sets-itself.md) | mosaic's clock sets itself, with the platform's time and the country of the request | Accepted |
 | [0059](adr/0059-devices-in-other-apps.md) | mosaic's devices reach other apps with their own token, for the few calls an app has for devices; Tasks is the first | Accepted; amends 0049 |
 | [0060](adr/0060-mosaic-app-versions-published-by-an-admin.md) | mosaic's store has JSON and C apps, releases upload versions, an admin publishes them, and a device's own changes win | Accepted; amends 0050 and 0056; built |
+| [0061](adr/0061-modules-read-the-public-bucket.md) | mosaic's apps in C read the public bucket through the system, which decodes WebP; the wall of tiles is the first | Accepted; builds on 0011 and 0056 |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).

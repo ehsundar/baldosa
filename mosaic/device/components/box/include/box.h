@@ -19,7 +19,7 @@ extern "C" {
 // were built with. Add 1 whenever something is added, so that older systems refuse newer apps.
 // After an incompatible change, such as a removed function, a changed struct or another LVGL
 // version, also set BOX_API_OLDEST to the new number: all older apps then need to be rebuilt.
-#define BOX_API        9
+#define BOX_API        10
 #define BOX_API_OLDEST 1
 
 // ---- Start -----------------------------------------------------------------------------------
@@ -213,6 +213,17 @@ bool box_server_ask(const char *path, box_values_t *body, box_answer_cb_t on_ans
 
 // The same with a file, which is taken over and freed. `type` is a constant such as "audio/wav".
 bool box_server_send(const char *path, void *data, size_t size, const char *type, box_answer_cb_t on_answer, void *user_data);
+
+// ---- Public files of the platform ---------------------------------------------------------------
+
+// What everybody may read, by its path in the public bucket, such as "tiles/world.json". Needs no owner. Not for an app's
+// own files: use box_file_load(). Answers come as above: `status` is 0 without a network and 404 if there is no such file.
+bool box_public_ask(const char *path, box_answer_cb_t on_answer, void *user_data);
+
+// A picture (WebP), cropped to a square and scaled to `side` pixels (at most 480). `pixels` are RGB565, row by row, and
+// yours to free() with status 200. Otherwise NULL, with status 415 if it is not such a picture.
+typedef void (*box_picture_cb_t)(int status, uint16_t *pixels, void *user_data);
+bool box_public_picture(const char *path, int side, box_picture_cb_t on_picture, void *user_data);
 
 // ---- Motion -----------------------------------------------------------------------------------
 

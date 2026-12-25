@@ -149,6 +149,7 @@
       ]
     },
     "account": { "functions": ["box_owner"] },
-    "server": { "functions": ["box_server_ask", "box_server_send"] }
+    "server": { "functions": ["box_server_ask", "box_server_send"] },
+    "public": { "functions": ["box_public_ask", "box_public_picture"] }
   }
 }
