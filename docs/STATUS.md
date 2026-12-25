@@ -103,7 +103,7 @@ just dev                                 # API on :8080 (dev sign-in on) + web o
   sweep, media).
 - Backups: `just backup-rehearse`; gateway validation: `just caddy-check`.
 
-## Audit of the whole platform — 2026-12-24 (not released)
+## Audit of the whole platform — 2026-12-24 (v0.1.20)
 
 Every app tried as people with each role on the local stack. Fixed: reminders that a rental is about to end were refused by messaging for every tile
 with a negative coordinate (the template asked for `x`, `y` ≥ 0), and each refused one held up that person's later messages; a tile that is paid for
