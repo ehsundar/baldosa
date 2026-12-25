@@ -30,7 +30,7 @@ gantt
 - [x] Product definition, architecture, ADRs, runbooks
 - [x] Decide client strategy (native per platform) and SDUI approach (own protocol, BUI)
 - [x] GitHub Actions: `fmt` / `clippy` / `sqlx check` / `tsc` / lint (`.github/workflows/server.yml`, `web.yml`)
-- [ ] Git remote and `main` branch protection — *needs a human (GitHub account); see [STATUS](../../docs/STATUS.md)*
+- [x] Git remote (public on GitHub); `main` has no protection, since one person pushes to it
 - [x] `tiles/server/` workspace skeleton: `tiles-core`, `baldosa-ui`, `baldosa-api` with `/healthz`, config, tracing, Postgres, first migration
 - [x] `tiles/contracts/` generation and CI diff check
 - [x] `tiles/clients/web` skeleton: Vite + Lit + a WebGL2 canvas drawing a test pattern
@@ -81,7 +81,7 @@ gantt
 - [x] Invalidation keys wired from actions to grid chunks (server: `invalidate` + `published` on every rental, listing and moderation action)
 
 - [x] Ads are CMS documents (ADR-0029): made, edited and uploaded in the CMS, attached with `rental.attach_ad`, projected and rendered by Baldosa from the bus; the tile sheet from the CMS
-- [ ] Baldosa's publisher outbox on the bus (ADR-0029, deferred)
+- [x] Baldosa's publisher outbox on the bus (ADR-0041)
 
 **Done when:** ten friends have rented and filled tiles. 🎉 **v1 (web)**
 

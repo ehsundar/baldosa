@@ -8,13 +8,16 @@ them, wherever they live.
 
 Each module's documents live in its own `docs/` folder, next to its code, so they move (or go) with it;
 its runbooks sit in `<module>/docs/runbooks/`. This folder keeps what belongs to no single module: the
-development guide, the ADRs, the decision log, build status and the local-development runbook.
+development guide, the ADRs, the decision log, the status, the board, the history and the local-development runbook.
 
 ### Platform-wide (this folder)
 
 | Document | What it answers |
 |---|---|
-| [Development](development.md) | Repo layout, tooling, conventions, local setup |
+| [Status](STATUS.md) | What exists and runs today, on one page |
+| [Board](board.md) | Every pending task, with a number: doing, waiting on the owner, next, later |
+| [History](history.md) | What was built when, and how it was checked |
+| [Development](development.md) | Repo layout, tooling, conventions, how a change is made, local setup |
 | [Baldosa logo](baldosa-logo/README.md) | The brand: symbol, name, favicon and app icons, and which one goes where |
 
 ### Baldosa, the tile wall (`tiles/docs/`)
@@ -194,7 +197,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0062](adr/0062-one-editor-in-bui.md) | One rich-text editor in BUI for every app, configured by the server, with Markdown as the stored format | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
-[decision log](decision-log.md); build progress is in [STATUS.md](STATUS.md).
+[decision log](decision-log.md).
 
 ## Runbooks (procedures)
 

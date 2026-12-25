@@ -132,6 +132,11 @@ dev_auth = true` in `config/dev.toml`).
 | `just seed` | Seed a demo world and publish it to MinIO (`just seed --reset` recreates it), see [Development §6](../development.md#6-seed-data) |
 | `just test` | Rust unit + integration tests against the local dev database (`sqlx::test` makes and drops a database per test), plus web tests when present. The MinIO end-to-end test uses a throw-away bucket and is skipped with a note when MinIO is down; `REQUIRE_MINIO_TESTS=1` makes that a failure |
 | `just check` | fmt + clippy (whole workspace) + every app's sqlx cache check + contracts diff + web typecheck/lint (same as CI) |
+| `just check-changed [base]` | Only the checks and tests of what changed since `origin/main`, and of what depends on it (`--list` to see them) |
+| `just test-device` | The device's tests that run on this computer (part of `just test`) |
+| `just state` | What is not committed, pushed or released; the last deploys; disk |
+| `just worktree <name>` / `just worktree-done <name>` | A second folder for a parallel session, almost free of disk space / merge it into `main` and remove it ([Development §4](../development.md#how-a-change-is-made)) |
+| `just tidy` | Remove old build files from `target/` (`--all`: all of them) |
 | `just gen` | Regenerate `tiles/contracts/` from the server, then client types when `tiles/clients/web` exists |
 | `just gen-check` | Fail if committed `tiles/contracts/` differ from the generated ones |
 | `just sqlx-prepare [app…]` | Refresh each app's `.sqlx/` offline cache after changing a query (commit the result); `--check` only compares |

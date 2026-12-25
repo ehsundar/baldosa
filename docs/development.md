@@ -26,7 +26,9 @@ One repository for everything on `baldosa.app` ([ADR-0019](adr/0019-native-proce
 ├── justfile                         # task runner: just dev, just test, just gen, just release …
 ├── package.json  pnpm-workspace.yaml  pnpm-lock.yaml   # web workspace: bui/web and the apps on it
 ├── .env.example                     # local env (cp to .env, git-ignored)
-├── docs/                            # index of every doc, ADRs, decision log, cross-module docs (this folder)
+├── docs/                            # index of every doc, status, board, history, ADRs, cross-module docs (this folder)
+├── scripts/                         # behind `just check-changed`, `worktree`, `tidy` and `state`, with their tests
+├── .claude/                         # skills (how work is done here), the reviewer agent, the commit guard, preview servers
 ├── <module>/docs/                   # each module's own design docs, runbooks in <module>/docs/runbooks/
 ├── bui/                             # BUI, shared by every app (ADR-0020)
 │   ├── rust/                        # crate `bui`: protocol types, builders, capabilities, validation, schema, fixtures
@@ -150,17 +152,36 @@ deterministic (`bui::contracts::render`).
 ## 4. Conventions
 
 - **Commits:** Conventional Commits (`feat(grid): …`, `fix(ledger): …`, `feat(bui): …`, `docs: …`).
-- **Branches:** short-lived feature branches → PR → squash merge into `main`. `main` is always deployable.
+- **Branches:** one, `main`, always deployable; no PRs. A session that writes code while another one does uses `just worktree` (below).
 - **Decisions:** anything hard to reverse gets an ADR in `docs/adr/`.
 - **SQL:** plain SQL only, no ORM or query builder ([ADR-0009](adr/0009-sql-first-no-orm.md)). Queries live in
   repository modules or `.sql` files; values are always bound parameters.
 - **BUI changes:** new component/action = protocol doc update + Rust type + fixture + renderer on every live
-  client in the same PR (or behind a capability flag with a fallback).
+  client in the same change (or behind a capability flag with a fallback).
 - **Errors (Rust):** `thiserror` for domain errors, mapped to API errors / `ActionResult` in one place.
 - **No floats for money.** No `unwrap()` outside tests and start-up.
 - **Tests:** domain logic → unit tests; repositories, screens and actions → integration tests against a real
   Postgres (`sqlx::test` gives each test an isolated database).
 - **Clients hold no business logic.** If a client needs to decide something, the server should send it.
+
+### How a change is made
+
+The steps are skills in `.claude/skills/`, so that every session on every machine works the same way:
+
+| Skill | What it does |
+|---|---|
+| `feature` | Idea → short design → the owner's go → build → `just check-changed` → try it on the screen → the `reviewer` agent → docs and board → commit on `main` |
+| `release` | Only when the owner asks: `just ci`, version, tag, push, watch the deploy, look at the live site, what is left for the owner |
+| `board` | Where the work stands (`just state`) and the pending tasks in [board.md](board.md) |
+| `adr` | Writes a decision down |
+
+- **`just check-changed`** runs the checks and tests of what changed since `origin/main` and of what depends on it. `just ci` is the full run.
+- **`just worktree <name>`** makes a second folder with a branch, for a session that writes while another one does; **`just worktree-done <name>`** puts
+  its commits on `main` and removes it. On macOS it costs about 0.1 GB, because `target/` is an APFS clone, against 12 GB for a build from nothing.
+  Two folders must never share one `target/`. The development database is shared, so a change with a migration stays in the main folder.
+- **`just tidy`** gives disk space back: `target/` grows by several GB on a busy day.
+- **The commit guard** (`.claude/hooks/guard-commit.py`) refuses `git add -A` and `git commit -a` in the main folder, where another session may have
+  unfinished files. It and the scripts have tests: `python3 scripts/test_scripts.py`.
 
 ## 5. Local environment
 

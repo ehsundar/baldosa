@@ -11,7 +11,7 @@ UI **BUI** (`bui/`), the shared **bus** (`bus/`: pub/sub, retries and schedules 
 VM's configuration (`platform/`), the landing page (`landing/`) and **mosaic** (`mosaic/`: the platform on an ESP32-S3
 touchscreen box, firmware in C with its own toolchain and rules, `mosaic/CLAUDE.md`, ADR-0047). The docs are the source of truth: each
 module's live in its own `<module>/docs/` (runbooks in `<module>/docs/runbooks/`), and `docs/` keeps only what
-spans modules (development guide, ADRs, decision log, STATUS, local-development runbook). Read
+spans modules (development guide, ADRs, decision log, status, board, history, local-development runbook). Read
 `docs/README.md` (the index of every doc) first, then the docs relevant to your task. The decisions below are Baldosa's unless they say otherwise.
 
 ## Non-negotiable decisions (see `docs/adr/`)
@@ -122,9 +122,23 @@ it when the disk fills), no `just dev` (it starts every app), stop the dev conta
   when you are done, and stop anything else you started.
 - Work lives in `/root/code/baldosa` on the VM and `~/Work/ehsundar/baldosa` on the laptop.
 
+## How work is done
+
+- **Skills** (`.claude/skills/`): `feature` for building or changing anything, `release` when the owner asks for a release,
+  `board` for "what is left?" and "is it live?", `adr` for decisions. Follow them without being told to.
+- **Pending tasks are on `docs/board.md`** and nowhere else (`B-12`). `docs/STATUS.md` is one page on what exists now;
+  `docs/history.md` is the record. What you leave open goes on the board before you finish.
+- **A change is done** when `just check-changed` passes, it was tried on the screen, the `reviewer` agent found nothing that
+  must be fixed (small changes: your own look at the diff), and docs and board are right.
+- **Disk is scarce** on the laptop: never build in a worktree that `just worktree` did not make, and run `just tidy` below
+  15 GiB free (`just state` shows it).
+
 ## Git
 
-- **One branch: `main`.** No feature branches, worktrees or PRs: commit straight to `main`. Start with
+- **One branch: `main`.** No feature branches or PRs: commit straight to `main`. The one exception: when another
+  session is writing in the main folder, work in `just worktree <name>` and finish with `just worktree-done <name>`.
+  In the main folder add files by name (a hook refuses `git add -A` and `commit -a`), and never stash, reset or
+  restore files that you did not change. Start with
   `git pull --ff-only` (the other machine may have pushed), commit in small steps once the checks for what
   changed pass, and push only when the owner asks. Pushes to `main` run no CI (`just ci` runs the same checks locally). Pushing
   a `v*` tag checks, builds and deploys production on GitHub (ADR-0052; fallback: `just release`), so never push a tag or release unless the owner asks.
@@ -135,6 +149,6 @@ it when the disk fills), no `just dev` (it starts every app), stop the dev conta
 
 ## Commands (once the skeleton exists)
 
-`just setup` · `just dev` · `just serve <app…>` · `just test` · `just check` · `just gen` · `just migrate` ·
+`just setup` · `just dev` · `just serve <app…>` · `just check-changed` · `just test` · `just check` · `just ci` · `just state` · `just gen` · `just migrate` ·
 `just seed` · `just dev-user <email> <role>` · `just run <app> …` — see `docs/development.md` and
 `docs/runbooks/local-development.md`.

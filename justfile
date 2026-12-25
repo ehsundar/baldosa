@@ -301,10 +301,40 @@ test:
     DATABASE_URL="{{ mosaic_db }}" cargo test -p mosaic
     pnpm -C bui/web test
     pnpm -C tiles/clients/web test
+    just test-device
 
 # Format Rust code (the whole workspace).
 fmt:
     cargo fmt --all
+
+# Checks and tests only for what changed since origin/main, and for what depends on it (scripts/check-changed.py).
+# `just check-changed --list` only says what would run; `just check-changed HEAD` looks at uncommitted work alone.
+check-changed *args:
+    @python3 scripts/check-changed.py {{ args }}
+
+# The tests of the device's code that run on this computer (mosaic/docs/development.md): the system, its libraries, the apps in C.
+test-device:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    # From ESP-IDF's component manager, not in Git: `just device build os` fetches it.
+    if [ ! -d mosaic/device/os/managed_components ]; then echo "NOT RUN: the device's tests (no mosaic/device/os/managed_components)"; exit 0; fi
+    for t in $(cd mosaic/device && ls -d os/test components/*/test apps/*/test); do just device test "$(basename "$(dirname "$t")")"; done
+
+# A second folder for a session that writes code while another one does; costs almost no disk (scripts/worktree.sh).
+worktree name:
+    @scripts/worktree.sh new {{ name }}
+
+# Merge that folder's commits into main (fast-forward only) and remove it.
+worktree-done name:
+    @scripts/worktree.sh done {{ name }}
+
+# Give disk space back: old build files (scripts/tidy.sh). `just tidy --all` removes all of target/.
+tidy *args:
+    @scripts/tidy.sh {{ args }}
+
+# Where the work stands: uncommitted, not pushed, not released, the last deploys, worktrees, disk.
+state:
+    @scripts/state.sh
 
 # Production builds of every web app (what deploy.yml ships); catches build-only errors.
 build-web:

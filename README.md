@@ -152,7 +152,7 @@ Then open <http://localhost:8000/tiles/>. Signing in takes any email address and
 | `platform/`, `landing/` | The server's configuration and releases; the front page | [Infrastructure](platform/docs/infrastructure.md) |
 
 The [documentation index](docs/README.md) lists everything, the [ADRs](docs/adr/) say why it is built this way, and
-[STATUS](docs/STATUS.md) says what is built and deployed.
+[STATUS](docs/STATUS.md) says what is built and deployed, and the [board](docs/board.md) what is next.
 
 ## Licence
 
