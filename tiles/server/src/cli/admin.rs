@@ -106,6 +106,7 @@ pub async fn run(
         AdminCommand::World { .. }
         | AdminCommand::Publish { .. }
         | AdminCommand::Media { .. }
+        | AdminCommand::Samples { .. }
         | AdminCommand::Listing { .. }
         | AdminCommand::Sweep => {
             bail!("handled by main")

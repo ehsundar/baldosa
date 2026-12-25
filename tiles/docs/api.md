@@ -221,6 +221,7 @@ For scripting and emergencies the server binary has subcommands that call the sa
 baldosa tiles admin grant --email ana@example.com --amount 200 --memo "Welcome" [--idempotency-key K]
 baldosa tiles admin user show|suspend|reactivate ana@example.com   # reinstate = reactivate
 baldosa tiles admin world grow --east 8 --south 4
+baldosa tiles admin samples put|remove    # sample tiles for a new wall (tiles/docs/samples.md)
 baldosa tiles admin listing hide|unhide <listing_id>
 baldosa tiles admin sweep                 # one rental sweeper pass (serve's bus runs it every sweeper.interval_secs)
 baldosa tiles admin publish --all          # rebuild every bucket object from the database, under new keys

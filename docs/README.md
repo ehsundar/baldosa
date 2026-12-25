@@ -32,6 +32,7 @@ development guide, the ADRs, the decision log, the status, the board, the histor
 | [API](../tiles/docs/api.md) | HTTP endpoints (draft) |
 | [Auth](../tiles/docs/auth.md) | How Baldosa learns who is signed in (gateway headers), roles, suspension |
 | [Published content](../tiles/docs/published-content.md) | Process on write, read from the bucket: layout, documents, publisher, unpublishing |
+| [Sample tiles](../tiles/docs/samples.md) | The sample wall: what it shows, hanging it in production, taking it away |
 | [Limits](../tiles/docs/limits.md) | Every upper cap in one place (generous defaults, config-driven) |
 | [Roadmap](../tiles/docs/roadmap.md) | Milestones in build order |
 

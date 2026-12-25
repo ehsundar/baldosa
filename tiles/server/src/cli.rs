@@ -8,6 +8,7 @@
 //! baldosa tiles admin world [show|grow …]      world bounds
 //! baldosa tiles admin grant --email E --amount N --memo M   coins into a member's platform wallet
 //! baldosa tiles admin user show|suspend|reactivate USER     users (email or id)
+//! baldosa tiles admin samples put|remove       sample tiles for a new wall
 //! baldosa tiles admin media cleanup            media upkeep
 //! baldosa tiles admin listing hide|unhide ID   listing moderation
 //! baldosa tiles admin sweep                    one rental sweeper pass
@@ -29,6 +30,7 @@ use crate::{
     publisher::Publisher,
     rentals,
     repo::world,
+    samples,
     seed::{self, SeedOptions},
     storage::Storage,
 };
@@ -110,6 +112,11 @@ pub enum AdminCommand {
     /// Run one rental sweeper pass: ended rentals enter their grace window (their tiles leave the
     /// wall), rentals past it expire. `serve` runs it every `sweeper.interval_secs`.
     Sweep,
+    /// Sample tiles, so that a new wall is not empty (`tiles/docs/samples.md`).
+    Samples {
+        #[command(subcommand)]
+        command: SamplesCommand,
+    },
     /// Media upkeep: run the cleanup now (`media/docs/media-pipeline.md`).
     Media {
         #[command(subcommand)]
@@ -128,6 +135,19 @@ pub enum AdminCommand {
         #[arg(long)]
         restore_missing: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SamplesCommand {
+    /// Grow the world to the picture's size if it is smaller, hang the sample tiles where nobody rents a
+    /// tile, and publish the wall. If they are there already, only publish.
+    Put {
+        /// How long they stay.
+        #[arg(long, default_value_t = 3650, value_parser = clap::value_parser!(u32).range(1..=36500))]
+        days: u32,
+    },
+    /// Take every sample tile off the wall and delete it. Nobody else's tile is touched.
+    Remove,
 }
 
 #[derive(Debug, Subcommand)]
@@ -295,6 +315,36 @@ pub async fn run(config: Config, command: Command) -> anyhow::Result<ExitCode> {
                     w.version,
                     w.updated_at
                 );
+            }
+        }
+        Command::Admin {
+            command: AdminCommand::Samples { command },
+        } => {
+            let pool = db::connect(&config.database)
+                .await
+                .context("connecting to the database")?;
+            match command {
+                SamplesCommand::Put { days } => {
+                    let store = Storage::new(&config.storage).public();
+                    let r = samples::put(&pool, store, &config, days).await?;
+                    if r.created {
+                        println!("hung {} sample tiles ({} pictures)", r.tiles, r.pictures);
+                    } else {
+                        println!(
+                            "no sample tiles hung: they are there already, or no place is free"
+                        );
+                    }
+                    println!(
+                        "published {} objects: {}/{}",
+                        r.objects,
+                        config.public_base_url(),
+                        crate::published::WORLD_KEY
+                    );
+                }
+                SamplesCommand::Remove => {
+                    let tiles = samples::remove(&pool, &config).await?;
+                    println!("removed {tiles} sample tiles; the running app publishes the change");
+                }
             }
         }
         Command::Admin {

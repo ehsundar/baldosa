@@ -8,7 +8,7 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Doing
 
-Nothing.
+- **B-12** · tiles · the live wall is not empty: the [sample tiles](../tiles/docs/samples.md) are built; left: a release, then `platform run tiles admin samples put` on the VM
 
 ## Waiting on the owner
 
@@ -27,7 +27,6 @@ Nothing.
 
 ## Next
 
-- **B-12** · tiles · the live wall is not empty: some first tiles, before the site is shown around
 - **B-13** · tiles, identity · the missing rate limits are enforced, before sign-up is advertised
 - **B-14** · web · Tasks, CMS, store, admin and mosaic's website have tests for what they decide themselves, starting with the CMS
 - **B-15** · todos · task descriptions use the new editor ([ADR-0062](adr/0062-one-editor-in-bui.md))

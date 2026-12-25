@@ -47,6 +47,7 @@ From the CLI (the in-app screen previews the new bounds before you confirm):
 ```bash
 platform run tiles admin world            # show bounds and version
 platform run tiles admin world grow --east 8 --south 4
+platform run tiles admin samples put     # sample tiles on a new wall (samples.md); `remove` takes them away
 ```
 
 Each edge grows by at most `limits.world.grow_per_edge_max` tiles, up to `limits.world.max_width/height`.

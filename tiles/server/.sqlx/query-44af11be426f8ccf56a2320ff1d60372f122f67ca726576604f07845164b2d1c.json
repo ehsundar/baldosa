@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO images (id, owner_id, status, accent_color, original_width, original_height, ready_at)\n         SELECT id, $3, 'ready', accent, $4, $4, now()\n         FROM UNNEST($1::uuid[], $2::text[]) AS t (id, accent)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray",
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "44af11be426f8ccf56a2320ff1d60372f122f67ca726576604f07845164b2d1c"
+}

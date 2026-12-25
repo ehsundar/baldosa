@@ -1,6 +1,7 @@
 //! Domain events on Baldosa's bus (ADR-0029, `bus/docs/bus.md`): every change Baldosa makes to rentals,
 //! listings' moderation and reports is published in the transaction that makes it, so a message exists if and only if the
-//! change committed. Nothing subscribes yet; the messages are history (the admin site's Bus section) and the hook for
+//! change committed. The exception is `admin samples` (`crate::samples`), whose thousands of rentals are nobody's.
+//! Nothing subscribes yet; the messages are history (the admin site's Bus section) and the hook for
 //! later consumers (another app is reached through a subscription that calls it). Ads themselves change
 //! in the CMS; their events arrive as `cms.document.*` (`crate::ads`).
 //!

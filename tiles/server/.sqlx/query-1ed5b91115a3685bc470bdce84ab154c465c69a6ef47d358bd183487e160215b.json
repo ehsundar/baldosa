@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (SELECT count(*) FROM rentals) AS \"rentals!\", (SELECT count(*) FROM listings) AS \"listings!\",\n                  (SELECT count(*) FROM images) AS \"images!\", (SELECT count(*) FROM pass_grants) AS \"grants!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rentals!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "listings!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "images!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "grants!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "1ed5b91115a3685bc470bdce84ab154c465c69a6ef47d358bd183487e160215b"
+}

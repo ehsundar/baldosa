@@ -26,6 +26,7 @@ futures.workspace = true
 hmac.workspace = true
 image.workspace = true
 reqwest.workspace = true
+resvg.workspace = true
 schemars = { workspace = true, features = ["uuid1"] }
 serde.workspace = true
 serde_json.workspace = true

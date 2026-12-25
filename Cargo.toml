@@ -50,6 +50,7 @@ hmac = "0.13"
 http-body-util = "0.1"
 insta = { version = "1", features = ["json", "redactions"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+resvg = { version = "0.51", default-features = false }
 webp = { version = "0.3", default-features = false }
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2"] }
 rsa = { version = "0.9", features = ["getrandom"] }
@@ -102,6 +103,10 @@ opt-level = 3
 [profile.dev.package.image-webp]
 opt-level = 3
 [profile.dev.package.libwebp-sys]
+opt-level = 3
+[profile.dev.package.resvg]
+opt-level = 3
+[profile.dev.package.tiny-skia]
 opt-level = 3
 
 # Debug info dominates target/ size (aws-sdk, sqlx…); keep backtraces for our crates only.

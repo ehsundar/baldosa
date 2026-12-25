@@ -24,6 +24,7 @@ pub mod ratelimit;
 pub mod rentals;
 pub mod repo;
 pub mod routes;
+pub mod samples;
 pub mod seed;
 pub mod storage;
 pub mod store;
