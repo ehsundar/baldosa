@@ -483,6 +483,11 @@ every app and offered firmware 28; the one before, v0.1.13, failed while buildin
   accepted defaults for every open question, document formats, lock orders, idempotency semantics, voucher
   rules, the upload contract, rate-limit behaviour and dev-profile build settings.
 
+## The editor — 2026-12-25
+
+[ADR-0062](adr/0062-one-editor-in-bui.md), [The editor](../bui/docs/editor.md): BUI 1.5 has the island `editor`, and the CMS edits whole pages
+in it, with autosave and picture uploads. Tried locally at `/c/` and in the admin site. Not released; Tasks does not use it yet.
+
 ## Known issues and limitations
 
 - **Rate limits partly enforced:** upload slots and the store's voucher redemption (per member and per address)

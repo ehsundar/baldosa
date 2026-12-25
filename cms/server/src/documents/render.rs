@@ -11,14 +11,16 @@ use bui::{
     islands::{ColourPickerProps, ImageUploadProps, TilePreviewProps},
     validate::{UrlUse, check_url},
 };
-use bui_server::markdown;
 use serde_json::Value;
 use uuid::Uuid;
 
 use super::repo::{Doc, ImageRow};
 use crate::{
     config::Config,
-    content::{policy, render::rfc3339},
+    content::{
+        policy,
+        render::{prose, rfc3339},
+    },
     templates::{Field, FieldType, NodeKind, Template, validate},
 };
 
@@ -155,7 +157,7 @@ pub fn body(config: &Config, v: &View<'_>) -> Vec<Component> {
             }
             NodeKind::Markdown => {
                 if let Some(s) = str_of(doc, field) {
-                    out.extend(markdown::to_components(s, config.public_host()));
+                    out.extend(prose(config, s));
                 }
             }
             NodeKind::Link => {
@@ -376,7 +378,23 @@ fn input(config: &Config, f: &Field, values: &Params) -> Component {
             }
             s.into()
         }
-        FieldType::LongText | FieldType::Markdown => {
+        FieldType::Markdown => {
+            let mut e = editor(f.name.clone(), f.label.clone())
+                .value(value_text(values, &f.name))
+                .max_len(f.max_chars(limits))
+                .lines(f.lines.unwrap_or(5));
+            if f.required {
+                e = e.required();
+            }
+            if let Some(h) = &f.help {
+                e = e.help(h.clone());
+            }
+            if let Some(p) = &f.placeholder {
+                e = e.placeholder(p.clone());
+            }
+            e.into()
+        }
+        FieldType::LongText => {
             let mut a = text_area(f.name.clone(), f.label.clone())
                 .value(value_text(values, &f.name))
                 .max_len(f.max_chars(limits))
@@ -386,8 +404,6 @@ fn input(config: &Config, f: &Field, values: &Params) -> Component {
             }
             if let Some(h) = &f.help {
                 a = a.help(h.clone());
-            } else if f.kind == FieldType::Markdown {
-                a = a.help("Markdown: **bold**, *italic*, lists and links.");
             }
             if let Some(p) = &f.placeholder {
                 a = a.placeholder(p.clone());

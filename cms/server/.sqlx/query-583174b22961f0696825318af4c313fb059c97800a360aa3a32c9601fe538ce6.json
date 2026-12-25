@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, owner_id, status, failure_reason, accent_color, master_sha256, withdrawn_at\n         FROM images WHERE id = ANY($1)",
+  "query": "SELECT id, owner_id, shape, status, failure_reason, accent_color, master_sha256, withdrawn_at\n         FROM images WHERE id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "shape",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "shape"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "failure_reason",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "accent_color",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "master_sha256",
         "type_info": "Text",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "withdrawn_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -90,11 +101,12 @@
       false,
       false,
       false,
+      false,
       true,
       true,
       true,
       true
     ]
   },
-  "hash": "e0c4f1cab6960c7ee69dc14a04bdfbfd7754de9a21c740dafe1d51145b1c360b"
+  "hash": "583174b22961f0696825318af4c313fb059c97800a360aa3a32c9601fe538ce6"
 }

@@ -5,11 +5,11 @@
 //! | `/admin` | root | spaces with page counts; recent changes |
 //! | `/admin/spaces/{space}` | push | the space's pages with their state |
 //! | `/admin/spaces/{space}/new` | sheet | a new page: kind, path, title, summary |
-//! | `/admin/pages/{id}` | push | the editor: state, details, blocks, publish |
+//! | `/admin/pages/{id}` | push | the editor: state, the page's text (saved while people write), publish |
 //! | `/admin/pages/{id}/details` | sheet | kind, path, title, summary |
 //! | `/admin/pages/{id}/settings` | sheet | who may read it (public or restricted) |
 //! | `/admin/pages/{id}/people` | push | the people it is shared with; add or remove someone |
-//! | `/admin/pages/{id}/blocks/{n}`, `…/blocks/new?type=` | sheet | one block; move, delete |
+//! | `/admin/pages/{id}/blocks/{n}`, `…/blocks/new?type=` | sheet | one block, for clients without the `editor` island; move, delete |
 //! | `/admin/pages/{id}/preview` | push | the draft as readers would see it |
 //! | `/admin/pages/{id}/revisions` | push | published revisions |
 //! | `/admin/revisions/{id}` | push | one revision; restore it to the draft |
@@ -18,14 +18,16 @@ use std::collections::BTreeMap;
 
 use bui::{
     Action, ChoiceStyle, Component, DateStyle, DisplayValue, Icon, Presentation, Screen, TextStyle,
-    TextTone, Tone, build::*,
+    TextTone, Tone,
+    build::*,
+    islands::{EditorFieldKind, EditorImages},
 };
 use uuid::Uuid;
 
 use super::key;
 use crate::{
     content::{
-        Block, Entry, Kind, Layout, SITE, Visibility, excerpt,
+        Block, Entry, Kind, Layout, SITE, Visibility, body, excerpt,
         render::{self, PageView, page_key, rfc3339},
         repo,
     },
@@ -48,7 +50,7 @@ pub async fn build(
         ["admin"] => home(ctx).await,
         ["admin", "spaces", space] => space_pages(ctx, space).await,
         ["admin", "spaces", space, "new"] => new_page(ctx, space).await,
-        ["admin", "pages", id] => editor(ctx, uuid(id)?).await,
+        ["admin", "pages", id] => edit_page(ctx, uuid(id)?).await,
         ["admin", "pages", id, "details"] => details(ctx, uuid(id)?).await,
         ["admin", "pages", id, "settings"] => settings(ctx, uuid(id)?).await,
         ["admin", "pages", id, "people"] => people(ctx, uuid(id)?).await,
@@ -281,7 +283,7 @@ async fn new_page(ctx: &Ctx, space: &str) -> Result<Screen, ApiError> {
     )
 }
 
-async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
+async fn edit_page(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
     let config = ctx.config();
     let p = page_or_404(ctx, id).await?;
     let space = repo::space(ctx.db(), &p.space_id)
@@ -306,11 +308,6 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
             Action::navigate(format!("/admin/pages/{id}/people")),
         )
         .icon(Icon::User),
-        menu_item(
-            "Preview draft",
-            Action::navigate(format!("/admin/pages/{id}/preview")),
-        )
-        .icon(Icon::Show),
         menu_item(
             format!("Revisions ({})", p.revisions),
             Action::navigate(format!("/admin/pages/{id}/revisions")),
@@ -409,6 +406,158 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         );
     }
 
+    let mut body = ui![state];
+    if restricted {
+        body.push(
+            banner(
+                Tone::Info,
+                "Only editors and the people it is shared with can read it, after signing in. It is not listed anywhere.",
+            )
+            .title("Restricted")
+            .button(button(
+                "People",
+                Action::navigate(format!("/admin/pages/{id}/people")),
+            ))
+            .into(),
+        );
+    }
+    body.push(
+        form(
+            "page",
+            ui![
+                hidden("id", id.to_string()),
+                hidden("version", i64::from(p.version)),
+                page_editor(ctx, &p),
+            ],
+        )
+        .into(),
+    );
+    let mut about = ui![key_value(facts)];
+    if !links.is_empty() {
+        about.push(list(links).into());
+    }
+    body.push(section("About this page", about).into());
+    // Never disabled: what was just typed may not be saved yet, and publishing saves it.
+    let publish = button(
+        if p.is_published() {
+            "Publish changes"
+        } else {
+            "Publish"
+        },
+        Action::submit_form("admin.page.publish", "page"),
+    )
+    .primary()
+    .icon(Icon::Check);
+    Ok(Screen::push("cms_admin_page", format!("/admin/pages/{id}"))
+        .title(p.title.clone())
+        .refresh_on([key(), page_key(id)])
+        .refresh_on_appear()
+        .toolbar(ui![
+            icon_button(
+                Icon::Show,
+                "Preview draft",
+                Action::navigate(format!("/admin/pages/{id}/preview"))
+            ),
+            menu("Page menu", menu_items)
+        ])
+        .body(body)
+        .footer(ui![publish]))
+}
+
+fn max_len(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+/// The page as one text (`crate::content::body`), saved while people write. Clients without the editor get
+/// the blocks as a list, each with a sheet of its own.
+fn page_editor(ctx: &Ctx, p: &repo::Page) -> Editor {
+    let config = ctx.config();
+    let l = &config.limits.content;
+    let field_len = max_len(l.entry_field_chars);
+    let short = |name: &str, label: &str, placeholder: &str| {
+        editor_field(name, label, EditorFieldKind::Text)
+            .placeholder(placeholder)
+            .max_len(field_len)
+    };
+    let mut e = editor("body", "Page text")
+        .value(body::to_text(&p.blocks))
+        .placeholder("Write, or type / to add something…")
+        .max_len(max_len(l.page_chars))
+        .page()
+        .autosave("admin.page.body", l.autosave_delay_ms)
+        .block(
+            editor_block("entry", body::label("entry"))
+                .description("A role, a school or a project")
+                .icon(Icon::Calendar)
+                .field(short("title", "Title", "Senior software engineer").required())
+                .field(short("org", "Organisation", "Acme"))
+                .field(short("place", "Place", "Lisbon"))
+                .field(short("start", "From", "Oct 2019"))
+                .field(short("end", "To", "now"))
+                .field(
+                    editor_field("body", "Details", EditorFieldKind::Markdown)
+                        .max_len(max_len(l.markdown_chars)),
+                ),
+        )
+        .block(
+            editor_block("tags", body::label("tags"))
+                .description("A row of short words, like skills")
+                .icon(Icon::Tag)
+                .field(short("label", "Label", "Languages"))
+                .field(
+                    editor_field("items", "Items", EditorFieldKind::List)
+                        .help("One per line, or separated by commas.")
+                        .required()
+                        .max_len(max_len(l.tag_chars))
+                        .max_items(max_len(l.tags_per_block)),
+                ),
+        )
+        .block(
+            editor_block("fragment", body::label("fragment"))
+                .description("A piece kept in one place and shown on many pages")
+                .icon(Icon::Link)
+                .field(
+                    editor_field("path", "Path", EditorFieldKind::Text)
+                        .placeholder("blocks/listing-tips")
+                        .help("A fragment of this space; its published version is shown here.")
+                        .required()
+                        .max_len(max_len(l.path_chars)),
+                ),
+        )
+        .block(
+            editor_block("bui", body::label("bui"))
+                .description("Buttons, banners and cards, as JSON")
+                .icon(Icon::Grid)
+                .field(
+                    editor_field("component", "Component (JSON)", EditorFieldKind::Component)
+                        .placeholder(r#"{"type": "banner", "tone": "info", "text": "…"}"#)
+                        .help("One component of bui/contracts/bui.schema.json; no forms or inputs.")
+                        .required(),
+                ),
+        )
+        .fallback(block_list(config, p));
+    if let Some(images) = page_images(ctx) {
+        e = e.images(images);
+    }
+    e
+}
+
+/// Picture uploads for pages, for people who may.
+fn page_images(ctx: &Ctx) -> Option<EditorImages> {
+    let l = &ctx.config().limits.images;
+    ctx.viewer
+        .as_ref()
+        .filter(|v| v.can(crate::media_routes::UPLOAD))
+        .map(|_| EditorImages {
+            endpoint: "/v1/media".into(),
+            max_bytes: l.max_original_bytes,
+            accepted_types: l.accepted_content_types.clone(),
+        })
+}
+
+/// The page's blocks one by one, for clients without the editor.
+fn block_list(config: &crate::config::Config, p: &repo::Page) -> Component {
+    let id = p.id;
     let max = config.limits.content.excerpt_chars;
     let block_rows = p
         .blocks
@@ -429,27 +578,7 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
             Presentation::Sheet,
         ))
     };
-
-    let mut body = ui![state];
-    if restricted {
-        body.push(
-            banner(
-                Tone::Info,
-                "Only editors and the people it is shared with can read it, after signing in. It is not listed anywhere.",
-            )
-            .title("Restricted")
-            .button(button(
-                "People",
-                Action::navigate(format!("/admin/pages/{id}/people")),
-            ))
-            .into(),
-        );
-    }
-    body.push(key_value(facts).into());
-    if !links.is_empty() {
-        body.push(list(links).into());
-    }
-    body.push(
+    vstack(ui![
         section(
             "Blocks",
             ui![list(block_rows).empty(
@@ -457,10 +586,7 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
                     .icon(Icon::Edit)
                     .message("Add Markdown for prose, a BUI component for anything else.")
             )],
-        )
-        .into(),
-    );
-    body.push(
+        ),
         section(
             "Add a block",
             ui![list(vec![
@@ -474,39 +600,15 @@ async fn editor(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
                 ),
                 add("tags", "Tags (skills)", Icon::Tag),
             ])],
-        )
-        .into(),
-    );
-    let mut publish = button(
-        if p.is_published() {
-            "Publish changes"
-        } else {
-            "Publish"
-        },
-        Action::call("admin.page.publish")
-            .param("id", id.to_string())
-            .param("version", i64::from(p.version)),
-    )
-    .primary()
-    .icon(Icon::Check);
-    if !p.has_changes() {
-        publish = publish.disabled();
-    }
-    Ok(Screen::push("cms_admin_page", format!("/admin/pages/{id}"))
-        .title(p.title.clone())
-        .refresh_on([key(), page_key(id)])
-        .toolbar(ui![menu("Page menu", menu_items)])
-        .body(body)
-        .footer(ui![publish]))
+        ),
+    ])
+    .into()
 }
 
 fn block_label(b: &Block) -> &'static str {
     match b {
         Block::Markdown { .. } => "Markdown",
-        Block::Bui { .. } => "BUI component",
-        Block::Fragment { .. } => "Fragment",
-        Block::Entry(_) => "Entry",
-        Block::Tags { .. } => "Tags",
+        other => body::label(other.type_name()),
     }
 }
 

@@ -282,6 +282,7 @@ pub async fn list_all(
 pub struct ImageRow {
     pub id: Uuid,
     pub owner_id: Uuid,
+    pub shape: String,
     pub status: String,
     pub failure_reason: Option<String>,
     pub accent_color: Option<String>,
@@ -295,7 +296,7 @@ pub async fn images<'e>(
 ) -> Result<Vec<ImageRow>, sqlx::Error> {
     sqlx::query_as!(
         ImageRow,
-        "SELECT id, owner_id, status, failure_reason, accent_color, master_sha256, withdrawn_at
+        "SELECT id, owner_id, shape, status, failure_reason, accent_color, master_sha256, withdrawn_at
          FROM images WHERE id = ANY($1)",
         ids
     )

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.status, i.crop, i.upload_id, u.content_type, u.actual_bytes\n         FROM images i JOIN uploads u ON u.id = i.upload_id\n         WHERE i.id = $1",
+  "query": "SELECT i.status, i.crop, i.shape, i.upload_id, u.content_type, u.actual_bytes\n         FROM images i JOIN uploads u ON u.id = i.upload_id\n         WHERE i.id = $1",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,17 @@
       },
       {
         "ordinal": 2,
+        "name": "shape",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "shape"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
         "name": "upload_id",
         "type_info": "Uuid",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "content_type",
         "type_info": "Text",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "actual_bytes",
         "type_info": "Int8",
         "origin": {
@@ -69,8 +80,9 @@
       true,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "472a597db557115ef27444fe768fbfa684dd4fbb998674a8231df5d6149e7056"
+  "hash": "d4941253624f5ad61a05454ab42c9aa46a94ea6bc212c23c2cac486ff59e3509"
 }

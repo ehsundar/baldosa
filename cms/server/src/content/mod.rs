@@ -3,6 +3,7 @@
 //! A page's body is a list of [`Block`]s stored as JSON. Clients never see blocks: [`render`] turns
 //! them into BUI components (Markdown by `bui_server::markdown`, on the server; ADR-0008).
 
+pub mod body;
 pub mod events;
 pub mod render;
 pub mod repo;

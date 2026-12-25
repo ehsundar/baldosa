@@ -37,7 +37,13 @@ service_secret = "dev-cms-service-secret"
 # Blocks in one page.
 blocks_per_page = 100
 # Characters (Unicode code points) of one Markdown block.
-markdown_chars = 50000
+markdown_chars = 100000
+# Characters of a whole page as the editor writes it: Markdown, and the other blocks as JSON.
+page_chars = 200000
+# The page editor saves the draft this long after people pause (milliseconds). One person's saves within
+# edit_session_secs are one entry in the admin home's recent changes.
+autosave_delay_ms = 1200
+edit_session_secs = 3600
 # Bytes of one `bui` block's JSON.
 bui_block_bytes = 20000
 # Characters of a title, a summary and a path; segments in a path.
@@ -64,10 +70,11 @@ tag_chars = 40
 entry_field_chars = 120
 
 [limits.api]
-# Largest request body, in bytes (a Markdown block of markdown_chars fits).
-body_bytes = 262144
-# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15).
-bui_screen_bytes = 100000
+# Largest request body, in bytes (a page of page_chars fits, also in an alphabet of 3-byte characters).
+body_bytes = 1048576
+# Largest BUI screen document, in bytes (bui/docs/server-driven-ui.md §15). The page editor's screen holds the
+# whole page as text.
+bui_screen_bytes = 1048576
 # Longest Idempotency-Key, in bytes.
 idempotency_key_max_bytes = 128
 # How long an action result is kept for replays.
@@ -163,6 +170,8 @@ max_original_megapixels   = 60
 min_crop_px               = 256
 # WebP variants shown by the CMS (and by apps until they render their own).
 variant_sizes_px          = [64, 256, 1024]
+# Widths of pictures in text, which keep their own shape; never scaled up.
+original_widths_px        = [800, 1600]
 pending_slots_per_user    = 20
 upload_slot_lifetime_secs = 900
 uploads_per_user_day      = 200

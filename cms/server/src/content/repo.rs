@@ -281,6 +281,8 @@ pub struct Locked {
     pub blocks: Json<Vec<Block>>,
     pub layout: Json<Layout>,
     pub published_revision_id: Option<Uuid>,
+    /// The draft version readers see.
+    pub published_version: Option<i32>,
     pub visibility: String,
 }
 
@@ -289,7 +291,7 @@ pub async fn lock(c: &mut PgConnection, id: Uuid) -> Result<Option<Locked>, sqlx
         Locked,
         r#"SELECT space_id, path, kind, title, summary, version,
                   blocks AS "blocks: Json<Vec<Block>>", layout AS "layout: Json<Layout>",
-                  published_revision_id, visibility
+                  published_revision_id, published_version, visibility
              FROM pages WHERE id = $1 FOR UPDATE"#,
         id
     )
@@ -558,6 +560,35 @@ pub async fn audit(
     )
     .execute(&mut *c)
     .await?;
+    Ok(())
+}
+
+/// Like [`audit`], but one person's entries for the same `action` on a page within `session_secs` are one,
+/// moved to now: the page editor saves every few seconds.
+pub async fn audit_session(
+    c: &mut PgConnection,
+    user: Uuid,
+    action: &str,
+    page: Uuid,
+    summary: &str,
+    session_secs: i64,
+) -> Result<(), sqlx::Error> {
+    let joined = sqlx::query!(
+        "UPDATE audit_log SET at = now(), summary = $4
+          WHERE id = (SELECT id FROM audit_log WHERE page_id = $3 ORDER BY at DESC, id DESC LIMIT 1)
+            AND user_id = $1 AND action = $2 AND at > now() - make_interval(secs => $5::bigint)",
+        user,
+        action,
+        page,
+        summary,
+        session_secs
+    )
+    .execute(&mut *c)
+    .await?
+    .rows_affected();
+    if joined == 0 {
+        audit(c, Some(user), action, Some(page), summary).await?;
+    }
     Ok(())
 }
 

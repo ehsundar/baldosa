@@ -206,6 +206,8 @@ pub struct ImageLimits {
     pub max_original_megapixels: u32,
     pub min_crop_px: u32,
     pub variant_sizes_px: Vec<u32>,
+    /// Widths of a picture that keeps its own shape (pages, documents' text).
+    pub original_widths_px: Vec<u32>,
     pub pending_slots_per_user: i64,
     pub upload_slot_lifetime_secs: i64,
     pub uploads_per_user_day: i64,
@@ -232,6 +234,12 @@ impl ImageLimits {
 pub struct ContentLimits {
     pub blocks_per_page: usize,
     pub markdown_chars: usize,
+    /// Characters of a whole page as the editor writes it.
+    pub page_chars: usize,
+    /// How long people pause before the page editor saves, in milliseconds.
+    pub autosave_delay_ms: u32,
+    /// Autosaves of one person within this time are one entry in the recent changes.
+    pub edit_session_secs: i64,
     pub bui_block_bytes: usize,
     pub title_chars: usize,
     pub summary_chars: usize,

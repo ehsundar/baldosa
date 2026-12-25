@@ -100,6 +100,7 @@ async fn check(
         for id in validate::image_ids(&checked.data, &f.name) {
             let ok = found.iter().find(|i| i.id == id).is_some_and(|i| {
                 owner.is_none_or(|o| i.owner_id == o)
+                    && i.shape == "square"
                     && i.status != "failed"
                     && i.withdrawn_at.is_none()
             });

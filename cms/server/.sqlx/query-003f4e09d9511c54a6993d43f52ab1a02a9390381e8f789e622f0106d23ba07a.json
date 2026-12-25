@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT i.status, i.failure_reason, i.accent_color, i.crop, i.original_width,\n                i.original_height, i.withdrawn_at, i.upload_id, u.status AS upload_status\n         FROM images i JOIN uploads u ON u.id = i.upload_id\n         WHERE i.id = $1 AND i.owner_id = $2",
+  "query": "SELECT i.status, i.failure_reason, i.accent_color, i.crop, i.original_width,\n                i.original_height, i.withdrawn_at, i.upload_id, i.shape, u.status AS upload_status\n         FROM images i JOIN uploads u ON u.id = i.upload_id\n         WHERE i.id = $1 AND i.owner_id = $2",
   "describe": {
     "columns": [
       {
@@ -93,6 +93,17 @@
       },
       {
         "ordinal": 8,
+        "name": "shape",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "shape"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "upload_status",
         "type_info": "Text",
         "origin": {
@@ -118,8 +129,9 @@
       true,
       true,
       false,
+      false,
       false
     ]
   },
-  "hash": "0ace8af7a48bfd0e19fcb1e628b0fd38ee97d0e50c76eb3f01eda294d6690012"
+  "hash": "003f4e09d9511c54a6993d43f52ab1a02a9390381e8f789e622f0106d23ba07a"
 }

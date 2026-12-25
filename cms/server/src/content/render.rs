@@ -42,13 +42,22 @@ pub async fn includes(db: &PgPool, space: &str, blocks: &[Block]) -> Result<Incl
         .collect())
 }
 
+/// Markdown as BUI, with pictures from our own storage too (plain `http` in development).
+pub fn prose(config: &Config, text: &str) -> Vec<bui::Component> {
+    markdown::to_components_with_media(
+        text,
+        config.public_host(),
+        Some(&config.public.cdn_base_url),
+    )
+}
+
 fn block_components(
     config: &Config,
     block: &Block,
     includes: Option<&Includes>,
 ) -> Vec<bui::Component> {
     match block {
-        Block::Markdown { text } => markdown::to_components(text, config.public_host()),
+        Block::Markdown { text } => prose(config, text),
         Block::Bui { component } => vec![(**component).clone()],
         Block::Fragment { path } => includes
             .and_then(|i| i.get(path))
@@ -89,7 +98,7 @@ fn entry(config: &Config, e: &Entry) -> bui::Component {
     }
     let mut parts = ui![hstack(head).spacing(Spacing::S).align(Align::Start)];
     if !e.body.trim().is_empty() {
-        parts.extend(markdown::to_components(&e.body, config.public_host()));
+        parts.extend(prose(config, &e.body));
     }
     vstack(parts).spacing(Spacing::S).into()
 }

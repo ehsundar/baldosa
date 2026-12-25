@@ -9,8 +9,8 @@ use uuid::Uuid;
 use super::{id, int, key, text, version};
 use crate::{
     content::{
-        Block, Entry, Kind, Layout, Refusal, Visibility, check_block, check_layout, check_meta,
-        check_path, events,
+        Block, Entry, Kind, Layout, Refusal, Visibility, body, check_block, check_layout,
+        check_meta, check_path, events,
         render::page_key,
         repo::{self, Meta},
     },
@@ -18,9 +18,10 @@ use crate::{
     ui::Ctx,
 };
 
-const ACTIONS: [&str; 9] = [
+const ACTIONS: [&str; 10] = [
     "admin.page.create",
     "admin.page.update",
+    "admin.page.body",
     "admin.page.publish",
     "admin.page.unpublish",
     "admin.page.delete",
@@ -83,10 +84,21 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
     let result = match action_id {
         "admin.page.create" => create(ctx, c, user, &p).await?,
         "admin.page.update" => update(ctx, c, user, &p).await?,
+        "admin.page.body" => body_save(ctx, c, user, &p).await?,
         "admin.page.publish" => {
             let page = id(&p, "id")?;
-            let locked = repo::lock(c, page).await?.ok_or(ApiError::NotFound)?;
-            let n = repo::publish(c, page, version(&p)?, Some(user))
+            let locked = lock_at(c, page, version(&p)?).await?;
+            // The page editor publishes what is on the screen, also when it has not been saved yet.
+            let draft = match p.contains_key("body") {
+                true => write_body(ctx, c, page, &locked, &text(&p, "body")?, user).await?,
+                false => locked.version,
+            };
+            if locked.published_version == Some(draft) {
+                return Ok(ActionResult::ok()
+                    .toast("Readers already see this", Tone::Neutral)
+                    .value("version", i64::from(draft)));
+            }
+            let n = repo::publish(c, page, draft, Some(user))
                 .await?
                 .ok_or_else(stale)?;
             repo::audit(
@@ -115,6 +127,7 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
             .await?;
             ActionResult::ok()
                 .toast(format!("Published revision {n}"), Tone::Positive)
+                .value("version", i64::from(draft))
                 .invalidate([key(), page_key(page), blog_key()])
         }
         "admin.page.unpublish" => {
@@ -359,6 +372,56 @@ fn layout_from(p: &Params, current: &Layout) -> Result<Layout, ActionError> {
     })
 }
 
+/// Writes the page's whole text (`crate::content::body`) as its draft; the draft's version afterwards. The
+/// same text again changes nothing.
+async fn write_body(
+    ctx: &Ctx,
+    c: &mut PgConnection,
+    page: Uuid,
+    locked: &repo::Locked,
+    body: &str,
+    user: Uuid,
+) -> Result<i32, ActionError> {
+    let blocks =
+        body::checked(ctx.config(), &locked.space_id, &locked.path, body).map_err(refused)?;
+    if blocks == locked.blocks.0 {
+        return Ok(locked.version);
+    }
+    let version = write_blocks(ctx, c, page, locked, &blocks, user).await?;
+    repo::audit_session(
+        c,
+        user,
+        "page.body",
+        page,
+        &format!("Edited {}/{}", locked.space_id, locked.path),
+        ctx.config().limits.content.edit_session_secs,
+    )
+    .await?;
+    Ok(version)
+}
+
+/// `admin.page.body`: the page editor saving while people write. Quiet: no toast, and the answer carries
+/// the new version (and the text, where it is kept in another spelling than it was sent).
+async fn body_save(
+    ctx: &Ctx,
+    c: &mut PgConnection,
+    user: Uuid,
+    p: &Params,
+) -> Result<ActionResult, ActionError> {
+    let page = id(p, "id")?;
+    let locked = lock_at(c, page, version(p)?).await?;
+    let sent = text(p, "body")?;
+    let version = write_body(ctx, c, page, &locked, &sent, user).await?;
+    let mut result = ActionResult::ok()
+        .value("version", i64::from(version))
+        .invalidate([key(), page_key(page)]);
+    let kept = body::to_text(&body::parse(&sent).unwrap_or_default());
+    if kept != sent {
+        result = result.value("body", kept);
+    }
+    Ok(result)
+}
+
 /// The block a `admin.block.save` describes.
 fn block_from(p: &Params) -> Result<Block, ActionError> {
     match text(p, "type")?.as_str() {
@@ -411,8 +474,8 @@ async fn write_blocks(
     locked: &repo::Locked,
     blocks: &[Block],
     user: Uuid,
-) -> Result<(), ActionError> {
-    repo::write_draft(
+) -> Result<i32, ActionError> {
+    let version = repo::write_draft(
         c,
         page,
         locked.version,
@@ -440,7 +503,8 @@ async fn write_blocks(
         user,
         None,
     )
-    .await
+    .await?;
+    Ok(version)
 }
 
 async fn block_save(

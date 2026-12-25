@@ -109,7 +109,9 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Cap | Default |
 |---|---|
 | Blocks per page | **100** |
-| Markdown block | 50 000 characters |
+| Markdown block / whole page (`page_chars`) | 100 000 / 200 000 characters |
+| The page editor saves after a pause of / one entry in the recent changes per | 1.2 s / 1 h |
+| Widths of pictures in text (`[limits.images] original_widths_px`) | 800, 1600 px |
 | `bui` block | 20 000 bytes of JSON |
 | Title / summary / path | 160 / 400 / 160 characters; ≤ 6 path segments |
 | Blog page / admin list / recent changes / revisions listed | 20 / 100 / 20 / 50 |
@@ -117,7 +119,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Print file name (`file_name_chars`) | 100 characters (BUI allows 120) |
 | `tags` block: items / characters each | 40 / 40 |
 | `entry` block: role, organisation, place, dates (`entry_field_chars`) | 120 characters each |
-| Request body | 256 KB (`[limits.api]`, with the BUI, idempotency caps of the other apps) |
+| Request body / BUI screen | 1 MB / 1 MB: the page editor's screen holds the whole page (`[limits.api]`, with the BUI, idempotency caps of the other apps) |
 
 **Store and wallet** (`store/server/config/default.toml`, [Store](../../store/docs/store.md) §12; override with
 `store.limits.<GROUP>.<KEY>`):

@@ -20,6 +20,9 @@ images. Decision: [ADR-0012](../../docs/adr/0012-direct-private-uploads-and-asyn
 
 ---
 
+> **Pictures in text (ADR-0062)** are the exception to the square: `complete` with `{"shape": "original"}` takes no crop, scales the
+> picture to `limits.images.original_widths_px` and makes no master. The editor uploads this way.
+
 ## 1. Buckets
 
 | Bucket | Access | Prefixes | Lifecycle |

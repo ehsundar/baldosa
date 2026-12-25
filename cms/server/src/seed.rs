@@ -1,8 +1,8 @@
 //! Showcase content (`cms seed`): the files in `seed/<space>/<path>.md`, compiled in.
 //!
 //! A file is TOML front matter between `+++` lines (`kind`, `title`, `summary`) and a body. The body
-//! is Markdown, except fenced blocks opened with ```` ```bui ```` (one BUI component as JSON) and
-//! ```` ```fragment ```` (a fragment path), which become blocks of their own. `{{origin}}` is replaced
+//! is the text of a page as the editor writes it (`crate::content::body`): Markdown, and fences for the other
+//! blocks (```` ```bui ```` with one BUI component as JSON, ```` ```fragment ```` with a path). `{{origin}}` is replaced
 //! by the configured public origin. Each page is created and published; existing pages are left alone
 //! unless `overwrite`, which writes the draft and publishes it again.
 //!
@@ -23,7 +23,7 @@ use bui::{FormValue, Params};
 use crate::{
     app::AppState,
     config::Config,
-    content::{Block, Kind, check_block, check_meta, check_path, repo},
+    content::{Block, Kind, body, check_block, check_meta, check_path, repo},
     documents::{
         actions::{self as doc_actions, Actor},
         repo as doc_repo,
@@ -174,64 +174,13 @@ pub fn parse(file: &str, origin: &str) -> anyhow::Result<SeedPage> {
     let rest = file
         .strip_prefix("+++\n")
         .context("a seed file starts with +++")?;
-    let (front, body) = rest
+    let (front, text) = rest
         .split_once("\n+++\n")
         .context("front matter ends with +++")?;
     let front: Front = toml::from_str(front).context("front matter")?;
     let kind = Kind::parse(&front.kind).context("kind is page, post or fragment")?;
 
-    let mut blocks = Vec::new();
-    let mut markdown = String::new();
-    let mut fence: Option<(&str, String)> = None;
-    let flush = |md: &mut String, blocks: &mut Vec<Block>| {
-        if !md.trim().is_empty() {
-            blocks.push(Block::Markdown {
-                text: md.trim().to_owned(),
-            });
-        }
-        md.clear();
-    };
-    for line in body.lines() {
-        match &mut fence {
-            Some((kind, buf)) => {
-                if line.trim_end() == "```" {
-                    let block = if *kind == "bui" {
-                        Block::Bui {
-                            component: serde_json::from_str(buf).context("a ```bui block")?,
-                        }
-                    } else {
-                        Block::Fragment {
-                            path: buf.trim().to_owned(),
-                        }
-                    };
-                    blocks.push(block);
-                    fence = None;
-                } else {
-                    buf.push_str(line);
-                    buf.push('\n');
-                }
-            }
-            None => match line.trim_end() {
-                "```bui" | "```fragment" => {
-                    flush(&mut markdown, &mut blocks);
-                    let kind = if line.trim_end() == "```bui" {
-                        "bui"
-                    } else {
-                        "fragment"
-                    };
-                    fence = Some((kind, String::new()));
-                }
-                _ => {
-                    markdown.push_str(line);
-                    markdown.push('\n');
-                }
-            },
-        }
-    }
-    if fence.is_some() {
-        bail!("an unclosed ```bui or ```fragment block");
-    }
-    flush(&mut markdown, &mut blocks);
+    let blocks = body::parse(text).map_err(anyhow::Error::msg)?;
     Ok(SeedPage {
         kind,
         title: front.title,

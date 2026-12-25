@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE audit_log SET at = now(), summary = $4\n          WHERE id = (SELECT id FROM audit_log WHERE page_id = $3 ORDER BY at DESC, id DESC LIMIT 1)\n            AND user_id = $1 AND action = $2 AND at > now() - make_interval(secs => $5::bigint)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67f8566e86fec369d2943bd9f885fdbc55532729b1c63713ee7f66816b9882e7"
+}

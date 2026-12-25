@@ -756,3 +756,154 @@ async fn other_peoples_names_come_from_the_people_cache(pool: PgPool) {
     let page = texts(&screen(&pool, &ben, &route).await);
     assert!(page.contains("ana.p@example.com"), "{page}");
 }
+
+/// A client with the `editor` island gets the page as one text; it saves while people write, and publishing
+/// takes what is on the screen.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_page_is_edited_as_one_text(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let ed = editor();
+    let created = act(
+        &pool,
+        &ed,
+        "admin.page.create",
+        json!({"space": "tiles", "kind": "page", "path": "help/coins", "title": "Coins"}),
+    )
+    .await;
+    let route = created["then"]["route"].as_str().unwrap().to_owned();
+    let id = route.trim_start_matches("/admin/pages/").to_owned();
+    let save = |version: i64, body: &str| json!({"id": id, "version": version, "body": body});
+
+    let text = "# Coins\n\nOne a **day**, with `code` and ~~less~~.\n\n```tags\n{\"items\":[\"a\",\"b\"],\"label\":\"Kinds\"}\n```\n\nThe end.";
+    let saved = act(&pool, &ed, "admin.page.body", save(1, text)).await;
+    assert_eq!(saved["values"], json!({"version": 2}));
+    assert!(saved.get("toast").is_none(), "autosave is quiet: {saved}");
+    // The same text again is not a new version; another spelling comes back as it is kept.
+    let same = act(&pool, &ed, "admin.page.body", save(2, text)).await;
+    assert_eq!(same["values"], json!({"version": 2}));
+    let spelled = act(
+        &pool,
+        &ed,
+        "admin.page.body",
+        save(2, &format!("{text}\n\n")),
+    )
+    .await;
+    assert_eq!(spelled["values"], json!({"version": 2, "body": text}));
+
+    // Someone else's version, and blocks that are wrong.
+    let (_, stale) = act_raw(&pool, &ed, "admin.page.body", save(1, "late")).await;
+    assert_eq!(stale["code"], "stale");
+    let (_, bad) = act_raw(
+        &pool,
+        &ed,
+        "admin.page.body",
+        save(2, "```tags\n{\"items\":[]}\n```"),
+    )
+    .await;
+    assert_eq!(
+        bad["field_errors"]["body"], "Tags: Add at least one item.",
+        "{bad}"
+    );
+
+    // The screen, for a client with the island: the text, the blocks people may add, and uploads.
+    let with_island = |route: &str| {
+        let b = with_identity(Request::get(format!("/v1/ui/screens{route}")), &ed)
+            .header("baldosa-ui", "1.5")
+            .header("baldosa-client", "web/0.1.0")
+            .header("baldosa-islands", "editor");
+        send(&pool, b.body(Body::empty()).unwrap())
+    };
+    let (_, page) = with_island(&route).await;
+    let form = page["body"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["type"] == "form")
+        .unwrap();
+    let props = &form["children"][2]["props"];
+    assert_eq!(props["value"], text);
+    assert_eq!(props["autosave"]["action_id"], "admin.page.body");
+    assert_eq!(props["images"]["endpoint"], "/v1/media");
+    let kinds: Vec<&str> = props["blocks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["type"].as_str().unwrap())
+        .collect();
+    assert_eq!(kinds, ["entry", "tags", "fragment", "bui"]);
+
+    // Publishing saves first what is not saved yet, in one step.
+    let published = act(
+        &pool,
+        &ed,
+        "admin.page.publish",
+        save(2, "Changed just now."),
+    )
+    .await;
+    assert_eq!(published["values"], json!({"version": 3}));
+    let live = screen(&pool, &VISITOR, "/mounts/tiles/pages/help/coins").await;
+    assert_eq!(
+        live["body"][0]["spans"][0]["text"], "Changed just now.",
+        "{live}"
+    );
+    // Nothing new: no second revision.
+    let again = act(
+        &pool,
+        &ed,
+        "admin.page.publish",
+        save(3, "Changed just now."),
+    )
+    .await;
+    assert_eq!(again["toast"]["text"], "Readers already see this");
+    let revisions = screen(&pool, &ed, &format!("{route}/revisions")).await;
+    assert_eq!(revisions["body"][0]["rows"].as_array().unwrap().len(), 1);
+
+    // Saves of one sitting are one entry in the recent changes.
+    for (v, t) in [(3, "a"), (4, "b"), (5, "c")] {
+        act(&pool, &ed, "admin.page.body", save(v, t)).await;
+    }
+    let edits =
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM audit_log WHERE action = 'page.body'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(edits, 2, "one before publishing, one after");
+    // An empty page is a page without blocks.
+    act(&pool, &ed, "admin.page.body", save(6, "")).await;
+    let blocks: Value = sqlx::query_scalar("SELECT blocks FROM pages WHERE path = 'help/coins'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(blocks, json!([]));
+}
+
+/// Pictures for pages: the CMS's own upload endpoints, for editors only, keeping the picture's shape.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn editors_upload_pictures_for_pages(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    let post = |who: Who, path: String, body: Value| {
+        let b = with_identity(Request::post(path), &who).header("content-type", "application/json");
+        send(&pool, b.body(Body::from(body.to_string())).unwrap())
+    };
+    let slot = json!({"content_type": "image/png", "size_bytes": 1000});
+    let uploads = "/v1/media/uploads".to_owned();
+    let (status, _) = post(VISITOR, uploads.clone(), slot.clone()).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, _) = post(member(), uploads.clone(), slot.clone()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let ed = editor();
+    let (status, up) = post(ed.clone(), uploads, slot).await;
+    assert_eq!(status, StatusCode::CREATED, "{up}");
+    assert!(up["put_url"].as_str().unwrap().contains("cms/incoming/"));
+    // A picture in its own shape has no crop.
+    let (status, _) = post(
+        ed,
+        format!(
+            "/v1/media/uploads/{}/complete",
+            up["upload_id"].as_str().unwrap()
+        ),
+        json!({"shape": "original", "crop": {"x": 0, "y": 0, "size": 300}}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

@@ -29,7 +29,7 @@ use crate::{
     app::Buckets,
     config::Config,
     documents::{events, repo},
-    media_routes::{master_key, original_key, variant_key},
+    media_routes::{Shape, master_key, original_key, variant_key},
     templates::Templates,
 };
 
@@ -133,7 +133,7 @@ pub async fn process_image(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     let s = services(ctx)?;
     let (config, buckets) = (s.config.clone(), s.buckets.clone());
     let row = sqlx::query!(
-        "SELECT i.status, i.crop, i.upload_id, u.content_type, u.actual_bytes
+        "SELECT i.status, i.crop, i.shape, i.upload_id, u.content_type, u.actual_bytes
          FROM images i JOIN uploads u ON u.id = i.upload_id
          WHERE i.id = $1",
         m.image_id
@@ -177,6 +177,9 @@ pub async fn process_image(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             size: u32::try_from(c.get("size")?.as_u64()?).ok()?,
         })
     });
+    if Shape::parse(&row.shape) == Shape::Original {
+        return scale_image(ctx, &config, &buckets, m.image_id, bytes, declared).await;
+    }
     let limits = config.limits.images.media();
     let (quality, quality_small, master_side) = (
         config.media.webp_quality,
@@ -261,6 +264,83 @@ pub async fn process_image(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     ))
 }
 
+/// [`process_image`] for a picture in text: its own shape in a few widths, no crop and no master.
+async fn scale_image(
+    ctx: &mut Ctx,
+    config: &Config,
+    buckets: &Buckets,
+    id: Uuid,
+    bytes: Vec<u8>,
+    declared: ImageFormat,
+) -> HandlerResult {
+    let limits = config.limits.images.media();
+    let widths = config.limits.images.original_widths_px.clone();
+    let (quality, quality_small, master_side_px) = (
+        config.media.webp_quality,
+        config.media.webp_quality_small,
+        config.media.master_side_px,
+    );
+    let work = tokio::task::spawn_blocking(move || {
+        process::scale(
+            &bytes,
+            &widths,
+            &Settings {
+                limits: &limits,
+                declared,
+                quality,
+                quality_small,
+                master_side_px,
+            },
+        )
+    });
+    let timeout = Duration::from_secs(config.limits.images.processing_timeout_secs);
+    let scaled = match tokio::time::timeout(timeout, work).await {
+        Err(_) => {
+            return fail(
+                ctx,
+                id,
+                "This picture took too long to process. Try a smaller one.",
+            )
+            .await;
+        }
+        Ok(Err(e)) => return Err(HandlerError::retry(e)),
+        Ok(Ok(Err(rejected))) => return fail(ctx, id, &rejected.0).await,
+        Ok(Ok(Ok(s))) => s,
+    };
+    for (width, body) in &scaled.variants {
+        buckets
+            .public
+            .put(
+                &variant_key(id, *width),
+                body.clone(),
+                WEBP,
+                CACHE_IMMUTABLE,
+            )
+            .await
+            .map_err(HandlerError::retry)?;
+    }
+    sqlx::query!(
+        "UPDATE images
+         SET status = 'ready', accent_color = $2, original_width = $3, original_height = $4,
+             settled_at = now()
+         WHERE id = $1 AND status = 'processing'",
+        id,
+        scaled.accent_color,
+        i32::try_from(scaled.width).unwrap_or(i32::MAX),
+        i32::try_from(scaled.height).unwrap_or(i32::MAX),
+    )
+    .execute(ctx.tx())
+    .await?;
+    ctx.publish(
+        bus::Message::new(IMAGE_SETTLED, json!({ "image_id": id, "status": "ready" }))
+            .key(id.to_string()),
+    )
+    .await?;
+    Ok(Outcome::done_with(
+        json!({ "accent_color": scaled.accent_color }),
+    ))
+}
+
 /// Publishes `document.saved` for `id` as it is now (its projection follows its pictures).
 pub async fn republish(
     conn: &mut sqlx::PgConnection,
@@ -314,15 +394,20 @@ pub async fn image_settled(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
     Ok(Outcome::done_with(json!({ "documents": docs.len() })))
 }
 
-/// `cms.media.cleanup`: deletes failed pictures, pictures no document has used for a while and abandoned
+/// `cms.media.cleanup`: deletes failed pictures, pictures nothing has used for a while (a picture in its own
+/// shape is used while a page's draft, one of its revisions or a document's text names it) and abandoned
 /// upload slots, objects first (a failure is retried; deleting twice is harmless).
 pub async fn cleanup(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     let s = services(ctx)?;
     let (config, buckets) = (s.config.clone(), s.buckets.clone());
     let m = &config.media;
     let images = sqlx::query!(
-        r#"SELECT i.id FROM images i
+        r#"SELECT i.id, i.shape FROM images i
            WHERE NOT EXISTS (SELECT 1 FROM document_images d WHERE d.image_id = i.id)
+             AND (i.shape = 'square' OR i.status = 'failed' OR NOT (
+                   EXISTS (SELECT 1 FROM pages p WHERE strpos(p.blocks::text, i.id::text) > 0)
+                OR EXISTS (SELECT 1 FROM page_revisions r WHERE strpos(r.blocks::text, i.id::text) > 0)
+                OR EXISTS (SELECT 1 FROM documents d WHERE strpos(d.data::text, i.id::text) > 0)))
              AND ((i.status = 'failed' AND i.created_at < now() - make_interval(days => $1::int))
                OR (i.status = 'ready' AND i.created_at < now() - make_interval(days => $2::int)))
            LIMIT 500"#,
@@ -331,8 +416,8 @@ pub async fn cleanup(ctx: &mut Ctx, _: &Delivered) -> HandlerResult {
     )
     .fetch_all(ctx.pool())
     .await?;
-    let sizes = config.limits.images.variant_sizes_px.clone();
     for i in &images {
+        let sizes = Shape::parse(&i.shape).sizes(&config.limits.images);
         let mut keys: Vec<String> = sizes.iter().map(|s| variant_key(i.id, *s)).collect();
         buckets
             .public

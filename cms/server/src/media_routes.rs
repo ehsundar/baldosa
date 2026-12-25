@@ -3,10 +3,13 @@
 //! `cms_content` mount of the app's `/v1/media/…`). Each needs `<app>.media.upload`. Processing runs on
 //! the bus ([`crate::jobs`]): `complete` publishes `media.image.submitted`.
 //!
+//! The CMS's own app (`/c/api`) has the same endpoints at `/v1/media/…`, for the pictures editors put in a
+//! page's text; they need `cms.admin.media.upload`.
+//!
 //! | Method | Path | |
 //! |---|---|---|
 //! | POST | `…/media/uploads` | `{content_type, size_bytes}` → `201 {upload_id, put_url, method, headers, expires_at}`: a presigned `PUT` to the private bucket |
-//! | POST | `…/media/uploads/{id}/complete` | `{crop?: {x, y, size}}` → `202 {image_id, status}` |
+//! | POST | `…/media/uploads/{id}/complete` | `{crop?: {x, y, size}, shape?: "square" \| "original"}` → `202 {image_id, status}`; `original` keeps the picture's own shape (pictures in text), and takes no `crop` |
 //! | GET | `…/media/images/{id}` | `{image_id, status, failure_reason?, accent_color?, urls?, crop?, original_*?}`, polled until `ready` or `failed` |
 //! | POST | `…/media/images/{id}/recrop` | `{crop}` → `202 {image_id, status}`: a new picture from the same original |
 
@@ -50,6 +53,63 @@ pub fn routes() -> Router<AppState> {
             "/v1/mounts/{app}/media/images/{id}/recrop",
             post(post_recrop),
         )
+        .route("/v1/media/uploads", post(post_upload))
+        .route("/v1/media/uploads/{id}/complete", post(post_complete))
+        .route("/v1/media/images/{id}", get(get_image))
+}
+
+/// Uploading pictures for pages, in the CMS's own app.
+pub const UPLOAD: &str = "cms.admin.media.upload";
+
+/// Path parameters of an upload endpoint: `app` when an app mounts it, none in the CMS's own app.
+#[derive(Debug, Deserialize)]
+pub struct Place {
+    #[serde(default)]
+    app: Option<String>,
+}
+
+/// [`Place`] and the upload or picture.
+#[derive(Debug, Deserialize)]
+pub struct PlaceAndId {
+    #[serde(default)]
+    app: Option<String>,
+    id: Uuid,
+}
+
+/// What a picture is cut to.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Shape {
+    /// A square, for tiles, with a master apps render from.
+    #[default]
+    Square,
+    /// Its own: only scaled, for text.
+    Original,
+}
+
+impl Shape {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Square => "square",
+            Self::Original => "original",
+        }
+    }
+
+    pub fn parse(s: &str) -> Self {
+        if s == "original" {
+            Self::Original
+        } else {
+            Self::Square
+        }
+    }
+
+    /// The nominal sizes (sides, or widths) published for it.
+    pub fn sizes(self, limits: &crate::config::ImageLimits) -> &[u32] {
+        match self {
+            Self::Square => &limits.variant_sizes_px,
+            Self::Original => &limits.original_widths_px,
+        }
+    }
 }
 
 /// The original's key in the private bucket (under the CMS's prefix).
@@ -97,6 +157,8 @@ impl From<CropBody> for Crop {
 pub struct CompleteUpload {
     #[serde(default)]
     pub crop: Option<CropBody>,
+    #[serde(default)]
+    pub shape: Shape,
 }
 
 #[derive(Debug, Deserialize)]
@@ -123,8 +185,20 @@ fn slot_lifetime(state: &AppState) -> Duration {
     )
 }
 
-/// The mounted app exists and the caller may upload there.
-async fn uploader(state: &AppState, viewer: Option<Viewer>, app: &str) -> Result<Viewer, ApiError> {
+/// The mounted app exists and the caller may upload there (or in the CMS's own app).
+async fn uploader(
+    state: &AppState,
+    viewer: Option<Viewer>,
+    app: Option<&str>,
+) -> Result<Viewer, ApiError> {
+    let Some(app) = app else {
+        let v = viewer.ok_or(ApiError::Unauthenticated)?;
+        return if v.can(UPLOAD) {
+            Ok(v)
+        } else {
+            Err(ApiError::Forbidden)
+        };
+    };
     content::repo::space(&state.db, app)
         .await?
         .filter(|s| s.mounted)
@@ -159,10 +233,10 @@ async fn lock_owner(conn: &mut PgConnection, owner: Uuid) -> Result<(), sqlx::Er
 pub async fn post_upload(
     State(state): State<AppState>,
     MaybeViewer(viewer): MaybeViewer,
-    Path(app): Path<String>,
+    Path(Place { app }): Path<Place>,
     Json(body): Json<CreateUpload>,
 ) -> Result<Response, ApiError> {
-    let user = uploader(&state, viewer, &app).await?.user_id;
+    let user = uploader(&state, viewer, app.as_deref()).await?.user_id;
     let limits = &state.config.limits.images;
     let format = rules::check_upload_request(
         &body.content_type,
@@ -301,15 +375,17 @@ async fn submit(
     owner: Uuid,
     upload: Uuid,
     crop: Option<Crop>,
+    shape: Shape,
 ) -> Result<Uuid, ApiError> {
     let id = Uuid::now_v7();
     let crop = crop.map(|c| json!({ "x": c.x, "y": c.y, "size": c.size }));
     sqlx::query!(
-        "INSERT INTO images (id, owner_id, upload_id, crop) VALUES ($1, $2, $3, $4)",
+        "INSERT INTO images (id, owner_id, upload_id, crop, shape) VALUES ($1, $2, $3, $4, $5)",
         id,
         owner,
         upload,
-        crop
+        crop,
+        shape.as_str()
     )
     .execute(&mut *conn)
     .await?;
@@ -398,11 +474,16 @@ async fn reject(state: &AppState, upload: &UploadRow, err: ApiError) -> Result<R
 pub async fn post_complete(
     State(state): State<AppState>,
     MaybeViewer(viewer): MaybeViewer,
-    Path((app, id)): Path<(String, Uuid)>,
+    Path(PlaceAndId { app, id }): Path<PlaceAndId>,
     body: axum::body::Bytes,
 ) -> Result<Response, ApiError> {
-    let user = uploader(&state, viewer, &app).await?.user_id;
+    let user = uploader(&state, viewer, app.as_deref()).await?.user_id;
     let body: CompleteUpload = json_body(&body)?;
+    if body.shape == Shape::Original && body.crop.is_some() {
+        return Err(ApiError::InvalidRequest(
+            "A picture in its own shape is not cropped.".into(),
+        ));
+    }
     let crop = body.crop.map(|c| check_crop(&state, c)).transpose()?;
     let limits = &state.config.limits.images;
     let upload = upload_of(&state.db, id)
@@ -484,7 +565,7 @@ pub async fn post_complete(
     )
     .execute(&mut *tx)
     .await?;
-    let image = submit(&mut tx, &state, user, id, crop).await?;
+    let image = submit(&mut tx, &state, user, id, crop, body.shape).await?;
     tx.commit().await?;
     Ok(accepted(image, "processing"))
 }
@@ -493,12 +574,12 @@ pub async fn post_complete(
 pub async fn get_image(
     State(state): State<AppState>,
     MaybeViewer(viewer): MaybeViewer,
-    Path((app, id)): Path<(String, Uuid)>,
+    Path(PlaceAndId { app, id }): Path<PlaceAndId>,
 ) -> Result<Response, ApiError> {
-    let user = uploader(&state, viewer, &app).await?.user_id;
+    let user = uploader(&state, viewer, app.as_deref()).await?.user_id;
     let img = sqlx::query!(
         "SELECT i.status, i.failure_reason, i.accent_color, i.crop, i.original_width,
-                i.original_height, i.withdrawn_at, i.upload_id, u.status AS upload_status
+                i.original_height, i.withdrawn_at, i.upload_id, i.shape, u.status AS upload_status
          FROM images i JOIN uploads u ON u.id = i.upload_id
          WHERE i.id = $1 AND i.owner_id = $2",
         id,
@@ -514,11 +595,8 @@ pub async fn get_image(
     }
     if ready {
         out["accent_color"] = json!(img.accent_color);
-        let urls: BTreeMap<String, String> = state
-            .config
-            .limits
-            .images
-            .variant_sizes_px
+        let urls: BTreeMap<String, String> = Shape::parse(&img.shape)
+            .sizes(&state.config.limits.images)
             .iter()
             .map(|s| (s.to_string(), state.config.variant_url(id, *s)))
             .collect();
@@ -550,10 +628,10 @@ pub async fn get_image(
 pub async fn post_recrop(
     State(state): State<AppState>,
     MaybeViewer(viewer): MaybeViewer,
-    Path((app, id)): Path<(String, Uuid)>,
+    Path(PlaceAndId { app, id }): Path<PlaceAndId>,
     Json(body): Json<Recrop>,
 ) -> Result<Response, ApiError> {
-    let user = uploader(&state, viewer, &app).await?.user_id;
+    let user = uploader(&state, viewer, app.as_deref()).await?.user_id;
     let crop = check_crop(&state, body.crop)?;
     let mut tx = state.db.begin().await?;
     lock_owner(&mut tx, user).await?;
@@ -580,7 +658,15 @@ pub async fn post_recrop(
             .map_err(|e| ApiError::InvalidRequest(sentence(&e.to_string())))?;
     }
     check_processing_cap(&mut tx, &state, user).await?;
-    let new_id = submit(&mut tx, &state, user, img.upload_id, Some(crop)).await?;
+    let new_id = submit(
+        &mut tx,
+        &state,
+        user,
+        img.upload_id,
+        Some(crop),
+        Shape::Square,
+    )
+    .await?;
     tx.commit().await?;
     Ok(accepted(new_id, "processing"))
 }

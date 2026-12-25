@@ -215,7 +215,7 @@ it asks for.
 |---|---|---|---|---|
 | `text` | string, one line | `required`, `min_len`, `max_len`, `pattern` + `pattern_message` | `text_field` | Trimmed; control characters refused |
 | `long_text` | string, plain paragraphs | as `text` | `text_area` (`lines`) | Shown as paragraphs, no markup |
-| `markdown` | string | as `text` | `text_area` | Converted on the server like a page's Markdown block; links follow the same rules |
+| `markdown` | string | as `text` | the `editor` island ([The editor](../../bui/docs/editor.md)), else `text_area` | Converted on the server like a page's Markdown block; links follow the same rules |
 | `url` | `https://…` | `required` | `text_field` keyboard `url`, pattern `^https://` | Opened untrusted unless on `public_origin` |
 | `email` | address | `required` | `text_field` keyboard `email` | Shown as `mailto:` |
 | `colour` | `#RRGGBB` (upper case) | `required` | `colour_picker` island | |

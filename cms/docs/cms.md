@@ -89,11 +89,17 @@ flowchart LR
 
 | Block | Becomes |
 |---|---|
-| `{"type": "markdown", "text": "…"}` | BUI, converted on the server (`bui_server::markdown`, shared with messaging): `#` → title, `##`+ → headline, paragraphs → `rich_text` (bold, italic, links), lists → a tight `vstack` of `rich_text` (`•`, `◦`, `1.`), quotes → `card`, code → `mono` text, `![alt](https://…)` → `image`, `---` → `divider`. Raw HTML is dropped. Links: `/route` navigates in the app showing the page; `https://` opens (trusted on `public_origin`'s host); `mailto:` opens mail; anything else stays text |
+| `{"type": "markdown", "text": "…"}` | BUI, converted on the server (`bui_server::markdown`, shared with messaging): `#` → title, `##`+ → headline, paragraphs → `rich_text` (bold, italic, crossed out, code, links), lists → a tight `vstack` of `rich_text` (`•`, `◦`, `1.`), quotes → `card`, code → `mono` text, `![alt](https://…)` → `image`, `---` → `divider`. Raw HTML is dropped. Links: `/route` navigates in the app showing the page; `https://` opens (trusted on `public_origin`'s host); `mailto:` opens mail; anything else stays text |
 | `{"type": "bui", "component": {…}}` | That component, as it is. It must validate on its own and hold no form or input; at most `bui_block_bytes` |
 | `{"type": "fragment", "path": "blocks/x"}` | The published blocks of that fragment of the same space, in place; one level (fragments inside it are skipped), skipped while unpublished |
 | `{"type": "entry", "title", "org"?, "place"?, "start"?, "end"?, "body"?}` | A résumé entry: an `hstack` of the title (`headline`) over "org · place" (secondary) on the left, a `spacer`, then "start – end" (`caption`) on the right; then `body` as Markdown. Short fields ≤ `entry_field_chars`; dates are free text |
 | `{"type": "tags", "label"?, "items": [...]}` | An `hstack` with `wrap`: the label (`callout`), then a `badge` per item; 1 to `tags_per_block` items of ≤ `tag_chars` |
+
+**As one text.** The editor edits a page as a single text (`crate::content::body`): Markdown, and every other block as a fence named
+after its type with its fields as JSON ([The editor §2](../../bui/docs/editor.md)). Seed files are the same text.
+
+**Pictures** in a page are uploaded in the editor and keep their own shape, scaled to `limits.images.original_widths_px`. They are kept
+while a draft, a revision or a document names them.
 
 **Layout** (`pages.layout`, drafted, published and restored with the blocks; [Shared pages and print
 layout](shared-pages-and-print.md) §2): `{"print": "a4"?, "look": "screen" | "paper", "file_name"?}`. With
@@ -113,11 +119,11 @@ Screens under `/admin` need `cms.admin.view` (401 signed out, 403 without it):
 | `/admin` | root | Spaces with page counts; recent changes |
 | `/admin/spaces/{space}` | push | Pages with Draft / Changed / Live badges; **+** new page |
 | `/admin/spaces/{space}/new` | sheet | Kind, path, title, summary |
-| `/admin/pages/{id}` | push | State, facts, blocks, add a block; menu: details, preview, revisions, unpublish, delete; **Publish** |
+| `/admin/pages/{id}` | push | State, the page in the editor (saved while people write), facts; preview; menu: details, readers, revisions, unpublish, delete; **Publish**. Clients without the editor get the blocks as a list |
 | `/admin/pages/{id}/details` | sheet | Kind, path, title, summary |
 | `/admin/pages/{id}/settings` | sheet | Who can read it: everyone, or only the people it is shared with |
 | `/admin/pages/{id}/people` | push | The people it is shared with: add by email, remove |
-| `/admin/pages/{id}/blocks/{n}`, `/admin/pages/{id}/blocks/new?type=` | sheet | One block (Markdown, BUI JSON or fragment path); menu: move up/down, delete |
+| `/admin/pages/{id}/blocks/{n}`, `/admin/pages/{id}/blocks/new?type=` | sheet | For clients without the editor: one block (Markdown, BUI JSON or fragment path); menu: move up/down, delete |
 | `/admin/pages/{id}/preview` | push | The draft as readers would see it |
 | `/admin/pages/{id}/revisions`, `/admin/revisions/{id}` | push | Revisions; one revision with **Restore to the draft** |
 
@@ -129,10 +135,11 @@ Actions each need `cms.<action id>` (`cms.admin.page.publish`…; without it an 
 |---|---|---|
 | `admin.page.create` | `space`, `kind`, `path`, `title`, `summary` | A draft; opens its editor |
 | `admin.page.update` | `id`, `version`, `kind`, `path`, `title`, `summary`, optional `print` (`web`/`a4`), `look`, `file_name` | Edits the draft's details and layout (without `print`, the layout stays) |
+| `admin.page.body` | `id`, `version`, `body` | Saves the page's text as the draft (autosave): no toast, the new `version` in `values`. One person's saves within `edit_session_secs` are one recent change |
 | `admin.block.save` | `id`, `version`, `index` (−1 = add), `type`, `text` / `json` / `path`; `entry`: `title`, `org`, `place`, `start`, `end`, `body`; `tags`: `label`, `items` (one per line or comma-separated) | Adds or replaces a block |
 | `admin.block.move` | `id`, `version`, `index`, `direction` (`up`/`down`) | Moves a block |
 | `admin.block.delete` | `id`, `version`, `index` | Removes a block |
-| `admin.page.publish` | `id`, `version` | A new revision becomes live |
+| `admin.page.publish` | `id`, `version`, optional `body` | Saves `body` first if it is sent; then a new revision becomes live, unless readers already see it |
 | `admin.page.unpublish` | `id` | Readers get 404; revisions are kept |
 | `admin.page.delete` | `id` | Deletes the page and its revisions |
 | `admin.revision.restore` | `revision`, `version` | Copies a revision into the draft |
@@ -191,6 +198,5 @@ subscribes to `identity.user.erased` (`cms.shares-forget-people`) to forget eras
 
 - Publishing content to the public bucket ([ADR-0011](../../docs/adr/0011-bucket-first-public-reads.md)) once traffic
   needs it; today every view reaches the CMS (with strong `ETag`s).
-- Images: uploads through the media pipeline instead of `https` links.
-- Rich editing (a Markdown preview island) and scheduled publishing.
+- Scheduled publishing.
 - Printing on iOS, and paper sizes other than A4 ([Shared pages and print layout](shared-pages-and-print.md)).

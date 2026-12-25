@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT space_id, path, kind, title, summary, version,\n                  blocks AS \"blocks: Json<Vec<Block>>\", layout AS \"layout: Json<Layout>\",\n                  published_revision_id, visibility\n             FROM pages WHERE id = $1 FOR UPDATE",
+  "query": "SELECT space_id, path, kind, title, summary, version,\n                  blocks AS \"blocks: Json<Vec<Block>>\", layout AS \"layout: Json<Layout>\",\n                  published_revision_id, published_version, visibility\n             FROM pages WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -104,6 +104,17 @@
       },
       {
         "ordinal": 9,
+        "name": "published_version",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "pages",
+            "name": "published_version"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
         "name": "visibility",
         "type_info": "Text",
         "origin": {
@@ -129,8 +140,9 @@
       false,
       false,
       true,
+      true,
       false
     ]
   },
-  "hash": "2ffb16dca00d42771107955cc880de8b7b2e13926587e9bf7f260a6264f05a0a"
+  "hash": "b64c7a12b5da19e4a229af08a0baf88e21e1661b4546eb01022c56c5a9aac945"
 }
