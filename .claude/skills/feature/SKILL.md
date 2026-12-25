@@ -35,7 +35,7 @@ If the owner asked for the whole thing in one go ("I'm going to sleep, do it"), 
 just worktree <short-name>
 ```
 
-It costs almost no disk, on the Mac. (On the VM one session writes at a time: wait, or ask the owner.) Run everything from there. A change with a **migration** stays in the main folder, because the development database is shared; if that folder is taken, ask the owner which goes first. Otherwise work on `main` in the main folder, starting with `git pull --ff-only`.
+It costs little disk, on the Mac. (On the VM one session writes at a time: wait, or ask the owner.) Run everything from there. A change with a **migration** stays in the main folder, because the development database is shared; if that folder is taken, ask the owner which goes first. Otherwise work on `main` in the main folder, starting with `git pull --ff-only`.
 
 ## 4. Build
 

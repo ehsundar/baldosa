@@ -4,7 +4,7 @@
 #   just worktree <name>         make .claude/worktrees/<name> on the branch wt/<name>
 #   just worktree-done <name>    bring it up to date, fast-forward main to it, remove folder and branch
 #
-# For macOS only. It costs almost no disk there: the build files are APFS clones of the main folder's, which share their
+# For macOS only. It costs almost no disk there (up to about 4 GB once everything was built in it): the build files are APFS clones of the main folder's, which share their
 # space until they change, and worktrees build without incremental files. Never point two folders at one
 # target/ (it breaks both). The development database is shared: a change with a migration stays in the main folder.
 set -euo pipefail
