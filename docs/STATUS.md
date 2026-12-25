@@ -8,7 +8,7 @@ There are no active users yet, so data may still be thrown away when that makes 
 
 | Part | Today | Not there |
 |---|---|---|
-| [Baldosa](../tiles/docs/product.md), the wall (`tiles/`) | Live on the web: rent with coins or passes, ads from the CMS, reminders | iOS; the wall is still empty |
+| [Baldosa](../tiles/docs/product.md), the wall (`tiles/`) | Live on the web: rent with coins or passes, ads from the CMS, reminders | iOS; the wall holds [sample tiles](../tiles/docs/samples.md), few by people |
 | [Tasks](../todos/docs/todos.md) (`todos/`) | Live on the web and on mosaic, with focus time and voice memos | Reminders for due tasks |
 | [CMS](../cms/docs/cms.md) (`cms/`) | Live: pages, blog, documents of other apps, restricted pages, printing, one editor that saves itself | |
 | [Store and wallet](../store/docs/store.md) (`store/`) | Live with coins and vouchers | Payments: Stripe is built, but not connected |

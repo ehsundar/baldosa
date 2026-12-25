@@ -8,7 +8,7 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Doing
 
-- **B-12** · tiles · the live wall is not empty: the [sample tiles](../tiles/docs/samples.md) are built; left: a release, then `platform run tiles admin samples put` on the VM
+Nothing.
 
 ## Waiting on the owner
 

@@ -10,7 +10,7 @@ A release adds two to four lines at the top (`/release`). The older sections bel
 
 `baldosa tiles admin samples put|remove` ([Sample tiles](../tiles/docs/samples.md)): the README's wall, 3,736 little posters that form a sunset
 from far away, for a new wall that would otherwise be empty. It grows the world to 64 × 64, square by preference and not by rule. Tried in the web app
-on local data with production's settings; how long it takes on the VM and on R2 was not measured before the release.
+on local data, then hung in production the same evening: 4 min 44 s on the VM, 7,477 published objects.
 
 ## The editor — 2026-12-25
 
