@@ -1,68 +1,159 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/baldosa-logo/logo/logo-on-dark.svg">
-  <img src="docs/baldosa-logo/logo/logo-on-light.svg" alt="Baldosa" height="64">
-</picture>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/baldosa-logo/logo/logo-on-dark.svg">
+    <img src="docs/baldosa-logo/logo/logo-on-light.svg" alt="Baldosa" height="72">
+  </picture>
+</p>
 
-# baldosa.app
+<h3 align="center">A home for small apps: one sign-in, on the web and on a little touchscreen on your desk.</h3>
 
-One repository for everything served on [baldosa.app](https://baldosa.app): a small platform of
-self-hosted apps, and the apps on it. The repository and its binary are called **Baldosa**, after the
-first app, a wall of rentable tiles.
+<p align="center">
+  <a href="https://baldosa.app/tiles/"><b>Explore the wall</b></a> ·
+  <a href="https://baldosa.app/todos/">Plan your day</a> ·
+  <a href="#mosaic-the-platform-on-your-desk">Meet the device</a> ·
+  <a href="#run-it-yourself">Run it yourself</a>
+</p>
 
-## Goals
+<p align="center">
+  <a href="https://baldosa.app/tiles/"><img src="docs/images/zoom.webp" alt="Zooming into the wall: from far away its tiles form a sunset, up close each one is a little poster" width="960"></a>
+</p>
 
-- **Build and drop apps fast.** A new app is a crate on a shared template, gets sign-in, permissions,
-  content, payments, messaging and an admin section from the platform, and ships without a client release.
-- **Keep it cheap and simple to run.** One VM, one binary, one database, one gateway; no containers for our
-  own code, no server rendering, no ORM.
-- **Apps stay decoupled.** Each owns its schema and talks to the others only through events on a shared bus.
+It started with one idea: a wall of square tiles that everybody shares. From far away it is a mosaic; up close, every
+tile is somebody's little poster. *Baldosa* is Spanish for a floor tile. Around the wall grew a task manager, a blog, a
+store and a device, which all share one account and one design.
 
-## What is in place
+## Baldosa, the wall
 
-| Piece | What it does | Docs |
-|---|---|---|
-| **One binary** (`cli/`, `kit/`) | `baldosa` runs every app: `baldosa serve [app…]`, `baldosa <app> <command>`. Every app implements `kit::App`; one config tree, `[<app>]` per app. | [App template](kit/docs/app-template.md), [ADR-0033](docs/adr/0033-one-binary.md) |
-| **One database** | PostgreSQL 17, a schema per app, owned by that app's role. No cross-schema reads without an approved grant. | [ADR-0034](docs/adr/0034-one-database-schema-per-app.md) |
-| **Bus** (`bus/`) | Pub/sub, retries, dead letters and schedules in Postgres. Topics are `<app>.<event>`. | [Bus](bus/docs/bus.md) |
-| **Identity & gateway** (`identity/`) | Platform sign-in; Caddy authenticates each request and passes the caller and their permissions to apps. Every action needs a permission; roles are sets of them. | [Identity](identity/docs/identity.md), [ADR-0023](docs/adr/0023-permissions-per-action.md) |
-| **BUI** (`bui/`) | Our server-driven UI: the server sends screens as data, clients (React + shadcn/ui, SwiftUI) render them. | [Server-driven UI](bui/docs/server-driven-ui.md) |
-| **CMS** (`cms/`) | Pages, blog and templated documents that apps mount at `/<app>/pages/` or embed in screens. | [CMS](cms/docs/cms.md) |
-| **Media** (`media/`) | Direct uploads to a private bucket, square crops, published variants. | [Media pipeline](media/docs/media-pipeline.md) |
-| **Store & wallet** (`store/`) | Products sold as grants to apps, Stripe, invoices; the platform coin ledger. *Live, with payments in money off until Stripe is set up.* | [Store](store/docs/store.md) |
-| **Messaging** (`messaging/`) | Templated messages to people over inbox, email and mosaic devices. | [Messaging](messaging/docs/messaging.md) |
-| **Admin site** (`admin/`) | One admin at `/admin/`, assembled from a section each app declares. | [Admin](admin/docs/admin.md) |
-| **Platform** (`platform/`) | Hetzner VM → Cloudflare Tunnel → one Caddy; every app in one `baldosa.service` process; static web builds; nightly backups to R2; releases on GitHub from a `v*` tag. | [Infrastructure](platform/docs/infrastructure.md) |
+**Pick a free tile, put up a picture, and it is yours until it resets.** Your bakery, your band, your lost cat. Drag to
+wander, zoom to look closer, tap to read. The wall has no end: past one edge comes the other. Looking around needs no account.
 
-### Apps
+<img src="docs/images/tile.webp" alt="The wall with one tile open: Saturday sourdough, its picture, a description and its owner" width="100%">
 
-- **Baldosa** (`tiles/`) — a wrapping, zoomable wall of square tiles people rent with coins. Hand-written
-  WebGL2 on the web, Metal on iOS. [Product](tiles/docs/product.md)
-- **Tasks** (`todos/`) — a task manager. [Tasks](todos/docs/todos.md)
-- **Landing page** (`landing/`) — the site's front page.
-- **mosaic** (`mosaic/`) — the platform on a device: a small operating system for an ESP32-S3 touchscreen box.
-  [mosaic](mosaic/README.md)
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/phone-wall.webp" alt="The wall on a phone" width="250"></td>
+    <td align="center" width="33%"><img src="docs/images/phone-tile.webp" alt="A tile open on a phone" width="250"></td>
+    <td align="center" width="33%"><img src="docs/images/phone-free-tile.webp" alt="A free tile on a phone, with a button to buy it" width="250"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Wander</b> around</td>
+    <td align="center"><b>Tap</b> what catches your eye</td>
+    <td align="center"><b>Claim</b> a free one with coins</td>
+  </tr>
+</table>
 
-## Stack
+**[Open the wall →](https://baldosa.app/tiles/)**
 
-Rust (`axum`, `tokio`, `sqlx` with hand-written SQL) · PostgreSQL 17 · React + Vite + Tailwind v4 +
-shadcn/ui, static builds only · Swift 6 + SwiftUI · Cloudflare (tunnel, CDN, R2) · Hetzner.
+## Tasks, a calm to-do list
 
-## Getting started
+**Type a whole task in one line.** `Call Ana #Home p1 @fri` goes to the project Home, with priority 1, on Friday. There are
+projects, labels, sub-tasks and a page for today, and nothing that nags.
+
+<table>
+  <tr>
+    <td width="72%"><img src="docs/images/tasks.webp" alt="Today's tasks in a browser" width="100%"></td>
+    <td width="28%" align="center"><img src="docs/images/phone-tasks.webp" alt="Today's tasks on a phone" width="220"></td>
+  </tr>
+</table>
+
+**[Open Tasks →](https://baldosa.app/todos/)**
+
+## mosaic, the platform on your desk
+
+**The same apps on a small box with a touchscreen.** mosaic is our own operating system for a
+[2.16-inch ESP32-S3 board](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16), with an app store. Pair it with your account and today's
+tasks are next to your keyboard. Turn the box to start a focus timer, or tilt it to dodge asteroids.
+
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="docs/images/mosaic-home.webp" alt="The home screen of mosaic with its apps" width="250"></td>
+    <td align="center" width="33%"><img src="docs/images/mosaic-wall.webp" alt="The whole wall on mosaic, its tiles forming a sunset" width="250"></td>
+    <td align="center" width="33%"><img src="docs/images/mosaic-tiles.webp" alt="Tiles of the wall on mosaic, closer" width="250"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Home</b></td>
+    <td align="center"><b>Baldosa</b>, the whole wall</td>
+    <td align="center"><b>Baldosa</b>, closer</td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/mosaic-tasks.webp" alt="Today's tasks on mosaic" width="250"></td>
+    <td align="center"><img src="docs/images/mosaic-pomodoro.webp" alt="A focus timer of 25 minutes on mosaic" width="250"></td>
+    <td align="center"><img src="docs/images/mosaic-battleship.webp" alt="A spaceship among asteroids on mosaic" width="250"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Tasks</b> for today</td>
+    <td align="center"><b>Pomodoro</b>: turn to start</td>
+    <td align="center"><b>Battleship</b>: tilt to steer</td>
+  </tr>
+</table>
+
+**[Get to know mosaic →](mosaic/README.md)** · [Write an app for it](mosaic/docs/sdk.md)
+
+<sub>The screenshots are of the real apps and the real device, with sample tiles and tasks. The wall on mosaic is built, but not released yet.</sub>
+
+## What makes it interesting to build on
+
+- **A new app starts with the boring parts done.** Sign-in, permissions, content, payments, messages and an admin section
+  come from the platform.
+- **Screens are data.** The server describes a screen once; React draws it on the web and C draws it on the device. New screens need
+  no release of the client. We call it [BUI](bui/docs/server-driven-ui.md).
+- **One of everything.** One Rust binary, one PostgreSQL, one small server. No containers for our own code, no server
+  rendering, no ORM, and [zero cookies](docs/adr/0042-web-tokens-in-local-storage.md).
+- **Apps stay apart.** Each has its own database schema and hears from the others through events on a
+  [shared bus](bus/docs/bus.md), so one can be added or dropped without touching the rest.
+
+```mermaid
+flowchart LR
+    web[Web apps<br/>React] --> gw[One gateway<br/>Caddy]
+    box[mosaic<br/>C on an ESP32-S3] --> gw
+    gw --> apps
+    subgraph apps [One Rust binary]
+        direction TB
+        a[tiles · todos · cms · store · mosaic]
+        b[identity · messaging · bus]
+    end
+    apps --> pg[(PostgreSQL<br/>a schema per app)]
+    apps --> r2[(Public bucket<br/>pictures and pages of the wall)]
+```
+
+## Run it yourself
+
+You need Docker, Rust, Node with pnpm, and [`just`](https://just.systems); [local development](docs/runbooks/local-development.md) has the details.
 
 ```bash
 just setup   # install, start Postgres + MinIO + gateway, migrate, seed the CMS
-just dev     # run every app; open http://localhost:8000/<app>/
 ```
 
-Then `just check` and `just test`. More in [local development](docs/runbooks/local-development.md) and
-the [development guide](docs/development.md).
+```bash
+just seed    # fill the wall with sample tiles
+```
 
-## Documentation
+```bash
+just dev     # run every app
+```
 
-The docs are the source of truth. Start at the [index](docs/README.md); each module keeps its own docs in
-`<module>/docs/`. Decisions are in [ADRs](docs/adr/) and the [decision log](docs/decision-log.md); what is
-built and deployed is in [STATUS](docs/STATUS.md).
+Then open <http://localhost:8000/tiles/>. Signing in takes any email address and no password. `just check` and `just test` run the checks.
+
+## Find your way around
+
+| Folder | What it is | Start with |
+|---|---|---|
+| `tiles/` | Baldosa, the wall: hand-written WebGL2 on the web | [Product](tiles/docs/product.md) |
+| `todos/` | Tasks | [Tasks](todos/docs/todos.md) |
+| `mosaic/` | The device: its system, apps, server and website | [mosaic](mosaic/README.md) |
+| `cms/` | Pages, the blog, and content inside other apps | [CMS](cms/docs/cms.md) |
+| `store/` | Products, invoices and the coin wallet. Live, with payments in money off until Stripe is set up | [Store](store/docs/store.md) |
+| `identity/` | Sign-in, roles and permissions | [Identity](identity/docs/identity.md) |
+| `messaging/` | Messages to people: inbox, email and devices | [Messaging](messaging/docs/messaging.md) |
+| `admin/` | One admin site, with a section from each app | [Admin](admin/docs/admin.md) |
+| `bui/` | The shared server-driven UI and design system | [Server-driven UI](bui/docs/server-driven-ui.md) |
+| `bus/`, `media/` | Events, retries and schedules in Postgres; pictures | [Bus](bus/docs/bus.md), [Media](media/docs/media-pipeline.md) |
+| `cli/`, `kit/` | The one binary, and the template of every app | [App template](kit/docs/app-template.md) |
+| `platform/`, `landing/` | The server's configuration and releases; the front page | [Infrastructure](platform/docs/infrastructure.md) |
+
+The [documentation index](docs/README.md) lists everything, the [ADRs](docs/adr/) say why it is built this way, and
+[STATUS](docs/STATUS.md) says what is built and deployed.
 
 ## Licence
 
-Private hobby project. Licence to be decided, except `mosaic/`, which is [GPL-3.0](mosaic/LICENSE).
+A private hobby project whose code is public. The licence is to be decided, except for `mosaic/`, which is [GPL-3.0](mosaic/LICENSE).
