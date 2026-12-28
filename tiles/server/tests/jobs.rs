@@ -20,8 +20,13 @@ use tiles::{
 };
 use tower::ServiceExt;
 
+/// These tests run every schedule, the picture clean-up included. Against the development bucket it would
+/// find a test database that knows none of the pictures there, and delete them all: so, no such bucket.
 fn config() -> Config {
-    Config::defaults().unwrap()
+    let mut c = Config::defaults().unwrap();
+    c.storage.public_bucket = "tiles-tests-have-no-bucket".into();
+    c.storage.private_bucket = c.storage.public_bucket.clone();
+    c
 }
 
 async fn schedules(pool: &PgPool) -> Vec<(String, String, Option<i64>)> {

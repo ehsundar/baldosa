@@ -244,7 +244,7 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
         "/content/new/tiles.ad?then=rental.choose_ad&x=3&y=-4"
     );
     let text = s.body.to_string();
-    assert!(text.contains("You have 30 coins"), "{text}");
+    assert!(text.contains("It costs 30 coins. You have 30."), "{text}");
     assert!(
         !text.contains("rental.create") && !text.contains("7 days"),
         "{text}"

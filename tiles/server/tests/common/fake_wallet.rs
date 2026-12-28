@@ -354,6 +354,8 @@ pub fn config_with(url: &str) -> Config {
     c.coins.welcome_bonus = 0;
     c.pricing.first_tile_days = 0;
     c.store.internal_url = url.to_owned();
+    // `jobs::build` must never reach the development bucket (tests/jobs.rs).
+    c.storage.public_bucket = "tiles-tests-have-no-bucket".into();
     c.limits.store.wallet_timeout_secs = 5;
     c
 }

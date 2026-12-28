@@ -39,6 +39,8 @@ fn config() -> Config {
     c.coins.welcome_bonus = 0;
     c.pricing.first_tile_days = 0;
     c.store.internal_url = fake_wallet::current().url;
+    // `jobs::build` must never reach the development bucket (tests/jobs.rs).
+    c.storage.public_bucket = "tiles-tests-have-no-bucket".into();
     c.pricing.coins_per_day = 10;
     // Nothing listens here: a user the store knows but Baldosa does not cannot be created yet.
     c.auth.identity_internal_url = "http://127.0.0.1:9".into();

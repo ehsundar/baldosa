@@ -26,6 +26,8 @@ use uuid::Uuid;
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
     c.store.internal_url = fake_wallet::current().url;
+    // `jobs::build` must never reach the development bucket (tests/jobs.rs).
+    c.storage.public_bucket = "tiles-tests-have-no-bucket".into();
     c
 }
 
