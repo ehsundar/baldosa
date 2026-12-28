@@ -168,7 +168,7 @@ The exact props of every component are in `bui/contracts/bui.schema.json`; the t
 | `vstack` / `hstack` | Stack children; `spacing`: `none·xs·s·m·l·xl` (default `m`); cross-axis `align`: `start·centre·end` (default `start`); `hstack.wrap` (BUI 1.3): children flow onto new lines | `VStack` / `HStack` (a flow layout with `wrap`) | flexbox; every `hstack` wraps |
 | `section` | Optional `title`, `children`, optional `footer` text | `Section` in `Form`/`List` | `<section>` with heading |
 | `list` | `rows` (row objects **without** `type`), optional `next` page route, `placeholder_rows`, `empty` component | `List` / `LazyVStack` | `<ul>` + IntersectionObserver |
-| `row` | `leading` (`icon` · `image` · `avatar` · `colour`), `title`, `subtitle`, `trailing` (`text` · `value` · `badge`), `action`, `a11y_label`. A `navigate` action shows a chevron, `open_url` an external mark. Coin amounts in a trailing `value` are shown signed (`+300 ¢`, `−120 ¢`), as in a history | `LabeledContent` / `NavigationLink` | `<li>` with button semantics |
+| `row` | `leading` (`icon` · `image` · `avatar` · `colour`), `title`, `subtitle`, `trailing` (`text` · `value` · `badge`), `action`, `a11y_label`. A `navigate` action shows a chevron, `open_url` an external mark. Coin amounts in a trailing `value` are shown signed (`+300 coins`, `−120 coins`), as in a history | `LabeledContent` / `NavigationLink` | `<li>` with button semantics |
 | `spacer`, `divider` | Flexible space along the stack's axis; thin rule | `Spacer`, `Divider` | |
 | `card` | `children`, optional `action` (whole card is one button) | rounded material background | `<article>` |
 
@@ -398,7 +398,8 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 - Brand tokens (accent colour, corner radius, coin symbol) come from `GET /v1/ui/theme`, cached, versioned:
   `{ "bui", "version", "accent", "accent_dark", "corner_radius_dp", "coin": { "symbol", "name_singular", "name_plural" } }`.
   Clients re-fetch the theme when `version` changes.
-- Dark mode and accessibility settings are handled natively by each client from the same tokens.
+- Accessibility settings, and dark mode where a client has both looks, are handled natively by each client from the
+  same tokens. The web is dark only ([Design system §1](design-system.md#1-brand)).
 - Icons: a fixed shared icon set named by semantic keys (`share`, `wallet`, `coin`, …); iOS maps to SF Symbols,
   web to an inline SVG sprite.
 

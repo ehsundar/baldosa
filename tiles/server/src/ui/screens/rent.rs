@@ -119,8 +119,7 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
         };
         let passes = passes::balances(db, user.user_id).await?;
         if availability == Availability::Free
-            && passes::of_kind(&passes, PassKind::Tile).is_empty()
-            && is_first_tile(db, ctx.config(), user.user_id).await?
+            && is_first_tile(db, ctx.config(), user.user_id, &passes).await?
         {
             let v = first_tile::FirstTile {
                 x,
@@ -158,13 +157,17 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
     })
 }
 
-/// Whether `user`'s next tile is their first, bought on the first-tile path.
+/// Whether `user` buys their next tile on the first-tile path: they never had one, and hold no tile pass
+/// (`passes`), which would need the ordinary buy screen. The screen and `rental.create` both ask here.
 pub async fn is_first_tile(
     db: &sqlx::PgPool,
     config: &Config,
     user: Uuid,
+    passes: &[PassBalance],
 ) -> Result<bool, sqlx::Error> {
-    Ok(config.pricing.first_tile_days != 0 && !rentals::had_any(db, user).await?)
+    Ok(config.pricing.first_tile_days != 0
+        && passes::of_kind(passes, PassKind::Tile).is_empty()
+        && !rentals::had_any(db, user).await?)
 }
 
 pub(super) fn at(secs: i64) -> OffsetDateTime {

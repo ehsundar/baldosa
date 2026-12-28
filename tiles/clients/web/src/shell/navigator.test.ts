@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { applyResult } from '@ehsandar/bui';
+import { applyResult, runAction } from '@ehsandar/bui';
 import { ApiClient, type SessionUser } from '../api';
 import type { Screen } from '@ehsandar/bui';
 import { AuthController } from './auth';
@@ -290,11 +290,26 @@ describe('Navigator', () => {
     // The dock's "Sign in": back to the wall.
     nav.signIn(null);
     expect(leaveToSignIn).toHaveBeenLastCalledWith('/@0,0');
-    // An action refused with 401: back to its screen.
+    // On a screen: back to it.
     await nav.navigate('/wallet', null);
     nav.signIn(null);
     expect(leaveToSignIn).toHaveBeenLastCalledWith('/wallet');
     expect(nav.stack.map((e) => e.route)).toEqual(['/wallet']);
+  });
+
+  it('asks first when an action finds the session ended, and keeps the form underneath', async () => {
+    const { nav, leaveToSignIn } = setUp({
+      '/v1/ui/screens/report/1': json(screen('/report/1')),
+      '/v1/ui/actions/listing.report': json({}, { status: 401 }),
+    });
+    await nav.navigate('/report/1', null);
+    await runAction(
+      { type: 'call', action_id: 'listing.report', params: {} },
+      { host: nav, scope: null, form: null, source: {} },
+    );
+    expect(leaveToSignIn).not.toHaveBeenCalled();
+    expect(nav.stack.map((e) => e.route)).toEqual(['/report/1', SIGN_IN_ROUTE]);
+    expect(nav.signInReturnRoute()).toBe('/report/1');
   });
 
   it('never leaves by itself when a screen needs a sign-in', async () => {

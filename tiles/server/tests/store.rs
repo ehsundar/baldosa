@@ -41,6 +41,7 @@ fn config() -> Config {
     c.store.internal_url = fake_wallet::current().url;
     // `jobs::build` must never reach the development bucket (tests/jobs.rs).
     c.storage.public_bucket = "tiles-tests-have-no-bucket".into();
+    c.storage.private_bucket = c.storage.public_bucket.clone();
     c.pricing.coins_per_day = 10;
     // Nothing listens here: a user the store knows but Baldosa does not cannot be created yet.
     c.auth.identity_internal_url = "http://127.0.0.1:9".into();
@@ -776,6 +777,32 @@ async fn buying_and_extending_with_passes_uses_each_exactly_once(pool: PgPool) {
     assert_eq!(r.body["status"], "ok", "{}", r.body);
     assert_eq!(fake_wallet::current().balance(ana_id), 430);
     assert_eq!(available(&pool, ana_id, PassKind::Tile, 14).await, 1);
+}
+
+/// Someone with a tile pass who never had a tile gets the ordinary screen, and the server agrees with it.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_pass_holder_chooses_the_length_of_a_first_tile(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let mut c = config();
+    c.pricing.first_tile_days = 30;
+    let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+    grant_coins(&pool, ana_id, 500).await;
+    let store = FakeStore::new(&pool, config());
+    store.issue(ana_id, "tiles.tile_pass", 1, json!(14)).await;
+    let s = screen(&app, "/rent/3/-4", &ana).await;
+    assert_eq!(s["id"], "rent", "{s}");
+    let r = action_keyed(
+        &app,
+        "rental.create",
+        &ana,
+        &Uuid::now_v7().to_string(),
+        json!({ "x": 3, "y": -4, "days": "7" }),
+    )
+    .await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

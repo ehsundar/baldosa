@@ -221,7 +221,8 @@ async function post(
     if (err instanceof HttpError) {
       if (err.status === 401) {
         pendingKeys.delete(ctx.source);
-        ctx.host.signIn(null);
+        if (ctx.host.sessionEnded) ctx.host.sessionEnded();
+        else ctx.host.signIn(null);
         return null;
       }
       const text =

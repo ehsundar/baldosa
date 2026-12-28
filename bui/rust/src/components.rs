@@ -56,7 +56,7 @@ pub enum Component {
     Avatar(Avatar),
     /// Label + typed value pairs, e.g. "Rented until · 24 Dec".
     KeyValue(KeyValue),
-    /// An amount formatted with the theme's coin symbol: the one place coins are formatted.
+    /// An amount formatted with the theme's noun for coins: the one place coins are formatted.
     CoinAmount(CoinAmount),
     /// Shows a `#RRGGBB` colour.
     ColourSwatch(ColourSwatch),

@@ -1082,7 +1082,7 @@
         },
         {
           "$ref": "#/$defs/CoinAmount",
-          "description": "An amount formatted with the theme's coin symbol: the one place coins are formatted.",
+          "description": "An amount formatted with the theme's noun for coins: the one place coins are formatted.",
           "properties": {
             "type": {
               "const": "coin_amount",
@@ -1431,7 +1431,7 @@
           "type": "object"
         },
         {
-          "description": "A coin amount, formatted like `coin_amount` (theme coin symbol).",
+          "description": "A coin amount, formatted like `coin_amount` (the theme's noun for coins).",
           "properties": {
             "type": {
               "const": "coins",

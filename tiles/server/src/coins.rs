@@ -171,42 +171,46 @@ pub async fn grant_in(
     })
 }
 
-/// The welcome bonus (`coins.welcome_bonus`, 0 = off) for a member created in this transaction. The
-/// wallet is asked at once, before the commit: whoever sees the member sees the coins, also the other
-/// requests of the same page load, which wait for this transaction. When the store does not answer
-/// within `limits.store.welcome_timeout_secs`, a `wallet.grant` message is queued instead. The key
-/// `welcome:{user}` makes it once per person, ever, whichever way (and however often) it is sent.
-pub async fn welcome(
-    conn: &mut PgConnection,
-    config: &Config,
-    wallet: &StoreClient,
-    user: Uuid,
-) -> Result<(), CoinsError> {
+fn welcome_key(user: Uuid) -> String {
+    format!("welcome:{user}")
+}
+
+/// Asks the wallet for the welcome bonus (`coins.welcome_bonus`, 0 = off) of someone who is about to
+/// become a member; `false` when the store did not answer within `limits.store.welcome_timeout_secs`,
+/// and [`welcome_later`] must follow. Called **before** the member is written, outside any transaction:
+/// whoever sees the member sees the coins, and a slow store holds no database connection. The key
+/// `welcome:{user}` makes it once per person, ever, however many requests send it and whichever way.
+pub async fn welcome_now(config: &Config, wallet: &StoreClient, user: Uuid) -> bool {
     let amount = config.coins.welcome_bonus;
     if amount <= 0 {
-        return Ok(());
+        return true;
     }
-    let key = format!("welcome:{user}");
     let wait = Duration::from_secs(config.limits.store.welcome_timeout_secs);
-    let why = match tokio::time::timeout(
-        wait,
-        wallet.grant(user, amount, GrantKind::Welcome, &key, None),
-    )
-    .await
-    {
-        Ok(Ok(_)) => return Ok(()),
+    let key = welcome_key(user);
+    let grant = wallet.grant(user, amount, GrantKind::Welcome, &key, None);
+    let why = match tokio::time::timeout(wait, grant).await {
+        Ok(Ok(_)) => return true,
         Ok(Err(e)) => e.to_string(),
         Err(_) => "no answer in time".to_owned(),
     };
     tracing::warn!(%user, error = %why, "welcome coins not granted at once; leaving them to the bus");
+    false
+}
+
+/// Queues the welcome bonus with the member's creation, for the bus to grant (and retry).
+pub async fn welcome_later(
+    conn: &mut PgConnection,
+    config: &Config,
+    user: Uuid,
+) -> Result<(), CoinsError> {
     wallet::queue_grant(
         conn,
         config,
         &GrantPayload {
             user_id: user,
-            amount,
+            amount: config.coins.welcome_bonus,
             kind: GrantKind::Welcome.as_str().to_owned(),
-            idempotency_key: key,
+            idempotency_key: welcome_key(user),
             memo: None,
         },
     )

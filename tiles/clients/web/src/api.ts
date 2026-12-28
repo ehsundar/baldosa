@@ -10,6 +10,7 @@
  */
 import {
   BUI_VERSION,
+  HttpError as BuiHttpError,
   isActionResult,
   isScreen,
   isTheme,
@@ -21,16 +22,16 @@ import {
 /** `Baldosa-Client` value for this build. */
 export const CLIENT_ID = `web/${__TILES_VERSION__}`;
 
-export class HttpError extends Error {
+/** Extends BUI's: `runAction` tells 401, 403 and 429 from a lost connection by that class. */
+export class HttpError extends BuiHttpError {
   constructor(
-    readonly status: number,
-    readonly code: string | null,
+    status: number,
+    code: string | null,
     message: string,
     /** The data API's human-readable `error.message`, when the server sent one. */
     readonly serverMessage: string | null = null,
   ) {
-    super(message);
-    this.name = 'HttpError';
+    super(status, code, message);
   }
 }
 

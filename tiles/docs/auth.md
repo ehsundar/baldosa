@@ -33,7 +33,7 @@ Requests reach the API only through the gateway (no published port; [Infrastruct
 No header means a visitor. The gateway deletes any of these a client sends, so the API trusts them as they
 are (`bui_server::gateway::Caller`, `src/auth/session.rs`).
 
-- **First sight:** a new user id creates the member row with the welcome bonus, in one transaction
+- **First sight:** a new user id gets the welcome bonus from the wallet, then the member row
   ([Coins](coins-and-rentals.md)). People are shown by their platform name, else the
   email's local part ([ADR-0043](../../docs/adr/0043-one-platform-name.md)). Every request reads the member row by primary
   key; there is no in-process cache.
@@ -53,7 +53,7 @@ BUI's `webFetch`, which adds the access token ([Identity §4](../../identity/doc
 
 | Field | Value |
 |---|---|
-| `auth.sign_in_url` | `/auth/login?app=tiles`; the `sign_in` island appends `&return_to=/tiles/<route>` |
+| `auth.sign_in_url` | `/auth/login?app=tiles`; sign-in buttons go there directly with `&return_to=/tiles/<route>`; a screen or action that finds nobody signed in shows the `sign_in` island first |
 | `auth.sign_out_url` | `/auth/logout`; the shell `POST`s it with `Accept: application/json` |
 
 At start-up the shell asks `GET /v1/auth/session` (the user, or `401`). After the platform sign-in page sends

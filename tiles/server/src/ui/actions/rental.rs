@@ -211,7 +211,13 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         };
         // A first tile has one length; its screens offer no other, and neither does the server.
         let first = pay_with == PayWith::Coins
-            && is_first_tile(&ctx.state.db, config, user.user_id).await?;
+            && is_first_tile(
+                &ctx.state.db,
+                config,
+                user.user_id,
+                &passes::balances(&ctx.state.db, user.user_id).await?,
+            )
+            .await?;
         if first && days != config.pricing.first_tile_days {
             return Ok(invalid(
                 DAYS,
@@ -297,6 +303,16 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                     ),
                 };
                 Ok(rented(&r, toast).then(then))
+            }
+            // The length is fixed: "choose fewer days" would be no help.
+            Err(RentError::InsufficientFunds { price, balance }) if first => {
+                Ok(ActionResult::error(
+                    "insufficient_funds",
+                    format!(
+                        "Your first tile costs {price} coins; you have {balance}. Coins are added in \
+                         your wallet.",
+                    ),
+                ))
             }
             Err(e) => refused(e),
         }

@@ -18,13 +18,13 @@ expression: "checked(first_tile::start(&c, &first(Vec::new(), 30)))"
   "body": [
     {
       "type": "text",
-      "text": "Put your picture here for 30 days.",
+      "text": "Your picture here for 30 days",
       "style": "title",
       "tone": "default"
     },
     {
       "type": "text",
-      "text": "You have 30 coins. That pays for this tile: 30 coins.",
+      "text": "It costs 30 coins. You have 30.",
       "style": "body",
       "tone": "default"
     },

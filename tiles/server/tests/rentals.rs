@@ -342,6 +342,18 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
         text.contains("You have 0 coins; your first tile costs 30 coins."),
         "{text}"
     );
+    // Nor does the next screen offer a button that cannot work.
+    let s = screen(&app, &format!("/rent/2/2/with/{ad}"), Some(&ana)).await;
+    assert!(s.body.get("footer").is_none(), "{}", s.body);
+    let r = action(
+        &app,
+        "rental.create",
+        &ana,
+        json!({ "x": 2, "y": 2, "days": "30", "listing_id": ad.to_string() }),
+    )
+    .await;
+    assert_eq!(r.body["code"], "insufficient_funds", "{}", r.body);
+    assert!(!r.body.to_string().contains("fewer days"), "{}", r.body);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

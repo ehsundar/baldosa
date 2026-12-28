@@ -39,6 +39,11 @@ export interface BuiHost {
   share(url: string, text: string | null): Promise<void>;
   copy(text: string): Promise<boolean>;
   signIn(then: Action | null): void;
+  /**
+   * An action was refused because the session has ended. Shells whose `signIn` leaves the page at once ask
+   * first here, so that a half-filled form is not lost. Default: `signIn(null)`.
+   */
+  sessionEnded?(): void;
   signOut(): Promise<void>;
   /**
    * An action type that belongs to one app (`grid_focus` today). Returns `false` when the app does not

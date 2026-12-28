@@ -18,7 +18,7 @@ expression: "checked(first_tile::start(&c, &first(ads, 5)))"
   "body": [
     {
       "type": "text",
-      "text": "Put your picture here for 30 days.",
+      "text": "Your picture here for 30 days",
       "style": "title",
       "tone": "default"
     },

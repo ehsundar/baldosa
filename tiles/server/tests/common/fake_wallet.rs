@@ -356,6 +356,7 @@ pub fn config_with(url: &str) -> Config {
     c.store.internal_url = url.to_owned();
     // `jobs::build` must never reach the development bucket (tests/jobs.rs).
     c.storage.public_bucket = "tiles-tests-have-no-bucket".into();
+    c.storage.private_bucket = c.storage.public_bucket.clone();
     c.limits.store.wallet_timeout_secs = 5;
     c
 }

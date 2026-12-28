@@ -4,8 +4,8 @@
 //!
 //! - **Admins** are whoever has the platform permission `tiles.admin.view` (screens) and
 //!   `tiles.admin.*` (actions), from `X-Auth-Permissions` (ADR-0023). Baldosa stores no role.
-//! - **First sight:** a new id gets its member row and the welcome bonus, in one transaction: a
-//!   member whose coins are still on their way is never seen.
+//! - **First sight:** a new id gets the welcome bonus, then its member row: a member whose coins are
+//!   still on their way is seen only when the store did not answer.
 //! - **Suspended** members (in Baldosa) act as visitors. People suspended on the platform never reach
 //!   Baldosa signed in (identity ends their sessions); their tiles leave the wall on
 //!   `identity.user.suspended` ([`people::on_identity`]).
@@ -61,20 +61,23 @@ pub async fn resolve(
     }))
 }
 
-/// The member row for someone Baldosa has not seen: created with the welcome
-/// bonus and their row of the people cache, in one transaction.
+/// The member row for someone Baldosa has not seen: the welcome bonus first,
+/// then the row and their row of the people cache in one transaction.
 pub async fn join(
     db: &PgPool,
     config: &Config,
     wallet: &StoreClient,
     caller: &Caller,
 ) -> Result<Member, ApiError> {
+    let welcomed = coins::welcome_now(config, wallet, caller.user_id).await;
     let mut tx = db.begin().await?;
     match members::insert(&mut *tx, caller.user_id).await? {
         Some(created) => {
-            coins::welcome(&mut tx, config, wallet, created.user_id)
-                .await
-                .map_err(|e| ApiError::Internal(anyhow::anyhow!("welcome bonus: {e}")))?;
+            if !welcomed {
+                coins::welcome_later(&mut tx, config, created.user_id)
+                    .await
+                    .map_err(|e| ApiError::Internal(anyhow::anyhow!("welcome bonus: {e}")))?;
+            }
             people_repo::remember(&mut tx, caller).await?;
             tx.commit().await?;
             tracing::info!(user = %created.user_id, "new Baldosa member");

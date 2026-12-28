@@ -285,7 +285,7 @@ pub enum DisplayValue {
     Text { value: String },
     /// An integer, formatted with locale grouping.
     Number { value: i64 },
-    /// A coin amount, formatted like `coin_amount` (theme coin symbol).
+    /// A coin amount, formatted like `coin_amount` (the theme's noun for coins).
     Coins { value: i64 },
     /// An instant, RFC 3339 in UTC (e.g. `2026-12-24T00:00:00Z`), shown in the device time zone.
     Datetime {

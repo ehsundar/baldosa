@@ -430,6 +430,10 @@ export class Navigator implements BuiHost {
     this.deps.leaveToSignIn(route);
   }
 
+  sessionEnded(): void {
+    this.askToSignIn(null);
+  }
+
   /** The sign-in sheet: says why, and leaves only when the visitor presses its button. */
   private askToSignIn(then: Action | null): void {
     const screen = this.deps.local?.screen(SIGN_IN_ROUTE) ?? signInScreen();

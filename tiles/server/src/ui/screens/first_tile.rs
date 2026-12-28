@@ -125,7 +125,9 @@ pub fn confirm(config: &Config, v: &FirstTile, ad: &OwnListing) -> Screen {
         .ok()
         .map(|(_, end)| short_date(rent::at(end)));
     let mut body = Vec::new();
-    body.extend(too_few(config, v));
+    let short = too_few(config, v);
+    let can_pay = short.is_none();
+    body.extend(short);
     let mut facts = vec![
         (
             "Tile".to_owned(),
@@ -174,13 +176,16 @@ pub fn confirm(config: &Config, v: &FirstTile, ad: &OwnListing) -> Screen {
         .on_submit(Action::submit("rental.create"))
         .into(),
     );
-    base(v, confirm_route(v.x, v.y, ad.id))
+    let s = base(v, confirm_route(v.x, v.y, ad.id))
         .title("Put it on the wall")
-        .body(body)
-        .footer(ui![button(
-            format!("Put it on the wall for {}", rent::coin_count(price)),
-            Action::submit_form("rental.create", FORM)
-        )
-        .primary()
-        .icon(Icon::Check)])
+        .body(body);
+    if !can_pay {
+        return s;
+    }
+    s.footer(ui![button(
+        format!("Put it on the wall for {}", rent::coin_count(price)),
+        Action::submit_form("rental.create", FORM)
+    )
+    .primary()
+    .icon(Icon::Check)])
 }

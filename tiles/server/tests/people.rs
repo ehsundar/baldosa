@@ -28,6 +28,7 @@ fn config() -> Config {
     c.store.internal_url = fake_wallet::current().url;
     // `jobs::build` must never reach the development bucket (tests/jobs.rs).
     c.storage.public_bucket = "tiles-tests-have-no-bucket".into();
+    c.storage.private_bucket = c.storage.public_bucket.clone();
     c
 }
 
