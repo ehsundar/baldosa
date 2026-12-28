@@ -84,6 +84,8 @@ export interface NavigatorDeps {
   readonly history: Pick<History, 'pushState' | 'replaceState' | 'back' | 'state'>;
   readonly location: Pick<Location, 'pathname' | 'search'>;
   readonly ui: ShellUi;
+  /** Leaves for the platform sign-in page, which comes back to `route`. */
+  readonly leaveToSignIn: (route: string) => void;
   readonly local?: LocalScreens;
   /** Loads the tile sheet for a tile (public part + viewer-specific part). */
   readonly loadTile: (tile: Tile) => Promise<Screen>;
@@ -144,7 +146,10 @@ export function urlForRoute(route: string, search: string): string {
   return q === '' ? path : `${path}?${q}`;
 }
 
-/** Route of the native sign-in sheet (the API also serves `/sign-in`; this one is local). */
+/**
+ * Route of the native sign-in sheet (the API also serves `/sign-in`; this one is local). It is for
+ * people who opened a member screen signed out; a button that says "Sign in" goes straight there.
+ */
 export const SIGN_IN_ROUTE = '/sign-in';
 
 const LOAD_ERROR = 'This screen could not be loaded.';
@@ -414,7 +419,19 @@ export class Navigator implements BuiHost {
     this.wall?.focus({ x, y }, zoom);
   }
 
+  /** A sign-in button: straight to the platform sign-in page, and back to where `then` goes. */
   signIn(then: Action | null): void {
+    const route =
+      then?.type === 'navigate' && then.route.startsWith('/')
+        ? then.route
+        : this.top?.kind === 'screen' && this.top.afterSignIn === undefined
+          ? this.top.route
+          : this.homeUrl();
+    this.deps.leaveToSignIn(route);
+  }
+
+  /** The sign-in sheet: says why, and leaves only when the visitor presses its button. */
+  private askToSignIn(then: Action | null): void {
     const screen = this.deps.local?.screen(SIGN_IN_ROUTE) ?? signInScreen();
     const entry = this.makeEntry('screen', SIGN_IN_ROUTE, 'sheet', null, then);
     entry.screen = screen;
@@ -494,7 +511,7 @@ export class Navigator implements BuiHost {
       if (entry.route !== route) return;
       if (err instanceof HttpError && err.status === 401 && entry.kind === 'screen') {
         this.remove(entry);
-        this.signIn({ type: 'navigate', route: entry.route });
+        this.askToSignIn({ type: 'navigate', route: entry.route });
         return;
       }
       console.warn(`tiles: ${entry.route} failed`, err);
@@ -586,7 +603,11 @@ export class Navigator implements BuiHost {
       screen = cached?.screen ?? (await this.fetchScreen(route));
     } catch (err) {
       if (err instanceof HttpError && err.status === 401) {
-        this.signIn({ type: 'navigate', route, ...(override ? { presentation: override } : {}) });
+        this.askToSignIn({
+          type: 'navigate',
+          route,
+          ...(override ? { presentation: override } : {}),
+        });
         return;
       }
       console.warn(`tiles: ${route} failed`, err);

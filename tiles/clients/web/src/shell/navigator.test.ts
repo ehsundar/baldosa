@@ -77,12 +77,14 @@ function setUp(responses: Record<string, Response | (() => Response)> = {}) {
       }),
     ),
   );
+  const leaveToSignIn = vi.fn();
   const nav = new Navigator({
     api,
     auth,
     history,
     location,
     ui,
+    leaveToSignIn,
     loadTile,
     onChange: () => undefined,
   });
@@ -102,7 +104,7 @@ function setUp(responses: Record<string, Response | (() => Response)> = {}) {
     homeUrl: () => '/@0,0',
   };
   nav.setWall(wall);
-  return { nav, history, requests, auth, ui, wall, loadTile };
+  return { nav, history, requests, auth, ui, wall, loadTile, leaveToSignIn };
 }
 
 const json = (doc: unknown, init?: ResponseInit) => new Response(JSON.stringify(doc), init);
@@ -278,6 +280,28 @@ describe('Navigator', () => {
     await nav.navigate('/me', null);
     expect(nav.top?.route).toBe(SIGN_IN_ROUTE);
     expect(nav.signInReturnRoute()).toBe('/me');
+  });
+
+  it('goes straight to the sign-in page from a sign-in button', async () => {
+    const { nav, leaveToSignIn } = setUp({ '/v1/ui/screens/wallet': json(screen('/wallet')) });
+    // "Sign in to buy" on a free tile.
+    nav.signIn({ type: 'navigate', route: '/rent/0/0' });
+    expect(leaveToSignIn).toHaveBeenLastCalledWith('/rent/0/0');
+    // The dock's "Sign in": back to the wall.
+    nav.signIn(null);
+    expect(leaveToSignIn).toHaveBeenLastCalledWith('/@0,0');
+    // An action refused with 401: back to its screen.
+    await nav.navigate('/wallet', null);
+    nav.signIn(null);
+    expect(leaveToSignIn).toHaveBeenLastCalledWith('/wallet');
+    expect(nav.stack.map((e) => e.route)).toEqual(['/wallet']);
+  });
+
+  it('never leaves by itself when a screen needs a sign-in', async () => {
+    const { nav, leaveToSignIn } = setUp({ '/v1/ui/screens/me': json({}, { status: 401 }) });
+    await nav.navigate('/me', null);
+    expect(nav.top?.route).toBe(SIGN_IN_ROUTE);
+    expect(leaveToSignIn).not.toHaveBeenCalled();
   });
 
   it('signs out: closes screens and confirms with a toast', async () => {

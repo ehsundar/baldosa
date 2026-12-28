@@ -31,7 +31,7 @@ import { ColourPicker } from '../islands/ColourPicker';
 import { makeImageUpload } from '../islands/ImageUpload';
 import { httpMediaApi, type MediaApi } from '../islands/media/api';
 import { xhrPut, type PutFn } from '../islands/media/put';
-import { makeSignIn } from '../islands/SignIn';
+import { makeSignIn, signInHref } from '../islands/SignIn';
 import { TilePreview } from '../islands/TilePreview';
 import { AuthController } from './auth';
 import {
@@ -304,6 +304,9 @@ export class ShellController {
       history: appHistory,
       location: appLocation,
       ui: this.shellUi(),
+      leaveToSignIn: (route) => {
+        location.assign(signInHref(authUrls(config).signInUrl, withBase(route)));
+      },
       ...(local ? { local } : {}),
       loadTile: async (tile) => {
         const wall = this.wall;
