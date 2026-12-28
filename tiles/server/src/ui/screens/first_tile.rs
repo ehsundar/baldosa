@@ -73,16 +73,15 @@ fn base(v: &FirstTile, route: String) -> Screen {
 pub fn start(config: &Config, v: &FirstTile) -> Screen {
     let days = day_count(config.pricing.first_tile_days);
     let mut body: Vec<Component> = vec![
-        text(format!("Put your picture here for {days}."))
-            .style(TextStyle::Headline)
+        text(format!("Your picture here for {days}"))
+            .style(TextStyle::Title)
             .into(),
     ];
     match (too_few(config, v), v.balance) {
         (Some(warning), _) => body.push(warning),
         (None, Some(balance)) => body.push(
             text(format!(
-                "You have {}. That pays for this tile: {}.",
-                rent::coin_count(balance),
+                "It costs {}. You have {balance}.",
                 rent::coin_count(price(config))
             ))
             .into(),

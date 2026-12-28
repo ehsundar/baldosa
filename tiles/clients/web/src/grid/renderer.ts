@@ -41,15 +41,15 @@ export type CreateRendererResult =
   { ok: true; renderer: GridRenderer } | { ok: false; reason: string };
 
 /*
- * Wall palette: the neutral (zinc) greys of the UI library (bui/docs/design-system.md), so the wall
- * and the panels over it read as one surface. The wall itself is the UI's `--wall`.
+ * Wall palette: Baldosa's (docs/baldosa-logo/README.md), as in the panels over it, so they read as one
+ * surface. The wall itself is the UI's `--wall`.
  */
-/** Empty tiles (the clear colour): zinc-900. */
-export const EMPTY_TILE_COLOUR = '#18181b';
-/** Grid lines, drawn over tiles once they are large enough (§6): zinc-950, the wall. */
-export const GRID_LINE_COLOUR = '#09090b';
-/** Selected-tile outline: near-white (`--primary` in dark mode, zinc-200). */
-export const SELECTION_COLOUR: readonly [number, number, number, number] = [0.894, 0.894, 0.906, 1];
+/** Empty tiles (the clear colour): "empty tile", half way to night, so that the pictures stand out. */
+export const EMPTY_TILE_COLOUR = '#151f1a';
+/** Grid lines, drawn over tiles once they are large enough (§6): night, the wall. */
+export const GRID_LINE_COLOUR = '#0b1310';
+/** Selected-tile outline: bright gold, #E3C47E. */
+export const SELECTION_COLOUR: readonly [number, number, number, number] = [0.89, 0.769, 0.494, 1];
 /** Selected-tile outline width in CSS px. */
 export const SELECTION_BORDER_CSS_PX = 2;
 /** Tile corner radius as a fraction of the tile size, capped at `TILE_CORNER_MAX_CSS_PX`. */
@@ -61,8 +61,8 @@ export const LIFT_RISE = 0.04;
 export const LIFT_SHADOW_DY = 0.07;
 export const LIFT_SHADOW_BLUR = 0.16;
 export const LIFT_SHADOW_ALPHA = 0.55;
-/** An empty tile lifts as a slightly lighter square (zinc-800), inviting a purchase. */
-export const LIFT_EMPTY_COLOUR = '#27272a';
+/** An empty tile lifts as a slightly lighter square (glow), inviting a purchase. */
+export const LIFT_EMPTY_COLOUR = '#3a3a29';
 
 /** Corner radius in physical pixels for tiles `tilePx` wide (tiny tiles stay square). */
 export function tileCornerPx(tilePx: number, dpr: number): number {

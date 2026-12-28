@@ -4,9 +4,9 @@ expression: "theme::theme()"
 ---
 {
   "bui": "1.5",
-  "version": 2,
-  "accent": "#2B4FD8",
-  "accent_dark": "#8FA8FF",
+  "version": 3,
+  "accent": "#7A5F24",
+  "accent_dark": "#D4B26A",
   "corner_radius_dp": 12,
   "coin": {
     "symbol": "¢",

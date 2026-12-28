@@ -17,7 +17,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use bui::{ActionResult, Colour, Params, Policy, Theme, theme::CoinTokens};
+use bui::{ActionResult, Params, Policy, Theme};
 use bui_server::idempotency::{Claim, Store, run_once};
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -121,20 +121,9 @@ pub async fn get_theme(headers: HeaderMap) -> Result<Response, ApiError> {
     Ok(bui_server::http::screen_json(&headers, &theme())?)
 }
 
-/// Tasks' brand: an indigo accent; it has no coins, so their words are generic.
+/// The platform's look; Tasks has no coins, so their words are generic.
 pub fn theme() -> Theme {
-    Theme {
-        bui: bui::BUI_VERSION.to_owned(),
-        version: 1,
-        accent: Colour("#4F46E5".into()),
-        accent_dark: Colour("#A5B4FC".into()),
-        corner_radius_dp: 10,
-        coin: CoinTokens {
-            symbol: "¢".into(),
-            name_singular: "coin".into(),
-            name_plural: "coins".into(),
-        },
-    }
+    Theme::baldosa(2)
 }
 
 /// `POST /v1/ui/actions/{action_id}`. The body is a flat JSON object (empty = `{}`).

@@ -22,7 +22,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
 };
-use bui::{ActionResult, Colour, Params, Theme, theme::CoinTokens};
+use bui::{ActionResult, Params, Theme};
 use bui_server::idempotency::{Claim, Store, run_once};
 use uuid::Uuid;
 
@@ -138,21 +138,9 @@ pub async fn get_theme(headers: HeaderMap) -> Result<Response, ApiError> {
     Ok(bui_server::http::screen_json(&headers, &theme())?)
 }
 
-/// The CMS's brand: a deep teal accent; it has no coins, so their words are generic. Embedded and
-/// mounted content is drawn with the host app's theme instead.
+/// The platform's look. Embedded and mounted content is drawn with the host app's theme instead.
 pub fn theme() -> Theme {
-    Theme {
-        bui: bui::BUI_VERSION.to_owned(),
-        version: 1,
-        accent: Colour("#0F766E".into()),
-        accent_dark: Colour("#5EEAD4".into()),
-        corner_radius_dp: 10,
-        coin: CoinTokens {
-            symbol: "¢".into(),
-            name_singular: "coin".into(),
-            name_plural: "coins".into(),
-        },
-    }
+    Theme::baldosa(2)
 }
 
 /// `POST /v1/ui/actions/{action_id}`. The body is a flat JSON object (empty = `{}`).

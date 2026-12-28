@@ -9,8 +9,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use bui::{
-    ActionResult, Autocapitalise, CoinTokens, Colour, DateStyle, FormValue, Icon, Key, Params,
-    Policy, Presentation, Row, RowLeading, RowTrailing, Screen, TextTone, Theme, Tone, build::*,
+    ActionResult, Autocapitalise, DateStyle, FormValue, Icon, Key, Params, Policy, Presentation,
+    Row, RowLeading, RowTrailing, Screen, TextTone, Theme, Tone, build::*,
 };
 use bui_server::gateway::Caller;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -387,18 +387,7 @@ async fn store_app_screen(state: &AppState, d: &Device, id: &str) -> Result<Scre
 
 /// `GET /v1/ui/theme`.
 pub async fn get_theme(headers: HeaderMap) -> Result<Response, ApiError> {
-    let theme = Theme {
-        bui: bui::BUI_VERSION.to_owned(),
-        version: 1,
-        accent: Colour("#0A54F5".into()),
-        accent_dark: Colour("#4CC3FF".into()),
-        corner_radius_dp: 10,
-        coin: CoinTokens {
-            symbol: "¢".into(),
-            name_singular: "coin".into(),
-            name_plural: "coins".into(),
-        },
-    };
+    let theme = Theme::baldosa(2);
     Ok(bui_server::http::screen_json(&headers, &theme)?)
 }
 

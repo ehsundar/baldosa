@@ -60,7 +60,8 @@ export function useConfirm(): {
             <AlertDialogCancel>{request.confirm.cancel_label}</AlertDialogCancel>
             <AlertDialogAction
               className={cn(
-                request.confirm.destructive && 'bg-destructive text-white hover:bg-destructive/90',
+                request.confirm.destructive &&
+                  'border border-destructive/40 bg-destructive/15 text-destructive hover:bg-destructive/25',
               )}
               onClick={() => {
                 answer(true);

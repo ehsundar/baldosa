@@ -10,7 +10,7 @@ type Tone = (typeof TONES)[number];
 type ButtonStyle = (typeof BUTTON_STYLES)[number];
 
 export const TEXT_STYLE: Readonly<Record<TextStyle, string>> = {
-  title: 'text-2xl font-semibold tracking-tight',
+  title: 'font-display text-display font-semibold lining-nums',
   headline: 'text-lg font-semibold tracking-tight',
   body: 'text-sm',
   callout: 'text-sm font-medium',

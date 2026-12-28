@@ -1,6 +1,6 @@
 # Status
 
-**Updated 2026-12-25, v0.1.22.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
+**Updated 2026-12-28, v0.1.22 and what is on `main` since.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
 and how it was checked, is in the [history](history.md). `just state` shows what is not pushed or not released.
 
 Everything is live on [baldosa.app](https://baldosa.app), in one process on one server ([infrastructure](../platform/docs/infrastructure.md)).
@@ -8,15 +8,15 @@ There are no active users yet, so data may still be thrown away when that makes 
 
 | Part | Today | Not there |
 |---|---|---|
-| [Baldosa](../tiles/docs/product.md), the wall (`tiles/`) | Live on the web: rent with coins or passes, ads from the CMS, reminders | iOS; the wall holds [sample tiles](../tiles/docs/samples.md), few by people |
+| [Baldosa](../tiles/docs/product.md), the wall (`tiles/`) | Live on the web: rent with coins, ads from the CMS, reminders. On `main`, not released: 30 welcome coins, a first tile that starts with the picture | iOS; the wall holds [sample tiles](../tiles/docs/samples.md), few by people |
 | [Tasks](../todos/docs/todos.md) (`todos/`) | Live on the web and on mosaic, with focus time and voice memos | Reminders for due tasks |
 | [CMS](../cms/docs/cms.md) (`cms/`) | Live: pages, blog, documents of other apps, restricted pages, printing, one editor that saves itself | |
-| [Store and wallet](../store/docs/store.md) (`store/`) | Live with coins and vouchers | Payments: Stripe is built, but not connected |
+| [Store and wallet](../store/docs/store.md) (`store/`) | Live with coins and vouchers. On `main`: passes and money prices hidden until after the demo | Payments: Stripe is built, but not connected |
 | [Messaging](../messaging/docs/messaging.md) (`messaging/`) | Live: inbox, email, campaigns, notifications on mosaic | Other channels |
 | [Identity](../identity/docs/identity.md) (`identity/`) | Live: Google sign-in, roles, devices, no cookies | |
 | [Admin site](../admin/docs/admin.md) (`admin/`) | Live: one site made of each app's section | |
 | [mosaic](../mosaic/docs/platform.md) (`mosaic/`) | Live: updates itself over Wi-Fi; its store has apps in JSON and C, which an admin publishes | An admin section for firmware |
-| [BUI](../bui/docs/server-driven-ui.md) (`bui/`) | 1.5 on the web; mosaic draws 1.0, and `progress` | iOS |
+| [BUI](../bui/docs/server-driven-ui.md) (`bui/`) | 1.5 on the web; mosaic draws 1.0, and `progress`. On `main`: one dark and gold look for every web app | iOS |
 | [Bus](../bus/docs/bus.md) (`bus/`) | Live: all background work of every app | |
 
 **Releases:** a `v*` tag checks, builds and deploys on GitHub in about ten minutes ([ADR-0052](adr/0052-releases-on-github-from-a-tag.md)).

@@ -21,8 +21,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use bui::{
-    ActionResult, Capabilities, Colour, DateStyle, DisplayValue, FormValue, Key, Params, Policy,
-    Theme, capabilities::Platform, theme::CoinTokens,
+    ActionResult, Capabilities, DateStyle, DisplayValue, FormValue, Key, Params, Policy, Theme,
+    capabilities::Platform,
 };
 use bui_server::idempotency::{Claim, Store, run_once};
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
@@ -225,20 +225,9 @@ pub async fn get_theme(headers: HeaderMap) -> Result<Response, ApiError> {
     Ok(bui_server::http::screen_json(&headers, &theme())?)
 }
 
-/// The store's brand: a deep green accent, and the platform's coins.
+/// The platform's look and coins.
 pub fn theme() -> Theme {
-    Theme {
-        bui: bui::BUI_VERSION.to_owned(),
-        version: 1,
-        accent: Colour("#15803D".into()),
-        accent_dark: Colour("#86EFAC".into()),
-        corner_radius_dp: 10,
-        coin: CoinTokens {
-            symbol: "¢".into(),
-            name_singular: "coin".into(),
-            name_plural: "coins".into(),
-        },
-    }
+    Theme::baldosa(2)
 }
 
 fn no_store(result: ActionResult) -> Response {

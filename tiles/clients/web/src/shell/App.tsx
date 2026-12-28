@@ -105,7 +105,7 @@ export function App() {
         </BuiEnvProvider>
       )}
       {dialog}
-      <Toaster position="bottom-center" />
+      <Toaster />
     </div>
   );
 }

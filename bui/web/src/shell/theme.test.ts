@@ -10,7 +10,6 @@ describe('theme css', () => {
       accent_dark: '#FF8A3D',
       corner_radius_dp: 12,
     });
-    expect(css).toContain('--brand:#E8590C');
     expect(css).toContain('--brand-light:#E8590C');
     expect(css).toContain('--brand:#FF8A3D');
     expect(css).toContain('--radius:12px');

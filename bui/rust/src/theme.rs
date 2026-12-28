@@ -35,3 +35,23 @@ pub struct CoinTokens {
     /// Plural noun ("300 coins").
     pub name_plural: String,
 }
+
+impl Theme {
+    /// Baldosa's look (`docs/baldosa-logo/README.md`), the same in every app: gold on night. `accent`
+    /// is a darker gold for paper and light screens, where the brand's own is too pale to read. Bump
+    /// `version` when a token changes, so clients fetch it again.
+    pub fn baldosa(version: u32) -> Self {
+        Self {
+            bui: crate::BUI_VERSION.to_owned(),
+            version,
+            accent: Colour("#7A5F24".to_owned()),
+            accent_dark: Colour("#D4B26A".to_owned()),
+            corner_radius_dp: 12,
+            coin: CoinTokens {
+                symbol: "¢".to_owned(),
+                name_singular: "coin".to_owned(),
+                name_plural: "coins".to_owned(),
+            },
+        }
+    }
+}

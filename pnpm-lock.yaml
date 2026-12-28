@@ -224,6 +224,12 @@ importers:
 
   bui/web:
     dependencies:
+      '@fontsource-variable/inter':
+        specifier: 6.0.1
+        version: 6.0.1
+      '@fontsource/cormorant-garamond':
+        specifier: 6.0.1
+        version: 6.0.1
       '@tiptap/core':
         specifier: 3.35.3
         version: 3.35.3(@tiptap/pm@3.35.3)
@@ -724,6 +730,12 @@ packages:
 
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
+
+  '@fontsource-variable/inter@6.0.1':
+    resolution: {integrity: sha512-VFakf7imBMTVCdtuReS2pq/Bg7oD+aN6iEl50LgA9Xtw8+IiI94JDRfTNhzbtSrOB5a30GddSB0xLOxqvaa8Hw==}
+
+  '@fontsource/cormorant-garamond@6.0.1':
+    resolution: {integrity: sha512-2Fv8USAmwJSgrZHpnIHZnGLraEhFJgkpA89DywCsxZUin1RqcHoDFEhnk+jorDWG/RaHipXhe78yt+B2Ob5J/g==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -3230,6 +3242,10 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
 
   '@floating-ui/utils@0.2.12': {}
+
+  '@fontsource-variable/inter@6.0.1': {}
+
+  '@fontsource/cormorant-garamond@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

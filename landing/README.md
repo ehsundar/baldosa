@@ -6,7 +6,8 @@ workflow ships this directory (without this README) as the `landing` release to
 (the last block of `platform/caddy/Caddyfile`). Add a link here when an app goes live.
 
 It also holds what makes the whole site one installable web app, linked from every app's `index.html`:
-`manifest.webmanifest` (scope `/`, start `/`, shortcuts to the apps), `favicon.ico` and `icons/`. The icons and the logo are copies of
+`manifest.webmanifest` (scope `/`, start `/`, shortcuts to the apps), `favicon.ico` and `icons/`. `fonts/` holds the two
+brand fonts (Latin only, SIL Open Font License) for the pages without a build: this one and the sign-in pages. The icons and the logo are copies of
 the brand's files in [`docs/baldosa-logo/`](../docs/baldosa-logo/README.md): change them there and copy them here. The SVGs in
 `icons/app/` differ in one thing, round corners (`rx="27"` on the first `rect`), because browser tabs do not cut them.
 

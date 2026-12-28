@@ -128,7 +128,8 @@ export function KeyValueNode({ node }: { node: ComponentOf<'key_value'> }) {
 export function CoinAmountNode({ node }: { node: ComponentOf<'coin_amount'> }) {
   const theme = useTheme();
   return (
-    <p className={textClass(node.style, node.tone)}>
+    // Never the display face: its zero reads as a letter o.
+    <p className={cn(textClass(node.style, node.tone), 'font-sans')}>
       <Coins amount={num(node.amount)} theme={theme} signed={node.signed === true} />
     </p>
   );

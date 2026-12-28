@@ -4,7 +4,7 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-32**
+**Next number: B-38**
 
 ## Doing
 
@@ -12,6 +12,7 @@ Nothing.
 
 ## Waiting on the owner
 
+- **B-32** · all · the first-tile flow and the dark and gold look are looked at, then released (say "release"); friends who already joined get 30 coins by hand
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
@@ -28,12 +29,17 @@ Nothing.
 ## Next
 
 - **B-13** · tiles, identity · the missing rate limits are enforced, before sign-up is advertised
+- **B-33** · tiles, cms · the new-ad form on a phone: "Add a picture" is below the fold, the title is only asked for after Save, and it says "ad", not "picture"
 - **B-14** · web · Tasks, CMS, store, admin and mosaic's website have tests for what they decide themselves, starting with the CMS
 - **B-15** · todos · task descriptions use the new editor ([ADR-0062](adr/0062-one-editor-in-bui.md))
 - **B-16** · platform · the device's tests also run in the release on GitHub, not only in `just ci`
 
 ## Later
 
+- **B-34** · messaging · emails and the unsubscribe page get the dark and gold look
+- **B-35** · store, tiles · after the demo: passes and prices are shown again (`store/catalogue.json`, `store.offer_passes`)
+- **B-36** · cms · someone without a name shows as "A member" under their ad; Baldosa shows the email's first part
+- **B-37** · tiles · the test `concurrent_publishers_never_rewrite_or_regress` failed once under load, and passed every time since
 - **B-17** · todos, mosaic · notifications for tasks that are due
 - **B-18** · mosaic · an admin section for firmware and devices
 - **B-19** · mosaic · review and signatures for apps by other people

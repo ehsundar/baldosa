@@ -25,6 +25,8 @@
     "print-check": "node scripts/print-check.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "6.0.1",
+    "@fontsource/cormorant-garamond": "6.0.1",
     "@tiptap/core": "3.35.3",
     "@tiptap/extension-code": "3.35.3",
     "@tiptap/extension-image": "3.35.3",

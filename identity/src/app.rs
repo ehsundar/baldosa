@@ -260,14 +260,14 @@ pub fn escape(s: &str) -> String {
 /// Headers of a page without scripts.
 pub fn html_headers() -> [(header::HeaderName, HeaderValue); 5] {
     page_headers(HeaderValue::from_static(
-        "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; img-src 'self'; font-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
     ))
 }
 
 /// Headers of the two pages that run `/auth/web.js` (and nothing else).
 pub fn script_page_headers() -> [(header::HeaderName, HeaderValue); 5] {
     page_headers(HeaderValue::from_static(
-        "default-src 'none'; img-src 'self'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        "default-src 'none'; img-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
     ))
 }
 
@@ -290,32 +290,41 @@ fn page_headers(csp: HeaderValue) -> [(header::HeaderName, HeaderValue); 5] {
 /// The platform's symbol (docs/baldosa-logo/web/favicon.svg), in the page itself.
 const MARK: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" class="mark" role="img" aria-label="Baldosa"><rect x="0" y="0" width="32" height="32" rx="7" fill="#0B1310"/><rect x="5" y="5" width="6" height="6" rx="1.2" fill="#D4B26A"/><rect x="5" y="13" width="6" height="6" rx="1.2" fill="#D4B26A"/><rect x="5" y="21" width="6" height="6" rx="1.2" fill="#D4B26A"/><rect x="13" y="13" width="14" height="14" rx="1.98" fill="#E3C47E"/><rect x="18" y="18" width="4" height="4" rx="0.8" fill="#0B1310"/></svg>"##;
 
-/// A minimal page: no external assets but the site's favicon.
+/// A minimal page in Baldosa's look (bui/docs/design-system.md): no external assets but the site's icon and
+/// fonts, from landing/.
 pub fn page(title: &str, body: &str) -> String {
     format!(
-        r#"<!doctype html>
+        r##"<!doctype html>
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0B1310">
 <title>{title}</title>
 <link rel="icon" href="/favicon.ico" sizes="32x32">
 <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
 <style>
-  body {{ font: 16px/1.5 system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0; }}
+  @font-face {{ font-family: "Inter"; src: url(/fonts/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }}
+  @font-face {{ font-family: "Cormorant Garamond"; src: url(/fonts/cormorant-garamond-600.woff2) format("woff2"); font-weight: 600; font-display: swap; }}
+  body {{ font: 16px/1.5 Inter, system-ui, sans-serif; display: grid; place-items: center; min-height: 100vh; margin: 0;
+    background: #0B1310; color: #ECE4D0; }}
   main {{ width: min(22rem, 90vw); }}
   .mark {{ display: block; width: 3rem; height: 3rem; margin: 0 0 1.25rem; }}
-  h1 {{ font-size: 1.25rem; margin: 0 0 1rem; }}
+  h1 {{ font: 600 2rem/1.15 "Cormorant Garamond", Georgia, serif; color: #E3C47E; margin: 0 0 1.25rem; }}
   .methods {{ display: grid; gap: .75rem; }}
-  a.button, button {{ display: block; text-align: center; padding: .7rem 1rem; border-radius: 999px; border: 1px solid #8884;
-    background: Canvas; color: CanvasText; text-decoration: none; font: inherit; cursor: pointer; width: 100%; box-sizing: border-box; }}
-  input {{ font: inherit; padding: .6rem .8rem; border-radius: .5rem; border: 1px solid #8886; width: 100%; box-sizing: border-box; margin-bottom: .5rem; }}
-  .muted {{ opacity: .7; font-size: .875rem; }}
+  a.button, button {{ display: block; text-align: center; padding: .7rem 1rem; border-radius: .75rem; border: 0;
+    background: #D4B26A; color: #0B1310; text-decoration: none; font: inherit; font-weight: 500; cursor: pointer; width: 100%; box-sizing: border-box; }}
+  a.button:hover, button:hover {{ background: #E3C47E; }}
+  a {{ color: #D4B26A; }}
+  :focus-visible {{ outline: 2px solid #E3C47E; outline-offset: 2px; }}
+  input {{ font: inherit; color: inherit; background: #1F2A24; padding: .6rem .8rem; border-radius: .6rem; border: 1px solid #8A7A4E; width: 100%; box-sizing: border-box; margin-bottom: .5rem; }}
+  ::placeholder {{ color: #A4A193; opacity: 1; }}
+  .muted {{ color: #A4A193; font-size: .875rem; }}
 </style>
 </head>
 <body><main>{MARK}{body}</main></body>
-</html>"#,
+</html>"##,
         title = escape(title),
     )
 }

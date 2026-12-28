@@ -19,7 +19,7 @@ expression: "checked(first_tile::start(&c, &first(ads, 5)))"
     {
       "type": "text",
       "text": "Put your picture here for 30 days.",
-      "style": "headline",
+      "style": "title",
       "tone": "default"
     },
     {

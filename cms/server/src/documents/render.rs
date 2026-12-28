@@ -26,8 +26,8 @@ use crate::{
 
 /// The form's id (one form per screen).
 pub const FORM: &str = "document";
-/// Accent colour of a preview before anything is chosen.
-const DEFAULT_ACCENT: &str = "#94A3B8";
+/// Accent colour of a preview before anything is chosen: an empty tile (docs/baldosa-logo/README.md).
+const DEFAULT_ACCENT: &str = "#1F2A24";
 
 /// The URL of a picture variant, when it can be shown.
 pub fn picture_url(config: &Config, img: Option<&ImageRow>, id: Uuid, size: u32) -> Option<String> {

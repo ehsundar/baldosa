@@ -9,8 +9,8 @@ import { isTheme, type Theme } from '@ehsandar/bui';
 export const DEFAULT_THEME: Theme = {
   bui: '1.0',
   version: 0,
-  accent: '#2B4FD8',
-  accent_dark: '#8FA8FF',
+  accent: '#7A5F24',
+  accent_dark: '#D4B26A',
   corner_radius_dp: 12,
   coin: { symbol: '¢', name_singular: 'coin', name_plural: 'coins' },
 };

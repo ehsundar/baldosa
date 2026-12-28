@@ -1,16 +1,17 @@
 # Design system
 
 The look and feel of every app on `baldosa.app`: panels, sheets, forms, buttons, toasts and dialogs, and
-Baldosa's wall colours. It is real [shadcn/ui](https://ui.shadcn.com) — neutral greys, thin borders, small
+Baldosa's wall colours: gold on night, everywhere (the palette and when to use each colour are in
+[the brand guide](../../docs/baldosa-logo/README.md)). It is real [shadcn/ui](https://ui.shadcn.com) — thin borders, small
 shadows, `rounded-md` controls, `text-sm` everywhere, a 3 px focus ring — on React, Radix and Tailwind
 CSS v4, in the shared package **`@ehsandar/bui`** (`bui/web/`, [ADR-0020](../../docs/adr/0020-shared-bui-react-shadcn-static-web.md)).
 Every app imports it; a new look is made there once.
 
 The system has three layers, and code may only use the layer below it:
 
-1. **Brand:** what the app's server sends in `GET /v1/ui/theme` ([BUI §7](server-driven-ui.md#7-styling-and-theming)):
-   the brand colour (light and dark) and the corner radius.
-2. **Tokens:** `bui/web/src/styles.css`: shadcn's colour roles plus BUI's own.
+1. **Brand:** what the app's server sends in `GET /v1/ui/theme` ([BUI §7](server-driven-ui.md#7-styling-and-theming)). It is the
+   same in every app: `bui::Theme::baldosa` (`bui/rust/src/theme.rs`). An app has no colour of its own.
+2. **Tokens:** `bui/web/src/styles.css`: the palette, shadcn's colour roles on it, and BUI's own.
 3. **Components:** `bui/web/src/components/ui/` (shadcn, copied in) and the BUI renderer
    (`bui/web/src/render/`), built only from tokens. App shells, islands and screens use components and
    tokens, and never hard-code a colour, radius, size or shadow.
@@ -19,30 +20,37 @@ The system has three layers, and code may only use the layer below it:
 
 | Input | Becomes | Used for |
 |---|---|---|
-| `accent` / `accent_dark` | `--brand` (light / dark) | Links, the avatar, progress, focus of a drop zone. |
+| `accent_dark` (`#D4B26A`, gold) | `--brand` | Links, the avatar, progress, focus of a drop zone. |
+| `accent` (`#7A5F24`, a darker gold) | `--brand-light` | The same on paper (documents) and in light clients, where gold is too pale to read. |
 | `corner_radius_dp` | `--radius` (0–32 px) | Every radius (`--radius-sm` … `--radius-xl` derive from it). |
 
 `themeCss` / `useThemeStyle` apply it; values that are not a `#RRGGBB` colour or an integer never reach
-CSS. Primary actions are **neutral** (near-black in light mode, near-white in dark), as in shadcn; the
-brand colour is an accent. Baldosa stores the last theme in `localStorage` so the next start renders with
-it at once.
+CSS. Primary actions are gold with night text; one per screen. Baldosa stores the last theme in `localStorage`
+so the next start renders with it at once.
 
-Type is the platform's system face; no web fonts are downloaded.
+**Dark only** (since 2026-12-28): there is no light theme, whatever the system says. The one light surface is a
+document drawn as paper.
+
+**Type:** Inter for everything people read or press, Cormorant Garamond SemiBold (`font-display`, 32 px) for the BUI
+text style `title` and nothing smaller. Numbers that matter, such as amounts of coins, stay in Inter: Cormorant's zero
+reads as an "o". Both fonts come with the build (`@fontsource*`); identity's pages and the landing page, which have no
+build, use the two files in `landing/fonts/`.
 
 ## 2. Tokens
 
 CSS custom properties named as in shadcn, so they read the same as its docs, mapped into Tailwind with
-`@theme inline`. Dark mode follows the system.
+`@theme inline`. The `dark:` variant always applies, except inside a document drawn as paper.
 
 | Group | Tokens |
 |---|---|
-| shadcn colour roles (`neutral`, OKLCH) | `--background`, `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`, `--sidebar*` (each with `-foreground` where shadcn has one) |
+| Palette (used by the roles only) | `--night`, `--empty-tile`, `--glow`, `--gold-dim`, `--gold`, `--gold-bright`, `--cream`, `--rose` |
+| shadcn colour roles | `--background`, `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--accent`, `--destructive`, `--border`, `--input`, `--ring`, `--sidebar*` (each with `-foreground` where shadcn has one) |
 | BUI roles | `--brand`, `--success`, `--warning`, `--info` |
 | Shape | `--radius` (from the brand) and Tailwind's `rounded-*` derived from it |
-| App roles | Baldosa: `--wall` (zinc-950, behind the tiles), in its own `main.css` |
+| App roles | Baldosa: `--wall` (night, behind the tiles), in its own `main.css` |
 
 BUI's semantic tokens map onto classes in one file, `bui/web/src/render/styles.ts`: text styles
-`title/headline/body/callout/caption/mono` → `2xl/lg/sm/sm/xs/mono`; tones `neutral/info/positive/warning/danger`
+`title/headline/body/callout/caption/mono` → `display/lg/sm/sm/xs/mono`; tones `neutral/info/positive/warning/danger`
 → secondary / info / success / warning / destructive (text, badges, alerts, toasts, checkboxes); button
 styles `primary/secondary/destructive/plain` → shadcn's `default/outline/destructive/ghost` (the BUI style
 stays on the element as `data-style`); stack spacing `none…xl` → `gap-0…gap-8`.
@@ -53,7 +61,7 @@ shadcn components are added with `pnpm -C bui/web ui:add <name>` and imported wi
 renderer maps BUI onto them: `row` / `list` → Item (a checkbox row's box beside its button, never inside),
 `section` → a muted heading over a bordered card, `empty_state` → Empty, `banner` → Alert, `choice` →
 ToggleGroup (segmented) / RadioGroup cards (list) / Select (menu), `toggle` → Switch, `menu` → DropdownMenu,
-confirmations → AlertDialog, toasts → Sonner. `progress` is drawn from tokens (its tone, or `--brand`, over the
+confirmations → AlertDialog, toasts → Sonner (at the top: at the bottom they lie over a sheet's main button). `progress` is drawn from tokens (its tone, or `--brand`, over the
 same colour at 20 %). The shared app shell adds a sidebar (wide) or top bar and
 bottom nav (narrow), sheets (right ≥ 900 px, bottom below) and full-screen dialogs.
 
@@ -73,21 +81,21 @@ Rules:
   the shell shows its symbol with `BrandMark` (`bui/web/src/shell/brand.tsx`), or the app's own icon (`icon` of `createApp`, from
   `landing/icons/app/`).
 - BUI's icons are Baldosa's own drawings (`BuiIcon`, `bui/web/src/render/baldosa-icons.tsx`, a copy from `docs/baldosa-logo/icons/`), in our own
-  components too. Lucide stays only where Baldosa has no drawing, and inside shadcn's components. The small lit tile is gold on dark
-  and the colour of the text elsewhere (`--icon-lit`).
+  components too. Lucide stays only where Baldosa has no drawing, and inside shadcn's components. The small lit tile is bright gold,
+  and the colour of the text on paper and on buttons (`--icon-lit`).
 
 ## 4. The wall
 
-The wall uses the same neutral (zinc) palette so the wall and the panels read as one surface
-(`tiles/clients/web/src/grid/renderer.ts`): the wall and grid lines are zinc-950 `#09090B` (`--wall`), empty
-tiles zinc-900 `#18181B`, an empty tile lifts as zinc-800 `#27272A`, and the selected tile has a near-white
-(zinc-200) outline. Tile shape, lift and LOD are specified in [Grid & rendering](../../tiles/docs/grid-and-rendering.md).
+The wall uses the same palette, so the wall and the panels read as one surface
+(`tiles/clients/web/src/grid/renderer.ts`): the wall and grid lines are night `#0B1310` (`--wall`), empty tiles
+`#151F1A` (half way to "empty tile", so the pictures stand out), an empty tile lifts as glow `#3A3A29`, and the selected
+tile has a bright gold outline. Tile shape, lift and LOD are specified in [Grid & rendering](../../tiles/docs/grid-and-rendering.md).
 
 ## 5. Showcase
 
 `just gallery` (`bui/web`, port 5180) renders every BUI conformance fixture with the current components and
 tokens. Baldosa's development build also answers `/dev/gallery` with the fixtures, through its own shell.
-Check light and dark after changing the system.
+Check a document drawn as paper too after changing the system.
 
 ## 6. Baldosa's chrome
 

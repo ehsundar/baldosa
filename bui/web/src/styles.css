@@ -1,90 +1,73 @@
 /*
- * BUI's design tokens: shadcn/ui's `neutral` theme on Tailwind CSS v4 (bui/docs/design-system.md).
- * An app imports this once (`@import "@ehsandar/bui/styles.css";`) and may override `--brand`.
+ * Baldosa's design tokens on shadcn/ui's colour roles, for Tailwind CSS v4 (bui/docs/design-system.md; the
+ * palette is docs/baldosa-logo/README.md). An app imports this once (`@import "@ehsandar/bui/styles.css";`).
  */
 @import 'tailwindcss';
 @import 'tw-animate-css';
+@import '@fontsource-variable/inter/wght.css';
+@import '@fontsource/cormorant-garamond/600.css';
 
 /* Tailwind scans the package's own sources, wherever the app is. */
 @source './';
 
-@custom-variant dark (&:is(.dark *));
+/* Baldosa is dark everywhere; only a document drawn as paper is light (below). */
+@custom-variant dark (&:not([data-bui-sheet='paper'] *));
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  /* BUI roles: an app's accent (links, progress, the avatar), and the tones of badges and banners. */
-  --brand: oklch(0.488 0.243 264.376);
-  --brand-light: oklch(0.488 0.243 264.376);
-  --success: oklch(0.527 0.154 150.069);
-  --warning: oklch(0.666 0.179 58.318);
-  --info: oklch(0.546 0.245 262.881);
-}
+  color-scheme: dark;
+  /* The palette. Code uses the roles below, never these. */
+  --night: #0b1310;
+  --empty-tile: #1f2a24;
+  --glow: #3a3a29;
+  --gold-dim: #8a7a4e;
+  --gold: #d4b26a;
+  --gold-bright: #e3c47e;
+  --cream: #ece4d0;
+  --rose: #c4887a;
 
-/* Dark mode follows the system unless the app forces a class. */
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    /* The small lit tile in Baldosa's icons: gold only on dark, it is too pale elsewhere (docs/baldosa-logo). */
-    --icon-lit: #e3c47e;
-    --background: oklch(0.145 0 0);
-    --foreground: oklch(0.985 0 0);
-    --card: oklch(0.205 0 0);
-    --card-foreground: oklch(0.985 0 0);
-    --popover: oklch(0.205 0 0);
-    --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
-    --secondary: oklch(0.269 0 0);
-    --secondary-foreground: oklch(0.985 0 0);
-    --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0);
-    --accent: oklch(0.269 0 0);
-    --accent-foreground: oklch(0.985 0 0);
-    --destructive: oklch(0.704 0.191 22.216);
-    --border: oklch(1 0 0 / 10%);
-    --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
-    --sidebar: oklch(0.205 0 0);
-    --sidebar-foreground: oklch(0.985 0 0);
-    --sidebar-primary: oklch(0.488 0.243 264.376);
-    --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
-    --sidebar-accent-foreground: oklch(0.985 0 0);
-    --sidebar-border: oklch(1 0 0 / 10%);
-    --sidebar-ring: oklch(0.556 0 0);
-    --brand: oklch(0.707 0.165 254.624);
-    --success: oklch(0.723 0.219 149.579);
-    --warning: oklch(0.769 0.188 70.08);
-    --info: oklch(0.707 0.165 254.624);
-  }
+  --radius: 0.75rem;
+  --background: var(--night);
+  --foreground: var(--cream);
+  --card: color-mix(in srgb, var(--empty-tile) 55%, var(--night));
+  --card-foreground: var(--cream);
+  --popover: var(--empty-tile);
+  --popover-foreground: var(--cream);
+  --primary: var(--gold);
+  --primary-foreground: var(--night);
+  --secondary: var(--empty-tile);
+  --secondary-foreground: var(--cream);
+  --muted: var(--empty-tile);
+  --muted-foreground: #a4a193;
+  --accent: var(--glow);
+  --accent-foreground: var(--cream);
+  --destructive: #d98c7c;
+  --border: color-mix(in srgb, var(--gold-dim) 40%, transparent);
+  --input: color-mix(in srgb, var(--gold-dim) 90%, transparent);
+  --ring: var(--gold-bright);
+  --sidebar: color-mix(in srgb, var(--empty-tile) 40%, var(--night));
+  --sidebar-foreground: var(--cream);
+  --sidebar-primary: var(--gold);
+  --sidebar-primary-foreground: var(--night);
+  --sidebar-accent: var(--glow);
+  --sidebar-accent-foreground: var(--cream);
+  --sidebar-border: color-mix(in srgb, var(--gold-dim) 40%, transparent);
+  --sidebar-ring: var(--gold-bright);
+  /* BUI roles: links, progress and the avatar (`--brand-light` on paper), and the tones of badges and banners. */
+  --brand: var(--gold);
+  --brand-light: #7a5f24;
+  --success: #8db98c;
+  --warning: #e0a24f;
+  --info: #9fb8c0;
+  /* The small lit tile in Baldosa's icons. */
+  --icon-lit: var(--gold-bright);
 }
 
 @theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  /* The name, and headings of 32 px and up; never smaller. */
+  --font-display: 'Cormorant Garamond', ui-serif, Georgia, serif;
+  --text-display: 2rem;
+  --text-display--line-height: 2.25rem;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -182,6 +165,12 @@
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --border: oklch(0.88 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --success: oklch(0.527 0.154 150.069);
+  --warning: oklch(0.55 0.15 58);
+  --info: oklch(0.546 0.245 262.881);
+  --ring: var(--brand-light);
+  --icon-lit: currentColor;
   --brand: var(--brand-light);
   color-scheme: light;
 }

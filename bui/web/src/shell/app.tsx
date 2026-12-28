@@ -574,7 +574,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
         </Overlay>
       ))}
       {confirmDialog}
-      <Toaster position="bottom-center" />
+      <Toaster />
     </BuiEnvProvider>
   );
 }

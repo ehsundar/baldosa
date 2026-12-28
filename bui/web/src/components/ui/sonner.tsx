@@ -8,10 +8,11 @@ import {
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
 
 const Toaster = ({ ...props }: ToasterProps) => {
-  // BUI follows the system colour scheme (styles.css), so the toasts do too.
+  // At the top: at the bottom they would lie over a screen's main button, on phones for seconds.
   return (
     <Sonner
-      theme="system"
+      theme="dark"
+      position="top-center"
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,
