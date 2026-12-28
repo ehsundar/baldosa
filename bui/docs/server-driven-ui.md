@@ -187,7 +187,7 @@ with the same `id` supplies the rows to append and the following `next`. A pagin
 | `badge` | Short `text` with `tone` | |
 | `avatar` | `name` (initials, accessible label), optional `url`, `size` (`small·medium·large`) | |
 | `key_value` | `items[{label, value}]` with typed values (§11) (e.g. "Resets on · 24 Dec") | |
-| `coin_amount` | Integer `amount` formatted with the coin symbol; `style`, `tone`, `signed` (always show + / −) | One place to format coins on all platforms |
+| `coin_amount` | Integer `amount` with the theme's noun (`300 coins`; mosaic writes the symbol); `style`, `tone`, `signed` (always show + / −) | One place to format coins on all platforms |
 | `colour_swatch` | Shows a `#RRGGBB` `colour` with optional `label` (else the hex code) | |
 | `empty_state` | `icon`, `title`, `message`, optional `button` | |
 | `banner` | `tone`, optional `title`, `text`, optional `button` | |

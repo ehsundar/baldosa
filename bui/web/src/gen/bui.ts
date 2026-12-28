@@ -1346,15 +1346,15 @@ version: number
  */
 export interface CoinTokens {
 /**
- * Plural noun for accessibility ("300 coins").
+ * Plural noun ("300 coins").
  */
 name_plural: string
 /**
- * Singular noun for accessibility ("1 coin").
+ * Singular noun ("1 coin").
  */
 name_singular: string
 /**
- * Symbol shown after the amount, e.g. `¢`.
+ * Short symbol for small screens (mosaic), e.g. `¢`. The web and iOS write the noun.
  */
 symbol: string
 }

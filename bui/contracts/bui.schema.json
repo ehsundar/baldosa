@@ -802,15 +802,15 @@
       "description": "Coin presentation tokens: the only place clients learn how to write an amount.",
       "properties": {
         "name_plural": {
-          "description": "Plural noun for accessibility (\"300 coins\").",
+          "description": "Plural noun (\"300 coins\").",
           "type": "string"
         },
         "name_singular": {
-          "description": "Singular noun for accessibility (\"1 coin\").",
+          "description": "Singular noun (\"1 coin\").",
           "type": "string"
         },
         "symbol": {
-          "description": "Symbol shown after the amount, e.g. `¢`.",
+          "description": "Short symbol for small screens (mosaic), e.g. `¢`. The web and iOS write the noun.",
           "type": "string"
         }
       },

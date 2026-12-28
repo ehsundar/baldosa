@@ -35,7 +35,7 @@
     },
     {
       "conforms": true,
-      "description": "A list of three rows: an icon row with trailing coins (+300 ¢, positive sign shown), a picture row with a trailing badge, and a colour row with a disclosure chevron that navigates to /tile/3/-4.",
+      "description": "A list of three rows: an icon row with trailing coins (+300 coins, positive sign shown), a picture row with a trailing badge, and a colour row with a disclosure chevron that navigates to /tile/3/-4.",
       "file": "component.list.json",
       "kind": "screen",
       "name": "component.list",
@@ -123,7 +123,7 @@
     },
     {
       "conforms": true,
-      "description": "Label/value pairs formatted natively: text, number with grouping (12,345), coins (300 ¢), date only, date and time, relative time, and a colour (swatch + #E8590C). Times are UTC instants shown in the device time zone.",
+      "description": "Label/value pairs formatted natively: text, number with grouping (12,345), coins (300 coins), date only, date and time, relative time, and a colour (swatch + #E8590C). Times are UTC instants shown in the device time zone.",
       "file": "component.key_value.json",
       "kind": "screen",
       "name": "component.key_value",
@@ -131,7 +131,7 @@
     },
     {
       "conforms": true,
-      "description": "Coin amounts with the theme symbol: 1,250 ¢ as a title; +300 ¢ positive and signed; −120 ¢ danger and signed; 0 ¢ plain.",
+      "description": "Coin amounts with the theme's noun: 1,250 coins as a title; +300 coins positive and signed; −120 coins danger and signed; 0 coins plain.",
       "file": "component.coin_amount.json",
       "kind": "screen",
       "name": "component.coin_amount",
@@ -587,7 +587,7 @@
     },
     {
       "conforms": true,
-      "description": "Brand tokens: accent #E8590C (light) / #FF8A3D (dark) as the tint colour, 12 dp corner radius on cards, sheets and buttons, coins written as `300 ¢` with the accessible name \"300 coins\" (\"1 coin\").",
+      "description": "Brand tokens: accent #E8590C (light) / #FF8A3D (dark) as the tint colour, 12 dp corner radius on cards, sheets and buttons, coins written as `300 coins` (\"1 coin\").",
       "file": "theme.json",
       "kind": "theme",
       "name": "theme",

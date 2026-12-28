@@ -29,12 +29,12 @@
           "name": "plan",
           "options": [
             {
-              "detail": "70 ¢",
+              "detail": "70 coins",
               "label": "7 days",
               "value": "7"
             },
             {
-              "detail": "300 ¢",
+              "detail": "300 coins",
               "label": "30 days",
               "value": "30"
             }

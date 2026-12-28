@@ -185,7 +185,7 @@ pub fn all() -> Vec<Fixture> {
         kind: FixtureKind::Theme,
         conforms: true,
         description: "Brand tokens: accent #E8590C (light) / #FF8A3D (dark) as the tint colour, 12 dp corner radius \
-                      on cards, sheets and buttons, coins written as `300 ¢` with the accessible name \"300 coins\" \
+                      on cards, sheets and buttons, coins written as `300 coins` \
                       (\"1 coin\").",
         document: doc(&theme()),
         since: crate::BUI_BASELINE,
@@ -273,7 +273,7 @@ fn components() -> Vec<Fixture> {
         ),
         fx(
             "component.list",
-            "A list of three rows: an icon row with trailing coins (+300 ¢, positive sign shown), a picture row with a \
+            "A list of three rows: an icon row with trailing coins (+300 coins, positive sign shown), a picture row with a \
              trailing badge, and a colour row with a disclosure chevron that navigates to /tile/3/-4.",
             screen("component.list", "list").body(ui![list(vec![
                 row("Voucher redeemed")
@@ -428,7 +428,7 @@ fn components() -> Vec<Fixture> {
         ),
         fx(
             "component.key_value",
-            "Label/value pairs formatted natively: text, number with grouping (12,345), coins (300 ¢), date only, \
+            "Label/value pairs formatted natively: text, number with grouping (12,345), coins (300 coins), date only, \
              date and time, relative time, and a colour (swatch + #E8590C). Times are UTC instants shown in the \
              device time zone.",
             screen("component.key_value", "key_value").body(ui![key_value([
@@ -457,8 +457,8 @@ fn components() -> Vec<Fixture> {
         ),
         fx(
             "component.coin_amount",
-            "Coin amounts with the theme symbol: 1,250 ¢ as a title; +300 ¢ positive and signed; −120 ¢ danger and \
-             signed; 0 ¢ plain.",
+            "Coin amounts with the theme's noun: 1,250 coins as a title; +300 coins positive and signed; −120 coins danger and \
+             signed; 0 coins plain.",
             screen("component.coin_amount", "coin_amount").body(ui![
                 coin_amount(1250).style(TextStyle::Title),
                 coin_amount(300).tone(TextTone::Positive).signed(),
@@ -564,8 +564,8 @@ fn components() -> Vec<Fixture> {
                         "plan",
                         "Plan",
                         vec![
-                            option("7", "7 days").detail("70 ¢"),
-                            option("30", "30 days").detail("300 ¢")
+                            option("7", "7 days").detail("70 coins"),
+                            option("30", "30 days").detail("300 coins")
                         ]
                     )
                     .required(),
@@ -1175,8 +1175,8 @@ fn results() -> Vec<Fixture> {
                             "days",
                             "Duration",
                             vec![
-                                option("7", "7 days").detail("70 ¢"),
-                                option("30", "30 days").detail("300 ¢")
+                                option("7", "7 days").detail("70 coins"),
+                                option("30", "30 days").detail("300 coins")
                             ]
                         )
                         .value("30")

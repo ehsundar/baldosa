@@ -23,19 +23,22 @@ export function formatNumber(value: number): string {
 }
 
 export interface FormattedCoins {
-  /** Visible text, e.g. `+300 ¢`. */
+  /** Visible text, e.g. `+300 coins`. */
   readonly text: string;
   /** Accessible name, e.g. `plus 300 coins`. */
   readonly label: string;
 }
 
-/** `300 ¢`, `+300 ¢` (signed), `−120 ¢`; accessible name `300 coins` / `1 coin`. */
+/**
+ * `300 coins`, `+300 coins` (signed), `−120 coins`, `1 coin`: the noun, since a symbol such as `¢` reads
+ * as money. `coin.symbol` is for small screens (mosaic).
+ */
 export function formatCoins(amount: number, coin: CoinTokens, signed = false): FormattedCoins {
   const abs = formatInteger(amount);
   const sign = amount < 0 ? MINUS : signed && amount > 0 ? '+' : '';
   const name = Math.abs(amount) === 1 ? coin.name_singular : coin.name_plural;
   const spoken = amount < 0 ? 'minus ' : signed && amount > 0 ? 'plus ' : '';
-  return { text: `${sign}${abs} ${coin.symbol}`, label: `${spoken}${abs} ${name}` };
+  return { text: `${sign}${abs} ${name}`, label: `${spoken}${abs} ${name}` };
 }
 
 export type DateStyle = 'date' | 'date_time' | 'relative';

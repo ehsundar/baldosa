@@ -28,10 +28,10 @@ pub struct Theme {
 /// Coin presentation tokens: the only place clients learn how to write an amount.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CoinTokens {
-    /// Symbol shown after the amount, e.g. `¢`.
+    /// Short symbol for small screens (mosaic), e.g. `¢`. The web and iOS write the noun.
     pub symbol: String,
-    /// Singular noun for accessibility ("1 coin").
+    /// Singular noun ("1 coin").
     pub name_singular: String,
-    /// Plural noun for accessibility ("300 coins").
+    /// Plural noun ("300 coins").
     pub name_plural: String,
 }

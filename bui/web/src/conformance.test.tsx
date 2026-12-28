@@ -65,8 +65,8 @@ describe('content', () => {
 
   it('shows signed coin amounts', () => {
     show(screenFixture('component.coin_amount'));
-    expect(screen.getByText('+300 ¢')).toBeTruthy();
-    expect(screen.getByText('−120 ¢')).toBeTruthy();
+    expect(screen.getByText('+300 coins')).toBeTruthy();
+    expect(screen.getByText('−120 coins')).toBeTruthy();
   });
 
   it('draws progress as rings and bars with an accessible name and value', () => {
