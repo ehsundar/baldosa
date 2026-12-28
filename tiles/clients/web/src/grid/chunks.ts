@@ -12,8 +12,14 @@ import { chunkKey, chunkObjectKey, chunkOf } from './math';
 export const CHUNK_CACHE_CAPACITY = 256;
 /** Concurrent chunk requests. */
 export const CHUNK_MAX_CONCURRENT = 6;
-/** Wait before retrying a chunk that failed to load. */
+/** Longest wait before retrying a chunk that failed to load. */
 export const CHUNK_RETRY_MS = 5_000;
+/**
+ * The first retry: an action names a chunk's new version a moment before the publisher has written it
+ * (tiles/docs/published-content.md §8), and someone is waiting to see their tile. Doubles up to
+ * `CHUNK_RETRY_MS`.
+ */
+export const CHUNK_FIRST_RETRY_MS = 250;
 
 export interface ChunkEntry {
   readonly key: string;
@@ -29,19 +35,24 @@ export interface ChunkStoreOptions {
   readonly capacity?: number;
   readonly maxConcurrent?: number;
   readonly retryMs?: number;
+  readonly firstRetryMs?: number;
   readonly now?: () => number;
   /** A chunk (new or a newer version) became available. */
   readonly onLoaded?: (entry: ChunkEntry) => void;
   /** A chunk left the cache (LRU, or it became empty); release anything derived from it. */
   readonly onEvict?: (entry: ChunkEntry) => void;
-  readonly onError?: (key: string, err: unknown) => void;
+  /** `retryInMs`: when `request` will try this chunk again. */
+  readonly onError?: (key: string, err: unknown, retryInMs: number) => void;
 }
 
 export class ChunkStore {
   private readonly cache: LruMap<string, ChunkEntry>;
   private versions: Readonly<Record<string, number>> = {};
   private readonly inFlight = new Map<string, number>();
-  private readonly failedAt = new Map<string, number>();
+  private readonly failed = new Map<
+    string,
+    { readonly at: number; readonly version: number; readonly waitMs: number }
+  >();
   private queue: string[] = [];
 
   constructor(private readonly opts: ChunkStoreOptions) {
@@ -69,7 +80,10 @@ export class ChunkStore {
       if (!(key in world.chunks)) this.cache.delete(key);
     }
     this.queue = this.queue.filter((key) => key in world.chunks);
-    this.failedAt.clear();
+    // A new version is worth asking for at once; the same one keeps its place in the back-off.
+    for (const [key, f] of this.failed) {
+      if (world.chunks[key] !== f.version) this.failed.delete(key);
+    }
   }
 
   /** The published version of a chunk, or `undefined` if it is empty. */
@@ -101,7 +115,6 @@ export class ChunkStore {
    */
   request(keys: Iterable<string>): void {
     const now = (this.opts.now ?? Date.now)();
-    const retryMs = this.opts.retryMs ?? CHUNK_RETRY_MS;
     const queue: string[] = [];
     const seen = new Set<string>();
     for (const key of keys) {
@@ -111,8 +124,8 @@ export class ChunkStore {
       if (version === undefined) continue;
       if (this.cache.peek(key)?.doc.version === version) continue;
       if (this.inFlight.get(key) === version) continue;
-      const failed = this.failedAt.get(key);
-      if (failed !== undefined && now - failed < retryMs) continue;
+      const failed = this.failed.get(key);
+      if (failed?.version === version && now - failed.at < failed.waitMs) continue;
       queue.push(key);
     }
     this.queue = queue;
@@ -145,11 +158,18 @@ export class ChunkStore {
       if (current && current.doc.version >= doc.version) return;
       const entry = this.makeEntry(key, doc);
       this.cache.set(key, entry);
-      this.failedAt.delete(key);
+      this.failed.delete(key);
       this.opts.onLoaded?.(entry);
     } catch (err) {
-      this.failedAt.set(key, (this.opts.now ?? Date.now)());
-      this.opts.onError?.(key, err);
+      const before = this.failed.get(key);
+      const waitMs = Math.min(
+        before?.version === version
+          ? before.waitMs * 2
+          : (this.opts.firstRetryMs ?? CHUNK_FIRST_RETRY_MS),
+        this.opts.retryMs ?? CHUNK_RETRY_MS,
+      );
+      this.failed.set(key, { at: (this.opts.now ?? Date.now)(), version, waitMs });
+      this.opts.onError?.(key, err, waitMs);
     } finally {
       this.inFlight.delete(key);
       this.pump();

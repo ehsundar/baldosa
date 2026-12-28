@@ -138,8 +138,12 @@ export class Wall {
       onEvict: (entry: ChunkEntry) => {
         renderer.releaseChunk(entry.key);
       },
-      onError: (key, err) => {
+      onError: (key, err, retryInMs) => {
         console.warn(`tiles: chunk ${key} failed to load`, err);
+        // Nothing else would ask again while the camera rests.
+        setTimeout(() => {
+          this.scheduleWanted();
+        }, retryInMs);
       },
     });
     this.images = new ImageLoader<ImageBitmap>({

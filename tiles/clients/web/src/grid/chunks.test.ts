@@ -179,7 +179,7 @@ describe('ChunkStore', () => {
       fetchFn: m.fetchFn,
       cdnBaseUrl: CDN,
       chunkSize: 32,
-      retryMs: 1000,
+      firstRetryMs: 1000,
       now: () => now,
       onError: (key) => errors.push(key),
     });
@@ -192,5 +192,35 @@ describe('ChunkStore', () => {
     now = 1500;
     store.request(['0,0']);
     expect(m.calls).toHaveLength(2);
+  });
+
+  it('retries soon at first, then less and less often, and at once for a newer version', async () => {
+    let now = 0;
+    const m = mockFetch({ fail: new Set([`${CDN}/c/0_0/v2.json`]) });
+    const waits: number[] = [];
+    const store = new ChunkStore({
+      fetchFn: m.fetchFn,
+      cdnBaseUrl: CDN,
+      chunkSize: 32,
+      firstRetryMs: 250,
+      retryMs: 1000,
+      now: () => now,
+      onError: (_key, _err, retryInMs) => waits.push(retryInMs),
+    });
+    store.setWorld(world({ '0,0': 2 }));
+    for (let i = 0; i < 4; i++) {
+      store.request(['0,0']);
+      await m.release();
+      now += 1000;
+      // `world.json` is read again meanwhile, with nothing new: the back-off goes on.
+      store.setWorld(world({ '0,0': 2 }));
+    }
+    expect(waits).toEqual([250, 500, 1000, 1000]);
+    now -= 999;
+    store.request(['0,0']);
+    expect(m.calls).toHaveLength(4);
+    store.setWorld(world({ '0,0': 3 }));
+    store.request(['0,0']);
+    expect(m.calls).toHaveLength(5);
   });
 });

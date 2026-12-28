@@ -53,6 +53,29 @@ describe('panel', () => {
     expect(dialog.className).not.toContain('h-1/2');
   });
 
+  it('starts a screen that replaced another at its top', () => {
+    const env = { host: {} as BuiHost, theme: DEFAULT_THEME, islands: {} };
+    const panel = (e: Entry) => (
+      <BuiEnvProvider env={env}>
+        <Panel
+          entries={[e]}
+          busy={false}
+          wide={false}
+          onBack={vi.fn()}
+          onClose={vi.fn()}
+          onRetry={vi.fn()}
+        />
+      </BuiEnvProvider>
+    );
+    const { container, rerender } = render(panel(entry(1, 'form')));
+    const scroller = () => container.querySelector('[data-entry="1"]')!;
+    scroller().scrollTop = 300;
+    // The same entry, now showing another route (a `replace` navigation).
+    rerender(panel(entry(1, 'confirm')));
+    expect(screen.getByRole('heading', { name: 'confirm' })).toBeTruthy();
+    expect(scroller().scrollTop).toBe(0);
+  });
+
   it('shows root screens full screen without Close', () => {
     show([entry(1, 'update', 'root')], false);
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();

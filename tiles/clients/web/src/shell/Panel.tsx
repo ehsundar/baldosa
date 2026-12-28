@@ -153,7 +153,8 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
           const close = entry.presentation !== 'root';
           return (
             <div
-              key={entry.key}
+              // The route too: a screen that replaces another starts at its top, not where that was scrolled to.
+              key={`${entry.key} ${entry.route}`}
               data-entry={entry.key}
               hidden={!isTop}
               aria-hidden={!isTop || undefined}

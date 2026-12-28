@@ -246,7 +246,7 @@ The person who just rented or edited a tile should see the change at once, not a
 
 1. The action handler already knows the new versions it queued (e.g. chunk `0,-1` → `v43`, listing `r6`)
    and returns them in the `ActionResult` (`published: { "chunk:0,-1": 43, "listing:01JD8P…": 6 }`).
-2. The client fetches exactly those versioned keys, retrying briefly on 404 until the publisher has written them (usually < 2 s).
+2. The client fetches exactly those versioned keys, retrying on 404 until the publisher has written them (usually well under 1 s): after 250 ms, then twice as long each time, up to 5 s.
 3. The cache rule must **not cache 404s** on `baldosa-cdn` (status-code TTL: 404 → no-store), so a retry is never served a stale miss.
 
 ### 5.4 Unpublishing (moderation, deletion)
