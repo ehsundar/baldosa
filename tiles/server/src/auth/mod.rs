@@ -4,7 +4,8 @@
 //!
 //! - **Admins** are whoever has the platform permission `tiles.admin.view` (screens) and
 //!   `tiles.admin.*` (actions), from `X-Auth-Permissions` (ADR-0023). Baldosa stores no role.
-//! - **First sight:** a new id gets its member row and the welcome bonus, in one transaction.
+//! - **First sight:** a new id gets its member row and the welcome bonus, in one transaction: a
+//!   member whose coins are still on their way is never seen.
 //! - **Suspended** members (in Baldosa) act as visitors. People suspended on the platform never reach
 //!   Baldosa signed in (identity ends their sessions); their tiles leave the wall on
 //!   `identity.user.suspended` ([`people::on_identity`]).
@@ -29,6 +30,7 @@ use crate::{
         members::{self, Member},
         people as people_repo,
     },
+    store::client::StoreClient,
 };
 
 /// The signed-in member behind the gateway's headers (`None` when suspended in Baldosa): their member row,
@@ -37,12 +39,13 @@ use crate::{
 pub async fn resolve(
     db: &PgPool,
     config: &Config,
+    wallet: &StoreClient,
     caller: &Caller,
     write: bool,
 ) -> Result<Option<SessionUser>, ApiError> {
     let member = match members::get(db, caller.user_id).await? {
         Some(m) => m,
-        None => join(db, config, caller).await?,
+        None => join(db, config, wallet, caller).await?,
     };
     if write && let Err(e) = remember(db, &config.limits.bus, caller).await {
         // Only a cache of names and pictures: the request goes on.
@@ -60,11 +63,16 @@ pub async fn resolve(
 
 /// The member row for someone Baldosa has not seen: created with the welcome
 /// bonus and their row of the people cache, in one transaction.
-pub async fn join(db: &PgPool, config: &Config, caller: &Caller) -> Result<Member, ApiError> {
+pub async fn join(
+    db: &PgPool,
+    config: &Config,
+    wallet: &StoreClient,
+    caller: &Caller,
+) -> Result<Member, ApiError> {
     let mut tx = db.begin().await?;
     match members::insert(&mut *tx, caller.user_id).await? {
         Some(created) => {
-            coins::welcome(&mut tx, config, created.user_id)
+            coins::welcome(&mut tx, config, wallet, created.user_id)
                 .await
                 .map_err(|e| ApiError::Internal(anyhow::anyhow!("welcome bonus: {e}")))?;
             people_repo::remember(&mut tx, caller).await?;

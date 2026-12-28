@@ -479,6 +479,8 @@ pub struct StoreLimits {
     pub describe_grants_max: u32,
     /// Timeout of one call to the store's internal wallet API.
     pub wallet_timeout_secs: u64,
+    /// How long a new member's first request waits for the welcome bonus before it goes to the bus.
+    pub welcome_timeout_secs: u64,
     /// Largest response body read from the store's internal API.
     pub wallet_response_bytes: usize,
     /// Capture retries (the `wallet-capture` subscription): first back-off, longest back-off and
@@ -854,6 +856,7 @@ impl Config {
             );
         }
         if limits.wallet_timeout_secs == 0
+            || limits.welcome_timeout_secs == 0
             || limits.wallet_response_bytes == 0
             || limits.capture_retry_base_secs == 0
             || limits.capture_retry_max_secs < limits.capture_retry_base_secs
@@ -1035,7 +1038,7 @@ mod tests {
         assert_eq!(c.pricing.coins_per_day, 1);
         assert_eq!(c.pricing.durations_days, [7, 30, 60]);
         assert_eq!(c.limits.rentals.max_paid_ahead_days, 60);
-        assert_eq!(c.coins.welcome_bonus, 0);
+        assert_eq!(c.coins.welcome_bonus, 30);
         let broken: [fn(&mut Config); 12] = [
             |c| c.limits.coins.admin_grant_max = 0,
             |c| c.limits.coins.memo_max = 0,

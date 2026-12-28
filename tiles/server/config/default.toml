@@ -162,9 +162,9 @@ durations_days = [7, 30, 60]
 grace_days     = 3
 
 [coins]
-# Coins granted in the platform wallet on a member's first sign-in (docs/05 §3). 0 = off; at most
-# limits.coins.admin_grant_max.
-welcome_bonus = 0
+# Coins granted in the platform wallet on a member's first request (tiles/docs/coins-and-rentals.md §3):
+# one tile for 30 days. 0 = off; at most limits.coins.admin_grant_max.
+welcome_bonus = 30
 
 [store]
 # The platform store (store/docs/store.md, store/docs/store-contract.md). Baldosa is a subscriber: the store
@@ -297,6 +297,8 @@ pass_quantity_max        = 1_000
 describe_grants_max      = 100
 # One call to the store's internal wallet API (holds, captures, releases, grants, balances).
 wallet_timeout_secs      = 10
+# A new member's first request waits this long for their welcome coins; then the bus grants them.
+welcome_timeout_secs     = 2
 # Largest response body read from the store's internal API.
 wallet_response_bytes    = 1_048_576
 # A rental's hold is captured right after its transaction commits; the bus (subscription

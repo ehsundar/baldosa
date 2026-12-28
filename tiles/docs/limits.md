@@ -73,6 +73,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Grants per `POST /internal/store/grants/describe` (`limits.store.describe_grants_max`) | **100** |
 | `Store-Signature` clock tolerance (`limits.store.signature_tolerance_secs`) | **300** s |
 | One call to the store's wallet API (`limits.store.wallet_timeout_secs`) | **10** s |
+| Wait for the welcome coins in a new member's first request, before the bus takes over (`limits.store.welcome_timeout_secs`) | **2** s |
 | Largest answer read from the store's internal API (`limits.store.wallet_response_bytes`) | **1 MiB** |
 | Capture retries of a rental's wallet hold (`limits.store.capture_retry_base_secs` / `capture_retry_max_secs` / `capture_max_attempts`) | **2** s doubling to **30** s, **12** attempts, then lost + attention + dead letter |
 | The store's hold TTL as Baldosa knows it (`limits.store.hold_ttl_secs`) | **600** s; **must equal** the store's `limits.wallet.hold_ttl_secs`. Start-up refuses capture retries whose worst case (back-offs +20 % + attempts × `wallet_timeout_secs`, 410 s by default) plus `capture_margin_secs` (**60**) does not fit inside it |

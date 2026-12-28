@@ -27,6 +27,7 @@ use uuid::Uuid;
 /// The test's configuration, paying from its fake wallet ([`fake_wallet::start_current`]).
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    c.coins.welcome_bonus = 0;
     c.store.internal_url = fake_wallet::current().url;
     c.dev_auth = true;
     // The amounts below assume 10 coins a day, not the default 1, so a price never equals a day count.

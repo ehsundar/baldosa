@@ -26,6 +26,7 @@ use uuid::Uuid;
 /// The test's configuration, with its fake wallet ([`fake_wallet::start_current`]).
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    c.coins.welcome_bonus = 0;
     c.store.internal_url = fake_wallet::current().url;
     c.dev_auth = true;
     c

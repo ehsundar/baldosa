@@ -80,7 +80,7 @@ N coins"). Prices are one coin a day, shown plainly with no urgency or upsell co
 
 - **Gifts from the admin** — the admin credits coins directly to a member, or
 - **Vouchers** — the admin creates a code (e.g. `HOLA-2026`, 200 coins, 20 redemptions) and shares it.
-- **Welcome bonus** — new members receive a small configurable amount on first sign-in.
+- **Welcome bonus** — new members receive 30 coins on first sign-in, enough for one tile for 30 days.
 - *Later (options, not decided):* buying coin packages (Stripe on web, Apple In-App Purchase on iOS) or paying
   for tiles with Telegram Stars; earning coins through activity. Not in v1 — see
   [ADR-0010](../../docs/adr/0010-future-monetisation-options.md).
@@ -146,7 +146,7 @@ All nine questions were settled on their defaults on 2026-11-30 — see the [dec
 | Q2 | Rent price model: flat per tile per day, or more expensive near `(0, 0)`? | Flat, 1 coin / day (was 10; decision log 2026-12-02) |
 | Q3 | Allowed rental durations? | 7, 30, 60 days; a tile never resets more than 60 days from now (decision log 2026-12-02) |
 | Q4 | Is the wall public to visitors, or only to signed-in members? | Public read, sign-in to rent |
-| Q5 | Open sign-up for any Google account, or invite-only? | Open sign-up, but welcome bonus only via voucher → effectively invite-gated |
+| Q5 | Open sign-up for any Google account, or invite-only? | Open sign-up, and 30 welcome coins for everyone (was voucher-only; decision log 2026-12-28) |
 | Q6 | Can members transfer coins to each other? | No (keeps the economy simple and closed) |
 | Q7 | What happens to an expired listing: archived for re-use on renewal, or deleted? | Archived; the owner can re-use it on a new rental |
 | Q8 | Should the renter of an expiring tile have a priority window to renew? | Yes, 3-day grace window in which only they can rent it |

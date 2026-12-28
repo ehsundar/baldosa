@@ -53,6 +53,8 @@ pub struct Fake {
     pub release_down: bool,
     /// Answer 503 to captures only.
     pub capture_down: bool,
+    /// Grants are applied at once, but answered this much later.
+    pub grant_delay_ms: u64,
 }
 
 pub type Shared = Arc<Mutex<Fake>>;
@@ -119,6 +121,10 @@ impl FakeWallet {
 
     pub fn set_down(&self, down: bool) {
         self.state.lock().unwrap().down = down;
+    }
+
+    pub fn set_grant_delay_ms(&self, ms: u64) {
+        self.state.lock().unwrap().grant_delay_ms = ms;
     }
 
     pub fn set_capture_down(&self, down: bool) {
@@ -307,21 +313,36 @@ async fn grant(
     let amount = b["amount"].as_i64().unwrap();
     let key = b["idempotency_key"].as_str().unwrap().to_owned();
     let kind = b["kind"].as_str().unwrap().to_owned();
+    let (status, body, delay) = apply_grant(&s, user, amount, key, kind);
+    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+    answer(status, body)
+}
+
+fn apply_grant(
+    s: &Shared,
+    user: Uuid,
+    amount: i64,
+    key: String,
+    kind: String,
+) -> (StatusCode, Value, u64) {
     let mut st = s.lock().unwrap();
+    let delay = st.grant_delay_ms;
     if let Some((t, _, _, _)) = st.grants.get(&key).cloned() {
         let bal = st.balances.get(&user).copied().unwrap_or(0);
-        return answer(
+        return (
             StatusCode::OK,
             json!({"transfer_id": t, "balance_after": bal}),
+            delay,
         );
     }
     let t = Uuid::now_v7();
     let bal = st.balances.get(&user).copied().unwrap_or(0) + amount;
     st.balances.insert(user, bal);
     st.grants.insert(key, (t, user, amount, kind));
-    answer(
+    (
         StatusCode::OK,
         json!({"transfer_id": t, "balance_after": bal}),
+        delay,
     )
 }
 

@@ -258,7 +258,7 @@ async fn create_user(state: &AppState, user: Uuid) -> Result<Result<(), String>,
     );
     caller.name = profile.name;
     caller.picture = profile.picture;
-    auth::join(&state.db, &state.config, &caller)
+    auth::join(&state.db, &state.config, &state.wallet, &caller)
         .await
         .map_err(|e| anyhow::anyhow!("creating the member for a store grant: {e}"))?;
     Ok(Ok(()))

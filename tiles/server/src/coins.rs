@@ -2,6 +2,8 @@
 //! grants and the welcome bonus. Both are app grants in the platform wallet (ADR-0026,
 //! `POST /internal/wallet/grants`); admin grants are written to the audit log here.
 
+use std::time::Duration;
+
 use serde_json::json;
 use sqlx::{PgConnection, PgPool};
 use tiles_core::coins::{AmountError, check_amount};
@@ -169,18 +171,34 @@ pub async fn grant_in(
     })
 }
 
-/// The welcome bonus (`coins.welcome_bonus`, 0 = off) for a user created in this transaction: a
-/// `wallet.grant` message queued with the user's creation and applied in the platform wallet after
-/// commit. The key `welcome:{user}` makes it once per user, ever.
+/// The welcome bonus (`coins.welcome_bonus`, 0 = off) for a member created in this transaction. The
+/// wallet is asked at once, before the commit: whoever sees the member sees the coins, also the other
+/// requests of the same page load, which wait for this transaction. When the store does not answer
+/// within `limits.store.welcome_timeout_secs`, a `wallet.grant` message is queued instead. The key
+/// `welcome:{user}` makes it once per person, ever, whichever way (and however often) it is sent.
 pub async fn welcome(
     conn: &mut PgConnection,
     config: &Config,
+    wallet: &StoreClient,
     user: Uuid,
 ) -> Result<(), CoinsError> {
     let amount = config.coins.welcome_bonus;
     if amount <= 0 {
         return Ok(());
     }
+    let key = format!("welcome:{user}");
+    let wait = Duration::from_secs(config.limits.store.welcome_timeout_secs);
+    let why = match tokio::time::timeout(
+        wait,
+        wallet.grant(user, amount, GrantKind::Welcome, &key, None),
+    )
+    .await
+    {
+        Ok(Ok(_)) => return Ok(()),
+        Ok(Err(e)) => e.to_string(),
+        Err(_) => "no answer in time".to_owned(),
+    };
+    tracing::warn!(%user, error = %why, "welcome coins not granted at once; leaving them to the bus");
     wallet::queue_grant(
         conn,
         config,
@@ -188,7 +206,7 @@ pub async fn welcome(
             user_id: user,
             amount,
             kind: GrantKind::Welcome.as_str().to_owned(),
-            idempotency_key: format!("welcome:{user}"),
+            idempotency_key: key,
             memo: None,
         },
     )

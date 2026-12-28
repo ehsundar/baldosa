@@ -42,7 +42,7 @@ Baldosa's credits are **app grants** (`POST /internal/wallet/grants`, `kind` `we
 
 | Kind | When | Key |
 |---|---|---|
-| `welcome` | first sign-in (`coins.welcome_bonus`, default 0 = off — see product Q5): a `tiles.wallet.grant` bus message written with the new user, applied after commit | `welcome:{user}` |
+| `welcome` | the member's first request (`coins.welcome_bonus`, **30**: one tile for 30 days; 0 = off). The wallet is asked before the new member's row is committed, so the first screen already shows the coins, and parallel requests of the same page load wait for it. If the store does not answer within `limits.store.welcome_timeout_secs`, a `tiles.wallet.grant` bus message is written with the row instead | `welcome:{user}` |
 | `grant` | an admin grant (UI or `baldosa tiles admin grant`), synchronous, audited in Baldosa's `audit_log` once per wallet transfer | `grant:{admin or cli}:{client key}` |
 
 The store dedups by key, so a retried grant returns the first transfer and credits nothing more.

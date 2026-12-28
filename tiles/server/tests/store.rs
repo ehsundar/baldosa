@@ -36,6 +36,7 @@ const SECRET: &str = "dev-tiles-store-secret";
 /// The test's configuration, paying coins from its fake wallet ([`fake_wallet::start_current`]).
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
+    c.coins.welcome_bonus = 0;
     c.store.internal_url = fake_wallet::current().url;
     c.pricing.coins_per_day = 10;
     // Nothing listens here: a user the store knows but Baldosa does not cannot be created yet.

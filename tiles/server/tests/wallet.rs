@@ -471,19 +471,97 @@ async fn too_few_coins_in_the_wallet_is_a_friendly_field_error(pool: PgPool) {
 
 // --- grants, vouchers and the wallet screen ------------------------------------------------------
 
-#[sqlx::test(migrator = "MIGRATOR")]
-async fn the_welcome_bonus_and_grants_go_to_the_wallet(pool: PgPool) {
-    bus::migrate(&pool).await.unwrap();
+/// The balance on the buy screen, as `email` sees it.
+async fn buy_screen_balance(app: &Router, email: &str) -> i64 {
+    let (status, body) = screen(app, "/rent/0/0", email, MEMBER_PERMISSIONS).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    find_coins(&body).unwrap_or_else(|| panic!("no balance in {body}"))
+}
+
+/// The first coin amount in a screen document.
+fn find_coins(v: &Value) -> Option<i64> {
+    match v {
+        Value::Object(o) if o.get("type").and_then(Value::as_str) == Some("coins") => {
+            o.get("value").and_then(Value::as_i64)
+        }
+        Value::Object(o) => o.values().find_map(find_coins),
+        Value::Array(a) => a.iter().find_map(find_coins),
+        _ => None,
+    }
+}
+
+async fn welcoming(pool: &PgPool) -> (FakeWallet, Config, bus::Bus, Router) {
+    bus::migrate(pool).await.unwrap();
     let fake = FakeWallet::start().await;
     let mut c = config(&fake.url);
-    c.coins.welcome_bonus = 100;
+    c.coins.welcome_bonus = 30;
     // Subscriptions exist before anything is published (as in `serve`).
     let b = jobs::build(pool.clone(), &c).await.unwrap();
     let app = router(AppState::new(pool.clone(), c.clone()).unwrap()).unwrap();
-    let (_, ana) = sign_in(&app, "ana@example.com").await;
-    // Queued with the user, applied by the bus.
-    assert_eq!(fake.balance(ana), 0);
+    world(pool).await;
+    (fake, c, b, app)
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_first_screen_of_a_new_person_shows_their_welcome_coins(pool: PgPool) {
+    let (fake, _, b, app) = welcoming(&pool).await;
+    // No drain: nothing has run on the bus yet.
+    assert_eq!(buy_screen_balance(&app, "ana@example.com").await, 30);
+    // Later requests and the bus add nothing.
+    assert_eq!(buy_screen_balance(&app, "ana@example.com").await, 30);
     b.drain().await.unwrap();
+    assert_eq!(fake.balance(uid("ana@example.com")), 30);
+    assert!(bus_deliveries(&pool, "tiles.wallet-grant").await.is_empty());
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn requests_racing_to_create_a_member_all_see_the_coins(pool: PgPool) {
+    let (fake, _, _, app) = welcoming(&pool).await;
+    // A page load: the store takes its time, and the other requests are already there.
+    fake.set_grant_delay_ms(200);
+    let seen =
+        futures::future::join_all((0..4).map(|_| buy_screen_balance(&app, "ana@example.com")))
+            .await;
+    assert_eq!(seen, [30, 30, 30, 30]);
+    assert_eq!(fake.balance(uid("ana@example.com")), 30);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn welcome_coins_come_over_the_bus_when_the_store_is_down_and_only_once(pool: PgPool) {
+    let (fake, _, b, app) = welcoming(&pool).await;
+    let ana = uid("ana@example.com");
+    // The sign-in works without the store.
+    fake.set_down(true);
+    sign_in(&app, "ana@example.com").await;
+    assert_eq!(fake.balance(ana), 0);
+    assert_eq!(bus_deliveries(&pool, "tiles.wallet-grant").await.len(), 1);
+    fake.set_down(false);
+    make_due(&pool).await;
+    b.drain().await.unwrap();
+    assert_eq!(buy_screen_balance(&app, "ana@example.com").await, 30);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_grant_that_answered_too_late_is_not_paid_twice(pool: PgPool) {
+    let (fake, mut c, b, _) = welcoming(&pool).await;
+    c.limits.store.welcome_timeout_secs = 1;
+    let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
+    // The store grants the coins, but its answer comes after the wait.
+    fake.set_grant_delay_ms(1_500);
+    sign_in(&app, "ana@example.com").await;
+    fake.set_grant_delay_ms(0);
+    make_due(&pool).await;
+    b.drain().await.unwrap();
+    assert_eq!(bus_deliveries(&pool, "tiles.wallet-grant").await.len(), 1);
+    assert_eq!(fake.balance(uid("ana@example.com")), 30);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn grants_go_to_the_wallet(pool: PgPool) {
+    let (fake, mut c, _, _) = welcoming(&pool).await;
+    c.coins.welcome_bonus = 100;
+    let app = router(AppState::new(pool.clone(), c.clone()).unwrap()).unwrap();
+    let (_, ana) = sign_in(&app, "ana@example.com").await;
     assert_eq!(fake.balance(ana), 100);
     let g = fake.state.lock().unwrap().grants[&format!("welcome:{ana}")].clone();
     assert_eq!((g.2, g.3.as_str()), (100, "welcome"));

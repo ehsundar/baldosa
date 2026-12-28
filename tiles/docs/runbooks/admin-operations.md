@@ -29,7 +29,8 @@ Store admin → Wallet → **Vouchers** ([Store §10](../../../store/docs/store.
 wallet at `/store/wallet` (Baldosa's wallet screen links there). Codes made in Baldosa before the move keep
 working there.
 
-There is no automatic welcome bonus (`coins.welcome_bonus = 0`): hand out a voucher instead.
+Everyone gets 30 coins on their first visit after signing in (`coins.welcome_bonus`). People who joined before
+2026-12-28 did not: grant them coins by hand, or hand out a voucher.
 
 Tip: one voucher per group ("family", "work") makes it easy to see who joined from where.
 

@@ -66,7 +66,7 @@ gantt
 ## M3 · Coins
 
 - [x] Ledger tables, constraints, balance invariant check
-- [x] Actions: `voucher.redeem`, `admin.grant`, `admin.voucher.*`; welcome bonus (config, off by default)
+- [x] Actions: `voucher.redeem`, `admin.grant`, `admin.voucher.*`; welcome bonus (config)
 - [x] Screens: `/wallet`, `/admin/users`, `/admin/vouchers`, `/admin/audit`
 - [x] Admin CLI subcommands
 - [x] Idempotent UI actions (stored results per `Idempotency-Key`); `pricing` in `/v1/config`

@@ -67,7 +67,7 @@ pub async fn middleware(State(state): State<AppState>, mut req: Request, next: N
     let write = !matches!(*req.method(), Method::GET | Method::HEAD | Method::OPTIONS);
     let viewer = match gateway::Caller::from_headers(req.headers()) {
         None => Viewer(None),
-        Some(c) => match super::resolve(&state.db, &state.config, &c, write).await {
+        Some(c) => match super::resolve(&state.db, &state.config, &state.wallet, &c, write).await {
             Ok(user) => Viewer(user),
             Err(ApiError::Database(err)) => {
                 tracing::warn!(error = %err, "member look-up failed");
