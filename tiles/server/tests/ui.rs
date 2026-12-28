@@ -25,6 +25,7 @@ use uuid::Uuid;
 fn config(dev_auth: bool) -> Config {
     let mut c = Config::defaults().unwrap();
     c.coins.welcome_bonus = 0;
+    c.pricing.first_tile_days = 0;
     c.dev_auth = dev_auth;
     c
 }
@@ -383,6 +384,7 @@ async fn sign_out_everywhere_ends_every_platform_session(pool: PgPool) {
     let (url, seen) = fake_identity(true).await;
     let mut c = Config::defaults().unwrap();
     c.coins.welcome_bonus = 0;
+    c.pricing.first_tile_days = 0;
     c.auth.identity_internal_url = url;
     let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
@@ -403,6 +405,7 @@ async fn sign_out_everywhere_reports_an_unavailable_identity_service(pool: PgPoo
     let (url, _) = fake_identity(false).await;
     let mut c = Config::defaults().unwrap();
     c.coins.welcome_bonus = 0;
+    c.pricing.first_tile_days = 0;
     c.auth.identity_internal_url = url;
     let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
     let (ana, _) = sign_in(&app, "ana@example.com").await;

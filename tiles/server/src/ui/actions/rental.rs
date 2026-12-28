@@ -18,21 +18,23 @@ use crate::{
     error::ApiError,
     passes::{self, PassBalance},
     rentals::{self, PayWith, RenewRequest, RentError, RentRequest, Rented},
+    repo::listings,
     ui::{
         UiCtx,
         actions::{FIX_FIELDS, reused_key, text, uuid, with_queued},
         screens::{
             my_tiles::my_tiles_key,
             rent::{
-                DAYS, LISTING_ID, PAY_WITH, PAY_WITH_PASS, RENTAL_ID, X, Y, renew_form,
-                renew_pass_form, rent_form, rent_pass_form,
+                DAYS, LISTING_ID, PAY_WITH, PAY_WITH_PASS, RENTAL_ID, X, Y, ad_picker_route,
+                is_first_tile, new_ad_route, renew_form, renew_pass_form, rent_form,
+                rent_pass_form,
             },
             short_date,
         },
     },
 };
 
-fn int(values: &Params, name: &str) -> Option<i64> {
+pub(super) fn int(values: &Params, name: &str) -> Option<i64> {
     match values.get(name) {
         Some(FormValue::Integer(n)) => Some(*n),
         Some(FormValue::Text(s)) => s.trim().parse().ok(),
@@ -207,6 +209,18 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         let Some(days) = int(&values, DAYS).and_then(|d| u32::try_from(d).ok()) else {
             return Ok(invalid(DAYS, "Choose how long to buy the tile for."));
         };
+        // A first tile has one length; its screens offer no other, and neither does the server.
+        let first = pay_with == PayWith::Coins
+            && is_first_tile(&ctx.state.db, config, user.user_id).await?;
+        if first && days != config.pricing.first_tile_days {
+            return Ok(invalid(
+                DAYS,
+                format!(
+                    "Your first tile is for {}.",
+                    day_count(config.pricing.first_tile_days)
+                ),
+            ));
+        }
         // A retry of a request that already used its pass skips the "pass left" check: the rental
         // answers the replay.
         if pay_with == PayWith::Pass
@@ -253,19 +267,34 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                     PayWith::Coins => "",
                     PayWith::Pass => " with a tile pass",
                 };
-                let toast = format!(
-                    "Tile {}, {} is yours{how}. It resets on {}.",
-                    r.rental.x,
-                    r.rental.y,
-                    short_date(r.rental.end)
-                );
-                let then = match r.rental.listing_id {
-                    // Choose an ad next, in place of the buy screen.
-                    None => Action::navigate_as(
-                        crate::ui::screens::rent::ad_picker_route(r.rental.id),
-                        bui::Presentation::Replace,
+                let (x, y, end) = (r.rental.x, r.rental.y, short_date(r.rental.end));
+                let (toast, then) = match r.rental.listing_id {
+                    // An ad next, in place of the buy screen: one of theirs, or a new one when they
+                    // have none to pick.
+                    None => {
+                        let any = !listings::archived_of(
+                            &ctx.state.db,
+                            user.user_id,
+                            OffsetDateTime::now_utc(),
+                            1,
+                        )
+                        .await?
+                        .is_empty();
+                        let route = if any {
+                            ad_picker_route(r.rental.id)
+                        } else {
+                            new_ad_route(r.rental.id)
+                        };
+                        (
+                            format!("Tile {x}, {y} is yours{how}. It resets on {end}."),
+                            Action::navigate_as(route, bui::Presentation::Replace),
+                        )
+                    }
+                    // Done: back on the wall, at the tile.
+                    Some(_) => (
+                        format!("Your picture is on tile {x}, {y}{how} until {end}."),
+                        Action::grid_focus(x, y, Some(bui::GridZoom::Medium)),
                     ),
-                    Some(_) => Action::dismiss(),
                 };
                 Ok(rented(&r, toast).then(then))
             }

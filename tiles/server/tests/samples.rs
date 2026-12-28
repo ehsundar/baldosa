@@ -18,6 +18,7 @@ use uuid::Uuid;
 fn config() -> Config {
     let mut config = Config::defaults().unwrap();
     config.coins.welcome_bonus = 0;
+    config.pricing.first_tile_days = 0;
     // Small pictures: drawing them is tested on its own.
     config.limits.images.variant_sizes_px = vec![4, 8, 16];
     config

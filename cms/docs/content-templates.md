@@ -516,7 +516,9 @@ from the chunk tile.
 
 - **Buy a tile.** `rental.create` without a listing navigates to the CMS's picker,
   `/content/pick/tiles.ad?then=rental.attach_ad&rental_id={rental}`, which lists the member's ads and
-  offers *New ad*; the new ad's form runs the same `then` once it is saved.
+  offers *New ad* (straight to the new-ad form when they have none); the new ad's form runs the same `then` once it is saved.
+- **A first tile.** Someone who never had a tile makes the ad first: the new-ad form runs `rental.choose_ad` with the
+  tile's `x` and `y`, and buying comes after ([Coins §6.2](../../tiles/docs/coins-and-rentals.md#62-the-first-tile)).
 - **Attach.** `rental.attach_ad {rental_id, document_id}` (permission `tiles.rental.attach_ad`): when
   the listing is not here yet (the event is still on its way), it reads `GET /internal/documents/{id}`
   and projects it first; then `listings::attach` as the old save did (one ad on one paid tile at a time).

@@ -110,6 +110,8 @@ pub struct PricingConfig {
     pub durations_days: Vec<u32>,
     /// Days after a rental ends during which only the previous renter may renew.
     pub grace_days: u32,
+    /// Days of a person's first tile, bought with coins; 0 = they choose like everyone else.
+    pub first_tile_days: u32,
 }
 
 /// Coin issuance settings.
@@ -640,6 +642,11 @@ impl Config {
                  increasing and within 1..=limits.rentals.max_days and \
                  1..=limits.rentals.max_paid_ahead_days",
             );
+        }
+        if pricing.first_tile_days != 0
+            && !pricing.durations_days.contains(&pricing.first_tile_days)
+        {
+            return invalid("pricing.first_tile_days must be 0 or one of pricing.durations_days");
         }
         let coins = &self.limits.coins;
         if coins.admin_grant_max < 1 || coins.memo_max < 1 {

@@ -28,6 +28,7 @@ use uuid::Uuid;
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
     c.coins.welcome_bonus = 0;
+    c.pricing.first_tile_days = 0;
     c.store.internal_url = fake_wallet::current().url;
     c.dev_auth = true;
     // The amounts below assume 10 coins a day, not the default 1, so a price never equals a day count.
@@ -155,7 +156,7 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     assert!(has_key(&r, "tile:3:-4") && has_key(&r, "wallet") && has_key(&r, "chunk:0:-1"));
     let route = r.body["then"]["route"].as_str().unwrap();
     assert!(
-        route.starts_with("/content/pick/tiles.ad?then=rental.attach_ad&rental_id="),
+        route.starts_with("/content/new/tiles.ad?then=rental.attach_ad&rental_id="),
         "{route}"
     );
     assert_eq!(balance(&pool, ana_id).await, 700);
@@ -168,7 +169,7 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     // Attach an ad (a CMS document, projected as a listing) to the new rental: the tile goes on
     // the wall.
     let rental: Uuid = route
-        .trim_start_matches("/content/pick/tiles.ad?then=rental.attach_ad&rental_id=")
+        .trim_start_matches("/content/new/tiles.ad?then=rental.attach_ad&rental_id=")
         .parse()
         .unwrap();
     let image = ready_image(&pool, ana_id, "#3B82F6").await;
@@ -200,6 +201,11 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     .await;
     assert_eq!(saved.body["status"], "ok", "{}", saved.body);
     assert!(saved.body["published"]["chunk:0,-1"].as_i64().unwrap() >= 1);
+    // Back on the wall, at the tile.
+    assert_eq!(
+        saved.body["then"],
+        json!({ "type": "grid_focus", "x": 3, "y": -4, "zoom": "medium" })
+    );
     let tiles = chunks::tiles_in(&pool, (0, -32, 31, -1)).await.unwrap();
     assert_eq!(tiles.len(), 1);
     assert_eq!(
@@ -211,6 +217,131 @@ async fn renting_charges_once_and_publishes_the_tile(pool: PgPool) {
     // The owner's tile actions and "My tiles" show it.
     let mine = screen(&app, "/me/tiles", Some(&ana)).await;
     assert!(mine.body.to_string().contains("Ana's bakery"));
+}
+
+/// The defaults: 30 welcome coins, one coin a day, a first tile of 30 days.
+fn launch_app(pool: &PgPool) -> Router {
+    let mut c = config();
+    c.coins.welcome_bonus = 30;
+    c.pricing.coins_per_day = 1;
+    c.pricing.first_tile_days = 30;
+    router(AppState::new(pool.clone(), c).unwrap()).unwrap()
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let app = launch_app(&pool);
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+
+    // First the picture: no length, no form that pays.
+    let s = screen(&app, "/rent/3/-4", Some(&ana)).await;
+    assert_eq!(s.body["id"], "first_tile", "{}", s.body);
+    assert_eq!(
+        s.body["footer"][0]["action"]["route"],
+        "/content/new/tiles.ad?then=rental.choose_ad&x=3&y=-4"
+    );
+    let text = s.body.to_string();
+    assert!(text.contains("You have 30 coins"), "{text}");
+    assert!(
+        !text.contains("rental.create") && !text.contains("7 days"),
+        "{text}"
+    );
+
+    // The saved ad leads to the screen that pays; nothing is charged yet.
+    let image = ready_image(&pool, ana_id, "#3B82F6").await;
+    let ad = common::draft_listing(&pool, ana_id, "Ana", &[image]).await;
+    let r = action(
+        &app,
+        "rental.choose_ad",
+        &ana,
+        json!({ "x": "3", "y": "-4", "document_id": ad.to_string() }),
+    )
+    .await;
+    let route = format!("/rent/3/-4/with/{ad}");
+    assert_eq!(r.body["then"]["route"], route.as_str(), "{}", r.body);
+    assert_eq!(balance(&pool, ana_id).await, 30);
+    let s = screen(&app, &route, Some(&ana)).await;
+    let text = s.body.to_string();
+    assert!(text.contains("Put it on the wall for 30 coins"), "{text}");
+
+    // The server keeps the length, whatever a client sends.
+    let buy = |days: &str| json!({ "x": 3, "y": -4, "days": days, "listing_id": ad.to_string() });
+    let r = action(&app, "rental.create", &ana, buy("7")).await;
+    assert_eq!(
+        r.body["field_errors"]["days"],
+        "Your first tile is for 30 days."
+    );
+    assert_eq!(balance(&pool, ana_id).await, 30);
+
+    let r = action(&app, "rental.create", &ana, buy("30")).await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    assert_eq!(
+        r.body["then"],
+        json!({ "type": "grid_focus", "x": 3, "y": -4, "zoom": "medium" })
+    );
+    assert!(r.body["published"]["chunk:0,-1"].as_i64().unwrap() >= 1);
+    assert_eq!(balance(&pool, ana_id).await, 0);
+
+    // The next tile is an ordinary one, with a length to choose.
+    let s = screen(&app, "/rent/0/0", Some(&ana)).await;
+    assert_eq!(s.body["id"], "rent");
+    grant(&pool, ana_id, 7).await;
+    let r = action(
+        &app,
+        "rental.create",
+        &ana,
+        json!({ "x": 0, "y": 0, "days": "7" }),
+    )
+    .await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let app = launch_app(&pool);
+    let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
+    let (ben, ben_id) = sign_in(&app, "ben@example.com").await;
+    let image = ready_image(&pool, ana_id, "#3B82F6").await;
+    let ad = common::draft_listing(&pool, ana_id, "Ana", &[image]).await;
+
+    // Her picture is waiting: one tap to the paying screen.
+    let s = screen(&app, "/rent/1/1", Some(&ana)).await;
+    let with = format!("/rent/1/1/with/{ad}");
+    assert_eq!(s.body["footer"][0]["action"]["route"], with.as_str());
+    // Someone else's ad is not found.
+    let s = screen(&app, &with, Some(&ben)).await;
+    assert_eq!(s.status, StatusCode::NOT_FOUND);
+
+    // Ben is faster: the tile is taken on her screen, and nothing is charged.
+    let ben_image = ready_image(&pool, ben_id, "#2F9E44").await;
+    let ben_ad = common::draft_listing(&pool, ben_id, "Ben", &[ben_image]).await;
+    let buy = |ad: Uuid| json!({ "x": 1, "y": 1, "days": "30", "listing_id": ad.to_string() });
+    let r = action(&app, "rental.create", &ben, buy(ben_ad)).await;
+    assert_eq!(r.body["status"], "ok", "{}", r.body);
+    let r = action(&app, "rental.create", &ana, buy(ad)).await;
+    assert_eq!(r.body["code"], "tile_taken", "{}", r.body);
+    assert_eq!(balance(&pool, ana_id).await, 30);
+    let s = screen(&app, &with, Some(&ana)).await;
+    assert!(
+        s.body.to_string().contains("This tile is taken"),
+        "{}",
+        s.body
+    );
+
+    // Someone without the coins is told before adding a picture.
+    fake_wallet::current().fund(ana_id, 0);
+    let s = screen(&app, "/rent/2/2", Some(&ana)).await;
+    let text = s.body.to_string();
+    assert!(
+        text.contains("You have 0 coins; your first tile costs 30 coins."),
+        "{text}"
+    );
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

@@ -113,6 +113,16 @@ pub async fn blocking(
     .await
 }
 
+/// Whether `user` has ever had a tile, also one that has reset or was cancelled.
+pub async fn had_any(db: impl PgExecutor<'_>, user: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM rentals WHERE renter_id = $1) AS "e!""#,
+        user
+    )
+    .fetch_one(db)
+    .await
+}
+
 /// How many of `user`'s rentals are paid and running at `now` (the `active_per_user` cap).
 pub async fn active_count(
     db: impl PgExecutor<'_>,

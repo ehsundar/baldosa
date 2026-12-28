@@ -150,7 +150,8 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | Route | Screen | Auth |
 |---|---|---|
 | `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Buy, Extend, Edit, Report, admin Hide); visitors get "Sign in to buy" on empty tiles | public |
-| `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance | member |
+| `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance. For someone who never had a tile: "Add your picture" ([Coins §6.2](coins-and-rentals.md#62-the-first-tile)) | member |
+| `/rent/{x}/{y}/with/{listing_id}` | The first tile's second step: the ad as others will see it, the price, "Put it on the wall" | member |
 | `/content/…` | An ad's sheet, editor, list and picker: CMS screens through the gateway's `cms_content` mount (`/content/documents/{id}`, `…/edit`, `/content/new/tiles.ad`, `/content/mine/tiles.ad`, `/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`), [Content templates §6](../../cms/docs/content-templates.md#6-mounts) | per template |
 | `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
 | `/wallet` | The platform wallet's balance, your passes ("Buy passes" for web clients), and a link to `/store/wallet` for history and vouchers (web clients) | member |
@@ -175,9 +176,10 @@ is served from M4.
 
 | Action id | Params | Effect | Coins? |
 |---|---|---|:-:|
-| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` one of the member's ads not on a tile). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](coins-and-rentals.md#8-passes-from-the-store)). Then the ad picker (`/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`) when no ad | ✅ |
+| `rental.create` | `x, y, days, listing_id?, pay_with?` | Debits price, creates rental (`days` one of `pricing.durations_days`, sent as the choice's string; `listing_id` one of the member's ads not on a tile). With `pay_with: "pass"` it uses one of the member's tile passes of exactly `days` instead of coins ([Coins §8](coins-and-rentals.md#8-passes-from-the-store)). Then, with an ad, `grid_focus` on the tile; without one, the ad picker (`/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`), or the new-ad form when they have none to pick. A first tile bought with coins is always `pricing.first_tile_days` | ✅ |
 | `rental.renew` | `rental_id, days, pay_with?` | Debits price (`store` mode: holds it in the platform wallet and captures after commit, [Coins §6.1](coins-and-rentals.md#61-paying-from-the-platform-wallet); the wallet unreachable is `wallet_unavailable`) (or, with `pay_with: "pass"`, uses a renewal pass of exactly `days`), extends rental (from its end; from now in the grace window; at most `max_paid_ahead_days` ahead) | ✅ |
-| `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `tiles.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use` | |
+| `rental.choose_ad` | `x, y, document_id` | The ad for a first tile, before it is bought: changes nothing, fetches the ad from the CMS if Baldosa has no projection yet, then `/rent/{x}/{y}/with/{document_id}` | |
+| `rental.attach_ad` | `rental_id, document_id` | Shows one of the member's ads (a CMS `tiles.ad` document) on their rental: fetched from the CMS if Baldosa has no projection yet, then attached and queued for publishing. Ads are made and edited in the CMS (`content.document.*`); an ad already on another tile is `listing_in_use`. Then `grid_focus` on the tile | |
 | `listing.report` | `listing_id, reason` | Files a report | |
 | `session.revoke_all` | — | Ends every platform session of the user (identity service), then `sign_out` | |
 | `admin.grant` | `user_id, amount, memo` | Mint → member (`store` mode: an app grant in the platform wallet) | ✅ |

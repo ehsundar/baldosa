@@ -27,6 +27,7 @@ use uuid::Uuid;
 fn config() -> Config {
     let mut c = Config::defaults().unwrap();
     c.coins.welcome_bonus = 0;
+    c.pricing.first_tile_days = 0;
     c.store.internal_url = fake_wallet::current().url;
     c.dev_auth = true;
     c

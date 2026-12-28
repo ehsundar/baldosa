@@ -346,11 +346,13 @@ fn apply_grant(
     )
 }
 
-/// Default configuration pointed at `url`, with simple prices (10 coins a day) and no welcome bonus.
+/// Default configuration pointed at `url`, with simple prices (10 coins a day) no welcome bonus
+/// and no first-tile path.
 pub fn config_with(url: &str) -> Config {
     let mut c = Config::defaults().unwrap();
     c.pricing.coins_per_day = 10;
     c.coins.welcome_bonus = 0;
+    c.pricing.first_tile_days = 0;
     c.store.internal_url = url.to_owned();
     c.limits.store.wallet_timeout_secs = 5;
     c

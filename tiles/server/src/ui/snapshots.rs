@@ -535,7 +535,7 @@ mod rentals {
         },
         ui::screens::{
             admin::{reports, world},
-            my_tiles, rent, report, tile,
+            first_tile, my_tiles, rent, report, tile,
         },
     };
 
@@ -591,6 +591,40 @@ mod rentals {
             days,
             available,
         }
+    }
+
+    fn first(ads: Vec<OwnListing>, balance: i64) -> first_tile::FirstTile {
+        first_tile::FirstTile {
+            x: 3,
+            y: -4,
+            balance: Some(balance),
+            ads,
+            now: NOW,
+        }
+    }
+
+    #[test]
+    fn first_tile_start() {
+        let mut c = config();
+        c.pricing.coins_per_day = 1;
+        insta::assert_json_snapshot!(checked(first_tile::start(&c, &first(Vec::new(), 30))));
+    }
+
+    #[test]
+    fn first_tile_start_with_a_picture_and_too_few_coins() {
+        let mut c = config();
+        c.pricing.coins_per_day = 1;
+        let ads = view(Availability::Free, None, 0).archived;
+        insta::assert_json_snapshot!(checked(first_tile::start(&c, &first(ads, 5))));
+    }
+
+    #[test]
+    fn first_tile_confirm() {
+        let mut c = config();
+        c.pricing.coins_per_day = 1;
+        let ads = view(Availability::Free, None, 0).archived;
+        let ad = ads[0].clone();
+        insta::assert_json_snapshot!(checked(first_tile::confirm(&c, &first(ads, 30), &ad)));
     }
 
     #[test]

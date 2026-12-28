@@ -1,0 +1,187 @@
+//! A person's first tile (`tiles/docs/coins-and-rentals.md` §6): the buy screen's place on a free tile
+//! until they have had one. Their picture comes first, the coins last, and the length is fixed
+//! (`pricing.first_tile_days`), so there is one thing to do on each screen.
+//!
+//! 1. `/rent/{x}/{y}`: what they get, and "Add your picture" (the CMS's new-ad form, or an ad they
+//!    already made). The form's `then` is `rental.choose_ad`.
+//! 2. `/rent/{x}/{y}/with/{listing_id}`: the ad as others will see it, what it costs, one button. It
+//!    submits `rental.create`, like every other purchase.
+
+use bui::{Screen, build::*};
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use tiles_core::{passes::day_count, pricing::rental_price, rentals as rules};
+
+use super::{my_tiles::my_tiles_key, rent, short_date};
+use crate::{config::Config, repo::listings::OwnListing};
+
+pub const FORM: &str = "first_tile";
+
+/// Everything the two screens show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstTile {
+    pub x: i32,
+    pub y: i32,
+    /// `None` when the wallet cannot be read right now.
+    pub balance: Option<i64>,
+    /// Their ads, newest first: from an attempt they did not finish.
+    pub ads: Vec<OwnListing>,
+    pub now: OffsetDateTime,
+}
+
+/// `/rent/{x}/{y}/with/{listing_id}`.
+pub fn confirm_route(x: i32, y: i32, ad: Uuid) -> String {
+    format!("/rent/{x}/{y}/with/{ad}")
+}
+
+fn choose(kind: &str, x: i32, y: i32) -> String {
+    format!("/content/{kind}/tiles.ad?then=rental.choose_ad&x={x}&y={y}")
+}
+
+fn price(config: &Config) -> i64 {
+    rental_price(config.pricing.first_tile_days, config.pricing.coins_per_day).unwrap_or_default()
+}
+
+/// "You have 0 coins; …", when they cannot pay for it.
+fn too_few(config: &Config, v: &FirstTile) -> Option<Component> {
+    let price = price(config);
+    let balance = v.balance.filter(|b| *b < price)?;
+    Some(
+        banner(
+            Tone::Warning,
+            format!(
+                "You have {}; your first tile costs {}.",
+                rent::coin_count(balance),
+                rent::coin_count(price)
+            ),
+        )
+        .button(button("Open wallet", Action::navigate("/wallet")).icon(Icon::Wallet))
+        .into(),
+    )
+}
+
+fn base(v: &FirstTile, route: String) -> Screen {
+    Screen::push("first_tile", route).refresh_on([
+        Key::tile(v.x, v.y),
+        Key::wallet(),
+        my_tiles_key(),
+    ])
+}
+
+/// Step 1.
+pub fn start(config: &Config, v: &FirstTile) -> Screen {
+    let days = day_count(config.pricing.first_tile_days);
+    let mut body: Vec<Component> = vec![
+        text(format!("Put your picture here for {days}."))
+            .style(TextStyle::Headline)
+            .into(),
+    ];
+    match (too_few(config, v), v.balance) {
+        (Some(warning), _) => body.push(warning),
+        (None, Some(balance)) => body.push(
+            text(format!(
+                "You have {}. That pays for this tile: {}.",
+                rent::coin_count(balance),
+                rent::coin_count(price(config))
+            ))
+            .into(),
+        ),
+        (None, None) => {
+            body.push(text(format!("It costs {}.", rent::coin_count(price(config)))).into())
+        }
+    }
+    body.push(caption("Add a picture first. You pay on the next screen.").into());
+    let s = base(v, format!("/rent/{}/{}", v.x, v.y)).title(format!("Tile {}, {}", v.x, v.y));
+    let add = Action::navigate(choose("new", v.x, v.y));
+    match v.ads.iter().find(|a| a.moderation != "hidden") {
+        None => s.body(body).footer(ui![button("Add your picture", add)
+            .primary()
+            .icon(Icon::Image)]),
+        Some(ad) => {
+            body.push(
+                group(ui![
+                    row("Add another picture").icon(Icon::Add).action(add),
+                    row("Your pictures")
+                        .icon(Icon::Image)
+                        .action(Action::navigate(choose("pick", v.x, v.y))),
+                ])
+                .into(),
+            );
+            s.body(body).footer(ui![button(
+                format!("Use \u{201c}{}\u{201d}", ad.title),
+                Action::navigate(confirm_route(v.x, v.y, ad.id))
+            )
+            .primary()
+            .icon(Icon::Image)])
+        }
+    }
+}
+
+/// Step 2, with `ad` (one of `v.ads`).
+pub fn confirm(config: &Config, v: &FirstTile, ad: &OwnListing) -> Screen {
+    let days = config.pricing.first_tile_days;
+    let price = price(config);
+    let until = rules::new_period(v.now.unix_timestamp(), days)
+        .ok()
+        .map(|(_, end)| short_date(rent::at(end)));
+    let mut body = Vec::new();
+    body.extend(too_few(config, v));
+    let mut facts = vec![
+        (
+            "Tile".to_owned(),
+            DisplayValue::text(format!("{}, {}", v.x, v.y)),
+        ),
+        (
+            "On the wall".to_owned(),
+            DisplayValue::text(match until {
+                Some(t) => format!("{}, until {t}", day_count(days)),
+                None => day_count(days),
+            }),
+        ),
+        ("Price".to_owned(), DisplayValue::coins(price)),
+    ];
+    if let Some(b) = v.balance.filter(|b| *b >= price) {
+        facts.push(("Left after".to_owned(), DisplayValue::coins(b - price)));
+    }
+    body.push(key_value(facts).into());
+    body.push(
+        section(
+            "What people see",
+            ui![embed(
+                format!("/content/documents/{}", ad.id),
+                caption(ad.title.clone())
+            )],
+        )
+        .into(),
+    );
+    body.push(
+        caption(format!(
+            "When it ends, you have {} to keep it before anyone else can buy it. Coins are not refunded.",
+            day_count(config.pricing.grace_days)
+        ))
+        .into(),
+    );
+    body.push(
+        form(
+            FORM,
+            ui![
+                hidden(rent::X, v.x),
+                hidden(rent::Y, v.y),
+                hidden(rent::DAYS, days.to_string()),
+                hidden(rent::LISTING_ID, ad.id.to_string()),
+            ],
+        )
+        .on_submit(Action::submit("rental.create"))
+        .into(),
+    );
+    base(v, confirm_route(v.x, v.y, ad.id))
+        .title("Put it on the wall")
+        .body(body)
+        .footer(ui![button(
+            format!("Put it on the wall for {}", rent::coin_count(price)),
+            Action::submit_form("rental.create", FORM)
+        )
+        .primary()
+        .icon(Icon::Check)])
+}

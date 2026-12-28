@@ -160,6 +160,9 @@ coins_per_day  = 1
 durations_days = [7, 30, 60]
 # Renewal grace window after a rental ends: only the previous renter may renew.
 grace_days     = 3
+# A person's first tile is always for this many days, with no length to choose (one of durations_days;
+# coins.welcome_bonus pays for it). 0 = no first-tile path: everyone gets the buy screen.
+first_tile_days = 30
 
 [coins]
 # Coins granted in the platform wallet on a member's first request (tiles/docs/coins-and-rentals.md §3):

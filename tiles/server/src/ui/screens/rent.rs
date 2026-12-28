@@ -5,6 +5,7 @@
 //! | Tile | Viewer sees |
 //! |---|---|
 //! | free | durations with their reset date and price, an optional ad (not on a tile) to show at once, balance, "Buy" |
+//! | free, and the viewer never had a tile | their first tile: a picture, then a fixed length ([`first_tile`]) |
 //! | the viewer's, paid | reset date, listing, extensions still allowed ("Extended period: N coins"), "Extend" |
 //! | the viewer's, in its grace window | a notice with the last day to extend, then as above |
 //! | someone else's (paid or in grace) | "taken" / "held for its previous owner" |
@@ -38,7 +39,7 @@ use crate::{
     ui::{RouteParams, UiCtx},
 };
 
-use super::{my_tiles::my_tiles_key, rfc3339, short_date};
+use super::{first_tile, my_tiles::my_tiles_key, rfc3339, short_date};
 
 /// Form ids and input names shared with `rental.create` / `rental.renew`.
 pub const RENT_FORM: &str = "rent";
@@ -109,6 +110,37 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
         } else {
             Vec::new()
         };
+        let balance = match ctx.state.wallet.balance(user.user_id).await {
+            Ok(b) => Some(b),
+            Err(e) => {
+                tracing::warn!(error = %e, "wallet balance unavailable");
+                None
+            }
+        };
+        let passes = passes::balances(db, user.user_id).await?;
+        if availability == Availability::Free
+            && passes::of_kind(&passes, PassKind::Tile).is_empty()
+            && is_first_tile(db, ctx.config(), user.user_id).await?
+        {
+            let v = first_tile::FirstTile {
+                x,
+                y,
+                balance,
+                ads: archived,
+                now,
+            };
+            return Ok(match p.path("listing_id") {
+                Err(_) => first_tile::start(ctx.config(), &v),
+                Ok(id) => {
+                    let ad = v
+                        .ads
+                        .iter()
+                        .find(|a| a.id.to_string() == id && a.moderation != "hidden")
+                        .ok_or(ApiError::NotFound)?;
+                    first_tile::confirm(ctx.config(), &v, ad)
+                }
+            });
+        }
         Ok(screen(
             ctx.config(),
             &RentView {
@@ -117,29 +149,32 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
                 availability,
                 rental,
                 listing_title,
-                balance: match ctx.state.wallet.balance(user.user_id).await {
-                    Ok(b) => Some(b),
-                    Err(e) => {
-                        tracing::warn!(error = %e, "wallet balance unavailable");
-                        None
-                    }
-                },
+                balance,
                 archived,
-                passes: passes::balances(db, user.user_id).await?,
+                passes,
                 now,
             },
         ))
     })
 }
 
-fn at(secs: i64) -> OffsetDateTime {
+/// Whether `user`'s next tile is their first, bought on the first-tile path.
+pub async fn is_first_tile(
+    db: &sqlx::PgPool,
+    config: &Config,
+    user: Uuid,
+) -> Result<bool, sqlx::Error> {
+    Ok(config.pricing.first_tile_days != 0 && !rentals::had_any(db, user).await?)
+}
+
+pub(super) fn at(secs: i64) -> OffsetDateTime {
     OffsetDateTime::from_unix_timestamp(secs).unwrap_or(OffsetDateTime::UNIX_EPOCH)
 }
 
 /// When a duration bought now would reset the tile (`None` when unknown, e.g. in action validation).
 pub type ResetsOn<'a> = &'a dyn Fn(u32) -> Option<OffsetDateTime>;
 
-fn coin_count(c: i64) -> String {
+pub(super) fn coin_count(c: i64) -> String {
     if c == 1 {
         "1 coin".to_owned()
     } else {
@@ -573,4 +608,9 @@ fn yours(config: &Config, v: &RentView, r: &Rental, phase: Phase, s: Screen) -> 
 /// The CMS's ad picker for `rental`: picking (or making) an ad runs `rental.attach_ad`.
 pub fn ad_picker_route(rental: uuid::Uuid) -> String {
     format!("/content/pick/tiles.ad?then=rental.attach_ad&rental_id={rental}")
+}
+
+/// The CMS's new-ad form for `rental`, for someone with nothing to pick.
+pub fn new_ad_route(rental: uuid::Uuid) -> String {
+    format!("/content/new/tiles.ad?then=rental.attach_ad&rental_id={rental}")
 }

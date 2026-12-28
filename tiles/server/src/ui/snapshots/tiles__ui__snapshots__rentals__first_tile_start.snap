@@ -1,0 +1,50 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(first_tile::start(&c, &first(Vec::new(), 30)))"
+---
+{
+  "bui": "1.5",
+  "id": "first_tile",
+  "route": "/rent/3/-4",
+  "title": "Tile 3, -4",
+  "presentation": "push",
+  "refresh": {
+    "keys": [
+      "tile:3:-4",
+      "wallet",
+      "my_tiles"
+    ]
+  },
+  "body": [
+    {
+      "type": "text",
+      "text": "Put your picture here for 30 days.",
+      "style": "headline",
+      "tone": "default"
+    },
+    {
+      "type": "text",
+      "text": "You have 30 coins. That pays for this tile: 30 coins.",
+      "style": "body",
+      "tone": "default"
+    },
+    {
+      "type": "text",
+      "text": "Add a picture first. You pay on the next screen.",
+      "style": "caption",
+      "tone": "secondary"
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Add your picture",
+      "style": "primary",
+      "action": {
+        "type": "navigate",
+        "route": "/content/new/tiles.ad?then=rental.choose_ad&x=3&y=-4"
+      },
+      "icon": "image"
+    }
+  ]
+}

@@ -4,6 +4,7 @@
 //! module here and add one [`ScreenRoute`] line to [`ROUTES`].
 
 pub mod admin;
+pub mod first_tile;
 pub mod gallery;
 pub mod me;
 pub mod my_tiles;
@@ -38,6 +39,11 @@ pub static ROUTES: &[ScreenRoute] = &[
     },
     ScreenRoute {
         pattern: "/rent/{x}/{y}",
+        access: Access::Member,
+        build: rent::build,
+    },
+    ScreenRoute {
+        pattern: "/rent/{x}/{y}/with/{listing_id}",
         access: Access::Member,
         build: rent::build,
     },

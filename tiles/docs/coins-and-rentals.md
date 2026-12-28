@@ -205,6 +205,21 @@ sequenceDiagram
 - **Balances** on the wallet, rent and admin user screens come from `GET /internal/wallet/users/{id}`; the
   wallet screen links to `/store/wallet` for history and vouchers (web clients only).
 
+### 6.2 The first tile
+
+Someone who has never had a tile gets a path of its own on a free tile (`ui/screens/first_tile.rs`), in this
+order: sign in, a picture, then coins.
+
+1. `/rent/{x}/{y}` says what they get and offers *Add your picture*: the CMS's new-ad form with
+   `then=rental.choose_ad`. If they made an ad before and left, it offers that one first.
+2. `rental.choose_ad` leads to `/rent/{x}/{y}/with/{ad}`: the ad as others will see it, the price, and one button.
+3. The button is an ordinary `rental.create` with `listing_id`, so the hold, the capture, the caps and the ledger
+   are those of every purchase. Then the wall flies to the tile (`grid_focus`).
+
+The length is fixed, `pricing.first_tile_days` (30, which `coins.welcome_bonus` pays for; 0 turns the path off), and
+`rental.create` refuses another one. "First" is read from `rentals`, so nothing is stored for it. People
+holding a tile pass, and every later tile, get the ordinary buy screen.
+
 ## 7. Admin powers
 
 - Grant coins to any member, with mandatory memo (an app grant in the wallet).

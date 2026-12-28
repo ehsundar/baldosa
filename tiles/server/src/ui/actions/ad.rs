@@ -1,4 +1,4 @@
-//! `rental.attach_ad {rental_id, document_id}` and `listing.report {listing_id, reason}`
+//! `rental.choose_ad {x, y, document_id}`, `rental.attach_ad {rental_id, document_id}` and `listing.report {listing_id, reason}`
 //! (`tiles/docs/api.md` §3.2). Ads are CMS documents (ADR-0029): they are written in the CMS's mounted
 //! screens, and this only puts one on a tile. An ad whose `cms.document.saved` event has not arrived
 //! yet is fetched from the CMS and projected first.
@@ -6,6 +6,7 @@
 use bui::{Action, ActionResult, Key, Params, Tone};
 use futures::future::BoxFuture;
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use crate::{
     ads::{self, Applied, CmsError},
@@ -14,9 +15,11 @@ use crate::{
     repo,
     ui::{
         UiCtx,
-        actions::{FIX_FIELDS, text, uuid, with_queued},
+        actions::{FIX_FIELDS, rental::int, text, uuid, with_queued},
         screens::{
+            first_tile::confirm_route,
             my_tiles::my_tiles_key,
+            rent::{X, Y},
             report::{LISTING_ID, REASON, report_form},
         },
     },
@@ -29,40 +32,80 @@ fn invalid(field: &str, message: impl Into<String>) -> ActionResult {
     ActionResult::invalid([(field.to_owned(), message.into())], FIX_FIELDS)
 }
 
+fn not_found() -> ActionResult {
+    ActionResult::error("not_found", "That ad no longer exists.")
+}
+
+fn unavailable() -> ActionResult {
+    ActionResult::error(
+        "unavailable",
+        "Ads cannot be attached right now. Try again later.",
+    )
+}
+
+/// Makes sure Baldosa has `ad`: an ad saved a moment ago may be ahead of its event, so it is fetched
+/// from the CMS and projected now. `Some` is the refusal to answer with.
+async fn known(ctx: &UiCtx, ad: Uuid) -> Result<Option<ActionResult>, ApiError> {
+    let config = ctx.config();
+    if repo::listings::get(&ctx.state.db, ad).await?.is_none() {
+        let production = config.environment == crate::config::Environment::Production;
+        if !config.cms.enabled(production) {
+            return Ok(Some(unavailable()));
+        }
+        match ads::fetch_and_project(&ctx.state.db, config, ad).await {
+            Ok(Applied::Projected { .. }) => {}
+            Ok(Applied::Skipped(why)) => {
+                tracing::info!(%ad, %why, "ad not projected on attach");
+                return Ok(Some(not_found()));
+            }
+            Err(CmsError::NotFound) => return Ok(Some(not_found())),
+            Err(CmsError::Unavailable(e)) => {
+                tracing::warn!(%ad, error = %e, "could not fetch an ad from the CMS");
+                return Ok(Some(unavailable()));
+            }
+        }
+    }
+    Ok(None)
+}
+
+/// `rental.choose_ad {x, y, document_id}`: the ad for a tile that is not bought yet. It changes
+/// nothing; the next screen shows the ad, the price and the button that pays.
+pub fn choose<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
+    Box::pin(async move {
+        ctx.user()?;
+        let (Some(x), Some(y)) = (int(&values, X), int(&values, Y)) else {
+            return Err(ApiError::InvalidRequest("x and y are required".to_owned()));
+        };
+        let (Ok(x), Ok(y)) = (i32::try_from(x), i32::try_from(y)) else {
+            return Err(ApiError::InvalidRequest(
+                "x and y are out of range".to_owned(),
+            ));
+        };
+        let Some(ad) = uuid(&values, DOCUMENT_ID) else {
+            return Ok(not_found());
+        };
+        if let Some(refused) = known(ctx, ad).await? {
+            return Ok(refused);
+        }
+        Ok(ActionResult::ok().then(Action::navigate_as(
+            confirm_route(x, y, ad),
+            bui::Presentation::Replace,
+        )))
+    })
+}
+
 /// `rental.attach_ad`.
 pub fn attach<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
     Box::pin(async move {
         let user = ctx.user()?;
         let config = ctx.config();
-        let not_found = || ActionResult::error("not_found", "That ad no longer exists.");
         let (Some(rental), Some(ad)) =
             (uuid(&values, fields::RENTAL_ID), uuid(&values, DOCUMENT_ID))
         else {
             return Ok(not_found());
         };
-        if repo::listings::get(&ctx.state.db, ad).await?.is_none() {
-            let production = config.environment == crate::config::Environment::Production;
-            if !config.cms.enabled(production) {
-                return Ok(ActionResult::error(
-                    "unavailable",
-                    "Ads cannot be attached right now. Try again later.",
-                ));
-            }
-            match ads::fetch_and_project(&ctx.state.db, config, ad).await {
-                Ok(Applied::Projected { .. }) => {}
-                Ok(Applied::Skipped(why)) => {
-                    tracing::info!(%ad, %why, "ad not projected on attach");
-                    return Ok(not_found());
-                }
-                Err(CmsError::NotFound) => return Ok(not_found()),
-                Err(CmsError::Unavailable(e)) => {
-                    tracing::warn!(%ad, error = %e, "could not fetch an ad from the CMS");
-                    return Ok(ActionResult::error(
-                        "unavailable",
-                        "Ads cannot be attached right now. Try again later.",
-                    ));
-                }
-            }
+        if let Some(refused) = known(ctx, ad).await? {
+            return Ok(refused);
         }
         match listings::attach(
             &ctx.state.db,
@@ -75,6 +118,11 @@ pub fn attach<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         .await
         {
             Ok(saved) => {
+                // On the wall, at the tile; without one (it cannot happen for a rental), the list.
+                let then = match saved.tile {
+                    Some((x, y)) => Action::grid_focus(x, y, Some(bui::GridZoom::Medium)),
+                    None => Action::navigate_as("/me/tiles", bui::Presentation::Replace),
+                };
                 let mut keys = vec![Key::listing(saved.listing), my_tiles_key()];
                 if let Some((x, y)) = saved.tile {
                     keys.push(Key::tile(x, y));
@@ -86,7 +134,7 @@ pub fn attach<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                             Tone::Positive,
                         )
                         .invalidate(keys)
-                        .then(Action::navigate_as("/me/tiles", bui::Presentation::Replace)),
+                        .then(then),
                     &saved.queued,
                 ))
             }

@@ -230,6 +230,7 @@ permissions = [
     "tiles.session.revoke_all",
     "tiles.rental.create",
     "tiles.rental.renew",
+    "tiles.rental.choose_ad",
     "tiles.rental.attach_ad",
     "tiles.listing.report",
     "tiles.media.upload",
