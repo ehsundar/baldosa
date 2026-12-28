@@ -10,6 +10,7 @@ use std::{
 use serde_json::Value;
 use sqlx::{PgPool, postgres::PgListener};
 use tokio::sync::{Notify, watch};
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::{
@@ -490,18 +491,23 @@ fn truncate(mut s: String, max: usize) -> String {
 }
 
 async fn process(inner: &Arc<Inner>, c: Claimed) {
-    let d = c.delivered;
-    let (id, attempt) = (d.delivery_id, d.attempt);
+    let d = &c.delivered;
     let span = tracing::info_span!(
         "bus.handle",
-        delivery_id = id,
+        delivery_id = d.delivery_id,
         message_id = %d.message_id,
         correlation_id = %d.correlation_id,
         subscription = %d.subscription,
         topic = %d.topic,
-        attempt
+        attempt = d.attempt
     );
-    let _enter = span.enter();
+    // Never `span.enter()` here: held across an await it corrupts other tasks' spans (clippy.toml).
+    handle(inner, c).instrument(span).await;
+}
+
+async fn handle(inner: &Arc<Inner>, c: Claimed) {
+    let d = c.delivered;
+    let (id, attempt) = (d.delivery_id, d.attempt);
     let Some(sub) = inner.subs.get(&d.subscription) else {
         // Cannot happen: claims are limited to this process's subscriptions.
         return;

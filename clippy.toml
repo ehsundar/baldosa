@@ -1,3 +1,10 @@
 # Clippy for every crate of the workspace (ADR-0033): unwrap/expect are denied outside tests.
 allow-unwrap-in-tests = true
 allow-expect-in-tests = true
+
+# A span guard held across `.await` stays entered on a thread that has moved on to other work: the next span there
+# is given a parent that is already closed, and that request panics. Use `.instrument(span)`.
+await-holding-invalid-types = [
+  "tracing::span::Entered",
+  "tracing::span::EnteredSpan",
+]
