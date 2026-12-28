@@ -6,6 +6,14 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## A stranger's first tile — 2026-12-28 (v0.1.23)
+
+A new person taps a free tile, signs in, adds a picture, pays 30 welcome coins for 30 days and ends on the wall at their tile
+([Coins §6.2](../tiles/docs/coins-and-rentals.md#62-the-first-tile)). Passes and money prices are off show. Every web app, the sign-in pages and
+the landing page have one dark and gold look. Fixed on the way: a logging span held across an await made unrelated requests panic, sign-ins among
+them; toasts lay over the main button on phones; a new tile took 5 s to show. Walked three times locally at phone size; not checked before the
+release: a real iPhone and Google sign-in.
+
 ## Sample tiles — 2026-12-25 (v0.1.22)
 
 `baldosa tiles admin samples put|remove` ([Sample tiles](../tiles/docs/samples.md)): the README's wall, 3,736 little posters that form a sunset

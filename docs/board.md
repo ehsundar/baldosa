@@ -12,7 +12,7 @@ Nothing.
 
 ## Waiting on the owner
 
-- **B-32** · all · the first-tile flow and the dark and gold look are looked at, then released (say "release"); friends who already joined get 30 coins by hand
+- **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
