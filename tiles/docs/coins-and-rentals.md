@@ -231,6 +231,9 @@ holding a tile pass, and every later tile, get the ordinary buy screen.
 
 ## 8. Passes from the store
 
+> Not offered since 2026-12-28, until after the demo: `store.offer_passes = false`, and the store's plans are hidden
+> ([Store §3.2](../../store/docs/store.md#32-the-catalogue-as-code)). Passes people hold still show and work.
+
 Since 2026-12-12 Baldosa is the first subscriber of the platform store ([Store](../../store/docs/store.md) §14, wire
 contract in [../../store/docs/store-contract.md](../../store/docs/store-contract.md)). The store sells two grant types:
 

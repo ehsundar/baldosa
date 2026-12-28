@@ -343,6 +343,11 @@ async fn setup(pool: &PgPool) {
     seed::run(&AppState::new(config(), pool.clone()))
         .await
         .unwrap();
+    // The repository's catalogue may hide its plans; these tests sell from them.
+    sqlx::query("UPDATE plans SET visible = true")
+        .execute(pool)
+        .await
+        .unwrap();
     jobs::build(pool.clone(), Arc::new(config()), reqwest::Client::new())
         .await
         .unwrap();

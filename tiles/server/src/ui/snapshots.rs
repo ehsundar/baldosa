@@ -282,6 +282,7 @@ mod coins {
     #[test]
     fn wallet_with_passes_on_the_web() {
         let mut c = config();
+        c.store.offer_passes = true;
         c.public.web_base_url = "https://baldosa.app/tiles".into();
         let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
         let ios = bui::Capabilities::from_headers(None, None, Some("ios/1.0.0")).unwrap();
@@ -358,7 +359,12 @@ mod coins {
         let mut c = config();
         let web = bui::Capabilities::from_headers(None, None, Some("web/1.0.0")).unwrap();
         let ios = bui::Capabilities::from_headers(None, None, Some("ios/1.0.0")).unwrap();
+        c.public.web_base_url = "https://x.example".into();
+        // Off by default: the store sells nothing for now.
+        assert_eq!(wallet::buy_passes_url(&c, &web, "/wallet"), None);
+        c.store.offer_passes = true;
         // Local web app over http: BUI opens https URLs only.
+        c.public.web_base_url = "http://localhost:8000".into();
         assert_eq!(wallet::buy_passes_url(&c, &web, "/wallet"), None);
         c.public.web_base_url = "https://x.example".into();
         assert_eq!(

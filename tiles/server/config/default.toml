@@ -186,6 +186,9 @@ secret          = "dev-tiles-store-secret"
 public_path     = "/store"
 subscriber_id   = "tiles"
 plan_slug       = "tiles-passes"
+# Offer passes in the wallet ("Buy passes"). Off while the store sells nothing (store/catalogue.json hides
+# its plans); passes people already hold still show and work.
+offer_passes    = false
 
 [cms]
 # The CMS (cms/docs/content-templates.md, ADR-0029): ads are CMS documents, shown and edited through the

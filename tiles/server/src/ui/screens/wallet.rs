@@ -20,7 +20,7 @@ use crate::{
 /// `/wallet`): `{origin}{store.public_path}/plans/{store.plan_slug}?return={web path}{return_route}`.
 /// Only for web clients, and only when the web app is served over `https` (BUI opens no other URL).
 pub fn buy_passes_url(config: &Config, caps: &Capabilities, return_route: &str) -> Option<String> {
-    if !config.store_listener_enabled() {
+    if !config.store.offer_passes || !config.store_listener_enabled() {
         return None;
     }
     let (host, web_path) = web_origin(config, caps)?;

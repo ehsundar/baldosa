@@ -142,6 +142,8 @@ Plans and products live in the repository, in [`store/catalogue.json`](../catalo
 `{ "plans": [ { slug, name, description?, cms_fragment?, position?, visible? } ], "products": [ <product JSON
 as in §3.1> ] }`. The file is compiled into the store binary, so it ships with every store release.
 
+- A plan with `"visible": false` is off the shop, and so are its products: their pages are not found and buying them is
+  refused, also through a direct link. Both plans are hidden since 2026-12-28, until after the demo.
 - `store catalogue apply [--dry-run] [--file PATH]` makes the database match it: plans are created or updated
   when something differs, and plans missing from the file are hidden; products get a new revision when their
   JSON changed (validated and described by their apps exactly like the admin editor), archived products in

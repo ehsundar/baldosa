@@ -127,6 +127,11 @@ async fn a_broken_part_fails_alone(pool: PgPool) {
         .await
         .unwrap();
     assert!(report.contains("tiles"), "{report}");
+    // The repository's catalogue may hide its plans; this test opens a product.
+    sqlx::query("UPDATE plans SET visible = true")
+        .execute(&pool)
+        .await
+        .unwrap();
     let (s, _) = send(
         router(AppState::new(c.clone(), pool.clone())),
         Request::get("/healthz").body(Body::empty()).unwrap(),
@@ -222,6 +227,11 @@ async fn stripe_without_keys_turns_payments_off_only(pool: PgPool) {
     assert!(!c.payments_available());
     migrate(&pool).await.unwrap();
     seed::run(&AppState::new(c.clone(), pool.clone()))
+        .await
+        .unwrap();
+    // The repository's catalogue may hide its plans; this test opens a product.
+    sqlx::query("UPDATE plans SET visible = true")
+        .execute(&pool)
         .await
         .unwrap();
     let req = Request::post("/webhooks/stripe")

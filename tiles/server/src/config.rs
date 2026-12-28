@@ -142,6 +142,8 @@ pub struct StoreConfig {
     pub subscriber_id: String,
     /// The store plan that sells Baldosa's passes (linked from "Buy passes").
     pub plan_slug: String,
+    /// Whether the wallet offers to buy passes.
+    pub offer_passes: bool,
 }
 
 impl StoreConfig {

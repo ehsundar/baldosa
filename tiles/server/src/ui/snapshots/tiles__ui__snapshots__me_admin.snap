@@ -54,7 +54,7 @@ expression: "checked(me::screen(&config(), &user(true)))"
         {
           "type": "row",
           "title": "Wallet",
-          "subtitle": "Balance and passes",
+          "subtitle": "Your coins",
           "leading": {
             "type": "icon",
             "icon": "wallet"

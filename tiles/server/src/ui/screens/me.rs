@@ -42,7 +42,7 @@ pub fn screen(config: &Config, user: &SessionUser) -> Screen {
         Component::from(
             row("Wallet")
                 .icon(Icon::Wallet)
-                .subtitle("Balance and passes")
+                .subtitle("Your coins")
                 .action(Action::navigate("/wallet")),
         ),
     ];

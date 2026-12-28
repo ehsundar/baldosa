@@ -112,6 +112,9 @@ pub fn unavailable(p: &Product, registry: &Registry, now: OffsetDateTime) -> Opt
     if p.archived {
         return Some("This product is no longer sold.".into());
     }
+    if !p.plan_visible {
+        return Some("Its plan is hidden.".into());
+    }
     if !p.revision.on_sale_at(now) {
         return Some("This product is not on sale right now.".into());
     }
@@ -200,7 +203,13 @@ async fn home(ctx: &Ctx, back: Option<&str>) -> Result<Screen, ApiError> {
         body.push(s.into());
     }
     if body.is_empty() {
-        body.push(empty_state("Nothing for sale yet").icon(Icon::Tag).into());
+        body.push(
+            empty_state("Nothing for sale yet")
+                .icon(Icon::Tag)
+                .message("Your coins and voucher codes are in your wallet.")
+                .button(button("Open wallet", Action::navigate("/wallet")).icon(Icon::Wallet))
+                .into(),
+        );
     }
     Ok(Screen::root("store_home", "/").title("Store").body(body))
 }
@@ -260,7 +269,7 @@ async fn product(
 ) -> Result<Screen, ApiError> {
     let p = repo::product(ctx.db(), sku)
         .await?
-        .filter(|p| !p.archived)
+        .filter(|p| !p.archived && p.plan_visible)
         .ok_or(ApiError::NotFound)?;
     let registry = Registry::load(ctx.db()).await?;
     let mut body: Vec<Component> = Vec::new();

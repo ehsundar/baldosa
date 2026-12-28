@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name, p.archived_at,\n                  p.position, r.id AS revision_id, r.n, r.name, r.description, r.prices, r.grants,\n                  r.displays, r.max_per_user, r.starts_at, r.ends_at, r.source,\n                  r.created_at AS revision_created_at\n             FROM products p\n             JOIN plans pl ON pl.id = p.plan_id\n             JOIN product_revisions r ON r.id = p.current_revision_id\n            WHERE p.plan_id = $1 AND (p.archived_at IS NULL OR $2)\n            ORDER BY p.position, r.name",
+  "query": "SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name,\n                  pl.visible AS plan_visible, p.archived_at,\n                  p.position, r.id AS revision_id, r.n, r.name, r.description, r.prices, r.grants,\n                  r.displays, r.max_per_user, r.starts_at, r.ends_at, r.source,\n                  r.created_at AS revision_created_at\n             FROM products p\n             JOIN plans pl ON pl.id = p.plan_id\n             JOIN product_revisions r ON r.id = p.current_revision_id\n            WHERE p.plan_id = $1 AND (p.archived_at IS NULL OR $2)\n            ORDER BY p.position, r.name",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "plan_visible",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "plans",
+            "name": "visible"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "archived_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -70,7 +81,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "position",
         "type_info": "Int4",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "revision_id",
         "type_info": "Uuid",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "n",
         "type_info": "Int4",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "name",
         "type_info": "Text",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "prices",
         "type_info": "Jsonb",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "grants",
         "type_info": "Jsonb",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "displays",
         "type_info": "Jsonb",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "max_per_user",
         "type_info": "Int4",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "starts_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "ends_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "source",
         "type_info": "Text",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "revision_created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -225,6 +236,7 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false,
@@ -241,5 +253,5 @@
       false
     ]
   },
-  "hash": "01a3674e2b517407442dc39e694af1350a760b68a2fb0f24d77e973a17d24742"
+  "hash": "fb5d873c0ef6a4c7065e671ca46fd949c9593a1e1b04ed8b0d87e73b6e1b7465"
 }

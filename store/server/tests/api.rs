@@ -129,10 +129,20 @@ fn internal_config() -> Config {
     c
 }
 
+/// The repository's catalogue may hide its plans (it does until after the demo); the shop's tests need
+/// them on show.
+async fn show_plans(pool: &PgPool) {
+    sqlx::query("UPDATE plans SET visible = true")
+        .execute(pool)
+        .await
+        .unwrap();
+}
+
 async fn setup(pool: &PgPool) -> AppState {
     migrate(pool).await.unwrap();
     let state = AppState::new(config(), pool.clone());
     seed::run(&state).await.unwrap();
+    show_plans(pool).await;
     // Declares the subscriptions, so what actions publish gets its deliveries.
     jobs::build(pool.clone(), Arc::new(config()), reqwest::Client::new())
         .await
@@ -322,6 +332,42 @@ async fn visitors_browse_and_only_web_clients_can_buy(pool: PgPool) {
         get_as(&pool, &VISITOR, "/orders", "web/0.1.0").await.0,
         StatusCode::UNAUTHORIZED
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_hidden_plan_sells_nothing_not_even_by_a_direct_link(pool: PgPool) {
+    setup(&pool).await;
+    sqlx::query("UPDATE plans SET visible = false")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let m = member();
+    let home = screen(&pool, &m, "/").await;
+    assert!(
+        has(&home, "Nothing for sale yet") && !has(&home, "coins-100"),
+        "{home}"
+    );
+    for route in ["/plans/coins", "/products/coins-100"] {
+        assert_eq!(
+            get_as(&pool, &m, route, "web/0.1.0").await.0,
+            StatusCode::NOT_FOUND,
+            "{route}"
+        );
+    }
+    let (status, r) = act_raw(
+        &pool,
+        &m,
+        "shop.checkout",
+        json!({ "sku": "coins-100", "currency": "usd", "consent": true }),
+        "web/0.1.0",
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{r}");
+    let orders: i64 = sqlx::query_scalar("SELECT count(*) FROM orders")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(orders, 0);
 }
 
 #[sqlx::test(migrations = false)]

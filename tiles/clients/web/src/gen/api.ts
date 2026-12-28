@@ -225,6 +225,11 @@ export interface components {
             durations_days: number[];
             /**
              * Format: int32
+             * @description Days of a person's first tile, bought with coins; 0 = they choose like everyone else.
+             */
+            first_tile_days: number;
+            /**
+             * Format: int32
              * @description Days after a rental ends during which only the previous renter may renew.
              */
             grace_days: number;

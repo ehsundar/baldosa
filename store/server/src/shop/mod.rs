@@ -257,7 +257,7 @@ async fn prepare(
 ) -> Result<Prepared, BuyError> {
     let product = catalogue::product(pool, sku)
         .await?
-        .filter(|p| !p.archived)
+        .filter(|p| !p.archived && p.plan_visible)
         .ok_or(BuyError::NotFound)?;
     let rev = &product.revision;
     if !rev.on_sale_at(OffsetDateTime::now_utc()) {

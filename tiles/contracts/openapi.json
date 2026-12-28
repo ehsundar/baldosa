@@ -279,6 +279,12 @@
             },
             "type": "array"
           },
+          "first_tile_days": {
+            "description": "Days of a person's first tile, bought with coins; 0 = they choose like everyone else.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "grace_days": {
             "description": "Days after a rental ends during which only the previous renter may renew.",
             "format": "int32",
@@ -289,7 +295,8 @@
         "required": [
           "coins_per_day",
           "durations_days",
-          "grace_days"
+          "grace_days",
+          "first_tile_days"
         ],
         "type": "object"
       },

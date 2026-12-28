@@ -154,7 +154,7 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | `/rent/{x}/{y}/with/{listing_id}` | The first tile's second step: the ad as others will see it, the price, "Put it on the wall" | member |
 | `/content/…` | An ad's sheet, editor, list and picker: CMS screens through the gateway's `cms_content` mount (`/content/documents/{id}`, `…/edit`, `/content/new/tiles.ad`, `/content/mine/tiles.ad`, `/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`), [Content templates §6](../../cms/docs/content-templates.md#6-mounts) | per template |
 | `/report/{listing_id}` | Report a listing (reason form, `listing.report`) | member |
-| `/wallet` | The platform wallet's balance, your passes ("Buy passes" for web clients), and a link to `/store/wallet` for history and vouchers (web clients) | member |
+| `/wallet` | The platform wallet's balance, your passes ("Buy passes" for web clients while `store.offer_passes`), and a link to `/store/wallet` for history and vouchers (web clients) | member |
 | `/me` | Profile, platform account, sign out (here or everywhere); links to "My tiles" and the wallet | member |
 | `/me/tiles` | My tiles: live rentals (with grace warnings) and archived listings | member |
 | `/sign-in?then={route}` | Sign-in prompt (with `sign_in` island); after success navigates to `then` (an in-app route), else dismisses | public |

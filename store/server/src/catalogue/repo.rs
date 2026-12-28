@@ -130,6 +130,8 @@ pub struct Product {
     pub plan_id: Uuid,
     pub plan_slug: String,
     pub plan_name: String,
+    /// The plan is on show. A hidden plan's products cannot be bought either.
+    pub plan_visible: bool,
     pub archived: bool,
     pub position: i32,
     pub revision: Revision,
@@ -180,6 +182,7 @@ macro_rules! product_from_row {
             plan_id: r.plan_id,
             plan_slug: r.plan_slug,
             plan_name: r.plan_name,
+            plan_visible: r.plan_visible,
             archived: r.archived_at.is_some(),
             position: r.position,
             revision: Revision {
@@ -207,7 +210,8 @@ pub async fn products_of_plan(
     all: bool,
 ) -> Result<Vec<Product>, sqlx::Error> {
     let rows = sqlx::query!(
-        r#"SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name, p.archived_at,
+        r#"SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name,
+                  pl.visible AS plan_visible, p.archived_at,
                   p.position, r.id AS revision_id, r.n, r.name, r.description, r.prices, r.grants,
                   r.displays, r.max_per_user, r.starts_at, r.ends_at, r.source,
                   r.created_at AS revision_created_at
@@ -227,7 +231,8 @@ pub async fn products_of_plan(
 /// Every product (archived ones only when `all`), by plan.
 pub async fn all_products(db: &PgPool, all: bool, limit: i64) -> Result<Vec<Product>, sqlx::Error> {
     let rows = sqlx::query!(
-        r#"SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name, p.archived_at,
+        r#"SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name,
+                  pl.visible AS plan_visible, p.archived_at,
                   p.position, r.id AS revision_id, r.n, r.name, r.description, r.prices, r.grants,
                   r.displays, r.max_per_user, r.starts_at, r.ends_at, r.source,
                   r.created_at AS revision_created_at
@@ -247,7 +252,8 @@ pub async fn all_products(db: &PgPool, all: bool, limit: i64) -> Result<Vec<Prod
 
 pub async fn product(db: impl PgExecutor<'_>, sku: &str) -> Result<Option<Product>, sqlx::Error> {
     let row = sqlx::query!(
-        r#"SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name, p.archived_at,
+        r#"SELECT p.id, p.sku, p.plan_id, pl.slug AS plan_slug, pl.name AS plan_name,
+                  pl.visible AS plan_visible, p.archived_at,
                   p.position, r.id AS revision_id, r.n, r.name, r.description, r.prices, r.grants,
                   r.displays, r.max_per_user, r.starts_at, r.ends_at, r.source,
                   r.created_at AS revision_created_at

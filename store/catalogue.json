@@ -5,14 +5,14 @@
       "name": "Baldosa tiles",
       "description": "Passes to rent and renew tiles on the wall, each for a month.",
       "position": 0,
-      "visible": true
+      "visible": false
     },
     {
       "slug": "coins",
       "name": "Coins",
       "description": "Coins for your wallet, spendable in every app.",
       "position": 1,
-      "visible": true
+      "visible": false
     }
   ],
   "products": [
