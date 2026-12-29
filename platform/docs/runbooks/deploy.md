@@ -159,6 +159,9 @@ just vm-status                     # current release of each app
 `/opt/baldosa/releases/` and `/srv/www/<app>/releases/` (the newest five); to go further back, on the VM:
 `ln -sfn releases/<sha> /opt/baldosa/current && systemctl restart baldosa`.
 
+**Going back before v0.1.24** (`/` became the wall and the landing page moved to `/apps/`): roll back `landing` and
+`tiles-web` together, or the wall's logo leads nowhere, and run `just deploy-config` from the old tag.
+
 **If the bad release ran a migration**, the old code must be compatible with the new schema. Our rule —
 *migrations are additive and backwards-compatible for one release* — makes this safe. If not, restore from
 backup ([backup & restore](backup-restore.md)).

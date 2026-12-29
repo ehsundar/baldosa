@@ -412,7 +412,10 @@ release() {
             restart=0
         fi
     else
-        [[ -f "$dir.unpack/index.html" ]] || die "$tarball has no index.html"
+        # Its front page: the landing release has no page at /, which is the wall (platform/caddy/Caddyfile).
+        local entry=index.html
+        [[ "$what" != landing ]] || entry=apps/index.html
+        [[ -f "$dir.unpack/$entry" ]] || die "$tarball has no $entry"
         find "$dir.unpack" -type d -exec chmod 755 {} + -o -type f -exec chmod 644 {} +
     fi
     chown -R root:root "$dir.unpack"

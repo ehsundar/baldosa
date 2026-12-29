@@ -13,6 +13,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <Sonner
       theme="dark"
       position="top-center"
+      // Below the status bar of an installed app.
+      offset={{ top: 'calc(1.5rem + env(safe-area-inset-top))' }}
+      mobileOffset={{ top: 'calc(1rem + env(safe-area-inset-top))' }}
       className="toaster group"
       icons={{
         success: <CircleCheckIcon className="size-4" />,

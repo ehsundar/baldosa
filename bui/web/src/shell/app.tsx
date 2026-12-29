@@ -797,7 +797,7 @@ function InboxBell({
         {n > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.625rem] leading-none font-semibold text-white"
+            className="absolute -top-0.5 -right-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.625rem] leading-none font-semibold text-primary-foreground"
           >
             {unreadLabel(n)}
           </span>
@@ -924,7 +924,7 @@ function MobileTopBar({
   return (
     <div
       data-bui-chrome=""
-      className="flex items-center justify-between gap-2 border-b px-4 py-2 md:hidden"
+      className="flex items-center justify-between gap-2 border-b px-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 md:hidden"
     >
       {grouped(nav) && <NavMenu nav={nav} route={route} host={host} />}
       <AppMark icon={config.icon} />

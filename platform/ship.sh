@@ -17,7 +17,8 @@ id="${2:?usage: ship.sh <host> <id> <folder>}"
 folder="$(cd "${3:?usage: ship.sh <host> <id> <folder>}" && pwd)"
 platform_url="${PLATFORM_URL:-https://baldosa.app}"
 cdn_url=https://cdn.baldosa.app
-webs="tiles-web landing todos-web cms-web store-web admin-web mosaic-web"
+# landing first: the other web apps link to its pages and icons.
+webs="landing tiles-web todos-web cms-web store-web admin-web mosaic-web"
 
 export COPYFILE_DISABLE=1 # macOS tar: no AppleDouble files or xattrs in the tarballs
 
@@ -67,7 +68,7 @@ REMOTE
 
 log "public check"
 # The sites and the apps production has always served; `deploy.sh smoke` above checked every served app.
-paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /mosaic/ /"
+paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /mosaic/ / /apps/ /sw.js"
 for p in $paths; do
     curl -fsS -o /dev/null "$platform_url$p" || die "$platform_url$p failed"
 done

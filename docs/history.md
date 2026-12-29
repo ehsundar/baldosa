@@ -6,6 +6,13 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## The wall is the front door — 2026-12-29 (v0.1.24)
+
+`baldosa.app` opens the wall, with nothing over it for visitors; every app is at `/apps/`, behind the logo, with *Install the app*. The installed
+app opens on the wall and has a page for no connection. A new ad asks for a picture, a title and a link. Ten
+[design principles](../bui/docs/design-system.md#principles), and boxes one deep in every app. Installing was checked in Chrome on a computer (no
+installability errors); not checked before the release: installed on a real phone, and signing in there with Google.
+
 ## A stranger's first tile — 2026-12-28 (v0.1.23)
 
 A new person taps a free tile, signs in, adds a picture, pays 30 welcome coins for 30 days and ends on the wall at their tile

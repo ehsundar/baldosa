@@ -2,7 +2,8 @@
 <html lang="en-GB">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Baldosa, all apps</title>
   <meta name="description" content="Small apps on one platform.">
   <meta name="theme-color" content="#0B1310">
@@ -26,8 +27,13 @@
     a:hover img + span, a:focus-visible img + span { color: var(--gold); text-decoration: underline; text-underline-offset: 0.2em; }
     a img { width: 2.25rem; height: 2.25rem; }
     a span:last-child { color: var(--muted); margin-left: auto; text-align: right; }
-    .sign-in { margin: 1.5rem 0 0; }
-    .sign-in a { display: inline-block; color: var(--gold); }
+    .actions { display: flex; align-items: center; gap: 1rem; margin-top: 1.5rem; }
+    .actions a { color: var(--gold); padding: 0.75rem 0; }
+    button { font: inherit; font-weight: 500; min-height: 2.75rem; padding: 0 1.25rem; border: 0; border-radius: .75rem;
+             background: #D4B26A; color: #0B1310; cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+    #how { margin: 1rem 0 0; }
+    [hidden] { display: none !important; }
   </style>
 </head>
 <body>
@@ -39,11 +45,39 @@
       <li><a href="/todos/"><img src="/icons/app/todos.svg" alt=""><span>Tasks</span><span>a task manager</span></a></li>
       <li><a href="/c/"><img src="/icons/app/blog.svg" alt=""><span>Blog</span><span>notes on how this is built</span></a></li>
     </ul>
-    <p class="sign-in" id="sign-in" hidden><a href="/auth/login?app=tiles&amp;return_to=%2Ftiles%2F">Sign in</a></p>
+    <div class="actions">
+      <button type="button" id="install" hidden>Install the app</button>
+      <a id="sign-in" href="/auth/login?app=tiles&amp;return_to=%2Ftiles%2F" hidden>Sign in</a>
+    </div>
+    <p id="how" hidden>In Safari, press Share, then <strong>Add to Home Screen</strong>.</p>
   </main>
   <script>
+    const install = document.getElementById('install');
+    const how = document.getElementById('how');
     // The session of every app (identity/docs/identity.md §4): offer to sign in only without one.
-    try { document.getElementById('sign-in').hidden = localStorage.getItem('baldosa.session') !== null; } catch { /* storage is off */ }
+    try {
+      document.getElementById('sign-in').hidden = localStorage.getItem('baldosa.session') !== null;
+    } catch { /* storage is off */ }
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    // Chrome, Edge and Android say when they can install it, and ask themselves.
+    let prompt = null;
+    addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      prompt = e;
+      install.hidden = installed;
+    });
+    addEventListener('appinstalled', () => { install.hidden = true; });
+    // iPhone and iPad never ask: say where it is. (An iPad calls itself a Mac, with touch.)
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent)
+      || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (ios && !installed) install.hidden = false;
+    install.addEventListener('click', async () => {
+      if (!prompt) { how.hidden = !how.hidden; return; }
+      await prompt.prompt();
+      prompt = null;
+      install.hidden = true;
+    });
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
   </script>
 </body>
 </html>

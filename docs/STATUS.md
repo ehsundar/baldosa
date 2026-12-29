@@ -1,6 +1,6 @@
 # Status
 
-**Updated 2026-12-28, v0.1.23.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
+**Updated 2026-12-29, v0.1.24.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
 and how it was checked, is in the [history](history.md). `just state` shows what is not pushed or not released.
 
 Everything is live on [baldosa.app](https://baldosa.app), in one process on one server ([infrastructure](../platform/docs/infrastructure.md)).
@@ -8,7 +8,7 @@ There are no active users yet, so data may still be thrown away when that makes 
 
 | Part | Today | Not there |
 |---|---|---|
-| [Baldosa](../tiles/docs/product.md), the wall (`tiles/`) | Live on the web: rent with coins, ads from the CMS, reminders. New people get 30 coins, and their first tile starts with the picture | iOS; the wall holds [sample tiles](../tiles/docs/samples.md), few by people |
+| [Baldosa](../tiles/docs/product.md), the wall (`tiles/`) | Live on the web: rent with coins, ads from the CMS, reminders. `baldosa.app` opens on the wall and installs as an app. New people get 30 coins, and their first tile starts with the picture | iOS; the wall holds [sample tiles](../tiles/docs/samples.md), few by people |
 | [Tasks](../todos/docs/todos.md) (`todos/`) | Live on the web and on mosaic, with focus time and voice memos | Reminders for due tasks |
 | [CMS](../cms/docs/cms.md) (`cms/`) | Live: pages, blog, documents of other apps, restricted pages, printing, one editor that saves itself | |
 | [Store and wallet](../store/docs/store.md) (`store/`) | Live with coins and vouchers; passes and money prices are hidden until after the demo | Payments: Stripe is built, but not connected |
