@@ -117,6 +117,8 @@ export class Wall {
   private initialScaleApplied = false;
   /** When a tap last zoomed in (`performance.now()`). */
   private tapZoomedAt = Number.NEGATIVE_INFINITY;
+  /** When `onTap` last used a tap up. */
+  private tapUsedAt = Number.NEGATIVE_INFINITY;
   private disposed = false;
   /** Chunk versions announced by `ActionResult.published`, ahead of `world.json` (`"cx,cy"` → version). */
   private readonly published = new Map<string, number>();
@@ -496,11 +498,15 @@ export class Wall {
   }
 
   private handleTap(x: number, y: number): void {
-    if (this.opts.onTap?.()) return;
-    const bounds = this.world?.bounds;
-    if (!bounds) return;
-    const camera = this.camera.camera;
     const now = performance.now();
+    if (this.opts.onTap?.()) {
+      this.tapUsedAt = now;
+      return;
+    }
+    const bounds = this.world?.bounds;
+    // The second half of a double tap does nothing more than the first did.
+    if (!bounds || now - this.tapUsedAt < TAP_ZOOM_REPEAT_MS) return;
+    const camera = this.camera.camera;
     const sinceZoom = now - this.tapZoomedAt;
     if (!tapOpens(camera.scale, sinceZoom)) {
       // Too small to tell what is there: go closer, with the same spot under the finger.
