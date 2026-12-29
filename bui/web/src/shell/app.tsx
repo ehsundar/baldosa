@@ -57,6 +57,9 @@ import {
   type Placement,
 } from './stack';
 
+/** The page with every app (`landing/apps/`). */
+const APPS_PATH = '/apps/';
+
 export interface NavItem {
   readonly label: string;
   readonly route: string;
@@ -807,6 +810,24 @@ function InboxBell({
   );
 }
 
+/** The app's mark and name lead to all apps, as the logo on Baldosa's wall does. In the installed app,
+ * which has no browser around it, this is the way out of an app. */
+function HomeLink({ config }: { config: AppConfig }) {
+  return (
+    <div className="flex min-w-0 flex-1">
+      <a
+        href={APPS_PATH}
+        aria-label={`${config.name}, all apps`}
+        className="-ml-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+      >
+        <BuiIcon icon="back" className="size-4 shrink-0 text-muted-foreground" />
+        <AppMark icon={config.icon} />
+        <span className="truncate font-semibold tracking-tight">{config.name}</span>
+      </a>
+    </div>
+  );
+}
+
 function Sidebar({
   config,
   route,
@@ -827,10 +848,7 @@ function Sidebar({
       className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar pt-[env(safe-area-inset-top)] text-sidebar-foreground md:flex"
     >
       <div className="flex items-center gap-2 py-3.5 pr-2 pl-4">
-        <AppMark icon={config.icon} />
-        <span className="flex-1 truncate text-base font-semibold tracking-tight">
-          {config.name}
-        </span>
+        <HomeLink config={config} />
         <InboxBell bell={bell} route={route} host={host} base={normaliseBase(config.basePath)} />
       </div>
       <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-2 pb-2" aria-label="Main">
@@ -927,8 +945,7 @@ function MobileTopBar({
       className="flex items-center justify-between gap-2 border-b px-4 pt-[calc(0.5rem+env(safe-area-inset-top))] pb-2 md:hidden"
     >
       {grouped(nav) && <NavMenu nav={nav} route={route} host={host} />}
-      <AppMark icon={config.icon} />
-      <span className="flex-1 font-semibold tracking-tight">{config.name}</span>
+      <HomeLink config={config} />
       <InboxBell bell={bell} route={route} host={host} base={normaliseBase(config.basePath)} />
       <AccountMenu user={user} host={host} />
     </div>

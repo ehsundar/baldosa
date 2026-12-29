@@ -78,7 +78,7 @@ renderer maps BUI onto them: `row` / `list` → Item (a checkbox row's box besid
 `section` → a muted heading over a bordered card, `empty_state` → Empty, `banner` → Alert, `choice` →
 ToggleGroup (segmented) / RadioGroup cards (list) / Select (menu), `toggle` → Switch, `menu` → DropdownMenu,
 confirmations → AlertDialog, toasts → Sonner (at the top: at the bottom they lie over a sheet's main button). `progress` is drawn from tokens (its tone, or `--brand`, over the
-same colour at 20 %). The shared app shell adds a sidebar (wide) or top bar and
+same colour at 20 %). The shared app shell adds a sidebar (wide) or top bar, whose app icon and name lead to all apps (`/apps/`), and
 bottom nav (narrow), sheets (right ≥ 900 px, bottom below) and full-screen dialogs. Inside a section's box, rows, lists
 and empty states draw no box of their own (`InBox`).
 
