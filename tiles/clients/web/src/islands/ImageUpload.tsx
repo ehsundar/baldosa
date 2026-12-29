@@ -8,8 +8,10 @@
  * - Upload: slot → direct `PUT` with progress (cancel, retry) → complete with the crop → processing is
  *   polled until ready (`media/job.ts`). The original bytes are sent with the crop rectangle; the
  *   server crops (docs/08 §2: "submit a square crop").
- * - Reorder (drag, or the move buttons), remove, re-crop (pictures picked in this session; earlier
- *   pictures can be replaced), first = tile badge.
+ * - Reorder (drag, or the move buttons), remove (with an undo), re-crop (pictures picked in this
+ *   session; earlier pictures can be replaced), first = the tile.
+ * - The tile takes the same room empty, uploading and ready: its buttons and status lie on the picture
+ *   and the line under it is always there, so that the fields below do not move under a finger.
  *
  * A form input: it writes the ordered image ids under `name` (§5), validates `min` / `max` and uploads
  * in flight, and shows server field errors. It announces its tile picture to `tile_preview` and its
@@ -102,7 +104,27 @@ interface Item {
   readonly existing: boolean;
 }
 
+/** A removed picture and where it was. */
+interface Removed {
+  readonly item: Item;
+  readonly index: number;
+}
+
 let nextKey = 0;
+
+/** Ends an item: stops its job and frees its preview. */
+function dispose(item: Item): void {
+  item.job?.cancel();
+  item.job = null;
+  if (item.localThumb) URL.revokeObjectURL(item.localThumb);
+  item.localThumb = null;
+}
+
+/** The removed picture is gone for good. */
+function forget(removed: { current: Removed | null }): void {
+  if (removed.current) dispose(removed.current.item);
+  removed.current = null;
+}
 
 const IN_FLIGHT = new Set(['requesting', 'uploading', 'completing']);
 
@@ -183,6 +205,8 @@ export function makeImageUpload(services: ImageUploadServices) {
     const replaceKey = useRef<number | null>(null);
     const fileInput = useRef<HTMLInputElement | null>(null);
     const root = useRef<HTMLDivElement | null>(null);
+    /** The picture removed last, until something else is added or removed. */
+    const removed = useRef<Removed | null>(null);
     const applied = useRef<string | null>(null);
     const cropDialog = useCropDialog();
     const editCrop = (request: Parameters<typeof cropDialog.edit>[0]) =>
@@ -234,13 +258,6 @@ export function makeImageUpload(services: ImageUploadServices) {
       changedRef.current = changed;
     });
 
-    const dispose = (item: Item) => {
-      item.job?.cancel();
-      item.job = null;
-      if (item.localThumb) URL.revokeObjectURL(item.localThumb);
-      item.localThumb = null;
-    };
-
     /** Starts a job for `item` (replacing any earlier one); its progress updates the item. */
     const launch = (item: Item, source: JobSource, crop: Crop) => {
       item.job?.cancel();
@@ -266,6 +283,7 @@ export function makeImageUpload(services: ImageUploadServices) {
     useEffect(() => {
       if (applied.current === valueKey) return;
       applied.current = valueKey;
+      forget(removed);
       items.current.forEach(dispose);
       items.current = idsOf(JSON.parse(valueKey)).map((imageId) => {
         const item: Item = {
@@ -291,6 +309,7 @@ export function makeImageUpload(services: ImageUploadServices) {
       return () => {
         unbind?.();
         items.current.forEach(dispose);
+        forget(removed);
       };
     }, []);
 
@@ -313,26 +332,42 @@ export function makeImageUpload(services: ImageUploadServices) {
       changed();
     };
 
-    /** The button that adds a picture is another one with and without pictures: focus it once it is there. */
-    const refocus = useRef(false);
+    /** The id to focus once it is there: the button that adds a picture is another one with and without
+     * pictures, and Undo goes when it is pressed. */
+    const refocus = useRef<string | null>(null);
     useLayoutEffect(() => {
-      if (!refocus.current) return;
-      refocus.current = false;
-      document.getElementById(id)?.focus();
+      if (refocus.current === null) return;
+      const target = document.getElementById(refocus.current);
+      refocus.current = null;
+      target?.focus();
     });
 
     const remove = (key: number) => {
       const i = indexOf(key);
       const item = items.current[i];
       if (!item) return;
-      dispose(item);
+      forget(removed);
+      // An upload that is cancelled or failed has nothing to bring back.
+      const phase = item.state?.phase ?? 'ready';
+      if (phase === 'ready' || phase === 'processing') removed.current = { item, index: i };
+      else dispose(item);
       items.current = items.current.filter((x) => x.key !== key);
       setAnnouncement(
         i === 0 && items.current.length > 0
           ? 'Picture removed. The next picture is now the tile.'
           : 'Picture removed.',
       );
-      refocus.current = true;
+      refocus.current = id;
+      changed();
+    };
+
+    const undoRemove = () => {
+      const last = removed.current;
+      if (!last || preparing || items.current.length >= max) return;
+      removed.current = null;
+      items.current = items.current.toSpliced(last.index, 0, last.item);
+      setAnnouncement('Picture restored.');
+      refocus.current = `${id}-remove-${last.item.key}`;
       changed();
     };
 
@@ -419,6 +454,7 @@ export function makeImageUpload(services: ImageUploadServices) {
           next.splice(position, 0, item);
         }
         items.current = next;
+        forget(removed);
         setAnnouncement(`Uploading picture ${position + 1}.`);
         launch(item, { kind: 'upload', blob, contentType: uploadType }, crop);
         changed();
@@ -600,7 +636,10 @@ export function makeImageUpload(services: ImageUploadServices) {
                   key={item.key}
                   draggable
                   aria-label={`Picture ${n}${index === 0 ? ' (tile)' : ''}`}
-                  className={cn('flex items-center gap-3', hero && 'flex-col gap-2')}
+                  className={cn(
+                    'flex items-center gap-3',
+                    hero && 'relative mx-auto aspect-square w-full max-w-64',
+                  )}
                   onDragStart={(e) => {
                     dragKey.current = item.key;
                     e.dataTransfer.effectAllowed = 'move';
@@ -626,7 +665,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                   <div
                     className={cn(
                       'relative shrink-0 overflow-hidden',
-                      hero ? 'aspect-square w-full max-w-64' : 'size-14',
+                      hero ? 'size-full' : 'size-14',
                     )}
                     style={{ backgroundColor: item.info?.accent ?? 'var(--muted)' }}
                   >
@@ -644,7 +683,9 @@ export function makeImageUpload(services: ImageUploadServices) {
                   <div
                     className={cn(
                       'flex min-w-0 flex-col gap-1',
-                      hero ? 'items-center empty:hidden' : 'flex-1',
+                      hero
+                        ? 'absolute inset-x-0 bottom-0 items-center bg-black/70 px-2 py-1.5 text-center empty:hidden'
+                        : 'flex-1',
                     )}
                   >
                     {!hero && <span className="text-sm">Picture {n}</span>}
@@ -652,7 +693,11 @@ export function makeImageUpload(services: ImageUploadServices) {
                       <span
                         className={cn(
                           'text-xs',
-                          phase === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+                          hero
+                            ? 'text-white'
+                            : phase === 'failed'
+                              ? 'text-destructive'
+                              : 'text-muted-foreground',
                         )}
                         role={phase === 'failed' ? 'alert' : undefined}
                       >
@@ -668,7 +713,12 @@ export function makeImageUpload(services: ImageUploadServices) {
                       />
                     )}
                   </div>
-                  <div className="flex shrink-0 items-center">
+                  <div
+                    className={cn(
+                      'flex shrink-0 items-center',
+                      hero && 'absolute top-0 right-0 rounded-bl-lg bg-black/60 text-white',
+                    )}
+                  >
                     {list.length > 1 && (
                       <>
                         <Button
@@ -758,6 +808,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                     )}
                     <Button
                       type="button"
+                      id={`${id}-remove-${item.key}`}
                       variant="ghost"
                       size="icon"
                       className={iconButton}
@@ -777,8 +828,8 @@ export function makeImageUpload(services: ImageUploadServices) {
             })}
           </ol>
         )}
-        {list.length > 0 && (
-          <div className="flex items-center justify-center gap-2">
+        <div className="flex min-h-8 flex-wrap items-center justify-center gap-x-2 text-xs text-muted-foreground pointer-coarse:min-h-11">
+          {list.length > 0 && (
             <Button
               type="button"
               id={id}
@@ -794,11 +845,29 @@ export function makeImageUpload(services: ImageUploadServices) {
               <BuiIcon icon="add" />
               Add another picture
             </Button>
-            <span className="text-xs text-muted-foreground">
-              {list.length} of {max}
+          )}
+          {removed.current ? (
+            <>
+              {list.length === 0 && <span>Picture removed.</span>}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={preparing}
+                onClick={undoRemove}
+              >
+                <BuiIcon icon="undo" />
+                Undo
+              </Button>
+            </>
+          ) : (
+            <span>
+              {list.length > 0
+                ? `${list.length} of ${max}`
+                : `Up to ${max} ${max === 1 ? 'picture' : 'pictures'}`}
             </span>
-          </div>
-        )}
+          )}
+        </div>
         <input
           ref={fileInput}
           type="file"

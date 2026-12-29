@@ -272,4 +272,49 @@ describe('image upload island', () => {
     await flush();
     expect(document.activeElement).toBe(dom.getByRole('button', { name: 'Add a picture' }));
   });
+
+  it('brings a removed picture back to its place with Undo', async () => {
+    const { posted, show } = setUp();
+    show(['a', 'b']);
+    await flush();
+    await userEvent.click(dom.getByRole('button', { name: 'Remove picture 1' }));
+    await flush();
+    await userEvent.click(dom.getByRole('button', { name: 'Undo' }));
+    await flush();
+    expect(dom.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(document.activeElement).toBe(dom.getByRole('button', { name: 'Remove picture 1' }));
+    expect(dom.getByText('2 of 2')).toBeTruthy();
+    await userEvent.click(dom.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(posted[0]).toMatchObject({ image_ids: ['a', 'b'] });
+    });
+  });
+
+  it('cannot undo while another picture is being prepared, so there are never too many', async () => {
+    const { show } = setUp();
+    show(['a', 'b']);
+    await flush();
+    await userEvent.click(dom.getByRole('button', { name: 'Remove picture 2' }));
+    await pick([file('c.jpg', JPEG, 'image/jpeg')]);
+    const crop = await dom.findByRole('button', { name: 'Use this crop' });
+    expect(dom.getByRole('button', { name: 'Undo', hidden: true }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    await userEvent.click(crop);
+    await flush();
+    expect(dom.getByText('2 of 2')).toBeTruthy();
+  });
+
+  it('offers no Undo once another picture took its place', async () => {
+    const { show } = setUp();
+    show(['a']);
+    await flush();
+    await userEvent.click(dom.getByRole('button', { name: 'Remove picture 1' }));
+    expect(dom.getByRole('button', { name: 'Undo' })).toBeTruthy();
+    await pick([file('b.jpg', JPEG, 'image/jpeg')]);
+    await userEvent.click(await dom.findByRole('button', { name: 'Use this crop' }));
+    await flush();
+    expect(dom.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(dom.getByText('1 of 2')).toBeTruthy();
+  });
 });
