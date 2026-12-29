@@ -72,12 +72,20 @@ pub fn web_address(s: &str) -> Option<String> {
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
     let (host, path) = rest.split_at(end);
     let (name, port) = host.split_once(':').unwrap_or((host, "443"));
+    // Other scripts need more than letters: Hindi's vowel signs, Persian's joiners. What turns the
+    // direction of the text around would show another address than the one that opens.
+    let foreign = |c: char| {
+        !c.is_ascii()
+            && !c.is_whitespace()
+            && !c.is_control()
+            && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
     let label = |l: &str| {
         !l.is_empty()
             && !l.starts_with('-')
             && !l.ends_with('-')
             && l.chars()
-                .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || foreign(c))
     };
     (name.contains('.')
         && name.split('.').all(label)
@@ -546,6 +554,8 @@ mod tests {
                 "https://example.org/?u=http://a.b",
             ),
             ("año.es", "https://año.es"),
+            ("हिन्दी.भारत", "https://हिन्दी.भारत"),
+            ("نامه\u{200c}ای.com", "https://نامه\u{200c}ای.com"),
             ("https://example.com/x?y", "https://example.com/x?y"),
         ] {
             assert_eq!(web_address(typed).as_deref(), Some(full), "{typed}");
@@ -565,6 +575,7 @@ mod tests {
             ".org",
             "example.org:port",
             "example.org:+80",
+            "moc\u{202e}.example.org",
         ] {
             assert_eq!(web_address(wrong), None, "{wrong}");
         }

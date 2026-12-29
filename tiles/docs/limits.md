@@ -50,7 +50,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 |---|---|
 | `title` | 1–**80** chars |
 | `description` | 0–**2 000** chars, plain text |
-| `link_url` | `https://` only, ≤ **500** chars |
+| `link_url` | a web address, stored with `https://`, ≤ **500** chars |
 | `contact` | ≤ **200** chars |
 | `accent_color` | `#RRGGBB` |
 | Listings per user (including unattached drafts) | **100** |
