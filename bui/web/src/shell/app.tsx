@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet';
+import { useClosing } from '../hooks/use-closing';
 import { Skeleton } from '../components/ui/skeleton';
 import { Toaster } from '../components/ui/sonner';
 import { cn } from '../lib/utils';
@@ -498,7 +499,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
   };
   const layers = visible(stack);
   const page = layers[0];
-  const overlays = layers.slice(1);
+  const overlays = useClosing(layers.slice(1), (e) => e.layer);
   // The nav follows the first page of the stack: the one the nav (or a deep link) opened.
   const pageRoute = stack[0]?.route ?? '/';
 
@@ -546,10 +547,11 @@ export function BuiApp({ config }: { config: AppConfig }) {
           <BottomNav config={config} route={pageRoute} host={host} />
         </div>
       </div>
-      {overlays.map((o) => (
+      {overlays.map(({ item: o, open }) => (
         <Overlay
           key={`${o.layer}`}
           entry={o}
+          open={open}
           onClose={() => {
             closeLayer(stackRef.current, o.layer);
           }}
@@ -689,10 +691,13 @@ function Notice({
 
 function Overlay({
   entry: e,
+  open,
   onClose,
   children,
 }: {
   entry: Entry;
+  /** `false` while it leaves the screen. */
+  open: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -700,9 +705,9 @@ function Overlay({
   if (e.kind === 'full_screen') {
     return (
       <Dialog
-        open
-        onOpenChange={(open) => {
-          if (!open) onClose();
+        open={open}
+        onOpenChange={(o) => {
+          if (!o) onClose();
         }}
       >
         <DialogContent
@@ -715,20 +720,28 @@ function Overlay({
       </Dialog>
     );
   }
+  const wide = window.matchMedia('(min-width: 900px)').matches;
   return (
     <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) onClose();
       }}
     >
       <SheetContent
-        side={window.matchMedia('(min-width: 900px)').matches ? 'right' : 'bottom'}
+        side={wide ? 'right' : 'bottom'}
         showCloseButton={false}
-        className="flex max-h-[90svh] flex-col overflow-y-auto p-4 data-[side=right]:max-h-none sm:max-w-md data-[side=right]:sm:max-w-md"
+        onPullClose={onClose}
+        className={cn('gap-0 overflow-hidden', !wide && 'max-h-[90svh]', wide && 'sm:max-w-md')}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
-        {children}
+        <div
+          data-sheet-scroll={wide ? 'side' : 'bottom'}
+          className="min-h-0 flex-1 overflow-y-auto px-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        >
+          {/* As tall as the content, so that the header sticks all the way down. */}
+          <div className="flex min-h-full flex-col">{children}</div>
+        </div>
       </SheetContent>
     </Sheet>
   );

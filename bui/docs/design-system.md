@@ -82,6 +82,11 @@ same colour at 20 %). The shared app shell adds a sidebar (wide) or top bar, who
 bottom nav (narrow), sheets (right ≥ 900 px, bottom below) and full-screen dialogs. Inside a section's box, rows, lists
 and empty states draw no box of their own (`InBox`).
 
+**Bottom sheets** behave as on iOS, in every app (`components/ui/sheet.tsx`, `hooks/use-sheet-drag.ts`): they slide in and out
+(`sheetMotion`), follow the finger by the bar at the top or by their content when it is at its top, and settle at the nearest height or
+close, also when thrown. The screen's header stays at the top, blurred, and the content scrolls beneath it: put what scrolls in an element with
+`data-sheet-scroll`. A sheet that is closed is seen leaving (`hooks/use-closing.ts`). Nothing moves for people who asked for less motion.
+
 Rules:
 
 - A new look is a new variant in `bui/web`, never a local override in an app.
@@ -120,7 +125,8 @@ Baldosa keeps the wall under everything, so it has its own shell built from the 
 (`tiles/clients/web/src/shell/`): a **dock** centred at the bottom — Wall, My tiles, Wallet and Profile (the
 member's initials), for people who are signed in; visitors see only the wall and the logo — and a **panel** over the wall: a side panel at
 ≥ 900 px, a bottom sheet with medium / large detents below (drag the handle, or scroll up to open it fully),
-a full layer for `root` and `full_screen` screens. The panel is not modal: the wall stays usable beside it.
+a full layer for `root` and `full_screen` screens. The panel is not modal: the wall can be moved beside it.
+Beside a side panel a tap on a tile opens that one; beside a bottom sheet a tap on the wall closes the sheet.
 On narrow screens the dock steps aside while a bottom sheet is open; on wide screens it centres in the space
 left of the side panel. Wall URLs (`/@x,y…`) keep only the shell's own query parameters (`fixture`,
 `bench`), never a screen's.

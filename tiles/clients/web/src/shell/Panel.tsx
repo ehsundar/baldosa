@@ -2,20 +2,24 @@
  * The navigator's stack over the wall (bui/docs/server-driven-ui.md §4.1): a side panel at ≥ 900 px, a
  * bottom sheet with `medium` / `large` detents below, and a full-viewport layer for `full_screen` and
  * `root` screens. Screens under the top one stay mounted (hidden) so their form state and scroll
- * position survive a push and Back. Not modal: the wall stays usable beside a panel.
+ * position survive a push and Back. Not modal: the wall can be moved beside it; a tap on the wall opens
+ * another tile beside a side panel, and closes a bottom sheet.
  *
  * Focus: a newly shown screen focuses its title; closing the panel gives focus back.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BuiIcon } from '@ehsandar/bui';
 import { BuiScreen, type Detent } from '@ehsandar/bui';
 import { Button } from '@ehsandar/bui/components/ui/button';
+import { SheetGrabber, sheetMotion } from '@ehsandar/bui/components/ui/sheet';
 import { Spinner } from '@ehsandar/bui/components/ui/spinner';
+import { useClosing } from '@ehsandar/bui/hooks/use-closing';
+import { useSheetDrag } from '@ehsandar/bui/hooks/use-sheet-drag';
 import { cn } from '@ehsandar/bui/lib/utils';
 import type { Entry } from './navigator';
 
-/** How far (px) the content of a half-open sheet must be swiped up before the sheet opens fully. */
-const SCROLL_EXPAND_PX = 8;
+/** What a fully open sheet leaves of the wall above it (px), besides the status bar. */
+const LARGE_GAP_PX = 56;
 
 /** The top screen's detents; unknown ones (a newer server) are ignored (§9). */
 export function detentsOf(entry: Entry | null): Detent[] {
@@ -33,7 +37,11 @@ export interface PanelProps {
   readonly onRetry: (entry: Entry) => void;
 }
 
-export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelProps) {
+export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }: PanelProps) {
+  // A closed panel stays for a moment, to be seen leaving; it takes no part in anything meanwhile.
+  const [shown] = useClosing(current.length > 0 ? [current] : [], () => 'panel');
+  const entries = shown?.item ?? current;
+  const open = shown?.open ?? false;
   const top = entries.at(-1) ?? null;
   const allowed = detentsOf(top);
   const [chosen, setChosen] = useState<Detent>('medium');
@@ -41,8 +49,11 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
   const layer = useRef<HTMLDivElement | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const shownKey = useRef<number | null>(null);
-  const dragStartY = useRef<number | null>(null);
-  const touchStartY = useRef<number | null>(null);
+  const [sheet, setSheet] = useState<HTMLDivElement | null>(null);
+  const bindLayer = useCallback((el: HTMLDivElement | null) => {
+    layer.current = el;
+    setSheet(el);
+  }, []);
 
   const full = top !== null && (top.presentation === 'full_screen' || top.presentation === 'root');
   const halfOpen = top !== null && !full && !wide && detent === 'medium';
@@ -50,9 +61,30 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
     if (allowed.includes(d)) setChosen(d);
   };
 
+  const stops = (['medium', 'large'] as const).filter((d) => allowed.includes(d));
+  useSheetDrag(
+    sheet,
+    open && !full && !wide
+      ? {
+          stops: (el) => {
+            // The sheet stands on the bottom of the screen.
+            const screen = el.getBoundingClientRect().bottom;
+            const bar = parseFloat(getComputedStyle(el).getPropertyValue('--status-bar')) || 0;
+            const heights = { medium: screen / 2, large: screen - LARGE_GAP_PX - bar };
+            return stops.map((d) => heights[d]);
+          },
+          onSettle: (index) => {
+            const d = stops[index];
+            if (d) setDetent(d);
+            else onClose();
+          },
+        }
+      : null,
+  );
+
   // Focus follows the top screen; closing gives it back.
   useEffect(() => {
-    const key = top?.key ?? null;
+    const key = open ? (top?.key ?? null) : null;
     if (key === shownKey.current) return;
     const wasOpen = shownKey.current !== null;
     shownKey.current = key;
@@ -73,7 +105,10 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
       ?.focus({ preventScroll: true });
   });
 
-  if (!top) {
+  // Once it is gone: the next one starts small again.
+  if (!top && chosen !== 'medium') setChosen('medium');
+  // Screens over everything do not slide, so they leave at once.
+  if (!top || (full && !open)) {
     return busy ? (
       <div
         className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-brand"
@@ -83,61 +118,44 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
     ) : null;
   }
 
+  const motion = full ? '' : sheetMotion(wide ? 'right' : 'bottom');
   const placement = full
     ? 'inset-0 pt-[env(safe-area-inset-top)]'
     : wide
       ? 'inset-y-0 right-0 w-[min(28rem,100%)] border-l pt-[env(safe-area-inset-top)]'
       : cn(
-          'inset-x-0 bottom-0 rounded-t-xl border-t pb-[env(safe-area-inset-bottom)] transition-[height] duration-300',
+          'inset-x-0 bottom-0 rounded-t-xl border-t pb-[env(safe-area-inset-bottom)] transition-[height] [--status-bar:env(safe-area-inset-top)]',
           detent === 'medium' ? 'h-1/2' : 'h-[calc(100%-3.5rem-env(safe-area-inset-top))]',
         );
 
   return (
     <div
-      ref={layer}
+      ref={bindLayer}
       role="dialog"
       aria-modal={full}
       aria-label={top.screen?.title ?? 'Details'}
-      className={cn('fixed z-20 flex flex-col overflow-hidden bg-background shadow-lg', placement)}
+      data-state={open ? 'open' : 'closed'}
+      inert={!open}
+      className={cn(
+        'fixed z-20 flex flex-col overflow-hidden bg-background shadow-lg',
+        motion,
+        placement,
+      )}
       onWheel={(e) => {
         if (halfOpen && e.deltaY > 0 && allowed.includes('large')) setDetent('large');
       }}
-      onTouchStart={(e) => {
-        touchStartY.current = e.touches.length === 1 ? (e.touches[0]?.clientY ?? null) : null;
-      }}
-      onTouchMove={(e) => {
-        const start = touchStartY.current;
-        const y = e.touches[0]?.clientY;
-        if (start === null || y === undefined || !halfOpen) return;
-        if (start - y < SCROLL_EXPAND_PX || !allowed.includes('large')) return;
-        touchStartY.current = null;
-        setDetent('large');
-      }}
     >
       {!full && !wide && (
-        <button
-          type="button"
+        <SheetGrabber
           aria-label={detent === 'medium' ? 'Expand' : 'Collapse'}
-          className="mx-auto my-2 h-1.5 w-10 shrink-0 cursor-grab touch-none rounded-full bg-muted-foreground/40"
+          onClick={() => {
+            setDetent(detent === 'medium' ? 'large' : 'medium');
+          }}
           onKeyDown={(e) => {
             if (e.key === 'ArrowUp') setDetent('large');
             else if (e.key === 'ArrowDown') setDetent('medium');
             else return;
             e.preventDefault();
-          }}
-          onPointerDown={(e) => {
-            dragStartY.current = e.clientY;
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerUp={(e) => {
-            const start = dragStartY.current;
-            dragStartY.current = null;
-            if (start === null) return;
-            const dy = e.clientY - start;
-            if (Math.abs(dy) < 8) setDetent(detent === 'medium' ? 'large' : 'medium');
-            else if (dy < 0) setDetent('large');
-            else if (detent === 'large') setDetent('medium');
-            else onClose();
           }}
         />
       )}
@@ -158,7 +176,8 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
               data-entry={entry.key}
               hidden={!isTop}
               aria-hidden={!isTop || undefined}
-              className="absolute inset-0 overflow-y-auto px-4 pt-2"
+              data-sheet-scroll={full ? undefined : wide ? 'side' : 'bottom'}
+              className={cn('absolute inset-0 overflow-y-auto px-4', full && 'pt-2')}
             >
               <div className={cn('flex min-h-full flex-col', full && 'mx-auto max-w-2xl')}>
                 <BuiScreen

@@ -32,7 +32,11 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
     <ScopeProvider scope={scope}>
       <div className="flex min-h-0 flex-1 flex-col" data-screen={screen.id}>
         {showHeader && (
-          <header className="flex min-h-12 items-center gap-1 pb-2" data-bui-chrome="">
+          <header
+            className="flex min-h-12 items-center gap-1 pb-2"
+            data-bui-chrome=""
+            data-sheet-bar=""
+          >
             {leading}
             <h1
               tabIndex={-1}

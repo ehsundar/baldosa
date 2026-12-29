@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { BuiEnvProvider, DEFAULT_THEME, type BuiHost, type Screen } from '@ehsandar/bui';
@@ -74,6 +74,36 @@ describe('panel', () => {
     rerender(panel(entry(1, 'confirm')));
     expect(screen.getByRole('heading', { name: 'confirm' })).toBeTruthy();
     expect(scroller().scrollTop).toBe(0);
+  });
+
+  it('slides in, and is seen sliding out before it is gone', async () => {
+    const env = { host: {} as BuiHost, theme: DEFAULT_THEME, islands: {} };
+    const panel = (entries: Entry[]) => (
+      <BuiEnvProvider env={env}>
+        <Panel
+          entries={entries}
+          busy={false}
+          wide={false}
+          onBack={vi.fn()}
+          onClose={vi.fn()}
+          onRetry={vi.fn()}
+        />
+      </BuiEnvProvider>
+    );
+    const { container, rerender } = render(panel([entry(1, 'tile')]));
+    const dialog = () => container.querySelector('[role="dialog"]');
+    expect(dialog()?.getAttribute('data-state')).toBe('open');
+    expect(dialog()?.className).toContain('slide-in-from-bottom');
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+    expect(dialog()?.className).not.toContain('h-1/2');
+    rerender(panel([]));
+    expect(dialog()?.getAttribute('data-state')).toBe('closed');
+    expect(dialog()?.hasAttribute('inert')).toBe(true);
+    await waitFor(() => {
+      expect(dialog()).toBeNull();
+    });
+    rerender(panel([entry(2, 'tile')]));
+    expect(dialog()?.className).toContain('h-1/2');
   });
 
   it('shows root screens full screen without Close', () => {

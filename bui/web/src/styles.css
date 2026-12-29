@@ -117,6 +117,18 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* In a sheet, a screen's header stays at the top and the content scrolls beneath it; in a bottom sheet the
+     grabber lies on it (components/ui/sheet.tsx). */
+  [data-sheet-scroll] {
+    scroll-padding-top: 5rem;
+    overscroll-behavior: contain;
+  }
+  [data-sheet-scroll] header[data-sheet-bar] {
+    @apply sticky top-0 z-10 -mx-4 bg-background/75 px-4 pt-3 backdrop-blur-xl;
+  }
+  [data-sheet-scroll='bottom'] header[data-sheet-bar] {
+    @apply pt-6;
+  }
   /* Everything you can click shows the pointer, in every app: Tailwind v4 dropped it for buttons, so it
      is set here once rather than on each component (bui/docs/design-system.md). A component that needs
      another cursor (grab, crosshair) says so with a utility, which wins over this layer. Guarded by
