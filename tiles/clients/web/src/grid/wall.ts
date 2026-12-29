@@ -30,7 +30,13 @@ import {
   type Tile,
 } from './math';
 import { hexToRgbFloat } from './gl';
-import { GridRenderer, MAX_IMAGE_LEVEL, type ColourDraw, type LiftInput } from './renderer';
+import {
+  GridRenderer,
+  MAX_IMAGE_LEVEL,
+  TAKEN_TILE_COLOUR,
+  type ColourDraw,
+  type LiftInput,
+} from './renderer';
 import { summariseFrameTimes } from './view';
 import { WorldSource } from './world-source';
 
@@ -256,6 +262,13 @@ export class Wall {
       if (this.disposed || performance.now() > end) return undefined;
       await new Promise((resolve) => setTimeout(resolve, TILE_POLL_MS));
     }
+  }
+
+  /** Whether a tile that shows nothing is not free either, by the chunk that is loaded. */
+  isTaken(tile: Tile): boolean {
+    if (!this.world) return false;
+    const c = canonical(this.world.bounds, tile.x, tile.y);
+    return this.chunks.isTaken(c.x, c.y);
   }
 
   /**
@@ -605,6 +618,7 @@ export class Wall {
     const rel = this.nearestRel(bounds, camera, tile);
     const chunkTile = this.chunks.tileAt(tile.x, tile.y);
     let colour: [number, number, number] | null = null;
+    if (this.chunks.isTaken(tile.x, tile.y)) colour = hexToRgbFloat(TAKEN_TILE_COLOUR);
     if (chunkTile) {
       try {
         colour = hexToRgbFloat(chunkTile.accent);

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE rentals SET status = 'expired', updated_at = now()\n         WHERE id IN (\n             SELECT id FROM rentals\n             WHERE status = 'grace' AND upper(blocking_period) <= $1\n             FOR UPDATE SKIP LOCKED\n         )\n         RETURNING id, renter_id, x, y, listing_id",
+  "query": "UPDATE rentals SET status = 'expired', updated_at = now()\n         WHERE id IN (\n             SELECT id FROM rentals\n             WHERE id = $1 AND status = 'grace' AND upper(blocking_period) <= $2\n             FOR UPDATE SKIP LOCKED\n         )\n         RETURNING id, renter_id, x, y, listing_id",
   "describe": {
     "columns": [
       {
@@ -61,6 +61,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Timestamptz"
       ]
     },
@@ -72,5 +73,5 @@
       true
     ]
   },
-  "hash": "65571aafbee16cfe6dcf1ee951933b1c429409841d8c50fa76dddc3930793073"
+  "hash": "999b79a920c18b68dbd680376afe9b73b61345c7bff1d8693fa247da1c427123"
 }

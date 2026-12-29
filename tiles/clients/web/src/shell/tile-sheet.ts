@@ -29,6 +29,8 @@ export interface TileRef {
   readonly y: number;
   /** The chunk's tile, or `null` when the tile is empty. */
   readonly tile: ChunkTile | null;
+  /** It shows nothing, but it is not free. */
+  readonly taken?: boolean;
 }
 
 export function tileRoute(x: number, y: number): string {
@@ -84,8 +86,8 @@ export function mergePart(sheet: Screen, part: Screen | null): Screen {
   return merged;
 }
 
-/** The native body of an empty tile; the actions part adds the buttons. */
-export function emptyTileSheet(x: number, y: number): Screen {
+/** The native body of an empty tile; the actions part adds the buttons, or says more about a taken one. */
+export function emptyTileSheet(x: number, y: number, taken = false): Screen {
   return {
     bui: BUI_VERSION,
     id: 'tile',
@@ -95,12 +97,14 @@ export function emptyTileSheet(x: number, y: number): Screen {
     detents: ['medium', 'large'],
     refresh: { keys: [`tile:${x}:${y}`] },
     body: [
-      {
-        type: 'empty_state',
-        icon: 'grid',
-        title: 'This tile is free',
-        message: `Nobody has bought tile ${x}, ${y} yet.`,
-      },
+      taken
+        ? { type: 'empty_state', icon: 'lock', title: 'This tile is taken' }
+        : {
+            type: 'empty_state',
+            icon: 'grid',
+            title: 'This tile is free',
+            message: `Nobody has bought tile ${x}, ${y} yet.`,
+          },
     ],
   };
 }
@@ -181,7 +185,7 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
   };
   if (!ref.tile) {
     const actions = await part();
-    const sheet = mergePart(emptyTileSheet(ref.x, ref.y), actions);
+    const sheet = mergePart(emptyTileSheet(ref.x, ref.y, ref.taken), actions);
     return actions?.body?.length ? { ...sheet, body: actions.body } : sheet;
   }
   const tile = ref.tile;

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ChunkStore, type ChunkEntry } from './chunks';
 import type { WorldDoc } from './docs';
+import { buildChunkInstances, readInstance } from './instances';
 
 const CDN = 'https://cdn.example.test';
 
@@ -31,6 +32,11 @@ function chunkJson(cx: number, cy: number, version: number) {
         listing: 'l',
         rev: 1,
       },
+    ],
+    // The second one is of another chunk.
+    taken: [
+      { x: cx * 32 + 4, y: cy * 32 + 2 },
+      { x: cx * 32 + 32, y: cy * 32 },
     ],
   };
 }
@@ -63,6 +69,30 @@ function mockFetch(opts: { fail?: Set<string> } = {}) {
 }
 
 describe('ChunkStore', () => {
+  it('knows the taken tiles without a picture, and draws them', async () => {
+    const { fetchFn, release } = mockFetch();
+    const loaded: ChunkEntry[] = [];
+    const store = new ChunkStore({
+      fetchFn,
+      cdnBaseUrl: CDN,
+      chunkSize: 32,
+      onLoaded: (e) => loaded.push(e),
+    });
+    store.setWorld(world({ '-1,0': 1 }));
+    store.request(['-1,0']);
+    await release();
+    expect(store.isTaken(-28, 2)).toBe(true);
+    expect(store.tileAt(-28, 2)).toBeUndefined();
+    expect(store.isTaken(-29, 2)).toBe(false); // has a picture
+    expect(store.isTaken(-27, 2)).toBe(false); // free
+    expect(store.isTaken(0, 0)).toBe(false); // listed in the wrong chunk
+    const entry = loaded[0];
+    if (!entry) throw new Error('not loaded');
+    const { data, count } = buildChunkInstances(entry.byLocal, entry.taken, '#010203', 32);
+    expect(count).toBe(2);
+    expect(readInstance(new DataView(data), 1)).toEqual({ x: 4, y: 2, rgba: [1, 2, 3, 255] });
+  });
+
   it('fetches only published chunks, by versioned key, from the CDN', async () => {
     const m = mockFetch();
     const loaded: ChunkEntry[] = [];

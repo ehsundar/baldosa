@@ -67,7 +67,7 @@ erDiagram
         int cy PK
         bigint version
         bigint published_version "written by the publisher"
-        int published_tiles "tiles in the published document"
+        int published_tiles "tiles in the published document, shown or taken"
     }
     rentals {
         uuid id PK

@@ -1,7 +1,9 @@
 //! Chunk versions (`chunks`) and the occupied tiles the publisher reads (`public_tiles` view).
 
-use sqlx::PgExecutor;
-use tiles_core::grid::ChunkCoord;
+use std::collections::BTreeSet;
+
+use sqlx::{PgConnection, PgExecutor};
+use tiles_core::grid::{ChunkCoord, chunk_of};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -74,7 +76,7 @@ pub async fn state(
     .await
 }
 
-/// Records that `c/{cx}_{cy}/v{version}.json` (with `tiles` tiles) is in the bucket. Never moves the
+/// Records that `c/{cx}_{cy}/v{version}.json` (with `tiles` tiles, shown or taken) is in the bucket. Never moves the
 /// published version backwards.
 pub async fn mark_published(
     db: impl PgExecutor<'_>,
@@ -164,6 +166,53 @@ pub async fn tiles_in(
     )
     .fetch_all(db)
     .await
+}
+
+/// Tiles in the same range that show nothing but cannot be rented: paid for or in their grace window,
+/// and not in `public_tiles`. Ordered by `y` then `x`.
+pub async fn taken_in(
+    db: impl PgExecutor<'_>,
+    (x0, y0, x1, y1): (i32, i32, i32, i32),
+) -> Result<Vec<(i32, i32)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT r.x, r.y FROM rentals r
+         JOIN world w ON r.x BETWEEN w.min_x AND w.max_x AND r.y BETWEEN w.min_y AND w.max_y
+         WHERE r.x BETWEEN $1 AND $3 AND r.y BETWEEN $2 AND $4
+           AND r.status IN ('active', 'grace') AND r.blocking_period @> now()
+           AND NOT EXISTS (SELECT 1 FROM public_tiles t WHERE t.x = r.x AND t.y = r.y)
+         ORDER BY r.y, r.x",
+        x0,
+        y0,
+        x1,
+        y1
+    )
+    .fetch_all(db)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.x, r.y)).collect())
+}
+
+/// Adds the missing rows of chunks with a live rental. A rental that never showed anything may have none
+/// (before v0.1.27 nothing published it); a full rebuild calls this first.
+pub async fn add_missing(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    let coords: BTreeSet<ChunkCoord> =
+        sqlx::query!("SELECT x, y FROM rentals WHERE status IN ('active', 'grace')")
+            .fetch_all(&mut *conn)
+            .await?
+            .into_iter()
+            .map(|r| chunk_of(r.x, r.y))
+            .collect();
+    let cxs: Vec<i32> = coords.iter().map(|c| c.cx).collect();
+    let cys: Vec<i32> = coords.iter().map(|c| c.cy).collect();
+    sqlx::query!(
+        "INSERT INTO chunks (cx, cy, version)
+         SELECT cx, cy, 1 FROM UNNEST($1::int[], $2::int[]) AS t (cx, cy)
+         ON CONFLICT (cx, cy) DO NOTHING",
+        &cxs,
+        &cys
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// The tile showing `listing`, if it is currently on the wall.

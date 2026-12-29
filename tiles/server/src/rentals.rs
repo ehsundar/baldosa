@@ -545,12 +545,10 @@ async fn create_tx(
     }
     let mut tiles = vec![(x, y)];
     tiles.extend(moved_from);
-    let queued = match req.listing {
-        Some(l) => {
-            outbox::rental_changed(&Queue::new(&config.limits.bus), &mut tx, &[l], &tiles).await?
-        }
-        None => Queued::default(),
-    };
+    // Also without an ad: the wall shows that the tile is taken.
+    let listings: Vec<Uuid> = req.listing.into_iter().collect();
+    let queued =
+        outbox::rental_changed(&Queue::new(&config.limits.bus), &mut tx, &listings, &tiles).await?;
     let row = repo::get(&mut *tx, rental.id)
         .await?
         .ok_or_else(|| anyhow::anyhow!("rental {} vanished", rental.id))?;
@@ -1013,11 +1011,12 @@ pub struct Sweep {
 
 /// One sweeper pass at `now`: `active` rentals whose period ended move to `grace` (their listing is
 /// republished — it leaves the wall and is archived for re-use — and their chunk is bumped), then
-/// `grace` rentals whose blocking period ended move to `expired`. Visibility never depends on this
+/// `grace` rentals whose blocking period ended move to `expired` (their chunks are bumped too: the tiles
+/// are free again). Visibility never depends on this
 /// (`public_tiles` checks the period itself); it keeps the published chunks fresh.
 ///
 /// Locks follow the global order, listing before rental (as in `listing.save`, `rental.create` and
-/// `rental.renew`): candidates are read without locks, then each ended rental is moved in its own
+/// `rental.renew`): candidates are read without locks, then each rental is moved in its own
 /// transaction that locks its listing, then the rental with `SKIP LOCKED`, and re-checks it. A rental
 /// that is busy, changed meanwhile, or whose transaction lost a deadlock is left for the next pass.
 pub async fn sweep(
@@ -1039,13 +1038,19 @@ pub async fn sweep(
             Err(e) => return Err(e),
         }
     }
-    let mut tx = db.begin().await?;
-    let expired = repo::expire(&mut *tx, now).await?;
-    for r in &expired {
-        ended_event(&mut tx, limits, r, "expired").await?;
+    for id in repo::grace_over(db, now).await? {
+        match end_grace(db, limits, id, now).await {
+            Ok(Some(queued)) => {
+                out.expired += 1;
+                out.queued.merge(queued);
+            }
+            Ok(None) => {}
+            Err(e) if crate::db::is_deadlock(&e) => {
+                tracing::info!(rental = %id, "sweep lost a deadlock; next pass");
+            }
+            Err(e) => return Err(e),
+        }
     }
-    tx.commit().await?;
-    out.expired = expired.len();
     Ok(out)
 }
 
@@ -1069,6 +1074,24 @@ async fn ended_event(
     .await
 }
 
+/// Moves one rental to `expired` and republishes its chunk, where its tile is free again; `None` when it
+/// was skipped.
+async fn end_grace(
+    db: &PgPool,
+    limits: &bus::Limits,
+    id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Option<Queued>, sqlx::Error> {
+    let mut tx = db.begin().await?;
+    let Some(r) = repo::expire(&mut *tx, id, now).await? else {
+        return Ok(None);
+    };
+    ended_event(&mut tx, limits, &r, "expired").await?;
+    let queued = outbox::rental_changed(&Queue::new(limits), &mut tx, &[], &[(r.x, r.y)]).await?;
+    tx.commit().await?;
+    Ok(Some(queued))
+}
+
 /// Moves one ended rental to `grace` and republishes its listing; `None` when it was skipped.
 async fn end_paid_period(
     db: &PgPool,
@@ -1089,12 +1112,9 @@ async fn end_paid_period(
     }
     repo::set_grace(&mut *tx, r.id).await?;
     ended_event(&mut tx, limits, &candidate, "grace").await?;
-    let queued = match r.listing_id {
-        Some(listing) => {
-            outbox::rental_changed(&Queue::new(limits), &mut tx, &[listing], &[(r.x, r.y)]).await?
-        }
-        None => Queued::default(),
-    };
+    let listings: Vec<Uuid> = r.listing_id.into_iter().collect();
+    let queued =
+        outbox::rental_changed(&Queue::new(limits), &mut tx, &listings, &[(r.x, r.y)]).await?;
     tx.commit().await?;
     Ok(Some(queued))
 }

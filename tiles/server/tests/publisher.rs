@@ -11,7 +11,7 @@ use tiles::{
     config::Config,
     db::MIGRATOR,
     outbox,
-    published::{ChunkDocument, ListingDocument, WorldDocument},
+    published::{ChunkDocument, ListingDocument, TilePosition, WorldDocument},
     publisher::{self, Publisher},
     storage::{CACHE_IMMUTABLE, CACHE_MUTABLE, JSON, MemoryStore},
 };
@@ -183,6 +183,53 @@ async fn publishes_listings_then_chunks_then_world_last(pool: PgPool) {
     }
 }
 
+/// A tile that is paid for but shows nothing is listed as taken, and keeps its chunk in `world.json`
+/// even when nothing else is there.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_hidden_listings_tile_is_published_as_taken(pool: PgPool) {
+    let store = MemoryStore::new();
+    let bus = bus_for(&pool, &store).await;
+    let (a, _, c) = three_listings(&pool).await;
+    run_publisher(&pool, &bus).await;
+    let chunk = |key: &str, path: &str| -> ChunkDocument {
+        let v = world_doc(&store).chunks[key];
+        json(&store, &format!("c/{path}/v{v}.json"))
+    };
+    assert!(chunk("0,0", "0_0").taken.is_empty());
+
+    hide(&pool, a).await;
+    hide(&pool, c).await;
+    run_publisher(&pool, &bus).await;
+    let doc = chunk("0,0", "0_0");
+    assert_eq!(doc.tiles.len(), 1);
+    assert_eq!(doc.taken, [TilePosition { x: 3, y: 1 }]);
+    let doc = chunk("-1,-1", "-1_-1");
+    assert!(doc.tiles.is_empty());
+    assert_eq!(doc.taken, [TilePosition { x: -2, y: -3 }]);
+}
+
+/// Rentals from before taken tiles were published may have no chunk row: a full rebuild finds them.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_full_rebuild_finds_taken_tiles_nothing_ever_published(pool: PgPool) {
+    let store = MemoryStore::new();
+    let _bus = bus_for(&pool, &store).await;
+    let (_, _, c) = three_listings(&pool).await;
+    sqlx::query("UPDATE rentals SET listing_id = NULL WHERE listing_id = $1")
+        .bind(c)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM chunks")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let p = Publisher::new(pool.clone(), store.clone(), &Config::defaults().unwrap());
+    p.rebuild_all().await.unwrap();
+    let v = world_doc(&store).chunks["-1,-1"];
+    let doc: ChunkDocument = json(&store, &format!("c/-1_-1/v{v}.json"));
+    assert_eq!(doc.taken, [TilePosition { x: -2, y: -3 }]);
+}
+
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn republishing_the_same_versions_writes_nothing_but_world(pool: PgPool) {
     let store = MemoryStore::new();
@@ -326,7 +373,19 @@ async fn unpublishing_removes_listing_objects_and_the_tile(pool: PgPool) {
     assert!(store.object(&format!("l/{a}/r1.json")).is_some());
     let empty: ChunkDocument = json(&store, "c/-1_-1/v2.json");
     assert!(empty.tiles.is_empty());
-    // Empty chunks are left out of world.json.
+    // Its tile is still rented; once it is free too, the empty chunk is left out of world.json.
+    assert!(world_doc(&store).chunks.contains_key("-1,-1"));
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("UPDATE rentals SET status = 'cancelled' WHERE listing_id = $1")
+        .bind(c)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    outbox::rental_changed(&queue(), &mut tx, &[], &[(-2, -3)])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    run_publisher(&pool, &bus).await;
     assert_eq!(
         world_doc(&store).chunks.keys().collect::<Vec<_>>(),
         vec!["0,0"]
@@ -532,7 +591,10 @@ async fn unpublish_then_chunk_then_world(pool: PgPool) {
             "put world.json".to_owned(),
         ]
     );
-    assert!(!world_doc(&store).chunks.contains_key("-1,-1"));
+    // The tile shows nothing but is still rented, so the chunk stays, to say that it is taken.
+    assert_eq!(world_doc(&store).chunks["-1,-1"], 2);
+    let doc: ChunkDocument = json(&store, "c/-1_-1/v2.json");
+    assert_eq!(doc.taken, [TilePosition { x: -2, y: -3 }]);
 }
 
 #[sqlx::test(migrator = "MIGRATOR")]

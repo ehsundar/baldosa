@@ -98,7 +98,7 @@ Implementation notes:
 - Grace is modelled as the rental's period still blocking the tile for others until `end + grace`;
   i.e. the overlap constraint uses `tstzrange(start, end + grace)` stored as a separate `blocking_period` column.
 - The **sweeper** (every minute, a [bus](../../bus/docs/bus.md) schedule) moves `active → grace` when the paid period ends (republishing the listing and
-  bumping its chunk) and `grace → expired` when the blocking period has passed. Reads never rely on the
+  bumping its chunk) and `grace → expired` when the blocking period has passed (the chunk is bumped again: the tile is free). Reads never rely on the
   sweeper for correctness: "is visible" is always evaluated as `now() < end AND moderation = 'visible'` —
   the sweeper only keeps chunk caches fresh.
 - Renting an empty tile: coordinates are canonicalised, checked to be inside bounds, the price is held in the

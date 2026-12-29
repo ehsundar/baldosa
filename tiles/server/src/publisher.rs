@@ -393,6 +393,7 @@ impl<S: ObjectStore> Publisher<S> {
             .unwrap_or(0);
         let mut tx = self.pool.begin().await?;
         listings::bump_all_revs(&mut *tx, rev_floor.saturating_add(1)).await?;
+        chunks::add_missing(&mut tx).await?;
         let coords = chunks::bump_all(&mut *tx, chunk_floor.saturating_add(1)).await?;
         tx.commit().await?;
         let written: Vec<usize> = stream::iter(coords)
@@ -546,7 +547,9 @@ impl<S: ObjectStore> Publisher<S> {
             snapshot.commit().await?;
             return Ok(0);
         }
-        let tiles = chunks::tiles_in(&mut *snapshot, range_i32(coord.tiles())).await?;
+        let range = range_i32(coord.tiles());
+        let tiles = chunks::tiles_in(&mut *snapshot, range).await?;
+        let taken = chunks::taken_in(&mut *snapshot, range).await?;
         snapshot.commit().await?;
 
         let mut objects = 0;
@@ -559,6 +562,7 @@ impl<S: ObjectStore> Publisher<S> {
             cy: coord.cy,
             version: state.version,
             tiles: tiles.iter().map(chunk_tile).collect(),
+            taken: taken.iter().map(|&(x, y)| TilePosition { x, y }).collect(),
         };
         let key = published::chunk_key(coord, state.version);
         if recorded && self.present(&key, check).await? {
@@ -575,7 +579,7 @@ impl<S: ObjectStore> Publisher<S> {
         self.store
             .put(&key, body, storage::JSON, storage::CACHE_IMMUTABLE)
             .await?;
-        let count = i32::try_from(tiles.len()).unwrap_or(i32::MAX);
+        let count = i32::try_from(tiles.len() + taken.len()).unwrap_or(i32::MAX);
         chunks::mark_published(&self.pool, coord, state.version, count).await?;
         Ok(objects + 1)
     }

@@ -130,8 +130,13 @@ pub struct ChunkDocument {
     pub cx: i32,
     pub cy: i32,
     pub version: i64,
-    /// Occupied tiles only, ordered by `y` then `x`. Every other tile in the chunk is empty.
+    /// Occupied tiles only, ordered by `y` then `x`.
     pub tiles: Vec<ChunkTile>,
+    /// Tiles that show nothing and are not free either (no ad yet, a hidden one, or the previous owner's
+    /// grace window), ordered by `y` then `x`; left out when there are none. Every tile in neither list
+    /// is free.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub taken: Vec<TilePosition>,
 }
 
 /// One occupied tile: everything the renderer needs at every zoom level.

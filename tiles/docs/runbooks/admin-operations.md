@@ -57,7 +57,7 @@ The change is recorded in `world_changes` and the running publisher republishes 
 ## Hide a listing (moderation)
 
 1. Open the tile → **Admin: hide**, or Admin → Reports → open report → **Hide listing**.
-2. The listing's bucket objects are deleted and purged from Cloudflare's cache, and the chunk is republished. The tile shows as empty to everyone except the owner, who sees "Hidden by moderator".
+2. The listing's bucket objects are deleted and purged from Cloudflare's cache, and the chunk is republished. The tile shows as a plain taken square to everyone except the owner, who sees "Hidden by moderator".
 3. Hiding resolves the listing's open reports; **Unhide listing** on the report (or
    `baldosa tiles admin listing unhide <id>`) brings it back under a new revision. Reports that need no action:
    **Resolve without action**.

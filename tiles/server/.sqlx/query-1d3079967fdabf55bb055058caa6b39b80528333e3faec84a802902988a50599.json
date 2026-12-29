@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.x, r.y FROM rentals r\n         JOIN world w ON r.x BETWEEN w.min_x AND w.max_x AND r.y BETWEEN w.min_y AND w.max_y\n         WHERE r.x BETWEEN $1 AND $3 AND r.y BETWEEN $2 AND $4\n           AND r.status IN ('active', 'grace') AND r.blocking_period @> now()\n           AND NOT EXISTS (SELECT 1 FROM public_tiles t WHERE t.x = r.x AND t.y = r.y)\n         ORDER BY r.y, r.x",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "1d3079967fdabf55bb055058caa6b39b80528333e3faec84a802902988a50599"
+}

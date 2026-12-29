@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO chunks (cx, cy, version)\n         SELECT cx, cy, 1 FROM UNNEST($1::int[], $2::int[]) AS t (cx, cy)\n         ON CONFLICT (cx, cy) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6df8ede8be8250f20d2aa24de9564855cb11f27e6e152654fc85e25fc9c0e1eb"
+}

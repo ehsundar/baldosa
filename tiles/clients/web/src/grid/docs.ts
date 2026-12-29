@@ -22,8 +22,10 @@ export type WorldDoc = Readonly<Omit<WorldDocument, 'chunks'>> & {
 
 export type ChunkTile = Readonly<GeneratedChunkTile>;
 
-export type ChunkDoc = Readonly<Omit<ChunkDocument, 'tiles'>> & {
+export type ChunkDoc = Readonly<Omit<ChunkDocument, 'tiles' | 'taken'>> & {
   readonly tiles: readonly ChunkTile[];
+  /** Tiles that show nothing and are not free (the document leaves out an empty list). */
+  readonly taken: readonly { readonly x: number; readonly y: number }[];
 };
 
 export class DocError extends Error {
@@ -110,12 +112,19 @@ export function parseChunkDoc(json: unknown): ChunkDoc {
       rev: typeof tile.rev === 'number' ? tile.rev : 0,
     });
   }
+  const takenIn = o.taken ?? [];
+  if (!Array.isArray(takenIn)) throw new DocError('chunk taken must be an array.');
+  const taken = takenIn.map((t) => {
+    const p = obj(t, 'taken tile');
+    return { x: int(p.x, 'taken.x'), y: int(p.y, 'taken.y') };
+  });
   return {
     schema: schema(o, 'chunk'),
     cx: int(o.cx, 'chunk.cx'),
     cy: int(o.cy, 'chunk.cy'),
     version: int(o.version, 'chunk.version'),
     tiles,
+    taken,
   };
 }
 

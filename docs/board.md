@@ -4,7 +4,7 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-42**
+**Next number: B-43**
 
 ## Doing
 
@@ -14,6 +14,7 @@ Nothing.
 
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)
+- **B-42** · tiles · after the next release, once: `baldosa tiles admin publish --all`, so that tiles taken before it look taken too (new ones do by themselves)
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
@@ -32,9 +33,6 @@ Nothing.
 - **B-13** · tiles, identity · the missing rate limits are enforced, before sign-up is advertised
 - **B-14** · web · Tasks, CMS, store, admin and mosaic's website have tests for what they decide themselves, starting with the CMS
 - **B-15** · todos · task descriptions use the new editor ([ADR-0062](adr/0062-one-editor-in-bui.md))
-- **B-39** · bui, todos · in the installed app Tasks has no way back to the wall or the apps page: no link, and the back swipe did nothing in the simulator
-- **B-40** · tiles · "Add your picture": the fields jump down when the picture appears and up again when it is processed, and the bin then sits where Title was; one tap on it removes the picture, without a question or an undo
-- **B-41** · tiles · a rented tile without a picture looks free on the wall, and its screen ("This tile is taken") offers no free tile
 - **B-16** · platform · the device's tests also run in the release on GitHub, not only in `just ci`
 
 ## Later
@@ -43,6 +41,7 @@ Nothing.
 - **B-35** · store, tiles · after the demo: passes and prices are shown again (`store/catalogue.json`, `store.offer_passes`)
 - **B-36** · cms · someone without a name shows as "A member" under their ad; Baldosa shows the email's first part
 - **B-37** · tiles · the test `concurrent_publishers_never_rewrite_or_regress` failed once under load, and passed every time since
+- **B-41** · tiles · the screen of a taken tile offers a free one nearby (on the wall it now looks taken)
 - **B-17** · todos, mosaic · notifications for tasks that are due
 - **B-18** · mosaic · an admin section for firmware and devices
 - **B-19** · mosaic · review and signatures for apps by other people

@@ -152,7 +152,9 @@ chunk (cx, cy) covers x ∈ [32·cx, 32·cx + 31], y ∈ [32·cy, 32·cy + 31]
 }
 ```
 
-Only occupied tiles are listed. Everything else is "empty" and drawn with the background colour.
+Only occupied tiles are listed, and in `taken` those that show nothing but are not free: these are drawn as plain
+squares (`TAKEN_TILE_COLOUR`), so that they do not look free. Everything else is "empty" and drawn with the
+background colour.
 `listing` + `rev` point at the immutable tile-detail documents in the bucket, so tapping a tile opens its
 sheet without touching the API ([Published content §4](published-content.md#4-server-driven-ui-on-static-files)).
 

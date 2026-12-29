@@ -65,12 +65,14 @@ export function accentToRgba8(hex: string): Rgba8 {
   return [(n >> 16) & 0xff, (n >> 8) & 0xff, n & 0xff, 255];
 }
 
-/** Colour-layer instances for one chunk: one per occupied tile, at its chunk-local position. */
+/** Colour-layer instances for one chunk: one per occupied or taken tile, at its chunk-local position. */
 export function buildChunkInstances(
   byLocal: ReadonlyMap<number, ChunkTile>,
+  taken: ReadonlySet<number>,
+  takenColour: string,
   chunkSize: number,
 ): { data: ArrayBuffer; count: number } {
-  const count = byLocal.size;
+  const count = byLocal.size + taken.size;
   const data = new ArrayBuffer(count * INSTANCE_STRIDE_BYTES);
   const view = new DataView(data);
   let i = 0;
@@ -82,6 +84,10 @@ export function buildChunkInstances(
       Math.floor(local / chunkSize),
       accentToRgba8(tile.accent),
     );
+  }
+  const plain = accentToRgba8(takenColour);
+  for (const local of taken) {
+    writeInstance(view, i++, local % chunkSize, Math.floor(local / chunkSize), plain);
   }
   return { data, count };
 }

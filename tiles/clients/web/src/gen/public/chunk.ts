@@ -9,10 +9,20 @@ cx: number
 cy: number
 schema: number
 /**
- * Occupied tiles only, ordered by `y` then `x`. Every other tile in the chunk is empty.
+ * Tiles that show nothing and are not free either (no ad yet, a hidden one, or the previous owner's
+ * grace window), ordered by `y` then `x`; left out when there are none. Every tile in neither list
+ * is free.
+ */
+taken?: TilePosition[]
+/**
+ * Occupied tiles only, ordered by `y` then `x`.
  */
 tiles: ChunkTile[]
 version: number
+}
+export interface TilePosition {
+x: number
+y: number
 }
 /**
  * One occupied tile: everything the renderer needs at every zoom level.

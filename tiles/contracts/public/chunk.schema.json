@@ -46,6 +46,24 @@
         "rev"
       ],
       "type": "object"
+    },
+    "TilePosition": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "format": "int32",
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -65,8 +83,15 @@
       "minimum": 0,
       "type": "integer"
     },
+    "taken": {
+      "description": "Tiles that show nothing and are not free either (no ad yet, a hidden one, or the previous owner's\ngrace window), ordered by `y` then `x`; left out when there are none. Every tile in neither list\nis free.",
+      "items": {
+        "$ref": "#/$defs/TilePosition"
+      },
+      "type": "array"
+    },
     "tiles": {
-      "description": "Occupied tiles only, ordered by `y` then `x`. Every other tile in the chunk is empty.",
+      "description": "Occupied tiles only, ordered by `y` then `x`.",
       "items": {
         "$ref": "#/$defs/ChunkTile"
       },

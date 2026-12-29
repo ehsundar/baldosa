@@ -75,7 +75,7 @@ hyphenated form (the shortened `01JD8Q…` below is illustrative). Accent colour
 }
 ```
 
-`chunks` lists only chunks with at least one occupied tile; a chunk missing from it is empty.
+`chunks` lists only chunks with at least one occupied or taken tile (§3.2); a chunk missing from it is empty.
 
 ### 3.2 Chunk `c/0_-1/v42.json`
 
@@ -87,9 +87,13 @@ Everything the renderer needs for every zoom level, so no further request is nee
   "tiles": [
     { "x": 3, "y": -30, "accent": "#3B82F6", "image": "01JD8Q…",
       "title": "Ehsan's bakery", "listing": "01JD8P…", "rev": 5 }
-  ]
+  ],
+  "taken": [{ "x": 4, "y": -30 }]
 }
 ```
+
+`taken` lists the tiles that show nothing but are not free: no ad yet, a hidden one, or the grace window after a
+rental. It is left out when empty, and clients that do not know it draw those tiles as free, as before.
 
 ### 3.3 Tile detail `l/01JD8P…/r5.json`
 

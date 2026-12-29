@@ -26,6 +26,8 @@ export interface ChunkEntry {
   readonly doc: ChunkDoc;
   /** Occupied tiles by local index `local_y × chunk_size + local_x`. */
   readonly byLocal: ReadonlyMap<number, ChunkTile>;
+  /** Tiles without a picture that are not free, by local index. */
+  readonly taken: ReadonlySet<number>;
 }
 
 export interface ChunkStoreOptions {
@@ -109,6 +111,13 @@ export class ChunkStore {
     return this.cache.peek(c.key)?.byLocal.get(c.local_y * this.opts.chunkSize + c.local_x);
   }
 
+  /** Whether canonical `(x, y)` shows nothing and is not free either, if its chunk is loaded. */
+  isTaken(x: number, y: number): boolean {
+    const c = chunkOf(x, y, this.opts.chunkSize);
+    const local = c.local_y * this.opts.chunkSize + c.local_x;
+    return this.cache.peek(c.key)?.taken.has(local) ?? false;
+  }
+
   /**
    * Ensures the given chunks are loaded at their published version, in the order given (nearest
    * first). Replaces the pending queue: chunks no longer wanted are not fetched.
@@ -184,6 +193,12 @@ export class ChunkStore {
       if (c.key !== key) continue; // ignore tiles that do not belong to this chunk
       byLocal.set(c.local_y * size + c.local_x, tile);
     }
-    return { key, doc, byLocal };
+    const taken = new Set<number>();
+    for (const { x, y } of doc.taken) {
+      const c = chunkOf(x, y, size);
+      const local = c.local_y * size + c.local_x;
+      if (c.key === key && !byLocal.has(local)) taken.add(local);
+    }
+    return { key, doc, byLocal, taken };
   }
 }

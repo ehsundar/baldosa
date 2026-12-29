@@ -651,11 +651,23 @@ async fn the_sweeper_takes_ended_tiles_off_the_wall_and_archives_listings(pool: 
         .await
         .unwrap();
     assert_eq!(status, "grace");
+    // Its picture is gone, but the tile is still taken.
+    let all = (0, 0, 31, 31);
+    assert_eq!(chunks::taken_in(&pool, all).await.unwrap(), [(3, 1)]);
 
-    // After the grace window: expired; the listing is archived and can go on a new tile.
+    // After the grace window: expired; the listing is archived and can go on a new tile, and the chunk
+    // is published again without the taken tile.
+    forget_publishes(&pool).await;
     age_rentals(&pool, 3).await;
     let s = rentals::sweep(&pool, &bus_limits(), now()).await.unwrap();
     assert_eq!((s.ended, s.expired), (0, 1));
+    assert!(s.queued.chunks.contains_key(&chunk));
+    assert!(
+        queued_publishes(&pool)
+            .await
+            .contains(&("chunk".into(), chunk.key()))
+    );
+    assert!(chunks::taken_in(&pool, all).await.unwrap().is_empty());
     grant(&pool, ana, 1_000).await;
     let again = rentals::create(
         &pool,
@@ -1057,6 +1069,41 @@ async fn renewing_from_grace_counts_against_the_active_cap(pool: PgPool) {
     rentals::renew(&pool, &c, ana, second.rental.id, 7, "ahead", now())
         .await
         .unwrap();
+}
+
+/// Rentals without an ad show nothing, but the wall says that they are taken: their chunks are published
+/// when they start, when the paid period ends and when the grace window does, each in its own chunk.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn rentals_without_an_ad_publish_their_chunks_at_every_step(pool: PgPool) {
+    bus::migrate(&pool).await.unwrap();
+    fake_wallet::start_current(&pool).await;
+    world(&pool).await;
+    let ana = user(&pool, "Ana").await;
+    grant(&pool, ana, 1_000).await;
+    let chunk = |x, y| ("chunk".to_owned(), tiles_core::grid::chunk_of(x, y).key());
+    let both = [chunk(3, 1), chunk(-2, -3)];
+    let all_queued = async |pool: &PgPool| {
+        let jobs = queued_publishes(pool).await;
+        both.iter().all(|c| jobs.contains(c))
+    };
+
+    rent(&pool, ana, 3, 1, 7).await.unwrap();
+    rent(&pool, ana, -2, -3, 7).await.unwrap();
+    assert!(all_queued(&pool).await);
+    let taken = chunks::taken_in(&pool, (-32, -32, 31, 31)).await.unwrap();
+    assert_eq!(taken, [(-2, -3), (3, 1)]);
+
+    forget_publishes(&pool).await;
+    age_rentals(&pool, 8).await;
+    let s = rentals::sweep(&pool, &bus_limits(), now()).await.unwrap();
+    assert_eq!((s.ended, s.expired), (2, 0));
+    assert!(all_queued(&pool).await);
+
+    forget_publishes(&pool).await;
+    age_rentals(&pool, 3).await;
+    let s = rentals::sweep(&pool, &bus_limits(), now()).await.unwrap();
+    assert_eq!((s.ended, s.expired, s.queued.chunks.len()), (0, 2, 2));
+    assert!(all_queued(&pool).await);
 }
 
 /// The sweeper and `rental.attach_ad` both lock listing before rental. Each round releases them at the

@@ -109,7 +109,7 @@ export class FixtureWorld {
       }
     }
     for (const [key, { cx, cy, tiles }] of tilesByChunk) {
-      this.chunks.set(key, { schema: 1, cx, cy, version: 1, tiles });
+      this.chunks.set(key, { schema: 1, cx, cy, version: 1, tiles, taken: [] });
     }
   }
 

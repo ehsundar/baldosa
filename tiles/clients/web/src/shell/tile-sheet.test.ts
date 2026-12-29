@@ -180,6 +180,14 @@ describe('tile sheet', () => {
       { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: true, imagePx: 1024 },
     );
     expect(sheet.title).toBe('Tile 1, 2');
+    // One the wall draws as taken is not called free.
+    const taken = await loadTileSheet(
+      { x: 1, y: 2, tile: null, taken: true },
+      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: true, imagePx: 1024 },
+    );
+    expect(taken.body).toEqual([
+      { type: 'empty_state', icon: 'lock', title: 'This tile is taken' },
+    ]);
     vi.restoreAllMocks();
   });
 

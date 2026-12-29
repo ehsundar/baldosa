@@ -46,6 +46,8 @@ export type CreateRendererResult =
  */
 /** Empty tiles (the clear colour): "empty tile", half way to night, so that the pictures stand out. */
 export const EMPTY_TILE_COLOUR = '#151f1a';
+/** Taken tiles without a picture: plainly a tile, but quieter than any picture. */
+export const TAKEN_TILE_COLOUR = '#3a4a42';
 /** Grid lines, drawn over tiles once they are large enough (§6): night, the wall. */
 export const GRID_LINE_COLOUR = '#0b1310';
 /** Selected-tile outline: bright gold, #E3C47E. */
@@ -480,7 +482,12 @@ export class GridRenderer {
     const p = this.programs;
     if (!p) return null;
     const gl = this.gl;
-    const { data, count } = buildChunkInstances(entry.byLocal, this.chunkSize);
+    const { data, count } = buildChunkInstances(
+      entry.byLocal,
+      entry.taken,
+      TAKEN_TILE_COLOUR,
+      this.chunkSize,
+    );
     const vao = gl.createVertexArray();
     const buffer = gl.createBuffer();
     gl.bindVertexArray(vao);

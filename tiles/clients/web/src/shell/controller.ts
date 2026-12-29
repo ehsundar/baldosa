@@ -313,7 +313,7 @@ export class ShellController {
         const info = wall ? await wall.tileAt(tile, TILE_CHUNK_WAIT_MS) : null;
         if (info === undefined) throw new Error('The tile could not be loaded.');
         return loadTileSheet(
-          { x: tile.x, y: tile.y, tile: info },
+          { x: tile.x, y: tile.y, tile: info, taken: wall?.isTaken(tile) ?? false },
           {
             api,
             fetchFn,

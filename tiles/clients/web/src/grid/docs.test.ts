@@ -45,7 +45,10 @@ describe('public documents', () => {
         },
       ],
     };
-    expect(parseChunkDoc(chunk)).toEqual(chunk);
+    expect(parseChunkDoc(chunk)).toEqual({ ...chunk, taken: [] });
+    const taken = [{ x: 4, y: -30 }];
+    expect(parseChunkDoc({ ...chunk, taken }).taken).toEqual(taken);
+    expect(() => parseChunkDoc({ ...chunk, taken: [{ x: 4 }] })).toThrow(DocError);
     expect(() =>
       parseChunkDoc({ ...chunk, tiles: [{ ...chunk.tiles[0], accent: 'red' }] }),
     ).toThrow(DocError);

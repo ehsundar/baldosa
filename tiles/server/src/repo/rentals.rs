@@ -249,24 +249,39 @@ pub async fn set_grace(db: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Er
     Ok(())
 }
 
-/// `grace` rentals whose blocking period ended by `now` → `expired`. Rows another transaction holds
-/// are skipped (`SKIP LOCKED`), so this never waits and never deadlocks; they expire on the next pass.
-pub async fn expire(
+/// `grace` rentals whose blocking period ended by `now`: the sweeper's candidates for [`expire`].
+pub async fn grace_over(
     db: impl PgExecutor<'_>,
     now: OffsetDateTime,
-) -> Result<Vec<Swept>, sqlx::Error> {
+) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT id FROM rentals WHERE status = 'grace' AND upper(blocking_period) <= $1 ORDER BY id",
+        now
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// One `grace` rental whose blocking period ended by `now` → `expired`. `None` when it is not one any
+/// more, or another transaction holds it (`SKIP LOCKED`: it expires on the next pass).
+pub async fn expire(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    now: OffsetDateTime,
+) -> Result<Option<Swept>, sqlx::Error> {
     sqlx::query_as!(
         Swept,
         "UPDATE rentals SET status = 'expired', updated_at = now()
          WHERE id IN (
              SELECT id FROM rentals
-             WHERE status = 'grace' AND upper(blocking_period) <= $1
+             WHERE id = $1 AND status = 'grace' AND upper(blocking_period) <= $2
              FOR UPDATE SKIP LOCKED
          )
          RETURNING id, renter_id, x, y, listing_id",
+        id,
         now
     )
-    .fetch_all(db)
+    .fetch_optional(db)
     .await
 }
 
