@@ -1,5 +1,6 @@
 // The site's one service worker (landing/README.md): when a page cannot be reached, it shows /offline.html
 // instead of the browser's error. It keeps nothing else, so nobody is ever served an old version of an app.
+// Raise the number when the page, its icon or its font changes: they are fetched only when this file changes.
 const CACHE = 'offline-1';
 const PAGE = '/offline.html';
 

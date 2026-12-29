@@ -8,6 +8,7 @@
 //! | Viewer | Empty tile | Occupied tile |
 //! |---|---|---|
 //! | Visitor | "Your picture here", footer: "Add your picture" (`sign_in`, then the new-ad form) | nothing |
+//! | Member who never had a tile | the same button: to the new-ad form when their coins pay for it, else to `/rent/{x}/{y}` ([`Newcomer`]) | nothing |
 //! | Member | footer: "Buy this tile" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
 //! | Owner | — | toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Extend → `/rent/{x}/{y}` |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
@@ -149,14 +150,23 @@ async fn newcomer(ctx: &UiCtx, user: uuid::Uuid) -> Result<Option<Newcomer>, Api
         return Ok(None);
     }
     let unused = crate::repo::listings::archived_of(db, user, OffsetDateTime::now_utc(), 1).await?;
-    // A wallet that does not answer is no reason to promise anything.
-    let pays = ctx
-        .state
-        .wallet
-        .balance(user)
-        .await
-        .is_ok_and(|b| b >= super::first_tile::price(config));
-    Ok(Some(if pays && unused.is_empty() {
+    if !unused.is_empty() {
+        return Ok(Some(Newcomer::Start));
+    }
+    // The sheet waits for this, so not for long; and a wallet that does not answer promises nothing.
+    let wait = std::time::Duration::from_secs(config.limits.store.welcome_timeout_secs);
+    let pays = match tokio::time::timeout(wait, ctx.state.wallet.balance(user)).await {
+        Ok(Ok(balance)) => balance >= super::first_tile::price(config),
+        Ok(Err(e)) => {
+            tracing::warn!(error = %e, "wallet balance unavailable for a free tile");
+            false
+        }
+        Err(_) => {
+            tracing::warn!("the wallet did not answer in time for a free tile");
+            false
+        }
+    };
+    Ok(Some(if pays {
         Newcomer::Picture
     } else {
         Newcomer::Start

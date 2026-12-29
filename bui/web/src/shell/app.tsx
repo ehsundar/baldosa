@@ -704,7 +704,7 @@ function Overlay({
       >
         <DialogContent
           showCloseButton={false}
-          className="flex h-svh max-h-svh w-screen max-w-none flex-col overflow-y-auto rounded-none p-4 sm:max-w-none md:p-8"
+          className="flex h-svh max-h-svh w-screen max-w-none flex-col overflow-y-auto rounded-none p-4 pt-[calc(1rem+env(safe-area-inset-top))] sm:max-w-none md:p-8 md:pt-[calc(2rem+env(safe-area-inset-top))]"
         >
           <DialogTitle className="sr-only">{title}</DialogTitle>
           <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col">{children}</div>
@@ -824,7 +824,7 @@ function Sidebar({
   return (
     <aside
       data-bui-chrome=""
-      className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground md:flex"
+      className="sticky top-0 hidden h-svh w-60 shrink-0 flex-col border-r bg-sidebar pt-[env(safe-area-inset-top)] text-sidebar-foreground md:flex"
     >
       <div className="flex items-center gap-2 py-3.5 pr-2 pl-4">
         <AppMark icon={config.icon} />

@@ -84,9 +84,9 @@ export function Panel({ entries, busy, wide, onBack, onClose, onRetry }: PanelPr
   }
 
   const placement = full
-    ? 'inset-0'
+    ? 'inset-0 pt-[env(safe-area-inset-top)]'
     : wide
-      ? 'inset-y-0 right-0 w-[min(28rem,100%)] border-l'
+      ? 'inset-y-0 right-0 w-[min(28rem,100%)] border-l pt-[env(safe-area-inset-top)]'
       : cn(
           'inset-x-0 bottom-0 rounded-t-xl border-t pb-[env(safe-area-inset-bottom)] transition-[height] duration-300',
           detent === 'medium' ? 'h-1/2' : 'h-[calc(100%-3.5rem-env(safe-area-inset-top))]',

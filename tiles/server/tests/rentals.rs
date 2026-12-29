@@ -370,6 +370,13 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
     let s = screen(&app, "/tile/2/2/actions", Some(&cleo)).await;
     assert_eq!(s.body["footer"][0]["action"]["route"], "/rent/2/2");
     assert!(!s.body.to_string().contains("free for"), "{}", s.body);
+    // Nor is anything promised while the store is down; the sheet still opens.
+    fake_wallet::current().fund(cleo_id, 30);
+    fake_wallet::current().set_down(true);
+    let s = screen(&app, "/tile/2/2/actions", Some(&cleo)).await;
+    assert_eq!(s.status, StatusCode::OK);
+    assert_eq!(s.body["footer"][0]["action"]["route"], "/rent/2/2");
+    fake_wallet::current().set_down(false);
     let s = screen(&app, "/rent/2/2", Some(&ana)).await;
     let text = s.body.to_string();
     assert!(

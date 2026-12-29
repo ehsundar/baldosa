@@ -388,7 +388,9 @@ function EditorBody({
             <div
               className={cn(
                 'z-20 bg-background',
-                look === 'page' ? 'sticky top-0 -mx-1 border-b' : 'rounded-t-md border-b',
+                look === 'page'
+                  ? 'sticky top-[env(safe-area-inset-top)] -mx-1 border-b'
+                  : 'rounded-t-md border-b',
               )}
             >
               <Toolbar
