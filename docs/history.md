@@ -6,6 +6,13 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## What the first walk through the picture flow showed — 2026-12-29 (v0.1.27)
+
+The whole flow was walked in the installed app in the iOS Simulator, locally and with the development sign-in. Fixed after it: the fields of *Add your
+picture* no longer move while the picture uploads, and a removed picture can be brought back; tiles that are taken but show nothing (no ad, a hidden
+one, the days of grace) look taken on the wall; in every app the icon and name lead to all apps. Tried in a browser at phone size. Not checked: these
+fixes in the installed app, Google sign-in there, and a picture on the live wall.
+
 ## The installed app on an iPhone, and the gateway's order — 2026-12-29 (v0.1.26)
 
 Seen once v0.1.24 was installed in the iOS Simulator, and fixed: a black strip under the wall, a white screen while the app opens, and an install
