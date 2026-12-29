@@ -148,6 +148,8 @@ platform run tiles admin publish --restore-missing
 
 Everything must be regenerated (document schema change, new BUI major version, database restore):
 every chunk and tile detail is republished under a new version.
+With 3,700 tiles it takes about five minutes; the old wall stays up until the end. Run it as well after a rollback to a version
+before v0.1.27 and a new deploy: those versions do not publish which tiles are taken without a picture.
 
 ```bash
 platform run tiles admin publish --all
