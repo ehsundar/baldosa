@@ -14,7 +14,7 @@ Nothing.
 
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)
-- **B-42** · tiles · after the next release, once: `baldosa tiles admin publish --all`, so that tiles taken before it look taken too (new ones do by themselves)
+- **B-42** · tiles · once on the server, now that v0.1.27 is out (and again after a rollback and a new deploy): `baldosa tiles admin publish --all`, so that tiles taken before it look taken too (new ones do by themselves)
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
