@@ -19,6 +19,7 @@ def load(path):
 
 guard = load(".claude/hooks/guard-commit.py")
 checks = load("scripts/check-changed.py")
+gateway = load("scripts/caddy_order.py")
 
 
 class Guard(unittest.TestCase):
@@ -97,6 +98,20 @@ class Changed(unittest.TestCase):
         self.assertEqual(self.names(checks.device_steps(["mosaic/device/apps/pomodoro/main/x.c"])[0]), ["device test: pomodoro"])
         self.assertLessEqual({"device test: os", "device test: bui", "device test: tiles"},
                              set(self.names(checks.device_steps(["mosaic/device/components/ui/ui.c"])[0])))
+
+
+class GatewayOrder(unittest.TestCase):
+    def test_a_rule_behind_a_wider_one_is_found(self):
+        def rule(*paths, group="g"):
+            return {"group": group, "match": [{"path": list(paths)}]}
+
+        api, site = rule("/mosaic/api/*"), rule("/mosaic/*")
+        self.assertEqual(gateway.hidden([api, site]), [])
+        self.assertEqual(gateway.hidden([site, api]), [("/mosaic/api/*", "/mosaic/*")])
+        nested = [{"handle": [{"handler": "subroute", "routes": [site, api]}]}]
+        self.assertEqual(len(gateway.hidden(nested)), 1)
+        # Rules that all run (no group) hide nothing.
+        self.assertEqual(gateway.hidden([rule("/*", group=None), rule("/a", group=None)]), [])
 
 
 if __name__ == "__main__":

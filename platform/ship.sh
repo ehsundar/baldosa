@@ -68,9 +68,10 @@ REMOTE
 
 log "public check"
 # The sites and the apps production has always served; `deploy.sh smoke` above checked every served app.
-paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /mosaic/ / /apps/ /sw.js"
+paths="/auth/readyz /tiles/api/readyz /tiles/ /todos/api/healthz /todos/ /c/api/healthz /c/ /admin/ /bus/api/healthz /store/api/healthz /store/ /mosaic/api/healthz /mosaic/ / /apps/ /sw.js"
 for p in $paths; do
-    curl -fsS -o /dev/null "$platform_url$p" || die "$platform_url$p failed"
+    type="$(curl -fsS -o /dev/null -w '%{content_type}' "$platform_url$p")" || die "$platform_url$p failed"
+    [[ "$p" != */api/* || "$type" != text/html* ]] || die "$platform_url$p answers with a web page, not the API"
 done
 # Browsers only read the wall from the bucket if its CORS rules allow the site's origin
 # (platform/r2/buckets.json); curl alone would not notice.

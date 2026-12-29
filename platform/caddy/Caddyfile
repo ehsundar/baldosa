@@ -22,98 +22,102 @@
 import snippets.caddy
 
 http://baldosa.app {
-	import identity_headers
-	import security_headers
-	encode zstd gzip
+	# In the order written, first match wins. Without `route` Caddy sorts the rules itself, and one new line can turn the
+	# order around: in v0.1.24 it put /mosaic/* before /mosaic/api/* (scripts/caddy_order.py checks it).
+	route {
+		import identity_headers
+		import security_headers
+		encode zstd gzip
 
-	# --- Identity (identity/docs/identity.md) -------------------------------------------------------------
-	handle /auth/* {
-		reverse_proxy 127.0.0.1:8081
-	}
+		# --- Identity (identity/docs/identity.md) -------------------------------------------------------------
+		handle /auth/* {
+			reverse_proxy 127.0.0.1:8081
+		}
 
-	# --- Baldosa -------------------------------------------------------------------------------------
-	import cms_pages /tiles tiles 127.0.0.1:8082 127.0.0.1:8084
-	import cms_content /tiles tiles 127.0.0.1:8082 127.0.0.1:8084
-	import messaging_inbox /tiles tiles 127.0.0.1:8082 127.0.0.1:8088
-	import authed_api /tiles/api tiles 127.0.0.1:8082 127.0.0.1:8080
-	# The front door is the wall. Not permanent: browsers would remember it for good.
-	redir / /tiles/ 302
-	redir /tiles /tiles/ 308
-	handle_path /tiles/* {
-		import spa /srv/www/tiles/current
-	}
+		# --- Baldosa -------------------------------------------------------------------------------------
+		import cms_pages /tiles tiles 127.0.0.1:8082 127.0.0.1:8084
+		import cms_content /tiles tiles 127.0.0.1:8082 127.0.0.1:8084
+		import messaging_inbox /tiles tiles 127.0.0.1:8082 127.0.0.1:8088
+		import authed_api /tiles/api tiles 127.0.0.1:8082 127.0.0.1:8080
+		# The front door is the wall. Not permanent: browsers would remember it for good.
+		redir / /tiles/ 302
+		redir /tiles /tiles/ 308
+		handle_path /tiles/* {
+			import spa /srv/www/tiles/current
+		}
 
-	# --- Tasks (todos/docs/todos.md) --------------------------------------------------------------
-	import cms_pages /todos todos 127.0.0.1:8082 127.0.0.1:8084
-	import cms_content /todos todos 127.0.0.1:8082 127.0.0.1:8084
-	import messaging_inbox /todos todos 127.0.0.1:8082 127.0.0.1:8088
-	import authed_api /todos/api todos 127.0.0.1:8082 127.0.0.1:8083
-	redir /todos /todos/ 308
-	handle_path /todos/* {
-		import spa /srv/www/todos/current
-	}
+		# --- Tasks (todos/docs/todos.md) --------------------------------------------------------------
+		import cms_pages /todos todos 127.0.0.1:8082 127.0.0.1:8084
+		import cms_content /todos todos 127.0.0.1:8082 127.0.0.1:8084
+		import messaging_inbox /todos todos 127.0.0.1:8082 127.0.0.1:8088
+		import authed_api /todos/api todos 127.0.0.1:8082 127.0.0.1:8083
+		redir /todos /todos/ 308
+		handle_path /todos/* {
+			import spa /srv/www/todos/current
+		}
 
-	# --- CMS: pages, blog, admin screens at /c (cms/docs/cms.md) -----------------------------------------
-	import authed_api /c/api cms 127.0.0.1:8082 127.0.0.1:8084
-	redir /c /c/ 308
-	handle_path /c/* {
-		import spa /srv/www/cms/current
-	}
-	# The CMS's old path (until 2026-12): links and bookmarks keep working.
-	redir /cms /c/ 308
-	handle_path /cms/* {
-		redir * /c{uri} 308
-	}
+		# --- CMS: pages, blog, admin screens at /c (cms/docs/cms.md) -----------------------------------------
+		import authed_api /c/api cms 127.0.0.1:8082 127.0.0.1:8084
+		redir /c /c/ 308
+		handle_path /c/* {
+			import spa /srv/www/cms/current
+		}
+		# The CMS's old path (until 2026-12): links and bookmarks keep working.
+		redir /cms /c/ 308
+		handle_path /cms/* {
+			redir * /c{uri} 308
+		}
 
-	# --- Store and wallet (store/docs/store.md) -----------------------------------------------------------
-	# Stripe's webhook is public and has no platform sign-in: the store checks Stripe's signature itself.
-	# An exact path, so it wins over the authed_api's /store/api/*; the store sees /webhooks/stripe.
-	handle /store/api/webhooks/stripe {
-		uri strip_prefix /store/api
-		reverse_proxy 127.0.0.1:8085
-	}
-	import cms_pages /store store 127.0.0.1:8082 127.0.0.1:8084
-	import messaging_inbox /store store 127.0.0.1:8082 127.0.0.1:8088
-	import authed_api /store/api store 127.0.0.1:8082 127.0.0.1:8085
-	redir /store /store/ 308
-	handle_path /store/* {
-		import spa /srv/www/store/current
-	}
+		# --- Store and wallet (store/docs/store.md) -----------------------------------------------------------
+		# Stripe's webhook is public and has no platform sign-in: the store checks Stripe's signature itself.
+		# Before the authed_api's /store/api/*, so it wins; the store sees /webhooks/stripe.
+		handle /store/api/webhooks/stripe {
+			uri strip_prefix /store/api
+			reverse_proxy 127.0.0.1:8085
+		}
+		import cms_pages /store store 127.0.0.1:8082 127.0.0.1:8084
+		import messaging_inbox /store store 127.0.0.1:8082 127.0.0.1:8088
+		import authed_api /store/api store 127.0.0.1:8082 127.0.0.1:8085
+		redir /store /store/ 308
+		handle_path /store/* {
+			import spa /srv/www/store/current
+		}
 
-	# --- Messaging (messaging/docs/messaging.md): its admin section's API; each app's inbox mount is in the app's
-	# block above (messaging_inbox). Until messaging has a release these answer 502 and the bells stay
-	# hidden. Resend's webhooks and the unsubscribe links have no platform sign-in: messaging checks the
-	# provider's signature, or the link's token, itself.
-	import messaging_public 127.0.0.1:8088
-	import authed_api /messaging/api messaging 127.0.0.1:8082 127.0.0.1:8088
+		# --- Messaging (messaging/docs/messaging.md): its admin section's API; each app's inbox mount is in the app's
+		# block above (messaging_inbox). Until messaging has a release these answer 502 and the bells stay
+		# hidden. Resend's webhooks and the unsubscribe links have no platform sign-in: messaging checks the
+		# provider's signature, or the link's token, itself.
+		import messaging_public 127.0.0.1:8088
+		import authed_api /messaging/api messaging 127.0.0.1:8082 127.0.0.1:8088
 
-	# --- Bus (bus/docs/bus.md §4, ADR-0034): the API of the admin site's one Bus section, for every app.
-	import authed_api /bus/api bus 127.0.0.1:8082 127.0.0.1:8091
+		# --- Bus (bus/docs/bus.md §4, ADR-0034): the API of the admin site's one Bus section, for every app.
+		import authed_api /bus/api bus 127.0.0.1:8082 127.0.0.1:8091
 
-	# --- mosaic (mosaic/docs/pairing.md): people pair devices on the website; the devices call the same API with a
-	# header of their own and no access token, so forward_auth lets them through as nobody. ---------------
-	import authed_api /mosaic/api mosaic 127.0.0.1:8082 127.0.0.1:8092
-	redir /mosaic /mosaic/ 308
-	handle_path /mosaic/* {
-		import spa /srv/www/mosaic/current
-	}
+		# --- mosaic (mosaic/docs/pairing.md): people pair devices on the website; the devices call the same API with a
+		# header of their own and no access token, so forward_auth lets them through as nobody. ---------------
+		import authed_api /mosaic/api mosaic 127.0.0.1:8082 127.0.0.1:8092
+		redir /mosaic /mosaic/ 308
+		handle_path /mosaic/* {
+			import spa /srv/www/mosaic/current
+		}
 
-	# --- Admin site (admin/docs/admin.md): a static shell; each app serves its own section through its API
-	# above, and the platform's comes from identity under /auth/admin. -----------------------------------
-	redir /admin /admin/ 308
-	handle_path /admin/* {
-		import spa /srv/www/admin/current
-	}
+		# --- Admin site (admin/docs/admin.md): a static shell; each app serves its own section through its API
+		# above, and the platform's comes from identity under /auth/admin. -----------------------------------
+		redir /admin /admin/ 308
+		handle_path /admin/* {
+			import spa /srv/www/admin/current
+		}
 
-	# --- Landing page (landing/) -------------------------------------------------------------------
-	# Everything no app claims. New apps go above this block. Also the site's icons and its web app
-	# manifest (/favicon.ico, /icons/*, /manifest.webmanifest), linked from every app's pages.
-	handle {
-		root * /srv/www/landing/current
-		header Cache-Control "no-cache"
-		@manifest path /manifest.webmanifest
-		header @manifest Content-Type "application/manifest+json"
-		file_server
+		# --- Landing page (landing/) -------------------------------------------------------------------
+		# Everything no app claims. New apps go above this block. Also the site's icons and its web app
+		# manifest (/favicon.ico, /icons/*, /manifest.webmanifest), linked from every app's pages.
+		handle {
+			root * /srv/www/landing/current
+			header Cache-Control "no-cache"
+			@manifest path /manifest.webmanifest
+			header @manifest Content-Type "application/manifest+json"
+			file_server
+		}
 	}
 }
 

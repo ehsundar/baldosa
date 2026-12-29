@@ -100,9 +100,11 @@ install_changed() {
 }
 
 wait_http() { # url [host header] [seconds]
-    local url="$1" host="${2:-}" secs="${3:-60}" i
+    # An API that answers with a web page is not there: the gateway gave the request to the app's site.
+    local url="$1" host="${2:-}" secs="${3:-60}" i type
     for ((i = 0; i < secs; i += 2)); do
-        if curl -fs -o /dev/null --max-time 3 ${host:+-H "Host: $host"} "$url"; then return 0; fi
+        if type="$(curl -fs -o /dev/null -w '%{content_type}' --max-time 3 ${host:+-H "Host: $host"} "$url")" \
+            && [[ "$url" != */api/* || "$type" != text/html* ]]; then return 0; fi
         sleep 2
     done
     return 1

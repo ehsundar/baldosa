@@ -363,12 +363,13 @@ ci: db-check infra-up
 r2-apply *args:
     platform/r2/apply.sh {{ args }}
 
-# Validate the gateway configuration (production and local) with Caddy in Docker.
+# Validate the gateway configuration (production and local) with Caddy in Docker, and that every rule can be reached.
 caddy-check:
     #!/usr/bin/env bash
     set -euo pipefail
     for f in Caddyfile Caddyfile.dev; do
         docker run --rm -v "$PWD/platform/caddy:/etc/caddy:ro" caddy:2.10 caddy validate --adapter caddyfile --config /etc/caddy/$f 2>&1 | tail -n 1
+        docker run --rm -v "$PWD/platform/caddy:/etc/caddy:ro" caddy:2.10 caddy adapt --adapter caddyfile --config /etc/caddy/$f 2>/dev/null | scripts/caddy_order.py $f
     done
 
 # The fallback for releasing: a `v*` tag does it on GitHub (ADR-0052). Check, build and deploy the checked-out `main`

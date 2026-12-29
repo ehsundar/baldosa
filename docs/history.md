@@ -6,11 +6,16 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
-## The installed app on an iPhone — 2026-12-29 (v0.1.25)
+## The installed app on an iPhone, and the gateway's order — 2026-12-29 (v0.1.26)
 
 Seen once v0.1.24 was installed in the iOS Simulator, and fixed: a black strip under the wall, a white screen while the app opens, and an install
 text that did not match Safari's menus. Tried there with a local build. Not checked: a real iPhone, and Google sign-in inside the installed app, which
 does not share Safari's session.
+
+v0.1.24 had broken the gateway for about an hour: with one new line, Caddy sorted `/mosaic/*` before `/mosaic/api/*` and `/todos/api/*` before the
+mounts of the CMS and messaging, so mosaic's API and the inbox, pictures and documents of Tasks were cut off. The smoke test accepted the web page it got
+from `/mosaic/api/healthz`. Now the rules run in the order written (`route`), `just caddy-check` finds rules that cannot be reached, and an API that
+answers with a web page fails the deploy. v0.1.25 has no deploy: its build stopped on that same broken API, and on the limit of an image registry.
 
 ## The wall is the front door — 2026-12-29 (v0.1.24)
 

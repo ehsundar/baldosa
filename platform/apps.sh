@@ -26,7 +26,10 @@ for app in apps/*/; do
 done
 
 # Without an answer everything is built, and the server leaves out what it has
-curl -fsS -o "$work/known.json" "$platform_url/mosaic/api/v1/apps" || { log "the server does not say what it has"; echo '{}' >"$work/known.json"; }
+if ! { curl -fsS --retry 2 -o "$work/known.json" "$platform_url/mosaic/api/v1/apps" && python3 -m json.tool "$work/known.json" >/dev/null 2>&1; }; then
+    log "the server does not say what it has"
+    echo '{}' >"$work/known.json"
+fi
 new="$(python3 - "$work/known.json" device/apps/*/app.json <<'PY'
 import json, pathlib, sys
 
