@@ -12,7 +12,7 @@
   <link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <link rel="manifest" href="/manifest.webmanifest">
-  <!-- What an iPhone shows while the installed app opens: one picture per screen size, else it is white. -->
+  <!-- What an iPhone shows while the installed app opens: one picture per common screen size, else it is white. -->
   <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start/1206x2622.png">
   <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start/1320x2868.png">
   <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start/1260x2736.png">
@@ -62,8 +62,8 @@
       <button type="button" id="install" hidden>Install the app</button>
       <a id="sign-in" href="/auth/login?app=tiles&amp;return_to=%2Ftiles%2F" hidden>Sign in</a>
     </div>
-    <p id="how" hidden>In Safari, open the menu next to the address, then <strong>Share</strong>, <strong>View More</strong> and
-      <strong>Add to Home Screen</strong>.</p>
+    <p id="how" hidden>In Safari, press <strong>Share</strong>, then <strong>Add to Home Screen</strong>. On newer iPhones, Share is
+      in the menu next to the address, and Add to Home Screen is under View More.</p>
   </main>
   <script>
     const install = document.getElementById('install');

@@ -6,6 +6,12 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## The installed app on an iPhone — 2026-12-29 (v0.1.25)
+
+Seen once v0.1.24 was installed in the iOS Simulator, and fixed: a black strip under the wall, a white screen while the app opens, and an install
+text that did not match Safari's menus. Tried there with a local build. Not checked: a real iPhone, and Google sign-in inside the installed app, which
+does not share Safari's session.
+
 ## The wall is the front door — 2026-12-29 (v0.1.24)
 
 `baldosa.app` opens the wall, with nothing over it for visitors; every app is at `/apps/`, behind the logo, with *Install the app*. The installed
