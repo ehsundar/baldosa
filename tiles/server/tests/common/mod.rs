@@ -227,7 +227,8 @@ pub async fn try_rent_tile(
     )
     .await
     .unwrap();
-    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    // A second ago: the database's clock can be a little behind this one, and the rental has to have begun.
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap() - time::Duration::SECOND;
     let end = now + Duration::days(days);
     let id = Uuid::now_v7();
     rentals::insert(
