@@ -4,7 +4,7 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-39**
+**Next number: B-40**
 
 ## Doing
 
@@ -32,6 +32,7 @@ Nothing.
 - **B-13** · tiles, identity · the missing rate limits are enforced, before sign-up is advertised
 - **B-14** · web · Tasks, CMS, store, admin and mosaic's website have tests for what they decide themselves, starting with the CMS
 - **B-15** · todos · task descriptions use the new editor ([ADR-0062](adr/0062-one-editor-in-bui.md))
+- **B-39** · bui, todos · in the installed app Tasks has no way back to the wall or the apps page: no link, and the back swipe did nothing in the simulator
 - **B-16** · platform · the device's tests also run in the release on GitHub, not only in `just ci`
 
 ## Later
