@@ -199,9 +199,23 @@ pub struct Preview {
     pub accent: Option<String>,
 }
 
+/// The form of a **new** document, when it asks for less than the edit form (`[form.new]`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewForm {
+    /// The fields asked for, in order; every required one among them. The rest waits for *Edit*.
+    pub fields: Vec<String>,
+    /// The screen's title instead of "New {noun}".
+    pub title: String,
+    /// The button instead of "Save".
+    pub submit_label: String,
+}
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FormSpec {
+    #[serde(default)]
+    pub new: Option<NewForm>,
     /// Field order in the form; fields not named follow in file order.
     #[serde(default)]
     pub order: Vec<String>,
@@ -319,6 +333,14 @@ impl Template {
     }
 
     /// Fields in form order.
+    /// The fields of a new document's form: `[form.new]`'s, else all.
+    pub fn new_fields(&self) -> Vec<&Field> {
+        match &self.form.new {
+            Some(n) => n.fields.iter().filter_map(|f| self.field(f)).collect(),
+            None => self.form_fields(),
+        }
+    }
+
     pub fn form_fields(&self) -> Vec<&Field> {
         let mut out: Vec<&Field> = self
             .form
@@ -429,6 +451,21 @@ impl Template {
         for n in &self.form.order {
             if self.field(n).is_none() {
                 return Err(format!("form.order names an unknown field {n:?}"));
+            }
+        }
+        if let Some(new) = &self.form.new {
+            if let Some(n) = new.fields.iter().find(|n| self.field(n).is_none()) {
+                return Err(format!("form.new.fields names an unknown field {n:?}"));
+            }
+            if let Some(f) = self
+                .fields
+                .iter()
+                .find(|f| f.required && !new.fields.contains(&f.name))
+            {
+                return Err(format!(
+                    "form.new.fields misses the required field {}",
+                    f.name
+                ));
             }
         }
         if let Some(p) = &self.form.preview {

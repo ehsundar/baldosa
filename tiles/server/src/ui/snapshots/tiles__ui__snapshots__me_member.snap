@@ -16,7 +16,6 @@ expression: "checked(me::screen(&config(), &user(false)))"
   "body": [
     {
       "type": "section",
-      "title": "Profile",
       "children": [
         {
           "type": "row",
@@ -57,22 +56,6 @@ expression: "checked(me::screen(&config(), &user(false)))"
           "action": {
             "type": "navigate",
             "route": "/wallet"
-          }
-        }
-      ]
-    },
-    {
-      "type": "section",
-      "title": "Account",
-      "footer": "Signing out everywhere ends your sessions on every device and app.",
-      "children": [
-        {
-          "type": "row",
-          "title": "Platform account",
-          "subtitle": "One name, picture and sign-in for every baldosa.app app.",
-          "leading": {
-            "type": "icon",
-            "icon": "user"
           }
         }
       ]

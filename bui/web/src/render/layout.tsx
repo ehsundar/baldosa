@@ -2,7 +2,7 @@
  * Layout components: `vstack`, `hstack`, `section`, `list` (with pagination), `row`, `spacer`,
  * `divider`, `card` (bui/docs/server-driven-ui.md §4.2), on shadcn's Item, Card and Separator.
  */
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Badge } from '../components/ui/badge';
 import { Card, CardContent } from '../components/ui/card';
 import {
@@ -50,6 +50,9 @@ export const GAP = {
 const ALIGN = { start: 'items-start', centre: 'items-center', end: 'items-end' } as const;
 const H_ALIGN = { start: 'items-start', centre: 'items-center', end: 'items-end' } as const;
 
+/** Inside a section's box: rows, lists and empty states draw none of their own (one box deep). */
+export const InBox = createContext(false);
+
 export function StackNode({ node }: { node: ComponentOf<'vstack'> | ComponentOf<'hstack'> }) {
   const spacing = enumOr(node.spacing, SPACINGS, 'm');
   const align = enumOr(node.align, ALIGNS, 'start');
@@ -70,6 +73,7 @@ export function StackNode({ node }: { node: ComponentOf<'vstack'> | ComponentOf<
 }
 
 export function SectionNode({ node }: { node: ComponentOf<'section'> }) {
+  const inBox = useContext(InBox);
   const hasChildren = Array.isArray(node.children) && node.children.length > 0;
   return (
     <section className="flex flex-col gap-2">
@@ -77,9 +81,16 @@ export function SectionNode({ node }: { node: ComponentOf<'section'> }) {
         <h2 className="px-1 text-sm font-medium text-muted-foreground">{node.title}</h2>
       )}
       {hasChildren && (
-        <div className="flex flex-col gap-3 rounded-lg border bg-card p-4 text-card-foreground">
-          <BuiChildren nodes={node.children} />
-        </div>
+        <InBox.Provider value={true}>
+          <div
+            className={cn(
+              'flex flex-col gap-4 text-card-foreground',
+              !inBox && 'overflow-hidden rounded-lg border bg-card p-4',
+            )}
+          >
+            <BuiChildren nodes={node.children} />
+          </div>
+        </InBox.Provider>
       )}
       {typeof node.footer === 'string' && (
         <p className="px-1 text-xs text-muted-foreground">{node.footer}</p>
@@ -277,8 +288,18 @@ export function Row({
   );
 }
 
+/** In a box, a row reaches its edges and has no border: the box and the space around it are enough. */
+const BLEED = '-mx-4 -my-3';
+
 export function RowNode({ node }: { node: ComponentOf<'row'> }) {
-  return <Row row={node} variant="outline" />;
+  const inBox = useContext(InBox);
+  return inBox ? (
+    <div className={BLEED}>
+      <Row row={node} />
+    </div>
+  ) : (
+    <Row row={node} variant="outline" />
+  );
 }
 
 /** Skeleton rows shown while a page loads (`placeholder_rows`). */
@@ -299,6 +320,7 @@ export function findList(nodes: unknown, id: string): ComponentOf<'list'> | null
 }
 
 export function ListNode({ node }: { node: ComponentOf<'list'> }) {
+  const inBox = useContext(InBox);
   const { host } = useBuiEnv();
   const [rows, setRows] = useState<RowData[]>(() => (Array.isArray(node.rows) ? node.rows : []));
   const [next, setNext] = useState<string | null>(typeof node.next === 'string' ? node.next : null);
@@ -349,7 +371,7 @@ export function ListNode({ node }: { node: ComponentOf<'list'> }) {
   const placeholders = node.placeholder_rows ?? DEFAULT_PLACEHOLDER_ROWS;
   return (
     <div className="flex flex-col gap-2">
-      <ItemGroup className="rounded-lg border bg-card" aria-busy={loading}>
+      <ItemGroup className={inBox ? BLEED : 'rounded-lg border bg-card'} aria-busy={loading}>
         {rows.map((r, i) => (
           <div key={r.id ?? i}>
             {i > 0 && <ItemSeparator />}

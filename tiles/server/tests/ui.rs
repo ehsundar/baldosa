@@ -249,8 +249,12 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
     // Empty tile.
     let r = get_screen(&app, "/tile/0/0/actions", None).await;
     assert_eq!(r.status, StatusCode::OK);
-    assert_eq!(labels(&r.body["footer"]), ["Sign in to buy"]);
+    assert_eq!(labels(&r.body["footer"]), ["Add your picture"]);
     assert_eq!(r.body["footer"][0]["action"]["type"], "sign_in");
+    assert_eq!(
+        r.body["footer"][0]["action"]["then"]["route"],
+        "/content/new/tiles.ad?then=rental.choose_ad&x=0&y=0"
+    );
     let r = get_screen(&app, "/tile/0/0/actions", Some(&member_cookie)).await;
     assert_eq!(labels(&r.body["footer"]), ["Buy this tile"]);
 
@@ -389,7 +393,7 @@ async fn sign_out_everywhere_ends_every_platform_session(pool: PgPool) {
     let app = router(AppState::new(pool.clone(), c).unwrap()).unwrap();
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
     let me = get_screen(&app, "/me", Some(&ana)).await;
-    assert!(me.body.to_string().contains("Platform account"));
+    assert!(me.body.to_string().contains("Sign out everywhere"));
     let r = action(&app, "session.revoke_all", &ana, json!({})).await;
     assert_eq!(r.body["status"], "ok", "{}", r.body);
     assert_eq!(r.body["then"]["type"], "sign_out");

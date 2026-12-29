@@ -19,9 +19,8 @@ import { useEffect, useId, useLayoutEffect, useReducer, useRef, useState } from 
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { BuiIcon } from '@ehsandar/bui';
 import { useField, type IslandProps } from '@ehsandar/bui';
-import { Badge } from '@ehsandar/bui/components/ui/badge';
 import { Button } from '@ehsandar/bui/components/ui/button';
-import { FieldDescription, FieldError } from '@ehsandar/bui/components/ui/field';
+import { FieldError } from '@ehsandar/bui/components/ui/field';
 import { Spinner } from '@ehsandar/bui/components/ui/spinner';
 import { cn } from '@ehsandar/bui/lib/utils';
 import { bindIslandField, emitIslandField, type IslandField } from './form-link';
@@ -73,6 +72,8 @@ export interface ImageUploadServices {
 
 /** Thumbnail edge in the list, CSS px. */
 const THUMB_CSS_PX = 72;
+/** The tile picture, in CSS px. */
+const HERO_CSS_PX = 256;
 /** Edge of the local crop preview (also feeds the live tile preview until processed), px. */
 const LOCAL_PREVIEW_PX = 256;
 /** Edge a live `tile_preview` draws at, CSS px (`size-48`). */
@@ -522,7 +523,7 @@ export function makeImageUpload(services: ImageUploadServices) {
     const list = items.current;
     const full = list.length >= max;
     const help = `${formatTypes(types)}, up to ${formatBytes(props.max_bytes)} each, at least ${props.min_crop_px} px on the shorter side. The first picture is the tile; drag or use the arrows to reorder.`;
-    const iconButton = 'size-8';
+    const iconButton = 'size-11';
 
     return (
       <div
@@ -532,8 +533,8 @@ export function makeImageUpload(services: ImageUploadServices) {
         aria-describedby={`${id}-help${error !== null ? ` ${id}-error` : ''}`}
         data-invalid={error !== null ? true : undefined}
         className={cn(
-          'flex flex-col gap-3 rounded-lg border border-dashed p-3 transition-colors',
-          dragOver && 'border-brand bg-brand/5',
+          'flex flex-col gap-3 rounded-lg outline-offset-4 transition-colors',
+          dragOver && 'outline-2 outline-brand outline-dashed',
         )}
         onDragOver={(e) => {
           if (dragKey.current !== null || !hasFiles(e)) return;
@@ -551,21 +552,39 @@ export function makeImageUpload(services: ImageUploadServices) {
           void addFiles([...e.dataTransfer.files]);
         }}
       >
-        <div className="flex items-baseline justify-between">
-          <span id={`${id}-label`} className="text-sm font-medium">
-            {props.label}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {list.length} of {max}
-          </span>
-        </div>
+        <span id={`${id}-label`} className="sr-only">
+          {props.label}
+        </span>
+        {list.length === 0 && (
+          // The empty tile itself is the button: as large as the picture that will take its place.
+          <button
+            type="button"
+            id={id}
+            ref={bindInput}
+            disabled={preparing}
+            aria-invalid={error !== null || undefined}
+            className="mx-auto flex aspect-square w-full max-w-64 flex-col items-center justify-center gap-3 border border-dashed border-brand/60 bg-card text-sm font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60 aria-invalid:border-destructive"
+            onClick={() => {
+              openPicker(null);
+            }}
+          >
+            {preparing ? (
+              <Spinner className="size-8" />
+            ) : (
+              <BuiIcon icon="image" className="size-10 text-brand" />
+            )}
+            Add a picture
+          </button>
+        )}
         {list.length > 0 && (
           <ol className="flex flex-col gap-2">
             {list.map((item, index) => {
               const s = item.state;
               const phase = s?.phase ?? 'ready';
               const inFlight = IN_FLIGHT.has(phase);
-              const thumb = urlOf(item, THUMB_CSS_PX);
+              // The tile is shown as large as the empty one was; the others are small rows.
+              const hero = index === 0;
+              const thumb = urlOf(item, hero ? HERO_CSS_PX : THUMB_CSS_PX);
               const status = statusText(item);
               const n = index + 1;
               return (
@@ -573,7 +592,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                   key={item.key}
                   draggable
                   aria-label={`Picture ${n}${index === 0 ? ' (tile)' : ''}`}
-                  className="flex items-center gap-3 rounded-md border bg-card p-2"
+                  className={cn('flex items-center gap-3', hero && 'flex-col gap-2')}
                   onDragStart={(e) => {
                     dragKey.current = item.key;
                     e.dataTransfer.effectAllowed = 'move';
@@ -597,7 +616,10 @@ export function makeImageUpload(services: ImageUploadServices) {
                   }}
                 >
                   <div
-                    className="relative size-[72px] shrink-0 overflow-hidden"
+                    className={cn(
+                      'relative shrink-0 overflow-hidden',
+                      hero ? 'aspect-square w-full max-w-64' : 'size-14',
+                    )}
                     style={{ backgroundColor: item.info?.accent ?? 'var(--muted)' }}
                   >
                     {thumb && (
@@ -611,15 +633,13 @@ export function makeImageUpload(services: ImageUploadServices) {
                       </span>
                     )}
                   </div>
-                  <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <span className="flex items-center gap-2 text-sm font-medium">
-                      Picture {n}
-                      {index === 0 && (
-                        <Badge variant="outline" className="border-info/30 bg-info/10 text-info">
-                          Tile
-                        </Badge>
-                      )}
-                    </span>
+                  <div
+                    className={cn(
+                      'flex min-w-0 flex-col gap-1',
+                      hero ? 'items-center empty:hidden' : 'flex-1',
+                    )}
+                  >
+                    {!hero && <span className="text-sm">Picture {n}</span>}
                     {status !== '' && (
                       <span
                         className={cn(
@@ -641,34 +661,38 @@ export function makeImageUpload(services: ImageUploadServices) {
                     )}
                   </div>
                   <div className="flex shrink-0 items-center">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className={iconButton}
-                      aria-label={`Move picture ${n} earlier`}
-                      title="Move earlier"
-                      disabled={index === 0}
-                      onClick={() => {
-                        move(item.key, index - 1);
-                      }}
-                    >
-                      <ArrowUp />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className={iconButton}
-                      aria-label={`Move picture ${n} later`}
-                      title="Move later"
-                      disabled={index === list.length - 1}
-                      onClick={() => {
-                        move(item.key, index + 1);
-                      }}
-                    >
-                      <ArrowDown />
-                    </Button>
+                    {list.length > 1 && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className={iconButton}
+                          aria-label={`Move picture ${n} earlier`}
+                          title="Move earlier"
+                          disabled={index === 0}
+                          onClick={() => {
+                            move(item.key, index - 1);
+                          }}
+                        >
+                          <ArrowUp />
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className={iconButton}
+                          aria-label={`Move picture ${n} later`}
+                          title="Move later"
+                          disabled={index === list.length - 1}
+                          onClick={() => {
+                            move(item.key, index + 1);
+                          }}
+                        >
+                          <ArrowDown />
+                        </Button>
+                      </>
+                    )}
                     {item.local ? (
                       <Button
                         type="button"
@@ -745,23 +769,28 @@ export function makeImageUpload(services: ImageUploadServices) {
             })}
           </ol>
         )}
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            type="button"
-            id={id}
-            ref={bindInput}
-            variant="outline"
-            disabled={full || preparing}
-            aria-invalid={error !== null || undefined}
-            onClick={() => {
-              openPicker(null);
-            }}
-          >
-            <BuiIcon icon="add" />
-            {list.length === 0 ? 'Add a picture' : 'Add another picture'}
-          </Button>
-          <span className="text-xs text-muted-foreground">or drop or paste one here</span>
-        </div>
+        {list.length > 0 && max > 1 && (
+          <div className="flex items-center justify-center gap-2">
+            <Button
+              type="button"
+              id={id}
+              ref={bindInput}
+              variant="ghost"
+              size="sm"
+              disabled={full || preparing}
+              aria-invalid={error !== null || undefined}
+              onClick={() => {
+                openPicker(null);
+              }}
+            >
+              <BuiIcon icon="add" />
+              Add another picture
+            </Button>
+            <span className="text-xs text-muted-foreground">
+              {list.length} of {max}
+            </span>
+          </div>
+        )}
         <input
           ref={fileInput}
           type="file"
@@ -778,7 +807,10 @@ export function makeImageUpload(services: ImageUploadServices) {
             void addFiles(files, replace);
           }}
         />
-        <FieldDescription id={`${id}-help`}>{help}</FieldDescription>
+        {/* Read aloud; on screen a file that does not fit says why (`checkFile`). */}
+        <p id={`${id}-help`} className="sr-only">
+          {help}
+        </p>
         {error !== null && <FieldError id={`${id}-error`}>{error}</FieldError>}
         {notice && (
           <p className="text-sm text-destructive" role="alert">

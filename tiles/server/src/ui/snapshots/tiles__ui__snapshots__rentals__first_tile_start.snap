@@ -27,12 +27,6 @@ expression: "checked(first_tile::start(&c, &first(Vec::new(), 30)))"
       "text": "It costs 30 coins. You have 30.",
       "style": "body",
       "tone": "default"
-    },
-    {
-      "type": "text",
-      "text": "Add a picture first. You pay on the next screen.",
-      "style": "caption",
-      "tone": "secondary"
     }
   ],
   "footer": [

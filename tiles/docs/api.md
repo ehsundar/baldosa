@@ -149,7 +149,7 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 
 | Route | Screen | Auth |
 |---|---|---|
-| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Buy, Extend, Edit, Report, admin Hide); visitors get "Sign in to buy" on empty tiles | public |
+| `/tile/{x}/{y}/actions` | Viewer-specific toolbar/footer for a tile sheet (Buy, Extend, Edit, Report, admin Hide); on empty tiles, visitors and people who never had one get "Add your picture" | public |
 | `/rent/{x}/{y}` | Rent flow (and renewal of one's own tile): durations, prices, balance. For someone who never had a tile: "Add your picture" ([Coins §6.2](coins-and-rentals.md#62-the-first-tile)) | member |
 | `/rent/{x}/{y}/with/{listing_id}` | The first tile's second step: the ad as others will see it, the price, "Put it on the wall" | member |
 | `/content/…` | An ad's sheet, editor, list and picker: CMS screens through the gateway's `cms_content` mount (`/content/documents/{id}`, `…/edit`, `/content/new/tiles.ad`, `/content/mine/tiles.ad`, `/content/pick/tiles.ad?then=rental.attach_ad&rental_id=…`), [Content templates §6](../../cms/docs/content-templates.md#6-mounts) | per template |

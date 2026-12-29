@@ -6,8 +6,11 @@ expression: "checked(first_tile::confirm(&c, &first(ads, 30), &ad))"
   "bui": "1.5",
   "id": "first_tile",
   "route": "/rent/3/-4/with/01930000-0000-7000-8000-0000000001f5",
-  "title": "Put it on the wall",
+  "title": "Tile 3, -4",
   "presentation": "push",
+  "detents": [
+    "large"
+  ],
   "refresh": {
     "keys": [
       "tile:3:-4",
@@ -17,59 +20,33 @@ expression: "checked(first_tile::confirm(&c, &first(ads, 30), &ad))"
   },
   "body": [
     {
+      "type": "embed",
+      "route": "/content/documents/01930000-0000-7000-8000-0000000001f5",
+      "fallback": {
+        "type": "text",
+        "text": "Old studio",
+        "style": "caption",
+        "tone": "secondary"
+      }
+    },
+    {
       "type": "key_value",
       "items": [
-        {
-          "label": "Tile",
-          "value": {
-            "type": "text",
-            "value": "3, -4"
-          }
-        },
         {
           "label": "On the wall",
           "value": {
             "type": "text",
-            "value": "30 days, until 31 Dec 2026"
+            "value": "until 31 Dec 2026"
           }
         },
         {
-          "label": "Price",
+          "label": "Your coins",
           "value": {
             "type": "coins",
             "value": 30
           }
-        },
-        {
-          "label": "Left after",
-          "value": {
-            "type": "coins",
-            "value": 0
-          }
         }
       ]
-    },
-    {
-      "type": "section",
-      "title": "What people see",
-      "children": [
-        {
-          "type": "embed",
-          "route": "/content/documents/01930000-0000-7000-8000-0000000001f5",
-          "fallback": {
-            "type": "text",
-            "text": "Old studio",
-            "style": "caption",
-            "tone": "secondary"
-          }
-        }
-      ]
-    },
-    {
-      "type": "text",
-      "text": "When it ends, you have 3 days to keep it before anyone else can buy it. Coins are not refunded.",
-      "style": "caption",
-      "tone": "secondary"
     },
     {
       "type": "form",

@@ -16,7 +16,6 @@ expression: "checked(wallet::screen(Some(0), &wallet::Passes::default(),\nwallet
   "body": [
     {
       "type": "section",
-      "title": "Balance",
       "children": [
         {
           "type": "coin_amount",

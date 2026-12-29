@@ -39,6 +39,17 @@ fn choose(kind: &str, x: i32, y: i32) -> String {
     format!("/content/{kind}/tiles.ad?then=rental.choose_ad&x={x}&y={y}")
 }
 
+/// The CMS's form for a first picture, which leads to [`confirm`].
+pub fn new_ad_route(x: i32, y: i32) -> String {
+    choose("new", x, y)
+}
+
+/// How long a new person's welcome coins pay for a first tile: `None` when they do not.
+pub fn free_days(config: &Config) -> Option<u32> {
+    let days = config.pricing.first_tile_days;
+    (days != 0 && config.coins.welcome_bonus >= price(config)).then_some(days)
+}
+
 fn price(config: &Config) -> i64 {
     rental_price(config.pricing.first_tile_days, config.pricing.coins_per_day).unwrap_or_default()
 }
@@ -90,7 +101,6 @@ pub fn start(config: &Config, v: &FirstTile) -> Screen {
             body.push(text(format!("It costs {}.", rent::coin_count(price(config)))).into())
         }
     }
-    body.push(caption("Add a picture first. You pay on the next screen.").into());
     let s = base(v, format!("/rent/{}/{}", v.x, v.y)).title(format!("Tile {}, {}", v.x, v.y));
     let add = Action::navigate(choose("new", v.x, v.y));
     match v.ads.iter().find(|a| a.moderation != "hidden") {
@@ -128,41 +138,22 @@ pub fn confirm(config: &Config, v: &FirstTile, ad: &OwnListing) -> Screen {
     let short = too_few(config, v);
     let can_pay = short.is_none();
     body.extend(short);
-    let mut facts = vec![
-        (
-            "Tile".to_owned(),
-            DisplayValue::text(format!("{}, {}", v.x, v.y)),
-        ),
-        (
-            "On the wall".to_owned(),
-            DisplayValue::text(match until {
-                Some(t) => format!("{}, until {t}", day_count(days)),
-                None => day_count(days),
-            }),
-        ),
-        ("Price".to_owned(), DisplayValue::coins(price)),
-    ];
-    if let Some(b) = v.balance.filter(|b| *b >= price) {
-        facts.push(("Left after".to_owned(), DisplayValue::coins(b - price)));
-    }
-    body.push(key_value(facts).into());
+    // The picture first: it is what they are deciding about.
     body.push(
-        section(
-            "What people see",
-            ui![embed(
-                format!("/content/documents/{}", ad.id),
-                caption(ad.title.clone())
-            )],
+        embed(
+            format!("/content/documents/{}", ad.id),
+            caption(ad.title.clone()),
         )
         .into(),
     );
-    body.push(
-        caption(format!(
-            "When it ends, you have {} to keep it before anyone else can buy it. Coins are not refunded.",
-            day_count(config.pricing.grace_days)
-        ))
-        .into(),
-    );
+    let mut facts = vec![(
+        "On the wall".to_owned(),
+        DisplayValue::text(until.map_or_else(|| day_count(days), |t| format!("until {t}"))),
+    )];
+    if let Some(b) = v.balance {
+        facts.push(("Your coins".to_owned(), DisplayValue::coins(b)));
+    }
+    body.push(key_value(facts).into());
     body.push(
         form(
             FORM,
@@ -177,7 +168,8 @@ pub fn confirm(config: &Config, v: &FirstTile, ad: &OwnListing) -> Screen {
         .into(),
     );
     let s = base(v, confirm_route(v.x, v.y, ad.id))
-        .title("Put it on the wall")
+        .detents([bui::Detent::Large])
+        .title(format!("Tile {}, {}", v.x, v.y))
         .body(body);
     if !can_pay {
         return s;

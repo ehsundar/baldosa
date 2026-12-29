@@ -236,6 +236,18 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     let app = launch_app(&pool);
     let (ana, ana_id) = sign_in(&app, "ana@example.com").await;
 
+    // On the wall, a free tile offers it at once.
+    let s = screen(&app, "/tile/3/-4/actions", Some(&ana)).await;
+    assert!(
+        s.body.to_string().contains("Free for 30 days."),
+        "{}",
+        s.body
+    );
+    assert_eq!(
+        s.body["footer"][0]["action"]["route"],
+        "/content/new/tiles.ad?then=rental.choose_ad&x=3&y=-4"
+    );
+
     // First the picture: no length, no form that pays.
     let s = screen(&app, "/rent/3/-4", Some(&ana)).await;
     assert_eq!(s.body["id"], "first_tile", "{}", s.body);
@@ -288,6 +300,18 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     // The next tile is an ordinary one, with a length to choose.
     let s = screen(&app, "/rent/0/0", Some(&ana)).await;
     assert_eq!(s.body["id"], "rent");
+    let s = screen(&app, "/tile/0/0/actions", Some(&ana)).await;
+    assert_eq!(s.body["footer"][0]["label"], "Buy this tile");
+    // An ad she comes with is chosen in the menu.
+    let second = common::draft_listing(&pool, ana_id, "Second", &[image]).await;
+    let s = screen(&app, &format!("/rent/0/0/with/{second}"), Some(&ana)).await;
+    assert!(
+        s.body
+            .to_string()
+            .contains(&format!("\"value\":\"{second}\"")),
+        "{}",
+        s.body
+    );
     grant(&pool, ana_id, 7).await;
     let r = action(
         &app,

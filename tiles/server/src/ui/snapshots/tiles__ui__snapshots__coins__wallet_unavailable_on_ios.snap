@@ -16,7 +16,6 @@ expression: "checked(wallet::screen(None, &wallet::Passes::default(), None,))"
   "body": [
     {
       "type": "section",
-      "title": "Balance",
       "children": [
         {
           "type": "text",

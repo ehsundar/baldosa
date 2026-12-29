@@ -265,6 +265,7 @@ pub async fn new_document(ctx: &Ctx, template_id: &str) -> Result<Screen, ApiErr
     let mut form = render::form_of(
         ctx.config(),
         t,
+        t.new_fields(),
         &Params::new(),
         &std::collections::HashMap::new(),
         vec![("template".to_owned(), FormValue::Text(t.id.clone()))],
@@ -300,6 +301,7 @@ pub async fn edit_document(ctx: &Ctx, doc_id: Uuid) -> Result<Screen, ApiError> 
     let form = render::form_of(
         ctx.config(),
         t,
+        t.form_fields(),
         &validate::to_params(t, &doc.data),
         &images,
         vec![

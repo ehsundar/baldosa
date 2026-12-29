@@ -260,8 +260,11 @@ function CropContent({
       <DialogHeader>
         <DialogTitle>{request.title}</DialogTitle>
         <DialogDescription id={helpId}>
-          Drag to move the picture, scroll or pinch to zoom. With the keyboard: arrow keys move, +
-          and − zoom, Home resets.
+          Drag to move, pinch or scroll to zoom.
+          <span className="sr-only">
+            {' '}
+            With the keyboard: arrow keys move, + and − zoom, Home resets.
+          </span>
         </DialogDescription>
       </DialogHeader>
       <div className="aspect-square w-full overflow-hidden rounded-md bg-black">

@@ -70,6 +70,8 @@ pub struct RentView {
     pub balance: Option<i64>,
     /// Archived listings the viewer may show on a new rental.
     pub archived: Vec<OwnListing>,
+    /// The one they came with (`/rent/{x}/{y}/with/{listing_id}`), chosen already in the menu.
+    pub chosen: Option<Uuid>,
     /// The viewer's unused passes (all kinds).
     pub passes: Vec<PassBalance>,
     pub now: OffsetDateTime,
@@ -150,6 +152,7 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
                 listing_title,
                 balance,
                 archived,
+                chosen: p.path("listing_id").ok().and_then(|id| id.parse().ok()),
                 passes,
                 now,
             },
@@ -252,7 +255,7 @@ pub fn use_pass_label(kind: PassKind, passes: &[PassBalance]) -> String {
 }
 
 /// The optional menu of the viewer's ads not on a tile, to show on a new rental.
-fn listing_choice(archived: &[OwnListing]) -> Option<Component> {
+fn listing_choice(archived: &[OwnListing], chosen: Option<Uuid>) -> Option<Component> {
     if archived.is_empty() {
         return None;
     }
@@ -269,7 +272,11 @@ fn listing_choice(archived: &[OwnListing]) -> Option<Component> {
     Some(
         choice(LISTING_ID, "Show on the tile", options)
             .style(ChoiceStyle::Menu)
-            .value("")
+            .value(
+                chosen
+                    .filter(|c| archived.iter().any(|a| a.id == *c))
+                    .map_or_else(String::new, |c| c.to_string()),
+            )
             .into(),
     )
 }
@@ -281,6 +288,7 @@ pub fn rent_pass_form(
     y: i32,
     passes: &[PassBalance],
     archived: &[OwnListing],
+    chosen: Option<Uuid>,
     resets_on: ResetsOn<'_>,
 ) -> Form {
     let mut children: Vec<Component> = vec![
@@ -289,7 +297,7 @@ pub fn rent_pass_form(
         hidden(Y, y).into(),
         hidden(PAY_WITH, PAY_WITH_PASS).into(),
     ];
-    children.extend(listing_choice(archived));
+    children.extend(listing_choice(archived, chosen));
     form(RENT_PASS_FORM, children).on_submit(Action::submit("rental.create"))
 }
 
@@ -312,6 +320,7 @@ pub fn rent_form(
     x: i32,
     y: i32,
     archived: &[OwnListing],
+    chosen: Option<Uuid>,
     resets_on: ResetsOn<'_>,
 ) -> Form {
     let mut children: Vec<Component> = vec![
@@ -319,7 +328,7 @@ pub fn rent_form(
         hidden(X, x).into(),
         hidden(Y, y).into(),
     ];
-    children.extend(listing_choice(archived));
+    children.extend(listing_choice(archived, chosen));
     form(RENT_FORM, children).on_submit(Action::submit("rental.create"))
 }
 
@@ -427,7 +436,7 @@ fn free(config: &Config, v: &RentView, s: Screen) -> Screen {
             section(
                 "Use a pass",
                 ui![
-                    rent_pass_form(v.x, v.y, &tile_passes, &v.archived, &resets_on),
+                    rent_pass_form(v.x, v.y, &tile_passes, &v.archived, v.chosen, &resets_on),
                     button(
                         use_pass_label(PassKind::Tile, &tile_passes),
                         Action::submit_form("rental.create", RENT_PASS_FORM)
@@ -442,7 +451,14 @@ fn free(config: &Config, v: &RentView, s: Screen) -> Screen {
     body.push(
         section(
             "Buy",
-            ui![rent_form(config, v.x, v.y, &v.archived, &resets_on)],
+            ui![rent_form(
+                config,
+                v.x,
+                v.y,
+                &v.archived,
+                v.chosen,
+                &resets_on
+            )],
         )
         .into(),
     );

@@ -348,9 +348,7 @@ pub async fn run(
                 .filter(|t| t.space == app && t.policy.create == Create::Member)
                 .ok_or(ActionError::Api(ApiError::NotFound))?;
             let id = create(&ctx.state, t, Some(user), None, &params).await?;
-            let done = ActionResult::ok()
-                .toast(format!("{} saved.", t.name), Tone::Positive)
-                .invalidate([super::list_key(&t.id)]);
+            let done = ActionResult::ok().invalidate([super::list_key(&t.id)]);
             Ok(match text(&params, "then") {
                 Some(then) if !then.starts_with("content.") && !then.is_empty() => {
                     let mut a = Action::call(then.to_owned()).param("document_id", id.to_string());
@@ -361,7 +359,10 @@ pub async fn run(
                     }
                     done.then(a)
                 }
-                _ => done.then(Action::navigate(format!("/content/documents/{id}"))),
+                // On its own, the save is the news; with a `then`, what comes next is.
+                _ => done
+                    .toast(format!("{} saved.", t.name), Tone::Positive)
+                    .then(Action::navigate(format!("/content/documents/{id}"))),
             })
         }
         "content.document.save" => {

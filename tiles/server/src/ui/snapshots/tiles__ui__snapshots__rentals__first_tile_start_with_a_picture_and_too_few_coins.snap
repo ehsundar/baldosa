@@ -37,12 +37,6 @@ expression: "checked(first_tile::start(&c, &first(ads, 5)))"
       }
     },
     {
-      "type": "text",
-      "text": "Add a picture first. You pay on the next screen.",
-      "style": "caption",
-      "tone": "secondary"
-    },
-    {
       "type": "section",
       "children": [
         {

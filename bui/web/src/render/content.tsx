@@ -148,7 +148,7 @@ export function ColourSwatchNode({ node }: { node: ComponentOf<'colour_swatch'> 
 
 export function EmptyStateNode({ node }: { node: ComponentOf<'empty_state'> }) {
   return (
-    <Empty className="border border-dashed">
+    <Empty>
       <EmptyHeader>
         {knownIcon(node.icon) && (
           <EmptyMedia variant="icon">

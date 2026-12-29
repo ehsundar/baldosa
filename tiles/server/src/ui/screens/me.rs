@@ -55,18 +55,7 @@ pub fn screen(config: &Config, user: &SessionUser) -> Screen {
                 .into(),
         );
     }
-    let mut body = vec![
-        section("Profile", profile).into(),
-        group(places).into(),
-        section(
-            "Account",
-            ui![row("Platform account")
-                .icon(Icon::User)
-                .subtitle("One name, picture and sign-in for every baldosa.app app.")],
-        )
-        .footer("Signing out everywhere ends your sessions on every device and app.")
-        .into(),
-    ];
+    let mut body = vec![group(profile).into(), group(places).into()];
     if user.is_admin() || config.dev_auth {
         body.push(
             section(

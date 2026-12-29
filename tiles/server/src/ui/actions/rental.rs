@@ -199,7 +199,7 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         };
         if pay_with == PayWith::Coins
             && let Some(r) =
-                rent_form(config, 0, 0, &[], &|_| None).invalid_result(&values, FIX_FIELDS)
+                rent_form(config, 0, 0, &[], None, &|_| None).invalid_result(&values, FIX_FIELDS)
         {
             return Ok(r);
         }
@@ -236,8 +236,8 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                 Ok(h) => h,
                 Err(r) => return Ok(r),
             };
-            if let Some(r) =
-                rent_pass_form(0, 0, &held, &[], &|_| None).invalid_result(&values, FIX_FIELDS)
+            if let Some(r) = rent_pass_form(0, 0, &held, &[], None, &|_| None)
+                .invalid_result(&values, FIX_FIELDS)
             {
                 return Ok(r);
             }

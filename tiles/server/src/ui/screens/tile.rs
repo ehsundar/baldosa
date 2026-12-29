@@ -7,7 +7,7 @@
 //!
 //! | Viewer | Empty tile | Occupied tile |
 //! |---|---|---|
-//! | Visitor | footer: "Sign in to buy" (`sign_in`, then the buy flow) | nothing |
+//! | Visitor | "Your picture here", footer: "Add your picture" (`sign_in`, then the new-ad form) | nothing |
 //! | Member | footer: "Buy this tile" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
 //! | Owner | — | toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Extend → `/rent/{x}/{y}` |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
@@ -68,7 +68,23 @@ pub fn build_actions<'a>(
                 ));
             }
         }
-        Ok(actions_screen(x, y, occupant, ctx.viewer.as_ref()))
+        let config = ctx.config();
+        let first = match &ctx.viewer {
+            Some(v) if occupant.is_none() => {
+                let db = &ctx.state.db;
+                let passes = crate::passes::balances(db, v.user_id).await?;
+                super::rent::is_first_tile(db, config, v.user_id, &passes).await?
+            }
+            _ => false,
+        };
+        Ok(actions_screen(
+            x,
+            y,
+            occupant,
+            ctx.viewer.as_ref(),
+            first,
+            super::first_tile::free_days(config),
+        ))
     })
 }
 
@@ -121,26 +137,51 @@ pub fn held_screen(
         .footer(footer)
 }
 
-/// The viewer-specific part of the sheet for canonical tile `(x, y)` (pure: snapshot-tested).
+/// What a free tile says to someone new: `days`, when their welcome coins pay for them.
+fn free_here(days: Option<u32>) -> EmptyState {
+    let s = empty_state("Your picture here").icon(Icon::Image);
+    match days {
+        Some(d) => s.message(format!("Free for {}.", tiles_core::passes::day_count(d))),
+        None => s,
+    }
+}
+
+/// The viewer-specific part of the sheet for canonical tile `(x, y)` (pure: snapshot-tested). `first`:
+/// the viewer never had a tile; `first_days`: how long the welcome coins pay for one, if they do.
 pub fn actions_screen(
     x: i32,
     y: i32,
     occupant: Option<Occupant>,
     viewer: Option<&SessionUser>,
+    first: bool,
+    first_days: Option<u32>,
 ) -> Screen {
     let rent = format!("/rent/{x}/{y}");
     let screen = Screen::sheet("tile_actions", format!("/tile/{x}/{y}/actions"))
         .refresh_on([Key::tile(x, y)]);
     let Some(o) = occupant else {
-        return screen.footer(match viewer {
-            None => ui![button(
-                "Sign in to buy",
-                Action::sign_in(Some(Action::navigate(rent)))
+        // Someone new goes straight to their picture; the coins come after it (`first_tile`).
+        let add = Action::navigate(super::first_tile::new_ad_route(x, y));
+        return match viewer {
+            _ if first && viewer.is_some() => {
+                screen
+                    .body(ui![free_here(first_days)])
+                    .footer(ui![button("Add your picture", add)
+                        .icon(Icon::Image)
+                        .primary()])
+            }
+            None => screen.body(ui![free_here(first_days)]).footer(ui![button(
+                "Add your picture",
+                Action::sign_in(Some(add))
             )
-            .icon(Icon::SignIn)
-            .primary()],
-            Some(_) => ui![button("Buy this tile", Action::navigate(rent)).primary()],
-        });
+            .icon(Icon::Image)
+            .primary()]),
+            Some(_) => screen
+                .body(ui![empty_state("This tile is free").icon(Icon::Image)])
+                .footer(ui![
+                    button("Buy this tile", Action::navigate(rent)).primary()
+                ]),
+        };
     };
     let Some(user) = viewer else {
         return screen;

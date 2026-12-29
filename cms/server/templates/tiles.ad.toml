@@ -39,7 +39,7 @@ lines = 5
 [[fields]]
 name = "link_url"
 type = "url"
-label = "Website"
+label = "Link (optional)"
 max_len = 2048
 
 [[fields]]
@@ -56,8 +56,13 @@ label = "Tile colour"
 help = "Leave empty to use your first picture's colour."
 
 [form]
-preview = { island = "tile_preview", image = "images", title = "title", accent = "accent" }
 tips = "blocks/listing-tips"
+
+# A first ad is a picture and a name, and a link if there is one. Text, contact and colour are on "Edit".
+[form.new]
+fields = ["images", "title", "link_url"]
+title = "Add your picture"
+submit_label = "Continue"
 
 [[view]]
 node = "hero"

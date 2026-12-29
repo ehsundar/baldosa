@@ -179,6 +179,10 @@ tile_image = "images[0]"     # image id + accent colour once ready
 accent = "accent"
 ```
 
+`[form.new]` makes the form of a **new** document shorter than the edit form: `fields` (every required one among them),
+`title` instead of "New ad" and `submit_label` instead of "Save"; it shows no tips. Baldosa's ad asks for a picture, a title and
+a link, and leaves the text, the contact and the colour to *Edit*.
+
 ### 2.2 Example: a task's body
 
 ```toml

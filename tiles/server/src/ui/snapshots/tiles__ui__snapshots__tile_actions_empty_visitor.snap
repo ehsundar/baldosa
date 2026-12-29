@@ -1,6 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(tile::actions_screen(3, -4, None, None))"
+expression: "checked(tile::actions_screen(3, -4, None, None, false, Some(30)))"
 ---
 {
   "bui": "1.5",
@@ -16,19 +16,27 @@ expression: "checked(tile::actions_screen(3, -4, None, None))"
       "tile:3:-4"
     ]
   },
+  "body": [
+    {
+      "type": "empty_state",
+      "icon": "image",
+      "title": "Your picture here",
+      "message": "Free for 30 days."
+    }
+  ],
   "footer": [
     {
       "type": "button",
-      "label": "Sign in to buy",
+      "label": "Add your picture",
       "style": "primary",
       "action": {
         "type": "sign_in",
         "then": {
           "type": "navigate",
-          "route": "/rent/3/-4"
+          "route": "/content/new/tiles.ad?then=rental.choose_ad&x=3&y=-4"
         }
       },
-      "icon": "sign_in"
+      "icon": "image"
     }
   ]
 }

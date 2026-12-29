@@ -148,6 +148,7 @@ async fn edit(ctx: &Ctx, place: &Place, id: Uuid) -> Result<Screen, ApiError> {
     let form = render::form_of(
         ctx.config(),
         t,
+        t.form_fields(),
         &values,
         &images,
         vec![
@@ -200,6 +201,7 @@ async fn new(
     let form = render::form_of(
         ctx.config(),
         t,
+        t.new_fields(),
         &Params::new(),
         &HashMap::new(),
         extra,

@@ -16,6 +16,22 @@ The system has three layers, and code may only use the layer below it:
    (`bui/web/src/render/`), built only from tokens. App shells, islands and screens use components and
    tokens, and never hard-code a colour, radius, size or shadow.
 
+## Principles
+
+What every screen is checked against. A screen that breaks one is changed, not explained.
+
+1. **The wall comes first.** Whoever opens Baldosa sees the tiles and nothing that asks for something. Signing in comes up when
+   someone wants a tile, never before.
+2. **One thing to do on a screen.** One main button, in gold, always in view. If a second thing matters as much, it is another screen.
+3. **Show the picture, not a description of it.** The tile on the wall, the crop, the icon. Words only where a picture cannot say it.
+4. **Say it once.** No title that repeats the button, no help text for what is obvious, no heading over a single thing.
+5. **One box deep.** A card never sits in a card. Related things are held together by the space around them, not by a border.
+6. **Space has three steps:** 8 px inside a thing, 16 px between things, 24 px between groups. Anything else is a mistake.
+7. **Three sizes of text:** a title, the text, and a quiet small one. Weight and colour do the rest.
+8. **Made for a thumb.** Everything to press is at least 44 px high and in the lower half of a phone's screen where it can be.
+9. **Ask late, ask little.** Only what the next step needs. Everything optional is behind "More", closed.
+10. **End where people wanted to be.** After a job is done, show its result, not a list or a receipt.
+
 ## 1. Brand
 
 | Input | Becomes | Used for |
@@ -61,7 +77,7 @@ shadcn components are added with `pnpm -C bui/web ui:add <name>` and imported wi
 renderer maps BUI onto them: `row` / `list` → Item (a checkbox row's box beside its button, never inside),
 `section` → a muted heading over a bordered card, `empty_state` → Empty, `banner` → Alert, `choice` →
 ToggleGroup (segmented) / RadioGroup cards (list) / Select (menu), `toggle` → Switch, `menu` → DropdownMenu,
-confirmations → AlertDialog, toasts → Sonner (at the top: at the bottom they lie over a sheet's main button). `progress` is drawn from tokens (its tone, or `--brand`, over the
+inside a section's box, rows, lists and empty states draw no box of their own (`InBox`), confirmations → AlertDialog, toasts → Sonner (at the top: at the bottom they lie over a sheet's main button). `progress` is drawn from tokens (its tone, or `--brand`, over the
 same colour at 20 %). The shared app shell adds a sidebar (wide) or top bar and
 bottom nav (narrow), sheets (right ≥ 900 px, bottom below) and full-screen dialogs.
 

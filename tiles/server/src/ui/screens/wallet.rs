@@ -132,16 +132,13 @@ pub fn screen(balance: Option<i64>, passes: &Passes<'_>, wallet_url: Option<&str
         None => caption("Your balance can't be shown right now. Try again shortly.").into(),
     };
     let mut body: Vec<Component> = vec![
-        section(
-            "Balance",
-            ui![
-                amount,
-                super::cms_copy(
-                    "about-coins",
-                    caption("Coins have no cash value. They can only be spent on tiles."),
-                ),
-            ],
-        )
+        group(ui![
+            amount,
+            super::cms_copy(
+                "about-coins",
+                caption("Coins have no cash value. They can only be spent on tiles."),
+            ),
+        ])
         .into(),
     ];
     body.extend(passes_section(passes.held, passes.buy));

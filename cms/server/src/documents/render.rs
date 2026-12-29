@@ -457,6 +457,7 @@ fn input(config: &Config, f: &Field, values: &Params) -> Component {
 pub fn form_of(
     config: &Config,
     template: &Template,
+    fields: Vec<&Field>,
     values: &Params,
     images: &HashMap<Uuid, ImageRow>,
     extra: Vec<(String, FormValue)>,
@@ -501,7 +502,7 @@ pub fn form_of(
             .into(),
         );
     }
-    for f in template.form_fields() {
+    for f in fields {
         children.push(input(config, f, values));
     }
     form(FORM, children).on_submit(Action::submit(action_id))
@@ -532,7 +533,9 @@ pub fn editor_screen(
         );
     }
     body.push(form.into());
-    if let Some(tips) = &template.form.tips {
+    // A new document's short form is all there is to do on its screen.
+    let new = template.form.new.as_ref().filter(|_| doc.is_none());
+    if let Some(tips) = template.form.tips.as_ref().filter(|_| new.is_none()) {
         body.push(
             section(
                 "Tips",
@@ -579,8 +582,12 @@ pub fn editor_screen(
     let title = if doc.is_some() {
         format!("Edit {}", template.noun())
     } else {
-        format!("New {}", template.noun())
+        new.map_or_else(|| format!("New {}", template.noun()), |n| n.title.clone())
     };
+    let submit = new
+        .map(|n| n.submit_label.clone())
+        .or_else(|| template.form.submit_label.clone())
+        .unwrap_or_else(|| "Save".into());
     let mut s = Screen::push(
         if doc.is_some() {
             "content_edit"
@@ -590,14 +597,13 @@ pub fn editor_screen(
         route,
     )
     .title(title)
+    // All of the form in view, also beside a phone's keyboard.
+    .detents([bui::Detent::Large])
     .refresh_on(refresh)
     .body(body)
-    .footer(ui![button(
-        template.form.submit_label.clone().unwrap_or("Save".into()),
-        Action::submit_form(action_id, FORM)
-    )
-    .primary()
-    .icon(Icon::Check)]);
+    .footer(ui![button(submit, Action::submit_form(action_id, FORM))
+        .primary()
+        .icon(Icon::Check)]);
     if let Some(r) = view_route {
         s = s.toolbar(ui![icon_button(
             Icon::Image,

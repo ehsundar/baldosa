@@ -210,8 +210,9 @@ sequenceDiagram
 Someone who has never had a tile gets a path of its own on a free tile (`ui/screens/first_tile.rs`), in this
 order: sign in, a picture, then coins.
 
-1. `/rent/{x}/{y}` says what they get and offers *Add your picture*: the CMS's new-ad form with
-   `then=rental.choose_ad`. If they made an ad before and left, it offers that one first.
+1. The free tile's sheet says "Your picture here. Free for 30 days." and *Add your picture* opens the CMS's new-ad form
+   with `then=rental.choose_ad` (visitors sign in on the way). `/rent/{x}/{y}` is the same step for whoever opens it by its
+   address, or made an ad before and left: it offers that one first.
 2. `rental.choose_ad` leads to `/rent/{x}/{y}/with/{ad}`: the ad as others will see it, the price, and one button.
 3. The button is an ordinary `rental.create` with `listing_id`, so the hold, the capture, the caps and the ledger
    are those of every purchase. Then the wall flies to the tile (`grid_focus`).

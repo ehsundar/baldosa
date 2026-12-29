@@ -1,6 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(tile::actions_screen(3, -4, None, Some(&u)))"
+expression: "checked(tile::actions_screen(3, -4, None, Some(&u), false, Some(30)))"
 ---
 {
   "bui": "1.5",
@@ -16,6 +16,13 @@ expression: "checked(tile::actions_screen(3, -4, None, Some(&u)))"
       "tile:3:-4"
     ]
   },
+  "body": [
+    {
+      "type": "empty_state",
+      "icon": "image",
+      "title": "This tile is free"
+    }
+  ],
   "footer": [
     {
       "type": "button",

@@ -110,18 +110,52 @@ fn occupant(owner: Uuid) -> Option<Occupant> {
 
 #[test]
 fn tile_actions_empty_visitor() {
-    insta::assert_json_snapshot!(checked(tile::actions_screen(3, -4, None, None)));
+    insta::assert_json_snapshot!(checked(tile::actions_screen(
+        3,
+        -4,
+        None,
+        None,
+        false,
+        Some(30)
+    )));
+}
+
+#[test]
+fn tile_actions_empty_newcomer() {
+    let u = user(false);
+    insta::assert_json_snapshot!(checked(tile::actions_screen(
+        3,
+        -4,
+        None,
+        Some(&u),
+        true,
+        Some(30)
+    )));
 }
 
 #[test]
 fn tile_actions_empty_member() {
     let u = user(false);
-    insta::assert_json_snapshot!(checked(tile::actions_screen(3, -4, None, Some(&u))));
+    insta::assert_json_snapshot!(checked(tile::actions_screen(
+        3,
+        -4,
+        None,
+        Some(&u),
+        false,
+        Some(30)
+    )));
 }
 
 #[test]
 fn tile_actions_occupied_visitor() {
-    insta::assert_json_snapshot!(checked(tile::actions_screen(3, -4, occupant(id(2)), None)));
+    insta::assert_json_snapshot!(checked(tile::actions_screen(
+        3,
+        -4,
+        occupant(id(2)),
+        None,
+        false,
+        None
+    )));
 }
 
 #[test]
@@ -131,7 +165,9 @@ fn tile_actions_occupied_member() {
         3,
         -4,
         occupant(id(2)),
-        Some(&u)
+        Some(&u),
+        false,
+        None
     )));
 }
 
@@ -142,7 +178,9 @@ fn tile_actions_owner() {
         3,
         -4,
         occupant(u.user_id),
-        Some(&u)
+        Some(&u),
+        false,
+        None
     )));
 }
 
@@ -153,7 +191,9 @@ fn tile_actions_admin() {
         3,
         -4,
         occupant(id(2)),
-        Some(&u)
+        Some(&u),
+        false,
+        None
     )));
 }
 
@@ -164,7 +204,9 @@ fn tile_actions_admin_owner() {
         3,
         -4,
         occupant(u.user_id),
-        Some(&u)
+        Some(&u),
+        false,
+        None
     )));
 }
 
@@ -586,6 +628,7 @@ mod rentals {
                     accent: None,
                 },
             ],
+            chosen: None,
             passes: Vec::new(),
             now: NOW,
         }
