@@ -25,6 +25,8 @@ http://localhost:8000 {
 	import cms_content /tiles tiles host.docker.internal:8082 host.docker.internal:8084
 	import messaging_inbox /tiles tiles host.docker.internal:8082 host.docker.internal:8088
 	import authed_api /tiles/api tiles host.docker.internal:8082 host.docker.internal:8080
+	# The front door is the wall. Not permanent: browsers would remember it for good.
+	redir / /tiles/ 302
 	redir /tiles /tiles/ 308
 	handle /tiles/* {
 		reverse_proxy host.docker.internal:5173

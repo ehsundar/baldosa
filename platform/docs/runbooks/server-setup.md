@@ -107,7 +107,7 @@ is a follow-up), `SSH_DEPLOY_KEY` (a dedicated key, its public half in that user
 
 ## 5. Final checks [human]
 
-- [ ] `platform smoke` on the VM passes; `https://baldosa.app/` shows the landing page and
+- [ ] `platform smoke` on the VM passes; `https://baldosa.app/` opens the wall, `/apps/` shows every app and
       `https://baldosa.app/tiles/` loads the app.
 - [ ] Sign-in works (Google, through `/auth/login?app=tiles`); your account is admin.
 - [ ] `https://cdn.baldosa.app/world.json` is served with `access-control-allow-origin: https://baldosa.app` (else `just r2-apply`); an uploaded picture lands in `baldosa-private/incoming/`, is processed, and its variants appear under `baldosa-public/i/…`.

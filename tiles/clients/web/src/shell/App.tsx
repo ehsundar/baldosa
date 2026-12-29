@@ -1,6 +1,6 @@
 /**
  * Baldosa's view: the full-viewport wall (a WebGL2 canvas the controller draws on), the BUI screen
- * stack over it (`Panel`), the dock (Wall, My tiles, Wallet, Profile — or Sign in), toasts and
+ * stack over it (`Panel`), the dock (Wall, My tiles, Wallet, Profile; signed in only), toasts and
  * confirmations. All behaviour is in `ShellController`; this only draws its snapshot.
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
@@ -60,7 +60,7 @@ export function App() {
         className="block size-full cursor-grab touch-none outline-none active:cursor-grabbing"
       />
       <a
-        href="/"
+        href="/apps/"
         aria-label="Baldosa, all apps"
         className="absolute top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg shadow-md outline-offset-2"
       >
@@ -111,8 +111,9 @@ export function App() {
 }
 
 function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellController }) {
-  if (!snap.ready || !snap.authKnown) return null;
   const user = snap.user;
+  // Visitors see the wall and nothing else: they sign in when they want a tile (or on the apps page).
+  if (!snap.ready || !user) return null;
   const tab = (
     id: TabId,
     label: string,
@@ -126,10 +127,9 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
       aria-current={snap.activeTab === id ? 'page' : undefined}
       aria-label={aria}
       title={aria ?? label}
-      className="flex min-w-16 flex-col items-center gap-1 rounded-lg px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground [@media(pointer:coarse)]:min-h-11"
+      className="flex min-w-15 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground [@media(pointer:coarse)]:min-h-11"
       onClick={() => {
-        if (id === 'sign_in') controller.navigator?.signIn(null);
-        else controller.openTab(route);
+        controller.openTab(route);
       }}
     >
       {icon}
@@ -148,43 +148,37 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
     >
       <div className="flex items-center gap-1 rounded-2xl border bg-background/90 p-1 shadow-lg backdrop-blur">
         {tab('wall', 'Wall', <BuiIcon icon="grid" className="size-5" />, null)}
-        {user ? (
-          <>
-            {tab('tiles', 'My tiles', <BuiIcon icon="image" className="size-5" />, MY_TILES_ROUTE)}
-            {tab('wallet', 'Wallet', <BuiIcon icon="wallet" className="size-5" />, WALLET_ROUTE)}
-            {snap.unread !== null &&
-              tab(
-                'inbox',
-                'Inbox',
-                <span className="relative">
-                  <BuiIcon icon="bell" className="size-5" />
-                  {snap.unread > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.625rem] leading-none font-semibold text-white"
-                    >
-                      {unreadLabel(snap.unread)}
-                    </span>
-                  )}
-                </span>,
-                INBOX_ROUTE,
-                snap.unread > 0 ? `Inbox, ${snap.unread} unread` : undefined,
+        {tab('tiles', 'My tiles', <BuiIcon icon="image" className="size-5" />, MY_TILES_ROUTE)}
+        {tab('wallet', 'Wallet', <BuiIcon icon="wallet" className="size-5" />, WALLET_ROUTE)}
+        {snap.unread !== null &&
+          tab(
+            'inbox',
+            'Inbox',
+            <span className="relative">
+              <BuiIcon icon="bell" className="size-5" />
+              {snap.unread > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.625rem] leading-none font-semibold text-primary-foreground"
+                >
+                  {unreadLabel(snap.unread)}
+                </span>
               )}
-            {tab(
-              'profile',
-              'Profile',
-              <span
-                aria-hidden="true"
-                className="grid size-5 place-items-center rounded-full bg-brand text-[0.6rem] font-semibold text-white"
-              >
-                {initials(user.display_name)}
-              </span>,
-              PROFILE_ROUTE,
-              `Your profile (${user.display_name})`,
-            )}
-          </>
-        ) : (
-          tab('sign_in', 'Sign in', <BuiIcon icon="sign_in" className="size-5" />, null)
+            </span>,
+            INBOX_ROUTE,
+            snap.unread > 0 ? `Inbox, ${snap.unread} unread` : undefined,
+          )}
+        {tab(
+          'profile',
+          'Profile',
+          <span
+            aria-hidden="true"
+            className="grid size-5 place-items-center rounded-full bg-brand text-[0.6rem] font-semibold text-primary-foreground"
+          >
+            {initials(user.display_name)}
+          </span>,
+          PROFILE_ROUTE,
+          `Your profile (${user.display_name})`,
         )}
       </div>
     </nav>

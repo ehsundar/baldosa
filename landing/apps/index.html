@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Baldosa</title>
+  <title>Baldosa, all apps</title>
   <meta name="description" content="Small apps on one platform.">
   <meta name="theme-color" content="#0B1310">
   <link rel="icon" href="/favicon.ico" sizes="32x32">
@@ -26,6 +26,8 @@
     a:hover img + span, a:focus-visible img + span { color: var(--gold); text-decoration: underline; text-underline-offset: 0.2em; }
     a img { width: 2.25rem; height: 2.25rem; }
     a span:last-child { color: var(--muted); margin-left: auto; text-align: right; }
+    .sign-in { margin: 1.5rem 0 0; }
+    .sign-in a { display: inline-block; color: var(--gold); }
   </style>
 </head>
 <body>
@@ -37,6 +39,11 @@
       <li><a href="/todos/"><img src="/icons/app/todos.svg" alt=""><span>Tasks</span><span>a task manager</span></a></li>
       <li><a href="/c/"><img src="/icons/app/blog.svg" alt=""><span>Blog</span><span>notes on how this is built</span></a></li>
     </ul>
+    <p class="sign-in" id="sign-in" hidden><a href="/auth/login?app=tiles&amp;return_to=%2Ftiles%2F">Sign in</a></p>
   </main>
+  <script>
+    // The session of every app (identity/docs/identity.md §4): offer to sign in only without one.
+    try { document.getElementById('sign-in').hidden = localStorage.getItem('baldosa.session') !== null; } catch { /* storage is off */ }
+  </script>
 </body>
 </html>

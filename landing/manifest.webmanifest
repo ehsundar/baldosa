@@ -4,7 +4,7 @@
   "short_name": "Baldosa",
   "description": "Baldosa, Tasks and the blog, in one app.",
   "lang": "en-GB",
-  "start_url": "/",
+  "start_url": "/tiles/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0B1310",

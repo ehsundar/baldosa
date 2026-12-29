@@ -472,7 +472,7 @@ run() {
 
 smoke() {
     local path failed=0 app list
-    local -a served paths=(/tiles/ /todos/ /c/ /admin/ /)
+    local -a served paths=(/tiles/ /todos/ /c/ /admin/ /apps/)
     [[ -e "$bin_root/current/baldosa" ]] || die "no release of the binary yet"
     list="$(served_apps "$bin_root/current/baldosa")"
     read -ra served <<<"$list"

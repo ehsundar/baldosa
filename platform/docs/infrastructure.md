@@ -31,7 +31,8 @@ R2. The deploy workflow builds binaries and web builds, copies them to the VM as
 | `baldosa.app/mosaic/api/*` | `forward_auth` → `identity` `:8082/verify`, then `mosaic` on `127.0.0.1:8092`, prefix stripped; devices send `X-Mosaic-Device` instead of an access token | mosaic's API ([Pairing](../../mosaic/docs/pairing.md)) |
 | `baldosa.app/mosaic/*` | static `/srv/www/mosaic/current` (SPA) | mosaic's website |
 | `baldosa.app/messaging/hooks/*`, `baldosa.app/messaging/u/*` | `messaging` on `127.0.0.1:8088` as `/hooks/…`, `/u/…`, **no `forward_auth`** (`messaging_public`: the provider's signature, or the link's token, is the check) | Resend's webhooks; unsubscribe links |
-| `baldosa.app/*` (anything else) | static `/srv/www/landing/current` | The landing page ([`landing/`](../../landing)) |
+| `baldosa.app/` | redirect (302) to `/tiles/` | The front door is the wall |
+| `baldosa.app/*` (anything else) | static `/srv/www/landing/current` | The page with every app, `/apps/`, and the site's icons and fonts ([`landing/`](../../landing)) |
 | `www.baldosa.app` | `308` to `baldosa.app` | |
 | `cdn.baldosa.app` | R2 bucket `baldosa-public` custom domain | All public reads, a folder per app ([ADR-0039](../../docs/adr/0039-platform-buckets-with-a-folder-per-app.md)): `tiles/` (`world.json`, chunks, tile documents, images), `cms/` (pictures), `mosaic/` (the device's apps) |
 | `vpn.ehsandar.dev` | VM public IP, **DNS only** (not proxied) | Owner's personal WireGuard VPN, UDP 51820; see [`platform/vpn/`](../vpn/README.md) and [ADR-0014](../../docs/adr/0014-wireguard-vpn-on-the-vm.md) |
