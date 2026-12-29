@@ -4,7 +4,7 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-38**
+**Next number: B-39**
 
 ## Doing
 
@@ -13,6 +13,7 @@ Nothing.
 ## Waiting on the owner
 
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
+- **B-38** · tiles · the live flow is walked once on an iPhone with a real Google account that never had a tile
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
@@ -29,7 +30,6 @@ Nothing.
 ## Next
 
 - **B-13** · tiles, identity · the missing rate limits are enforced, before sign-up is advertised
-- **B-33** · tiles, cms · the new-ad form on a phone: "Add a picture" is below the fold, the title is only asked for after Save, and it says "ad", not "picture"
 - **B-14** · web · Tasks, CMS, store, admin and mosaic's website have tests for what they decide themselves, starting with the CMS
 - **B-15** · todos · task descriptions use the new editor ([ADR-0062](adr/0062-one-editor-in-bui.md))
 - **B-16** · platform · the device's tests also run in the release on GitHub, not only in `just ci`
