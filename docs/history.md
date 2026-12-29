@@ -6,6 +6,13 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## Sheets and taps as an iPhone does them — 2026-12-29 (v0.1.28)
+
+From the owner's first try on an iPhone. In every app bottom sheets slide, follow the finger, close when pulled down, and keep their header while the
+content scrolls beneath it. On the wall a tap zooms in while the tiles are too small to tell apart, a tap beside a sheet closes it, and the wall goes on
+under Safari's bars. A link needs no `https://`, and an opened one says `utm_source=baldosa`. Tried in the iOS Simulator (the wall and its sheets) and in
+a browser at phone size (the form, Tasks). Not checked: a real iPhone, the installed app, and the sheets with the on-screen keyboard open.
+
 ## What the first walk through the picture flow showed — 2026-12-29 (v0.1.27)
 
 The whole flow was walked in the installed app in the iOS Simulator, locally and with the development sign-in. Fixed after it: the fields of *Add your
