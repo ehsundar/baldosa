@@ -37,7 +37,13 @@ import {
   type ColourDraw,
   type LiftInput,
 } from './renderer';
-import { summariseFrameTimes } from './view';
+import {
+  TAP_ZOOM_DP,
+  TAP_ZOOM_REPEAT_MS,
+  firstViewScale,
+  summariseFrameTimes,
+  tapOpens,
+} from './view';
 import { WorldSource } from './world-source';
 
 /** How often (at most) the wanted chunk / image sets are recomputed while the camera moves. */
@@ -66,7 +72,8 @@ export interface WallOptions {
   readonly fetchFn: typeof fetch;
   /** The selected tile changed (tap, deep link, Escape). `byUser` is false for programmatic changes. */
   readonly onSelect?: (selection: TileSelection | null, byUser: boolean) => void;
-  /** The canonical tile under the viewport centre changed. */
+  /** A tap, before the wall acts on it; `true` when it is used up (it closed a sheet over the wall). */
+  readonly onTap?: () => boolean;
   /** The centre tile or the zoom (tile size in whole dp) changed. */
   readonly onViewChange?: (centre: Tile, zoomDp: number) => void;
   /** A user-facing status line (e.g. the wall could not be loaded), or `null` when all is well. */
@@ -108,6 +115,8 @@ export class Wall {
   private requestedZoomDp: number | null = null;
   private lastStats: FrameStats = { lod: null, chunksDrawn: 0, imagesDrawn: 0 };
   private initialScaleApplied = false;
+  /** When a tap last zoomed in (`performance.now()`). */
+  private tapZoomedAt = Number.NEGATIVE_INFINITY;
   private disposed = false;
   /** Chunk versions announced by `ActionResult.published`, ahead of `world.json` (`"cx,cy"` → version). */
   private readonly published = new Map<string, number>();
@@ -285,7 +294,7 @@ export class Wall {
     const t = this.opts.config.grid.lod_thresholds_px;
     let scale = this.camera.target.scale;
     if (zoom === 'overview') scale = ((t[0] ?? 1) * OVERVIEW_THRESHOLD_FRACTION) / this.dpr;
-    else if (zoom === 'medium') scale = (t[Math.min(1, t.length - 1)] ?? 1) / this.dpr;
+    else if (zoom === 'medium') scale = firstViewScale(t, this.dpr);
     else if (zoom === 'close') scale = this.camera.zoomRange.max;
     this.camera.animateTo(
       { x: c.x + 0.5, y: c.y + 0.5, scale },
@@ -480,17 +489,31 @@ export class Wall {
     if (this.initialScaleApplied || !this.world || !(this.cssSize.width > 0)) return;
     this.initialScaleApplied = true;
     const t = this.opts.config.grid.lod_thresholds_px;
-    const midPx = t[Math.min(1, t.length - 1)] ?? 1;
     const cam = this.camera.camera;
-    const scale = this.requestedZoomDp ?? midPx / this.dpr;
+    const scale = this.requestedZoomDp ?? firstViewScale(t, this.dpr);
     this.requestedZoomDp = null;
     this.camera.jumpTo({ x: cam.x, y: cam.y, scale });
   }
 
   private handleTap(x: number, y: number): void {
+    if (this.opts.onTap?.()) return;
     const bounds = this.world?.bounds;
     if (!bounds) return;
-    const hit = hitTest(bounds, this.camera.camera, this.cssSize, x, y);
+    const camera = this.camera.camera;
+    const now = performance.now();
+    const sinceZoom = now - this.tapZoomedAt;
+    if (!tapOpens(camera.scale, sinceZoom)) {
+      // Too small to tell what is there: go closer, with the same spot under the finger.
+      if (sinceZoom >= TAP_ZOOM_REPEAT_MS) this.tapZoomedAt = now;
+      this.select(null, true);
+      if (camera.scale < TAP_ZOOM_DP) {
+        this.camera.animateZoom(TAP_ZOOM_DP / camera.scale, x, y, now);
+        this.requestFrame();
+        this.scheduleWanted();
+      }
+      return;
+    }
+    const hit = hitTest(bounds, camera, this.cssSize, x, y);
     const tile = { x: hit.x, y: hit.y };
     if (this.selected?.x === tile.x && this.selected.y === tile.y) {
       this.select(null, true);
@@ -574,8 +597,8 @@ export class Wall {
 
   /**
    * Advances the lift animation and describes the lifted tile: the tile under the hover point rises
-   * (`LIFT_MS`), and settles back when the pointer leaves it. Tiles smaller than `LIFT_MIN_TILE_DP`
-   * never lift.
+   * (`LIFT_MS`), and settles back when the pointer leaves it. Tiles too small to
+   * open on a tap (`tapOpens`) never lift.
    */
   private liftFrame(
     bounds: Bounds,
@@ -585,7 +608,7 @@ export class Wall {
   ): { input: LiftInput | null; animating: boolean } {
     const dt = this.liftTime === null ? 0 : now - this.liftTime;
     this.liftTime = now;
-    const point = camera.scale >= LIFT_MIN_TILE_DP ? this.hoverPoint : null;
+    const point = tapOpens(camera.scale) ? this.hoverPoint : null;
     const hit = point ? hitTest(bounds, camera, this.cssSize, point.x, point.y) : null;
     const under = hit ? { x: hit.x, y: hit.y } : null;
     const sameTile =
@@ -752,8 +775,6 @@ export class Wall {
 
 /** Duration of the lift (and of settling back), in ms. */
 const LIFT_MS = 140;
-/** Tiles smaller than this (dp) do not lift: too small to read as a raised tile. */
-const LIFT_MIN_TILE_DP = 16;
 
 function imageKey(imageId: string, level: number): string {
   return `${imageId}/${level}`;

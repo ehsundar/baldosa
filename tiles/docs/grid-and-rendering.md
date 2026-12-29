@@ -219,7 +219,7 @@ profiled and fixed together:
 | Uniforms | Camera transform (centre, scale, viewport), world-copy offset, grid-line alpha. |
 | Draw order | Background → colour layer → image layer → grid lines → lifted tile → selection highlight. |
 | Tile shape | Rounded corners: radius = 10 % of the tile size, at most 10 dp, so tiny tiles stay square. The colour and image fragment shaders compute an anti-aliased rounded-box coverage and blend (premultiplied alpha). Costs about 10–15 % frame time in the synthetic benchmark. |
-| Lifted tile | The tile under a hovering mouse or pen, or under a finger resting on the wall (cancelled once the finger pans or pinches), is drawn again on top in one quad: up to 8 % larger, raised by 4 % of a tile, lit faintly from above, over a soft shadow 7 % lower. It eases in and out over 140 ms; tiles under 16 dp never lift. An empty tile lifts as a slightly lighter square. |
+| Lifted tile | The tile under a hovering mouse or pen, or under a finger resting on the wall (cancelled once the finger pans or pinches), is drawn again on top in one quad: up to 8 % larger, raised by 4 % of a tile, lit faintly from above, over a soft shadow 7 % lower. It eases in and out over 140 ms; tiles too small to open on a tap (§7.1) never lift. An empty tile lifts as a slightly lighter square. |
 | Upload | Images are decoded off the main thread (`createImageBitmap` / ImageIO), then uploaded to their atlas slot. Max N uploads per frame to avoid jank. |
 | Frame loop | Render only when dirty (gesture, inertia, new texture, new chunk). Idle = zero GPU work. |
 | Precision | Camera in `f64` on the CPU; shaders receive positions relative to the camera, so `f32` precision suffices. |
@@ -272,10 +272,18 @@ tile    = canonical( floor(world_x), floor(world_y) )
 ```
 
 A tap selects that tile and opens the detail sheet. A drag beyond a few dp is a pan, never a tap.
+On the web, a tap on tiles smaller than 32 dp (`TAP_OPENS_DP`) opens nothing: it zooms in to 64 dp (`TAP_ZOOM_DP`) with the
+same spot under the finger, where pictures are clear and a second tap opens the tile. The second tap of a double tap opens
+nothing either. The first view is never below 32 dp, so there a tap always opens. The device has the same rule with its own sizes (§7.4).
 
 Zooming to `s'` around a focal point `(fx, fy)` keeps the world point under it fixed: compute `world_x`
 as above with the old `s`, then `camera.x' = world_x − (fx − Vw/2) / s'` (likewise `y`). `s'` is clamped
 to `[s_min, s_max]` first.
+
+While a sheet is open over the wall (screens under 900 px), a tap on the wall closes it and does nothing else.
+
+On an iPhone the wall runs on under Safari's bars, which blur it (`shell/under-bars.ts`): the canvas is a part of the page, 100 px taller than
+the visible screen at both ends, and the page rests scrolled by 100 px. Taps there are Safari's, so those tiles have to be moved first.
 
 ### 7.2 Deep links
 

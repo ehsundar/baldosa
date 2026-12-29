@@ -55,6 +55,16 @@ export function onWallUrl(path: string = appLocation.pathname): boolean {
   return path === '/' || parseDeepLinkPath(path) !== null;
 }
 
+/** On a phone a tap beside an open sheet closes it, and does nothing else: whether this one did. */
+export function tapBesideSheet(
+  wide: boolean,
+  nav: Pick<Navigator, 'top' | 'closeAll'> | null,
+): boolean {
+  if (wide || !nav?.top) return false;
+  nav.closeAll();
+  return true;
+}
+
 /** How long the tile sheet waits for the tile's chunk before showing an error. */
 export const TILE_CHUNK_WAIT_MS = 8000;
 
@@ -218,6 +228,7 @@ export class ShellController {
       onSelect: (selection, byUser) => {
         this.handleSelect(selection, byUser);
       },
+      onTap: () => tapBesideSheet(this.snapshot.wide, this.navigator),
       onViewChange: (centre, zoomDp) => {
         this.centre = centre;
         // Only a wall address follows the view: a screen's URL (also while it is still loading after a

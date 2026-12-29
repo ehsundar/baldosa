@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { Entry } from './navigator';
 import { Router, URL_UPDATE_THROTTLE_MS, readRoute } from './router';
 
 function fakeHistory(path: string, search = '') {
@@ -148,5 +149,19 @@ describe('wall URLs', () => {
     expect(onWallUrl('/@3,-4,48z')).toBe(true);
     expect(onWallUrl('/rent/-1/-2')).toBe(false);
     expect(onWallUrl('/wallet')).toBe(false);
+  });
+});
+
+describe('a tap beside a sheet', () => {
+  it('only closes the sheet on a phone; beside a side panel it is a tap on the wall', async () => {
+    const { tapBesideSheet } = await import('./controller');
+    const closeAll = vi.fn();
+    const open = { top: {} as Entry, closeAll };
+    expect(tapBesideSheet(true, open)).toBe(false);
+    expect(tapBesideSheet(false, { top: null, closeAll })).toBe(false);
+    expect(tapBesideSheet(false, null)).toBe(false);
+    expect(closeAll).not.toHaveBeenCalled();
+    expect(tapBesideSheet(false, open)).toBe(true);
+    expect(closeAll).toHaveBeenCalledTimes(1);
   });
 });

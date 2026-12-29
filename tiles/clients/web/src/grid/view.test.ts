@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { drawingBufferSize, gridLineAlpha, gridLineWidthPx, summariseFrameTimes } from './view';
+import {
+  TAP_ZOOM_DP,
+  drawingBufferSize,
+  firstViewScale,
+  gridLineAlpha,
+  gridLineWidthPx,
+  summariseFrameTimes,
+  tapOpens,
+} from './view';
 import { tileCornerPx } from './renderer';
 
 describe('grid lines', () => {
@@ -59,5 +67,29 @@ describe('tileCornerPx', () => {
     expect(tileCornerPx(400, 1)).toBe(10);
     expect(tileCornerPx(400, 2)).toBe(20);
     expect(tileCornerPx(4, 2)).toBeCloseTo(0.4);
+  });
+});
+
+describe('a tap on the wall', () => {
+  it('opens tiles from 32 dp on, and a tap that zoomed in leads there', () => {
+    expect(tapOpens(4)).toBe(false);
+    expect(tapOpens(31.4)).toBe(false);
+    expect(tapOpens(31.6)).toBe(true); // the address says 32z
+    expect(tapOpens(TAP_ZOOM_DP)).toBe(true);
+  });
+
+  it('opens nothing with the second half of a double tap that zoomed in', () => {
+    expect(tapOpens(TAP_ZOOM_DP, 200)).toBe(false);
+    expect(tapOpens(TAP_ZOOM_DP, 400)).toBe(true);
+    expect(tapOpens(4, 400)).toBe(false);
+  });
+
+  it('opens a tile in the first view on every screen density', () => {
+    expect(firstViewScale([24, 96, 384], 1)).toBe(96);
+    expect(firstViewScale([24, 96, 384], 2)).toBe(48);
+    expect(firstViewScale([24, 96, 384], 3)).toBe(32);
+    for (const dpr of [1, 1.5, 2, 2.625, 3, 3.5, 4]) {
+      expect(tapOpens(firstViewScale([24, 96, 384], dpr))).toBe(true);
+    }
   });
 });

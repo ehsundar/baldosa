@@ -29,6 +29,7 @@ import {
   type TabId,
 } from './controller';
 import { Panel } from './Panel';
+import { BLEED_PX, useWallUnderBars } from './under-bars';
 
 export function App() {
   const { confirm, dialog } = useConfirm();
@@ -36,6 +37,7 @@ export function App() {
   const controller = useMemo(() => new ShellController({ confirm, toast: showToast }), [confirm]);
   const snap = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const canvas = useRef<HTMLCanvasElement | null>(null);
+  const underBars = useWallUnderBars();
 
   useEffect(() => {
     if (canvas.current) void controller.boot(canvas.current);
@@ -52,25 +54,27 @@ export function App() {
   );
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-[var(--wall)]">
+    // No box around it all: the wall may belong to the page while everything over it stays put.
+    <>
       <canvas
         ref={canvas}
         aria-label="Baldosa wall"
         tabIndex={0}
-        className="block size-full cursor-grab touch-none outline-none active:cursor-grabbing"
+        className={cn(
+          'block w-full cursor-grab touch-none bg-[var(--wall)] outline-none active:cursor-grabbing',
+          underBars ? 'absolute top-0 left-0' : 'fixed inset-0 h-full',
+        )}
+        style={underBars ? { height: `calc(100dvh + ${2 * BLEED_PX}px)` } : undefined}
       />
       <a
         href="/apps/"
         aria-label="Baldosa, all apps"
-        className="absolute top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg shadow-md outline-offset-2"
+        className="fixed top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg shadow-md outline-offset-2"
       >
         <BrandMark className="size-9" />
       </a>
       {snap.error !== null && (
-        <div
-          className="pointer-events-none absolute inset-0 grid place-items-center p-8"
-          role="alert"
-        >
+        <div className="pointer-events-none fixed inset-0 grid place-items-center p-8" role="alert">
           <Card className="pointer-events-auto max-w-sm text-center">
             <CardContent className="flex flex-col items-center gap-4">
               <p className="text-sm">{snap.error}</p>
@@ -106,7 +110,7 @@ export function App() {
       )}
       {dialog}
       <Toaster />
-    </div>
+    </>
   );
 }
 
@@ -141,7 +145,7 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
       aria-label="Main"
       inert={snap.sheetOpen}
       className={cn(
-        'absolute bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 -translate-x-1/2 transition-all duration-300',
+        'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 -translate-x-1/2 transition-all duration-300',
         snap.sidePanelOpen ? 'left-[calc((100%-min(28rem,100%))/2)]' : 'left-1/2',
         snap.sheetOpen && 'pointer-events-none translate-y-[150%] opacity-0',
       )}

@@ -71,3 +71,23 @@ export function summariseFrameTimes(samples: readonly number[]): {
     maxMs: sorted[sorted.length - 1] ?? 0,
   };
 }
+
+/** Tiles at least this large (dp) open on a tap, and lift under a pointer. A tap on smaller ones zooms in. */
+export const TAP_OPENS_DP = 32;
+/** The tile size (dp) a tap on small tiles zooms to: large enough to see what a picture is. */
+export const TAP_ZOOM_DP = 64;
+/** Another tap this soon after one that zoomed belongs to it (a double tap), and opens nothing. */
+export const TAP_ZOOM_REPEAT_MS = 350;
+
+/**
+ * Whether a tap opens a tile of this size (dp; rounded, like the zoom in the address), this long after a
+ * tap that zoomed in. One that does not zooms in.
+ */
+export function tapOpens(scale: number, sinceZoomMs = Number.POSITIVE_INFINITY): boolean {
+  return Math.round(scale) >= TAP_OPENS_DP && sinceZoomMs >= TAP_ZOOM_REPEAT_MS;
+}
+
+/** Tile size (dp) of the first view: the L1/L2 boundary, but never so small that a tap would not open one. */
+export function firstViewScale(thresholdsPx: readonly number[], dpr: number): number {
+  return Math.max(TAP_OPENS_DP, (thresholdsPx[Math.min(1, thresholdsPx.length - 1)] ?? 1) / dpr);
+}
