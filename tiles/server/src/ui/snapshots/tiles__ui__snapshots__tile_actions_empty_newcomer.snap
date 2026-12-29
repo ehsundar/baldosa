@@ -1,6 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(tile::actions_screen(3, -4, None, Some(&u), true, Some(30)))"
+expression: "checked(tile::actions_screen(3, -4, None, Some(&u),\nSome(tile::Newcomer::Picture), Some(30)))"
 ---
 {
   "bui": "1.5",
@@ -21,7 +21,7 @@ expression: "checked(tile::actions_screen(3, -4, None, Some(&u), true, Some(30))
       "type": "empty_state",
       "icon": "image",
       "title": "Your picture here",
-      "message": "Free for 30 days."
+      "message": "Your first tile is free for 30 days."
     }
   ],
   "footer": [

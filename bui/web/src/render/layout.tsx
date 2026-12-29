@@ -290,11 +290,13 @@ export function Row({
 
 /** In a box, a row reaches its edges and has no border: the box and the space around it are enough. */
 const BLEED = '-mx-4 -my-3';
+/** Rows next to each other touch and do not overlap: less than half the box's gap (`gap-4`). */
+const ROW_BLEED = '-mx-4 -my-2';
 
 export function RowNode({ node }: { node: ComponentOf<'row'> }) {
   const inBox = useContext(InBox);
   return inBox ? (
-    <div className={BLEED}>
+    <div className={ROW_BLEED}>
       <Row row={node} />
     </div>
   ) : (

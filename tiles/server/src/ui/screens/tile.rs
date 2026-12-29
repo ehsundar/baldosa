@@ -69,20 +69,16 @@ pub fn build_actions<'a>(
             }
         }
         let config = ctx.config();
-        let first = match &ctx.viewer {
-            Some(v) if occupant.is_none() => {
-                let db = &ctx.state.db;
-                let passes = crate::passes::balances(db, v.user_id).await?;
-                super::rent::is_first_tile(db, config, v.user_id, &passes).await?
-            }
-            _ => false,
+        let newcomer = match &ctx.viewer {
+            Some(v) if occupant.is_none() => newcomer(ctx, v.user_id).await?,
+            _ => None,
         };
         Ok(actions_screen(
             x,
             y,
             occupant,
             ctx.viewer.as_ref(),
-            first,
+            newcomer,
             super::first_tile::free_days(config),
         ))
     })
@@ -137,23 +133,57 @@ pub fn held_screen(
         .footer(footer)
 }
 
+/// Someone signed in who never had a tile, by where the free tile's button takes them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Newcomer {
+    /// Straight to the picture: their coins pay for it.
+    Picture,
+    /// To `/rent/{x}/{y}`, which says what is missing, or offers the ad they made before.
+    Start,
+}
+
+async fn newcomer(ctx: &UiCtx, user: uuid::Uuid) -> Result<Option<Newcomer>, ApiError> {
+    let (db, config) = (&ctx.state.db, ctx.config());
+    let passes = crate::passes::balances(db, user).await?;
+    if !super::rent::is_first_tile(db, config, user, &passes).await? {
+        return Ok(None);
+    }
+    let unused = crate::repo::listings::archived_of(db, user, OffsetDateTime::now_utc(), 1).await?;
+    // A wallet that does not answer is no reason to promise anything.
+    let pays = ctx
+        .state
+        .wallet
+        .balance(user)
+        .await
+        .is_ok_and(|b| b >= super::first_tile::price(config));
+    Ok(Some(if pays && unused.is_empty() {
+        Newcomer::Picture
+    } else {
+        Newcomer::Start
+    }))
+}
+
 /// What a free tile says to someone new: `days`, when their welcome coins pay for them.
 fn free_here(days: Option<u32>) -> EmptyState {
     let s = empty_state("Your picture here").icon(Icon::Image);
     match days {
-        Some(d) => s.message(format!("Free for {}.", tiles_core::passes::day_count(d))),
+        // True for everyone who reads it, also a member who is signed out.
+        Some(d) => s.message(format!(
+            "Your first tile is free for {}.",
+            tiles_core::passes::day_count(d)
+        )),
         None => s,
     }
 }
 
-/// The viewer-specific part of the sheet for canonical tile `(x, y)` (pure: snapshot-tested). `first`:
-/// the viewer never had a tile; `first_days`: how long the welcome coins pay for one, if they do.
+/// The viewer-specific part of the sheet for canonical tile `(x, y)` (pure: snapshot-tested). `first_days`:
+/// how long the welcome coins pay for one, if they do.
 pub fn actions_screen(
     x: i32,
     y: i32,
     occupant: Option<Occupant>,
     viewer: Option<&SessionUser>,
-    first: bool,
+    newcomer: Option<Newcomer>,
     first_days: Option<u32>,
 ) -> Screen {
     let rent = format!("/rent/{x}/{y}");
@@ -162,21 +192,22 @@ pub fn actions_screen(
     let Some(o) = occupant else {
         // Someone new goes straight to their picture; the coins come after it (`first_tile`).
         let add = Action::navigate(super::first_tile::new_ad_route(x, y));
-        return match viewer {
-            _ if first && viewer.is_some() => {
-                screen
-                    .body(ui![free_here(first_days)])
-                    .footer(ui![button("Add your picture", add)
-                        .icon(Icon::Image)
-                        .primary()])
-            }
-            None => screen.body(ui![free_here(first_days)]).footer(ui![button(
-                "Add your picture",
-                Action::sign_in(Some(add))
-            )
-            .icon(Icon::Image)
-            .primary()]),
-            Some(_) => screen
+        let picture = |action| {
+            button("Add your picture", action)
+                .icon(Icon::Image)
+                .primary()
+        };
+        return match (viewer, newcomer) {
+            (None, _) => screen
+                .body(ui![free_here(first_days)])
+                .footer(ui![picture(Action::sign_in(Some(add)))]),
+            (Some(_), Some(Newcomer::Picture)) => screen
+                .body(ui![free_here(first_days)])
+                .footer(ui![picture(add)]),
+            (Some(_), Some(Newcomer::Start)) => screen
+                .body(ui![free_here(None)])
+                .footer(ui![picture(Action::navigate(rent))]),
+            (Some(_), None) => screen
                 .body(ui![empty_state("This tile is free").icon(Icon::Image)])
                 .footer(ui![
                     button("Buy this tile", Action::navigate(rent)).primary()

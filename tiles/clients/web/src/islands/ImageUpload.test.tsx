@@ -260,4 +260,16 @@ describe('image upload island', () => {
     await flush();
     expect(media.image.mock.calls.length).toBe(calls);
   });
+
+  it('is one large button while empty, and gets the focus back when the last picture goes', async () => {
+    const { show } = setUp();
+    show(['a']);
+    await flush();
+    expect(dom.queryByRole('button', { name: 'Add a picture' })).toBeNull();
+    // Nothing to reorder with one picture.
+    expect(dom.queryByRole('button', { name: 'Move picture 1 later' })).toBeNull();
+    await userEvent.click(dom.getByRole('button', { name: 'Remove picture 1' }));
+    await flush();
+    expect(document.activeElement).toBe(dom.getByRole('button', { name: 'Add a picture' }));
+  });
 });

@@ -50,7 +50,7 @@ pub fn free_days(config: &Config) -> Option<u32> {
     (days != 0 && config.coins.welcome_bonus >= price(config)).then_some(days)
 }
 
-fn price(config: &Config) -> i64 {
+pub(super) fn price(config: &Config) -> i64 {
     rental_price(config.pricing.first_tile_days, config.pricing.coins_per_day).unwrap_or_default()
 }
 
@@ -154,6 +154,13 @@ pub fn confirm(config: &Config, v: &FirstTile, ad: &OwnListing) -> Screen {
         facts.push(("Your coins".to_owned(), DisplayValue::coins(b)));
     }
     body.push(key_value(facts).into());
+    body.push(
+        caption(format!(
+            "After that you have {} to keep it. Coins are not refunded.",
+            day_count(config.pricing.grace_days)
+        ))
+        .into(),
+    );
     body.push(
         form(
             FORM,

@@ -77,9 +77,10 @@ shadcn components are added with `pnpm -C bui/web ui:add <name>` and imported wi
 renderer maps BUI onto them: `row` / `list` → Item (a checkbox row's box beside its button, never inside),
 `section` → a muted heading over a bordered card, `empty_state` → Empty, `banner` → Alert, `choice` →
 ToggleGroup (segmented) / RadioGroup cards (list) / Select (menu), `toggle` → Switch, `menu` → DropdownMenu,
-inside a section's box, rows, lists and empty states draw no box of their own (`InBox`), confirmations → AlertDialog, toasts → Sonner (at the top: at the bottom they lie over a sheet's main button). `progress` is drawn from tokens (its tone, or `--brand`, over the
+confirmations → AlertDialog, toasts → Sonner (at the top: at the bottom they lie over a sheet's main button). `progress` is drawn from tokens (its tone, or `--brand`, over the
 same colour at 20 %). The shared app shell adds a sidebar (wide) or top bar and
-bottom nav (narrow), sheets (right ≥ 900 px, bottom below) and full-screen dialogs.
+bottom nav (narrow), sheets (right ≥ 900 px, bottom below) and full-screen dialogs. Inside a section's box, rows, lists
+and empty states draw no box of their own (`InBox`).
 
 Rules:
 
@@ -117,7 +118,7 @@ Check a document drawn as paper too after changing the system.
 
 Baldosa keeps the wall under everything, so it has its own shell built from the package's pieces
 (`tiles/clients/web/src/shell/`): a **dock** centred at the bottom — Wall, My tiles, Wallet and Profile (the
-member's initials) when signed in; Wall and Sign in otherwise — and a **panel** over the wall: a side panel at
+member's initials), for people who are signed in; visitors see only the wall and the logo — and a **panel** over the wall: a side panel at
 ≥ 900 px, a bottom sheet with medium / large detents below (drag the handle, or scroll up to open it fully),
 a full layer for `root` and `full_screen` screens. The panel is not modal: the wall stays usable beside it.
 On narrow screens the dock steps aside while a bottom sheet is open; on wide screens it centres in the space

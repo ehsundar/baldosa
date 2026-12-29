@@ -239,7 +239,9 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     // On the wall, a free tile offers it at once.
     let s = screen(&app, "/tile/3/-4/actions", Some(&ana)).await;
     assert!(
-        s.body.to_string().contains("Free for 30 days."),
+        s.body
+            .to_string()
+            .contains("Your first tile is free for 30 days."),
         "{}",
         s.body
     );
@@ -334,7 +336,10 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
     let image = ready_image(&pool, ana_id, "#3B82F6").await;
     let ad = common::draft_listing(&pool, ana_id, "Ana", &[image]).await;
 
-    // Her picture is waiting: one tap to the paying screen.
+    // Her picture is waiting: the wall leads to the screen that offers it, not to a new form.
+    let s = screen(&app, "/tile/1/1/actions", Some(&ana)).await;
+    assert_eq!(s.body["footer"][0]["action"]["route"], "/rent/1/1");
+    // One tap to the paying screen.
     let s = screen(&app, "/rent/1/1", Some(&ana)).await;
     let with = format!("/rent/1/1/with/{ad}");
     assert_eq!(s.body["footer"][0]["action"]["route"], with.as_str());
@@ -360,6 +365,11 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
 
     // Someone without the coins is told before adding a picture.
     fake_wallet::current().fund(ana_id, 0);
+    let (cleo, cleo_id) = sign_in(&app, "cleo@example.com").await;
+    fake_wallet::current().fund(cleo_id, 0);
+    let s = screen(&app, "/tile/2/2/actions", Some(&cleo)).await;
+    assert_eq!(s.body["footer"][0]["action"]["route"], "/rent/2/2");
+    assert!(!s.body.to_string().contains("free for"), "{}", s.body);
     let s = screen(&app, "/rent/2/2", Some(&ana)).await;
     let text = s.body.to_string();
     assert!(

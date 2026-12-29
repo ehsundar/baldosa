@@ -332,7 +332,6 @@ impl Template {
         self.fields.iter().find(|f| f.name == name)
     }
 
-    /// Fields in form order.
     /// The fields of a new document's form: `[form.new]`'s, else all.
     pub fn new_fields(&self) -> Vec<&Field> {
         match &self.form.new {
@@ -341,6 +340,7 @@ impl Template {
         }
     }
 
+    /// Fields in form order.
     pub fn form_fields(&self) -> Vec<&Field> {
         let mut out: Vec<&Field> = self
             .form
@@ -701,6 +701,22 @@ label = "Title"
         assert!(Templates::from_files(&[("tiles.x.toml", &long)], &limits()).is_err());
         let unknown = ok.replace("label = \"Title\"", "label = \"Title\"\ncolour = 1");
         assert!(Templates::from_files(&[("tiles.x.toml", &unknown)], &limits()).is_err());
+    }
+
+    #[test]
+    fn a_new_document_may_ask_for_less() {
+        let all = Templates::load(&limits()).unwrap();
+        let ad = all.get("tiles.ad").unwrap();
+        let names = |f: Vec<&Field>| f.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(ad.new_fields()), ["images", "title", "link_url"]);
+        assert!(names(ad.form_fields()).contains(&"description".to_owned()));
+        // It must ask for what is required, and only for what there is.
+        let ad = include_str!("../../templates/tiles.ad.toml");
+        for fields in ["[\"images\"]", "[\"images\", \"title\", \"nope\"]"] {
+            let bad = ad.replace("[\"images\", \"title\", \"link_url\"]", fields);
+            assert_ne!(bad, ad);
+            assert!(Templates::from_files(&[("tiles.ad.toml", &bad)], &limits()).is_err());
+        }
     }
 
     #[test]

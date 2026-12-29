@@ -313,6 +313,14 @@ export function makeImageUpload(services: ImageUploadServices) {
       changed();
     };
 
+    /** The button that adds a picture is another one with and without pictures: focus it once it is there. */
+    const refocus = useRef(false);
+    useLayoutEffect(() => {
+      if (!refocus.current) return;
+      refocus.current = false;
+      document.getElementById(id)?.focus();
+    });
+
     const remove = (key: number) => {
       const i = indexOf(key);
       const item = items.current[i];
@@ -324,8 +332,8 @@ export function makeImageUpload(services: ImageUploadServices) {
           ? 'Picture removed. The next picture is now the tile.'
           : 'Picture removed.',
       );
+      refocus.current = true;
       changed();
-      document.getElementById(id)?.focus();
     };
 
     const thumbOf = async (decoded: Decoded, crop: Crop): Promise<string | null> => {
@@ -769,7 +777,7 @@ export function makeImageUpload(services: ImageUploadServices) {
             })}
           </ol>
         )}
-        {list.length > 0 && max > 1 && (
+        {list.length > 0 && (
           <div className="flex items-center justify-center gap-2">
             <Button
               type="button"

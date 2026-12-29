@@ -156,7 +156,7 @@ placeholder, title) plus the actions part.
 
 Empty tiles have no published document; the client shows a native "empty tile" state with a
 "Buy this tile" action that routes to the API-driven buy flow (`/tile/{x}/{y}/actions` returns that button,
-or "Sign in to buy" for visitors).
+or "Add your picture" for visitors and people who never had a tile).
 
 ## 5. Publisher
 

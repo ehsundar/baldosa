@@ -49,6 +49,12 @@ expression: "checked(first_tile::confirm(&c, &first(ads, 30), &ad))"
       ]
     },
     {
+      "type": "text",
+      "text": "After that you have 3 days to keep it. Coins are not refunded.",
+      "style": "caption",
+      "tone": "secondary"
+    },
+    {
       "type": "form",
       "id": "first_tile",
       "children": [

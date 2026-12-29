@@ -148,7 +148,11 @@ help = "Leave empty to use the first picture's colour."
 
 [form]
 order = ["images", "title", "description", "link_url", "contact", "accent"]
-preview = { island = "tile_preview", image = "images", title = "title", accent = "accent" }
+
+[form.new]
+fields = ["images", "title", "link_url"]
+title = "Add your picture"
+submit_label = "Continue"
 
 [[view]]
 node = "hero"               # images[0], 1024 px, accent as placeholder

@@ -115,7 +115,7 @@ fn tile_actions_empty_visitor() {
         -4,
         None,
         None,
-        false,
+        None,
         Some(30)
     )));
 }
@@ -128,7 +128,7 @@ fn tile_actions_empty_newcomer() {
         -4,
         None,
         Some(&u),
-        true,
+        Some(tile::Newcomer::Picture),
         Some(30)
     )));
 }
@@ -141,7 +141,7 @@ fn tile_actions_empty_member() {
         -4,
         None,
         Some(&u),
-        false,
+        None,
         Some(30)
     )));
 }
@@ -153,7 +153,7 @@ fn tile_actions_occupied_visitor() {
         -4,
         occupant(id(2)),
         None,
-        false,
+        None,
         None
     )));
 }
@@ -166,7 +166,7 @@ fn tile_actions_occupied_member() {
         -4,
         occupant(id(2)),
         Some(&u),
-        false,
+        None,
         None
     )));
 }
@@ -179,7 +179,7 @@ fn tile_actions_owner() {
         -4,
         occupant(u.user_id),
         Some(&u),
-        false,
+        None,
         None
     )));
 }
@@ -192,7 +192,7 @@ fn tile_actions_admin() {
         -4,
         occupant(id(2)),
         Some(&u),
-        false,
+        None,
         None
     )));
 }
@@ -205,7 +205,7 @@ fn tile_actions_admin_owner() {
         -4,
         occupant(u.user_id),
         Some(&u),
-        false,
+        None,
         None
     )));
 }

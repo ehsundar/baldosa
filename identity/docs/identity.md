@@ -20,7 +20,7 @@ flowchart LR
     C -->|forward_auth /verify| II[identity :8082 internal]
     C -->|/tiles/api/* + X-Auth-*| API[Baldosa API]
     C -->|/tiles/*| WEB[Baldosa web]
-    C -->|everything else| FX[landing page]
+    C -->|everything else| FX[apps page, icons]
     API -->|/internal/users/…| II
     IP & II --> DB[(host PostgreSQL: identity)]
     API --> DB2[(host PostgreSQL: baldosa)]
