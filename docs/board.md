@@ -13,7 +13,7 @@ Nothing.
 ## Waiting on the owner
 
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
-- **B-38** · tiles · the live flow is walked once on an iPhone with a real Google account that never had a tile
+- **B-38** · tiles · the live flow is walked to the end with a real account that has 30 coins: picture, pay, wall (sign-in with Google works on the iPhone, 2026-12-29); then once in the installed app, which has a sign-in of its own
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
