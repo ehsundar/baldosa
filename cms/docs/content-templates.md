@@ -224,7 +224,7 @@ it asks for.
 | `text` | string, one line | `required`, `min_len`, `max_len`, `pattern` + `pattern_message` | `text_field` | Trimmed; control characters refused |
 | `long_text` | string, plain paragraphs | as `text` | `text_area` (`lines`) | Shown as paragraphs, no markup |
 | `markdown` | string | as `text` | the `editor` island ([The editor](../../bui/docs/editor.md)), else `text_area` | Converted on the server like a page's Markdown block; links follow the same rules |
-| `url` | `https://…` | `required` | `text_field` keyboard `url`, pattern `^https://` | Opened untrusted unless on `public_origin` |
+| `url` | `https://…` | `required` | `text_field` keyboard `url`; people type `example.org`, the server stores `https://example.org` | Opened untrusted unless on `public_origin` |
 | `email` | address | `required` | `text_field` keyboard `email` | Shown as `mailto:` |
 | `colour` | `#RRGGBB` (upper case) | `required` | `colour_picker` island | |
 | `choice` | one of `options` | `required` | `choice` (`style`) | `options = [{value, label}]` in the file |
@@ -249,7 +249,7 @@ An empty optional field draws nothing.
 | `title` | `text` | `text` style `title` |
 | `text` | `text`, `long_text` | `text` style `body` per paragraph |
 | `markdown` | `markdown` | As a page's Markdown block |
-| `link` | `url` | `button` with `open_url` (untrusted unless our own host), `label` from the node |
+| `link` | `url` | `button` with `open_url` (untrusted unless our own host; `utm_source=baldosa` is added unless the link has one), `label` from the node |
 | `contact` | `text`, `email` | `mailto:` link when it is an address, else text |
 | `facts` | any scalar | One `key_value` of `fields = [...]` with their labels |
 | `owner` | — | The owner's `avatar` and display name |

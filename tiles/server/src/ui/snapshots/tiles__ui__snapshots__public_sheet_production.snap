@@ -1,6 +1,5 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-assertion_line: 207
 expression: public_checked(s)
 ---
 {
@@ -64,7 +63,7 @@ expression: public_checked(s)
           },
           "action": {
             "type": "open_url",
-            "url": "https://www.example.org/bakery"
+            "url": "https://www.example.org/bakery?utm_source=baldosa"
           }
         },
         {

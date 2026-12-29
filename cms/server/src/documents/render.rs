@@ -164,7 +164,7 @@ pub fn body(config: &Config, v: &View<'_>) -> Vec<Component> {
                 if let Some(s) = str_of(doc, field) {
                     let mut r = row(label("Website")).icon(Icon::Link).subtitle(host_of(s));
                     if check_url(s, UrlUse::External, &policy(config)).is_ok() {
-                        r = r.action(Action::open_url(s));
+                        r = r.action(Action::open_published_url(s));
                     }
                     rows.push(r.into());
                 }
@@ -425,12 +425,7 @@ fn input(config: &Config, f: &Field, values: &Params) -> Component {
                     tf = tf
                         .keyboard(Keyboard::Url)
                         .autocapitalise(Autocapitalise::None)
-                        .placeholder(
-                            f.placeholder
-                                .clone()
-                                .unwrap_or("https://example.org".into()),
-                        )
-                        .pattern("^(https://.+)?$", "Use a full https:// address.");
+                        .placeholder(f.placeholder.clone().unwrap_or("example.org".into()));
                 }
                 FieldType::Email => {
                     tf = tf

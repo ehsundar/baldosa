@@ -207,6 +207,26 @@ impl Action {
         }
     }
 
+    /// Opens a link someone published here, and tells their site where the visitor comes from
+    /// (`utm_source=baldosa`, unless the link says it itself).
+    pub fn open_published_url(url: &str) -> Self {
+        let (rest, fragment) = url
+            .split_once('#')
+            .map_or((url, None), |(rest, f)| (rest, Some(f)));
+        let query = rest.split_once('?').map(|(_, q)| q);
+        if query.is_some_and(|q| q.split('&').any(|p| p.starts_with("utm_source="))) {
+            return Self::open_url(url);
+        }
+        let join = match query {
+            None => "?",
+            Some("") => "",
+            Some(q) if q.ends_with('&') => "",
+            Some(_) => "&",
+        };
+        let fragment = fragment.map(|f| format!("#{f}")).unwrap_or_default();
+        Self::open_url(format!("{rest}{join}utm_source=baldosa{fragment}"))
+    }
+
     /// Opens one of our own URLs without the destination prompt.
     pub fn open_url_trusted(url: impl Into<String>) -> Self {
         Self::OpenUrl {
@@ -1479,5 +1499,31 @@ mod tests {
             insecure_media_hosts: vec![],
         })
         .unwrap();
+    }
+
+    #[test]
+    fn a_published_link_says_where_the_visitor_comes_from() {
+        for (link, opened) in [
+            ("https://a.org", "https://a.org?utm_source=baldosa"),
+            (
+                "https://a.org/x?y=1",
+                "https://a.org/x?y=1&utm_source=baldosa",
+            ),
+            ("https://a.org/?", "https://a.org/?utm_source=baldosa"),
+            (
+                "https://a.org/#top",
+                "https://a.org/?utm_source=baldosa#top",
+            ),
+            (
+                "https://a.org/#a?b",
+                "https://a.org/?utm_source=baldosa#a?b",
+            ),
+            (
+                "https://a.org/?utm_source=me",
+                "https://a.org/?utm_source=me",
+            ),
+        ] {
+            assert_eq!(Action::open_published_url(link), Action::open_url(opened));
+        }
     }
 }

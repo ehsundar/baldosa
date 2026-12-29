@@ -323,7 +323,7 @@ pub fn public_sheet(tile: &PublicTile, urls: &SheetUrls) -> Screen {
     if let Some(link) = tile.link_url.as_deref().filter(|l| !l.trim().is_empty()) {
         let mut r = row("Website").icon(Icon::Link).subtitle(display_host(link));
         if check_url(link, UrlUse::External, &Default::default()).is_ok() {
-            r = r.action(Action::open_url(link));
+            r = r.action(Action::open_published_url(link));
         }
         rows.push(r.into());
     }

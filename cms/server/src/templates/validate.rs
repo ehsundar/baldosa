@@ -56,14 +56,39 @@ fn is_email(s: &str) -> bool {
         && !domain.contains('@')
 }
 
-fn is_https_url(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix("https://") else {
-        return false;
+/// The full link for a web address as people type it: `example.org`, `www.example.org/shop` and
+/// `http://example.org` all become `https://…`. `None` when it is not a web address.
+pub fn web_address(s: &str) -> Option<String> {
+    let rest = match s.split_once("://") {
+        Some((scheme, rest))
+            if scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http") =>
+        {
+            rest
+        }
+        // Any `://` further on belongs to the path or the query.
+        Some((before, _)) if !before.contains(['/', '?', '#']) => return None,
+        _ => s.strip_prefix("//").unwrap_or(s),
     };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    !host.is_empty()
-        && host.contains('.')
-        && !s.chars().any(|c| c.is_whitespace() || c.is_control())
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    let (host, path) = rest.split_at(end);
+    let (name, port) = host.split_once(':').unwrap_or((host, "443"));
+    let label = |l: &str| {
+        !l.is_empty()
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.chars()
+                .all(|c| c.is_alphanumeric() || c == '-' || c == '_')
+    };
+    (name.contains('.')
+        && name.split('.').all(label)
+        && port.chars().all(|c| c.is_ascii_digit())
+        && port.parse::<u16>().is_ok()
+        && !path.chars().any(|c| c.is_whitespace() || c.is_control()))
+    .then(|| {
+        // Port 80 answers http only.
+        let host = host.strip_suffix(":80").unwrap_or(host);
+        format!("https://{}{path}", host.to_lowercase())
+    })
 }
 
 fn check_field(
@@ -105,6 +130,14 @@ fn check_field(
                         s
                     }
                     _ => {
+                        // Before the length is checked, because this can make it longer.
+                        let s = if t == FieldType::Url {
+                            web_address(&s).ok_or_else(|| {
+                                problem(f, "This is not a web address. Try one like example.org.")
+                            })?
+                        } else {
+                            s
+                        };
                         if t == FieldType::Text && s.contains('\n') {
                             return Err(problem(f, "Use a single line."));
                         }
@@ -117,9 +150,6 @@ fn check_field(
                             && n < min
                         {
                             return Err(problem(f, format!("Use at least {min} characters.")));
-                        }
-                        if t == FieldType::Url && !is_https_url(&s) {
-                            return Err(problem(f, "Enter a full link starting with https://."));
                         }
                         if t == FieldType::Email && !is_email(&s) {
                             return Err(problem(f, "Enter an email address."));
@@ -429,7 +459,7 @@ mod tests {
             ad,
             &params(&[
                 ("title", "x".repeat(61).into()),
-                ("link_url", "http://example.com".into()),
+                ("link_url", "my website".into()),
                 ("accent", "red".into()),
             ]),
             &l,
@@ -501,11 +531,62 @@ mod tests {
     }
 
     #[test]
+    fn a_web_address_needs_no_https() {
+        for (typed, full) in [
+            ("example.org", "https://example.org"),
+            ("Example.org/Shop", "https://example.org/Shop"),
+            ("www.example.org?a=b#c", "https://www.example.org?a=b#c"),
+            ("http://example.org", "https://example.org"),
+            ("HTTPS://example.org/x", "https://example.org/x"),
+            ("//example.org", "https://example.org"),
+            ("example.org:8443/x", "https://example.org:8443/x"),
+            ("http://example.org:80/x", "https://example.org/x"),
+            (
+                "example.org/?u=http://a.b",
+                "https://example.org/?u=http://a.b",
+            ),
+            ("año.es", "https://año.es"),
+            ("https://example.com/x?y", "https://example.com/x?y"),
+        ] {
+            assert_eq!(web_address(typed).as_deref(), Some(full), "{typed}");
+        }
+        for wrong in [
+            "my website",
+            "example",
+            "https://",
+            "https://localhost",
+            "ftp://example.org",
+            "javascript:alert(1)",
+            "javascript:alert.call(1)",
+            "ana@example.org",
+            "https://user@evil.example",
+            "example.org/a b",
+            "example..org",
+            ".org",
+            "example.org:port",
+            "example.org:+80",
+        ] {
+            assert_eq!(web_address(wrong), None, "{wrong}");
+        }
+        let (t, l) = setup();
+        let ad = t.get("tiles.ad").unwrap();
+        let ok = check(
+            ad,
+            &params(&[
+                ("images", FormValue::List(vec![Uuid::now_v7().to_string()])),
+                ("title", "T".into()),
+                ("link_url", " example.org ".into()),
+            ]),
+            &l,
+        )
+        .unwrap();
+        assert_eq!(ok.data["link_url"], "https://example.org");
+    }
+
+    #[test]
     fn small_checks() {
         assert!(is_email("a@b.co"));
         assert!(!is_email("a b@c.de"));
-        assert!(is_https_url("https://example.com/x?y"));
-        assert!(!is_https_url("https://localhost"));
         assert_eq!(colour("#abcdef").as_deref(), Some("#ABCDEF"));
         assert_eq!(plain("a **b**", 2), "a ");
     }
