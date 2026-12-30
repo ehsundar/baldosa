@@ -256,6 +256,20 @@ describe('hanging a picture', () => {
     expect(run).toHaveBeenCalledOnce();
   });
 
+  it('makes the ad again when it was deleted meanwhile', async () => {
+    user = 'ana';
+    await drafts.save({ ...unfinished, documentId: 'doc-0' });
+    const flow = flowOf();
+    await flow.restore();
+    flow.carryOn();
+    const banner = { tone: 'danger', text: 'That ad no longer exists.' } as const;
+    post.mockResolvedValueOnce({ status: 'error', code: 'not_found', banner });
+    await flow.putUp('Boat');
+    expect(saves()).toHaveLength(1);
+    expect(saves()[0]?.[2]).not.toBe('key-1');
+    expect(run).toHaveBeenCalledOnce();
+  });
+
   it('opens nothing when it was closed while the price was on its way', async () => {
     user = 'ana';
     await drafts.save({ ...unfinished, documentId: 'doc-1' });

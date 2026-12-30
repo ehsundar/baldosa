@@ -8,7 +8,7 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Doing
 
-- **B-43** · stats · a stats app on the bus: events from the apps in batches, a topic for each kind, totals, and "How it's going" for the admin; people see how often their own tile was opened and its link followed. Built and committed with its docs ([Stats](../stats/docs/stats.md)); left: the `reviewer` agent, the release, then on the VM `add-app.sh stats`, then `stats` in `[serve] apps` and its sections in `production.toml` with `just deploy-config` (that order)
+- **B-43** · stats · a stats app on the bus: events from the apps in batches, a topic for each kind, totals, and "How it's going" for the admin; people see how often their own tile was opened and its link followed. Built and committed with its docs ([Stats](../stats/docs/stats.md)); left: the `reviewer` agent, the release, then on the VM `add-app.sh stats`, then `stats` in `[serve] apps` and its sections in `production.toml` (with `trust_cf_connecting_ip = true`, or visitors have no rate limit) with `just deploy-config` (that order)
 
 ## Waiting on the owner
 

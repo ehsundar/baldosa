@@ -108,13 +108,16 @@ pub async fn note_rental(ctx: &mut Ctx, msg: &Delivered) -> HandlerResult {
             sqlx::query!(
                 "INSERT INTO rentals (id, renter_id, listing_id, started_at, until)
                  VALUES ($1, $2, $3, $4, $5)
-                 ON CONFLICT (id) DO UPDATE SET until = EXCLUDED.until, ended_at = NULL,
+                 ON CONFLICT (id) DO UPDATE SET until = EXCLUDED.until,
+                     ended_at = CASE WHEN $6 THEN rentals.ended_at END,
                      listing_id = COALESCE(EXCLUDED.listing_id, rentals.listing_id)",
                 r.rental_id,
                 r.renter_id,
                 r.listing_id,
                 r.started.unwrap_or(msg.published_at),
-                until
+                until,
+                // Only says what was up a moment ago; the tile may have come down since
+                msg.topic == "tiles.rental.restated"
             )
             .execute(ctx.tx())
             .await?;

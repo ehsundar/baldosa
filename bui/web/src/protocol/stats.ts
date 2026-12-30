@@ -9,6 +9,8 @@ import { randomId } from './api';
 export const STATS_URL = '/stats/api/v1/events';
 export const BATCH = 10;
 export const EVERY_MS = 10_000;
+/** While the server is away the tries get rarer, up to this. */
+export const AWAY_MAX_MS = 5 * 60_000;
 /** More than this is not kept while there is no connection: the oldest go. */
 export const KEPT = 50;
 const ONCE_KEY = 'baldosa.stats.once';
@@ -30,6 +32,8 @@ export class Stats {
   private queue: Event[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private sending = false;
+  private away = 0;
+  private disposed = false;
   private readonly counted: Set<string>;
 
   constructor(private readonly deps: StatsDeps) {
@@ -39,6 +43,7 @@ export class Stats {
   }
 
   dispose(): void {
+    this.disposed = true;
     document.removeEventListener('visibilitychange', this.handleHidden);
     window.removeEventListener('pagehide', this.handleHidden);
     void this.flush(true);
@@ -49,7 +54,7 @@ export class Stats {
   record(type: string, fields: Readonly<Record<string, string>> = {}): void {
     this.queue.push({ ...fields, id: randomId(), type });
     this.queue = this.queue.slice(-KEPT);
-    if (this.queue.length >= BATCH) void this.flush();
+    if (this.queue.length >= BATCH && this.away === 0) void this.flush();
     else this.wait();
   }
 
@@ -81,6 +86,7 @@ export class Stats {
       });
       // The server is away: later. A refusal would only come again.
       if (res.status >= 500 || res.status === 429) this.keep(events);
+      else this.away = 0;
     } catch {
       this.keep(events);
     } finally {
@@ -92,13 +98,16 @@ export class Stats {
   /** Each has its id, so one that did arrive is not counted twice. */
   private keep(events: Event[]): void {
     this.queue = [...events, ...this.queue].slice(-KEPT);
+    this.away += 1;
   }
 
   private wait(): void {
+    if (this.disposed) return;
+    const after = Math.min(EVERY_MS * 2 ** this.away, AWAY_MAX_MS);
     this.timer ??= setTimeout(() => {
       this.timer = null;
       void this.flush();
-    }, EVERY_MS);
+    }, after);
   }
 
   private readonly handleHidden = (event: globalThis.Event): void => {

@@ -16,7 +16,8 @@ from the bucket, so the server does not even see that a tile was opened; only th
    **the topic of its type** (`stats.tiles.tile_opened`) and answers. It counts nothing itself.
 3. Stats' subscriptions count: its own events, and what `tiles` and `identity` publish anyway. Baldosa adds one thing, the measured wall.
 4. **Counts only.** No event, message or table of stats says who opened or followed something. The rentals it keeps have the renter's id, because
-   "who stayed" and "is this your tile" need it.
+   "who stayed" and "is this your tile" need it. The events of one batch share their time on the bus until it is pruned (30 days): an admin of the
+   bus could see that they were one visit, not whose.
 5. A person's numbers are a screen of stats inside Baldosa, through a gateway mount like the CMS's and messaging's, and only for whoever put the tile up.
 
 ## Alternatives considered

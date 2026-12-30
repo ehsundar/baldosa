@@ -379,7 +379,8 @@ export class Wall {
   /** Other pictures may have taken its place on the GPU while it was not drawn: puts it back. */
   private keepDraft(): void {
     const key = this.draftKey;
-    if (!key || this.draftLoading === key) return;
+    // A lost context keeps nothing; the draft goes back when it is restored.
+    if (!key || this.draftLoading === key || this.renderer.lost) return;
     if (!this.renderer.hasImage(this.draftLevel, imageKey(key, this.draftLevel)))
       this.uploadDraft();
   }

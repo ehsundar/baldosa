@@ -457,6 +457,11 @@ export class HangFlow {
       randomId(),
     );
     if (result.status === 'ok' && result.then) return result.then;
+    // They deleted the ad meanwhile: the next try makes another one.
+    if (adGone(result)) {
+      const now = this.state.draft;
+      if (now?.key === draft.key) await this.keep({ ...now, documentId: null, key: randomId() });
+    }
     throw refused(result);
   }
 
@@ -544,9 +549,16 @@ function pictureGone(result: ActionResult): boolean {
   return result.status === 'invalid' && 'images' in result.field_errors;
 }
 
+function adGone(result: ActionResult): boolean {
+  return result.status === 'error' && result.code === 'not_found';
+}
+
 function refused(result: ActionResult): Failed {
   const text = 'banner' in result ? result.banner?.text : undefined;
-  return new Failed(text ?? 'Something went wrong.', stillSaving(result) || pictureGone(result));
+  return new Failed(
+    text ?? 'Something went wrong.',
+    stillSaving(result) || pictureGone(result) || adGone(result),
+  );
 }
 
 async function sideOf(picture: Blob): Promise<number> {

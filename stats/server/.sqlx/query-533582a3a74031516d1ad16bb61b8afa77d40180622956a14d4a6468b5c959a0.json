@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO rentals (id, renter_id, listing_id, started_at, until)\n                 VALUES ($1, $2, $3, $4, $5)\n                 ON CONFLICT (id) DO UPDATE SET until = EXCLUDED.until,\n                     ended_at = CASE WHEN $6 THEN rentals.ended_at END,\n                     listing_id = COALESCE(EXCLUDED.listing_id, rentals.listing_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "533582a3a74031516d1ad16bb61b8afa77d40180622956a14d4a6468b5c959a0"
+}

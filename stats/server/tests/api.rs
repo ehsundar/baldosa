@@ -213,6 +213,42 @@ async fn looking_at_ones_own_tile_and_at_unknown_ones_counts_for_nobody(db: PgPo
     assert_eq!(kept, 0);
 }
 
+/// Another picture on the tile is another listing, with numbers of its own.
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn follows_a_tile_to_its_next_picture(db: PgPool) {
+    let s = stats(db).await;
+    let ana = Uuid::now_v7();
+    let (rental, first) = s.tile(ana, 1, -29).await;
+    let second = Uuid::now_v7();
+    let changed = json!({ "rental_id": rental, "renter_id": ana, "listing_id": second });
+    s.said("tiles.rental.listing_changed", ana, changed).await;
+    let (_, body) = s.events(member(ana), json!([opened(second)])).await;
+    assert_eq!(body["taken"], 0, "her own tile, also with the new picture");
+    s.events(VISITOR, json!([opened(second)])).await;
+    s.bus.drain().await.unwrap();
+    let screen = |l: Uuid| format!("/v1/mounts/tiles/ui/screens/stats/tiles/{l}");
+    let (status, body) = s.get(member(ana), &screen(second)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["body"][0]["items"][0]["value"], "1");
+    let (status, _) = s.get(member(ana), &screen(first)).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrator = "MIGRATOR")]
+async fn a_tile_that_came_down_stays_down_until_it_is_renewed(db: PgPool) {
+    let s = stats(db).await;
+    let ana = Uuid::now_v7();
+    let (rental, listing) = s.tile(ana, 30, 0).await;
+    let said = json!({ "rental_id": rental, "renter_id": ana, "listing_id": listing,
+                       "started": ago(30), "until": ago(-7) });
+    let down = async || numbers::came_down(&s.db).await.unwrap().now;
+    s.said("tiles.rental.ended", ana, said.clone()).await;
+    s.said("tiles.rental.restated", ana, said.clone()).await;
+    assert_eq!(down().await, 1);
+    s.said("tiles.rental.renewed", ana, said).await;
+    assert_eq!(down().await, 0);
+}
+
 #[sqlx::test(migrator = "MIGRATOR")]
 async fn too_much_is_refused(db: PgPool) {
     let s = stats(db).await;

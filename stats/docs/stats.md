@@ -23,7 +23,7 @@ flowchart LR
 counts once in a visit (a browser tab, also across the sign-in page).
 
 - It sends at ten events, or ten seconds after the first one, or when the page is hidden or left. Nothing on the screen waits for it.
-- Without a connection it keeps the newest 50 and tries again every ten seconds. A refusal (4xx, but not 429) is not repeated.
+- Without a connection it keeps the newest 50 and tries again, less and less often (at most every five minutes). A refusal (4xx, but not 429) is not repeated.
 - Every event has an `id` made in the browser, so a batch that is sent twice counts once (the bus's `dedup`).
 
 ```http
@@ -49,7 +49,9 @@ One type, one topic, one count. A new one is a variant of `Event` in [`events.rs
 | `tiles.link_followed` | `stats.tiles.link_followed` | …and follows its link, once a visit | `listing_id` |
 | `tiles.picture_chosen` | `stats.tiles.picture_chosen` | Somebody chooses a picture for a free tile, once a visit | |
 
-Whoever put a tile up is not somebody opening it: the API leaves those events out. Messages carry no person, address or browser.
+Whoever put a tile up is not somebody opening it: the API leaves those events out while they are signed in
+(signed out, it cannot know). Messages carry no person, address or browser. The events of one batch have the same time on the bus, though, so for the 30
+days that messages are kept, whoever may see the Bus section can tell that one visit opened these tiles, not whose visit it was.
 
 ## 3. Counting
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BATCH, EVERY_MS, KEPT, STATS_URL, Stats } from './stats';
+import { AWAY_MAX_MS, BATCH, EVERY_MS, KEPT, STATS_URL, Stats } from './stats';
 
 let fetchFn: ReturnType<typeof vi.fn<typeof fetch>>;
 let stats: Stats;
@@ -62,7 +62,7 @@ describe('stats', () => {
     fetchFn.mockResolvedValueOnce(new Response('', { status: 503 }));
     fetchFn.mockResolvedValueOnce(new Response('', { status: 400 }));
     stats.record('tiles.wall_opened');
-    await vi.advanceTimersByTimeAsync(EVERY_MS * 5);
+    await vi.advanceTimersByTimeAsync(EVERY_MS * 8);
     expect(fetchFn).toHaveBeenCalledTimes(3);
     expect(sent(2)).toEqual(sent(0));
   });
@@ -72,9 +72,27 @@ describe('stats', () => {
     for (let i = 0; i < KEPT + 20; i++) stats.record(`tiles.e${i}`);
     await vi.advanceTimersByTimeAsync(EVERY_MS);
     fetchFn.mockClear();
-    await vi.advanceTimersByTimeAsync(EVERY_MS);
+    await vi.advanceTimersByTimeAsync(AWAY_MAX_MS);
     expect(sent()).toHaveLength(KEPT);
     expect(sent().at(-1)).toMatchObject({ type: `tiles.e${KEPT + 19}` });
+  });
+
+  it('asks a server that stays away less and less often', async () => {
+    fetchFn.mockResolvedValue(new Response('', { status: 502 }));
+    stats.record('tiles.wall_opened');
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(fetchFn.mock.calls.length).toBeLessThan(20);
+    fetchFn.mockClear();
+    for (let i = 0; i < BATCH; i++) stats.record('tiles.wall_opened');
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('is quiet after it is disposed, also when the last events did not arrive', async () => {
+    fetchFn.mockRejectedValue(new TypeError('offline'));
+    stats.record('tiles.wall_opened');
+    stats.dispose();
+    await vi.advanceTimersByTimeAsync(AWAY_MAX_MS * 2);
+    expect(fetchFn).toHaveBeenCalledOnce();
   });
 
   it('sends the rest when the page goes away', () => {
