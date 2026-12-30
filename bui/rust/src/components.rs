@@ -104,6 +104,15 @@ pub enum Component {
     /// its label and caption as a `text` ([`crate::screen::adapt`]).
     Progress(Progress),
 
+    // --- BUI 1.6 ------------------------------------------------------------------------------
+    /// Squares that stand for something: a day, a person, one per cent. BUI 1.6: older clients get the
+    /// `label` as a `text` ([`crate::screen::adapt`]).
+    Squares(Squares),
+    /// Up to three numbers side by side, each with what it counts. BUI 1.6: older clients get a `text`.
+    Stats(Stats),
+    /// A column of squares per day. BUI 1.6: older clients get a `text` with the sum.
+    DayChart(DayChart),
+
     // --- Native islands -----------------------------------------------------------------------
     /// A hand-written native piece with a mandatory core fallback.
     Native(Native),
@@ -144,6 +153,9 @@ impl Component {
             Self::Menu(_) => "menu",
             Self::Embed(_) => "embed",
             Self::Progress(_) => "progress",
+            Self::Squares(_) => "squares",
+            Self::Stats(_) => "stats",
+            Self::DayChart(_) => "day_chart",
             Self::Native(_) => "native",
         }
     }
@@ -181,6 +193,9 @@ impl Component {
             Self::Menu(c) => c.id.as_deref(),
             Self::Embed(c) => c.id.as_deref(),
             Self::Progress(c) => c.id.as_deref(),
+            Self::Squares(c) => c.id.as_deref(),
+            Self::Stats(c) => c.id.as_deref(),
+            Self::DayChart(c) => c.id.as_deref(),
             Self::Native(c) => c.id.as_deref(),
         }
     }
@@ -233,7 +248,13 @@ impl Component {
     pub fn is_core(&self) -> bool {
         !matches!(
             self,
-            Self::Native(_) | Self::Menu(_) | Self::Embed(_) | Self::Progress(_)
+            Self::Native(_)
+                | Self::Menu(_)
+                | Self::Embed(_)
+                | Self::Progress(_)
+                | Self::Squares(_)
+                | Self::Stats(_)
+                | Self::DayChart(_)
         )
     }
 }
@@ -267,6 +288,7 @@ pub enum Align {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum TextStyle {
+    /// The one sentence of a moment that matters. First in a screen without a title it is its title.
     Title,
     Headline,
     #[default]
@@ -1098,4 +1120,85 @@ impl Default for Progress {
             tone: None,
         }
     }
+}
+
+// --- BUI 1.6 ----------------------------------------------------------------------------------
+
+/// What one square of `squares` stands for, and so how they are laid out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SquaresStyle {
+    /// A day each, 15 to a line: `value` are left, `added` are about to be bought.
+    #[default]
+    Days,
+    /// Days in one line of 30, for a card. Full when more than 30 are left.
+    Line,
+    /// One person or thing each, up to 20: `value` out of `total`.
+    Each,
+    /// Always 100, one per cent each: `value` out of `total`.
+    Share,
+}
+
+/// `squares`: lit and unlit squares. `label` says it in words: the accessible name, and what clients
+/// without BUI 1.6 show.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Squares {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub label: String,
+    #[serde(default)]
+    pub style: SquaresStyle,
+    /// Lit squares.
+    pub value: u32,
+    /// How many there are at least; more lit ones make more.
+    pub total: u32,
+    /// Brighter ones after the lit ones (`days`): what a choice would add.
+    #[serde(default, skip_serializing_if = "nothing_added")]
+    pub added: u32,
+}
+
+fn nothing_added(n: &u32) -> bool {
+    *n == 0
+}
+
+/// One number of `stats`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Stat {
+    /// As shown: "48", "62%".
+    pub value: String,
+    /// What is counted: "people opened it".
+    pub label: String,
+    /// How it moved, in words: "6 more than last week".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<String>,
+}
+
+/// `stats`: one to three numbers side by side.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Stats {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    pub items: Vec<Stat>,
+}
+
+/// One day of a `day_chart`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ChartDay {
+    /// Shown and read out with the number: "Sat 27 March".
+    pub label: String,
+    pub value: u64,
+}
+
+/// `day_chart`: a column of squares per day. Pointing at a day or pressing it shows its number.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct DayChart {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// What is counted: "Tiles going up each day".
+    pub label: String,
+    /// Oldest first.
+    pub days: Vec<ChartDay>,
+    /// Under the first and the last day: "16 March", "Today".
+    pub first: String,
+    pub last: String,
 }

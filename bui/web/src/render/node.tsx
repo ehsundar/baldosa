@@ -11,12 +11,15 @@ import {
   BadgeNode,
   BannerNode,
   CoinAmountNode,
+  DayChartNode,
   ColourSwatchNode,
   EmptyStateNode,
   ImageNode,
   KeyValueNode,
   ProgressNode,
   RichTextNode,
+  SquaresNode,
+  StatsNode,
   TextNode,
 } from './content';
 import { EmbedNode } from './embed';
@@ -110,6 +113,12 @@ export function BuiNode({ node }: { node: unknown }): ReactNode {
       return <EmbedNode node={c} />;
     case 'progress':
       return <ProgressNode node={c} />;
+    case 'squares':
+      return <SquaresNode node={c} />;
+    case 'stats':
+      return <StatsNode node={c} />;
+    case 'day_chart':
+      return <DayChartNode node={c} />;
     case 'native': {
       const Island = islands[c.island];
       if (!Island) return <BuiNode node={c.fallback} />;

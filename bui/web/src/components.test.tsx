@@ -39,6 +39,28 @@ describe('type', () => {
   });
 });
 
+describe('a screen without a name', () => {
+  it('says what it is about in its place, once', () => {
+    const doc = {
+      bui: '1.6',
+      id: 'up',
+      route: '/up',
+      body: [
+        { type: 'text', text: 'You are on the wall', style: 'title' },
+        { type: 'text', text: 'Anyone can see it now.' },
+      ],
+    } as unknown as Screen;
+    render(
+      <BuiEnvProvider env={{ host: fakeHost(), theme: DEFAULT_THEME, islands: {} }}>
+        <BuiScreen screen={doc} trailing={<button type="button">Close</button>} />
+      </BuiEnvProvider>,
+    );
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('You are on the wall');
+    expect(screen.getAllByText('You are on the wall')).toHaveLength(1);
+    expect(screen.getByText('Anyone can see it now.')).toBeTruthy();
+  });
+});
+
 describe('numbers', () => {
   it('are exact below a thousand and rounded down above', () => {
     expect([0, 999, 1000, 1290].map(formatCount)).toEqual(['0', '999', '1k', '1.2k']);

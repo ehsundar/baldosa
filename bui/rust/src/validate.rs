@@ -16,7 +16,9 @@ use thiserror::Error;
 
 use crate::{
     actions::{Action, Params},
-    components::{Button, Component, Form, MAX_ROW_INDENT, Row, RowLeading, TextRules},
+    components::{
+        Button, Component, Form, MAX_ROW_INDENT, Row, RowLeading, SquaresStyle, TextRules,
+    },
     islands::{EditorProps, Island},
     result::ActionResult,
     screen::Screen,
@@ -828,6 +830,31 @@ impl<'p> Validator<'p> {
                     self.issue(path, "progress needs max ≥ 1");
                 }
             }
+            Component::Squares(s) => {
+                self.label(path, &s.label);
+                let most = match s.style {
+                    SquaresStyle::Each => 20,
+                    SquaresStyle::Days | SquaresStyle::Line => 100,
+                    SquaresStyle::Share => u32::MAX,
+                };
+                if s.total == 0 || s.total > most || s.value.saturating_add(s.added) > most {
+                    self.issue(path, format!("squares need a total from 1 to {most}"));
+                }
+            }
+            Component::Stats(s) => {
+                if s.items.is_empty() || s.items.len() > 3 {
+                    self.issue(path, "stats need one to three items");
+                }
+                for (i, item) in s.items.iter().enumerate() {
+                    self.label(&format!("{path}.items[{i}]"), &item.label);
+                }
+            }
+            Component::DayChart(d) => {
+                self.label(path, &d.label);
+                if d.days.is_empty() || d.days.len() > 31 {
+                    self.issue(path, "a day_chart needs 1 to 31 days");
+                }
+            }
             Component::Embed(e) => {
                 if let Err(err) = check_route(&e.route) {
                     self.issue(&format!("{path}.route"), err);
@@ -1103,6 +1130,29 @@ mod tests {
         assert!(check(progress(150, 100).ring()).is_ok(), "drawn as full");
         let issues = format!("{:?}", check(progress(0, 0)).unwrap_err());
         assert!(issues.contains("max ≥ 1"), "{issues}");
+    }
+
+    #[test]
+    fn squares_and_stats_have_limits() {
+        use crate::build::*;
+        let ok = |c: Vec<Component>| {
+            crate::Screen::push("t", "/t")
+                .body(c)
+                .validate(&crate::fixtures::policy())
+                .is_ok()
+        };
+        assert!(ok(ui![squares("14 days left", 14, 30).added(60)]));
+        assert!(!ok(ui![squares("", 14, 30)]), "needs words");
+        assert!(!ok(ui![squares("none", 0, 0)]));
+        assert!(!ok(ui![
+            squares("3 of 21", 3, 21).style(crate::SquaresStyle::Each)
+        ]));
+        assert!(ok(ui![
+            squares("62%", 6_200, 10_000).style(crate::SquaresStyle::Share)
+        ]));
+        assert!(!ok(ui![stats([])]));
+        assert!(!ok(ui![stats((0..4).map(|n| stat(n, "tiles")))]));
+        assert!(!ok(ui![day_chart("Tiles", [], "a", "b")]));
     }
 
     #[test]

@@ -1,0 +1,29 @@
+{
+  "body": [
+    {
+      "days": [
+        {
+          "label": "Mon 16 March",
+          "value": 2
+        },
+        {
+          "label": "Tue 17 March",
+          "value": 0
+        },
+        {
+          "label": "Wed 18 March",
+          "value": 5
+        }
+      ],
+      "first": "16 March",
+      "label": "Tiles going up each day",
+      "last": "Today",
+      "type": "day_chart"
+    }
+  ],
+  "bui": "1.6",
+  "id": "component.day_chart",
+  "presentation": "push",
+  "route": "/dev/gallery/component.day_chart",
+  "title": "day_chart"
+}

@@ -3,7 +3,9 @@
  * screen's `toolbar`, the screen banner (action failures), `body`, and the sticky `footer`.
  */
 import { useMemo, useState, type ReactNode } from 'react';
-import type { Banner, Screen } from '../protocol/types';
+import { cn } from '../lib/utils';
+import { str, type Banner, type Screen } from '../protocol/types';
+import { textStyle } from './styles';
 import { ScopeProvider, ScreenScopeImpl } from './context';
 import { BannerNode } from './content';
 import { BuiChildren } from './node';
@@ -28,21 +30,33 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
   const showHeader = !hideTitle || hasToolbar || leading != null || trailing != null;
   const doc = useMemo(() => screenDocument(screen.document), [screen.document]);
   useScreenDocument(doc);
+  // A moment that matters says so where others have their name.
+  const first = Array.isArray(screen.body) ? screen.body[0] : undefined;
+  const moment =
+    !hideTitle && !screen.title && first?.type === 'text' && first.style === 'title'
+      ? str(first.text)
+      : null;
   return (
     <ScopeProvider scope={scope}>
       <div className="flex min-h-0 flex-1 flex-col" data-screen={screen.id}>
         {showHeader && (
           <header
-            className="flex min-h-12 items-center gap-3 pb-2"
+            className={cn(
+              'flex min-h-12 gap-3 pb-2',
+              moment === null ? 'items-center' : 'items-start',
+            )}
             data-bui-chrome=""
             data-sheet-bar=""
           >
             {leading}
             <h1
               tabIndex={-1}
-              className="min-w-0 flex-1 truncate text-title font-semibold outline-none"
+              className={cn(
+                'min-w-0 flex-1 outline-none',
+                moment === null ? 'truncate text-title font-semibold' : textStyle('title', moment),
+              )}
             >
-              {hideTitle ? '' : (screen.title ?? '')}
+              {moment ?? (hideTitle ? '' : (screen.title ?? ''))}
             </h1>
             {hasToolbar && (
               <div className="flex items-center gap-2">
@@ -58,7 +72,7 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
           data-bui-sheet={doc?.look}
         >
           {banner && <BannerNode node={banner} />}
-          <BuiChildren nodes={screen.body} />
+          <BuiChildren nodes={moment === null ? screen.body : screen.body?.slice(1)} />
         </div>
         {hasFooter && (
           <footer

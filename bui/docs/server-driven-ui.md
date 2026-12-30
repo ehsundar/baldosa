@@ -138,6 +138,9 @@ data, then render it" step on the client for SDUI screens. The server decides wh
 | `toolbar`, `body`, `footer` | Component trees |
 | `document` | BUI 1.3: the screen prints as a document, `{paper, look, file_name}` (see below) |
 
+A screen without a `title` whose first body component is a `text` with style `title` shows that text in the title bar's place, large
+("You're on the wall"): for the few moments that are not a place with a name. Clients that do not do this show it as the first line.
+
 Only `bui`, `id`, `route` and `presentation` are required. Throughout BUI, optional props are omitted when
 unset, `false` booleans and empty lists are omitted, and enum props that have a default are always written.
 
@@ -238,7 +241,7 @@ documented prop schema like any component. **Every island usage must declare a `
 core components (no nested `native`). Input islands (`image_upload`, `colour_picker`, `editor`) must sit inside a form;
 their fallback may be a `hidden` input that keeps the current value.
 
-#### Later additions (BUI 1.1 to 1.5)
+#### Later additions (BUI 1.1 to 1.6)
 
 Additions are not core: the server rewrites them for older clients (`Screen::for_client`), so they never
 see them.
@@ -251,6 +254,9 @@ see them.
 | Screen `document`, action `print`, `hstack.wrap`, icon `print` | 1.3 | Print layout (§4.1, §4.3; [ADR-0035](../../docs/adr/0035-shared-pages-and-print-layout.md)) | no `document`, no toolbar items that `print`; `wrap` and the icon are ignored |
 | `progress` | 1.4 | How far along something is: `value` (integer ≥ 0, default 0) out of `max` (integer ≥ 1, default 100), `style` (`bar` default, `ring`), optional `label`, `caption` and `tone` | a `text`: the label and caption ("24:59 · Focus"), or the percentage when it has neither |
 | `rich_text` spans' `code` and `strike`, `values` of an `ok` result | 1.5 | Fixed-width and crossed-out words; new values for a form's inputs (§4.4) | the words as plain text; `values` is ignored |
+| `squares` | 1.6 | Lit and unlit squares: `value` of `total` with a required `label` in words, `style` `days` (default, 15 to a line, `added` brighter ones), `line` (30 in one thin line), `each` (up to 20 people or things) or `share` (100, one per cent each) | the `label` as a `text` |
+| `stats` | 1.6 | One to three `items[{value, label, change}]` side by side, all texts | one `text`: "48 people opened it · 9 tapped your link" |
+| `day_chart` | 1.6 | `label`, `days[{label, value}]` (1 to 31, oldest first), `first` and `last` under its ends: a column of squares per day | a `text` with the label and the sum |
 
 **`progress` rules.** A `value` above `max` is drawn as full. A `ring` is a circle that fills clockwise from the
 top, with the `label` large in its middle and the `caption` small under it, inside the ring; a `bar` is
@@ -426,7 +432,7 @@ Routes are path-like strings shared by every platform and by the web URL bar:
 Every request carries:
 
 ```
-Baldosa-UI: 1.5                          # highest BUI version the client implements (the server builds 1.5)
+Baldosa-UI: 1.6                          # highest BUI version the client implements (the server builds 1.6)
 Baldosa-Client: ios/1.4.0 (build 87)     # platform/app version
 Baldosa-Islands: image_upload,colour_picker,tile_preview,sign_in
 ```

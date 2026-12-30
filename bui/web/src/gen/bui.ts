@@ -70,6 +70,12 @@ type: "menu"
 type: "embed"
 }) | (Progress & {
 type: "progress"
+}) | (Squares & {
+type: "squares"
+}) | (Stats & {
+type: "stats"
+}) | (DayChart & {
+type: "day_chart"
 }) | (Native & {
 type: "native"
 }))
@@ -509,7 +515,7 @@ id?: (string | null)
 /**
  * Semantic text style; maps to Dynamic Type / the CSS type scale.
  */
-style?: ("title" | "headline" | "body" | "callout" | "caption" | "mono")
+style?: (("headline" | "body" | "callout" | "caption" | "mono") | "title")
 text: string
 /**
  * Text colour role.
@@ -525,7 +531,7 @@ spans: Span[]
 /**
  * Semantic text style; maps to Dynamic Type / the CSS type scale.
  */
-style?: ("title" | "headline" | "body" | "callout" | "caption" | "mono")
+style?: (("headline" | "body" | "callout" | "caption" | "mono") | "title")
 /**
  * Text colour role.
  */
@@ -615,7 +621,7 @@ signed?: boolean
 /**
  * Semantic text style; maps to Dynamic Type / the CSS type scale.
  */
-style?: ("title" | "headline" | "body" | "callout" | "caption" | "mono")
+style?: (("headline" | "body" | "callout" | "caption" | "mono") | "title")
 /**
  * Text colour role.
  */
@@ -1030,6 +1036,12 @@ type: "menu"
 type: "embed"
 }) | (Progress & {
 type: "progress"
+}) | (Squares & {
+type: "squares"
+}) | (Stats & {
+type: "stats"
+}) | (DayChart & {
+type: "day_chart"
 }) | (Native & {
 type: "native"
 }))
@@ -1060,6 +1072,83 @@ tone?: (Tone | null)
  * More than `max` is drawn as full.
  */
 value?: number
+}
+/**
+ * `squares`: lit and unlit squares. `label` says it in words: the accessible name, and what clients
+ * without BUI 1.6 show.
+ */
+export interface Squares {
+/**
+ * Brighter ones after the lit ones (`days`): what a choice would add.
+ */
+added?: number
+id?: (string | null)
+label: string
+/**
+ * What one square of `squares` stands for, and so how they are laid out.
+ */
+style?: ("days" | "line" | "each" | "share")
+/**
+ * How many there are at least; more lit ones make more.
+ */
+total: number
+/**
+ * Lit squares.
+ */
+value: number
+}
+/**
+ * `stats`: one to three numbers side by side.
+ */
+export interface Stats {
+id?: (string | null)
+items: Stat[]
+}
+/**
+ * One number of `stats`.
+ */
+export interface Stat {
+/**
+ * How it moved, in words: "6 more than last week".
+ */
+change?: (string | null)
+/**
+ * What is counted: "people opened it".
+ */
+label: string
+/**
+ * As shown: "48", "62%".
+ */
+value: string
+}
+/**
+ * `day_chart`: a column of squares per day. Pointing at a day or pressing it shows its number.
+ */
+export interface DayChart {
+/**
+ * Oldest first.
+ */
+days: ChartDay[]
+/**
+ * Under the first and the last day: "16 March", "Today".
+ */
+first: string
+id?: (string | null)
+/**
+ * What is counted: "Tiles going up each day".
+ */
+label: string
+last: string
+}
+/**
+ * One day of a `day_chart`.
+ */
+export interface ChartDay {
+/**
+ * Shown and read out with the number: "Sat 27 March".
+ */
+label: string
+value: number
 }
 /**
  * Props of `tile_preview`.

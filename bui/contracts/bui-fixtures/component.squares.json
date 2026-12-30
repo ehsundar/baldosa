@@ -1,0 +1,39 @@
+{
+  "body": [
+    {
+      "added": 7,
+      "id": "life",
+      "label": "14 days left, 7 more",
+      "style": "days",
+      "total": 30,
+      "type": "squares",
+      "value": 14
+    },
+    {
+      "label": "26 of 30 days left",
+      "style": "line",
+      "total": 30,
+      "type": "squares",
+      "value": 26
+    },
+    {
+      "label": "3 of 8 people",
+      "style": "each",
+      "total": 8,
+      "type": "squares",
+      "value": 3
+    },
+    {
+      "label": "62% of tiles are lit",
+      "style": "share",
+      "total": 100,
+      "type": "squares",
+      "value": 62
+    }
+  ],
+  "bui": "1.6",
+  "id": "component.squares",
+  "presentation": "push",
+  "route": "/dev/gallery/component.squares",
+  "title": "squares"
+}

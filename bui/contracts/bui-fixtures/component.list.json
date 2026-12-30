@@ -47,7 +47,7 @@
       "type": "list"
     }
   ],
-  "bui": "1.5",
+  "bui": "1.6",
   "id": "component.list",
   "presentation": "push",
   "route": "/dev/gallery/component.list",

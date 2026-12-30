@@ -770,6 +770,49 @@ fn components() -> Vec<Fixture> {
             ]),
         )
         .since("1.4"),
+        fx(
+            "component.squares",
+            "BUI 1.6. Days 15 to a line: 14 lit and 7 brighter ones of 30. A thin line of 30 with 26 lit. Eight larger \
+             squares, 3 lit. A block of ten by ten, 62 lit. The words are the accessible names; clients without 1.6 \
+             show them as text.",
+            screen("component.squares", "squares").body(ui![
+                squares("14 days left, 7 more", 14, 30).added(7).id("life"),
+                squares("26 of 30 days left", 26, 30).style(SquaresStyle::Line),
+                squares("3 of 8 people", 3, 8).style(SquaresStyle::Each),
+                squares("62% of tiles are lit", 62, 100).style(SquaresStyle::Share),
+            ]),
+        )
+        .since("1.6"),
+        fx(
+            "component.stats",
+            "BUI 1.6. Two numbers side by side: 48 over \"people opened it\", 14 over \"tiles went up\" with \"6 more than \
+             last week\" under it. Clients without 1.6 get one line of text.",
+            screen("component.stats", "stats").body(ui![
+                stats([
+                    stat(48, "people opened it"),
+                    stat(14, "tiles went up").change("6 more than last week"),
+                ])
+                .id("counts"),
+            ]),
+        )
+        .since("1.6"),
+        fx(
+            "component.day_chart",
+            "BUI 1.6. Three columns of squares, 2, none and 5 high, with \"16 March\" and \"Today\" under the ends. \
+             Pointing at a day or pressing it shows \"Tue 17 March: 0\". Clients without 1.6 get \"Tiles going up each \
+             day: 7\".",
+            screen("component.day_chart", "day_chart").body(ui![day_chart(
+                "Tiles going up each day",
+                [
+                    ("Mon 16 March".to_owned(), 2),
+                    ("Tue 17 March".to_owned(), 0),
+                    ("Wed 18 March".to_owned(), 5),
+                ],
+                "16 March",
+                "Today",
+            )]),
+        )
+        .since("1.6"),
     ]
 }
 

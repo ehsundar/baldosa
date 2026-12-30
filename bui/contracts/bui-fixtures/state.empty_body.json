@@ -1,5 +1,5 @@
 {
-  "bui": "1.5",
+  "bui": "1.6",
   "id": "state.empty_body",
   "presentation": "push",
   "route": "/dev/gallery/state.empty_body",

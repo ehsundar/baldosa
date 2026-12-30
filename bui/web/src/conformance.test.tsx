@@ -102,6 +102,21 @@ describe('content', () => {
     expect(bar.querySelectorAll('[data-lit="1"]')).toHaveLength(8);
   });
 
+  it('draws squares, numbers and a chart with their words', async () => {
+    show(screenFixture('component.squares'));
+    const life = screen.getByRole('img', { name: '14 days left, 7 more' });
+    expect(life.querySelectorAll('[data-lit="on"]')).toHaveLength(14);
+    expect(life.querySelectorAll('[data-lit="new"]')).toHaveLength(7);
+    expect(life.children).toHaveLength(30);
+    const share = screen.getByRole('img', { name: '62% of tiles are lit' });
+    expect(share.querySelectorAll('[data-lit="on"]')).toHaveLength(62);
+    show(screenFixture('component.stats'));
+    expect(screen.getByText('6 more than last week')).toBeTruthy();
+    show(screenFixture('component.day_chart'));
+    await userEvent.hover(screen.getByRole('button', { name: 'Tue 17 March: 0' }));
+    expect(screen.getByText('Tue 17 March: 0')).toBeTruthy();
+  });
+
   it('renders an empty list as its empty state', () => {
     show(screenFixture('state.empty'));
     expect(screen.getByText('No history')).toBeTruthy();

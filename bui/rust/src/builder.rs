@@ -294,7 +294,8 @@ component_from!(
     EmptyState => EmptyState, Banner => Banner, TextField => TextField, TextArea => TextArea,
     Choice => Choice, Toggle => Toggle, Stepper => Stepper, Hidden => Hidden, Button => Button,
     IconButton => IconButton, Link => Link, Form => Form, Native => Native, Menu => Menu,
-    Embed => Embed, Progress => Progress,
+    Embed => Embed, Progress => Progress, Squares => Squares, Stats => Stats,
+    DayChart => DayChart,
 );
 
 macro_rules! with_id {
@@ -340,6 +341,9 @@ with_id!(
     Menu,
     Embed,
     Progress,
+    Squares,
+    Stats,
+    DayChart,
 );
 
 // --- Layout -----------------------------------------------------------------------------------
@@ -1421,6 +1425,71 @@ impl Progress {
     }
 }
 
+/// `squares` (BUI 1.6): `value` of `total` days, 15 to a line; [`Squares::style`] for the other kinds.
+pub fn squares(label: impl Into<String>, value: u32, total: u32) -> Squares {
+    Squares {
+        label: label.into(),
+        value,
+        total,
+        ..Squares::default()
+    }
+}
+
+impl Squares {
+    pub fn style(mut self, s: SquaresStyle) -> Self {
+        self.style = s;
+        self
+    }
+
+    pub fn added(mut self, n: u32) -> Self {
+        self.added = n;
+        self
+    }
+}
+
+/// One number of `stats`.
+pub fn stat(value: impl ToString, label: impl Into<String>) -> Stat {
+    Stat {
+        value: value.to_string(),
+        label: label.into(),
+        change: None,
+    }
+}
+
+impl Stat {
+    pub fn change(mut self, c: impl Into<String>) -> Self {
+        self.change = Some(c.into());
+        self
+    }
+}
+
+/// `stats` (BUI 1.6): one to three numbers side by side.
+pub fn stats(items: impl IntoIterator<Item = Stat>) -> Stats {
+    Stats {
+        id: None,
+        items: items.into_iter().collect(),
+    }
+}
+
+/// `day_chart` (BUI 1.6): `days` as (label, value), oldest first; `first` and `last` stand under its ends.
+pub fn day_chart(
+    label: impl Into<String>,
+    days: impl IntoIterator<Item = (String, u64)>,
+    first: impl Into<String>,
+    last: impl Into<String>,
+) -> DayChart {
+    DayChart {
+        id: None,
+        label: label.into(),
+        days: days
+            .into_iter()
+            .map(|(label, value)| ChartDay { label, value })
+            .collect(),
+        first: first.into(),
+        last: last.into(),
+    }
+}
+
 /// Typed `published` map helper for tests and handlers.
 pub fn published(entries: impl IntoIterator<Item = ((i32, i32), i64)>) -> BTreeMap<String, i64> {
     entries
@@ -1448,7 +1517,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&screen).unwrap(),
             json!({
-                "bui": "1.5", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
+                "bui": "1.6", "id": "tile", "route": "/tile/3/-4", "title": "Ehsan's bakery",
                 "presentation": "sheet", "detents": ["medium", "large"],
                 "refresh": { "on_appear": true, "keys": ["tile:3:-4"] },
                 "toolbar": [{ "type": "icon_button", "icon": "share", "label": "Share",

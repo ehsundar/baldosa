@@ -1,5 +1,5 @@
 {
-  "bui": "1.5",
+  "bui": "1.6",
   "fixtures": [
     {
       "conforms": true,
@@ -264,6 +264,30 @@
       "kind": "screen",
       "name": "component.progress",
       "since": "1.4"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.6. Days 15 to a line: 14 lit and 7 brighter ones of 30. A thin line of 30 with 26 lit. Eight larger squares, 3 lit. A block of ten by ten, 62 lit. The words are the accessible names; clients without 1.6 show them as text.",
+      "file": "component.squares.json",
+      "kind": "screen",
+      "name": "component.squares",
+      "since": "1.6"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.6. Two numbers side by side: 48 over \"people opened it\", 14 over \"tiles went up\" with \"6 more than last week\" under it. Clients without 1.6 get one line of text.",
+      "file": "component.stats.json",
+      "kind": "screen",
+      "name": "component.stats",
+      "since": "1.6"
+    },
+    {
+      "conforms": true,
+      "description": "BUI 1.6. Three columns of squares, 2, none and 5 high, with \"16 March\" and \"Today\" under the ends. Pointing at a day or pressing it shows \"Tue 17 March: 0\". Clients without 1.6 get \"Tiles going up each day: 7\".",
+      "file": "component.day_chart.json",
+      "kind": "screen",
+      "name": "component.day_chart",
+      "since": "1.6"
     },
     {
       "conforms": true,

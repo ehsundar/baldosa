@@ -1,6 +1,7 @@
 /**
  * Content components: `text`, `rich_text`, `image`, `badge`, `avatar`, `key_value`, `coin_amount`,
- * `colour_swatch`, `empty_state`, `banner`, `progress` (bui/docs/server-driven-ui.md §4.2).
+ * `colour_swatch`, `empty_state`, `banner`, `progress`, `squares`, `stats`,
+ * `day_chart` (bui/docs/server-driven-ui.md §4.2).
  */
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
@@ -13,6 +14,8 @@ import {
   EmptyTitle,
 } from '../components/ui/empty';
 import { Progress } from '../components/ui/progress';
+import { DaySquares, OutOf, PartOfWhole } from '../components/ui/squares';
+import { DayChart, Stat } from '../components/ui/stat';
 import { cn } from '../lib/utils';
 import { safeColour } from '../protocol/format';
 import { safeMediaUrl } from '../protocol/media';
@@ -269,5 +272,52 @@ export function ProgressNode({ node }: { node: ComponentOf<'progress'> }) {
       )}
       <Progress value={value} max={max} aria-label={progressbar['aria-label']} className={tone} />
     </div>
+  );
+}
+
+/** `squares` (BUI 1.6): the words are the accessible name. */
+export function SquaresNode({ node }: { node: ComponentOf<'squares'> }) {
+  const value = num(node.value);
+  const total = num(node.total);
+  const label = str(node.label);
+  switch (enumOr(node.style, ['days', 'line', 'each', 'share'] as const, 'days')) {
+    case 'each':
+      return <OutOf value={value} of={total} aria-label={label} />;
+    case 'share':
+      return <PartOfWhole value={value} of={total} aria-label={label} />;
+    case 'line':
+      return <DaySquares line left={value} aria-label={label} />;
+    case 'days':
+      return <DaySquares left={value} added={num(node.added)} total={total} aria-label={label} />;
+  }
+}
+
+/** `stats` (BUI 1.6): one to three numbers side by side. */
+export function StatsNode({ node }: { node: ComponentOf<'stats'> }) {
+  const items = Array.isArray(node.items) ? node.items.filter(isObject) : [];
+  return (
+    <div className="flex items-start gap-4">
+      {items.map((item, i) => (
+        <Stat
+          key={i}
+          value={str(item.value)}
+          label={str(item.label)}
+          change={typeof item.change === 'string' ? item.change : undefined}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** `day_chart` (BUI 1.6). */
+export function DayChartNode({ node }: { node: ComponentOf<'day_chart'> }) {
+  const days = Array.isArray(node.days) ? node.days.filter(isObject) : [];
+  return (
+    <DayChart
+      label={str(node.label)}
+      first={str(node.first)}
+      last={str(node.last)}
+      days={days.map((d) => ({ label: str(d.label), value: Math.max(0, num(d.value)) }))}
+    />
   );
 }

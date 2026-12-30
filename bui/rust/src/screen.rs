@@ -151,19 +151,37 @@ impl Screen {
 }
 
 /// Fits a component tree to the client, recursively (§9 rule 2): undeclared islands and, below 1.2,
-/// `embed`s become their fallback, below 1.4 a `progress` becomes a `text`, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
+/// `embed`s become their fallback, below 1.4 a `progress` and below 1.6 `squares`, `stats` and a `day_chart` become a `text`, and BUI 1.1 additions are rewritten for 1.0 clients — a `menu` becomes its items as plain
 /// buttons, a `check` row leading a `check` icon (or nothing). Props added in 1.1 (`row.badges`,
 /// `row.indent`) and new icon names stay: older clients ignore them.
 pub fn adapt(c: &mut Component, caps: &Capabilities) {
     let v1_0 = !caps.supports(BuiVersion::V1_1);
     let below_1_2 = !caps.supports(BuiVersion::V1_2);
     let below_1_4 = !caps.supports(BuiVersion::V1_4);
+    let below_1_6 = !caps.supports(BuiVersion::V1_6);
     loop {
         let replacement = match c {
             Component::Native(n) if !caps.has_island(n.island.kind()) => (*n.fallback).clone(),
             Component::Embed(e) if below_1_2 => (*e.fallback).clone(),
             Component::Menu(m) if v1_0 => menu_as_buttons(m),
             Component::Progress(p) if below_1_4 => progress_as_text(p),
+            Component::Squares(s) if below_1_6 => plain_text(&s.id, s.label.clone()),
+            Component::Stats(s) if below_1_6 => plain_text(
+                &s.id,
+                s.items
+                    .iter()
+                    .map(|i| format!("{} {}", i.value, i.label))
+                    .collect::<Vec<_>>()
+                    .join(" · "),
+            ),
+            Component::DayChart(d) if below_1_6 => plain_text(
+                &d.id,
+                format!(
+                    "{}: {}",
+                    d.label,
+                    d.days.iter().fold(0u64, |n, d| n.saturating_add(d.value))
+                ),
+            ),
             _ => break,
         };
         *c = replacement;
@@ -217,6 +235,14 @@ fn menu_as_buttons(m: &Menu) -> Component {
             })
             .collect(),
         wrap: false,
+    })
+}
+
+fn plain_text(id: &Option<String>, text: String) -> Component {
+    Component::Text(Text {
+        id: id.clone(),
+        text,
+        ..Text::default()
     })
 }
 
@@ -423,6 +449,32 @@ mod tests {
         assert_eq!(old.document, None);
         assert_eq!(old.toolbar.len(), 1);
         assert!(matches!(&old.body[0], Component::HStack(s) if s.wrap));
+    }
+
+    #[test]
+    fn clients_below_1_6_get_squares_and_stats_as_text() {
+        use crate::{build::*, ui};
+        let screen = Screen::push("t", "/t").body(ui![
+            squares("14 of 30 days left", 14, 30).id("life"),
+            stats([stat(48, "people opened it"), stat(9, "tapped your link")]),
+            day_chart(
+                "Tiles going up",
+                [("Mon".to_owned(), 2), ("Tue".to_owned(), 3)],
+                "Mon",
+                "Today"
+            ),
+        ]);
+        let mut caps = Capabilities::full();
+        assert_eq!(screen.clone().for_client(&caps).body, screen.body);
+        caps.version = BuiVersion::V1_5;
+        assert_eq!(
+            screen.for_client(&caps).body,
+            ui![
+                text("14 of 30 days left").id("life"),
+                text("48 people opened it · 9 tapped your link"),
+                text("Tiles going up: 5"),
+            ]
+        );
     }
 
     #[test]

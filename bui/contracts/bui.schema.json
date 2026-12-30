@@ -688,6 +688,25 @@
       },
       "type": "object"
     },
+    "ChartDay": {
+      "description": "One day of a `day_chart`.",
+      "properties": {
+        "label": {
+          "description": "Shown and read out with the number: \"Sat 27 March\".",
+          "type": "string"
+        },
+        "value": {
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "value"
+      ],
+      "type": "object"
+    },
     "Choice": {
       "description": "`choice`.",
       "properties": {
@@ -1319,6 +1338,48 @@
           "type": "object"
         },
         {
+          "$ref": "#/$defs/Squares",
+          "description": "Squares that stand for something: a day, a person, one per cent. BUI 1.6: older clients get the\n`label` as a `text` ([`crate::screen::adapt`]).",
+          "properties": {
+            "type": {
+              "const": "squares",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/Stats",
+          "description": "Up to three numbers side by side, each with what it counts. BUI 1.6: older clients get a `text`.",
+          "properties": {
+            "type": {
+              "const": "stats",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "$ref": "#/$defs/DayChart",
+          "description": "A column of squares per day. BUI 1.6: older clients get a `text` with the sum.",
+          "properties": {
+            "type": {
+              "const": "day_chart",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
           "$ref": "#/$defs/Native",
           "description": "A hand-written native piece with a mandatory core fallback.",
           "properties": {
@@ -1383,6 +1444,42 @@
           "type": "string"
         }
       ]
+    },
+    "DayChart": {
+      "description": "`day_chart`: a column of squares per day. Pointing at a day or pressing it shows its number.",
+      "properties": {
+        "days": {
+          "description": "Oldest first.",
+          "items": {
+            "$ref": "#/$defs/ChartDay"
+          },
+          "type": "array"
+        },
+        "first": {
+          "description": "Under the first and the last day: \"16 March\", \"Today\".",
+          "type": "string"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "What is counted: \"Tiles going up each day\".",
+          "type": "string"
+        },
+        "last": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "days",
+        "first",
+        "last"
+      ],
+      "type": "object"
     },
     "Detent": {
       "description": "Sheet heights.",
@@ -3156,6 +3253,73 @@
       ],
       "type": "object"
     },
+    "Squares": {
+      "description": "`squares`: lit and unlit squares. `label` says it in words: the accessible name, and what clients\nwithout BUI 1.6 show.",
+      "properties": {
+        "added": {
+          "description": "Brighter ones after the lit ones (`days`): what a choice would add.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/$defs/SquaresStyle",
+          "default": "days"
+        },
+        "total": {
+          "description": "How many there are at least; more lit ones make more.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "value": {
+          "description": "Lit squares.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "label",
+        "value",
+        "total"
+      ],
+      "type": "object"
+    },
+    "SquaresStyle": {
+      "description": "What one square of `squares` stands for, and so how they are laid out.",
+      "oneOf": [
+        {
+          "const": "days",
+          "description": "A day each, 15 to a line: `value` are left, `added` are about to be bought.",
+          "type": "string"
+        },
+        {
+          "const": "line",
+          "description": "Days in one line of 30, for a card. Full when more than 30 are left.",
+          "type": "string"
+        },
+        {
+          "const": "each",
+          "description": "One person or thing each, up to 20: `value` out of `total`.",
+          "type": "string"
+        },
+        {
+          "const": "share",
+          "description": "Always 100, one per cent each: `value` out of `total`.",
+          "type": "string"
+        }
+      ]
+    },
     "Stack": {
       "description": "`vstack` / `hstack`.",
       "properties": {
@@ -3185,6 +3349,52 @@
           "type": "boolean"
         }
       },
+      "type": "object"
+    },
+    "Stat": {
+      "description": "One number of `stats`.",
+      "properties": {
+        "change": {
+          "description": "How it moved, in words: \"6 more than last week\".",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label": {
+          "description": "What is counted: \"people opened it\".",
+          "type": "string"
+        },
+        "value": {
+          "description": "As shown: \"48\", \"62%\".",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "label"
+      ],
+      "type": "object"
+    },
+    "Stats": {
+      "description": "`stats`: one to three numbers side by side.",
+      "properties": {
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "items": {
+          "items": {
+            "$ref": "#/$defs/Stat"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "items"
+      ],
       "type": "object"
     },
     "Stepper": {
@@ -3438,15 +3648,23 @@
     },
     "TextStyle": {
       "description": "Semantic text style; maps to Dynamic Type / the CSS type scale.",
-      "enum": [
-        "title",
-        "headline",
-        "body",
-        "callout",
-        "caption",
-        "mono"
-      ],
-      "type": "string"
+      "oneOf": [
+        {
+          "enum": [
+            "headline",
+            "body",
+            "callout",
+            "caption",
+            "mono"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "title",
+          "description": "The one sentence of a moment that matters. First in a screen without a title it is its title.",
+          "type": "string"
+        }
+      ]
     },
     "TextTone": {
       "description": "Text colour role.",

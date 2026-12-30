@@ -20,7 +20,7 @@
       "type": "button"
     }
   ],
-  "bui": "1.5",
+  "bui": "1.6",
   "id": "action.navigate",
   "presentation": "push",
   "route": "/dev/gallery/action.navigate",
