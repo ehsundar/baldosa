@@ -23,6 +23,7 @@ use crate::{
         UiCtx,
         actions::{FIX_FIELDS, reused_key, text, uuid, with_queued},
         screens::{
+            first_tile::{confirm_route, up_route},
             my_tiles::my_tiles_key,
             rent::{
                 DAYS, LISTING_ID, PAY_WITH, PAY_WITH_PASS, RENTAL_ID, X, Y, ad_picker_route,
@@ -175,17 +176,16 @@ async fn pass_used(ctx: &UiCtx, key: &str) -> Result<bool, ApiError> {
         .is_some())
 }
 
-fn rented(r: &Rented, toast: String) -> ActionResult {
+fn rented(r: &Rented, toast: Option<String>) -> ActionResult {
     let mut keys = tile_keys(r.rental.x, r.rental.y);
     if let Some(l) = r.rental.listing_id {
         keys.push(Key::listing(l));
     }
-    with_queued(
-        ActionResult::ok()
-            .toast(toast, Tone::Positive)
-            .invalidate(keys),
-        &r.queued,
-    )
+    let mut done = ActionResult::ok().invalidate(keys);
+    if let Some(toast) = toast {
+        done = done.toast(toast, Tone::Positive);
+    }
+    with_queued(done, &r.queued)
 }
 
 /// `rental.create {x, y, days, listing_id?, pay_with?}`.
@@ -296,13 +296,13 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                             Action::navigate_as(route, bui::Presentation::Replace),
                         )
                     }
-                    // Done: back on the wall, at the tile.
-                    Some(_) => (
-                        format!("Your picture is on tile {x}, {y}{how} until {end}."),
-                        Action::grid_focus(x, y, Some(bui::GridZoom::Medium)),
-                    ),
+                    // Done: on the wall, with the lights on it.
+                    Some(_) => {
+                        let up = Action::navigate_as(up_route(x, y), bui::Presentation::Replace);
+                        return Ok(rented(&r, None).then(up));
+                    }
                 };
-                Ok(rented(&r, toast).then(then))
+                Ok(rented(&r, Some(toast)).then(then))
             }
             // The length is fixed: "choose fewer days" would be no help.
             Err(RentError::InsufficientFunds { price, balance }) if first => {
@@ -314,9 +314,49 @@ pub fn create<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
                     ),
                 ))
             }
+            // They came with a picture: offer it the nearest free tile instead.
+            Err(RentError::TileTaken { until, reserved }) if listing.is_some() => {
+                match nearest_free(ctx, x, y).await?.zip(listing) {
+                    Some((((x, y), (nx, ny)), ad)) => {
+                        let route = format!("{}?from_x={x}&from_y={y}", confirm_route(nx, ny, ad));
+                        let moved = ActionResult::ok()
+                            .invalidate(tile_keys(x, y))
+                            .then(Action::navigate_as(route, bui::Presentation::Replace));
+                        Ok(if first {
+                            moved
+                        } else {
+                            moved.toast(
+                                "That tile has just gone. Here is the nearest free one; nothing was \
+                                 charged.",
+                                Tone::Neutral,
+                            )
+                        })
+                    }
+                    None => refused(RentError::TileTaken { until, reserved }),
+                }
+            }
             Err(e) => refused(e),
         }
     })
+}
+
+/// The tile `(x, y)` and the free one nearest to it (itself when it is free), within `limits.rentals.move_steps`.
+pub(super) async fn nearest_free(
+    ctx: &UiCtx,
+    x: i64,
+    y: i64,
+) -> Result<Option<((i32, i32), (i32, i32))>, ApiError> {
+    let db = &ctx.state.db;
+    let world = crate::repo::world::get(db)
+        .await
+        .map_err(|e| ApiError::Internal(e.into()))?
+        .ok_or(ApiError::NotFound)?;
+    let (x, y) = world.bounds.canonical(x, y);
+    let near = world
+        .bounds
+        .around(x, y, ctx.config().limits.rentals.move_steps);
+    let free = crate::repo::rentals::first_free(db, &near, OffsetDateTime::now_utc()).await?;
+    Ok(free.map(|to| ((x, y), to)))
 }
 
 /// `rental.renew {rental_id, days, pay_with?}`.
@@ -383,7 +423,7 @@ pub fn renew<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionR
                     r.rental.y,
                     short_date(r.rental.end)
                 );
-                Ok(rented(&r, toast))
+                Ok(rented(&r, Some(toast)))
             }
             Err(e) => refused(e),
         }

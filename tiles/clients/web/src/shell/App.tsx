@@ -1,7 +1,7 @@
 /**
  * Baldosa's view: the full-viewport wall (a WebGL2 canvas the controller draws on), the BUI screen
- * stack over it (`Panel`), the dock (Wall, My tiles, Wallet, Profile; signed in only), toasts and
- * confirmations. All behaviour is in `ShellController`; this only draws its snapshot.
+ * stack over it (`Panel`), putting a picture up (`Hang`), the dock and the coins (signed in only), the
+ * way in for visitors, toasts and confirmations. All behaviour is in `ShellController`; this only draws its snapshot.
  */
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { BuiIcon } from '@ehsandar/bui';
@@ -9,18 +9,14 @@ import {
   BrandMark,
   BuiEnvProvider,
   Toaster,
-  initials,
-  unreadLabel,
   showToast,
   useConfirm,
   useThemeStyle,
   type BuiEnv,
 } from '@ehsandar/bui';
 import { Button } from '@ehsandar/bui/components/ui/button';
-import { Card, CardContent } from '@ehsandar/bui/components/ui/card';
 import { cn } from '@ehsandar/bui/lib/utils';
 import {
-  INBOX_ROUTE,
   MY_TILES_ROUTE,
   PROFILE_ROUTE,
   ShellController,
@@ -28,7 +24,9 @@ import {
   type ShellSnapshot,
   type TabId,
 } from './controller';
+import { DraftCard, Hang } from './hang/Hang';
 import { Panel } from './Panel';
+import { Welcome } from './Welcome';
 import { BLEED_PX, useWallUnderBars } from './under-bars';
 
 export function App() {
@@ -53,11 +51,15 @@ export function App() {
     [nav, snap.theme, snap.islands],
   );
 
+  // Framing a picture on a phone takes the whole screen.
+  const covered = snap.hang.step?.at === 'frame' && !snap.wide;
+
   return (
     // No box around it all: the wall may belong to the page while everything over it stays put.
     <>
       <canvas
         ref={canvas}
+        inert={covered}
         aria-label="Baldosa wall"
         tabIndex={0}
         className={cn(
@@ -68,28 +70,24 @@ export function App() {
       />
       <a
         href="/apps/"
+        inert={covered}
         aria-label="Baldosa, all apps"
         className="fixed top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg focus-ring"
       >
         <BrandMark className="size-9" />
       </a>
       {snap.error !== null && (
-        <div className="pointer-events-none fixed inset-0 grid place-items-center p-8" role="alert">
-          <Card className="pointer-events-auto max-w-sm text-center">
-            <CardContent className="flex flex-col items-center gap-4">
-              <p className="text-body">{snap.error}</p>
-              {snap.canRetry && (
-                <Button
-                  onClick={() => {
-                    controller.retry();
-                  }}
-                >
-                  Try again
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+        <Notice
+          title={snap.offline ? 'You’re offline' : 'The wall is not here yet'}
+          text={snap.error}
+          onRetry={
+            snap.canRetry
+              ? () => {
+                  controller.retry();
+                }
+              : null
+          }
+        />
       )}
       {env && nav && (
         <BuiEnvProvider env={env}>
@@ -105,7 +103,20 @@ export function App() {
               nav.closeAll();
             }}
             onRetry={(entry) => void nav.reload(entry)}
+            report={controller.reportCover}
           />
+          {controller.hang && snap.config && (
+            <Hang
+              state={snap.hang}
+              flow={controller.hang}
+              config={snap.config}
+              rules={controller.rules}
+              signedIn={snap.user !== null}
+              wide={snap.wide}
+              report={controller.reportCover}
+            />
+          )}
+          <WayIn snap={snap} controller={controller} />
         </BuiEnvProvider>
       )}
       {dialog}
@@ -114,77 +125,201 @@ export function App() {
   );
 }
 
+/** What stands at the bottom of the wall while nothing else is open: one thing at a time. */
+function WayIn({ snap, controller }: { snap: ShellSnapshot; controller: ShellController }) {
+  const { hang, welcome } = snap;
+  const bare = snap.ready && snap.authKnown && snap.entries.length === 0 && hang.step === null;
+  if (snap.ready && snap.offline && bare)
+    return (
+      <Notice
+        title="You’re offline"
+        text="This is the wall as you last saw it."
+        onRetry={() => {
+          controller.refresh();
+        }}
+      />
+    );
+  if (bare && hang.draft?.leftAt === null)
+    return (
+      <Bottom raised={snap.user !== null}>
+        <DraftCard
+          draft={hang.draft}
+          onCarryOn={() => {
+            controller.carryOn();
+          }}
+          onThrowAway={() => void controller.throwAway()}
+        />
+      </Bottom>
+    );
+  return (
+    <>
+      <Welcome
+        open={welcome && bare}
+        wide={snap.wide}
+        days={snap.config?.first_tile_free_days ?? 0}
+        words={snap.welcomeWords}
+        onClose={() => {
+          controller.closeWelcome();
+        }}
+        onFind={() => {
+          controller.startHanging();
+        }}
+        report={controller.reportCover}
+      />
+      {bare && !welcome && !snap.user && (
+        <Bottom>
+          <Button
+            size="lg"
+            className="pointer-events-auto mb-[calc(2.125rem+env(safe-area-inset-bottom))] w-auto px-7 shadow-lg"
+            onClick={() => {
+              controller.startHanging();
+            }}
+          >
+            Find a free tile
+          </Button>
+        </Bottom>
+      )}
+    </>
+  );
+}
+
+/** Centred at the bottom of the screen; `raised` leaves room for the dock. */
+function Bottom({ raised = false, children }: { raised?: boolean; children: React.ReactNode }) {
+  return (
+    <div
+      className={cn(
+        'pointer-events-none fixed inset-x-0 z-10 flex justify-center *:pointer-events-auto',
+        raised ? 'bottom-[calc(6.5rem+env(safe-area-inset-bottom))] px-4' : 'bottom-0',
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Notice({
+  title,
+  text,
+  onRetry,
+}: {
+  title: string;
+  text: string;
+  onRetry: (() => void) | null;
+}) {
+  return (
+    <div
+      role="alert"
+      className="fixed inset-x-0 bottom-0 z-30 mx-auto flex flex-col gap-4.5 rounded-t-sheet border-t bg-background p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-lg min-[600px]:bottom-8 min-[600px]:max-w-120 min-[600px]:rounded-sheet min-[600px]:border min-[600px]:pb-5"
+    >
+      <div className="flex flex-col gap-2">
+        <h1 className="font-display text-moment font-semibold text-balance">{title}</h1>
+        <p className="text-body text-muted-foreground">{text}</p>
+      </div>
+      {onRetry && (
+        <Button size="lg" variant="secondary" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** A small mark on a place that has something new. */
+function Dot() {
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -top-0.5 -right-1 size-2.5 rounded-full border-2 border-sidebar bg-brand"
+    />
+  );
+}
+
+/** Where a member can go, their coins, and putting a picture up. Visitors see the wall and the way in. */
 function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellController }) {
-  const user = snap.user;
-  // Visitors see the wall and nothing else: they sign in when they want a tile (or on the apps page).
-  if (!snap.ready || !user) return null;
-  const tab = (
+  if (!snap.ready || !snap.user) return null;
+  const hidden = snap.sheetOpen || (snap.hang.step !== null && !snap.wide);
+  const place = (
     id: TabId,
     label: string,
-    icon: React.ReactNode,
+    icon: React.ComponentProps<typeof BuiIcon>['icon'],
     route: string | null,
-    aria?: string,
+    news: string,
   ) => (
     <button
       key={id}
       type="button"
       aria-current={snap.activeTab === id ? 'page' : undefined}
-      aria-label={aria}
-      title={aria ?? label}
-      className="flex min-w-15 flex-col items-center justify-center gap-1 rounded-button px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground focus-ring-inset transition-colors hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground [@media(pointer:coarse)]:min-h-13"
+      aria-label={news ? `${label}, ${news}` : undefined}
+      className="flex h-14 min-w-17 flex-col items-center justify-center gap-1 rounded-button px-2 text-xs font-semibold whitespace-nowrap text-muted-foreground focus-ring-inset transition-colors hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
       onClick={() => {
         controller.openTab(route);
       }}
     >
-      {icon}
+      <span className="relative">
+        <BuiIcon icon={icon} className="size-5.5" />
+        {news && <Dot />}
+      </span>
       <span>{label}</span>
     </button>
   );
+  const coins = snap.me?.coins ?? null;
   return (
-    <nav
-      aria-label="Main"
-      inert={snap.sheetOpen}
-      className={cn(
-        'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 -translate-x-1/2 transition-all duration-300',
-        snap.sidePanelOpen ? 'left-[calc((100%-min(26.25rem,100%))/2)]' : 'left-1/2',
-        snap.sheetOpen && 'pointer-events-none translate-y-[150%] opacity-0',
-      )}
-    >
-      <div className="flex items-center gap-1 rounded-card border bg-sidebar/95 p-1.5 shadow-lg backdrop-blur">
-        {tab('wall', 'Wall', <BuiIcon icon="grid" className="size-5" />, null)}
-        {tab('tiles', 'My tiles', <BuiIcon icon="image" className="size-5" />, MY_TILES_ROUTE)}
-        {tab('wallet', 'Wallet', <BuiIcon icon="wallet" className="size-5" />, WALLET_ROUTE)}
-        {snap.unread !== null &&
-          tab(
-            'inbox',
-            'Inbox',
-            <span className="relative">
-              <BuiIcon icon="bell" className="size-5" />
-              {snap.unread > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -top-1.5 -right-2 grid h-4 min-w-4 place-items-center rounded-full bg-brand px-1 text-[0.625rem] leading-none font-semibold text-primary-foreground"
-                >
-                  {unreadLabel(snap.unread)}
-                </span>
-              )}
-            </span>,
-            INBOX_ROUTE,
-            snap.unread > 0 ? `Inbox, ${snap.unread} unread` : undefined,
-          )}
-        {tab(
-          'profile',
-          'Profile',
-          <span
-            aria-hidden="true"
-            className="grid size-5 place-items-center rounded-[28%] bg-brand text-[0.6rem] font-semibold text-primary-foreground"
-          >
-            {initials(user.display_name)}
-          </span>,
-          PROFILE_ROUTE,
-          `Your profile (${user.display_name})`,
+    <>
+      <button
+        type="button"
+        inert={hidden}
+        aria-label={
+          coins === null ? 'Your coins' : `You have ${coins} ${coins === 1 ? 'coin' : 'coins'}`
+        }
+        className={cn(
+          'fixed top-[calc(1rem+env(safe-area-inset-top))] right-4 z-10 flex h-11 items-center gap-2 rounded-button border bg-sidebar px-3.5 text-body font-semibold tabular-nums shadow-lg focus-ring transition-opacity',
+          (hidden || snap.sidePanelOpen) && 'pointer-events-none opacity-0',
         )}
-      </div>
-    </nav>
+        onClick={() => {
+          controller.openTab(WALLET_ROUTE);
+        }}
+      >
+        <BuiIcon icon="coin" className="size-5 text-brand" />
+        {coins ?? '–'}
+      </button>
+      <nav
+        aria-label="Main"
+        inert={hidden}
+        className={cn(
+          'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 -translate-x-1/2 transition-all duration-300',
+          snap.sidePanelOpen ? 'left-[calc((100%-27.5rem)/2)]' : 'left-1/2',
+          hidden && 'pointer-events-none translate-y-[150%] opacity-0',
+        )}
+      >
+        <div className="flex items-center gap-1 rounded-card border bg-sidebar p-1.5 shadow-lg">
+          {place('wall', 'Wall', 'grid', null, '')}
+          {place(
+            'tiles',
+            'My tiles',
+            'image',
+            MY_TILES_ROUTE,
+            snap.me?.tiles_need_you ? 'one needs you' : '',
+          )}
+          {place(
+            'profile',
+            'You',
+            'user',
+            PROFILE_ROUTE,
+            snap.unread ? `${snap.unread} new ${snap.unread === 1 ? 'message' : 'messages'}` : '',
+          )}
+          <Button
+            size="icon"
+            aria-label="Put up a picture"
+            title="Put up a picture"
+            className="ml-1 size-14"
+            onClick={() => {
+              controller.startHanging();
+            }}
+          >
+            <BuiIcon icon="add" className="size-6" />
+          </Button>
+        </div>
+      </nav>
+    </>
   );
 }

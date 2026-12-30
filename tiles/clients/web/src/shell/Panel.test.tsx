@@ -47,10 +47,10 @@ describe('panel', () => {
   it('is a bottom sheet on narrow screens that opens fully from its handle', async () => {
     show([entry(1, 'tile')], false);
     const dialog = screen.getByRole('dialog');
-    expect(dialog.className).toContain('h-1/2');
+    expect(dialog.className).toContain('max-h-[62%]');
     await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
     expect(screen.getByRole('button', { name: 'Collapse' })).toBeTruthy();
-    expect(dialog.className).not.toContain('h-1/2');
+    expect(dialog.className).not.toContain('max-h-[62%]');
   });
 
   it('starts a screen that replaced another at its top', () => {
@@ -95,7 +95,7 @@ describe('panel', () => {
     expect(dialog()?.getAttribute('data-state')).toBe('open');
     expect(dialog()?.className).toContain('slide-in-from-bottom');
     await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
-    expect(dialog()?.className).not.toContain('h-1/2');
+    expect(dialog()?.className).not.toContain('max-h-[62%]');
     rerender(panel([]));
     expect(dialog()?.getAttribute('data-state')).toBe('closed');
     expect(dialog()?.hasAttribute('inert')).toBe(true);
@@ -103,7 +103,7 @@ describe('panel', () => {
       expect(dialog()).toBeNull();
     });
     rerender(panel([entry(2, 'tile')]));
-    expect(dialog()?.className).toContain('h-1/2');
+    expect(dialog()?.className).toContain('max-h-[62%]');
   });
 
   it('shows root screens full screen without Close', () => {

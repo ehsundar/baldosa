@@ -16,7 +16,7 @@ use crate::{
     auth::{identity::IdentityClient, session},
     config::Config,
     error::ApiError,
-    routes::{auth as auth_routes, config as config_route, health, openapi},
+    routes::{auth as auth_routes, config as config_route, health, me, openapi},
     storage::Storage,
     store::client::StoreClient,
     ui,
@@ -59,6 +59,7 @@ pub fn router(state: AppState) -> anyhow::Result<Router> {
         .route("/v1/config", get(config_route::get_config))
         .route("/v1/openapi.json", get(openapi::get_openapi))
         .route("/v1/auth/session", get(auth_routes::get_session))
+        .route("/v1/me", get(me::get_me))
         .route(bui_server::admin::ROUTE, get(ui::get_admin_section))
         .route("/v1/ui/theme", get(ui::get_theme))
         .route("/v1/ui/screens/{*route}", get(ui::get_screen))

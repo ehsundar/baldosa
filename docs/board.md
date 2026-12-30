@@ -8,7 +8,7 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Doing
 
-Nothing.
+- **B-43** · stats · a stats app on the bus: events from the apps in batches, a topic for each kind, totals, and "How it's going" for the admin; people see how often their own tile was opened and its link followed
 
 ## Waiting on the owner
 
@@ -29,8 +29,6 @@ Nothing.
 
 ## Next
 
-- **B-43** · stats · the owner asked for it: an app `stats` that takes events from the apps in batches, puts them on the bus (a topic for each kind), adds them up, and shows them: "How it's going" for the admin, and to people how often their own tile was opened and its link followed
-- **B-45** · tiles, bui · the new app design, slice 2: exploring the wall and the first tile (the wall's gaps, corners and light, the tile's card, the picture picker, the dock)
 - **B-46** · tiles, store, bui · the new app design, slice 3: your tiles and coins, with days as squares, and asking for coins
 - **B-13** · tiles, identity · the missing rate limits are enforced, before sign-up is advertised
 - **B-14** · web · Tasks, CMS, store, admin and mosaic's website have tests for what they decide themselves, starting with the CMS

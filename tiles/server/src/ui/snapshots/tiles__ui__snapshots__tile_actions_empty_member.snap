@@ -1,9 +1,9 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(tile::actions_screen(3, -4, None, Some(&u), false, Some(30)))"
+expression: "checked(tile::actions_screen(3, -4, None, Some(&u), None, Some(30)))"
 ---
 {
-  "bui": "1.5",
+  "bui": "1.6",
   "id": "tile_actions",
   "route": "/tile/3/-4/actions",
   "presentation": "sheet",
@@ -26,7 +26,7 @@ expression: "checked(tile::actions_screen(3, -4, None, Some(&u), false, Some(30)
   "footer": [
     {
       "type": "button",
-      "label": "Buy this tile",
+      "label": "Put your picture here",
       "style": "primary",
       "action": {
         "type": "navigate",

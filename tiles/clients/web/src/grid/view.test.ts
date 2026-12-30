@@ -3,27 +3,29 @@ import {
   TAP_ZOOM_DP,
   drawingBufferSize,
   firstViewScale,
-  gridLineAlpha,
-  gridLineWidthPx,
+  pictureAlpha,
   summariseFrameTimes,
   tapOpens,
+  tileGapPx,
 } from './view';
 import { tileCornerPx } from './renderer';
 
-describe('grid lines', () => {
-  it('are invisible up to 12 physical pixels and fade in over the next 12', () => {
-    expect(gridLineAlpha(11.9)).toBe(0);
-    expect(gridLineAlpha(12)).toBe(0);
-    expect(gridLineAlpha(18)).toBeCloseTo(0.5);
-    expect(gridLineAlpha(24)).toBe(1);
-    expect(gridLineAlpha(500)).toBe(1);
+describe('the shape of a tile', () => {
+  it('has a gap of 5 % and corners of 9 % of the tile itself', () => {
+    const place = 105;
+    expect(tileGapPx(place)).toBeCloseTo(5);
+    expect(tileCornerPx(place)).toBeCloseTo(9);
   });
 
-  it('are a whole number of physical pixels, never thinner than one', () => {
-    expect(gridLineWidthPx(1)).toBe(1);
-    expect(gridLineWidthPx(1.25)).toBe(1);
-    expect(gridLineWidthPx(2)).toBe(2);
-    expect(gridLineWidthPx(3)).toBe(3);
+  it('closes the gap on tiny tiles, where it would only shimmer', () => {
+    expect(tileGapPx(4)).toBe(0);
+    expect(tileGapPx(10)).toBeLessThan(10 * (5 / 105));
+  });
+
+  it('shows the main colour below 28 dp, then more and more of the picture', () => {
+    expect(pictureAlpha(27)).toBe(0);
+    expect(pictureAlpha(34)).toBeCloseTo(0.5);
+    expect(pictureAlpha(64)).toBe(1);
   });
 });
 
@@ -61,15 +63,6 @@ describe('summariseFrameTimes', () => {
   });
 });
 
-describe('tileCornerPx', () => {
-  it('is a tenth of the tile, capped at 10 dp, so tiny tiles stay square', () => {
-    expect(tileCornerPx(40, 1)).toBeCloseTo(4);
-    expect(tileCornerPx(400, 1)).toBe(10);
-    expect(tileCornerPx(400, 2)).toBe(20);
-    expect(tileCornerPx(4, 2)).toBeCloseTo(0.4);
-  });
-});
-
 describe('a tap on the wall', () => {
   it('opens tiles from 32 dp on, and a tap that zoomed in leads there', () => {
     expect(tapOpens(4)).toBe(false);
@@ -84,12 +77,9 @@ describe('a tap on the wall', () => {
     expect(tapOpens(4, 400)).toBe(false);
   });
 
-  it('opens a tile in the first view on every screen density', () => {
-    expect(firstViewScale([24, 96, 384], 1)).toBe(96);
-    expect(firstViewScale([24, 96, 384], 2)).toBe(48);
-    expect(firstViewScale([24, 96, 384], 3)).toBe(32);
-    for (const dpr of [1, 1.5, 2, 2.625, 3, 3.5, 4]) {
-      expect(tapOpens(firstViewScale([24, 96, 384], dpr))).toBe(true);
-    }
+  it('opens a tile in the first view, which shows about three across a phone', () => {
+    expect(390 / firstViewScale(390)).toBeCloseTo(3.3, 1);
+    expect(firstViewScale(1440)).toBeGreaterThan(firstViewScale(390));
+    expect(tapOpens(firstViewScale(320))).toBe(true);
   });
 });

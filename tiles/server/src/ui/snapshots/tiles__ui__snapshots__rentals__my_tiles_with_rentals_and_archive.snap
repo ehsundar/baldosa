@@ -1,10 +1,9 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-assertion_line: 749
 expression: "checked(my_tiles::screen(&urls, &tiles, &archived, NOW))"
 ---
 {
-  "bui": "1.5",
+  "bui": "1.6",
   "id": "my_tiles",
   "route": "/me/tiles",
   "title": "My tiles",

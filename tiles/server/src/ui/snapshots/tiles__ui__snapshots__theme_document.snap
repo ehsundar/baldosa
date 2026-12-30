@@ -3,7 +3,7 @@ source: tiles/server/src/ui/snapshots.rs
 expression: "theme::theme()"
 ---
 {
-  "bui": "1.5",
+  "bui": "1.6",
   "version": 3,
   "accent": "#7A5F24",
   "accent_dark": "#D4B26A",

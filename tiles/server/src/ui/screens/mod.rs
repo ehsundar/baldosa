@@ -48,6 +48,11 @@ pub static ROUTES: &[ScreenRoute] = &[
         build: rent::build,
     },
     ScreenRoute {
+        pattern: "/up/{x}/{y}",
+        access: Access::Member,
+        build: first_tile::build_up,
+    },
+    ScreenRoute {
         pattern: "/report/{listing_id}",
         access: Access::Member,
         build: report::build,
@@ -127,6 +132,22 @@ pub fn rfc3339(t: OffsetDateTime) -> String {
         .replace_nanosecond(0)
         .unwrap_or(t)
         .format(&Rfc3339)
+        .unwrap_or_default()
+}
+
+/// A day in a sentence, e.g. `12 April` (UTC): what is lit now comes down within months.
+pub fn long_day(t: OffsetDateTime) -> String {
+    t.to_offset(time::UtcOffset::UTC)
+        .format(format_description!("[day padding:none] [month repr:long]"))
+        .unwrap_or_default()
+}
+
+/// A day beside its name, e.g. `Mon 12 April` (UTC).
+pub fn week_day(t: OffsetDateTime) -> String {
+    t.to_offset(time::UtcOffset::UTC)
+        .format(format_description!(
+            "[weekday repr:short] [day padding:none] [month repr:long]"
+        ))
         .unwrap_or_default()
 }
 

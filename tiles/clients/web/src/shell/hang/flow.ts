@@ -1,0 +1,509 @@
+/**
+ * Putting a picture on the wall, up to the moment it costs something (ADR-0063): a free tile, a picture,
+ * its frame, a look at it in its place, and only then who it belongs to. All of it happens on the device.
+ * Once they are signed in the picture is sent, an ad is made of it, and the server's screens take over
+ * (`rental.choose_ad` leads to the one with the price).
+ *
+ * No view and no wall here: {@link HangPorts} says what it needs, `Hang.tsx` draws {@link HangState}.
+ */
+import type { Action, ActionResult, FormValue } from '@ehsandar/bui';
+import { HttpError, randomId } from '../../api';
+import type { Tile } from '../../grid/math';
+import { centredCrop, finalCrop, type Crop } from '../../islands/media/crop';
+import {
+  cropPicture,
+  decodeImage,
+  headBytes,
+  turned,
+  type Decoded,
+} from '../../islands/media/decode';
+import { describeError, ImageJob, type JobDeps } from '../../islands/media/job';
+import { SNIFF_BYTES, sniffImageType, formatBytes } from '../../islands/media/validate';
+import type { Draft, DraftStore } from './draft';
+
+/** The largest square kept and sent: more than the wall and the open tile ever show. */
+export const PICTURE_MAX_PX = 2048;
+/** Sending is tried again this many times by itself, waiting longer each time. */
+export const QUIET_RETRIES = 3;
+const RETRY_AFTER_MS = 1500;
+/** Signing in takes no longer than this: after it, a draft waits for "Carry on" instead of going on by itself. */
+export const BACK_WITHIN_MS = 30 * 60_000;
+
+export type Problem = 'small' | 'unreadable' | 'large' | 'type';
+
+export type Step =
+  | { readonly at: 'free' }
+  | { readonly at: 'frame'; readonly image: Decoded; readonly crop: Crop }
+  | { readonly at: 'place'; readonly error: string | null }
+  | { readonly at: 'sign_in' }
+  | {
+      readonly at: 'sending';
+      /** 0 … 1. */
+      readonly progress: number;
+      readonly error: string | null;
+    }
+  | { readonly at: 'problem'; readonly problem: Problem };
+
+export interface HangState {
+  readonly step: Step | null;
+  readonly tile: Tile | null;
+  readonly draft: Draft | null;
+}
+
+export interface HangRules {
+  readonly minCropPx: number;
+  readonly maxBytes: number;
+  readonly titleMax: number;
+}
+
+export interface HangPorts {
+  readonly drafts: DraftStore;
+  readonly media: JobDeps;
+  readonly rules: HangRules;
+  /** The id of whoever is signed in. */
+  readonly user: () => string | null;
+  /** Leaves for the sign-in page and comes back to the wall. */
+  readonly signIn: () => void;
+  readonly post: (
+    action: string,
+    body: Record<string, FormValue>,
+    key: string,
+  ) => Promise<ActionResult>;
+  /** Runs what a result says comes next. */
+  readonly run: (action: Action) => Promise<void>;
+  /** `false` when the tile is known not to be free. */
+  readonly isFree: (tile: Tile) => boolean | null;
+  readonly findFree: (from: Tile | null, skip: ReadonlySet<string>) => Tile | null;
+  readonly onChange: (state: HangState) => void;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly now?: () => number;
+}
+
+const keyOf = (t: Tile): string => `${t.x},${t.y}`;
+const wait = (ms: number): Promise<void> =>
+  new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+
+/** Text for {@link Problem}s, in the design's words. */
+export function problemText(problem: Problem, rules: HangRules): { title: string; text: string } {
+  switch (problem) {
+    case 'small':
+      return {
+        title: 'That one’s too small',
+        text: `It would look blurred up close. Try one at least ${rules.minCropPx} pixels wide. Photos from your camera are always big enough.`,
+      };
+    case 'large':
+      return {
+        title: 'That one’s too big',
+        text: `Pictures can be up to ${formatBytes(rules.maxBytes)}. Try a smaller one.`,
+      };
+    case 'type':
+      return {
+        title: 'That one won’t open',
+        text: 'Try a photo saved as JPEG, PNG or WebP.',
+      };
+    case 'unreadable':
+      return {
+        title: 'That one won’t open',
+        text: 'The file may be damaged. Try another picture.',
+      };
+  }
+}
+
+export class HangFlow {
+  private state: HangState = { step: null, tile: null, draft: null };
+  /** Free tiles "Show me another" has been to. */
+  private readonly seen = new Set<string>();
+  /** The picture as it was chosen and how it was framed, while they may want to frame it again. */
+  private original: { readonly image: Decoded; readonly crop: Crop } | null = null;
+  /** Counts steps, so that something slow never answers a step that is over. */
+  private turn = 0;
+  /** Counts sends, so that only the newest one goes on. */
+  private sends = 0;
+  private job: ImageJob | null = null;
+
+  constructor(private readonly ports: HangPorts) {}
+
+  get current(): HangState {
+    return this.state;
+  }
+
+  private set(patch: Partial<HangState>): void {
+    const before = this.state.step;
+    this.state = { ...this.state, ...patch };
+    if ('step' in patch && patch.step?.at !== before?.at) this.turn += 1;
+    this.ports.onChange(this.state);
+  }
+
+  private async keep(draft: Draft): Promise<void> {
+    this.set({ draft });
+    await this.ports.drafts.save(draft);
+  }
+
+  private now(): number {
+    return (this.ports.now ?? Date.now)();
+  }
+
+  // --- Starting, going back, leaving --------------------------------------------------------------
+
+  /** Reads the draft of an earlier visit; goes on with it when they left it to sign in. */
+  async restore(): Promise<void> {
+    const draft = await this.ports.drafts.load();
+    if (!draft || this.state.draft) return;
+    this.set({ draft });
+  }
+
+  /** Who is signed in is known, or has changed: they may be back from signing in, or be somebody else. */
+  async resume(): Promise<void> {
+    const draft = this.state.draft;
+    if (!draft) return;
+    const user = this.ports.user();
+    if (user !== null && draft.owner !== null && draft.owner !== user) {
+      // Somebody else's picture is none of theirs.
+      this.close();
+      await this.forget();
+      return;
+    }
+    if (draft.leftAt === null || this.state.step) return;
+    const soon = this.now() - draft.leftAt < BACK_WITHIN_MS;
+    await this.keep({ ...draft, leftAt: null });
+    if (user === null || !soon || this.current.step) return;
+    this.set({ tile: draft.tile });
+    await this.send();
+  }
+
+  /** The browser brought this very page back (its Back button): they are not leaving any more. */
+  async cameBack(): Promise<void> {
+    const draft = this.state.draft;
+    if (draft && draft.leftAt !== null) await this.keep({ ...draft, leftAt: null });
+  }
+
+  /** "Find a free tile", or a tap on one. `false` when there is none around. */
+  start(tile: Tile | null): boolean {
+    const at = tile ?? this.ports.findFree(null, new Set());
+    if (!at) return false;
+    this.seen.clear();
+    this.seen.add(keyOf(at));
+    this.set({ step: { at: 'free' }, tile: at });
+    return true;
+  }
+
+  /** "Show me another". */
+  another(): void {
+    let next = this.ports.findFree(this.state.tile, this.seen);
+    if (!next) {
+      // Been to all of them: start over.
+      this.seen.clear();
+      if (this.state.tile) this.seen.add(keyOf(this.state.tile));
+      next = this.ports.findFree(this.state.tile, this.seen);
+    }
+    if (!next) return;
+    this.seen.add(keyOf(next));
+    this.set({ tile: next });
+  }
+
+  close(): void {
+    this.stopSending();
+    this.release();
+    if (this.state.step) this.set({ step: null, tile: null });
+  }
+
+  private stopSending(): void {
+    this.sends += 1;
+    this.job?.cancel();
+    this.job = null;
+  }
+
+  private release(): void {
+    this.original?.image.close();
+    this.original = null;
+  }
+
+  back(): void {
+    switch (this.state.step?.at) {
+      case 'frame':
+      case 'problem':
+        this.set({ step: { at: 'free' } });
+        break;
+      case 'place':
+        void this.frameAgain();
+        break;
+      case 'sign_in':
+        this.set({ step: { at: 'place', error: null } });
+        break;
+      default:
+        this.close();
+    }
+  }
+
+  // --- The picture --------------------------------------------------------------------------------
+
+  async choose(file: Blob): Promise<void> {
+    if (file.size > this.ports.rules.maxBytes) {
+      this.set({ step: { at: 'problem', problem: 'large' } });
+      return;
+    }
+    const turn = this.turn;
+    const type = sniffImageType(await headBytes(file, SNIFF_BYTES));
+    let image: Decoded;
+    try {
+      image = await decodeImage(file);
+    } catch {
+      if (turn === this.turn)
+        this.set({ step: { at: 'problem', problem: type ? 'unreadable' : 'type' } });
+      return;
+    }
+    if (turn !== this.turn) {
+      image.close();
+      return;
+    }
+    if (Math.min(image.width, image.height) < this.ports.rules.minCropPx) {
+      image.close();
+      this.set({ step: { at: 'problem', problem: 'small' } });
+      return;
+    }
+    this.release();
+    this.original = { image, crop: centredCrop(image) };
+    this.set({ step: { at: 'frame', ...this.original } });
+  }
+
+  frame(crop: Crop): void {
+    const step = this.state.step;
+    if (step?.at !== 'frame') return;
+    this.original = { image: step.image, crop };
+    this.set({ step: { ...step, crop } });
+  }
+
+  /** A quarter turn to the right, framed afresh. */
+  turnPicture(): void {
+    const step = this.state.step;
+    if (step?.at !== 'frame') return;
+    const image = turned(step.image);
+    this.release();
+    this.original = { image, crop: centredCrop(image) };
+    this.set({ step: { at: 'frame', ...this.original } });
+  }
+
+  /** "See it on the wall": from here on there is a draft. */
+  async see(): Promise<void> {
+    const { step, tile, draft } = this.state;
+    if (step?.at !== 'frame' || !tile) return;
+    const turn = this.turn;
+    const crop = finalCrop(step.crop, step.image, this.ports.rules.minCropPx);
+    let picture: Blob;
+    try {
+      picture = await cropPicture(step.image, crop, PICTURE_MAX_PX);
+    } catch (err) {
+      console.warn('tiles: the picture could not be cropped', err);
+      if (turn === this.turn) this.set({ step: { at: 'problem', problem: 'unreadable' } });
+      return;
+    }
+    if (turn !== this.turn) return;
+    this.set({ step: { at: 'place', error: null } });
+    await this.keep({
+      tile,
+      picture,
+      title: draft?.title ?? '',
+      key: randomId(),
+      imageId: null,
+      documentId: null,
+      owner: this.ports.user(),
+      leftAt: null,
+    });
+  }
+
+  /** Back to the frame; after a break only the square itself is left. */
+  private async frameAgain(): Promise<void> {
+    if (this.original) {
+      this.set({ step: { at: 'frame', ...this.original } });
+      return;
+    }
+    const draft = this.state.draft;
+    if (!draft) return;
+    const turn = this.turn;
+    let image: Decoded;
+    try {
+      image = await decodeImage(draft.picture);
+    } catch (err) {
+      console.warn('tiles: the draft could not be read', err);
+      if (turn === this.turn) this.set({ step: { at: 'problem', problem: 'unreadable' } });
+      return;
+    }
+    if (turn !== this.turn) {
+      image.close();
+      return;
+    }
+    this.original = { image, crop: centredCrop(image) };
+    this.set({ step: { at: 'frame', ...this.original } });
+  }
+
+  // --- The draft ----------------------------------------------------------------------------------
+
+  /** "Carry on": in its place again, or on the nearest free tile. */
+  carryOn(): void {
+    const draft = this.state.draft;
+    if (!draft) return;
+    const tile = this.placeFor(draft.tile);
+    this.set({ step: { at: 'place', error: null }, tile });
+    if (tile !== draft.tile) void this.keep({ ...draft, tile });
+  }
+
+  private placeFor(tile: Tile): Tile {
+    if (this.ports.isFree(tile) !== false) return tile;
+    return this.ports.findFree(tile, new Set()) ?? tile;
+  }
+
+  /** It is on the wall, or they do not want it any more. */
+  async forget(): Promise<void> {
+    if (!this.state.draft) return;
+    this.set({ draft: null });
+    await this.ports.drafts.clear();
+  }
+
+  /** "Put it up", with its name. */
+  async putUp(title: string): Promise<void> {
+    const draft = this.state.draft;
+    const name = title.trim();
+    if (!draft || this.state.step?.at !== 'place') return;
+    if (name === '') {
+      this.set({ step: { at: 'place', error: 'Give it a name first.' } });
+      return;
+    }
+    // Another name is another ad: the one that was saved with the old name is not touched.
+    const saved = name === draft.title ? {} : { title: name, documentId: null, key: randomId() };
+    // The next step at once, so that a second tap finds nothing left to do.
+    const user = this.ports.user();
+    const kept = this.keep({ ...draft, ...saved });
+    if (user === null) this.set({ step: { at: 'sign_in' } });
+    else await this.send();
+    await kept;
+  }
+
+  /** The name so far, so that a closed tab does not lose it. */
+  async rename(title: string): Promise<void> {
+    const draft = this.state.draft;
+    if (draft && title !== draft.title)
+      await this.keep({ ...draft, title, documentId: null, key: randomId() });
+  }
+
+  async leave(): Promise<void> {
+    const draft = this.state.draft;
+    if (draft?.leftAt !== null) return;
+    await this.keep({ ...draft, leftAt: this.now() });
+    this.ports.signIn();
+  }
+
+  // --- Sending ------------------------------------------------------------------------------------
+
+  /** Sends what has not been sent yet and goes on to the price. A new send takes the place of one that hangs. */
+  async send(): Promise<void> {
+    if (!this.state.draft) return;
+    this.stopSending();
+    const send = this.sends;
+    const over = () => send !== this.sends;
+    this.set({ step: { at: 'sending', progress: 0, error: null } });
+    for (let tried = 0; ; tried++) {
+      try {
+        await this.save(over);
+        break;
+      } catch (err) {
+        if (over()) return;
+        if (err instanceof HttpError && err.status === 401) {
+          this.set({ step: { at: 'sign_in' } });
+          return;
+        }
+        console.warn('tiles: sending the picture failed', err);
+        const { message, retryable } = err instanceof Failed ? err : describeError(err);
+        if (!retryable || tried >= QUIET_RETRIES) {
+          this.set({ step: { at: 'sending', progress: 0, error: message } });
+          return;
+        }
+        await (this.ports.sleep ?? wait)(RETRY_AFTER_MS * 2 ** tried);
+        if (over()) return;
+      }
+    }
+    const { draft } = this.current;
+    if (over() || !draft?.documentId) return;
+    const { x, y } = draft.tile;
+    await this.ports.run({
+      type: 'call',
+      action_id: 'rental.choose_ad',
+      params: { document_id: draft.documentId, x: String(x), y: String(y) },
+    });
+    if (!over()) this.close();
+  }
+
+  /** The upload and the ad made of it, each kept as soon as it is there. */
+  private async save(over: () => boolean): Promise<void> {
+    if (this.state.draft?.imageId === null) await this.upload(this.state.draft, over);
+    const draft = this.state.draft;
+    if (over() || !draft?.imageId || draft.documentId !== null) return;
+    const { x, y } = draft.tile;
+    const result = await this.ports.post(
+      'content.document.create',
+      {
+        template: 'tiles.ad',
+        images: [draft.imageId],
+        title: draft.title,
+        then: 'rental.choose_ad',
+        then_x: String(x),
+        then_y: String(y),
+      },
+      draft.key,
+    );
+    if (result.status !== 'ok') {
+      const text = 'banner' in result ? result.banner?.text : undefined;
+      throw new Failed(text ?? 'Something went wrong.', false);
+    }
+    const next = result.then;
+    const id = next?.type === 'call' ? next.params?.document_id : undefined;
+    if (typeof id !== 'string') throw new Failed('Something went wrong.', false);
+    // They may have moved on to another picture or name meanwhile: this ad is not of that one.
+    const now = this.state.draft;
+    if (now?.key === draft.key) await this.keep({ ...now, documentId: id });
+  }
+
+  private async upload(draft: Draft, over: () => boolean): Promise<void> {
+    const { picture } = draft;
+    const owner = this.ports.user();
+    const side = await sideOf(picture);
+    if (over()) return;
+    const job = new ImageJob(
+      { kind: 'upload', blob: picture, contentType: picture.type },
+      { x: 0, y: 0, size: side },
+      this.ports.media,
+      (s) => {
+        if (!over() && s.phase === 'uploading' && s.total > 0)
+          this.set({ step: { at: 'sending', progress: s.loaded / s.total, error: null } });
+      },
+    );
+    this.job = job;
+    await job.run();
+    if (over()) return;
+    const { phase, imageId, error, retryable } = job.state;
+    if (phase === 'failed') {
+      if (job.failure instanceof HttpError && job.failure.status === 401) throw job.failure;
+      throw new Failed(error ?? 'Something went wrong.', retryable);
+    }
+    if (imageId === null) throw new Failed('Something went wrong.', true);
+    const now = this.state.draft;
+    if (now?.picture === picture) await this.keep({ ...now, imageId, owner });
+  }
+}
+
+/** Why sending did not work, in words for them. */
+class Failed extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+  }
+}
+
+async function sideOf(picture: Blob): Promise<number> {
+  const image = await decodeImage(picture);
+  image.close();
+  return Math.min(image.width, image.height);
+}

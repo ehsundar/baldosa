@@ -112,7 +112,7 @@ name = "title"
 type = "text"
 label = "Title"
 required = true
-max_len = 60
+max_len = 80
 
 [[fields]]
 name = "images"
@@ -132,7 +132,7 @@ max_len = 2000
 [[fields]]
 name = "link_url"
 type = "url"
-label = "Website"
+label = "Link"
 
 [[fields]]
 name = "contact"
@@ -155,27 +155,25 @@ title = "Add your picture"
 submit_label = "Continue"
 
 [[view]]
-node = "hero"               # images[0], 1024 px, accent as placeholder
-field = "images"
-[[view]]
-node = "title"
-field = "title"
-[[view]]
 node = "text"
 field = "description"
 [[view]]
-node = "link"
-field = "link_url"
-label = "Website"
+node = "owner"
 [[view]]
 node = "contact"
 field = "contact"
+label = "Contact"
 [[view]]
-node = "gallery"            # images[1..], 256 px
+node = "link"
+field = "link_url"
+[[view]]
+node = "hero"
+field = "images"
+[[view]]
+node = "gallery"
 field = "images"
 from = 1
-[[view]]
-node = "owner"
+label = "More pictures"
 
 [projection]                 # what subscribing apps may keep (§8.1)
 title = "title"

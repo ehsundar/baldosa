@@ -11,6 +11,7 @@ import { planImageLevels } from './atlas';
 import { CameraController } from './camera';
 import { ChunkStore, type ChunkEntry } from './chunks';
 import { imageObjectKey, variantPx, type ChunkTile, type WorldDoc } from './docs';
+import { busiestView, nearestFree } from './free';
 import { ImageLoader, decodeImageBitmap, type ImageRequest } from './images';
 import { WallInput } from './input';
 import { LodSelector } from './lod';
@@ -54,6 +55,45 @@ export const FOCUS_FLIGHT_MS = 450;
 export const OVERVIEW_THRESHOLD_FRACTION = 0.5;
 /** How often `tileAt` polls while the tile's chunk loads. */
 const TILE_POLL_MS = 50;
+
+/** The tile under a finger, and the one everything is about. */
+export const HOVER_SCALE = 1.04;
+export const SPOT_SCALE = 1.06;
+/** Tiles this large (dp) at least when one is in the spotlight. */
+export const SPOT_ZOOM_DP = 96;
+/** How bright the rest of the wall stays: beside an open tile, and while there is something to decide. */
+export const DIM_TILE = 0.42;
+export const DIM_DECISION = 0.25;
+/** The lights go down, and come back up more slowly. */
+export const DIM_MS = 240;
+export const BRIGHTEN_MS = 600;
+/** The ring and glow arrive. */
+const SPOT_MS = 180;
+const CELEBRATE_MS = 900;
+/** How often, and for how long, the wall asks for a picture that was just put up. */
+const STAND_IN_POLL_MS = 2000;
+const STAND_IN_MS = 60_000;
+/** A sheet covers at most this share of the wall, as far as the camera is concerned. */
+const MAX_COVERED = 0.65;
+/** How long the first view waits for the chunks it is chosen from. */
+export const FIRST_VIEW_WAIT_MS = 1500;
+/** Chunks looked at for the first view, nearest the origin. */
+const FIRST_VIEW_CHUNKS = 25;
+
+/** What the wall is about right now, besides a selected tile. */
+export interface Spotlight {
+  readonly tile: Tile;
+  /** Brightness of the rest, 0 … 1. */
+  readonly dim: number;
+  /** Larger than its place. */
+  readonly raised?: boolean;
+  /** A picture nobody else sees yet (`setDraft`), instead of what the wall has there. */
+  readonly draft?: boolean;
+  /** The tile is free: draw the plus. */
+  readonly offered?: boolean;
+  /** Without the glow around the ring. */
+  readonly quiet?: boolean;
+}
 
 /** `grid_focus` zoom levels (bui/docs/server-driven-ui.md §4.3). */
 export type FocusZoom = 'overview' | 'medium' | 'close';
@@ -102,6 +142,21 @@ export class Wall {
   private wantedTimer: ReturnType<typeof setTimeout> | null = null;
   private selected: Tile | null = null;
   /** Where the pointer hovers or a finger rests (dp), if anywhere. */
+  /** What the shell put in the spotlight; else the selected tile is in it. */
+  private spotlight: Spotlight | null = null;
+  /** The spotlight last drawn, how far it has come (0 … 1) and its glow's own time. */
+  private spot: { light: Spotlight; amount: number } | null = null;
+  private glowFrom: number | null = null;
+  private dimNow = 1;
+  private spotTime: number | null = null;
+  private draftKey: string | null = null;
+  private drafts = 0;
+  /** A tile just bought, showing the draft until the bucket has its picture (`keepUp`). */
+  private standIn: { readonly tile: Tile; readonly key: string } | null = null;
+  private draftImage: (() => Promise<ImageBitmap>) | null = null;
+  /** What covers the wall (dp): a sheet at the bottom, a panel at the right. */
+  private insets = { right: 0, bottom: 0 };
+  private touched = false;
   private hoverPoint: { x: number; y: number } | null = null;
   /** The tile lifting (or settling back), and how far: 0 flat … 1 lifted. */
   private liftTile: Tile | null = null;
@@ -185,6 +240,7 @@ export class Wall {
     });
     this.input = new WallInput(opts.canvas, this.camera, {
       onChange: () => {
+        this.touched = true;
         this.requestFrame();
       },
       onTap: (x, y) => {
@@ -200,6 +256,7 @@ export class Wall {
     });
     renderer.onRestored = () => {
       this.images.cancelAll();
+      this.uploadDraft();
       this.requestFrame();
       this.scheduleWanted();
     };
@@ -225,6 +282,204 @@ export class Wall {
   /** Re-reads `world.json` now. */
   refreshWorld(): Promise<void> {
     return this.worldSource.refresh();
+  }
+
+  /** Whether somebody moved the wall. */
+  get moved(): boolean {
+    return this.touched;
+  }
+
+  /** A finger or the mouse button is down on the wall. */
+  get dragging(): boolean {
+    return this.input.active;
+  }
+
+  /** Whether everything in view has arrived. */
+  get settled(): boolean {
+    return (
+      this.world !== null &&
+      this.chunks.pendingCount === 0 &&
+      this.images.activeCount === 0 &&
+      this.images.queuedCount === 0 &&
+      this.renderer.pendingUploads === 0
+    );
+  }
+
+  /** What covers the wall, so that a tile it flies to is seen. */
+  setInsets(insets: { readonly right: number; readonly bottom: number }): void {
+    // A sheet pulled all the way up covers everything: nothing to make room for.
+    const bottom = Math.min(insets.bottom, this.cssSize.height * MAX_COVERED);
+    const moved =
+      Math.abs(bottom - this.insets.bottom) + Math.abs(insets.right - this.insets.right);
+    this.insets = { right: insets.right, bottom };
+    const light = this.lightNow();
+    if (light && moved > 1 && this.camera.viewportSize.width > 1) this.show(light.tile);
+  }
+
+  /** Puts one tile in the spotlight, or gives it back to the selected tile. */
+  setSpotlight(light: Spotlight | null): void {
+    this.spotlight = light;
+    this.requestFrame();
+  }
+
+  /** The gold ring lights up once more: the picture is on the wall. */
+  celebrate(): void {
+    this.glowFrom = performance.now();
+    this.requestFrame();
+  }
+
+  /** The picture `Spotlight.draft` shows (square; `null`: none). */
+  setDraft(image: (() => Promise<ImageBitmap>) | null): void {
+    this.draftImage = image;
+    this.draftKey = image ? `draft-${(this.drafts += 1)}` : null;
+    this.uploadDraft();
+  }
+
+  /**
+   * The draft is on the wall now: it stays on `tile` for whoever put it up until the published picture is
+   * here, which takes the server a few seconds. Asks for it more often than the wall usually does.
+   */
+  keepUp(tile: Tile): void {
+    const bounds = this.world?.bounds;
+    if (!bounds || !this.draftKey) return;
+    const standIn = { tile: canonical(bounds, tile.x, tile.y), key: this.draftKey };
+    this.standIn = standIn;
+    const end = performance.now() + STAND_IN_MS;
+    const ask = (): void => {
+      if (this.disposed || this.standIn !== standIn || performance.now() > end) return;
+      void this.refreshWorld();
+      setTimeout(ask, STAND_IN_POLL_MS);
+    };
+    ask();
+  }
+
+  /** Draws the stand-in, until the real picture can be drawn. */
+  private drawStandIn(bounds: Bounds, camera: Camera, lod: number): void {
+    const s = this.standIn;
+    if (!s || lod === 0) return;
+    const image = this.chunks.tileAt(s.tile.x, s.tile.y)?.image;
+    if (
+      image !== undefined &&
+      imageLevels(image, lod).some((l) => this.renderer.hasImage(l.level, l.key))
+    ) {
+      this.standIn = null;
+      return;
+    }
+    const at = this.nearestRel(bounds, camera, s.tile);
+    this.drawBestImage(s.key, lod, at.x, at.y);
+  }
+
+  private uploadDraft(): void {
+    const key = this.draftKey;
+    const level = Math.min(MAX_IMAGE_LEVEL, this.opts.config.limits.images.variant_sizes_px.length);
+    if (!key || !this.draftImage) return;
+    void this.draftImage().then(
+      (bitmap) => {
+        if (this.disposed || key !== this.draftKey) bitmap.close();
+        else this.renderer.queueUpload(level, imageKey(key, level), bitmap);
+        this.requestFrame();
+      },
+      (err: unknown) => {
+        console.warn('tiles: the draft could not be drawn', err);
+      },
+    );
+  }
+
+  /** The edge (px) the draft's bitmap must have. */
+  get draftPx(): number {
+    const sizes = this.opts.config.limits.images.variant_sizes_px;
+    return variantPx(sizes, Math.min(MAX_IMAGE_LEVEL, sizes.length));
+  }
+
+  /** Flies to a tile so that it stands in the middle of what is not covered, large enough to see. */
+  show(tile: Tile): void {
+    const world = this.world;
+    if (!world) {
+      this.pendingTarget = { tile, select: false, zoomDp: null };
+      return;
+    }
+    const scale = Math.max(this.camera.target.scale, SPOT_ZOOM_DP);
+    this.camera.animateTo(this.framed(tile, scale), performance.now(), FOCUS_FLIGHT_MS);
+    this.requestFrame();
+    this.scheduleWanted();
+  }
+
+  /** The camera that has the copy of `tile` nearest to it in the middle of the uncovered wall. */
+  private framed(tile: Tile, scale: number): Camera {
+    const bounds = this.world?.bounds;
+    const camera = this.camera.camera;
+    const rel = bounds
+      ? this.nearestRel(bounds, camera, canonical(bounds, tile.x, tile.y))
+      : { x: tile.x - camera.x, y: tile.y - camera.y };
+    return {
+      x: camera.x + rel.x + 0.5 + this.insets.right / 2 / scale,
+      y: camera.y + rel.y + 0.5 + this.insets.bottom / 2 / scale,
+      scale,
+    };
+  }
+
+  /** `true` free, `false` not, `null` while its chunk is not here. */
+  isFree(tile: Tile): boolean | null {
+    const world = this.world;
+    if (!world) return null;
+    const c = canonical(world.bounds, tile.x, tile.y);
+    const key = chunkOf(c.x, c.y, this.chunks.chunkSize).key;
+    if (this.chunks.versionOf(key) === undefined) return true;
+    if (!this.chunks.isCurrent(key)) return null;
+    return this.chunks.tileAt(c.x, c.y) === undefined && !this.chunks.isTaken(c.x, c.y);
+  }
+
+  /** The free tile nearest `from` (the middle of the view when absent), as far as is loaded. */
+  findFree(
+    from: Tile | null,
+    opts: { readonly skip?: ReadonlySet<string>; readonly maxSteps?: number } = {},
+  ): Tile | null {
+    const world = this.world;
+    if (!world) return null;
+    const { x, y } = this.camera.camera;
+    const at = from ?? { x: Math.floor(x), y: Math.floor(y) };
+    return nearestFree(world.bounds, at, (t) => this.isFree(t), opts);
+  }
+
+  /** The first view: where most pictures are, with a free tile among them. */
+  private async goToBusiest(world: WorldDoc): Promise<void> {
+    const keys = Object.keys(world.chunks)
+      .map((key) => ({ key, pos: parseChunkKey(key) }))
+      .flatMap(({ key, pos }) => (pos ? [{ key, d: pos.cx * pos.cx + pos.cy * pos.cy }] : []))
+      .sort((a, b) => a.d - b.d)
+      .slice(0, FIRST_VIEW_CHUNKS)
+      .map((c) => c.key);
+    const end = performance.now() + FIRST_VIEW_WAIT_MS;
+    while (keys.some((k) => !this.chunks.isCurrent(k)) && performance.now() < end) {
+      if (this.disposed) return;
+      this.chunks.request(keys);
+      await new Promise((resolve) => setTimeout(resolve, TILE_POLL_MS));
+    }
+    if (this.disposed || this.touched || this.selected || this.spotlight) return;
+    const size = this.chunks.chunkSize;
+    const taken: Tile[] = [];
+    for (const key of keys) {
+      const entry = this.chunks.get(key);
+      const pos = parseChunkKey(key);
+      if (!entry || !pos) continue;
+      for (const local of [...entry.byLocal.keys(), ...entry.taken]) {
+        taken.push({
+          x: pos.cx * size + (local % size),
+          y: pos.cy * size + Math.floor(local / size),
+        });
+      }
+    }
+    const scale = this.camera.camera.scale;
+    const best = busiestView(
+      world.bounds,
+      taken,
+      Math.max(1, Math.floor(this.cssSize.width / scale)),
+      Math.max(1, Math.floor(this.cssSize.height / scale)),
+    );
+    if (!best) return;
+    this.camera.jumpTo({ x: best.x + 0.5, y: best.y + 0.5, scale });
+    this.requestFrame();
+    this.scheduleWanted();
   }
 
   /** `world.json` `bui_baseline` (the BUI version of pre-built public screens), once loaded. */
@@ -296,13 +551,9 @@ export class Wall {
     const t = this.opts.config.grid.lod_thresholds_px;
     let scale = this.camera.target.scale;
     if (zoom === 'overview') scale = ((t[0] ?? 1) * OVERVIEW_THRESHOLD_FRACTION) / this.dpr;
-    else if (zoom === 'medium') scale = firstViewScale(t, this.dpr);
+    else if (zoom === 'medium') scale = firstViewScale(this.cssSize.width);
     else if (zoom === 'close') scale = this.camera.zoomRange.max;
-    this.camera.animateTo(
-      { x: c.x + 0.5, y: c.y + 0.5, scale },
-      performance.now(),
-      FOCUS_FLIGHT_MS,
-    );
+    this.camera.animateTo(this.framed(c, scale), performance.now(), FOCUS_FLIGHT_MS);
     this.requestFrame();
     this.scheduleWanted();
   }
@@ -352,7 +603,9 @@ export class Wall {
     if (zoomDp !== null && !this.initialScaleApplied) this.requestedZoomDp = zoomDp;
     const c = canonical(this.world.bounds, tile.x, tile.y);
     const scale = zoomDp !== null && this.initialScaleApplied ? zoomDp : this.camera.camera.scale;
-    const target: Camera = { x: c.x + 0.5, y: c.y + 0.5, scale };
+    const target: Camera = select
+      ? this.framed(c, Math.max(scale, zoomDp === null ? SPOT_ZOOM_DP : 0))
+      : { x: c.x + 0.5, y: c.y + 0.5, scale };
     if (animate) this.camera.animateTo(target, performance.now());
     else this.camera.jumpTo(target);
     if (select) this.select(c, false);
@@ -372,6 +625,7 @@ export class Wall {
         next.y === this.selected.y);
     if (same) return;
     this.selected = next;
+    if (next && byUser) this.show(next);
     this.requestFrame();
     this.opts.onSelect?.(
       next ? { ...next, tile: this.chunks.tileAt(next.x, next.y) ?? null } : null,
@@ -465,6 +719,7 @@ export class Wall {
       const target = this.pendingTarget;
       this.pendingTarget = null;
       if (target) this.goTo(target.tile, target.select, false, target.zoomDp);
+      else void this.goToBusiest(doc);
     } else if (this.selected) {
       this.selected = canonical(doc.bounds, this.selected.x, this.selected.y);
     }
@@ -484,15 +739,14 @@ export class Wall {
   }
 
   /**
-   * First view once both world and size are known: the zoom a deep link asked for, else a mid zoom
-   * (L1/L2 boundary, decision log).
+   * First view once both world and size are known: the zoom a deep link asked for, else one where
+   * pictures can be told apart.
    */
   private applyInitialScale(): void {
     if (this.initialScaleApplied || !this.world || !(this.cssSize.width > 0)) return;
     this.initialScaleApplied = true;
-    const t = this.opts.config.grid.lod_thresholds_px;
     const cam = this.camera.camera;
-    const scale = this.requestedZoomDp ?? firstViewScale(t, this.dpr);
+    const scale = this.requestedZoomDp ?? firstViewScale(this.cssSize.width);
     this.requestedZoomDp = null;
     this.camera.jumpTo({ x: cam.x, y: cam.y, scale });
   }
@@ -547,7 +801,7 @@ export class Wall {
         camFracX: 0,
         camFracY: 0,
         colour: [],
-        selection: null,
+        dim: 1,
       });
       return;
     }
@@ -581,7 +835,8 @@ export class Wall {
         if (this.drawBestImage(tile.image, lod, relX, relY)) imagesDrawn += 1;
       }
     }
-    const selection = this.selectionRel(world.bounds, camera);
+    this.drawStandIn(world.bounds, camera, lod);
+    const spot = this.spotFrame(world.bounds, camera, lod, now);
     const lift = this.liftFrame(world.bounds, camera, lod, now);
     const morePending = this.renderer.draw({
       tilePx,
@@ -589,8 +844,9 @@ export class Wall {
       camFracX: camera.x - Math.floor(camera.x),
       camFracY: camera.y - Math.floor(camera.y),
       colour,
-      selection,
+      dim: this.dimNow,
       lift: lift.input,
+      spot: spot.input,
     });
     this.lastStats = { lod, chunksDrawn: colour.length, imagesDrawn };
 
@@ -598,7 +854,7 @@ export class Wall {
     this.chunks.request(this.wantedChunkKeys(draws, camera));
     this.scheduleWanted();
     this.reportCentre(world.bounds, camera);
-    if (this.camera.moving || morePending || lift.animating) this.requestFrame();
+    if (this.camera.moving || morePending || lift.animating || spot.animating) this.requestFrame();
   }
 
   /**
@@ -616,7 +872,8 @@ export class Wall {
     this.liftTime = now;
     const point = tapOpens(camera.scale) ? this.hoverPoint : null;
     const hit = point ? hitTest(bounds, camera, this.cssSize, point.x, point.y) : null;
-    const under = hit ? { x: hit.x, y: hit.y } : null;
+    const lit = this.spot?.light.tile;
+    const under = hit && !(lit?.x === hit.x && lit.y === hit.y) ? { x: hit.x, y: hit.y } : null;
     const sameTile =
       under !== null &&
       this.liftTile !== null &&
@@ -645,6 +902,20 @@ export class Wall {
     if (!tile || this.liftAmount <= 0)
       return { input: null, animating: under !== null && !sameTile };
     const rel = this.nearestRel(bounds, camera, tile);
+    const t = this.liftAmount;
+    const eased = 1 - (1 - t) * (1 - t) * (1 - t);
+    const input: LiftInput = {
+      ...rel,
+      ...this.looks(tile, lod),
+      scale: 1 + (HOVER_SCALE - 1) * eased,
+      shadow: eased,
+    };
+    // Under dimmed lights a tile lifts as dark as it lies there.
+    return { input: this.dimNow < 1 ? null : input, animating };
+  }
+
+  /** The colour and pictures of what is on `tile` (canonical). */
+  private looks(tile: Tile, lod: number): Pick<LiftInput, 'colour' | 'images'> {
     const chunkTile = this.chunks.tileAt(tile.x, tile.y);
     let colour: [number, number, number] | null = null;
     if (this.chunks.isTaken(tile.x, tile.y)) colour = hexToRgbFloat(TAKEN_TILE_COLOUR);
@@ -655,18 +926,76 @@ export class Wall {
         colour = null;
       }
     }
-    const images: { level: number; key: string }[] = [];
-    if (chunkTile && lod > 0) {
-      for (let level = lod; level >= 1; level--) {
-        images.push({ level, key: imageKey(chunkTile.image, level) });
-      }
-      for (let level = lod + 1; level <= MAX_IMAGE_LEVEL; level++) {
-        images.push({ level, key: imageKey(chunkTile.image, level) });
+    return { colour, images: chunkTile && lod > 0 ? imageLevels(chunkTile.image, lod) : [] };
+  }
+
+  /** The light on the selected tile, unless the shell has put one elsewhere. */
+  private lightNow(): Spotlight | null {
+    if (this.spotlight) return this.spotlight;
+    const tile = this.selected;
+    if (!tile) return null;
+    return { tile, dim: DIM_TILE, raised: true, offered: this.isFree(tile) === true };
+  }
+
+  /** Advances the lights (dimming, ring, glow) and describes the tile in the spotlight. */
+  private spotFrame(
+    bounds: Bounds,
+    camera: Camera,
+    lod: number,
+    now: number,
+  ): { input: LiftInput | null; animating: boolean } {
+    const dt = this.spotTime === null ? 0 : now - this.spotTime;
+    const light = this.lightNow();
+    const target = light?.dim ?? 1;
+    const step = (1 - DIM_DECISION) * (dt / (target > this.dimNow ? BRIGHTEN_MS : DIM_MS));
+    this.dimNow =
+      target > this.dimNow
+        ? Math.min(target, this.dimNow + step)
+        : Math.max(target, this.dimNow - step);
+    if (light) {
+      const same =
+        this.spot?.light.tile.x === light.tile.x && this.spot.light.tile.y === light.tile.y;
+      this.spot = { light, amount: same ? (this.spot?.amount ?? 0) : 0 };
+    }
+    const spot = this.spot;
+    const to = light ? 1 : 0;
+    if (spot) {
+      spot.amount =
+        to > spot.amount
+          ? Math.min(to, spot.amount + dt / SPOT_MS)
+          : Math.max(to, spot.amount - dt / SPOT_MS);
+      if (!light && spot.amount <= 0) this.spot = null;
+    }
+    let burst = 0;
+    if (this.glowFrom !== null) {
+      burst = 1 - (now - this.glowFrom) / CELEBRATE_MS;
+      if (burst <= 0) {
+        burst = 0;
+        this.glowFrom = null;
       }
     }
-    const t = this.liftAmount;
-    const eased = 1 - (1 - t) * (1 - t) * (1 - t);
-    return { input: { x: rel.x, y: rel.y, amount: eased, colour, images }, animating };
+    const animating =
+      this.dimNow !== target || (spot !== null && spot.amount !== to) || this.glowFrom !== null;
+    this.spotTime = animating ? now : null;
+    // The clock starts with the first frame of a change, so ask for the next one.
+    if (!spot || !this.spot) return { input: null, animating };
+    const { light: l, amount } = spot;
+    const eased = 1 - (1 - amount) * (1 - amount);
+    const draft = l.draft && this.draftKey ? imageLevels(this.draftKey, MAX_IMAGE_LEVEL) : null;
+    const looks = this.looks(l.tile, lod);
+    return {
+      input: {
+        ...this.nearestRel(bounds, camera, canonical(bounds, l.tile.x, l.tile.y)),
+        colour: l.offered || draft ? null : looks.colour,
+        images: draft ?? (l.offered ? [] : looks.images),
+        scale: 1 + (l.raised ? SPOT_SCALE - 1 : 0) * eased,
+        shadow: l.raised ? eased : 0,
+        ring: eased,
+        glow: l.quiet ? 0 : eased * (1 + burst * CELEBRATE_GLOW),
+        plus: l.offered ? eased : 0,
+      },
+      animating,
+    };
   }
 
   /** Top-left of the copy of `tile` nearest the camera, relative to the camera. */
@@ -687,17 +1016,6 @@ export class Wall {
       if (this.renderer.addImage(level, imageKey(imageId, level), relX, relY)) return true;
     }
     return false;
-  }
-
-  private selectionRel(bounds: Bounds, camera: Camera): { x: number; y: number } | null {
-    const s = this.selected;
-    if (!s) return null;
-    // The copy of the selected tile nearest the camera.
-    const w = worldWidth(bounds);
-    const h = worldHeight(bounds);
-    const kx = Math.round((camera.x - (s.x + 0.5)) / w);
-    const ky = Math.round((camera.y - (s.y + 0.5)) / h);
-    return { x: s.x + kx * w - camera.x, y: s.y + ky * h - camera.y };
   }
 
   private reportCentre(bounds: Bounds, camera: Camera): void {
@@ -780,7 +1098,18 @@ export class Wall {
 }
 
 /** Duration of the lift (and of settling back), in ms. */
-const LIFT_MS = 140;
+const LIFT_MS = 120;
+/** How much stronger the glow is when a picture has just gone up. */
+const CELEBRATE_GLOW = 1.2;
+
+/** The variants of a picture to try: `lod`, then smaller ones, then larger ones. */
+function imageLevels(image: string, lod: number): { level: number; key: string }[] {
+  const out: { level: number; key: string }[] = [];
+  for (let level = lod; level >= 1; level--) out.push({ level, key: imageKey(image, level) });
+  for (let level = lod + 1; level <= MAX_IMAGE_LEVEL; level++)
+    out.push({ level, key: imageKey(image, level) });
+  return out;
+}
 
 function imageKey(imageId: string, level: number): string {
   return `${imageId}/${level}`;

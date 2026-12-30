@@ -682,6 +682,11 @@ export class Navigator implements BuiHost {
     this.changed();
   }
 
+  /** Runs an action that no screen sent. */
+  run(action: Action): Promise<void> {
+    return this.runThen(action);
+  }
+
   private async runThen(action: Action): Promise<void> {
     await runAction(action, { host: this, scope: null, form: null, source: this });
   }

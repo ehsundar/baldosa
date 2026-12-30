@@ -113,6 +113,50 @@ pub async fn blocking(
     .await
 }
 
+/// Whether a live rental of `user` ends before `soon`, or has ended and is held for them at `now`.
+pub async fn any_ending(
+    db: impl PgExecutor<'_>,
+    user: Uuid,
+    now: OffsetDateTime,
+    soon: OffsetDateTime,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+               SELECT 1 FROM rentals
+               WHERE renter_id = $1 AND status IN ('active', 'grace')
+                 AND upper(blocking_period) > $2 AND upper(period) < $3) AS "e!""#,
+        user,
+        now,
+        soon
+    )
+    .fetch_one(db)
+    .await
+}
+
+/// The first of `tiles` that is free at `now`.
+pub async fn first_free(
+    db: impl PgExecutor<'_>,
+    tiles: &[(i32, i32)],
+    now: OffsetDateTime,
+) -> Result<Option<(i32, i32)>, sqlx::Error> {
+    let (xs, ys): (Vec<i32>, Vec<i32>) = tiles.iter().copied().unzip();
+    let found = sqlx::query!(
+        r#"SELECT c.x AS "x!", c.y AS "y!"
+           FROM unnest($1::int[], $2::int[]) WITH ORDINALITY AS c (x, y, n)
+           WHERE NOT EXISTS (
+               SELECT 1 FROM rentals r
+               WHERE r.x = c.x AND r.y = c.y AND r.status <> 'cancelled'
+                 AND upper(r.blocking_period) > $3)
+           ORDER BY c.n LIMIT 1"#,
+        &xs,
+        &ys,
+        now
+    )
+    .fetch_optional(db)
+    .await?;
+    Ok(found.map(|t| (t.x, t.y)))
+}
+
 /// Whether `user` has ever had a tile, also one that has reset or was cancelled.
 pub async fn had_any(db: impl PgExecutor<'_>, user: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(

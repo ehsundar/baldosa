@@ -279,7 +279,7 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     assert_eq!(balance(&pool, ana_id).await, 30);
     let s = screen(&app, &route, Some(&ana)).await;
     let text = s.body.to_string();
-    assert!(text.contains("Put it on the wall for 30 coins"), "{text}");
+    assert!(text.contains("Light it for 30 coins"), "{text}");
 
     // The server keeps the length, whatever a client sends.
     let buy = |days: &str| json!({ "x": 3, "y": -4, "days": days, "listing_id": ad.to_string() });
@@ -294,8 +294,17 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     assert_eq!(r.body["status"], "ok", "{}", r.body);
     assert_eq!(
         r.body["then"],
-        json!({ "type": "grid_focus", "x": 3, "y": -4, "zoom": "medium" })
+        json!({ "type": "navigate", "route": "/up/3/-4", "presentation": "replace" })
     );
+    let me = Request::get("/v1/me").signed_in_as(&ana);
+    let (me, _) = send(&app, me.body(Body::empty()).unwrap()).await;
+    assert_eq!(me.body, json!({ "coins": 0, "tiles_need_you": false }));
+    let s = screen(&app, "/up/3/-4", Some(&ana)).await;
+    assert!(s.body.to_string().contains("on the wall"), "{}", s.body);
+    // It is hers alone.
+    let (eve, _) = sign_in(&app, "eve@example.com").await;
+    let s = screen(&app, "/up/3/-4", Some(&eve)).await;
+    assert_eq!(s.status, StatusCode::NOT_FOUND);
     assert!(r.body["published"]["chunk:0,-1"].as_i64().unwrap() >= 1);
     assert_eq!(balance(&pool, ana_id).await, 0);
 
@@ -303,7 +312,7 @@ async fn a_new_person_adds_a_picture_then_pays_and_ends_on_the_wall(pool: PgPool
     let s = screen(&app, "/rent/0/0", Some(&ana)).await;
     assert_eq!(s.body["id"], "rent");
     let s = screen(&app, "/tile/0/0/actions", Some(&ana)).await;
-    assert_eq!(s.body["footer"][0]["label"], "Buy this tile");
+    assert_eq!(s.body["footer"][0]["label"], "Put your picture here");
     // An ad she comes with is chosen in the menu.
     let second = common::draft_listing(&pool, ana_id, "Second", &[image]).await;
     let s = screen(&app, &format!("/rent/0/0/with/{second}"), Some(&ana)).await;
@@ -354,8 +363,19 @@ async fn the_first_tile_path_picks_up_where_someone_left(pool: PgPool) {
     let r = action(&app, "rental.create", &ben, buy(ben_ad)).await;
     assert_eq!(r.body["status"], "ok", "{}", r.body);
     let r = action(&app, "rental.create", &ana, buy(ad)).await;
-    assert_eq!(r.body["code"], "tile_taken", "{}", r.body);
+    // Nothing is charged, and she is offered the one below; also when it had gone before she got to pay.
+    let chosen = json!({ "x": "1", "y": "1", "document_id": ad.to_string() });
+    let gone = action(&app, "rental.choose_ad", &ana, chosen).await;
+    assert_eq!(gone.body["then"]["route"], r.body["then"]["route"]);
+    let to = format!("/rent/1/2/with/{ad}?from_x=1&from_y=1");
+    assert_eq!(r.body["then"]["route"], to.as_str(), "{}", r.body);
     assert_eq!(balance(&pool, ana_id).await, 30);
+    let s = screen(&app, &to, Some(&ana)).await;
+    let text = s.body.to_string();
+    assert!(
+        text.contains("we moved you one down") && text.contains("Light this one for 30 coins"),
+        "{text}"
+    );
     let s = screen(&app, &with, Some(&ana)).await;
     assert!(
         s.body.to_string().contains("This tile is taken"),

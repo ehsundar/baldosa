@@ -67,7 +67,7 @@ Internally (code, docs, data model) a period of ownership is a *rental*. **The U
 member *buys* a tile, which *resets on* a date, and can *extend* it (each option reads "Extended period:
 N coins"). Prices are one coin a day, shown plainly with no urgency or upsell copy.
 
-1. A signed-in member taps an empty tile → "Buy this tile".
+1. A signed-in member taps an empty tile → "Put your picture here".
 2. They pick a duration (e.g. 7, 30 or 60 days), each shown with its reset date and price in coins, and see
    their balance.
 3. They confirm; coins are debited and the rental starts immediately.

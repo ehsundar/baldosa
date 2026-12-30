@@ -27,7 +27,7 @@ name = "title"
 type = "text"
 label = "Title"
 required = true
-max_len = 60
+max_len = 80
 
 [[fields]]
 name = "description"
@@ -64,22 +64,14 @@ fields = ["images", "title", "link_url"]
 title = "Add your picture"
 submit_label = "Continue"
 
-[[view]]
-node = "hero"
-field = "images"
-
-[[view]]
-node = "title"
-field = "title"
-
+# The words first: the picture is on the wall above them, and larger further down. Its name is the
+# screen's title.
 [[view]]
 node = "text"
 field = "description"
 
 [[view]]
-node = "link"
-field = "link_url"
-label = "Website"
+node = "owner"
 
 [[view]]
 node = "contact"
@@ -87,7 +79,12 @@ field = "contact"
 label = "Contact"
 
 [[view]]
-node = "owner"
+node = "link"
+field = "link_url"
+
+[[view]]
+node = "hero"
+field = "images"
 
 [[view]]
 node = "gallery"

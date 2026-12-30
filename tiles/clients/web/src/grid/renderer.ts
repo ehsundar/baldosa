@@ -31,11 +31,9 @@ import {
   imageVertexShader,
   liftFragmentShader,
   liftVertexShader,
-  linesFragmentShader,
-  selectionFragmentShader,
-  selectionVertexShader,
+  unlitFragmentShader,
 } from './shaders';
-import { gridLineAlpha, gridLineWidthPx } from './view';
+import { TILE_CORNER_FRACTION, pictureAlpha, tileGapPx } from './view';
 
 export type CreateRendererResult =
   { ok: true; renderer: GridRenderer } | { ok: false; reason: string };
@@ -44,31 +42,29 @@ export type CreateRendererResult =
  * Wall palette: Baldosa's (docs/baldosa-logo/README.md), as in the panels over it, so they read as one
  * surface. The wall itself is the UI's `--wall`.
  */
-/** Empty tiles (the clear colour): "empty tile", half way to night, so that the pictures stand out. */
+/** The wall itself, between the tiles: night. Everything dims towards it. */
+export const NIGHT_COLOUR = '#0b1310';
+/** Unlit tiles: free, or not loaded yet. */
 export const EMPTY_TILE_COLOUR = '#151f1a';
 /** Taken tiles without a picture: plainly a tile, but quieter than any picture. */
 export const TAKEN_TILE_COLOUR = '#3a4a42';
-/** Grid lines, drawn over tiles once they are large enough (§6): night, the wall. */
-export const GRID_LINE_COLOUR = '#0b1310';
-/** Selected-tile outline: bright gold, #E3C47E. */
-export const SELECTION_COLOUR: readonly [number, number, number, number] = [0.89, 0.769, 0.494, 1];
-/** Selected-tile outline width in CSS px. */
-export const SELECTION_BORDER_CSS_PX = 2;
-/** Tile corner radius as a fraction of the tile size, capped at `TILE_CORNER_MAX_CSS_PX`. */
-export const TILE_CORNER_FRACTION = 0.1;
-export const TILE_CORNER_MAX_CSS_PX = 10;
-/** The lifted tile: extra scale, rise and shadow (fractions of the tile size) at full lift. */
-export const LIFT_SCALE = 0.08;
-export const LIFT_RISE = 0.04;
-export const LIFT_SHADOW_DY = 0.07;
-export const LIFT_SHADOW_BLUR = 0.16;
-export const LIFT_SHADOW_ALPHA = 0.55;
-/** An empty tile lifts as a slightly lighter square (glow), inviting a purchase. */
-export const LIFT_EMPTY_COLOUR = '#3a3a29';
+/** A free tile that is being offered. */
+export const OFFERED_TILE_COLOUR = '#3a3a29';
+/** The spotlight's ring, glow and plus. */
+export const GOLD_COLOUR = '#e3c47e';
+/** The dark line around a tile in the spotlight, and the gold one around that (CSS px each). */
+export const RING_CSS_PX = 3;
+/** How far the glow reaches (CSS px), but never further than `GLOW_MAX_TILES`. */
+export const GLOW_CSS_PX = 60;
+const GLOW_MAX_TILES = 0.6;
+/** The shadow under a tile that is larger than its place (fractions of the tile). */
+const SHADOW_DY = 0.05;
+const SHADOW_BLUR = 0.14;
+const SHADOW_ALPHA = 0.5;
 
-/** Corner radius in physical pixels for tiles `tilePx` wide (tiny tiles stay square). */
-export function tileCornerPx(tilePx: number, dpr: number): number {
-  return Math.min(tilePx * TILE_CORNER_FRACTION, TILE_CORNER_MAX_CSS_PX * dpr);
+/** Corner radius in physical pixels for tiles `tilePx` wide. */
+export function tileCornerPx(tilePx: number): number {
+  return tilePx * TILE_CORNER_FRACTION;
 }
 
 /** Decoded images uploaded to atlases per frame at most, to avoid jank (§6.2). */
@@ -94,19 +90,28 @@ export interface FrameInput {
   readonly camFracX: number;
   readonly camFracY: number;
   readonly colour: readonly ColourDraw[];
-  /** Selected tile's top-left relative to the camera, if visible. */
-  readonly selection: { x: number; y: number } | null;
-  /** The lifted tile (hover or a resting finger), if any. */
+  /** 1: as bright as they are; 0: the wall at night. */
+  readonly dim: number;
+  /** The tile under a pointer or a resting finger, if any. */
   readonly lift?: LiftInput | null;
+  /** The one tile everything is about, if any. */
+  readonly spot?: LiftInput | null;
 }
 
+/** One tile drawn again, over the wall. */
 export interface LiftInput {
   /** Top-left relative to the camera. */
   readonly x: number;
   readonly y: number;
-  /** 0 (flat) … 1 (fully lifted), already eased. */
-  readonly amount: number;
-  /** Tile colour (0..1 rgb), or `null` for an empty tile. */
+  /** Its size: 1 as it is on the wall. */
+  readonly scale: number;
+  /** The gold ring, its glow and the plus: 0 … 1, already eased. */
+  readonly ring?: number;
+  readonly glow?: number;
+  readonly plus?: number;
+  /** The shadow: 0 … 1. */
+  readonly shadow: number;
+  /** Tile colour (0..1 rgb), or `null` for a free tile. */
   readonly colour: readonly [number, number, number] | null;
   /** Image variants to try, best first: the first one in an atlas is drawn. */
   readonly images: readonly { readonly level: number; readonly key: string }[];
@@ -115,12 +120,11 @@ export interface LiftInput {
 interface Programs {
   colour: WebGLProgram;
   image: WebGLProgram;
-  lines: WebGLProgram;
-  selection: WebGLProgram;
+  unlit: WebGLProgram;
   lift: WebGLProgram;
   quad: WebGLBuffer;
-  linesVao: WebGLVertexArrayObject;
-  selectionVao: WebGLVertexArrayObject;
+  screenVao: WebGLVertexArrayObject;
+  quadVao: WebGLVertexArrayObject;
   imageVao: WebGLVertexArrayObject;
   imageBuffer: WebGLBuffer;
   u: Record<string, WebGLUniformLocation>;
@@ -154,9 +158,10 @@ export class GridRenderer {
   private atlases: (Atlas | null)[] = [];
   private pending: PendingUpload[] = [];
   private contextLost = false;
-  private readonly clear = hexToRgbFloat(EMPTY_TILE_COLOUR);
-  private readonly lineColour = hexToRgbFloat(GRID_LINE_COLOUR);
-  private readonly emptyLiftColour = hexToRgbFloat(LIFT_EMPTY_COLOUR);
+  private readonly night = hexToRgbFloat(NIGHT_COLOUR);
+  private readonly unlitColour = hexToRgbFloat(EMPTY_TILE_COLOUR);
+  private readonly offeredColour = hexToRgbFloat(OFFERED_TILE_COLOUR);
+  private readonly gold = hexToRgbFloat(GOLD_COLOUR);
   private readonly chunkSize: number;
 
   /** Called after a context restore: everything derived (chunks, images) must be re-supplied. */
@@ -275,26 +280,40 @@ export class GridRenderer {
     return true;
   }
 
-  /** Draws one frame. Returns true if uploads remain (the caller should schedule another frame). */
+  /** Draws one frame. Returns true when pictures arrived or are still to come (the caller should schedule another frame). */
   draw(frame: FrameInput): boolean {
     const p = this.programs;
     if (!p || this.contextLost) return false;
     const gl = this.gl;
-    this.flushUploads();
+    const arrived = this.flushUploads();
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
 
     gl.viewport(0, 0, width, height);
-    gl.clearColor(this.clear[0], this.clear[1], this.clear[2], 1);
+    gl.clearColor(this.night[0], this.night[1], this.night[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    if (!(frame.tilePx > 0)) return this.pending.length > 0;
+    if (!(frame.tilePx > 0)) return arrived || this.pending.length > 0;
 
-    // Colour layer: one instanced draw per visible chunk. Blended (premultiplied alpha) for the
-    // anti-aliased rounded corners.
-    const radiusPx = tileCornerPx(frame.tilePx, frame.dpr);
+    // Everything is blended (premultiplied alpha) for the anti-aliased rounded corners.
+    const gapPx = tileGapPx(frame.tilePx);
+    const radiusPx = tileCornerPx(frame.tilePx);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+    // The unlit tiles, everywhere: one full-screen pass.
+    gl.useProgram(p.unlit);
+    this.tileUniforms('unlit', frame, gapPx);
+    gl.uniform2f(p.u.unlitCamFrac ?? null, frame.camFracX, frame.camFracY);
+    gl.uniform1f(p.u.unlitTilePx ?? null, frame.tilePx);
+    gl.uniform2f(p.u.unlitViewport ?? null, width, height);
+    gl.uniform1f(p.u.unlitRadius ?? null, radiusPx);
+    gl.uniform3f(p.u.unlitColour ?? null, ...this.unlitColour);
+    gl.bindVertexArray(p.screenVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    // Colour layer: one instanced draw per visible chunk.
     gl.useProgram(p.colour);
+    this.tileUniforms('colour', frame, gapPx);
     gl.uniform1f(p.u.colourTilePx ?? null, frame.tilePx);
     gl.uniform1f(p.u.colourRadius ?? null, radiusPx);
     gl.uniform2f(p.u.colourViewport ?? null, width, height);
@@ -307,7 +326,11 @@ export class GridRenderer {
     }
 
     // Image layer: one draw per atlas with anything to show.
+    const alpha = pictureAlpha(frame.tilePx / frame.dpr);
     gl.useProgram(p.image);
+    this.tileUniforms('image', frame, gapPx);
+    gl.uniform1f(p.u.imagePicture ?? null, 1 - gapPx / frame.tilePx);
+    gl.uniform1f(p.u.imageAlpha ?? null, alpha);
     gl.uniform1f(p.u.imageTilePx ?? null, frame.tilePx);
     gl.uniform1f(p.u.imageRadius ?? null, radiusPx);
     gl.uniform2f(p.u.imageViewport ?? null, width, height);
@@ -315,7 +338,7 @@ export class GridRenderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindVertexArray(p.imageVao);
     for (const atlas of this.atlases) {
-      if (!atlas?.texture || atlas.instances.count === 0) continue;
+      if (alpha <= 0 || !atlas?.texture || atlas.instances.count === 0) continue;
       const { layout } = atlas;
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlas.texture);
       gl.uniform1ui(p.u.imageSlotsPerRow ?? null, layout.slotsPerRow);
@@ -326,41 +349,30 @@ export class GridRenderer {
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, atlas.instances.count);
     }
 
-    // Grid lines, the lifted tile and the selection, blended (premultiplied alpha).
-    const lineAlpha = gridLineAlpha(frame.tilePx);
-    if (lineAlpha > 0) {
-      gl.useProgram(p.lines);
-      gl.uniform2f(p.u.linesCamFrac ?? null, frame.camFracX, frame.camFracY);
-      gl.uniform1f(p.u.linesTilePx ?? null, frame.tilePx);
-      gl.uniform2f(p.u.linesViewport ?? null, width, height);
-      gl.uniform1f(p.u.linesLinePx ?? null, gridLineWidthPx(frame.dpr));
-      gl.uniform1f(p.u.linesAlpha ?? null, lineAlpha);
-      gl.uniform3f(p.u.linesColour ?? null, ...this.lineColour);
-      gl.bindVertexArray(p.linesVao);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-    }
-    if (frame.lift && frame.lift.amount > 0) this.drawLift(frame, frame.lift, radiusPx);
-    if (frame.selection) {
-      gl.useProgram(p.selection);
-      gl.uniform2f(p.u.selPos ?? null, frame.selection.x, frame.selection.y);
-      gl.uniform1f(p.u.selTilePx ?? null, frame.tilePx);
-      gl.uniform2f(p.u.selViewport ?? null, width, height);
-      gl.uniform1f(p.u.selBorderPx ?? null, Math.max(1, SELECTION_BORDER_CSS_PX * frame.dpr));
-      gl.uniform4f(p.u.selColour ?? null, ...SELECTION_COLOUR);
-      gl.bindVertexArray(p.selectionVao);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
+    if (frame.lift) this.drawLift(frame, frame.lift, gapPx);
+    if (frame.spot) this.drawLift(frame, frame.spot, gapPx);
     gl.bindVertexArray(null);
-    return this.pending.length > 0;
+    return arrived || this.pending.length > 0;
   }
 
-  /** The lifted tile: scaled, raised, over a soft shadow (one quad). */
-  private drawLift(frame: FrameInput, lift: LiftInput, radiusPx: number): void {
+  /** What every tile program needs: the gap and the dimming. */
+  private tileUniforms(program: 'unlit' | 'colour' | 'image', frame: FrameInput, gapPx: number) {
+    const u = this.programs?.u;
+    if (!u) return;
+    const gl = this.gl;
+    gl.uniform1f(u[`${program}Gap`] ?? null, gapPx);
+    gl.uniform1f(u[`${program}Dim`] ?? null, frame.dim);
+    gl.uniform3f(u[`${program}Night`] ?? null, ...this.night);
+  }
+
+  /** One tile again, over the others (one quad covers it, its ring and its glow). */
+  private drawLift(frame: FrameInput, lift: LiftInput, gapPx: number): void {
     const p = this.programs;
     if (!p) return;
     const gl = this.gl;
-    const t = lift.amount;
     const tilePx = frame.tilePx;
+    const ringPx = RING_CSS_PX * frame.dpr;
+    const glowPx = Math.min(GLOW_CSS_PX * frame.dpr, GLOW_MAX_TILES * tilePx);
     let image: { atlas: Atlas; slot: number } | null = null;
     for (const candidate of lift.images) {
       const atlas = this.atlases[candidate.level];
@@ -376,16 +388,22 @@ export class GridRenderer {
     gl.uniform2f(p.u.liftViewport ?? null, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.uniform1f(
       p.u.liftExtent ?? null,
-      0.5 * (1 + LIFT_SCALE) + LIFT_RISE + LIFT_SHADOW_DY + LIFT_SHADOW_BLUR,
+      0.5 * lift.scale + Math.max(SHADOW_DY + SHADOW_BLUR, (2 * ringPx + glowPx) / tilePx),
     );
-    gl.uniform1f(p.u.liftRadius ?? null, radiusPx);
-    gl.uniform1f(p.u.liftScale ?? null, 1 + LIFT_SCALE * t);
-    gl.uniform1f(p.u.liftRise ?? null, LIFT_RISE * t * tilePx);
-    gl.uniform1f(p.u.liftShadowDy ?? null, LIFT_SHADOW_DY * t * tilePx);
-    gl.uniform1f(p.u.liftShadowBlur ?? null, Math.max(1, LIFT_SHADOW_BLUR * tilePx));
-    gl.uniform1f(p.u.liftShadowAlpha ?? null, LIFT_SHADOW_ALPHA * t);
-    gl.uniform1f(p.u.liftSheen ?? null, t);
-    gl.uniform3f(p.u.liftColour ?? null, ...(lift.colour ?? this.emptyLiftColour));
+    gl.uniform1f(p.u.liftPicturePx ?? null, tilePx - gapPx);
+    gl.uniform1f(p.u.liftRadius ?? null, tileCornerPx(tilePx));
+    gl.uniform1f(p.u.liftScale ?? null, lift.scale);
+    gl.uniform1f(p.u.liftShadowDy ?? null, SHADOW_DY * lift.shadow * tilePx);
+    gl.uniform1f(p.u.liftShadowBlur ?? null, Math.max(1, SHADOW_BLUR * tilePx));
+    gl.uniform1f(p.u.liftShadowAlpha ?? null, SHADOW_ALPHA * lift.shadow);
+    gl.uniform1f(p.u.liftRing ?? null, lift.ring ?? 0);
+    gl.uniform1f(p.u.liftRingPx ?? null, ringPx);
+    gl.uniform1f(p.u.liftGlow ?? null, lift.glow ?? 0);
+    gl.uniform1f(p.u.liftGlowPx ?? null, Math.max(1, glowPx));
+    gl.uniform1f(p.u.liftPlus ?? null, lift.plus ?? 0);
+    gl.uniform3f(p.u.liftNight ?? null, ...this.night);
+    gl.uniform3f(p.u.liftGold ?? null, ...this.gold);
+    gl.uniform3f(p.u.liftColour ?? null, ...(lift.colour ?? this.offeredColour));
     gl.uniform1i(p.u.liftAtlas ?? null, 0);
     gl.activeTexture(gl.TEXTURE0);
     if (image) {
@@ -404,7 +422,7 @@ export class GridRenderer {
     } else {
       gl.uniform1i(p.u.liftHasImage ?? null, 0);
     }
-    gl.bindVertexArray(p.selectionVao);
+    gl.bindVertexArray(p.quadVao);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
@@ -421,7 +439,8 @@ export class GridRenderer {
     this.deleteAll();
   }
 
-  private flushUploads(): void {
+  /** Whether anything arrived: the list of this frame was made without it, so another has to follow. */
+  private flushUploads(): boolean {
     const gl = this.gl;
     let n = 0;
     while (n < MAX_UPLOADS_PER_FRAME && this.pending.length > 0) {
@@ -454,6 +473,7 @@ export class GridRenderer {
       }
       up.image.close?.();
     }
+    return n > 0;
   }
 
   private createAtlasTexture(layout: AtlasLayout): WebGLTexture {
@@ -519,18 +539,17 @@ export class GridRenderer {
     const gl = this.gl;
     const colour = linkProgram(gl, colourVertexShader, colourFragmentShader);
     const image = linkProgram(gl, imageVertexShader, imageFragmentShader);
-    const lines = linkProgram(gl, fullscreenVertexShader, linesFragmentShader);
-    const selection = linkProgram(gl, selectionVertexShader, selectionFragmentShader);
+    const unlit = linkProgram(gl, fullscreenVertexShader, unlitFragmentShader);
     const lift = linkProgram(gl, liftVertexShader, liftFragmentShader);
 
     const quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.bufferData(gl.ARRAY_BUFFER, UNIT_QUAD, gl.STATIC_DRAW);
 
-    const linesVao = gl.createVertexArray();
+    const screenVao = gl.createVertexArray();
 
-    const selectionVao = gl.createVertexArray();
-    gl.bindVertexArray(selectionVao);
+    const quadVao = gl.createVertexArray();
+    gl.bindVertexArray(quadVao);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.enableVertexAttribArray(ATTR_CORNER);
     gl.vertexAttribPointer(ATTR_CORNER, 2, gl.FLOAT, false, 0, 0);
@@ -568,12 +587,11 @@ export class GridRenderer {
     return {
       colour,
       image,
-      lines,
-      selection,
+      unlit,
       lift,
       quad,
-      linesVao,
-      selectionVao,
+      screenVao,
+      quadVao,
       imageVao,
       imageBuffer,
       u: {
@@ -586,13 +604,19 @@ export class GridRenderer {
         liftTilePx: u(lift, 'u_tile_px'),
         liftViewport: u(lift, 'u_viewport'),
         liftExtent: u(lift, 'u_extent'),
+        liftPicturePx: u(lift, 'u_picture_px'),
         liftRadius: u(lift, 'u_radius_px'),
         liftScale: u(lift, 'u_scale'),
-        liftRise: u(lift, 'u_rise_px'),
         liftShadowDy: u(lift, 'u_shadow_dy_px'),
         liftShadowBlur: u(lift, 'u_shadow_blur_px'),
         liftShadowAlpha: u(lift, 'u_shadow_alpha'),
-        liftSheen: u(lift, 'u_sheen'),
+        liftRing: u(lift, 'u_ring'),
+        liftRingPx: u(lift, 'u_ring_px'),
+        liftGlow: u(lift, 'u_glow'),
+        liftGlowPx: u(lift, 'u_glow_px'),
+        liftPlus: u(lift, 'u_plus'),
+        liftNight: u(lift, 'u_night'),
+        liftGold: u(lift, 'u_gold'),
         liftColour: u(lift, 'u_colour'),
         liftAtlas: u(lift, 'u_atlas'),
         liftHasImage: u(lift, 'u_has_image'),
@@ -606,17 +630,22 @@ export class GridRenderer {
         imageSlotUv: u(image, 'u_slot_uv'),
         imageInset: u(image, 'u_inset'),
         imageAtlas: u(image, 'u_atlas'),
-        linesCamFrac: u(lines, 'u_cam_frac'),
-        linesTilePx: u(lines, 'u_tile_px'),
-        linesViewport: u(lines, 'u_viewport'),
-        linesLinePx: u(lines, 'u_line_px'),
-        linesAlpha: u(lines, 'u_line_alpha'),
-        linesColour: u(lines, 'u_line_colour'),
-        selPos: u(selection, 'u_pos'),
-        selTilePx: u(selection, 'u_tile_px'),
-        selViewport: u(selection, 'u_viewport'),
-        selBorderPx: u(selection, 'u_border_px'),
-        selColour: u(selection, 'u_colour'),
+        imagePicture: u(image, 'u_picture'),
+        imageAlpha: u(image, 'u_alpha'),
+        imageGap: u(image, 'u_gap_px'),
+        imageDim: u(image, 'u_dim'),
+        imageNight: u(image, 'u_night'),
+        colourGap: u(colour, 'u_gap_px'),
+        colourDim: u(colour, 'u_dim'),
+        colourNight: u(colour, 'u_night'),
+        unlitGap: u(unlit, 'u_gap_px'),
+        unlitDim: u(unlit, 'u_dim'),
+        unlitNight: u(unlit, 'u_night'),
+        unlitCamFrac: u(unlit, 'u_cam_frac'),
+        unlitTilePx: u(unlit, 'u_tile_px'),
+        unlitViewport: u(unlit, 'u_viewport'),
+        unlitRadius: u(unlit, 'u_radius_px'),
+        unlitColour: u(unlit, 'u_colour'),
       },
     };
   }
@@ -657,13 +686,12 @@ export class GridRenderer {
     if (!p) return;
     gl.deleteProgram(p.colour);
     gl.deleteProgram(p.image);
-    gl.deleteProgram(p.lines);
-    gl.deleteProgram(p.selection);
+    gl.deleteProgram(p.unlit);
     gl.deleteProgram(p.lift);
     gl.deleteBuffer(p.quad);
     gl.deleteBuffer(p.imageBuffer);
-    gl.deleteVertexArray(p.linesVao);
-    gl.deleteVertexArray(p.selectionVao);
+    gl.deleteVertexArray(p.screenVao);
+    gl.deleteVertexArray(p.quadVao);
     gl.deleteVertexArray(p.imageVao);
     this.programs = null;
   }

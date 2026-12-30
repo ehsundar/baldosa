@@ -9,7 +9,7 @@
 //! |---|---|---|
 //! | Visitor | "Your picture here", footer: "Add your picture" (`sign_in`, then the new-ad form) | nothing |
 //! | Member who never had a tile | the same button: to the new-ad form when their coins pay for it, else to `/rent/{x}/{y}` ([`Newcomer`]) | nothing |
-//! | Member | footer: "Buy this tile" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
+//! | Member | footer: "Put your picture here" → `/rent/{x}/{y}` | toolbar: Report → `/report/{listing}` |
 //! | Owner | — | toolbar: Edit → the CMS's `/content/documents/{id}/edit`; footer: Extend → `/rent/{x}/{y}` |
 //! | Admin | as member | toolbar: Hide (`admin.listing.hide`, confirmed), plus the owner items on own tiles |
 //!
@@ -220,7 +220,7 @@ pub fn actions_screen(
             (Some(_), None) => screen
                 .body(ui![empty_state("This tile is free").icon(Icon::Image)])
                 .footer(ui![
-                    button("Buy this tile", Action::navigate(rent)).primary()
+                    button("Put your picture here", Action::navigate(rent)).primary()
                 ]),
         };
     };

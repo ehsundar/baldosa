@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import type { HangState } from './hang/flow';
+import type { Draft } from './hang/draft';
+import { isPriceOf, lightFor, upTile } from './light';
+
+const tile = { x: 3, y: -4 };
+const draft: Draft = {
+  tile,
+  title: 'Boat',
+  picture: new Blob(['x']),
+  key: 'k',
+  imageId: null,
+  documentId: null,
+  owner: null,
+  leftAt: null,
+};
+const none: HangState = { step: null, tile: null, draft: null };
+const free = () => true;
+
+describe('the light on the wall', () => {
+  it('is on the free tile, then on the picture in its place', () => {
+    expect(lightFor({ step: { at: 'free' }, tile, draft: null }, null, free)).toMatchObject({
+      tile,
+      offered: true,
+    });
+    const placed: HangState = { step: { at: 'place', error: null }, tile, draft };
+    expect(lightFor(placed, null, free)).toMatchObject({ tile, draft: true });
+  });
+
+  it('stays on the tile of the price, with the picture when there is one', () => {
+    const route = '/rent/3/-4/with/abc?from_x=3&from_y=-5';
+    const saved = { ...draft, documentId: 'abc' };
+    expect(isPriceOf(route, saved)).toBe(true);
+    expect(lightFor({ ...none, draft: saved }, route, free)).toMatchObject({ tile, draft: true });
+    expect(lightFor(none, '/rent/3/-4', free)).toMatchObject({ tile, offered: true });
+    expect(lightFor(none, '/rent/3/-4', () => false)).toMatchObject({ tile, offered: false });
+  });
+
+  it('keeps an unfinished picture off tiles that are about something else', () => {
+    const saved = { ...draft, documentId: 'abc' };
+    for (const route of ['/rent/3/-4', '/rent/3/-4/with/other']) {
+      expect(isPriceOf(route, saved)).toBe(false);
+      expect(isPriceOf(route, draft)).toBe(false);
+      expect(lightFor({ ...none, draft: saved }, route, free)?.draft).toBeFalsy();
+    }
+    expect(lightFor({ ...none, draft: saved }, '/up/3/-4', free)?.draft).toBe(false);
+    expect(lightFor({ ...none, draft: saved }, '/up/3/-4', free, true)?.draft).toBe(true);
+  });
+
+  it('turns the lights back up when it is on the wall', () => {
+    expect(upTile('/up/3/-4')).toEqual(tile);
+    expect(lightFor(none, '/up/3/-4', free)).toMatchObject({ tile, dim: 1 });
+  });
+
+  it('leaves the wall alone otherwise', () => {
+    expect(lightFor(none, null, free)).toBeNull();
+    expect(lightFor({ ...none, draft }, '/me/tiles', free)).toBeNull();
+  });
+});

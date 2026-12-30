@@ -70,6 +70,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in member's coins, and whether a tile needs them. */
+        get: operations["get_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -119,6 +136,11 @@ export interface components {
             /** @description Base URL of the public bucket: `world.json`, chunks, tile documents and images. */
             cdn_base_url: string;
             features: components["schemas"]["Features"];
+            /**
+             * Format: int32
+             * @description How long a new person's welcome coins light their first tile: 0 when they do not.
+             */
+            first_tile_free_days?: number;
             grid: components["schemas"]["GridSettings"];
             limits: components["schemas"]["ClientLimits"];
             /** @description Oldest supported client version per platform; older clients get `update_required`. */
@@ -210,6 +232,16 @@ export interface components {
             /** @description Always `"ok"` on success. */
             status: string;
         };
+        /** @description The numbers over the wall. */
+        MeResponse: {
+            /**
+             * Format: int64
+             * @description The member's coins; `null` while the wallet cannot be read.
+             */
+            coins?: number | null;
+            /** @description One of their tiles comes down within `limits.rentals.warn_days`, or is being held for them. */
+            tiles_need_you: boolean;
+        };
         MinClientVersions: {
             ios: string;
             web: string;
@@ -258,9 +290,19 @@ export interface components {
             max_paid_ahead_days: number;
             /**
              * Format: int32
+             * @description How far from a tile that was taken meanwhile another one is offered, in tiles.
+             */
+            move_steps: number;
+            /**
+             * Format: int32
              * @description Rentals reminded per pass.
              */
             reminders_per_pass: number;
+            /**
+             * Format: int32
+             * @description Days before a tile comes down from which its owner is warned in the app.
+             */
+            warn_days: number;
         };
         /** @description The current user. */
         SessionResponse: {
@@ -408,6 +450,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientConfig"];
+                };
+            };
+        };
+    };
+    get_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The numbers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MeResponse"];
+                };
+            };
+            /** @description Not signed in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
         };

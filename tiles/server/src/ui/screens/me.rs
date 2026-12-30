@@ -46,6 +46,13 @@ pub fn screen(config: &Config, user: &SessionUser) -> Screen {
                 .action(Action::navigate("/wallet")),
         ),
     ];
+    places.push(
+        row("Messages")
+            .icon(Icon::Inbox)
+            .subtitle("What we have written to you")
+            .action(Action::navigate("/inbox"))
+            .into(),
+    );
     if user.is_admin() {
         places.push(
             row("Admin")

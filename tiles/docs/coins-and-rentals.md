@@ -207,19 +207,23 @@ sequenceDiagram
 
 ### 6.2 The first tile
 
-Someone who has never had a tile gets a path of its own on a free tile (`ui/screens/first_tile.rs`), in this
-order: sign in, a picture, then coins.
+Someone who has never had a tile gets a path of its own on a free tile, in this order: a picture, sign in, then coins.
 
-1. The free tile's sheet says "Your picture here. Your first tile is free for 30 days." and *Add your picture* opens the CMS's new-ad form
-   with `then=rental.choose_ad` (visitors sign in on the way). Someone who made an ad before and left, or whose coins do not pay for
-   a tile, goes to `/rent/{x}/{y}` instead: it offers that ad, or says what is missing.
-2. `rental.choose_ad` leads to `/rent/{x}/{y}/with/{ad}`: the ad as others will see it, the price, and one button.
+1. On the device ([ADR-0063](../../docs/adr/0063-the-first-tile-starts-on-the-device.md), `clients/web/src/shell/hang/`): "Find a free tile" or a tap on one, a picture, its
+   frame, the picture in its place, a name, and signing in for those who have not. Nothing is sent before that. Then the picture is
+   uploaded and saved as an ad, and `rental.choose_ad` leads to step 2.
+2. `/rent/{x}/{y}/with/{ad}` (`ui/screens/first_tile.rs`): what it costs, as days of light, and one button.
 3. The button is an ordinary `rental.create` with `listing_id`, so the hold, the capture, the caps and the ledger
-   are those of every purchase. Then the wall flies to the tile (`grid_focus`).
+   are those of every purchase. If the tile was taken meanwhile, it leads to the nearest free one instead (at most
+   `limits.rentals.move_steps` away) and charges nothing.
+4. `/up/{x}/{y}`: it is on the wall. The app turns the lights back up.
+
+A client without step 1 starts at `/rent/{x}/{y}`, which opens the CMS's new-ad form with `then=rental.choose_ad`, or offers an ad made before.
+Later tiles use step 1 as well, and then the ordinary screen of `/rent/{x}/{y}/with/{ad}` with a length to choose.
 
 The length is fixed, `pricing.first_tile_days` (30, which `coins.welcome_bonus` pays for; 0 turns the path off), and
 `rental.create` refuses another one. "First" is read from `rentals`, so nothing is stored for it. People
-holding a tile pass, and every later tile, get the ordinary buy screen.
+holding a tile pass, and every later tile, get the ordinary screen.
 
 ## 7. Admin powers
 

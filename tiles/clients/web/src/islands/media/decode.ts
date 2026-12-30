@@ -69,6 +69,9 @@ async function toBlob(canvas: AnyCanvas, type: string, quality: number): Promise
   });
 }
 
+/** Under a picture with transparent parts. */
+const PAPER = '#ffffff';
+
 /** JPEG/WebP quality for a downscaled original: high, the worker re-encodes anyway. */
 const REENCODE_QUALITY = 0.92;
 
@@ -93,6 +96,33 @@ export async function downscale(
   const outType = type === 'image/png' || type === 'image/webp' ? type : 'image/jpeg';
   const blob = await toBlob(canvas, outType, REENCODE_QUALITY);
   return { blob, decoded: { source: canvas, width: w, height: h, close: () => undefined } };
+}
+
+/** `img` a quarter turn to the right. */
+export function turned(img: Decoded): Decoded {
+  const canvas = makeCanvas(img.height, img.width);
+  const ctx = canvas.getContext('2d') as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!ctx) throw new Error('No 2D canvas.');
+  ctx.translate(img.height, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(img.source, 0, 0);
+  return { source: canvas, width: img.height, height: img.width, close: () => undefined };
+}
+
+/** The cropped square as a picture of its own, at most `maxPx` wide. */
+export async function cropPicture(img: Decoded, crop: Crop, maxPx: number): Promise<Blob> {
+  const px = Math.min(crop.size, maxPx);
+  const canvas = makeCanvas(px, px);
+  const ctx = canvas.getContext('2d') as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!ctx) throw new Error('No 2D canvas.');
+  ctx.imageSmoothingQuality = 'high';
+  // JPEG has no transparency: those parts are white.
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, px, px);
+  ctx.drawImage(img.source, crop.x, crop.y, crop.size, crop.size, 0, 0, px, px);
+  return toBlob(canvas, 'image/jpeg', REENCODE_QUALITY);
 }
 
 /** An object URL of the cropped square at `px × px` (revoke it when done). */

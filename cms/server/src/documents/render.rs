@@ -94,7 +94,7 @@ pub fn body(config: &Config, v: &View<'_>) -> Vec<Component> {
         let field = node.field.as_deref();
         let label = |default: &str| node.label.clone().unwrap_or_else(|| default.to_owned());
         match node.node {
-            NodeKind::Link | NodeKind::Contact | NodeKind::Owner => {}
+            NodeKind::Contact | NodeKind::Owner => {}
             _ => flush(&mut rows, &mut out),
         }
         match node.node {
@@ -162,11 +162,14 @@ pub fn body(config: &Config, v: &View<'_>) -> Vec<Component> {
             }
             NodeKind::Link => {
                 if let Some(s) = str_of(doc, field) {
-                    let mut r = row(label("Website")).icon(Icon::Link).subtitle(host_of(s));
+                    // The address itself is the label, so that nobody has to guess where it leads.
+                    let shown = node.label.clone().unwrap_or_else(|| host_of(s));
                     if check_url(s, UrlUse::External, &policy(config)).is_ok() {
-                        r = r.action(Action::open_published_url(s));
+                        let go = Action::open_published_url(s);
+                        out.push(button(shown, go).icon(Icon::External).into());
+                    } else {
+                        out.push(text(shown).into());
                     }
-                    rows.push(r.into());
                 }
             }
             NodeKind::Contact => {

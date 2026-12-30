@@ -132,6 +132,22 @@ impl WorldBounds {
         (self.wrap_x(x), self.wrap_y(y))
     }
 
+    /// The tiles up to `steps` away from `(x, y)` (a diagonal is one step), itself first, then nearest
+    /// first; each once, also where the world is smaller than that.
+    pub fn around(&self, x: i32, y: i32, steps: u32) -> Vec<(i32, i32)> {
+        let n = i64::from(steps);
+        let mut offsets: Vec<(i64, i64)> = (-n..=n)
+            .flat_map(|dy| (-n..=n).map(move |dx| (dx, dy)))
+            .collect();
+        offsets.sort_by_key(|(dx, dy)| (dx.abs().max(dy.abs()), dx * dx + dy * dy, -dy, -dx));
+        let mut seen = std::collections::HashSet::new();
+        offsets
+            .into_iter()
+            .map(|(dx, dy)| self.canonical(i64::from(x) + dx, i64::from(y) + dy))
+            .filter(|t| seen.insert(*t))
+            .collect()
+    }
+
     /// Grows one edge outwards by `by` tiles (admin only; the world never shrinks).
     pub fn grow(&self, edge: Edge, by: u32, limits: &GrowthLimits) -> Result<Self, GridError> {
         if by == 0 {
@@ -253,6 +269,19 @@ mod tests {
             assert_eq!(wrap(v + 17, -8, nz(17)), w);
             assert_eq!(wrap(w, -8, nz(17)), w);
         }
+    }
+
+    #[test]
+    fn around_is_nearest_first_and_wraps() {
+        let world = b(-4, 3, -4, 3);
+        let near = world.around(3, 0, 1);
+        assert_eq!(near.len(), 9);
+        assert_eq!(near[0], (3, 0));
+        // Its four neighbours come before the diagonals; below comes first, the right one is over the edge.
+        assert_eq!(near[1], (3, 1));
+        assert!(near[1..5].contains(&(-4, 0)));
+        // Never a tile twice in a small world.
+        assert_eq!(b(0, 1, 0, 0).around(0, 0, 3).len(), 2);
     }
 
     #[test]

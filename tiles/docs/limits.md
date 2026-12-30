@@ -65,6 +65,8 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Max single rental / renewal | **365** days |
 | Max total paid-up period ahead of now (`max_paid_ahead_days`): no purchase or extension may make a tile reset later than this | **60** days |
 | Rental reminder lead (`expiry_reminder_secs`): `tiles.rental-expiring` goes this long before a paid period ends, once per end; a shorter period gets none | **86 400** s (a day) |
+| "Your tile needs you" (`limits.rentals.warn_days`): from this many days before a tile comes down | **3** days |
+| How far from a tile that has just gone the nearest free one is looked for (`limits.rentals.move_steps`; a diagonal is one step) | **10** steps |
 | Rentals reminded per pass of `rentals-remind` (`reminders_per_pass`) | **200** |
 | Admin grant per action (`limits.coins.admin_grant_max`; also caps `coins.welcome_bonus`) | **1 000 000** coins |
 | Grant memo (`limits.coins.memo_max`) | ≤ **200** chars |

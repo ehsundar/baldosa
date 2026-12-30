@@ -1,14 +1,14 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(first_tile::confirm(&c, &first(ads, 30), &ad))"
+expression: "checked(first_tile::confirm(&c, &v, &ad, \"Leila Haddad\", None))"
 ---
 {
-  "bui": "1.5",
+  "bui": "1.6",
   "id": "first_tile",
   "route": "/rent/3/-4/with/01930000-0000-7000-8000-0000000001f5",
-  "title": "Tile 3, -4",
-  "presentation": "push",
+  "presentation": "sheet",
   "detents": [
+    "medium",
     "large"
   ],
   "refresh": {
@@ -20,39 +20,42 @@ expression: "checked(first_tile::confirm(&c, &first(ads, 30), &ad))"
   },
   "body": [
     {
-      "type": "embed",
-      "route": "/content/documents/01930000-0000-7000-8000-0000000001f5",
-      "fallback": {
-        "type": "text",
-        "text": "Old studio",
-        "style": "caption",
-        "tone": "secondary"
-      }
+      "type": "text",
+      "text": "Your first month’s on us",
+      "style": "title",
+      "tone": "default"
+    },
+    {
+      "type": "text",
+      "text": "Here are 30 coins, Leila. One coin lights your tile for one day.",
+      "style": "body",
+      "tone": "secondary"
+    },
+    {
+      "type": "squares",
+      "label": "30 of 30 days, all lit",
+      "style": "days",
+      "value": 30,
+      "total": 30
     },
     {
       "type": "key_value",
       "items": [
         {
-          "label": "On the wall",
+          "label": "Comes down",
           "value": {
             "type": "text",
-            "value": "until 31 Dec 2026"
+            "value": "Thu 31 December"
           }
         },
         {
-          "label": "Your coins",
+          "label": "Coins left after",
           "value": {
-            "type": "coins",
-            "value": 30
+            "type": "text",
+            "value": "0"
           }
         }
       ]
-    },
-    {
-      "type": "text",
-      "text": "After that you have 3 days to keep it. Coins are not refunded.",
-      "style": "caption",
-      "tone": "secondary"
     },
     {
       "type": "form",
@@ -88,14 +91,13 @@ expression: "checked(first_tile::confirm(&c, &first(ads, 30), &ad))"
   "footer": [
     {
       "type": "button",
-      "label": "Put it on the wall for 30 coins",
+      "label": "Light it for 30 coins",
       "style": "primary",
       "action": {
         "type": "submit",
         "action_id": "rental.create",
         "form": "first_tile"
-      },
-      "icon": "check"
+      }
     }
   ]
 }

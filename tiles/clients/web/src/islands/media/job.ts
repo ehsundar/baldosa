@@ -122,6 +122,7 @@ export class ImageJob {
   private uploaded = false;
   private abort: AbortController | null = null;
   private running: Promise<void> | null = null;
+  private cause: unknown = null;
 
   constructor(
     readonly source: JobSource,
@@ -144,6 +145,11 @@ export class ImageJob {
 
   get state(): JobState {
     return this.current;
+  }
+
+  /** What went wrong in the last run; `null` when it did not, or the server could not process the picture. */
+  get failure(): unknown {
+    return this.cause;
   }
 
   /** Whether the job is between steps that need the network (not ready, failed or cancelled). */
@@ -183,6 +189,7 @@ export class ImageJob {
   }
 
   private fail(err: unknown, retryable?: boolean): void {
+    this.cause = err;
     const d = describeError(err);
     this.set({
       phase: 'failed',
@@ -203,6 +210,7 @@ export class ImageJob {
   }
 
   private async steps(): Promise<void> {
+    this.cause = null;
     const abort = new AbortController();
     this.abort = abort;
     const { signal } = abort;

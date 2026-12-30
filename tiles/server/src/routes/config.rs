@@ -34,6 +34,9 @@ pub struct ClientConfig {
     /// against older servers stay valid.
     #[schema(required = false)]
     pub pricing: PricingConfig,
+    /// How long a new person's welcome coins light their first tile: 0 when they do not.
+    #[serde(default)]
+    pub first_tile_free_days: u32,
     pub limits: ClientLimits,
 }
 
@@ -118,6 +121,7 @@ impl From<&Config> for ClientConfig {
                 zoom_in_max_viewport_percent: c.grid.zoom_in_max_viewport_percent,
             },
             pricing: c.pricing.clone(),
+            first_tile_free_days: crate::ui::screens::first_tile::free_days(c).unwrap_or(0),
             limits: ClientLimits {
                 images: ClientImageLimits {
                     accepted_content_types: images.accepted_content_types.clone(),

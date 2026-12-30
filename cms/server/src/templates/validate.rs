@@ -466,7 +466,7 @@ mod tests {
         let bad = check(
             ad,
             &params(&[
-                ("title", "x".repeat(61).into()),
+                ("title", "x".repeat(81).into()),
                 ("link_url", "my website".into()),
                 ("accent", "red".into()),
             ]),

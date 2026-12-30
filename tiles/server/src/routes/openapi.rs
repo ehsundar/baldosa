@@ -23,6 +23,7 @@ use crate::{app::AppState, routes::config::cache_control};
         crate::routes::config::get_config,
         get_openapi,
         crate::routes::auth::get_session,
+        crate::routes::me::get_me,
     ),
     components(schemas(
         crate::error::ErrorBody,
@@ -32,6 +33,7 @@ use crate::{app::AppState, routes::config::cache_control};
     tags(
         (name = "health", description = "Liveness and readiness"),
         (name = "config", description = "Public configuration and limits"),
+        (name = "me", description = "The numbers over the wall for a member"),
         (name = "auth", description = "Who is signed in (tiles/docs/auth.md). Sign-in itself is the platform identity \
                                          service's (/auth/login); the gateway sends the user as X-Auth-* headers."),
     )

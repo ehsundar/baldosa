@@ -53,9 +53,11 @@ export const FIXTURE_CONFIG: ClientConfig = {
     rentals: {
       active_per_user: 50,
       max_days: 365,
-      max_paid_ahead_days: 730,
+      max_paid_ahead_days: 60,
       expiry_reminder_secs: 86_400,
       reminders_per_pass: 200,
+      warn_days: 3,
+      move_steps: 10,
     },
   },
 };

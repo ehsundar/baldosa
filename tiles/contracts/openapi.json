@@ -39,6 +39,12 @@
           "features": {
             "$ref": "#/components/schemas/Features"
           },
+          "first_tile_free_days": {
+            "description": "How long a new person's welcome coins light their first tile: 0 when they do not.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "grid": {
             "$ref": "#/components/schemas/GridSettings"
           },
@@ -245,6 +251,27 @@
         ],
         "type": "object"
       },
+      "MeResponse": {
+        "description": "The numbers over the wall.",
+        "properties": {
+          "coins": {
+            "description": "The member's coins; `null` while the wallet cannot be read.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "tiles_need_you": {
+            "description": "One of their tiles comes down within `limits.rentals.warn_days`, or is being held for them.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tiles_need_you"
+        ],
+        "type": "object"
+      },
       "MinClientVersions": {
         "additionalProperties": false,
         "properties": {
@@ -343,8 +370,20 @@
             "minimum": 0,
             "type": "integer"
           },
+          "move_steps": {
+            "description": "How far from a tile that was taken meanwhile another one is offered, in tiles.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
           "reminders_per_pass": {
             "description": "Rentals reminded per pass.",
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "warn_days": {
+            "description": "Days before a tile comes down from which its owner is warned in the app.",
             "format": "int32",
             "minimum": 0,
             "type": "integer"
@@ -355,7 +394,9 @@
           "max_days",
           "max_paid_ahead_days",
           "expiry_reminder_secs",
-          "reminders_per_pass"
+          "reminders_per_pass",
+          "warn_days",
+          "move_steps"
         ],
         "type": "object"
       },
@@ -582,6 +623,37 @@
         ]
       }
     },
+    "/v1/me": {
+      "get": {
+        "operationId": "get_me",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeResponse"
+                }
+              }
+            },
+            "description": "The numbers"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Not signed in"
+          }
+        },
+        "summary": "The signed-in member's coins, and whether a tile needs them.",
+        "tags": [
+          "me"
+        ]
+      }
+    },
     "/v1/openapi.json": {
       "get": {
         "operationId": "get_openapi",
@@ -608,6 +680,10 @@
     {
       "description": "Public configuration and limits",
       "name": "config"
+    },
+    {
+      "description": "The numbers over the wall for a member",
+      "name": "me"
     },
     {
       "description": "Who is signed in (tiles/docs/auth.md). Sign-in itself is the platform identity service's (/auth/login); the gateway sends the user as X-Auth-* headers.",

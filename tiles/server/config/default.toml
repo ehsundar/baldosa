@@ -247,6 +247,10 @@ max_paid_ahead_days = 60
 expiry_reminder_secs = 86_400
 # Rentals reminded per pass of the schedule (the next pass takes the rest).
 reminders_per_pass   = 200
+# The app warns the owner from this many days before a tile comes down.
+warn_days = 3
+# Somebody was faster: the nearest free tile this many steps away at most is offered instead.
+move_steps = 10
 
 [limits.coins]
 # The largest admin grant (and welcome bonus). Balances, vouchers and their caps are the store's.

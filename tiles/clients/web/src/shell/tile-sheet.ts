@@ -6,7 +6,7 @@
  *   when signed in — the viewer-specific part `GET /v1/ui/screens/tile/{x}/{y}/actions`. When the
  *   CMS cannot answer, the pre-built public screen `l/{listing}/r{rev}.bui-{major}.json` from the
  *   bucket (`listing` and `rev` from the chunk tile, `major` from `world.json` `bui_baseline`).
- * - Empty tile: a native "empty tile" body plus the actions part (which offers "Buy this tile", or
+ * - Empty tile: a native "empty tile" body plus the actions part (which offers "Put your picture here", or
  *   sign-in for visitors). A tile that is paid for but shows no ad is empty on the wall too: its part
  *   has a `body` that says whose it is, shown instead of the native one.
  * - Occupied tile whose sheet is missing (`404`: a listing published before M2 and not republished
@@ -23,6 +23,8 @@ import { BUI_VERSION, type Component, type Screen } from '@ehsandar/bui';
 /** BUI major version of the pre-built public tile sheet when `world.json` does not say. */
 export const BUI_MAJOR = 1;
 import type { ChunkTile } from '../grid/docs';
+import type { Tile } from '../grid/math';
+import type { ListingDocument } from '../gen/public/listing';
 
 export interface TileRef {
   readonly x: number;
@@ -31,6 +33,8 @@ export interface TileRef {
   readonly tile: ChunkTile | null;
   /** It shows nothing, but it is not free. */
   readonly taken?: boolean;
+  /** A free tile next to it, for a visitor whom a link brought here. */
+  readonly beside?: Tile | null;
 }
 
 export function tileRoute(x: number, y: number): string {
@@ -103,7 +107,6 @@ export function emptyTileSheet(x: number, y: number, taken = false): Screen {
             type: 'empty_state',
             icon: 'grid',
             title: 'This tile is free',
-            message: `Nobody has bought tile ${x}, ${y} yet.`,
           },
     ],
   };
@@ -167,6 +170,8 @@ export interface TileSheetDeps {
   readonly cdnBaseUrl: string;
   readonly major: number;
   readonly signedIn: boolean;
+  /** The tile's own link, to share. */
+  readonly shareUrl: string;
   /** Largest image variant in px (`limits.images.variant_sizes_px`), for the fallback sheet. */
   readonly imagePx: number;
 }
@@ -209,9 +214,90 @@ export async function loadTileSheet(ref: TileRef, deps: TileSheetDeps): Promise<
       console.warn('tiles: the ad could not be loaded from the CMS', tile.listing, err);
       return bucket();
     });
-  const [loaded, actions] = await Promise.all([
+  const [loaded, actions, until] = await Promise.all([
     sheet,
     deps.signedIn ? part() : Promise.resolve(null),
+    litUntil(deps, tile),
   ]);
-  return mergePart(loaded, actions);
+  const shown = withShare(withUntil(loaded, until), deps.shareUrl);
+  const merged = mergePart(shown, actions);
+  return ref.beside ? besideSheet(merged, ref.beside) : merged;
+}
+
+/** The day its light goes out, from the published tile (`l/{listing}/r{rev}.json`); `null` when unknown. */
+async function litUntil(deps: TileSheetDeps, tile: ChunkTile): Promise<Date | null> {
+  const url = `${deps.cdnBaseUrl}/l/${encodeURIComponent(tile.listing)}/r${tile.rev}.json`;
+  try {
+    const res = await deps.fetchFn(url);
+    const until = res.ok ? ((await res.json()) as Partial<ListingDocument>).rented_until : null;
+    const date = until ? new Date(until) : null;
+    return date && !Number.isNaN(date.getTime()) ? date : null;
+  } catch {
+    return null;
+  }
+}
+
+type OwnerRow = Extract<Component, { type: 'row' }>;
+
+/** The row of the person whose tile it is, wherever the sheet has it. */
+function isOwner(c: Component): c is OwnerRow {
+  return (c as Partial<OwnerRow>).type === 'row' && (c as OwnerRow).leading?.type === 'avatar';
+}
+
+function childrenOf(c: Component): Component[] {
+  const { children } = c as { children?: unknown };
+  return Array.isArray(children) ? (children as Component[]) : [];
+}
+
+function findOwner(nodes: readonly Component[]): OwnerRow | null {
+  for (const c of nodes) {
+    const found = isOwner(c) ? c : findOwner(childrenOf(c));
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Says under the owner's name how long the tile is lit. */
+export function withUntil(sheet: Screen, until: Date | null): Screen {
+  const owner = until && findOwner(sheet.body ?? []);
+  if (!owner) return sheet;
+  const day = until.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const change = (c: Component): Component => {
+    if (c === owner) return { ...owner, subtitle: `Up until ${day}` };
+    const children = childrenOf(c);
+    return children.length > 0 ? ({ ...c, children: children.map(change) } as Component) : c;
+  };
+  return { ...sheet, body: (sheet.body ?? []).map(change) };
+}
+
+/** Everyone can pass a tile on. */
+export function withShare(sheet: Screen, url: string): Screen {
+  const shares = (c: Component) => (c as { action?: { type?: string } }).action?.type === 'share';
+  if (!url.startsWith('https://') || (sheet.toolbar ?? []).some(shares)) return sheet;
+  const share: Component = {
+    type: 'icon_button',
+    icon: 'share',
+    label: 'Share',
+    action: { type: 'share', url, text: sheet.title ?? null },
+  };
+  return { ...sheet, toolbar: [share, ...(sheet.toolbar ?? [])] };
+}
+
+/** Under a tile that was shared: there is room beside it. */
+export function besideSheet(sheet: Screen, free: Tile): Screen {
+  const owner = findOwner(sheet.body ?? [])?.title.split(/\s+/u)[0];
+  return {
+    ...sheet,
+    body: [
+      ...(sheet.body ?? []),
+      { type: 'divider' },
+      { type: 'text', text: 'The tile next door is free', style: 'callout' },
+      {
+        type: 'button',
+        label: `Hang a picture beside ${owner ?? 'it'}`,
+        style: 'primary',
+        action: { type: 'navigate', route: tileRoute(free.x, free.y) },
+      },
+    ],
+  };
 }

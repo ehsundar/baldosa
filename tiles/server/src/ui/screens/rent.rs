@@ -138,7 +138,9 @@ pub fn build<'a>(ctx: &'a UiCtx, p: &'a RouteParams) -> BoxFuture<'a, Result<Scr
                         .iter()
                         .find(|a| a.id.to_string() == id && a.moderation != "hidden")
                         .ok_or(ApiError::NotFound)?;
-                    first_tile::confirm(ctx.config(), &v, ad)
+                    let from = |k: &str| p.query(k).and_then(|v| v.parse().ok());
+                    let from = from("from_x").zip(from("from_y"));
+                    first_tile::confirm(ctx.config(), &v, ad, &user.display_name, from)
                 }
             });
         }

@@ -16,10 +16,14 @@ import { SheetGrabber, sheetMotion } from '@ehsandar/bui/components/ui/sheet';
 import { useClosing } from '@ehsandar/bui/hooks/use-closing';
 import { useSheetDrag } from '@ehsandar/bui/hooks/use-sheet-drag';
 import { cn } from '@ehsandar/bui/lib/utils';
+import { PANEL_CLASS, useCovers, type ReportCover } from './covers';
 import type { Entry } from './navigator';
 
 /** What a fully open sheet leaves of the wall above it (px), besides the status bar. */
 const LARGE_GAP_PX = 56;
+
+/** A half open sheet is as tall as its content, up to this much of the screen. */
+const MEDIUM_MOST = 0.62;
 
 /** The top screen's detents; unknown ones (a newer server) are ignored (§9). */
 export function detentsOf(entry: Entry | null): Detent[] {
@@ -35,9 +39,21 @@ export interface PanelProps {
   readonly onBack: () => void;
   readonly onClose: () => void;
   readonly onRetry: (entry: Entry) => void;
+  /** Told what of the wall is covered. */
+  readonly report?: ReportCover;
 }
 
-export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }: PanelProps) {
+const nobody: ReportCover = () => undefined;
+
+export function Panel({
+  entries: current,
+  busy,
+  wide,
+  onBack,
+  onClose,
+  onRetry,
+  report = nobody,
+}: PanelProps) {
   // A closed panel stays for a moment, to be seen leaving; it takes no part in anything meanwhile.
   const [shown] = useClosing(current.length > 0 ? [current] : [], () => 'panel');
   const entries = shown?.item ?? current;
@@ -61,6 +77,16 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
     if (allowed.includes(d)) setChosen(d);
   };
 
+  // A fully open sheet covers nearly everything: the tile stays where the half open one left it.
+  useCovers(
+    open && !full && (wide || detent === 'medium') ? sheet : null,
+    'panel',
+    wide ? 'right' : 'bottom',
+    report,
+  );
+
+  /** How tall the sheet was when it was last half open. */
+  const mediumPx = useRef<number | null>(null);
   const stops = (['medium', 'large'] as const).filter((d) => allowed.includes(d));
   useSheetDrag(
     sheet,
@@ -70,7 +96,9 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
             // The sheet stands on the bottom of the screen.
             const screen = el.getBoundingClientRect().bottom;
             const bar = parseFloat(getComputedStyle(el).getPropertyValue('--status-bar')) || 0;
-            const heights = { medium: screen / 2, large: screen - LARGE_GAP_PX - bar };
+            if (halfOpen) mediumPx.current = el.offsetHeight;
+            const medium = mediumPx.current ?? screen * MEDIUM_MOST;
+            const heights = { medium, large: screen - LARGE_GAP_PX - bar };
             return stops.map((d) => heights[d]);
           },
           onSettle: (index) => {
@@ -116,10 +144,10 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
   const placement = full
     ? 'inset-0 pt-[env(safe-area-inset-top)]'
     : wide
-      ? 'inset-y-0 right-0 w-[min(26.25rem,100%)] border-l pt-[env(safe-area-inset-top)]'
+      ? PANEL_CLASS
       : cn(
           'inset-x-0 bottom-0 mx-auto rounded-t-sheet border-t min-[600px]:max-w-120 pb-[env(safe-area-inset-bottom)] transition-[height] [--status-bar:env(safe-area-inset-top)]',
-          detent === 'medium' ? 'h-1/2' : 'h-[calc(100%-3.5rem-env(safe-area-inset-top))]',
+          detent === 'medium' ? 'max-h-[62%]' : 'h-[calc(100%-3.5rem-env(safe-area-inset-top))]',
         );
 
   return (
@@ -153,12 +181,18 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
           }}
         />
       )}
-      <div className="relative min-h-0 flex-1">
+      <div className={cn('relative min-h-0', halfOpen ? 'flex flex-col' : 'flex-1')}>
         {entries.map((entry, index) => {
           const isTop = index === entries.length - 1;
           if (!entry.screen) {
             return isTop ? (
-              <EntryState key={entry.key} entry={entry} onClose={onClose} onRetry={onRetry} />
+              <EntryState
+                key={entry.key}
+                entry={entry}
+                fill={!halfOpen}
+                onClose={onClose}
+                onRetry={onRetry}
+              />
             ) : null;
           }
           const back = index > 0 && entry.presentation !== 'root';
@@ -171,9 +205,19 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
               hidden={!isTop}
               aria-hidden={!isTop || undefined}
               data-sheet-scroll={full ? undefined : wide ? 'side' : 'bottom'}
-              className={cn('absolute inset-0 overflow-y-auto px-4', full && 'pt-2')}
+              className={cn(
+                'overflow-y-auto px-5',
+                halfOpen ? 'min-h-0' : 'absolute inset-0',
+                full && 'pt-2',
+              )}
             >
-              <div className={cn('flex min-h-full flex-col', full && 'mx-auto max-w-2xl')}>
+              <div
+                className={cn(
+                  'flex flex-col',
+                  !halfOpen && 'min-h-full',
+                  full && 'mx-auto max-w-2xl',
+                )}
+              >
                 <BuiScreen
                   screen={entry.screen}
                   leading={
@@ -203,10 +247,12 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
 
 function EntryState({
   entry,
+  fill,
   onClose,
   onRetry,
 }: {
   entry: Entry;
+  fill: boolean;
   onClose: () => void;
   onRetry: (e: Entry) => void;
 }) {
@@ -214,7 +260,10 @@ function EntryState({
     <div
       data-entry={entry.key}
       role="status"
-      className="absolute inset-0 grid place-items-center p-8 text-center"
+      className={cn(
+        'grid place-items-center p-8 text-center',
+        fill ? 'absolute inset-0' : 'min-h-60',
+      )}
     >
       {entry.status === 'error' ? (
         <div className="flex flex-col items-center gap-4">

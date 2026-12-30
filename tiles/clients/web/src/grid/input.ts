@@ -83,6 +83,11 @@ export class WallInput {
     if (this.wheelTimer !== null) clearTimeout(this.wheelTimer);
   }
 
+  /** A finger or a button is down. */
+  get active(): boolean {
+    return this.pointers.size > 0;
+  }
+
   private now(): number {
     return (this.cb.now ?? (() => performance.now()))();
   }

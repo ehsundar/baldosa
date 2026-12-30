@@ -1,0 +1,334 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ActionResult } from '@ehsandar/bui';
+import { HttpError } from '../../api';
+import type { Tile } from '../../grid/math';
+import { memoryDrafts, type Draft, type DraftStore } from './draft';
+import { BACK_WITHIN_MS, HangFlow, type HangPorts, type HangState } from './flow';
+
+vi.mock('../../islands/media/decode', async (original) => ({
+  ...(await original<object>()),
+  decodeImage: () => Promise.resolve({ width: 512, height: 512, source: null, close: vi.fn() }),
+}));
+
+const tile: Tile = { x: 3, y: -4 };
+const saved: ActionResult = {
+  status: 'ok',
+  then: { type: 'call', action_id: 'rental.choose_ad', params: { document_id: 'doc-1' } },
+};
+const unfinished: Draft = {
+  tile,
+  title: 'Boat',
+  picture: new Blob(['jpeg'], { type: 'image/jpeg' }),
+  key: 'key-1',
+  // Its picture is there already: these tests are about what comes after.
+  imageId: 'image-1',
+  documentId: null,
+  owner: null,
+  leftAt: null,
+};
+
+let drafts: DraftStore;
+let user: string | null;
+let states: HangState[];
+let post: ReturnType<typeof vi.fn<HangPorts['post']>>;
+let run: ReturnType<typeof vi.fn<HangPorts['run']>>;
+const signIn = vi.fn();
+
+function flowOf(more: Partial<HangPorts> = {}): HangFlow {
+  return new HangFlow({
+    drafts,
+    media: {} as HangPorts['media'],
+    rules: { minCropPx: 256, maxBytes: 1000, titleMax: 80 },
+    user: () => user,
+    signIn,
+    post,
+    run,
+    isFree: () => true,
+    findFree: () => tile,
+    onChange: (s) => states.push(s),
+    sleep: () => Promise.resolve(),
+    ...more,
+  });
+}
+
+beforeEach(() => {
+  drafts = memoryDrafts();
+  user = null;
+  states = [];
+  post = vi.fn<HangPorts['post']>(() => Promise.resolve(saved));
+  run = vi.fn<HangPorts['run']>(() => Promise.resolve());
+  signIn.mockClear();
+});
+
+describe('hanging a picture', () => {
+  it('offers a free tile, and another one that it has not shown yet', () => {
+    const more = [tile, { x: 4, y: -4 }];
+    const flow = flowOf({
+      findFree: (_, skip) => more.find((t) => !skip.has(`${t.x},${t.y}`)) ?? null,
+    });
+    expect(flow.start(null)).toBe(true);
+    expect(flow.current.tile).toEqual(tile);
+    flow.another();
+    expect(flow.current.tile).toEqual({ x: 4, y: -4 });
+    // All seen: from the start again.
+    flow.another();
+    expect(flow.current.tile).toEqual(tile);
+    expect(flowOf({ findFree: () => null }).start(null)).toBe(false);
+  });
+
+  it('says what is wrong with a picture', async () => {
+    const flow = flowOf();
+    flow.start(tile);
+    await flow.choose(new Blob([new Uint8Array(1001)]));
+    expect(flow.current.step).toEqual({ at: 'problem', problem: 'large' });
+  });
+
+  it('keeps the draft on the device through signing in, then sends it and goes to the price', async () => {
+    await drafts.save(unfinished);
+    const before = flowOf();
+    await before.restore();
+    before.carryOn();
+    await before.putUp('Boat');
+    expect(before.current.step).toEqual({ at: 'sign_in' });
+    expect(post).not.toHaveBeenCalled();
+    await before.leave();
+    expect(signIn).toHaveBeenCalledOnce();
+
+    // The page is a new one after signing in.
+    user = 'ana';
+    const after = flowOf();
+    await after.restore();
+    await after.resume();
+    expect(post).toHaveBeenCalledWith(
+      'content.document.create',
+      expect.objectContaining({ images: ['image-1'], title: 'Boat', then_x: '3', then_y: '-4' }),
+      'key-1',
+    );
+    expect(run).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action_id: 'rental.choose_ad',
+        params: { document_id: 'doc-1', x: '3', y: '-4' },
+      }),
+    );
+    expect(after.current.step).toBeNull();
+    // Until it is up the draft stays, so that nothing is lost.
+    expect(await drafts.load()).toMatchObject({ documentId: 'doc-1', leftAt: null });
+    await after.forget();
+    expect(await drafts.load()).toBeNull();
+  });
+
+  it('waits on the wall when they came back without signing in', async () => {
+    await drafts.save({ ...unfinished, leftAt: Date.now() });
+    const flow = flowOf();
+    await flow.restore();
+    await flow.resume();
+    expect(flow.current).toMatchObject({ step: null, draft: { leftAt: null } });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('needs a name', async () => {
+    await drafts.save(unfinished);
+    const flow = flowOf();
+    await flow.restore();
+    flow.carryOn();
+    await flow.putUp('   ');
+    expect(flow.current.step).toEqual({ at: 'place', error: 'Give it a name first.' });
+  });
+
+  it('tries again by itself, and never makes a second ad of one picture', async () => {
+    user = 'ana';
+    await drafts.save(unfinished);
+    post.mockRejectedValueOnce(new Error('offline'));
+    const flow = flowOf();
+    await flow.restore();
+    flow.carryOn();
+    await flow.putUp('Boat');
+    expect(post).toHaveBeenCalledTimes(2);
+    expect(post.mock.calls.map((c) => c[2])).toEqual(['key-1', 'key-1']);
+    flow.carryOn();
+    await flow.putUp('Boat');
+    expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks to sign in again when the session is over, and shows a refusal', async () => {
+    user = 'ana';
+    await drafts.save(unfinished);
+    const flow = flowOf();
+    await flow.restore();
+    flow.carryOn();
+    post.mockRejectedValueOnce(new HttpError(401, 'signed out', ''));
+    await flow.putUp('Boat');
+    expect(flow.current.step).toEqual({ at: 'sign_in' });
+    post.mockResolvedValueOnce({
+      status: 'error',
+      banner: { text: 'You have too many pictures.' },
+    } as ActionResult);
+    await flow.send();
+    expect(flow.current.step).toMatchObject({
+      at: 'sending',
+      error: 'You have too many pictures.',
+    });
+  });
+
+  it('moves to a free tile when its own has gone meanwhile', async () => {
+    await drafts.save(unfinished);
+    const flow = flowOf({ isFree: () => false, findFree: () => ({ x: 9, y: 9 }) });
+    await flow.restore();
+    flow.carryOn();
+    expect(flow.current.tile).toEqual({ x: 9, y: 9 });
+    await vi.waitFor(async () => {
+      expect(await drafts.load()).toMatchObject({ tile: { x: 9, y: 9 } });
+    });
+  });
+
+  it('never shows or sends one person’s picture as another’s', async () => {
+    await drafts.save({ ...unfinished, owner: 'ana', leftAt: Date.now() });
+    user = 'ben';
+    const flow = flowOf();
+    await flow.restore();
+    await flow.resume();
+    expect(flow.current).toMatchObject({ step: null, draft: null });
+    expect(await drafts.load()).toBeNull();
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('goes on by itself only soon after they left to sign in', async () => {
+    await drafts.save({ ...unfinished, leftAt: Date.now() - BACK_WITHIN_MS });
+    user = 'ana';
+    const flow = flowOf();
+    await flow.restore();
+    await flow.resume();
+    expect(flow.current).toMatchObject({ step: null, draft: { leftAt: null } });
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('can leave to sign in again after the browser’s Back button', async () => {
+    await drafts.save(unfinished);
+    const flow = flowOf();
+    await flow.restore();
+    flow.carryOn();
+    await flow.putUp('Boat');
+    await flow.leave();
+    await flow.leave();
+    expect(signIn).toHaveBeenCalledOnce();
+    await flow.cameBack();
+    await flow.leave();
+    expect(signIn).toHaveBeenCalledTimes(2);
+  });
+
+  describe('sending the picture itself', () => {
+    const fresh: Draft = { ...unfinished, imageId: null };
+
+    /** Uploads that end when the test says so. */
+    function media() {
+      const puts: { done: () => void; fail: (err: Error) => void; signal: AbortSignal }[] = [];
+      let id = 0;
+      const deps = {
+        api: {
+          createUpload: () =>
+            Promise.resolve({ uploadId: 'u', putUrl: 'https://b', headers: {}, expiresAt: null }),
+          completeUpload: () => {
+            id += 1;
+            return Promise.resolve({ imageId: `image-${id}` });
+          },
+          image: () => Promise.resolve({ status: 'ready' }),
+        },
+        put: ({ signal }: { signal: AbortSignal }) =>
+          new Promise<void>((resolve, reject) => {
+            puts.push({ done: resolve, fail: reject, signal });
+            signal.addEventListener('abort', () => {
+              reject(new DOMException('Cancelled.', 'AbortError'));
+            });
+          }),
+      } as unknown as HangPorts['media'];
+      return { puts, deps };
+    }
+
+    async function sending(m: ReturnType<typeof media>): Promise<HangFlow> {
+      user = 'ana';
+      await drafts.save(fresh);
+      const flow = flowOf({ media: m.deps });
+      await flow.restore();
+      flow.carryOn();
+      return flow;
+    }
+
+    it('uploads it once, also after a double tap, and it is theirs from then on', async () => {
+      const m = media();
+      const flow = await sending(m);
+      const first = flow.putUp('Boat');
+      const second = flow.putUp('Boat');
+      await vi.waitFor(() => {
+        expect(m.puts).toHaveLength(1);
+      });
+      m.puts[0]?.done();
+      await Promise.all([first, second]);
+      expect(m.puts).toHaveLength(1);
+      expect(post).toHaveBeenCalledOnce();
+      expect(run).toHaveBeenCalledOnce();
+      expect(await drafts.load()).toMatchObject({ owner: 'ana', documentId: 'doc-1' });
+    });
+
+    it('lets "Try again" take the place of a send that hangs', async () => {
+      const m = media();
+      const flow = await sending(m);
+      const first = flow.putUp('Boat');
+      await vi.waitFor(() => {
+        expect(m.puts).toHaveLength(1);
+      });
+      const again = flow.send();
+      await vi.waitFor(() => {
+        expect(m.puts).toHaveLength(2);
+      });
+      expect(m.puts[0]?.signal.aborted).toBe(true);
+      m.puts[1]?.done();
+      await Promise.all([first, again]);
+      expect(post).toHaveBeenCalledOnce();
+      expect(run).toHaveBeenCalledOnce();
+    });
+
+    it('stops when it is closed, and does not touch the picture chosen next', async () => {
+      const m = media();
+      const flow = await sending(m);
+      let saveIt: (r: ActionResult) => void = () => undefined;
+      post.mockImplementationOnce(() => new Promise((resolve) => (saveIt = resolve)));
+      const sent = flow.putUp('Boat');
+      await vi.waitFor(() => {
+        expect(m.puts).toHaveLength(1);
+      });
+      m.puts[0]?.done();
+      await vi.waitFor(() => {
+        expect(post).toHaveBeenCalledOnce();
+      });
+      flow.close();
+      await flow.rename('Another');
+      saveIt(saved);
+      await sent;
+      expect(run).not.toHaveBeenCalled();
+      expect(await drafts.load()).toMatchObject({ title: 'Another', documentId: null });
+      await flow.forget();
+      expect(await drafts.load()).toBeNull();
+    });
+
+    it('asks to sign in when the session ended before the upload', async () => {
+      const m = media();
+      (m.deps.api as { createUpload: unknown }).createUpload = () =>
+        Promise.reject(new HttpError(401, 'signed out', ''));
+      const flow = await sending(m);
+      await flow.putUp('Boat');
+      expect(flow.current.step).toEqual({ at: 'sign_in' });
+    });
+
+    it('says what went wrong, not always "your connection"', async () => {
+      const m = media();
+      (m.deps.api as { createUpload: unknown }).createUpload = () =>
+        Promise.reject(new HttpError(429, 'slow down', ''));
+      const flow = await sending(m);
+      await flow.putUp('Boat');
+      expect(flow.current.step).toMatchObject({
+        at: 'sending',
+        error: 'Too many uploads right now. Please wait a moment and try again.',
+      });
+    });
+  });
+});

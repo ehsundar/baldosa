@@ -196,6 +196,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0060](adr/0060-mosaic-app-versions-published-by-an-admin.md) | mosaic's store has JSON and C apps, releases upload versions, an admin publishes them, and a device's own changes win | Accepted; amends 0050 and 0056; built |
 | [0061](adr/0061-modules-read-the-public-bucket.md) | mosaic's apps in C read the public bucket through the system, which decodes WebP; the wall of tiles is the first | Accepted; builds on 0011 and 0056 |
 | [0062](adr/0062-one-editor-in-bui.md) | One rich-text editor in BUI for every app, configured by the server, with Markdown as the stored format | Accepted |
+| [0063](adr/0063-the-first-tile-starts-on-the-device.md) | The first tile starts on the device: a picture is chosen, framed and seen in its place before anyone signs in; the draft stays in the browser until then | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md).

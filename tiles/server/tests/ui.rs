@@ -256,7 +256,7 @@ async fn tile_actions_depend_on_the_viewer(pool: PgPool) {
         "/content/new/tiles.ad?then=rental.choose_ad&x=0&y=0"
     );
     let r = get_screen(&app, "/tile/0/0/actions", Some(&member_cookie)).await;
-    assert_eq!(labels(&r.body["footer"]), ["Buy this tile"]);
+    assert_eq!(labels(&r.body["footer"]), ["Put your picture here"]);
 
     // Occupied tile, addressed one world-width away: canonicalised to (3, -4).
     let r = get_screen(&app, "/tile/19/-4/actions", None).await;

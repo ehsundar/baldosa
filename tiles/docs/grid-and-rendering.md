@@ -153,8 +153,8 @@ chunk (cx, cy) covers x ∈ [32·cx, 32·cx + 31], y ∈ [32·cy, 32·cy + 31]
 ```
 
 Only occupied tiles are listed, and in `taken` those that show nothing but are not free: these are drawn as plain
-squares (`TAKEN_TILE_COLOUR`), so that they do not look free. Everything else is "empty" and drawn with the
-background colour.
+squares (`TAKEN_TILE_COLOUR`), so that they do not look free. Everything else is free, and drawn as an unlit
+tile (`EMPTY_TILE_COLOUR`).
 `listing` + `rev` point at the immutable tile-detail documents in the bucket, so tapping a tile opens its
 sheet without touching the API ([Published content §4](published-content.md#4-server-driven-ui-on-static-files)).
 
@@ -196,7 +196,9 @@ stateDiagram-v2
 - **Progressive fallback:** while a higher variant loads, draw the best one already in cache; while
   nothing is cached, draw the accent colour. The colour layer is always drawn underneath, so there is
   never a blank tile.
-- **Grid lines** fade in once `p ≥ 12` so the mosaic looks seamless when far and tiled when close.
+- **Gaps** between the tiles show the night behind them: they grow with the tiles, and there are none far out, so the
+  mosaic looks seamless when far and tiled when close (`tileGapPx`). Pictures fade into the colour below them
+  as the tiles get small (`pictureAlpha`).
 - **Request budget:** at most N (≈ 6–8) concurrent image requests, prioritised by distance from the
   viewport centre; requests for tiles that left the viewport are cancelled.
 
@@ -216,10 +218,12 @@ profiled and fixed together:
 | Geometry | One unit quad; every tile is an **instance**. No per-tile vertex data. |
 | Colour layer | Per chunk, an instance buffer of `(local_x, local_y, rgba8)`; drawn with one instanced call per chunk. Rebuilt only on chunk version change. |
 | Image layer | Per LOD, **texture atlases** (WebGL2: `TEXTURE_2D_ARRAY`; Metal: `texture2d_array`) with fixed-size slots (64 / 256 / 1024 px). Instance data = `(x, y, layer, slot)`. LRU slot eviction. |
-| Uniforms | Camera transform (centre, scale, viewport), world-copy offset, grid-line alpha. |
-| Draw order | Background → colour layer → image layer → grid lines → lifted tile → selection highlight. |
-| Tile shape | Rounded corners: radius = 10 % of the tile size, at most 10 dp, so tiny tiles stay square. The colour and image fragment shaders compute an anti-aliased rounded-box coverage and blend (premultiplied alpha). Costs about 10–15 % frame time in the synthetic benchmark. |
-| Lifted tile | The tile under a hovering mouse or pen, or under a finger resting on the wall (cancelled once the finger pans or pinches), is drawn again on top in one quad: up to 8 % larger, raised by 4 % of a tile, lit faintly from above, over a soft shadow 7 % lower. It eases in and out over 140 ms; tiles too small to open on a tap (§7.1) never lift. An empty tile lifts as a slightly lighter square. |
+| Uniforms | Camera transform (centre, scale, viewport), world-copy offset, gap, and how far the wall is dimmed. |
+| Draw order | Background → unlit tiles → colour layer → image layer → lifted tile → the tile everything is about, with its ring and glow. |
+| Tile shape | Rounded corners (`tileCornerPx`), so tiny tiles stay square. The fragment shaders compute an anti-aliased rounded-box coverage and blend (premultiplied alpha). |
+| Lifted tile | The tile under a hovering mouse or pen, or under a finger resting on the wall (cancelled once the finger pans or pinches), is drawn again on top in one quad, 4 % larger, over a soft shadow. It eases in and out; tiles too small to open on a tap (§7.1) never lift. |
+| Light | One tile can have the light (`Wall.setSpotlight`): the rest is dimmed, and the tile has a gold ring and a glow, and a plus while it is offered. An opened tile dims the wall to 42 % of its light, a decision about coins to 25 %. It can show a picture that is on this device only; once that is up it stays on its tile until the published one can be drawn (`Wall.keepUp`). The camera keeps it in the middle of what no sheet or panel covers (`Wall.setInsets`). |
+| First view | The part of the wall with the most pictures that still has a free tile in it, 3 tiles wide on a phone (`busiestView`, `firstViewScale`). |
 | Upload | Images are decoded off the main thread (`createImageBitmap` / ImageIO), then uploaded to their atlas slot. Max N uploads per frame to avoid jank. |
 | Frame loop | Render only when dirty (gesture, inertia, new texture, new chunk). Idle = zero GPU work. |
 | Precision | Camera in `f64` on the CPU; shaders receive positions relative to the camera, so `f32` precision suffices. |

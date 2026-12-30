@@ -3,6 +3,9 @@ import { ApiClient } from '../api';
 import type { Screen } from '@ehsandar/bui';
 import { fixture } from '../dev/fixtures';
 import {
+  besideSheet,
+  withShare,
+  withUntil,
   buiMajor,
   emptyTileSheet,
   fallbackTileSheet,
@@ -103,10 +106,19 @@ describe('tile sheet', () => {
       return Promise.resolve(new Response(JSON.stringify(doc)));
     }) as unknown as typeof fetch;
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
-    const deps = { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, imagePx: 1024 };
+    const deps = {
+      api,
+      fetchFn,
+      cdnBaseUrl: 'https://cdn.test',
+      major: 1,
+      imagePx: 1024,
+      shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
+    };
     const visitor = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: false });
     expect(urls).toEqual([
       'https://api.test/v1/ui/screens/content/documents/00000000-0000-7000-8000-000000000001',
+      // How long it is lit.
+      'https://cdn.test/l/00000000-0000-7000-8000-000000000001/r5.json',
     ]);
     expect(visitor).toMatchObject({ id: 'tile', route: '/tile/3/-4', presentation: 'sheet' });
     expect(visitor.body).toEqual(adView.body);
@@ -120,7 +132,10 @@ describe('tile sheet', () => {
     expect(urls).toContain('https://api.test/v1/ui/screens/tile/3/-4/actions');
     expect(member.footer).toEqual(part.footer);
     // The owner's "Edit ad" is the CMS's; Baldosa's copy of it is dropped.
-    expect(member.toolbar).toHaveLength(1);
+    expect(member.toolbar?.map((c) => (c as { label?: string }).label)).toEqual([
+      'Share',
+      'Edit ad',
+    ]);
   });
 
   it('shows the published sheet from the CDN when the CMS cannot answer', async () => {
@@ -135,7 +150,15 @@ describe('tile sheet', () => {
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
     const sheet = await loadTileSheet(
       { x: 3, y: -4, tile },
-      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false, imagePx: 1024 },
+      {
+        api,
+        fetchFn,
+        cdnBaseUrl: 'https://cdn.test',
+        major: 1,
+        signedIn: false,
+        imagePx: 1024,
+        shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
+      },
     );
     expect(sheet.body).toEqual(publicTile.body);
     vi.restoreAllMocks();
@@ -149,7 +172,15 @@ describe('tile sheet', () => {
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
     const sheet = await loadTileSheet(
       { x: 1, y: 2, tile: null },
-      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false, imagePx: 1024 },
+      {
+        api,
+        fetchFn,
+        cdnBaseUrl: 'https://cdn.test',
+        major: 1,
+        signedIn: false,
+        imagePx: 1024,
+        shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
+      },
     );
     expect(sheet.body).toEqual(emptyTileSheet(1, 2).body);
     expect(sheet.footer).toEqual(part.footer);
@@ -163,7 +194,15 @@ describe('tile sheet', () => {
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
     const sheet = await loadTileSheet(
       { x: 1, y: 2, tile: null },
-      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false, imagePx: 1024 },
+      {
+        api,
+        fetchFn,
+        cdnBaseUrl: 'https://cdn.test',
+        major: 1,
+        signedIn: false,
+        imagePx: 1024,
+        shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
+      },
     );
     expect(sheet.body).toEqual(taken.body);
     expect(sheet.title).toBe('Tile 1, 2');
@@ -177,13 +216,29 @@ describe('tile sheet', () => {
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
     const sheet = await loadTileSheet(
       { x: 1, y: 2, tile: null },
-      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: true, imagePx: 1024 },
+      {
+        api,
+        fetchFn,
+        cdnBaseUrl: 'https://cdn.test',
+        major: 1,
+        signedIn: true,
+        imagePx: 1024,
+        shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
+      },
     );
     expect(sheet.title).toBe('Tile 1, 2');
     // One the wall draws as taken is not called free.
     const taken = await loadTileSheet(
       { x: 1, y: 2, tile: null, taken: true },
-      { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: true, imagePx: 1024 },
+      {
+        api,
+        fetchFn,
+        cdnBaseUrl: 'https://cdn.test',
+        major: 1,
+        signedIn: true,
+        imagePx: 1024,
+        shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
+      },
     );
     expect(taken.body).toEqual([
       { type: 'empty_state', icon: 'lock', title: 'This tile is taken' },
@@ -201,7 +256,14 @@ describe('tile sheet', () => {
       ),
     ) as unknown as typeof fetch;
     const api = new ApiClient({ apiBaseUrl: 'https://api.test', fetchFn, islands: [] });
-    const deps = { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, imagePx: 1024 };
+    const deps = {
+      api,
+      fetchFn,
+      cdnBaseUrl: 'https://cdn.test',
+      major: 1,
+      imagePx: 1024,
+      shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
+    };
     const sheet = await loadTileSheet({ x: 3, y: -4, tile }, { ...deps, signedIn: true });
     expect(sheet.title).toBe("Ehsan's bakery");
     expect(sheet.body).toEqual(fallbackTileSheet(3, -4, tile, 'https://cdn.test', 1024).body);
@@ -223,8 +285,44 @@ describe('tile sheet', () => {
     await expect(
       loadTileSheet(
         { x: 3, y: -4, tile },
-        { api, fetchFn, cdnBaseUrl: 'https://cdn.test', major: 1, signedIn: false, imagePx: 1024 },
+        {
+          api,
+          fetchFn,
+          cdnBaseUrl: 'https://cdn.test',
+          major: 1,
+          signedIn: false,
+          imagePx: 1024,
+          shareUrl: 'https://baldosa.test/tiles/tile/3/-4',
+        },
       ),
     ).rejects.toThrow('503');
+  });
+
+  it('says how long it is lit, can be shared, and offers the tile beside it', () => {
+    const sheet = {
+      ...publicTile,
+      title: 'Boat',
+      toolbar: [],
+      body: [
+        {
+          type: 'section',
+          children: [
+            {
+              type: 'row',
+              title: 'Leila Haddad',
+              subtitle: 'Owner',
+              leading: { type: 'avatar', name: 'Leila Haddad' },
+            },
+          ],
+        },
+      ],
+    } as Screen;
+    const until = withUntil(sheet, new Date('2027-04-02T10:00:00Z'));
+    expect(JSON.stringify(until.body)).toContain('Up until 2 April');
+    expect(withUntil(sheet, null)).toBe(sheet);
+    const shared = withShare(sheet, 'https://baldosa.test/tiles/tile/3/-4');
+    expect(shared.toolbar).toMatchObject([{ type: 'icon_button', action: { type: 'share' } }]);
+    expect(withShare(shared, 'https://baldosa.test/').toolbar).toHaveLength(1);
+    expect(JSON.stringify(besideSheet(sheet, { x: 4, y: -4 }).body)).toContain('beside Leila');
   });
 });

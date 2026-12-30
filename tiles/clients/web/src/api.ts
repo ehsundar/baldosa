@@ -58,6 +58,12 @@ export interface ApiClientOptions {
   readonly islands: readonly string[];
 }
 
+/** `GET /v1/me`. */
+export interface Me {
+  readonly coins: number | null;
+  readonly tiles_need_you: boolean;
+}
+
 export type ScreenResponse =
   | { readonly kind: 'screen'; readonly screen: Screen; readonly etag: string | null }
   | { readonly kind: 'not_modified' };
@@ -204,6 +210,15 @@ export class ApiClient {
     const doc: unknown = await res.json();
     if (!isTheme(doc)) throw new DocumentError('GET /v1/ui/theme did not return a theme.');
     return doc;
+  }
+
+  /** The numbers over the wall. */
+  async me(): Promise<Me> {
+    const json = (await this.data('GET', '/v1/me')) as Partial<Me> | null;
+    return {
+      coins: typeof json?.coins === 'number' ? json.coins : null,
+      tiles_need_you: json?.tiles_need_you === true,
+    };
   }
 
   /** The signed-in user, or `null` when signed out (401). */

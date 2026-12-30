@@ -432,6 +432,10 @@ pub struct RentalLimits {
     pub expiry_reminder_secs: u64,
     /// Rentals reminded per pass.
     pub reminders_per_pass: u32,
+    /// Days before a tile comes down from which its owner is warned in the app.
+    pub warn_days: u32,
+    /// How far from a tile that was taken meanwhile another one is offered, in tiles.
+    pub move_steps: u32,
 }
 
 /// Limits §4: coins. Amounts are integers.

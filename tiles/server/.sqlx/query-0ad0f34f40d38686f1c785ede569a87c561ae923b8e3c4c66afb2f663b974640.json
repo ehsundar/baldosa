@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.x AS \"x!\", c.y AS \"y!\"\n           FROM unnest($1::int[], $2::int[]) WITH ORDINALITY AS c (x, y, n)\n           WHERE NOT EXISTS (\n               SELECT 1 FROM rentals r\n               WHERE r.x = c.x AND r.y = c.y AND r.status <> 'cancelled'\n                 AND upper(r.blocking_period) > $3)\n           ORDER BY c.n LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "y!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4Array",
+        "Int4Array",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "0ad0f34f40d38686f1c785ede569a87c561ae923b8e3c4c66afb2f663b974640"
+}

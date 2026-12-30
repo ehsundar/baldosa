@@ -15,7 +15,11 @@ use crate::{
     repo,
     ui::{
         UiCtx,
-        actions::{FIX_FIELDS, rental::int, text, uuid, with_queued},
+        actions::{
+            FIX_FIELDS,
+            rental::{int, nearest_free},
+            text, uuid, with_queued,
+        },
         screens::{
             first_tile::confirm_route,
             my_tiles::my_tiles_key,
@@ -68,8 +72,8 @@ async fn known(ctx: &UiCtx, ad: Uuid) -> Result<Option<ActionResult>, ApiError> 
     Ok(None)
 }
 
-/// `rental.choose_ad {x, y, document_id}`: the ad for a tile that is not bought yet. It changes
-/// nothing; the next screen shows the ad, the price and the button that pays.
+/// `rental.choose_ad {x, y, document_id}`: the ad for a tile that is not bought yet, or for the nearest
+/// free one when that has gone. It changes nothing; the next screen shows the ad, the price and the button that pays.
 pub fn choose<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<ActionResult, ApiError>> {
     Box::pin(async move {
         ctx.user()?;
@@ -87,11 +91,23 @@ pub fn choose<'a>(ctx: &'a UiCtx, values: Params) -> BoxFuture<'a, Result<Action
         if let Some(refused) = known(ctx, ad).await? {
             return Ok(refused);
         }
-        Ok(ActionResult::ok().then(Action::navigate_as(
-            confirm_route(x, y, ad),
-            bui::Presentation::Replace,
-        )))
+        // Signing in and sending the picture took a while: the tile may have gone meanwhile.
+        let route = match nearest_free(ctx, x.into(), y.into()).await? {
+            Some(((x, y), (nx, ny))) if (x, y) != (nx, ny) && !own_tile(ctx, x, y).await? => {
+                format!("{}?from_x={x}&from_y={y}", confirm_route(nx, ny, ad))
+            }
+            _ => confirm_route(x, y, ad),
+        };
+        Ok(ActionResult::ok().then(Action::navigate_as(route, bui::Presentation::Replace)))
     })
+}
+
+/// Whether the caller has this tile: its screen then extends it, and moves nobody.
+async fn own_tile(ctx: &UiCtx, x: i32, y: i32) -> Result<bool, ApiError> {
+    let user = ctx.user()?.user_id;
+    let now = OffsetDateTime::now_utc();
+    let blocking = repo::rentals::blocking(&ctx.state.db, x, y, now).await?;
+    Ok(blocking.is_some_and(|r| r.renter_id == user))
 }
 
 /// `rental.attach_ad`.

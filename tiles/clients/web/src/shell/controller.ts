@@ -14,12 +14,13 @@ import {
   UnreadPoller,
   type Confirm,
   type IslandProps,
+  type Screen,
   type Theme,
   type Toast,
   type Unread,
   webFetch,
 } from '@ehsandar/bui';
-import { ApiClient, CLIENT_ID, type SessionUser } from '../api';
+import { ApiClient, CLIENT_ID, type Me, type SessionUser } from '../api';
 import { withBase, scopedHistory, scopedLocation } from '../base-path';
 import { authUrls, env, loadClientConfig, type ClientConfig } from '../config';
 import { formatDeepLink, parseDeepLinkPath } from '../grid/deeplink';
@@ -34,6 +35,11 @@ import { xhrPut, type PutFn } from '../islands/media/put';
 import { makeSignIn, signInHref } from '../islands/SignIn';
 import { TilePreview } from '../islands/TilePreview';
 import { AuthController } from './auth';
+import { Covers, type ReportCover } from './covers';
+import { deviceDrafts } from './hang/draft';
+import { HangFlow, type HangRules, type HangState } from './hang/flow';
+import { isPriceOf, lightFor, upTile } from './light';
+import { setWelcomed, WELCOME_TICK_MS, WelcomeClock, welcomed } from './welcome-clock';
 import {
   Navigator,
   shellSearch,
@@ -79,19 +85,21 @@ export const IMPLEMENTED_ISLANDS = [
   'colour_picker',
 ] as const;
 
-export type TabId = 'wall' | 'tiles' | 'wallet' | 'inbox' | 'profile' | 'sign_in';
+export type TabId = 'wall' | 'tiles' | 'wallet' | 'profile' | 'sign_in';
 
 export const MY_TILES_ROUTE = '/me/tiles';
 export const WALLET_ROUTE = '/wallet';
 /** Messaging's inbox, mounted in Baldosa by the gateway (`messaging_inbox`, messaging/docs/messaging.md §8). */
 export const INBOX_ROUTE = '/inbox';
 export const PROFILE_ROUTE = '/me';
+/** The CMS fragment of the card for someone new. */
+const WELCOME_ROUTE = '/pages/blocks/welcome';
 
 /** The tab a top-level screen belongs to. */
 const TAB_OF_ROUTE: Readonly<Record<string, TabId>> = {
   [MY_TILES_ROUTE]: 'tiles',
   [WALLET_ROUTE]: 'wallet',
-  [INBOX_ROUTE]: 'inbox',
+  [INBOX_ROUTE]: 'profile',
   [PROFILE_ROUTE]: 'profile',
   '/sign-in': 'sign_in',
 };
@@ -105,6 +113,8 @@ export interface ShellSnapshot {
   readonly busy: boolean;
   readonly user: SessionUser | null;
   readonly authKnown: boolean;
+  /** Coins, and whether a tile of theirs needs them; `null` while unknown. */
+  readonly me: Me | null;
   /** The inbox's unread count for the dock; `null` while unknown or when Baldosa has no inbox mount. */
   readonly unread: Unread;
   readonly activeTab: TabId;
@@ -117,12 +127,31 @@ export interface ShellSnapshot {
   readonly canRetry: boolean;
   readonly theme: Theme;
   readonly islands: Islands;
+  readonly config: ClientConfig | null;
+  /** Putting a picture on the wall, before the server's screens take over. */
+  readonly hang: HangState;
+  /** The device has no connection. */
+  readonly offline: boolean;
+  /** Greeting a visitor who has been looking for a while. */
+  readonly welcome: boolean;
+  /** The CMS's words for it, once they are here. */
+  readonly welcomeWords: Screen | null;
 }
+
+const NO_HANG: HangState = { step: null, tile: null, draft: null };
 
 /** UI the controller cannot draw itself (the view owns the dialog). */
 export interface ViewPorts {
   readonly confirm: (c: Confirm) => Promise<boolean>;
   readonly toast: (t: Toast) => void;
+}
+
+function localStorageOrNull(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
 }
 
 /** A function call, so TypeScript does not narrow `aborted` across `await`s. */
@@ -137,6 +166,7 @@ export class ShellController {
     busy: false,
     user: null,
     authKnown: false,
+    me: null,
     unread: null,
     activeTab: 'wall',
     sheetOpen: false,
@@ -146,6 +176,11 @@ export class ShellController {
     canRetry: false,
     theme: DEFAULT_THEME,
     islands: {},
+    config: null,
+    hang: NO_HANG,
+    welcome: false,
+    welcomeWords: null,
+    offline: typeof navigator !== 'undefined' && !navigator.onLine,
   };
   private readonly listeners = new Set<() => void>();
   private canvas: HTMLCanvasElement | null = null;
@@ -161,6 +196,21 @@ export class ShellController {
   private benchFrames = 0;
   private abort: AbortController | null = null;
   private centre: Tile | null = null;
+  hang: HangFlow | null = null;
+  rules: HangRules = { minCropPx: 0, maxBytes: 0, titleMax: 0 };
+  private api: ApiClient | null = null;
+  private askingMe = false;
+  private askMeAgain = false;
+  private welcomeTimer: ReturnType<typeof setInterval> | null = null;
+  /** The tile the wall was last lit for, the draft it shows, and the tile last celebrated (as text). */
+  private litFor = '';
+  private shownDraft: Blob | null = null;
+  private celebrated = '';
+  /** The last price shown was the draft's: "You're on the wall" is about it. */
+  private upIsDraft = false;
+  /** The tile a link opened, until something else is looked at. */
+  private linked: Tile | null = null;
+  private readonly covers = new Covers((insets) => this.wall?.setInsets(insets));
 
   constructor(private readonly ports: ViewPorts) {}
 
@@ -178,6 +228,11 @@ export class ShellController {
     for (const fn of [...this.listeners]) fn();
   }
 
+  /** Sheets and panels say what they cover. */
+  readonly reportCover: ReportCover = (name, insets) => {
+    this.covers.report(name, insets);
+  };
+
   // --- Life cycle ---------------------------------------------------------------------------------
 
   /** Starts (or restarts, "Try again") on `canvas`. */
@@ -185,6 +240,9 @@ export class ShellController {
     this.teardown();
     this.canvas = canvas;
     this.showError(null);
+    window.addEventListener('online', this.handleConnection);
+    window.addEventListener('offline', this.handleConnection);
+    window.addEventListener('pageshow', this.handlePageShow);
     window.addEventListener('keydown', this.handleKeydown);
     const params = new URLSearchParams(location.search);
     const frames = Math.floor(Number(params.get('bench') ?? '0'));
@@ -219,6 +277,7 @@ export class ShellController {
     // Fixture mode has no media endpoints or bucket: uploads go to an in-browser stand-in.
     const fakeMedia = fixture ? new (await import('../dev/fake-media')).FakeMedia() : null;
     if (isAborted(abort)) return;
+    this.set({ config });
     this.setUpScreens(config, fetchFn, apiBase, local, fakeMedia);
 
     const result = Wall.create({
@@ -228,7 +287,20 @@ export class ShellController {
       onSelect: (selection, byUser) => {
         this.handleSelect(selection, byUser);
       },
-      onTap: () => tapBesideSheet(this.snapshot.wide, this.navigator),
+      onTap: () => {
+        if (this.snapshot.welcome) {
+          this.closeWelcome();
+          return true;
+        }
+        if (this.hang?.current.step) {
+          // Something is being decided: a tap beside it does not throw that away, unless it is only the offer.
+          if (this.hang.current.step.at !== 'free') return true;
+          if (this.snapshot.wide) return false;
+          this.hang.close();
+          return true;
+        }
+        return tapBesideSheet(this.snapshot.wide, this.navigator);
+      },
       onViewChange: (centre, zoomDp) => {
         this.centre = centre;
         // Only a wall address follows the view: a screen's URL (also while it is still loading after a
@@ -254,6 +326,8 @@ export class ShellController {
     this.applyRoute();
     this.observeSize(canvas);
     this.watchDevicePixelRatio();
+    this.light();
+    this.startWelcomeClock(wall);
     await wall.start();
     if (this.benchFrames > 0) void this.runBenchmark();
   }
@@ -262,11 +336,40 @@ export class ShellController {
     if (this.canvas) void this.boot(this.canvas);
   }
 
+  /** Asks again for what is new, and keeps the wall that is there. */
+  refresh(): void {
+    this.handleConnection();
+    if (this.snapshot.offline) return;
+    void this.wall?.refreshWorld();
+    void this.refreshMe();
+  }
+
+  /** "Throw it away" on the draft, once they are sure. */
+  async throwAway(): Promise<void> {
+    const sure = await this.ports.confirm({
+      title: 'Throw this picture away?',
+      message: 'It has not been on the wall. It is only taken off this device.',
+      confirm_label: 'Throw it away',
+      cancel_label: 'Keep it',
+      destructive: true,
+    });
+    if (sure) await this.hang?.forget();
+  }
+
   teardown(): void {
     this.abort?.abort();
     this.abort = null;
+    if (this.welcomeTimer !== null) clearInterval(this.welcomeTimer);
+    this.welcomeTimer = null;
+    this.hang?.close();
+    this.hang = null;
+    this.litFor = '';
+    this.shownDraft = null;
     this.unreadPoller?.stop();
     this.unreadPoller = null;
+    window.removeEventListener('online', this.handleConnection);
+    window.removeEventListener('offline', this.handleConnection);
+    window.removeEventListener('pageshow', this.handlePageShow);
     window.removeEventListener('keydown', this.handleKeydown);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
@@ -293,6 +396,8 @@ export class ShellController {
     const api = new ApiClient({ apiBaseUrl: apiBase, fetchFn, islands: IMPLEMENTED_ISLANDS });
     const auth = new AuthController(api, authUrls(config).signOutUrl, fetchFn);
     const images = config.limits.images;
+    this.api = api;
+    this.setUpHang(config, api, auth, fakeMedia);
     const islands: Islands = {
       sign_in: makeSignIn({
         signInUrl: authUrls(config).signInUrl,
@@ -323,8 +428,16 @@ export class ShellController {
         const wall = this.wall;
         const info = wall ? await wall.tileAt(tile, TILE_CHUNK_WAIT_MS) : null;
         if (info === undefined) throw new Error('The tile could not be loaded.');
+        const linked = this.linked?.x === tile.x && this.linked.y === tile.y;
+        const beside = linked && !auth.signedIn ? wall?.findFree(tile, { maxSteps: 1 }) : null;
         return loadTileSheet(
-          { x: tile.x, y: tile.y, tile: info, taken: wall?.isTaken(tile) ?? false },
+          {
+            x: tile.x,
+            y: tile.y,
+            tile: info,
+            taken: wall?.isTaken(tile) ?? false,
+            beside: beside ?? null,
+          },
           {
             api,
             fetchFn,
@@ -332,18 +445,29 @@ export class ShellController {
             major: buiMajor(wall?.buiBaseline),
             signedIn: auth.signedIn,
             imagePx: config.limits.images.variant_sizes_px.at(-1) ?? 0,
+            shareUrl: location.origin + withBase(formatDeepLink(tile.x, tile.y, null)),
           },
         );
       },
       onChange: () => {
         this.syncStack();
         // Screens changed (opened an item, archived some): ask again; a 304 when nothing did.
-        if (!navigator.busy) void this.unreadPoller?.refresh();
+        if (!navigator.busy) {
+          void this.unreadPoller?.refresh();
+          void this.refreshMe();
+        }
       },
     });
     this.navigator = navigator;
-    auth.subscribe((state) => {
-      this.set({ user: state ?? null, authKnown: state !== undefined });
+    auth.subscribe((state, previous) => {
+      // Signed out here: what they were about to put up is not for the next person at this browser.
+      if (!state && previous) {
+        this.hang?.close();
+        void this.hang?.forget();
+      }
+      this.set({ user: state ?? null, authKnown: state !== undefined, me: null });
+      void this.refreshMe();
+      void this.hang?.resume();
       this.unreadPoller?.stop();
       this.unreadPoller = null;
       if (state) {
@@ -360,15 +484,10 @@ export class ShellController {
         this.set({ unread: null });
       }
     });
-    void auth.refresh();
+    // The draft first: whoever is back from signing in goes on with it.
+    void (this.hang?.restore() ?? Promise.resolve()).finally(() => auth.refresh());
 
-    const storage = (() => {
-      try {
-        return window.localStorage;
-      } catch {
-        return null;
-      }
-    })();
+    const storage = localStorageOrNull();
     this.set({ theme: storedTheme(storage) ?? DEFAULT_THEME, islands, ready: true });
     void api
       .theme()
@@ -393,11 +512,14 @@ export class ShellController {
     const nav = this.navigator;
     if (!nav) return;
     const top = nav.top;
+    this.light();
     const path = top?.route.split('?')[0] ?? '';
     const activeTab = TAB_OF_ROUTE[path] ?? (top ? this.snapshot.activeTab : 'wall');
     const wide = this.wideQuery?.matches ?? true;
+    const hanging = this.hang?.current.step != null;
     const floating =
-      top !== null && top.presentation !== 'root' && top.presentation !== 'full_screen';
+      hanging ||
+      (top !== null && top.presentation !== 'root' && top.presentation !== 'full_screen');
     this.set({
       entries: nav.stack.map((e) => ({ ...e })),
       busy: nav.busy,
@@ -506,8 +628,169 @@ export class ShellController {
     this.navigator?.syncFromLocation();
   }
 
+  /** Puts a picture on `tile`, or on a free one nearby; says so when there is none. */
+  startHanging(tile: Tile | null = null): void {
+    this.closeWelcome();
+    this.navigator?.closeAll();
+    this.wall?.select(null, false);
+    if (!this.hang?.start(tile))
+      this.ports.toast({
+        text: 'No free tile around here. Move the wall a little.',
+        tone: 'neutral',
+      });
+  }
+
+  carryOn(): void {
+    this.navigator?.closeAll();
+    this.wall?.select(null, false);
+    this.hang?.carryOn();
+  }
+
+  private setUpHang(
+    config: ClientConfig,
+    api: ApiClient,
+    auth: AuthController,
+    fakeMedia: { api: MediaApi; put: PutFn } | null,
+  ): void {
+    this.rules = {
+      minCropPx: config.limits.images.min_crop_px,
+      maxBytes: config.limits.images.max_original_bytes,
+      titleMax: config.limits.text.title_max,
+    };
+    this.hang = new HangFlow({
+      drafts: deviceDrafts(),
+      media: { api: fakeMedia?.api ?? httpMediaApi(api), put: fakeMedia?.put ?? xhrPut() },
+      rules: this.rules,
+      user: () => auth.user?.id ?? null,
+      signIn: () => {
+        location.assign(signInHref(authUrls(config).signInUrl, withBase('/')));
+      },
+      post: (action, body, key) => api.action(action, body, key),
+      run: async (action) => {
+        await this.navigator?.run(action);
+      },
+      isFree: (tile) => this.wall?.isFree(tile) ?? null,
+      findFree: (from, skip) => this.wall?.findFree(from, { skip }) ?? null,
+      onChange: (hang) => {
+        this.set({ hang });
+        this.syncStack();
+      },
+    });
+  }
+
+  /** Lights the tile everything is about, and shows the draft on it. */
+  private light(): void {
+    const wall = this.wall;
+    const hang = this.hang?.current ?? NO_HANG;
+    if (!wall) return;
+    const route = this.navigator?.top?.route ?? null;
+    const up = upTile(route);
+    if (!up) this.upIsDraft = isPriceOf(route, hang.draft);
+    if (hang.draft && hang.draft.picture !== this.shownDraft) {
+      const { picture } = hang.draft;
+      this.shownDraft = picture;
+      wall.setDraft(() =>
+        createImageBitmap(picture, {
+          resizeWidth: wall.draftPx,
+          resizeHeight: wall.draftPx,
+          resizeQuality: 'high',
+        }),
+      );
+    } else if (!hang.draft && !up && this.shownDraft) {
+      this.shownDraft = null;
+      wall.setDraft(null);
+    }
+    const light = lightFor(hang, route, (t) => wall.isFree(t), this.upIsDraft);
+    wall.setSpotlight(light);
+    const tile = light ? `${light.tile.x},${light.tile.y}` : '';
+    if (light && tile !== this.litFor) wall.show(light.tile);
+    this.litFor = tile;
+    if (up && this.celebrated !== tile) {
+      this.celebrated = tile;
+      wall.celebrate();
+      if (this.upIsDraft) {
+        wall.keepUp(up);
+        void this.hang?.forget();
+      }
+    } else if (!up) {
+      this.celebrated = '';
+    }
+  }
+
+  /** One question at a time, and one more when something changed meanwhile: the last answer is the newest. */
+  private async refreshMe(): Promise<void> {
+    if (this.askingMe) {
+      this.askMeAgain = true;
+      return;
+    }
+    this.askingMe = true;
+    const again = () => this.askMeAgain;
+    try {
+      do {
+        this.askMeAgain = false;
+        const { api } = this;
+        const user = this.snapshot.user?.id;
+        if (!api || user === undefined) return;
+        try {
+          const me = await api.me();
+          if (this.api === api && this.snapshot.user?.id === user) this.set({ me });
+        } catch (err) {
+          console.warn('tiles: the balance could not be read', err);
+        }
+      } while (again());
+    } finally {
+      this.askingMe = false;
+    }
+  }
+
+  // --- Greeting ------------------------------------------------------------------------------------
+
+  private startWelcomeClock(wall: Wall): void {
+    if (welcomed(localStorageOrNull())) return;
+    const clock = new WelcomeClock();
+    void this.api?.screen(WELCOME_ROUTE).then(
+      (res) => {
+        if (res.kind === 'screen') this.set({ welcomeWords: res.screen });
+      },
+      // The card has words of its own.
+      () => undefined,
+    );
+    this.welcomeTimer = setInterval(() => {
+      const { authKnown, user, entries, hang, error } = this.snapshot;
+      const bare =
+        authKnown && !user && entries.length === 0 && !hang.step && !hang.draft && error === null;
+      const due = clock.tick(WELCOME_TICK_MS, {
+        bare: bare && document.visibilityState === 'visible',
+        loaded: wall.settled,
+        dragging: wall.dragging,
+      });
+      if (!due) return;
+      if (this.welcomeTimer !== null) clearInterval(this.welcomeTimer);
+      this.welcomeTimer = null;
+      this.set({ welcome: true });
+    }, WELCOME_TICK_MS);
+  }
+
+  /** For good: it is not shown on this device again. */
+  closeWelcome(): void {
+    setWelcomed(localStorageOrNull());
+    if (this.welcomeTimer !== null) clearInterval(this.welcomeTimer);
+    this.welcomeTimer = null;
+    if (this.snapshot.welcome) this.set({ welcome: false });
+  }
+
   private handleSelect(selection: TileSelection | null, byUser: boolean): void {
+    if (selection && this.wall?.isFree(selection) === true) {
+      this.offer(selection, byUser);
+      return;
+    }
+    if (selection) {
+      this.hang?.close();
+      this.closeWelcomeCard();
+      this.linked = byUser ? null : { x: selection.x, y: selection.y };
+    }
     this.navigator?.openTile(selection ? { x: selection.x, y: selection.y } : null);
+    if (selection && this.wall?.isFree(selection) === null) void this.offerOnceKnown(selection);
     if (!byUser || !this.router) return;
     const zoom = this.wall?.zoomDp ?? null;
     if (selection) {
@@ -518,7 +801,44 @@ export class ShellController {
     }
   }
 
+  /** A link's tile may not be here yet: once it is, a free one is offered like any other. */
+  private async offerOnceKnown(tile: Tile): Promise<void> {
+    const wall = this.wall;
+    await wall?.tileAt(tile, TILE_CHUNK_WAIT_MS);
+    const now = wall?.selection;
+    if (wall && wall === this.wall && now?.x === tile.x && now.y === tile.y && wall.isFree(tile))
+      this.offer(tile, false);
+  }
+
+  /** A free tile was tapped, or a link leads to one. */
+  private offer(tile: Tile, byUser: boolean): void {
+    // Not a selection: the light on it is the flow's, which may move on to another tile.
+    this.wall?.select(null, false);
+    this.navigator?.openTile(null);
+    if (byUser) this.router?.clearSelection(tile, this.wall?.zoomDp ?? null);
+    this.closeWelcomeCard();
+    const { step, draft } = this.hang?.current ?? NO_HANG;
+    if (step && step.at !== 'free') return;
+    if (draft && draft.leftAt !== null) return;
+    this.hang?.start(tile);
+  }
+
+  /** Something else came over the wall: the greeting goes, and does not come back. */
+  private closeWelcomeCard(): void {
+    if (this.snapshot.welcome) this.closeWelcome();
+  }
+
+  private readonly handleConnection = (): void => {
+    this.set({ offline: !navigator.onLine });
+  };
+
+  /** Back from the sign-in page with the browser's Back button, to this very page. */
+  private readonly handlePageShow = (e: PageTransitionEvent): void => {
+    if (e.persisted) void this.hang?.cameBack();
+  };
+
   private readonly handlePopState = (): void => {
+    this.hang?.close();
     if (this.wall) this.applyRoute();
     else this.navigator?.syncFromLocation();
   };
@@ -526,7 +846,18 @@ export class ShellController {
   /** Escape closes the top screen (an open dialog handles its own Escape first). */
   private readonly handleKeydown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape' || e.defaultPrevented) return;
-    if (document.querySelector('[role="alertdialog"], [role="dialog"][aria-modal="true"]')) return;
+    // Framing covers a phone's whole screen, but its Escape is the flow's own.
+    if (
+      document.querySelector(
+        '[role="alertdialog"], [role="dialog"][aria-modal="true"]:not([data-step])',
+      )
+    )
+      return;
+    if (this.hang?.current.step) {
+      e.preventDefault();
+      this.hang.back();
+      return;
+    }
     const top = this.navigator?.top;
     if (!top || top.presentation === 'root') return;
     e.preventDefault();

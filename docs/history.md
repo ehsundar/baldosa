@@ -6,6 +6,14 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## The new look, slice 2: the wall and the first tile — 2026-12-30 (v0.1.30)
+
+A visitor finds a free tile, frames a picture, sees it on the wall and names it, and only then signs in; the picture waits on the device meanwhile
+([ADR-0063](adr/0063-the-first-tile-starts-on-the-device.md)). The lights go down around the tile that is being decided about. New: a greeting for new visitors
+(words from the CMS), a tile's sheet that says until when it is up and offers the tile next door, a dock with *Wall*, *My tiles* and *You*, and BUI 1.6 (squares,
+numbers, days as a chart). A tile that goes while somebody signs in leads to the nearest free one. Fixed on the way: the last picture to arrive was not drawn until
+the wall moved. Walked in a browser at phone size from the bare wall to the lit tile, on a computer up to the price. Not checked: real phones, Google sign-in in between.
+
 ## The new look, slice 1: its colours and pieces — 2026-12-30 (v0.1.29)
 
 The owner's new app design begins with what every screen is made of: new colours, sizes and corners, buttons that show a wait, fields that say what is

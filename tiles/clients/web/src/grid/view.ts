@@ -1,27 +1,30 @@
 /**
- * Small pure helpers for the renderer: grid-line fade, drawing-buffer size, frame-time statistics.
+ * Small pure helpers for the renderer: the tile's shape, drawing-buffer size, frame-time statistics.
  * The shared camera / wrapping / LOD maths lives in `math.ts` and `lod.ts`.
  */
 
-/** Grid lines start to fade in once the on-screen tile is this many physical pixels (§6). */
-export const GRID_LINES_FROM_PX = 12;
-/** Physical-pixel range over which grid lines fade from transparent to opaque. */
-export const GRID_LINES_FADE_PX = 12;
-/** Grid-line width in CSS pixels; drawn as a whole number of physical pixels. */
-export const GRID_LINE_WIDTH_CSS_PX = 1;
+/** The gap between two tiles, as a fraction of a tile's place on the grid: 5 % of the tile itself. */
+export const TILE_GAP_FRACTION = 0.05 / 1.05;
+/** Tile corner radius as a fraction of its place on the grid: 9 % of the tile itself. */
+export const TILE_CORNER_FRACTION = 0.09 / 1.05;
+/** Tiles smaller than this (physical px) touch: a gap would only shimmer. */
+export const GAP_FROM_PX = 6;
+export const GAP_FULL_PX = 14;
 
-/** Grid-line opacity in [0, 1] for a tile of `tilePx` physical pixels. */
-export function gridLineAlpha(tilePx: number): number {
-  if (tilePx <= GRID_LINES_FROM_PX) return 0;
-  return Math.min(1, (tilePx - GRID_LINES_FROM_PX) / GRID_LINES_FADE_PX);
+/** The gap in physical px between tiles whose place is `tilePx` wide. */
+export function tileGapPx(tilePx: number): number {
+  const t = Math.min(1, Math.max(0, (tilePx - GAP_FROM_PX) / (GAP_FULL_PX - GAP_FROM_PX)));
+  return tilePx * TILE_GAP_FRACTION * t;
 }
 
-/**
- * Grid-line width in whole physical pixels (at least one), so lines stay crisp instead of
- * aliasing to every other tile.
- */
-export function gridLineWidthPx(dpr: number): number {
-  return Math.max(1, Math.round(GRID_LINE_WIDTH_CSS_PX * dpr));
+/** Below this size (dp) a tile is drawn as its main colour. */
+export const PICTURE_FROM_DP = 28;
+/** From this size (dp) on it is all picture. */
+export const PICTURE_FULL_DP = 40;
+
+/** How much of the picture shows over the colour of a tile of `dp`, 0 … 1. */
+export function pictureAlpha(dp: number): number {
+  return Math.min(1, Math.max(0, (dp - PICTURE_FROM_DP) / (PICTURE_FULL_DP - PICTURE_FROM_DP)));
 }
 
 /**
@@ -87,7 +90,12 @@ export function tapOpens(scale: number, sinceZoomMs = Number.POSITIVE_INFINITY):
   return Math.round(scale) >= TAP_OPENS_DP && sinceZoomMs >= TAP_ZOOM_REPEAT_MS;
 }
 
-/** Tile size (dp) of the first view: the L1/L2 boundary, but never so small that a tap would not open one. */
-export function firstViewScale(thresholdsPx: readonly number[], dpr: number): number {
-  return Math.max(TAP_OPENS_DP, (thresholdsPx[Math.min(1, thresholdsPx.length - 1)] ?? 1) / dpr);
+/** Tile size (dp) of the first view: about three pictures across a phone. */
+export const FIRST_VIEW_DP = 118;
+/** …and with more room. */
+export const FIRST_VIEW_WIDE_DP = 155;
+const WIDE_DP = 900;
+
+export function firstViewScale(widthDp: number): number {
+  return widthDp >= WIDE_DP ? FIRST_VIEW_WIDE_DP : FIRST_VIEW_DP;
 }

@@ -85,7 +85,7 @@ pub fn copy_params(file: &str) -> anyhow::Result<Params> {
 }
 
 /// `(space, path, file)` of every seed page. Fragments come first so pages that include them render.
-pub const SEED: [(&str, &str, &str); 14] = [
+pub const SEED: [(&str, &str, &str); 15] = [
     (
         "tiles",
         "blocks/about-coins",
@@ -95,6 +95,11 @@ pub const SEED: [(&str, &str, &str); 14] = [
         "tiles",
         "blocks/listing-tips",
         include_str!("../seed/tiles/blocks/listing-tips.md"),
+    ),
+    (
+        "tiles",
+        "blocks/welcome",
+        include_str!("../seed/tiles/blocks/welcome.md"),
     ),
     (
         "tiles",

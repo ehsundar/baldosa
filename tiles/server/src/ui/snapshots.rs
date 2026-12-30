@@ -673,7 +673,16 @@ mod rentals {
         c.pricing.coins_per_day = 1;
         let ads = view(Availability::Free, None, 0).archived;
         let ad = ads[0].clone();
-        insta::assert_json_snapshot!(checked(first_tile::confirm(&c, &first(ads, 30), &ad)));
+        let v = first(ads, 30);
+        insta::assert_json_snapshot!(checked(first_tile::confirm(
+            &c,
+            &v,
+            &ad,
+            "Leila Haddad",
+            None
+        )));
+        let moved = first_tile::confirm(&c, &v, &ad, "Leila Haddad", Some((3, -5)));
+        insta::assert_json_snapshot!("first_tile_somebody_was_faster", checked(moved));
     }
 
     #[test]
