@@ -4,7 +4,7 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-50**
+**Next number: B-52**
 
 ## Doing
 
@@ -16,6 +16,9 @@ _Nothing._
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)
 - **B-48** · all · the words of the rules and privacy page are read (CMS, Pages, `help/rules`): what we keep, 30 days, backups for a year; and Help
 - **B-49** · identity · once on the live site: sign-in with a link by email, on a phone; whether the email arrives and where
+- **B-50** · all · once on the live site, signed in: "Today" in the admin, a coin request answered, a code made, "How it's going", taking a tile down
+  (all of it was tried locally, 2026-12-30)
+- **B-51** · platform · the server's disk is 91 % full (3.6 GB free): what may go, or a larger one
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
