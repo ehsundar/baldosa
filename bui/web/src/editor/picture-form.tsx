@@ -65,7 +65,7 @@ export function PictureForm({
             />
             <Button
               type="button"
-              variant="outline"
+              variant="secondary"
               className="h-20 border-dashed"
               onClick={() => input.current?.click()}
             >

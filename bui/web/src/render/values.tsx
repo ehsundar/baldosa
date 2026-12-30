@@ -76,9 +76,9 @@ export function DisplayValue({
 }
 
 const AVATAR_SIZE = {
-  small: 'size-8 text-xs',
-  medium: 'size-10 text-sm',
-  large: 'size-16 text-lg',
+  small: 'size-8 text-[0.8125rem]',
+  medium: 'size-11 text-lg',
+  large: 'size-15 text-2xl',
 } as const;
 
 /** A picture or initials; the name is the accessible label. */

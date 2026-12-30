@@ -170,7 +170,7 @@ export function BlockForm({
             );
           })}
           <DialogFooter className="sm:col-span-2">
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button type="button" variant="secondary" onClick={onClose}>
               Cancel
             </Button>
             <Button type="submit">{isNew ? 'Add' : 'Done'}</Button>

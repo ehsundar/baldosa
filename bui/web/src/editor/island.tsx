@@ -11,7 +11,7 @@ import { CircleAlert, CloudOff } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button } from '../components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '../components/ui/field';
-import { Spinner } from '../components/ui/spinner';
+import { Loading } from '../components/ui/loading';
 import type { EditorProps } from '../gen/bui';
 import { HttpError, randomId } from '../protocol/api';
 import { isObject, str, type FormValue } from '../protocol/types';
@@ -268,7 +268,7 @@ export function EditorIsland({ props }: IslandProps<EditorProps>) {
       {theirs !== null && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-2 rounded-md border border-warning/30 bg-warning/5 p-3 text-sm"
+          className="flex flex-wrap items-center gap-2 rounded-message bg-card p-4 text-small"
         >
           <span className="min-w-48 flex-1">
             Someone else changed this text while you were writing. Which one should stay?
@@ -276,7 +276,7 @@ export function EditorIsland({ props }: IslandProps<EditorProps>) {
           <Button
             type="button"
             size="sm"
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               show(theirs);
             }}
@@ -337,7 +337,7 @@ function SaveStatus({ state }: { state: SaveState }) {
         </span>
       ) : (
         <>
-          <Spinner className="size-3" aria-hidden /> Saving…
+          <Loading className="scale-75" aria-hidden /> Saving…
         </>
       )}
     </span>

@@ -376,10 +376,10 @@ function EditorBody({
           className={cn(
             'relative flex flex-col',
             look === 'field' &&
-              'rounded-md border border-input bg-transparent shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 dark:bg-input/30',
+              'rounded-field border border-input bg-field focus-within:border-primary focus-within:ring-1 focus-within:ring-primary focus-within:ring-inset',
             look === 'field' &&
               invalid &&
-              'border-destructive focus-within:border-destructive focus-within:ring-destructive/20',
+              'border-destructive focus-within:border-destructive focus-within:ring-destructive',
             className,
           )}
           style={{ '--editor-lines': lines ?? (look === 'page' ? 12 : 6) } as React.CSSProperties}
@@ -415,7 +415,7 @@ function EditorBody({
               aria-label={`${label}, as Markdown`}
               value={source}
               spellCheck={false}
-              className="min-h-[calc(var(--editor-lines)*1.5rem)] rounded-none border-0 font-mono text-xs shadow-none focus-visible:ring-0"
+              className="min-h-[calc(var(--editor-lines)*1.5rem)] rounded-none border-0! font-mono text-xs shadow-none!"
               onChange={(e) => {
                 setSource(e.target.value);
                 onChange?.(e.target.value.trimEnd());

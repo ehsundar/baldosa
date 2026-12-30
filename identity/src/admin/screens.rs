@@ -433,7 +433,7 @@ fn invite_sheet(ctx: &Ctx<'_>) -> Result<Screen, AdminError> {
                         .autocapitalise(Autocapitalise::None)
                         .max_len(cap(limits.email_max))
                         .required(),
-                    text_field("name", "Name (optional)").max_len(cap(limits.name_max)),
+                    text_field("name", "Name").max_len(cap(limits.name_max)),
                 ]
             )
             .on_submit(Action::submit(actions::INVITE)),

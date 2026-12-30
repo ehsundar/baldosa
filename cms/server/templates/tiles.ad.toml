@@ -39,7 +39,7 @@ lines = 5
 [[fields]]
 name = "link_url"
 type = "url"
-label = "Link (optional)"
+label = "Link"
 max_len = 2048
 
 [[fields]]

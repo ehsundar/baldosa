@@ -17,61 +17,139 @@
   color-scheme: dark;
   /* The palette. Code uses the roles below, never these. */
   --night: #0b1310;
-  --empty-tile: #1f2a24;
+  --sheet: #111b17;
+  --unlit: #151f1a;
+  --raised: #1f2a24;
+  --raised-high: #34423b;
   --glow: #3a3a29;
   --gold-dim: #8a7a4e;
   --gold: #d4b26a;
   --gold-bright: #e3c47e;
   --cream: #ece4d0;
-  --rose: #c4887a;
+  --soft: #c9c8b6;
+  --quiet: #a9ac9c;
+  --off: #8e9384;
+  --edge: #4a5249;
+  /* The brand's rose, a step lighter, so that small text passes on every surface. */
+  --rose: #d99c8e;
+  --line: rgb(236 228 208 / 11%);
 
+  /* Shape: fields have the brand's radius, everything else follows from it. */
   --radius: 0.75rem;
-  --background: var(--night);
+
+  --background: var(--sheet);
   --foreground: var(--cream);
-  --card: color-mix(in srgb, var(--empty-tile) 55%, var(--night));
+  --card: var(--raised);
   --card-foreground: var(--cream);
-  --popover: var(--empty-tile);
+  --popover: var(--raised);
   --popover-foreground: var(--cream);
-  --primary: var(--gold);
+  --primary: var(--gold-bright);
+  --primary-hover: #ebd298;
+  --primary-pressed: var(--gold);
   --primary-foreground: var(--night);
-  --secondary: var(--empty-tile);
+  --secondary: var(--raised);
+  --secondary-hover: #2a3831;
+  --secondary-pressed: #17211b;
   --secondary-foreground: var(--cream);
-  --muted: var(--empty-tile);
-  --muted-foreground: #a4a193;
+  --muted: var(--raised);
+  --muted-foreground: var(--quiet);
+  --soft-foreground: var(--soft);
+  --disabled-foreground: var(--off);
   --accent: var(--glow);
   --accent-foreground: var(--cream);
-  --destructive: #d98c7c;
-  --border: color-mix(in srgb, var(--gold-dim) 40%, transparent);
-  --input: color-mix(in srgb, var(--gold-dim) 90%, transparent);
-  --ring: var(--gold-bright);
-  --sidebar: color-mix(in srgb, var(--empty-tile) 40%, var(--night));
+  --destructive: var(--rose);
+  --border: var(--line);
+  --field: var(--night);
+  --input: var(--edge);
+  --ring: var(--cream);
+  --overlay: rgb(5 9 7 / 72%);
+  --sidebar: var(--night);
   --sidebar-foreground: var(--cream);
-  --sidebar-primary: var(--gold);
+  --sidebar-primary: var(--gold-bright);
   --sidebar-primary-foreground: var(--night);
   --sidebar-accent: var(--glow);
   --sidebar-accent-foreground: var(--cream);
-  --sidebar-border: color-mix(in srgb, var(--gold-dim) 40%, transparent);
-  --sidebar-ring: var(--gold-bright);
-  /* BUI roles: links, progress and the avatar (`--brand-light` on paper), and the tones of badges and banners. */
+  --sidebar-border: var(--line);
+  --sidebar-ring: var(--cream);
+
+  /* BUI's own roles. The brand is the server's theme (`--brand`, or `--brand-light` on paper). */
   --brand: var(--gold);
   --brand-light: #7a5f24;
-  --success: #8db98c;
+  /* Success is gold: there is no green. */
+  --success: var(--gold-bright);
+  /* Marks that must differ from each other and from rose, such as a task's priority. Never text. */
   --warning: #e0a24f;
   --info: #9fb8c0;
   /* The small lit tile in Baldosa's icons. */
   --icon-lit: var(--gold-bright);
+
+  /* Text sizes, smaller in a document (below). */
+  --size-moment: 2.375rem;
+  --leading-moment: 2.375rem;
+  --size-title: 1.375rem;
+  --leading-title: 1.75rem;
+  --size-body: 1rem;
+  --leading-body: 1.4375rem;
+  --size-small: 0.875rem;
+  --leading-small: 1.25rem;
+
+  /* The wall behind a tile, and behind a decision. */
+  --dim-tile: 0.42;
+  --dim-decision: 0.25;
+}
+
+/* On a raised surface, what is raised itself goes one step further up. Not on paper, nor in print. */
+@media screen {
+  :is(
+    [data-raised],
+    [data-slot='card'],
+    [data-slot='alert-dialog-content'],
+    [data-slot='popover-content'],
+    [data-slot='dropdown-menu-content'],
+    [data-slot='select-content']
+  ):not([data-bui-sheet='paper'] *) {
+    --secondary: var(--raised-high);
+    --secondary-hover: #3f4e46;
+    --secondary-pressed: #2a3831;
+    --muted: var(--raised-high);
+  }
 }
 
 @theme inline {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  /* The name, and headings of 32 px and up; never smaller. */
+  /* The name, and the few moments when something happened (`text-moment`). Never with digits: its 0 and
+     1 read as an "o" and an "I" (`textStyle` in render/styles.ts). */
   --font-display: 'Cormorant Garamond', ui-serif, Georgia, serif;
-  --text-display: 2rem;
-  --text-display--line-height: 2.25rem;
+  /* The type scale. A new size is also named in lib/utils.ts. */
+  --text-moment: var(--size-moment);
+  --text-moment--line-height: var(--leading-moment);
+  --text-moment--letter-spacing: -0.01em;
+  --text-title: var(--size-title);
+  --text-title--line-height: var(--leading-title);
+  --text-title--letter-spacing: -0.01em;
+  --text-body: var(--size-body);
+  --text-body--line-height: var(--leading-body);
+  --text-small: var(--size-small);
+  --text-small--line-height: var(--leading-small);
+  /* The number of coins. */
+  --text-count: 3.25rem;
+  --text-count--line-height: 1;
+  --text-count--letter-spacing: -0.03em;
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  /* Tiles and their pictures, and the small squares that stand for a day, a person or a share: by side. */
+  --radius-tile: 9%;
+  --radius-square: 22%;
+  --radius-field: var(--radius);
+  --radius-button: calc(var(--radius) + 2px);
+  --radius-message: calc(var(--radius) + 4px);
+  --radius-card: calc(var(--radius) + 8px);
+  --radius-sheet: calc(var(--radius) + 16px);
+  /* The tile in focus: a gold ring and its glow. */
+  --shadow-lit:
+    0 0 0 3px var(--night), 0 0 0 6px var(--gold-bright), 0 0 60px 6px rgb(227 196 126 / 42%);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -79,16 +157,24 @@
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-pressed: var(--secondary-pressed);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-soft-foreground: var(--soft-foreground);
+  --color-disabled-foreground: var(--disabled-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-border: var(--border);
+  --color-field: var(--field);
   --color-input: var(--input);
+  --color-overlay: var(--overlay);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -99,9 +185,73 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-brand: var(--brand);
+  --color-brand-light: var(--brand-light);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-info: var(--info);
+
+  /* Motion: things light up, dim and settle. They do not bounce or spin. */
+  --ease-slide: cubic-bezier(0.2, 0, 0, 1);
+  --animate-walk: walk 1.6s linear infinite;
+  --animate-blink: blink 900ms linear infinite;
+  --animate-breathe: breathe 1.4s ease-in-out infinite;
+  @keyframes walk {
+    0% {
+      background-color: var(--gold-bright);
+    }
+    45%,
+    100% {
+      background-color: var(--secondary);
+    }
+  }
+  @keyframes blink {
+    0%,
+    60%,
+    100% {
+      opacity: 0.3;
+    }
+    25% {
+      opacity: 1;
+    }
+  }
+  @keyframes breathe {
+    0%,
+    100% {
+      opacity: 0.55;
+    }
+    50% {
+      opacity: 1;
+    }
+  }
+}
+
+/* The focus ring of everything that is pressed; `focus-ring-inset` where the ring would be cut off. */
+@utility focus-ring {
+  outline: none;
+  &:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+@utility focus-ring-inset {
+  outline: none;
+  &:focus-visible {
+    outline: 3px solid var(--ring);
+    outline-offset: -3px;
+  }
+}
+/* A field's edge is its focus and its error. */
+@utility field-edge {
+  border: 1px solid var(--input);
+  outline: none;
+  &:focus-visible {
+    border-color: var(--gold-bright);
+    box-shadow: inset 0 0 0 1px var(--gold-bright);
+  }
+  &[aria-invalid='true'] {
+    border-color: var(--destructive);
+    box-shadow: inset 0 0 0 1px var(--destructive);
+  }
 }
 
 @layer base {
@@ -112,10 +262,13 @@
     }
   }
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
+  }
+  input[type='range'] {
+    accent-color: var(--primary);
   }
   /* In a sheet, a screen's header stays at the top and the content scrolls beneath it; in a bottom sheet the
      grabber lies on it (components/ui/sheet.tsx). */
@@ -168,6 +321,18 @@
  * body data-bui-sheet and the shell its chrome data-bui-chrome. Unlayered, so these win over utilities.
  */
 
+/* A document is read and printed: denser than a screen of the app. */
+[data-bui-sheet] {
+  --size-moment: 2rem;
+  --leading-moment: 2.25rem;
+  --size-title: 1.125rem;
+  --leading-title: 1.75rem;
+  --size-body: 0.875rem;
+  --leading-body: 1.25rem;
+  --size-small: 0.75rem;
+  --leading-small: 1rem;
+}
+
 /* The sheet's colours: always light, whatever the theme (what you see is what prints). */
 [data-bui-sheet='paper'] {
   --background: oklch(1 0 0);
@@ -175,14 +340,22 @@
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --primary: oklch(0.205 0 0);
+  --primary-hover: oklch(0.3 0 0);
+  --primary-pressed: oklch(0.15 0 0);
   --primary-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
+  --secondary-hover: oklch(0.94 0 0);
+  --secondary-pressed: oklch(0.91 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
   --muted-foreground: oklch(0.45 0 0);
+  --soft-foreground: oklch(0.3 0 0);
+  --disabled-foreground: oklch(0.55 0 0);
   --accent: oklch(0.97 0 0);
   --accent-foreground: oklch(0.205 0 0);
   --border: oklch(0.88 0 0);
+  --field: oklch(1 0 0);
+  --input: oklch(0.7 0 0);
   --destructive: oklch(0.577 0.245 27.325);
   --success: oklch(0.527 0.154 150.069);
   --warning: oklch(0.55 0.15 58);
@@ -231,6 +404,20 @@
     --muted-foreground: oklch(0.4 0 0);
     --secondary: oklch(0.96 0 0);
     --secondary-foreground: oklch(0.2 0 0);
+    --soft-foreground: oklch(0.3 0 0);
+    --disabled-foreground: oklch(0.55 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --accent: oklch(0.96 0 0);
+    --accent-foreground: oklch(0.2 0 0);
+    --field: oklch(1 0 0);
+    --input: oklch(0.7 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --success: oklch(0.527 0.154 150.069);
+    --warning: oklch(0.55 0.15 58);
+    --info: oklch(0.546 0.245 262.881);
+    --brand: var(--brand-light);
+    --icon-lit: currentColor;
     --border: oklch(0.85 0 0);
     color-scheme: light;
   }
@@ -285,7 +472,7 @@
 .bui-editor-text {
   min-height: calc(var(--editor-lines, 6) * 1.5rem);
   outline: none;
-  font-size: var(--text-sm);
+  font-size: var(--size-body);
   line-height: 1.5rem;
   white-space: pre-wrap;
   overflow-wrap: break-word;
@@ -306,8 +493,8 @@
 .bui-editor-text :is(h1, h2, h3, h4, h5, h6) {
   margin-block: 1.25rem 0.5rem;
   font-weight: 600;
-  letter-spacing: -0.025em;
-  font-size: var(--text-lg);
+  letter-spacing: -0.01em;
+  font-size: var(--size-title);
   line-height: 1.75rem;
 }
 .bui-editor-text h1 {

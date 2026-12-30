@@ -133,7 +133,7 @@ export function ColourPicker({ props }: IslandProps<ColourPickerProps>) {
       <div className="flex items-center gap-2">
         <span
           aria-hidden="true"
-          className="size-9 shrink-0 rounded-md border"
+          className="size-12 shrink-0 rounded-field border"
           style={{ backgroundColor: colour ?? 'transparent' }}
         />
         <Input
@@ -171,7 +171,7 @@ export function ColourPicker({ props }: IslandProps<ColourPickerProps>) {
               title={s}
               aria-label={`${i === 0 && s !== initial ? 'From the tile picture' : 'Suggested'} ${s}`}
               aria-pressed={s === colour}
-              className="size-8 cursor-pointer rounded-md border aria-pressed:ring-[3px] aria-pressed:ring-ring/50"
+              className="size-11 cursor-pointer rounded-field border focus-ring aria-pressed:border-3 aria-pressed:border-primary"
               style={{ backgroundColor: s }}
               onClick={() => {
                 const next = hexToHsv(s, hsv?.h ?? 0);
@@ -192,7 +192,7 @@ export function ColourPicker({ props }: IslandProps<ColourPickerProps>) {
             aria-valuemax={100}
             aria-valuenow={Math.round(shown.s * 100)}
             aria-valuetext={`Saturation ${pct(shown.s)}, brightness ${pct(shown.v)}`}
-            className="relative h-40 w-full cursor-crosshair touch-none rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="relative h-40 w-full cursor-crosshair touch-none rounded-field focus-ring"
             style={{
               backgroundColor: hueColour(shown.h),
               backgroundImage:

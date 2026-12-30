@@ -80,11 +80,15 @@ describe('content', () => {
 
     const water = screen.getByRole('progressbar', { name: 'Glasses of water, 3 of 8' });
     expect(water.querySelector('svg')).toBeNull();
-    expect(water.querySelector<HTMLElement>('[data-progress]')?.style.width).toBe('37.5%');
+    // 20 squares of 5 %: 7 and a half are lit.
+    const lit = [...water.querySelectorAll('[data-lit]')].map((x) =>
+      Number(x.getAttribute('data-lit')),
+    );
+    expect(lit).toEqual([...Array<number>(7).fill(1), 0.5, ...Array<number>(12).fill(0)]);
 
     const over = screen.getByRole('progressbar', { name: 'Over budget' });
     expect(over.getAttribute('aria-valuenow')).toBe('100');
-    expect(over.querySelector<HTMLElement>('[data-progress]')?.style.width).toBe('100%');
+    expect(over.querySelectorAll('[data-lit="1"]')).toHaveLength(20);
     expect(screen.getAllByRole('progressbar', { name: 'Progress' })).toHaveLength(2);
   });
 
@@ -94,8 +98,8 @@ describe('content', () => {
     show({ ...base, body } as unknown as Screen);
     const bar = screen.getByRole('progressbar', { name: 'Progress' });
     expect(bar.getAttribute('aria-valuemax')).toBe('100');
-    expect(bar.querySelector('.text-brand')).toBeTruthy();
-    expect(bar.querySelector<HTMLElement>('[data-progress]')?.style.width).toBe('40%');
+    expect(bar.className).toContain('text-success');
+    expect(bar.querySelectorAll('[data-lit="1"]')).toHaveLength(8);
   });
 
   it('renders an empty list as its empty state', () => {

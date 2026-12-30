@@ -9,7 +9,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '../components/ui/dropdown-menu';
-import { Spinner } from '../components/ui/spinner';
+import { Loading } from '../components/ui/loading';
+import { LOADING_AFTER_MS, useLate } from '../hooks/use-late';
 import {
   BUTTON_STYLES,
   enumOr,
@@ -39,25 +40,37 @@ function useConfirmedAction(
   return [go, busy];
 }
 
-export function ButtonNode({ node }: { node: ComponentOf<'button'> }) {
+/** A screen's button is large; `size` makes the one inside a note smaller. */
+export function ButtonNode({
+  node,
+  size,
+}: {
+  node: ComponentOf<'button'>;
+  size?: 'default' | 'lg';
+}) {
   const [go, busy] = useConfirmedAction(node.confirm);
   const style = enumOr(node.style, BUTTON_STYLES, 'secondary');
   // A submit button inside its form also waits while that form is submitting from elsewhere (Return).
   const formBusy = useFormBusy() && isObject(node.action) && node.action.type === 'submit';
+  const waiting = busy || formBusy;
+  // A quick answer changes nothing on the button; a second press does nothing either way.
+  const late = useLate(waiting, LOADING_AFTER_MS);
   return (
     <Button
       type="button"
       variant={BUTTON_VARIANT[style]}
+      size={size ?? (style === 'plain' ? 'default' : 'lg')}
       data-style={style}
-      disabled={node.disabled === true || busy || formBusy}
+      disabled={node.disabled === true || late}
       aria-label={node.a11y_label ?? undefined}
-      aria-busy={busy || undefined}
+      aria-busy={(busy && late) || undefined}
       onClick={() => {
-        go(node.action);
+        if (!waiting) go(node.action);
       }}
     >
-      {busy ? <Spinner /> : knownIcon(node.icon) ? <BuiIcon icon={node.icon} /> : null}
+      {knownIcon(node.icon) ? <BuiIcon icon={node.icon} /> : null}
       {str(node.label)}
+      {busy && late && <Loading />}
     </Button>
   );
 }
@@ -69,7 +82,7 @@ export function IconButtonNode({ node }: { node: ComponentOf<'icon_button'> }) {
   return (
     <Button
       type="button"
-      variant="ghost"
+      variant="secondary"
       size={icon ? 'icon' : 'default'}
       aria-label={label}
       title={label}
@@ -89,7 +102,7 @@ export function LinkNode({ node }: { node: ComponentOf<'link'> }) {
     <button
       type="button"
       data-bui-link=""
-      className="inline cursor-pointer self-start text-sm text-brand underline-offset-4 hover:underline"
+      className="inline cursor-pointer self-start text-body text-brand underline-offset-4 hover:underline"
       aria-label={node.a11y_label ?? undefined}
       onClick={() => void run(node.action)}
     >
@@ -98,12 +111,26 @@ export function LinkNode({ node }: { node: ComponentOf<'link'> }) {
   );
 }
 
+/** Whether an input anywhere under `nodes` must be filled in. */
+function hasRequired(nodes: unknown): boolean {
+  return (
+    Array.isArray(nodes) &&
+    nodes.some(
+      (n) =>
+        isObject(n) &&
+        (n.required === true ||
+          (isObject(n.props) && n.props.required === true) ||
+          hasRequired(n.children)),
+    )
+  );
+}
+
 export function FormNode({ node }: { node: ComponentOf<'form'> }) {
   const { store, busy, banner, generation } = useFormStore(
     typeof node.id === 'string' ? node.id : null,
   );
   return (
-    <FormProvider store={store} busy={busy}>
+    <FormProvider store={store} busy={busy} marksOptional={hasRequired(node.children)}>
       <FormBody node={node} busy={busy}>
         {banner && <BannerNode node={banner} />}
         <BuiChildren key={generation} nodes={node.children} />
@@ -167,7 +194,7 @@ export function MenuNode({ node }: { node: ComponentOf<'menu'> }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" aria-label={label} title={label}>
+        <Button type="button" variant="secondary" size="icon" aria-label={label} title={label}>
           <BuiIcon icon={icon} />
         </Button>
       </DropdownMenuTrigger>

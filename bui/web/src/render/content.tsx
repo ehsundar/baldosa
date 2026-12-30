@@ -2,7 +2,6 @@
  * Content components: `text`, `rich_text`, `image`, `badge`, `avatar`, `key_value`, `coin_amount`,
  * `colour_swatch`, `empty_state`, `banner`, `progress` (bui/docs/server-driven-ui.md §4.2).
  */
-import { CircleAlert, CircleCheck, Info, TriangleAlert } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Badge } from '../components/ui/badge';
 import {
@@ -13,6 +12,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from '../components/ui/empty';
+import { Progress } from '../components/ui/progress';
 import { cn } from '../lib/utils';
 import { safeColour } from '../protocol/format';
 import { safeMediaUrl } from '../protocol/media';
@@ -29,13 +29,13 @@ import {
 import { useAction, useTheme } from './context';
 import { BuiIcon, knownIcon } from './icons';
 import { ButtonNode } from './interactive';
-import { ALERT_TONE, BADGE_TONE, PROGRESS_TONE, TEXT_STYLE, TEXT_TONE } from './styles';
+import { ALERT_TONE, BADGE_TONE, PROGRESS_TONE, TEXT_TONE, textStyle } from './styles';
 import { BuiAvatar, Coins, DisplayValue, Swatch } from './values';
 
-function textClass(style: unknown, tone: unknown): string {
+function textClass(style: unknown, tone: unknown, text: string): string {
   return cn(
     'break-words whitespace-pre-line',
-    TEXT_STYLE[enumOr(style, TEXT_STYLES, 'body')],
+    textStyle(enumOr(style, TEXT_STYLES, 'body'), text),
     TEXT_TONE[enumOr(tone, TEXT_TONES, 'default')],
   );
 }
@@ -43,7 +43,8 @@ function textClass(style: unknown, tone: unknown): string {
 export function TextNode({ node }: { node: ComponentOf<'text'> }) {
   const style = enumOr(node.style, TEXT_STYLES, 'body');
   const Tag = style === 'title' ? 'h1' : style === 'headline' ? 'h2' : 'p';
-  return <Tag className={textClass(node.style, node.tone)}>{str(node.text)}</Tag>;
+  const text = str(node.text);
+  return <Tag className={textClass(node.style, node.tone, text)}>{text}</Tag>;
 }
 
 function SpanLink({ action, children }: { action: unknown; children: React.ReactNode }) {
@@ -65,7 +66,7 @@ export function RichTextNode({ node }: { node: ComponentOf<'rich_text'> }) {
   const style = enumOr(node.style, TEXT_STYLES, 'body');
   const Tag = style === 'title' ? 'h1' : style === 'headline' ? 'h2' : 'p';
   return (
-    <Tag className={textClass(node.style, node.tone)}>
+    <Tag className={textClass(node.style, node.tone, spans.map((s) => str(s.text)).join(''))}>
       {spans.map((s, i) => {
         let el: React.ReactNode = str(s.text);
         if (s.code)
@@ -93,7 +94,7 @@ export function ImageNode({ node }: { node: ComponentOf<'image'> }) {
       alt={str(node.alt)}
       loading="lazy"
       decoding="async"
-      className={cn('w-full rounded-md object-cover', ASPECT[aspect])}
+      className={cn('w-full rounded-lg object-cover', ASPECT[aspect])}
       style={placeholder ? { backgroundColor: placeholder } : undefined}
     />
   );
@@ -112,11 +113,11 @@ export function KeyValueNode({ node }: { node: ComponentOf<'key_value'> }) {
   const theme = useTheme();
   const items = Array.isArray(node.items) ? node.items : [];
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2.5 text-body">
       {items.map((item, i) => (
         <div key={i} className="contents">
           <dt className="text-muted-foreground">{str(item.label)}</dt>
-          <dd className="text-right break-words">
+          <dd className="text-right font-medium break-words">
             <DisplayValue value={item.value} theme={theme} />
           </dd>
         </div>
@@ -128,8 +129,14 @@ export function KeyValueNode({ node }: { node: ComponentOf<'key_value'> }) {
 export function CoinAmountNode({ node }: { node: ComponentOf<'coin_amount'> }) {
   const theme = useTheme();
   return (
-    // Never the display face: its zero reads as a letter o.
-    <p className={cn(textClass(node.style, node.tone), 'font-sans')}>
+    <p
+      className={
+        // The balance: the one large number of a screen.
+        node.style === 'title'
+          ? cn('text-count font-semibold', TEXT_TONE[enumOr(node.tone, TEXT_TONES, 'default')])
+          : textClass(node.style, node.tone, '')
+      }
+    >
       <Coins amount={num(node.amount)} theme={theme} signed={node.signed === true} />
     </p>
   );
@@ -139,7 +146,7 @@ export function ColourSwatchNode({ node }: { node: ComponentOf<'colour_swatch'> 
   const c = safeColour(node.colour);
   if (!c) return null;
   return (
-    <span className="inline-flex items-center gap-2 text-sm">
+    <span className="inline-flex items-center gap-2 text-body">
       <Swatch colour={c} className="size-6" />
       <span className={typeof node.label === 'string' ? '' : 'font-mono'}>{node.label ?? c}</span>
     </span>
@@ -168,29 +175,28 @@ export function EmptyStateNode({ node }: { node: ComponentOf<'empty_state'> }) {
 }
 
 const TONE_ICON = {
-  neutral: Info,
-  info: Info,
-  positive: CircleCheck,
-  warning: TriangleAlert,
-  danger: CircleAlert,
+  neutral: 'info',
+  info: 'info',
+  positive: 'check',
+  warning: 'warning',
+  danger: 'warning',
 } as const;
 
 export function BannerNode({ node }: { node: Omit<ComponentOf<'banner'>, 'type'> }) {
   const tone = enumOr(node.tone, TONES, 'neutral');
-  const Icon = TONE_ICON[tone];
   return (
     <Alert
-      variant={tone === 'danger' ? 'destructive' : 'default'}
-      className={ALERT_TONE[tone]}
+      variant={ALERT_TONE[tone]}
+      data-tone={tone}
       role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}
     >
-      <Icon aria-hidden="true" />
+      <BuiIcon icon={TONE_ICON[tone]} aria-hidden="true" />
       {typeof node.title === 'string' && <AlertTitle>{node.title}</AlertTitle>}
       <AlertDescription>
         <p>{str(node.text)}</p>
         {isObject(node.button) && (
           <div className="mt-2">
-            <ButtonNode node={{ ...node.button, type: 'button' }} />
+            <ButtonNode node={{ ...node.button, type: 'button' }} size="default" />
           </div>
         )}
       </AlertDescription>
@@ -254,21 +260,14 @@ export function ProgressNode({ node }: { node: ComponentOf<'progress'> }) {
   }
 
   return (
-    <div {...progressbar} className="flex w-full min-w-0 flex-col gap-2">
+    <div className="flex w-full min-w-0 flex-col gap-2.5">
       {(label || caption) && (
-        <div className="flex items-baseline justify-between gap-4 text-sm">
+        <div aria-hidden="true" className="flex items-baseline justify-between gap-4 text-body">
           <span className="min-w-0 font-medium break-words">{label}</span>
-          <span className="text-right text-muted-foreground tabular-nums">{caption}</span>
+          <span className="text-right font-semibold tabular-nums">{caption}</span>
         </div>
       )}
-      <div className={cn('relative h-2 w-full overflow-hidden rounded-full', tone)}>
-        <div className="absolute inset-0 bg-current opacity-20" />
-        <div
-          data-progress=""
-          className="absolute inset-y-0 left-0 rounded-full bg-current"
-          style={{ width: `${percent}%` }}
-        />
-      </div>
+      <Progress value={value} max={max} aria-label={progressbar['aria-label']} className={tone} />
     </div>
   );
 }

@@ -24,11 +24,11 @@ pub fn key() -> Key {
 /// Colours a project or label can have: BUI tone names (so they follow the theme), a name, and the
 /// swatch drawn for it.
 pub const COLOURS: [(&str, &str, &str); 5] = [
-    ("neutral", "Grey", "#71717A"),
-    ("info", "Blue", "#2563EB"),
-    ("positive", "Green", "#16A34A"),
-    ("warning", "Orange", "#EA580C"),
-    ("danger", "Red", "#DC2626"),
+    ("neutral", "Grey", "#A9AC9C"),
+    ("info", "Blue", "#9FB8C0"),
+    ("positive", "Gold", "#E3C47E"),
+    ("warning", "Orange", "#E0A24F"),
+    ("danger", "Rose", "#D99C8E"),
 ];
 
 pub fn colour_tone(colour: &str) -> Tone {
@@ -149,7 +149,7 @@ pub fn task_row(t: &repo::Task, depth: u8, today: Date) -> Row {
     r
 }
 
-/// Late is red, today orange.
+/// Late is rose, today orange.
 pub fn due_tone(due: Date, today: Date) -> Tone {
     match due.cmp(&today) {
         std::cmp::Ordering::Less => Tone::Danger,

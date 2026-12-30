@@ -17,6 +17,21 @@ export function formatInteger(value: number): string {
   return new Intl.NumberFormat(locale(), { maximumFractionDigits: 0 }).format(Math.abs(value));
 }
 
+const COMPACT = [
+  [1_000_000, 'm'],
+  [1000, 'k'],
+] as const;
+
+/** A count for people: exact below 1,000, then `1.2k` and `3.4m`, never rounded up. */
+export function formatCount(value: number): string {
+  for (const [size, unit] of COMPACT) {
+    if (value < size) continue;
+    const tenths = Math.floor((value / size) * 10) / 10;
+    return `${new Intl.NumberFormat(locale(), { maximumFractionDigits: 1 }).format(tenths)}${unit}`;
+  }
+  return formatNumber(value);
+}
+
 export function formatNumber(value: number): string {
   const s = formatInteger(value);
   return value < 0 ? `${MINUS}${s}` : s;

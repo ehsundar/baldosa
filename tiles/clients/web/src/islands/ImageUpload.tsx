@@ -23,7 +23,8 @@ import { BuiIcon } from '@ehsandar/bui';
 import { useField, type IslandProps } from '@ehsandar/bui';
 import { Button } from '@ehsandar/bui/components/ui/button';
 import { FieldError } from '@ehsandar/bui/components/ui/field';
-import { Spinner } from '@ehsandar/bui/components/ui/spinner';
+import { Loading } from '@ehsandar/bui/components/ui/loading';
+import { Progress } from '@ehsandar/bui/components/ui/progress';
 import { cn } from '@ehsandar/bui/lib/utils';
 import { bindIslandField, emitIslandField, type IslandField } from './form-link';
 import { imageUrl, type ImageInfo, type MediaApi } from './media/api';
@@ -567,7 +568,8 @@ export function makeImageUpload(services: ImageUploadServices) {
     const list = items.current;
     const full = list.length >= max;
     const help = `${formatTypes(types)}, up to ${formatBytes(props.max_bytes)} each, at least ${props.min_crop_px} px on the shorter side. The first picture is the tile; drag or use the arrows to reorder.`;
-    const iconButton = 'size-11';
+    // The large picture clips what lies over it.
+    const iconButton = 'size-11 focus-ring-inset';
 
     return (
       <div
@@ -607,13 +609,13 @@ export function makeImageUpload(services: ImageUploadServices) {
             ref={bindInput}
             disabled={preparing}
             aria-invalid={error !== null || undefined}
-            className="mx-auto flex aspect-square w-full max-w-64 flex-col items-center justify-center gap-3 border border-dashed border-brand/60 bg-card text-sm font-medium outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-60 aria-invalid:border-destructive"
+            className="mx-auto flex aspect-square w-full max-w-64 flex-col items-center justify-center gap-3 rounded-tile border-2 border-dashed border-input bg-card text-body font-semibold focus-ring hover:bg-secondary disabled:text-disabled-foreground aria-invalid:border-destructive"
             onClick={() => {
               openPicker(null);
             }}
           >
             {preparing ? (
-              <Spinner className="size-8" />
+              <Loading size="lg" className="h-10 items-center" />
             ) : (
               <BuiIcon icon="image" className="size-10 text-brand" />
             )}
@@ -638,7 +640,8 @@ export function makeImageUpload(services: ImageUploadServices) {
                   aria-label={`Picture ${n}${index === 0 ? ' (tile)' : ''}`}
                   className={cn(
                     'flex items-center gap-3',
-                    hero && 'relative mx-auto aspect-square w-full max-w-64',
+                    hero &&
+                      'relative mx-auto aspect-square w-full max-w-64 overflow-hidden rounded-tile',
                   )}
                   onDragStart={(e) => {
                     dragKey.current = item.key;
@@ -664,7 +667,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                 >
                   <div
                     className={cn(
-                      'relative shrink-0 overflow-hidden',
+                      'relative shrink-0 overflow-hidden rounded-tile',
                       hero ? 'size-full' : 'size-14',
                     )}
                     style={{ backgroundColor: item.info?.accent ?? 'var(--muted)' }}
@@ -676,7 +679,7 @@ export function makeImageUpload(services: ImageUploadServices) {
                       phase === 'requesting' ||
                       phase === 'completing') && (
                       <span className="absolute inset-0 grid place-items-center bg-black/30 text-white">
-                        <Spinner />
+                        <Loading size={hero ? 'lg' : 'default'} />
                       </span>
                     )}
                   </div>
@@ -705,11 +708,12 @@ export function makeImageUpload(services: ImageUploadServices) {
                       </span>
                     )}
                     {phase === 'uploading' && s && (
-                      <progress
+                      <Progress
                         max={Math.max(1, s.total)}
                         value={s.loaded}
+                        squares={5}
                         aria-label={`Uploading picture ${n}`}
-                        className="h-1 w-full"
+                        className="w-24"
                       />
                     )}
                   </div>

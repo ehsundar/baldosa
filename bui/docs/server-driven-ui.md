@@ -255,7 +255,7 @@ see them.
 **`progress` rules.** A `value` above `max` is drawn as full. A `ring` is a circle that fills clockwise from the
 top, with the `label` large in its middle and the `caption` small under it, inside the ring; a `bar` is
 horizontal, with the `label` on the left and the `caption` on the right above it. `tone` is one of the badge
-tones (`neutral·info·positive·warning·danger`); without it the filled part has the theme's accent colour. The
+tones (`neutral·info·positive·warning·danger`); without it the filled part is in the brightest gold. On the web a bar is 20 squares of 5 %. The
 texts are the server's (nothing is computed from the numbers) and together are the accessible name; on the web
 it is `role="progressbar"` with `aria-valuenow` (at most `max`), `aria-valuemin` and `aria-valuemax`. It shows a
 state only and has no action.
@@ -357,7 +357,9 @@ just written, so the grid fetches it without waiting for `world.json`. A client 
 - Caps in rules (`max_len`, image counts, sizes) come from `[limits]` ([Limits](../../tiles/docs/limits.md)), never from literals.
 - Form values are sent as a flat JSON object keyed by input `name`: text inputs, `choice` and `colour_picker` →
   string; `toggle` → boolean; `stepper` → integer; `image_upload` → array of ids; `hidden` → its value.
-- While submitting, the client disables the submit button and shows progress; on `invalid`, focus moves
+- An input is checked when the person leaves it after changing it, and all are on submitting. In a form with a `required` input,
+  the text inputs that are not say "optional": servers leave that out of the `label`.
+- While submitting, the client takes no second submit and, once it takes longer than a moment, shows it on the button; on `invalid`, focus moves
   to the first errored field (accessibility).
 
 ## 6. Navigation and routes

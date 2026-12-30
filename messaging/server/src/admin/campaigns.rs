@@ -136,7 +136,6 @@ fn sendable_template<'a>(ctx: &'a Ctx, id: &str) -> Option<&'a Template> {
 /// The form field of a parameter.
 fn param_field(t: &Template, p: &crate::templates::Param, me: Uuid) -> Component {
     let name = format!("p_{}", p.name);
-    let label = format!("{}{}", p.name, if p.required { "" } else { " (optional)" });
     let help = match p.kind {
         ParamType::Text => format!(
             "Text{}, the same for everyone.",
@@ -153,11 +152,14 @@ fn param_field(t: &Template, p: &crate::templates::Param, me: Uuid) -> Component
         Value::String(s) => s.clone(),
         other => other.to_string(),
     });
-    let mut f = text_field(name, label).help(help);
+    let mut f = text_field(name, p.name.as_str()).help(help);
     if p.kind == ParamType::User {
         f = f.value(me.to_string());
     } else if let Some(s) = sample {
         f = f.placeholder(s);
+    }
+    if p.required {
+        f = f.required();
     }
     if p.kind == ParamType::Url {
         f = f.keyboard(bui::Keyboard::Url);
@@ -201,7 +203,10 @@ pub async fn compose(ctx: &Ctx, query: &BTreeMap<String, String>) -> Result<Scre
     };
     let mut fields: Vec<Component> = vec![
         hidden("template", t.id.clone()).into(),
-        text_field("name", "Name (for the admin only)").into(),
+        text_field("name", "Name")
+            .help("For the admin only.")
+            .required()
+            .into(),
     ];
     fields.extend(t.params.iter().map(|p| param_field(t, p, me)));
     let mut audiences = vec![
@@ -217,10 +222,12 @@ pub async fn compose(ctx: &Ctx, query: &BTreeMap<String, String>) -> Result<Scre
         choice("audience", "Audience", audiences)
             .required()
             .style(bui::ChoiceStyle::Menu),
-        text_field("role", "Role (for Everyone with a role)").placeholder("member"),
-        text_area("ids", "User ids (for Pasted user ids)")
+        text_field("role", "Role")
+            .placeholder("member")
+            .help("Only for \"Everyone with a role\", which needs it."),
+        text_area("ids", "User ids")
             .help(format!(
-                "One per line, or separated by commas; at most {max}."
+                "Only for \"Pasted user ids\", which needs them: one per line, or separated by commas; at most {max}."
             ))
             .lines(6),
         button("Save as draft", Action::submit("admin.campaign.create")).primary()

@@ -27,26 +27,23 @@ function ItemSeparator({ className, ...props }: React.ComponentProps<typeof Sepa
   );
 }
 
-const itemVariants = cva(
-  'group/item flex flex-wrap items-center rounded-md border border-transparent text-sm transition-colors duration-100 outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [a]:transition-colors [a]:hover:bg-accent/50',
-  {
-    variants: {
-      variant: {
-        default: 'bg-transparent',
-        outline: 'border-border',
-        muted: 'bg-muted/50',
-      },
-      size: {
-        default: 'gap-4 p-4',
-        sm: 'gap-2.5 px-4 py-3',
-      },
+const itemVariants = cva('group/item flex flex-wrap items-center text-body focus-ring-inset', {
+  variants: {
+    variant: {
+      default: 'bg-transparent',
+      outline: 'rounded-card bg-card',
+      muted: 'rounded-card bg-muted',
     },
-    defaultVariants: {
-      variant: 'default',
-      size: 'default',
+    size: {
+      default: 'gap-4 p-4',
+      sm: 'min-h-15 gap-3.5 px-4 py-2.5',
     },
   },
-);
+  defaultVariants: {
+    variant: 'default',
+    size: 'default',
+  },
+});
 
 function Item({
   className,
@@ -73,8 +70,8 @@ const itemMediaVariants = cva(
     variants: {
       variant: {
         default: 'bg-transparent',
-        icon: "size-8 rounded-sm border bg-muted [&_svg:not([class*='size-'])]:size-4",
-        image: 'size-10 overflow-hidden rounded-sm [&_img]:size-full [&_img]:object-cover',
+        icon: "[&_svg:not([class*='size-'])]:size-6",
+        image: 'size-11 overflow-hidden rounded-tile [&_img]:size-full [&_img]:object-cover',
       },
     },
     defaultVariants: {
@@ -102,7 +99,10 @@ function ItemContent({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="item-content"
-      className={cn('flex flex-1 flex-col gap-1 [&+[data-slot=item-content]]:flex-none', className)}
+      className={cn(
+        'flex flex-1 flex-col gap-0.5 [&+[data-slot=item-content]]:flex-none',
+        className,
+      )}
       {...props}
     />
   );
@@ -112,7 +112,7 @@ function ItemTitle({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
       data-slot="item-title"
-      className={cn('flex w-fit items-center gap-2 text-sm leading-snug font-medium', className)}
+      className={cn('flex w-fit items-center gap-2 text-body font-medium', className)}
       {...props}
     />
   );
@@ -123,7 +123,7 @@ function ItemDescription({ className, ...props }: React.ComponentProps<'p'>) {
     <p
       data-slot="item-description"
       className={cn(
-        'line-clamp-2 text-sm leading-normal font-normal text-balance text-muted-foreground',
+        'line-clamp-2 text-small font-normal text-balance text-muted-foreground',
         '[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary',
         className,
       )}

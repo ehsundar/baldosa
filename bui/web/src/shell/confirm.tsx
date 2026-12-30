@@ -14,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../components/ui/alert-dialog';
-import { cn } from '../lib/utils';
 import type { Confirm } from '../protocol/types';
 
 interface Request {
@@ -59,10 +58,7 @@ export function useConfirm(): {
           <AlertDialogFooter>
             <AlertDialogCancel>{request.confirm.cancel_label}</AlertDialogCancel>
             <AlertDialogAction
-              className={cn(
-                request.confirm.destructive &&
-                  'border border-destructive/40 bg-destructive/15 text-destructive hover:bg-destructive/25',
-              )}
+              variant={request.confirm.destructive ? 'destructive' : 'default'}
               onClick={() => {
                 answer(true);
               }}

@@ -33,19 +33,19 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
       <div className="flex min-h-0 flex-1 flex-col" data-screen={screen.id}>
         {showHeader && (
           <header
-            className="flex min-h-12 items-center gap-1 pb-2"
+            className="flex min-h-12 items-center gap-3 pb-2"
             data-bui-chrome=""
             data-sheet-bar=""
           >
             {leading}
             <h1
               tabIndex={-1}
-              className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight outline-none"
+              className="min-w-0 flex-1 truncate text-title font-semibold outline-none"
             >
               {hideTitle ? '' : (screen.title ?? '')}
             </h1>
             {hasToolbar && (
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-2">
                 <BuiChildren nodes={screen.toolbar} />
               </div>
             )}
@@ -62,7 +62,7 @@ export function BuiScreen({ screen, leading, trailing, hideTitle = false }: BuiS
         </div>
         {hasFooter && (
           <footer
-            className="sticky bottom-[var(--bui-tab-bar,0px)] flex flex-col gap-2 bg-background/95 py-3 backdrop-blur"
+            className="sticky bottom-[var(--bui-tab-bar,0px)] flex flex-col gap-2.5 bg-background/95 py-3 backdrop-blur"
             data-bui-chrome=""
           >
             <BuiChildren nodes={screen.footer} />

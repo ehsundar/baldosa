@@ -4,7 +4,7 @@ import { NodeViewWrapper, type NodeViewProps } from '@tiptap/react';
 import { GripVertical } from 'lucide-react';
 import { Badge } from '../components/ui/badge';
 import { Input } from '../components/ui/input';
-import { Spinner } from '../components/ui/spinner';
+import { Loading } from '../components/ui/loading';
 import { cn } from '../lib/utils';
 import { safeMediaUrl } from '../protocol/media';
 import { isObject, str } from '../protocol/types';
@@ -157,7 +157,7 @@ export function Picture({ node, selected, updateAttributes, deleteNode }: NodeVi
         )}
         {pending && (
           <span className="absolute inset-0 grid place-items-center" role="status">
-            <Spinner className="size-6" aria-label="Uploading the picture" />
+            <Loading size="lg" aria-label="Uploading the picture" />
           </span>
         )}
         {!pending && !ui.disabled && (

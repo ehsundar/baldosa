@@ -1,11 +1,6 @@
-import {
-  CircleCheckIcon,
-  InfoIcon,
-  Loader2Icon,
-  OctagonXIcon,
-  TriangleAlertIcon,
-} from 'lucide-react';
 import { Toaster as Sonner, type ToasterProps } from 'sonner';
+import { BuiIcon } from '../../render/icons';
+import { Loading } from './loading';
 
 const Toaster = ({ ...props }: ToasterProps) => {
   // At the top: at the bottom they would lie over a screen's main button, on phones for seconds.
@@ -18,20 +13,22 @@ const Toaster = ({ ...props }: ToasterProps) => {
       mobileOffset={{ top: 'calc(1rem + env(safe-area-inset-top))' }}
       className="toaster group"
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: <BuiIcon icon="check" />,
+        info: <BuiIcon icon="info" />,
+        warning: <BuiIcon icon="warning" />,
+        error: <BuiIcon icon="warning" />,
+        loading: <Loading className="text-current" />,
       }}
-      style={
-        {
-          '--normal-bg': 'var(--popover)',
-          '--normal-text': 'var(--popover-foreground)',
-          '--normal-border': 'var(--border)',
-          '--border-radius': 'var(--radius)',
-        } as React.CSSProperties
-      }
+      toastOptions={{
+        classNames: {
+          toast:
+            'min-h-13! gap-3! rounded-message! border-0! bg-foreground! px-4! py-3! font-sans! text-background! [--icon-lit:currentColor]',
+          title: 'text-[0.9375rem]! leading-snug! font-medium!',
+          icon: 'm-0! size-5.5! [&_svg]:size-5.5',
+          actionButton:
+            'h-auto! bg-transparent! p-0! text-[0.9375rem]! font-semibold! text-background! underline underline-offset-3',
+        },
+      }}
       {...props}
     />
   );

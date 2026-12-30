@@ -267,7 +267,7 @@ function CropContent({
           </span>
         </DialogDescription>
       </DialogHeader>
-      <div className="aspect-square w-full overflow-hidden rounded-md bg-black">
+      <div className="aspect-square w-full overflow-hidden rounded-tile bg-black">
         <canvas
           ref={bindStage}
           tabIndex={0}
@@ -275,7 +275,7 @@ function CropContent({
           aria-roledescription="crop area"
           aria-label={`Crop area. ${describe}`}
           aria-describedby={helpId}
-          className="size-full touch-none outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="size-full touch-none focus-ring-inset"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             pointers.current.set(e.pointerId, local(e));
@@ -346,7 +346,11 @@ function CropContent({
         </label>
         {request.asTile && (
           <figure className="flex flex-col items-center gap-1">
-            <canvas ref={tile} aria-hidden="true" className="size-16 border border-black/20" />
+            <canvas
+              ref={tile}
+              aria-hidden="true"
+              className="size-16 rounded-tile border border-black/20"
+            />
             <figcaption className="text-xs text-muted-foreground">As a tile</figcaption>
           </figure>
         )}
@@ -356,7 +360,7 @@ function CropContent({
       </p>
       <DialogFooter>
         <Button
-          variant="outline"
+          variant="secondary"
           onClick={() => {
             onDone(null);
           }}

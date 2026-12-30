@@ -216,7 +216,7 @@ export function AdminApp({ config }: { config: AdminConfig }) {
       return (
         <Notice title="Couldn’t load the admin site" message="Check your connection and try again.">
           <Button
-            variant="outline"
+            variant="secondary"
             onClick={() => {
               location.reload();
             }}
@@ -235,7 +235,7 @@ export function AdminApp({ config }: { config: AdminConfig }) {
             title="Nothing to administer"
             message="Your account has no admin access to any app. Ask an admin for a role."
           >
-            <Button variant="outline" onClick={() => void signOut()}>
+            <Button variant="secondary" onClick={() => void signOut()}>
               <BuiIcon icon="sign_out" />
               Sign out
             </Button>

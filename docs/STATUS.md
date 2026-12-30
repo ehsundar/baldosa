@@ -1,6 +1,6 @@
 # Status
 
-**Updated 2026-12-29, v0.1.28.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
+**Updated 2026-12-30, v0.1.29.** What exists and runs today, on one page. What is pending is on the [board](board.md); what was built when,
 and how it was checked, is in the [history](history.md). `just state` shows what is not pushed or not released.
 
 Everything is live on [baldosa.app](https://baldosa.app), in one process on one server ([infrastructure](../platform/docs/infrastructure.md)).
@@ -16,7 +16,7 @@ There are no active users yet, so data may still be thrown away when that makes 
 | [Identity](../identity/docs/identity.md) (`identity/`) | Live: Google sign-in, roles, devices, no cookies | |
 | [Admin site](../admin/docs/admin.md) (`admin/`) | Live: one site made of each app's section | |
 | [mosaic](../mosaic/docs/platform.md) (`mosaic/`) | Live: updates itself over Wi-Fi; its store has apps in JSON and C, which an admin publishes | An admin section for firmware |
-| [BUI](../bui/docs/server-driven-ui.md) (`bui/`) | 1.5 on the web; mosaic draws 1.0, and `progress`. One dark and gold look for every web app | iOS |
+| [BUI](../bui/docs/server-driven-ui.md) (`bui/`) | 1.5 on the web; mosaic draws 1.0, and `progress`. One look for every web app, dark with gold for what is lit ([design system](../bui/docs/design-system.md)) | iOS |
 | [Bus](../bus/docs/bus.md) (`bus/`) | Live: all background work of every app | |
 
 **Releases:** a `v*` tag checks, builds and deploys on GitHub in about ten minutes ([ADR-0052](adr/0052-releases-on-github-from-a-tag.md)).

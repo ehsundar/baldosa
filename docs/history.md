@@ -6,6 +6,12 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## The new look, slice 1: its colours and pieces — 2026-12-30 (v0.1.29)
+
+The owner's new app design begins with what every screen is made of: new colours, sizes and corners, buttons that show a wait, fields that say what is
+optional and count what is left, days as squares, and panels of one width. No flow changed. It reaches every web app at once. Tried in a browser at phone,
+tablet and desktop size on Baldosa and the CMS, with sample pieces in BUI's gallery. Not looked at: Tasks, the store and the admin site.
+
 ## Sheets and taps as an iPhone does them — 2026-12-29 (v0.1.28)
 
 From the owner's first try on an iPhone. In every app bottom sheets slide, follow the finger, close when pulled down, and keep their header while the

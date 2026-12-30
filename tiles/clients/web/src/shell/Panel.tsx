@@ -11,8 +11,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BuiIcon } from '@ehsandar/bui';
 import { BuiScreen, type Detent } from '@ehsandar/bui';
 import { Button } from '@ehsandar/bui/components/ui/button';
+import { Loading, LoadingOver } from '@ehsandar/bui/components/ui/loading';
 import { SheetGrabber, sheetMotion } from '@ehsandar/bui/components/ui/sheet';
-import { Spinner } from '@ehsandar/bui/components/ui/spinner';
 import { useClosing } from '@ehsandar/bui/hooks/use-closing';
 import { useSheetDrag } from '@ehsandar/bui/hooks/use-sheet-drag';
 import { cn } from '@ehsandar/bui/lib/utils';
@@ -109,22 +109,16 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
   if (!top && chosen !== 'medium') setChosen('medium');
   // Screens over everything do not slide, so they leave at once.
   if (!top || (full && !open)) {
-    return busy ? (
-      <div
-        className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-brand"
-        role="progressbar"
-        aria-label="Loading"
-      />
-    ) : null;
+    return busy ? <LoadingOver className="fixed" /> : null;
   }
 
   const motion = full ? '' : sheetMotion(wide ? 'right' : 'bottom');
   const placement = full
     ? 'inset-0 pt-[env(safe-area-inset-top)]'
     : wide
-      ? 'inset-y-0 right-0 w-[min(28rem,100%)] border-l pt-[env(safe-area-inset-top)]'
+      ? 'inset-y-0 right-0 w-[min(26.25rem,100%)] border-l pt-[env(safe-area-inset-top)]'
       : cn(
-          'inset-x-0 bottom-0 rounded-t-xl border-t pb-[env(safe-area-inset-bottom)] transition-[height] [--status-bar:env(safe-area-inset-top)]',
+          'inset-x-0 bottom-0 mx-auto rounded-t-sheet border-t min-[600px]:max-w-120 pb-[env(safe-area-inset-bottom)] transition-[height] [--status-bar:env(safe-area-inset-top)]',
           detent === 'medium' ? 'h-1/2' : 'h-[calc(100%-3.5rem-env(safe-area-inset-top))]',
         );
 
@@ -184,14 +178,14 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
                   screen={entry.screen}
                   leading={
                     back ? (
-                      <Button variant="ghost" size="icon" aria-label="Back" onClick={onBack}>
+                      <Button variant="secondary" size="icon" aria-label="Back" onClick={onBack}>
                         <BuiIcon icon="back" />
                       </Button>
                     ) : null
                   }
                   trailing={
                     close ? (
-                      <Button variant="ghost" size="icon" aria-label="Close" onClick={onClose}>
+                      <Button variant="secondary" size="icon" aria-label="Close" onClick={onClose}>
                         <BuiIcon icon="close" />
                       </Button>
                     ) : null
@@ -201,13 +195,7 @@ export function Panel({ entries: current, busy, wide, onBack, onClose, onRetry }
             </div>
           );
         })}
-        {busy && (
-          <div
-            className="absolute inset-x-0 top-0 h-0.5 animate-pulse bg-brand"
-            role="progressbar"
-            aria-label="Loading"
-          />
-        )}
+        {busy && <LoadingOver className="absolute" />}
       </div>
     </div>
   );
@@ -230,11 +218,11 @@ function EntryState({
     >
       {entry.status === 'error' ? (
         <div className="flex flex-col items-center gap-4">
-          <p tabIndex={-1} className="text-sm outline-none">
+          <p tabIndex={-1} className="text-body outline-none">
             {entry.error}
           </p>
           <div className="flex gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="secondary" onClick={onClose}>
               Close
             </Button>
             <Button
@@ -248,8 +236,8 @@ function EntryState({
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3 text-muted-foreground">
-          <Spinner />
-          <p tabIndex={-1} className="text-sm outline-none">
+          <Loading size="lg" aria-hidden />
+          <p tabIndex={-1} className="text-body outline-none">
             Loading…
           </p>
         </div>

@@ -651,6 +651,22 @@ async fn composing_checks_what_it_is_given(pool: PgPool) {
         .screen("/admin/campaigns/new?template=platform.notice")
         .await;
     assert!(form.contains("p_headline") && form.contains("p_link_url"));
+    // The form marks every other field as optional, so the needed ones must say that they are.
+    let screen: serde_json::Value = serde_json::from_str(&form).unwrap();
+    let mut required = Vec::new();
+    let mut open = vec![&screen];
+    while let Some(v) = open.pop() {
+        if v["required"] == true {
+            required.extend(v["name"].as_str());
+        }
+        match v {
+            serde_json::Value::Array(items) => open.extend(items),
+            serde_json::Value::Object(fields) => open.extend(fields.values()),
+            _ => {}
+        }
+    }
+    assert!(required.contains(&"name") && required.contains(&"p_headline"));
+    assert!(!required.contains(&"p_link_url"));
     let req = Request::get("/v1/ui/screens/admin/campaigns/new?template=store.receipt")
         .header("x-auth-user-id", w.admin.to_string())
         .header("x-auth-permissions", ADMIN)

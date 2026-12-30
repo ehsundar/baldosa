@@ -9,65 +9,74 @@ type TextTone = (typeof TEXT_TONES)[number];
 type Tone = (typeof TONES)[number];
 type ButtonStyle = (typeof BUTTON_STYLES)[number];
 
-export const TEXT_STYLE: Readonly<Record<TextStyle, string>> = {
-  title: 'font-display text-display font-semibold lining-nums',
-  headline: 'text-lg font-semibold tracking-tight',
-  body: 'text-sm',
-  callout: 'text-sm font-medium',
-  caption: 'text-xs',
-  mono: 'font-mono text-sm',
+const TEXT_STYLE: Readonly<Record<TextStyle, string>> = {
+  title: 'font-display text-moment font-semibold text-balance',
+  headline: 'text-title font-semibold',
+  body: 'text-body',
+  callout: 'text-body font-medium',
+  caption: 'text-small',
+  mono: 'font-mono text-small',
 };
+
+/** A `title` with a digit in it: the display face's 0 and 1 read as an "o" and an "I". */
+const TITLE_WITH_DIGITS = 'text-title font-semibold tabular-nums';
+
+/** The classes for `text` in a text style. */
+export function textStyle(style: TextStyle, text: string): string {
+  return style === 'title' && /\p{Nd}/u.test(text) ? TITLE_WITH_DIGITS : TEXT_STYLE[style];
+}
 
 export const TEXT_TONE: Readonly<Record<TextTone, string>> = {
   default: '',
   secondary: 'text-muted-foreground',
   positive: 'text-success',
-  warning: 'text-warning',
+  warning: 'text-destructive',
   danger: 'text-destructive',
 };
 
 interface BadgeProps {
-  variant: 'default' | 'secondary' | 'destructive' | 'outline';
+  variant: 'secondary' | 'gold' | 'destructive';
   className?: string;
 }
 
+/** Tones without a colour of their own for words have a small square: people tell their labels apart by it. */
+const MARK = 'before:size-2 before:shrink-0 before:rounded-square before:content-[""]';
+
 export const BADGE_TONE: Readonly<Record<Tone, BadgeProps>> = {
   neutral: { variant: 'secondary' },
-  info: { variant: 'outline', className: 'border-info/30 bg-info/10 text-info' },
-  positive: { variant: 'outline', className: 'border-success/30 bg-success/10 text-success' },
-  warning: { variant: 'outline', className: 'border-warning/30 bg-warning/10 text-warning' },
+  info: { variant: 'secondary', className: `${MARK} before:bg-info` },
+  positive: { variant: 'gold' },
+  warning: { variant: 'secondary', className: `${MARK} before:bg-warning` },
   danger: { variant: 'destructive' },
 };
 
-/** Alert colouring per tone (shadcn's Alert has only `default` and `destructive`). */
-export const ALERT_TONE: Readonly<Record<Tone, string>> = {
-  neutral: '',
-  info: 'border-info/30 bg-info/5 text-info [&>svg]:text-info *:data-[slot=alert-description]:text-foreground/80',
-  positive:
-    'border-success/30 bg-success/5 text-success [&>svg]:text-success *:data-[slot=alert-description]:text-foreground/80',
-  warning:
-    'border-warning/30 bg-warning/5 text-warning [&>svg]:text-warning *:data-[slot=alert-description]:text-foreground/80',
-  danger: 'border-destructive/30 bg-destructive/5',
+/** Notes in a page: rose for a problem, gold for good news, else quiet. */
+export const ALERT_TONE: Readonly<Record<Tone, 'default' | 'gold' | 'destructive'>> = {
+  neutral: 'default',
+  info: 'default',
+  positive: 'gold',
+  warning: 'destructive',
+  danger: 'destructive',
 };
 
 /** The filled part of a `progress`, as a text colour (its shapes draw in `currentColor`). */
 export const PROGRESS_TONE: Readonly<Record<Tone | 'accent', string>> = {
-  accent: 'text-brand',
+  accent: 'text-success',
   neutral: 'text-muted-foreground',
-  info: 'text-info',
+  info: 'text-muted-foreground',
   positive: 'text-success',
-  warning: 'text-warning',
+  warning: 'text-destructive',
   danger: 'text-destructive',
 };
 
 /** BUI button styles → shadcn Button variants. */
 export const BUTTON_VARIANT: Readonly<
-  Record<ButtonStyle, 'default' | 'outline' | 'destructive' | 'ghost'>
+  Record<ButtonStyle, 'default' | 'secondary' | 'destructive' | 'quiet'>
 > = {
   primary: 'default',
-  secondary: 'outline',
+  secondary: 'secondary',
   destructive: 'destructive',
-  plain: 'ghost',
+  plain: 'quiet',
 };
 
 /** Toast tones → sonner's kinds. */

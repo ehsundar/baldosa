@@ -21,6 +21,7 @@ import {
 } from '../components/ui/dropdown-menu';
 import { Sheet, SheetContent, SheetTitle } from '../components/ui/sheet';
 import { useClosing } from '../hooks/use-closing';
+import { LoadingOver } from '../components/ui/loading';
 import { Skeleton } from '../components/ui/skeleton';
 import { Toaster } from '../components/ui/sonner';
 import { cn } from '../lib/utils';
@@ -506,7 +507,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
   const back = (e: Entry): ReactNode =>
     canGoBack(stack, e) ? (
       <Button
-        variant="ghost"
+        variant="secondary"
         size="icon"
         aria-label="Back"
         onClick={() => {
@@ -520,14 +521,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
   return (
     <BuiEnvProvider env={env}>
       <div className="flex min-h-svh bg-background" data-bui-shell="">
-        {navigating && (
-          <div
-            data-bui-chrome=""
-            className="fixed inset-x-0 top-0 z-[60] h-0.5 animate-pulse bg-brand"
-            role="progressbar"
-            aria-label="Loading"
-          />
-        )}
+        {navigating && <LoadingOver data-bui-chrome="" className="fixed z-[60]" />}
         <Sidebar config={config} route={pageRoute} user={user} host={host} bell={bell} />
         <div className="flex min-w-0 flex-1 flex-col">
           <MobileTopBar config={config} route={pageRoute} user={user} host={host} bell={bell} />
@@ -564,7 +558,7 @@ export function BuiApp({ config }: { config: AppConfig }) {
               onRetry={() => void load(o.key, o.route, null)}
               trailing={
                 <Button
-                  variant="ghost"
+                  variant="secondary"
                   size="icon"
                   aria-label="Close"
                   onClick={() => {
@@ -616,7 +610,7 @@ function EntryView({
   if (e.screen)
     return <BuiScreen key={e.key} screen={e.screen} leading={leading} trailing={trailing} />;
   const head = (leading != null || trailing != null) && (
-    <div className="flex min-h-12 items-center gap-1 pb-2">
+    <div className="flex min-h-12 items-center gap-3 pb-2">
       {leading}
       <div className="flex-1" />
       {trailing}
@@ -658,7 +652,7 @@ function EntryView({
           title="Couldn’t load this"
           message="Check your connection and try again."
         >
-          <Button variant="outline" onClick={onRetry}>
+          <Button variant="secondary" onClick={onRetry}>
             Try again
           </Button>
         </Notice>
@@ -681,8 +675,8 @@ function Notice({
     <div className="flex flex-col gap-4">
       {head}
       <div className="flex flex-col items-center gap-3 py-16 text-center">
-        <h1 className="text-lg font-semibold">{title}</h1>
-        <p className="text-sm text-muted-foreground">{message}</p>
+        <h1 className="text-title font-semibold">{title}</h1>
+        <p className="text-body text-muted-foreground">{message}</p>
         {children}
       </div>
     </div>
@@ -712,7 +706,7 @@ function Overlay({
       >
         <DialogContent
           showCloseButton={false}
-          className="flex h-svh max-h-svh w-screen max-w-none flex-col overflow-y-auto rounded-none p-4 pt-[calc(1rem+env(safe-area-inset-top))] sm:max-w-none md:p-8 md:pt-[calc(2rem+env(safe-area-inset-top))]"
+          className="flex h-svh max-h-svh w-screen max-w-none flex-col overflow-y-auto rounded-none p-4 ring-0 pt-[calc(1rem+env(safe-area-inset-top))] sm:max-w-none md:p-8 md:pt-[calc(2rem+env(safe-area-inset-top))]"
         >
           <DialogTitle className="sr-only">{title}</DialogTitle>
           <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col">{children}</div>
@@ -732,7 +726,7 @@ function Overlay({
         side={wide ? 'right' : 'bottom'}
         showCloseButton={false}
         onPullClose={onClose}
-        className={cn('gap-0 overflow-hidden', !wide && 'max-h-[90svh]', wide && 'sm:max-w-md')}
+        className={cn('gap-0 overflow-hidden', !wide && 'max-h-[90svh]', wide && 'w-full')}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
         <div
@@ -831,7 +825,7 @@ function HomeLink({ config }: { config: AppConfig }) {
       <a
         href={APPS_PATH}
         aria-label={`${config.name}, all apps`}
-        className="-ml-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50 pointer-coarse:min-h-11"
+        className="-ml-2 flex min-w-0 items-center gap-2 rounded-md px-2 py-1 focus-ring hover:bg-accent pointer-coarse:min-h-11"
       >
         <BuiIcon icon="back" className="size-4 shrink-0 text-muted-foreground" />
         <AppMark icon={config.icon} />
@@ -913,13 +907,13 @@ function NavLink({
       }}
       className={cn(
         compact
-          ? 'group flex flex-1 flex-col items-center gap-1 py-2 text-xs text-muted-foreground aria-[current=page]:text-foreground'
-          : 'flex items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-sidebar-accent aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium',
+          ? 'group flex flex-1 flex-col items-center gap-1 py-2 text-xs font-semibold text-muted-foreground focus-ring-inset aria-[current=page]:text-foreground'
+          : 'flex min-h-11 items-center gap-2.5 rounded-field px-3 text-[0.9375rem] font-semibold text-muted-foreground focus-ring-inset hover:text-foreground aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground',
       )}
     >
       {item.icon &&
         (compact && action ? (
-          <span className="-mt-1 flex size-9 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm group-active:opacity-90">
+          <span className="-mt-1 flex size-9 items-center justify-center rounded-field bg-primary text-primary-foreground group-active:bg-primary-pressed">
             <BuiIcon icon={item.icon} className="size-5" />
           </span>
         ) : (
@@ -1008,7 +1002,7 @@ function BottomNav({ config, route, host }: { config: AppConfig; route: string; 
     <nav
       aria-label="Main"
       data-bui-chrome=""
-      className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 flex border-t bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
       {nav.map((item) => (
         <NavLink
@@ -1033,12 +1027,11 @@ function AccountMenu({
   host: BuiHost;
   wide?: boolean;
 }) {
-  if (user === undefined)
-    return <Skeleton className={wide ? 'h-10 w-full' : 'size-8 rounded-full'} />;
+  if (user === undefined) return <Skeleton className={wide ? 'h-11 w-full' : 'size-8'} />;
   if (user === null) {
     return (
       <Button
-        variant={wide ? 'ghost' : 'outline'}
+        variant={wide ? 'ghost' : 'secondary'}
         size="sm"
         className={cn(wide && 'w-full justify-start')}
         onClick={() => {
@@ -1055,9 +1048,7 @@ function AccountMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
-          className={cn(
-            wide ? 'h-auto w-full justify-start px-2 py-1.5' : 'size-8 rounded-full p-0',
-          )}
+          className={cn(wide ? 'h-auto w-full justify-start px-2 py-1.5' : 'size-11 p-0')}
           aria-label="Account"
         >
           <BuiAvatar name={user.name} url={user.picture} size="small" />

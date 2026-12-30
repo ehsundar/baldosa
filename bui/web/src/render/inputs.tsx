@@ -3,7 +3,7 @@
  * `stepper`, `hidden`. Each registers with its form under `name`; the declarative rules run on submit,
  * the server's answer is authoritative.
  */
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { BuiIcon } from './icons';
 import { Button } from '../components/ui/button';
 import {
@@ -25,9 +25,10 @@ import {
 import { Switch } from '../components/ui/switch';
 import { Textarea } from '../components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '../components/ui/toggle-group';
-import { checkChoice, checkStepper, checkText } from '../protocol/validate';
+import { checkChoice, checkStepper, checkText, codePointLength } from '../protocol/validate';
 import { enumOr, num, str, type ComponentOf, type FormValue } from '../protocol/types';
-import { useField } from './context';
+import { useField, useFormMarksOptional } from './context';
+import { afterPress } from './press';
 
 const AUTOCAP = {
   none: 'off',
@@ -48,8 +49,43 @@ function Described({
   return (
     <>
       {typeof help === 'string' && <FieldDescription id={`${id}-help`}>{help}</FieldDescription>}
-      {error !== null && <FieldError id={`${id}-error`}>{error}</FieldError>}
+      {error !== null && (
+        <FieldError id={`${id}-error`} className="flex items-start gap-2">
+          <BuiIcon icon="warning" className="size-4.5 shrink-0" aria-hidden="true" />
+          {error}
+        </FieldError>
+      )}
     </>
+  );
+}
+
+/** Up to here a person writes for the count ("Name"); a link or a text never comes near its cap. */
+const COUNTED_UP_TO = 120;
+
+function FieldHead({
+  id,
+  label,
+  optional,
+  count,
+}: {
+  id: string;
+  label: string;
+  optional: boolean;
+  /** Characters so far and at most. */
+  count: readonly [number, number] | null;
+}) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <FieldLabel htmlFor={id} className="block">
+        {label}
+        {optional && <span className="font-normal text-muted-foreground"> · optional</span>}
+      </FieldLabel>
+      {count && (
+        <span aria-hidden="true" className="text-[0.8125rem] text-muted-foreground tabular-nums">
+          {count[0]} / {count[1]}
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -66,11 +102,31 @@ export function TextInputNode({
 }) {
   const id = useId();
   const label = str(node.label);
-  const { value, setValue, error, bindInput } = useField<string>(
+  const check = (v: string) => checkText(node, label, v);
+  const { value, setValue, error, setError, bindInput } = useField<string>(
     str(node.name),
     str(node.value),
-    (v) => checkText(node, label, v),
+    check,
   );
+  const marksOptional = useFormMarksOptional();
+  /** Written in since it was last checked: an untouched field is not told off for being empty. */
+  const written = useRef(false);
+  const write = (v: string) => {
+    written.current = true;
+    setValue(v);
+  };
+  /** Checked when the person leaves the field, never while they type. */
+  const onBlur = () => {
+    if (!written.current) return;
+    written.current = false;
+    const message = check(value);
+    if (message !== null) {
+      afterPress(() => {
+        // They may be writing again.
+        if (!written.current) setError(message);
+      });
+    }
+  };
   const keyboard = enumOr(node.keyboard, ['text', 'email', 'url', 'number'] as const, 'text');
   const autocap =
     AUTOCAP[
@@ -80,8 +136,16 @@ export function TextInputNode({
         'sentences',
       )
     ];
+  const cap = node.max_len;
+  const counted =
+    node.type === 'text_field' &&
+    keyboard === 'text' &&
+    (autocap === 'words' || autocap === 'sentences') &&
+    typeof cap === 'number' &&
+    cap <= COUNTED_UP_TO;
   const common = {
     id,
+    onBlur,
     name: str(node.name),
     value: value,
     placeholder: node.placeholder ?? undefined,
@@ -96,14 +160,19 @@ export function TextInputNode({
       data-invalid={error !== null ? true : undefined}
       data-disabled={node.disabled === true ? true : undefined}
     >
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldHead
+        id={id}
+        label={label}
+        optional={marksOptional && node.required !== true}
+        count={counted ? [codePointLength(value), cap] : null}
+      />
       {node.type === 'text_area' ? (
         <Textarea
           {...common}
           ref={bindInput}
           rows={typeof node.lines === 'number' ? node.lines : 4}
           onChange={(e) => {
-            setValue(e.target.value);
+            write(e.target.value);
           }}
         />
       ) : (
@@ -114,7 +183,7 @@ export function TextInputNode({
           inputMode={keyboard === 'number' ? 'numeric' : keyboard === 'text' ? undefined : keyboard}
           autoComplete={keyboard === 'email' ? 'email' : undefined}
           onChange={(e) => {
-            setValue(e.target.value);
+            write(e.target.value);
           }}
         />
       )}
@@ -138,7 +207,9 @@ export function ChoiceNode({ node }: { node: ComponentOf<'choice'> }) {
     control = (
       <ToggleGroup
         type="single"
-        variant="outline"
+        variant="choice"
+        size="lg"
+        spacing={2}
         aria-labelledby={`${id}-label`}
         value={value}
         disabled={disabled}
@@ -151,8 +222,17 @@ export function ChoiceNode({ node }: { node: ComponentOf<'choice'> }) {
         className="w-full"
       >
         {options.map((o) => (
-          <ToggleGroupItem key={o.value} value={o.value} className="flex-1">
+          <ToggleGroupItem
+            key={o.value}
+            value={o.value}
+            className="flex-1 flex-col gap-0.5 has-[>[data-detail]]:min-h-17"
+          >
             {o.label}
+            {typeof o.detail === 'string' && (
+              <span data-detail="" className="text-small font-normal text-muted-foreground">
+                {o.detail}
+              </span>
+            )}
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
@@ -187,15 +267,16 @@ export function ChoiceNode({ node }: { node: ComponentOf<'choice'> }) {
         ref={(el) => {
           bindInput(el?.querySelector('button') ?? null);
         }}
+        className="gap-0 divide-y"
       >
         {options.map((o) => (
           <FieldLabel key={o.value} htmlFor={`${id}-${o.value}`}>
-            <Field orientation="horizontal">
-              <FieldContent>
-                <span className="font-medium">{o.label}</span>
+            <Field orientation="horizontal" className="min-h-13.5">
+              <RadioGroupItem value={o.value} id={`${id}-${o.value}`} />
+              <FieldContent className="gap-0.5">
+                <span className="text-body font-normal">{o.label}</span>
                 {typeof o.detail === 'string' && <FieldDescription>{o.detail}</FieldDescription>}
               </FieldContent>
-              <RadioGroupItem value={o.value} id={`${id}-${o.value}`} />
             </Field>
           </FieldLabel>
         ))}
@@ -220,8 +301,12 @@ export function ToggleNode({ node }: { node: ComponentOf<'toggle'> }) {
   const id = useId();
   const { value, setValue, bindInput } = useField<boolean>(str(node.name), node.value === true);
   return (
-    <Field orientation="horizontal" data-disabled={node.disabled === true ? true : undefined}>
-      <FieldLabel htmlFor={id} className="flex-1">
+    <Field
+      orientation="horizontal"
+      className="min-h-11"
+      data-disabled={node.disabled === true ? true : undefined}
+    >
+      <FieldLabel htmlFor={id} className="flex-1 text-body font-normal">
         {str(node.label)}
       </FieldLabel>
       <Switch
@@ -259,8 +344,9 @@ export function StepperNode({ node }: { node: ComponentOf<'stepper'> }) {
       <div className="flex items-center gap-2">
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="icon"
+          className="size-13"
           aria-label={`Decrease ${label}`}
           disabled={disabled || value - step < min}
           onClick={() => {
@@ -285,8 +371,9 @@ export function StepperNode({ node }: { node: ComponentOf<'stepper'> }) {
         />
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           size="icon"
+          className="size-13"
           aria-label={`Increase ${label}`}
           disabled={disabled || value + step > max}
           onClick={() => {

@@ -38,6 +38,7 @@ const EnvContext = createContext<BuiEnv | null>(null);
 const ScopeContext = createContext<ScreenScope | null>(null);
 const FormContext = createContext<FormStore | null>(null);
 const FormBusyContext = createContext(false);
+const MarksOptionalContext = createContext(false);
 
 export function BuiEnvProvider({ env, children }: { env: BuiEnv; children: ReactNode }) {
   return <EnvContext.Provider value={env}>{children}</EnvContext.Provider>;
@@ -253,17 +254,29 @@ export function useFormStore(id: string | null): {
 export function FormProvider({
   store,
   busy,
+  marksOptional = false,
   children,
 }: {
   store: FormStore;
   busy: boolean;
+  /** The form has an input that is required, so those that are not say so. */
+  marksOptional?: boolean;
   children: ReactNode;
 }) {
   return (
     <FormContext.Provider value={store}>
-      <FormBusyContext.Provider value={busy}>{children}</FormBusyContext.Provider>
+      <FormBusyContext.Provider value={busy}>
+        <MarksOptionalContext.Provider value={marksOptional}>
+          {children}
+        </MarksOptionalContext.Provider>
+      </FormBusyContext.Provider>
     </FormContext.Provider>
   );
+}
+
+/** Whether the enclosing form marks what is optional. Without a required input (a filter) nothing is. */
+export function useFormMarksOptional(): boolean {
+  return useContext(MarksOptionalContext);
 }
 
 /** Whether the enclosing form is submitting. */

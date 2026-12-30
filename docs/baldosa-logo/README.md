@@ -70,6 +70,9 @@ If the site already has a web manifest, copy only its `icons` list across.
 - On cream or white, write in night. Gold is too pale to read there.
 - Slate on night is too faint for small text.
 
+The apps add steps between these for surfaces, quiet text and a lighter rose (`#D99C8E`) that small text can be written in: they are in
+`bui/web/src/styles.css` ([design system](../../bui/docs/design-system.md)).
+
 [All colours and their contrast](guide/colours.png)
 
 ## Type

@@ -4,17 +4,16 @@ Every pending task, and nothing else: [STATUS](STATUS.md) says what exists, [his
 "do B-7", or edit this page. The rules are in the [board skill](../.claude/skills/board/SKILL.md): finished tasks are taken out, numbers are never used
 again, and nothing secret goes here, because the repository is public.
 
-**Next number: B-45**
+**Next number: B-48**
 
 ## Doing
 
-- **B-44** · bui, tiles · the new app design, slice 1: tokens and shared components, no change to what people do
+Nothing.
 
 ## Waiting on the owner
 
 - **B-32** · all · friends who joined before v0.1.23 get 30 coins by hand (admin site, Accounts)
 - **B-38** · tiles · once on the live site, in the installed app: sign-in with Google, a picture, pay, wall (the same way works locally in the installed app with the development sign-in, 2026-12-29)
-- **B-43** · tiles · people see how often their tile was seen, opened and its link followed; the design waits for the owner's go
 - **B-1** · mosaic · the wall of tiles is tried by hand on the device (dragging, zooming), then published on the admin site
 - **B-2** · mosaic · the store shows Pomodoro's new version; publish it on the admin site if it still has the old icon
 - **B-3** · cms · the new editor is tried once in production: edit a page, paste a picture
@@ -30,6 +29,9 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Next
 
+- **B-43** · stats · the owner asked for it: an app `stats` that takes events from the apps in batches, puts them on the bus (a topic for each kind), adds them up, and shows them: "How it's going" for the admin, and to people how often their own tile was opened and its link followed
+- **B-45** · tiles, bui · the new app design, slice 2: exploring the wall and the first tile (the wall's gaps, corners and light, the tile's card, the picture picker, the dock)
+- **B-46** · tiles, store, bui · the new app design, slice 3: your tiles and coins, with days as squares, and asking for coins
 - **B-13** · tiles, identity · the missing rate limits are enforced, before sign-up is advertised
 - **B-14** · web · Tasks, CMS, store, admin and mosaic's website have tests for what they decide themselves, starting with the CMS
 - **B-15** · todos · task descriptions use the new editor ([ADR-0062](adr/0062-one-editor-in-bui.md))
@@ -37,6 +39,7 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Later
 
+- **B-47** · all · the new app design, slices 4 and 5: help and emails (with B-34), then admin and wide screens
 - **B-34** · messaging · emails and the unsubscribe page get the dark and gold look
 - **B-35** · store, tiles · after the demo: passes and prices are shown again (`store/catalogue.json`, `store.offer_passes`)
 - **B-36** · cms · someone without a name shows as "A member" under their ad; Baldosa shows the email's first part

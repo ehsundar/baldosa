@@ -90,7 +90,7 @@ From the todos PRD of the earlier Finexito, phase 1:
 - **Search** matches task content and description, and project, section and label names (`ILIKE`, wildcards
   escaped).
 - **Colours** are BUI tone names (`neutral`, `info`, `positive`, `warning`, `danger`), drawn as Grey, Blue,
-  Green, Orange, Red.
+  Gold, Orange, Rose.
 
 Every cap is in `[limits]` (`todos/server/config/default.toml`): projects, sections, open tasks per
 project, labels, nesting depths, text lengths, body and document sizes, idempotency windows.

@@ -6,8 +6,8 @@ const SLOP_PX = 4;
 const THROW_MS = 180;
 /** How much of a pull above the tallest stop the sheet follows. */
 const RESIST = 0.15;
-const SETTLE_MS = 300;
-const SETTLE_EASE = 'cubic-bezier(0.32,0.72,0,1)';
+const SETTLE_MS = 280;
+const SETTLE_EASE = 'cubic-bezier(0.2,0,0,1)';
 /** A sheet that was pulled away but is still here after this long (ms) comes back. */
 const STILL_HERE_MS = 700;
 

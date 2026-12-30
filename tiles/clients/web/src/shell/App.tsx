@@ -69,7 +69,7 @@ export function App() {
       <a
         href="/apps/"
         aria-label="Baldosa, all apps"
-        className="fixed top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg shadow-md outline-offset-2"
+        className="fixed top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg focus-ring"
       >
         <BrandMark className="size-9" />
       </a>
@@ -77,7 +77,7 @@ export function App() {
         <div className="pointer-events-none fixed inset-0 grid place-items-center p-8" role="alert">
           <Card className="pointer-events-auto max-w-sm text-center">
             <CardContent className="flex flex-col items-center gap-4">
-              <p className="text-sm">{snap.error}</p>
+              <p className="text-body">{snap.error}</p>
               {snap.canRetry && (
                 <Button
                   onClick={() => {
@@ -131,7 +131,7 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
       aria-current={snap.activeTab === id ? 'page' : undefined}
       aria-label={aria}
       title={aria ?? label}
-      className="flex min-w-15 flex-col items-center gap-1 rounded-lg px-2 py-1.5 text-xs whitespace-nowrap text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground [@media(pointer:coarse)]:min-h-11"
+      className="flex min-w-15 flex-col items-center justify-center gap-1 rounded-button px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-muted-foreground focus-ring-inset transition-colors hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground [@media(pointer:coarse)]:min-h-13"
       onClick={() => {
         controller.openTab(route);
       }}
@@ -146,11 +146,11 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
       inert={snap.sheetOpen}
       className={cn(
         'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 -translate-x-1/2 transition-all duration-300',
-        snap.sidePanelOpen ? 'left-[calc((100%-min(28rem,100%))/2)]' : 'left-1/2',
+        snap.sidePanelOpen ? 'left-[calc((100%-min(26.25rem,100%))/2)]' : 'left-1/2',
         snap.sheetOpen && 'pointer-events-none translate-y-[150%] opacity-0',
       )}
     >
-      <div className="flex items-center gap-1 rounded-2xl border bg-background/90 p-1 shadow-lg backdrop-blur">
+      <div className="flex items-center gap-1 rounded-card border bg-sidebar/95 p-1.5 shadow-lg backdrop-blur">
         {tab('wall', 'Wall', <BuiIcon icon="grid" className="size-5" />, null)}
         {tab('tiles', 'My tiles', <BuiIcon icon="image" className="size-5" />, MY_TILES_ROUTE)}
         {tab('wallet', 'Wallet', <BuiIcon icon="wallet" className="size-5" />, WALLET_ROUTE)}
@@ -177,7 +177,7 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
           'Profile',
           <span
             aria-hidden="true"
-            className="grid size-5 place-items-center rounded-full bg-brand text-[0.6rem] font-semibold text-primary-foreground"
+            className="grid size-5 place-items-center rounded-[28%] bg-brand text-[0.6rem] font-semibold text-primary-foreground"
           >
             {initials(user.display_name)}
           </span>,

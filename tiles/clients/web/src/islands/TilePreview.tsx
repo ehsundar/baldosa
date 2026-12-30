@@ -107,7 +107,7 @@ export function TilePreview({ props }: IslandProps<TilePreviewProps>) {
       <div
         role="img"
         aria-label={label}
-        className="relative size-48 overflow-hidden border border-black/20"
+        className="relative size-48 overflow-hidden rounded-tile border border-black/20"
         style={{ backgroundColor: accent }}
       >
         {image && (

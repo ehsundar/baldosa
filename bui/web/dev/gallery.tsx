@@ -15,16 +15,20 @@ import { fakeHost } from '../src/testing/fake-host';
 import { FIXTURES } from '../src/testing/fixtures';
 import { DEFAULT_THEME } from '../src/protocol/types';
 import { cn } from '../src/lib/utils';
+import { Components } from './components';
+
+/** The page of components, before the fixtures. */
+const COMPONENTS = 'components';
 
 const screens = FIXTURES.filter((f) => f.kind === 'screen');
 
 function Gallery() {
-  const [name, setName] = useState(() => location.hash.slice(1) || (screens[0]?.name ?? ''));
-  const current = screens.find((f) => f.name === name) ?? screens[0];
+  const [name, setName] = useState(() => location.hash.slice(1) || COMPONENTS);
+  const current = name === COMPONENTS ? null : (screens.find((f) => f.name === name) ?? screens[0]);
   // The address bar picks the fixture (links, Back, typing a #name).
   useEffect(() => {
     const onHash = () => {
-      setName(location.hash.slice(1));
+      setName(location.hash.slice(1) || COMPONENTS);
     };
     addEventListener('hashchange', onHash);
     return () => {
@@ -61,7 +65,16 @@ function Gallery() {
   return (
     <BuiEnvProvider env={{ host, theme: DEFAULT_THEME, islands: { editor: EditorIsland } }}>
       <div className="flex min-h-svh">
-        <nav className="sticky top-0 h-svh w-64 shrink-0 overflow-y-auto border-r p-2 text-sm">
+        <nav className="sticky top-0 h-svh w-64 shrink-0 overflow-y-auto border-r p-2 text-sm max-sm:hidden">
+          <a
+            href={`#${COMPONENTS}`}
+            className={cn(
+              'block rounded px-2 py-1 hover:bg-accent',
+              !current && 'bg-accent font-medium',
+            )}
+          >
+            {COMPONENTS}
+          </a>
           {screens.map((f) => (
             <a
               key={f.name}
@@ -79,8 +92,13 @@ function Gallery() {
             </a>
           ))}
         </nav>
+        {!current && (
+          <main className="mx-auto w-full max-w-120 p-4 sm:p-8">
+            <Components />
+          </main>
+        )}
         {current && (
-          <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 p-8">
+          <main className="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-4 p-4 sm:p-8">
             <p className="rounded-md bg-muted p-3 text-xs text-muted-foreground">
               {current.description}
             </p>
@@ -88,7 +106,7 @@ function Gallery() {
           </main>
         )}
       </div>
-      <Toaster position="bottom-center" />
+      <Toaster />
     </BuiEnvProvider>
   );
 }

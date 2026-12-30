@@ -77,23 +77,22 @@ export function SectionNode({ node }: { node: ComponentOf<'section'> }) {
   const hasChildren = Array.isArray(node.children) && node.children.length > 0;
   return (
     <section className="flex flex-col gap-2">
-      {typeof node.title === 'string' && (
-        <h2 className="px-1 text-sm font-medium text-muted-foreground">{node.title}</h2>
-      )}
+      {typeof node.title === 'string' && <h2 className="text-small font-semibold">{node.title}</h2>}
       {hasChildren && (
         <InBox.Provider value={true}>
           <div
             className={cn(
               'flex flex-col gap-4 text-card-foreground',
-              !inBox && 'overflow-hidden rounded-lg border bg-card p-4',
+              !inBox && 'overflow-hidden rounded-card bg-card p-4',
             )}
+            data-raised={inBox ? undefined : ''}
           >
             <BuiChildren nodes={node.children} />
           </div>
         </InBox.Provider>
       )}
       {typeof node.footer === 'string' && (
-        <p className="px-1 text-xs text-muted-foreground">{node.footer}</p>
+        <p className="text-small text-muted-foreground">{node.footer}</p>
       )}
     </section>
   );
@@ -166,7 +165,7 @@ function RowCheck({ row, check }: { row: RowData; check: Record<string, unknown>
         checked={ticked}
         disabled={busy}
         aria-label={row.a11y_label ?? row.title}
-        className={cn('size-5 rounded-full', CHECK_TONE[enumOr(check.tone, TONES, 'neutral')])}
+        className={cn('rounded-full', CHECK_TONE[enumOr(check.tone, TONES, 'neutral')])}
         onCheckedChange={(v) => {
           setTicked(v === true);
           void run(check.action);
@@ -185,13 +184,13 @@ function RowTrailing({ row }: { row: RowData }) {
   switch (t.type) {
     case 'text':
       return (
-        <span className={cn('text-sm', TEXT_TONE[enumOr(t.tone, TEXT_TONES, 'default')])}>
+        <span className={cn('text-body', TEXT_TONE[enumOr(t.tone, TEXT_TONES, 'default')])}>
           {str(t.text)}
         </span>
       );
     case 'value':
       return (
-        <span className="text-sm">
+        <span className="text-body font-semibold">
           <DisplayValue value={t.value} theme={theme} signedCoins />
         </span>
       );
@@ -269,7 +268,7 @@ export function Row({
     <button
       type="button"
       className={cn(
-        'flex min-w-0 flex-1 cursor-pointer items-center gap-4 text-left disabled:opacity-60',
+        'flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left focus-ring-inset disabled:opacity-60',
         !hasCheck && 'w-full',
       )}
       aria-label={row.a11y_label ?? undefined}
@@ -281,7 +280,7 @@ export function Row({
   );
   // A checkbox cannot sit inside the row's button: they stand side by side.
   return (
-    <Item variant={variant} size="sm" className={cn('hover:bg-accent/50', indent)}>
+    <Item variant={variant} size="sm" className={cn('hover:bg-secondary/50', indent)}>
       {checkBox}
       {button}
     </Item>
@@ -300,7 +299,9 @@ export function RowNode({ node }: { node: ComponentOf<'row'> }) {
       <Row row={node} />
     </div>
   ) : (
-    <Row row={node} variant="outline" />
+    <div data-raised="">
+      <Row row={node} variant="outline" />
+    </div>
   );
 }
 
@@ -373,7 +374,11 @@ export function ListNode({ node }: { node: ComponentOf<'list'> }) {
   const placeholders = node.placeholder_rows ?? DEFAULT_PLACEHOLDER_ROWS;
   return (
     <div className="flex flex-col gap-2">
-      <ItemGroup className={inBox ? BLEED : 'rounded-lg border bg-card'} aria-busy={loading}>
+      <ItemGroup
+        className={inBox ? BLEED : 'overflow-hidden rounded-card bg-card'}
+        data-raised=""
+        aria-busy={loading}
+      >
         {rows.map((r, i) => (
           <div key={r.id ?? i}>
             {i > 0 && <ItemSeparator />}
@@ -422,7 +427,7 @@ export function CardNode({ node }: { node: ComponentOf<'card'> }) {
       role="button"
       tabIndex={0}
       aria-disabled={busy}
-      className="cursor-pointer py-4 transition-colors hover:bg-accent/50 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
+      className="cursor-pointer py-4 focus-ring transition-colors hover:bg-[color-mix(in_srgb,var(--card),var(--foreground)_6%)]"
       onClick={() => void run(action)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
