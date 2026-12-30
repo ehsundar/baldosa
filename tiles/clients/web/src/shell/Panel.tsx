@@ -16,7 +16,7 @@ import { SheetGrabber, sheetMotion } from '@ehsandar/bui/components/ui/sheet';
 import { useClosing } from '@ehsandar/bui/hooks/use-closing';
 import { useSheetDrag } from '@ehsandar/bui/hooks/use-sheet-drag';
 import { cn } from '@ehsandar/bui/lib/utils';
-import { PANEL_CLASS, useCovers, type ReportCover } from './covers';
+import { PANEL_CLASS, PANEL_UNDER_BAR_CLASS, useCovers, type ReportCover } from './covers';
 import type { Entry } from './navigator';
 
 /** What a fully open sheet leaves of the wall above it (px), besides the status bar. */
@@ -41,6 +41,10 @@ export interface PanelProps {
   readonly onRetry: (entry: Entry) => void;
   /** Told what of the wall is covered. */
   readonly report?: ReportCover;
+  /** On a wide window: leaves the bar at the top in view. */
+  readonly underBar?: boolean;
+  /** Where the row, or the card around it, leads that the pointer or the focus is on. */
+  readonly onPoint?: (route: string | null) => void;
 }
 
 const nobody: ReportCover = () => undefined;
@@ -53,6 +57,8 @@ export function Panel({
   onClose,
   onRetry,
   report = nobody,
+  underBar = false,
+  onPoint,
 }: PanelProps) {
   // A closed panel stays for a moment, to be seen leaving; it takes no part in anything meanwhile.
   const [shown] = useClosing(current.length > 0 ? [current] : [], () => 'panel');
@@ -144,7 +150,7 @@ export function Panel({
   const placement = full
     ? 'inset-0 pt-[env(safe-area-inset-top)]'
     : wide
-      ? PANEL_CLASS
+      ? cn(PANEL_CLASS, underBar && PANEL_UNDER_BAR_CLASS)
       : cn(
           'inset-x-0 bottom-0 mx-auto rounded-t-sheet border-t min-[600px]:max-w-120 pb-[env(safe-area-inset-bottom)] transition-[height] [--status-bar:env(safe-area-inset-top)]',
           detent === 'medium' ? 'max-h-[62%]' : 'h-[calc(100%-3.5rem-env(safe-area-inset-top))]',
@@ -163,6 +169,11 @@ export function Panel({
         motion,
         placement,
       )}
+      onPointerOver={(e) => {
+        if (e.pointerType !== 'touch') onPoint?.(leadsTo(e.target));
+      }}
+      onPointerLeave={() => onPoint?.(null)}
+      onFocus={(e) => onPoint?.(leadsTo(e.target))}
       onWheel={(e) => {
         if (halfOpen && e.deltaY > 0 && allowed.includes('large')) setDetent('large');
       }}
@@ -243,6 +254,15 @@ export function Panel({
       </div>
     </div>
   );
+}
+
+/** The route of the row under `target`, or of the first one in the card around it. */
+function leadsTo(target: EventTarget): string | null {
+  if (!(target instanceof Element)) return null;
+  const row =
+    target.closest<HTMLElement>('[data-leads-to]') ??
+    target.closest('[data-slot="card"]')?.querySelector<HTMLElement>('[data-leads-to]');
+  return row?.dataset.leadsTo ?? null;
 }
 
 function EntryState({

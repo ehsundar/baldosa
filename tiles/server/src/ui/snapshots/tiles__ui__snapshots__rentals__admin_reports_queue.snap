@@ -20,7 +20,7 @@ expression: "checked(reports::list_screen(\"/admin/reports\",\n&[report_row(\"op
       "rows": [
         {
           "title": "Ana's bakery",
-          "subtitle": "A scam or spam · 30 Nov 2026 · Ben",
+          "subtitle": "A scam or spam · 30 Nov 2026",
           "leading": {
             "type": "icon",
             "icon": "flag"

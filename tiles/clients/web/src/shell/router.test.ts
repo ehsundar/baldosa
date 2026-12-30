@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Entry } from './navigator';
-import { Router, URL_UPDATE_THROTTLE_MS, readRoute } from './router';
+import { Router, adminSite, URL_UPDATE_THROTTLE_MS, readRoute } from './router';
 
 function fakeHistory(path: string, search = '') {
   const loc = { pathname: path, search, hash: '' };
@@ -164,4 +164,10 @@ describe('a tap beside a sheet', () => {
     expect(tapBesideSheet(false, open)).toBe(true);
     expect(closeAll).toHaveBeenCalledTimes(1);
   });
+});
+
+it('sends the admin to the admin site, but not for a sheet about one picture', () => {
+  expect(adminSite('/admin')).toBe('/admin/tiles');
+  expect(adminSite('/admin/listings/1/hide')).toBeNull();
+  expect(adminSite('/me')).toBeNull();
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  nudgeInto,
   TAP_ZOOM_DP,
   drawingBufferSize,
   firstViewScale,
@@ -81,5 +82,28 @@ describe('a tap on the wall', () => {
     expect(390 / firstViewScale(390)).toBeCloseTo(3.3, 1);
     expect(firstViewScale(1440)).toBeGreaterThan(firstViewScale(390));
     expect(tapOpens(firstViewScale(320))).toBe(true);
+  });
+});
+
+describe('the tile the arrow keys are on', () => {
+  const size = { width: 1000, height: 800 };
+  const edges = { top: 96, right: 24, bottom: 24, left: 24 };
+
+  it('leaves the wall where it is while the tile is in view', () => {
+    expect(nudgeInto({ x: -0.5, y: -0.5 }, 100, size, edges)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('moves the wall just far enough otherwise', () => {
+    // Its right edge would be at 1050; 976 is as far as it may go.
+    expect(nudgeInto({ x: 4.5, y: 0 }, 100, size, edges).x).toBeCloseTo(0.74);
+    // Under the bar at the top.
+    expect(nudgeInto({ x: 0, y: -3.5 }, 100, size, edges).y).toBeCloseTo(-0.46);
+    // A panel takes the right side.
+    expect(nudgeInto({ x: 1, y: 0 }, 100, size, { ...edges, right: 464 }).x).toBeCloseTo(1.64);
+  });
+
+  it('keeps the start of a tile that is larger than what is left', () => {
+    const by = nudgeInto({ x: 0, y: 0 }, 1200, size, edges);
+    expect(by.x).toBeCloseTo((500 - 24) / 1200);
   });
 });

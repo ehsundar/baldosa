@@ -24,6 +24,7 @@ import {
 import { ApiClient, CLIENT_ID, type Me, type SessionUser } from '../api';
 import { withBase, scopedHistory, scopedLocation } from '../base-path';
 import { authUrls, env, loadClientConfig, type ClientConfig } from '../config';
+import { KEY_ZOOM_FACTOR } from '../grid/input';
 import { formatDeepLink, parseDeepLinkPath } from '../grid/deeplink';
 import { FIXTURE_API_BASE, FIXTURE_MAX_SIZE, FixtureWorld } from '../grid/fixture';
 import type { Tile } from '../grid/math';
@@ -37,9 +38,11 @@ import { makeSignIn, signInHref } from '../islands/SignIn';
 import { TilePreview } from '../islands/TilePreview';
 import { AuthController } from './auth';
 import { Covers, type ReportCover } from './covers';
+import { finalCrop, type Crop } from '../islands/media/crop';
+import { cropBitmap, type Decoded } from '../islands/media/decode';
 import { deviceDrafts } from './hang/draft';
 import { HangFlow, type HangRules, type HangState } from './hang/flow';
-import { isPriceOf, lightFor, newPictureTile, upTile } from './light';
+import { cardTile, DIM_POINTED, isPriceOf, lightFor, newPictureTile, upTile } from './light';
 import { setWelcomed, WELCOME_TICK_MS, WelcomeClock, welcomed } from './welcome-clock';
 import {
   Navigator,
@@ -51,7 +54,7 @@ import {
   type WallPort,
 } from './navigator';
 import { ReportedPictures, reportedSheet, shownAnyway } from './reported';
-import { Router } from './router';
+import { Router, adminSite } from './router';
 import { DEFAULT_THEME, storeTheme, storedTheme } from './theme';
 import { buiMajor, loadTileSheet } from './tile-sheet';
 
@@ -144,6 +147,13 @@ export interface ShellSnapshot {
   readonly welcomeWords: Screen | null;
 }
 
+/** The pointer stays this long on a card before the wall flies to its tile. */
+const POINT_MS = 150;
+const NO_FREE_TILE: Toast = {
+  text: 'No free tile around here. Move the wall a little.',
+  tone: 'neutral',
+};
+
 const NO_HANG: HangState = { step: null, tile: null, draft: null };
 
 /** UI the controller cannot draw itself (the view owns the dialog). */
@@ -220,6 +230,12 @@ export class ShellController {
   private litFor = '';
   private shownDraft: Blob | null = null;
   private celebrated = '';
+  /** What the wall shows of a picture that is being framed, and whether it is drawing one now. */
+  private framing: { readonly image: Decoded; readonly crop: Crop } | null = null;
+  private redrawing = false;
+  /** The tile of the card that is pointed at. */
+  private pointed: Tile | null = null;
+  private pointing: ReturnType<typeof setTimeout> | null = null;
   /** The last price shown was the draft's: "You're on the wall" is about it. */
   private upIsDraft = false;
   private stats: Stats | null = null;
@@ -388,6 +404,10 @@ export class ShellController {
     this.hang = null;
     this.litFor = '';
     this.shownDraft = null;
+    this.framing = null;
+    this.pointed = null;
+    if (this.pointing !== null) clearTimeout(this.pointing);
+    this.pointing = null;
     this.unreadPoller?.stop();
     this.unreadPoller = null;
     this.stats?.dispose();
@@ -451,6 +471,13 @@ export class ShellController {
       },
       ...(local ? { local } : {}),
       takeRoute: (route) => this.takeRoute(route),
+      leaveFor: (route) => {
+        const site = adminSite(route);
+        // From the address bar, it would come straight back here with Back.
+        if (site && location.pathname === withBase(route)) location.replace(site);
+        else if (site) location.assign(site);
+        return site !== null;
+      },
       loadTile: async (tile) => {
         const wall = this.wall;
         const info = wall ? await wall.tileAt(tile, TILE_CHUNK_WAIT_MS) : null;
@@ -570,6 +597,8 @@ export class ShellController {
   openTab(route: string | null): void {
     const nav = this.navigator;
     if (!nav) return;
+    // Out of putting up a picture; what is framed waits as a draft.
+    this.hang?.close();
     if (route === null) {
       nav.closeAll();
       return;
@@ -708,11 +737,7 @@ export class ShellController {
     this.navigator?.closeAll();
     this.wall?.select(null, false);
     if (this.chooseSaved(tile)) return;
-    if (!this.hang?.start(tile))
-      this.ports.toast({
-        text: 'No free tile around here. Move the wall a little.',
-        tone: 'neutral',
-      });
+    if (!this.hang?.start(tile)) this.ports.toast(NO_FREE_TILE);
   }
 
   carryOn(): void {
@@ -746,6 +771,7 @@ export class ShellController {
       },
       isFree: (tile) => this.wall?.isFree(tile) ?? null,
       findFree: (from, skip) => this.wall?.findFree(from, { skip }) ?? null,
+      oneStep: () => this.wideQuery?.matches ?? false,
       onChange: (hang) => {
         if (hang.step?.at === 'frame') this.stats?.recordOnce('tiles.picture_chosen');
         this.set({ hang });
@@ -762,21 +788,32 @@ export class ShellController {
     const route = this.navigator?.top?.route ?? null;
     const up = upTile(route);
     if (!up) this.upIsDraft = isPriceOf(route, hang.draft);
-    if (hang.draft && hang.draft.picture !== this.shownDraft) {
+    const oneStep = this.wideQuery?.matches ?? false;
+    const framing = hang.step?.at === 'frame' && oneStep ? hang.step : null;
+    if (framing) {
+      this.shownDraft = null;
+      this.followFrame(framing);
+    } else if (hang.draft && hang.draft.picture !== this.shownDraft) {
       const { picture } = hang.draft;
       this.shownDraft = picture;
-      wall.setDraft(() =>
+      const image = () =>
         createImageBitmap(picture, {
           resizeWidth: wall.draftPx,
           resizeHeight: wall.draftPx,
           resizeQuality: 'high',
-        }),
-      );
-    } else if (!hang.draft && !up && this.shownDraft) {
+        });
+      // Straight from its frame the wall shows it already.
+      if (this.framing) void wall.redrawDraft(image);
+      else wall.setDraft(image);
+    } else if (!hang.draft && !up && (this.shownDraft || this.framing)) {
       this.shownDraft = null;
       wall.setDraft(null);
     }
-    const light = lightFor(hang, route, (t) => wall.isFree(t), this.upIsDraft);
+    if (!framing) this.framing = null;
+    if (!route || hang.step) this.pointed = null;
+    const light =
+      lightFor(hang, route, (t) => wall.isFree(t), this.upIsDraft, oneStep) ??
+      (this.pointed ? { tile: this.pointed, dim: DIM_POINTED, raised: true } : null);
     wall.setSpotlight(light);
     const tile = light ? `${light.tile.x},${light.tile.y}` : '';
     if (light && tile !== this.litFor) wall.show(light.tile);
@@ -791,6 +828,72 @@ export class ShellController {
     } else if (!up) {
       this.celebrated = '';
     }
+  }
+
+  /** The tile on the wall follows the picture in the panel, one drawing at a time. */
+  private followFrame(now: { readonly image: Decoded; readonly crop: Crop }): void {
+    if (this.framing?.image === now.image && this.framing.crop === now.crop) return;
+    // Another picture altogether: not the old one until the new one is there.
+    if (this.framing?.image !== now.image) this.wall?.setDraft(null);
+    this.framing = { image: now.image, crop: now.crop };
+    if (!this.redrawing) void this.redraw();
+  }
+
+  private async redraw(): Promise<void> {
+    this.redrawing = true;
+    try {
+      for (let drawn = null; this.framing && this.framing !== drawn;) {
+        drawn = this.framing;
+        const { wall } = this;
+        const { image } = drawn;
+        const crop = finalCrop(drawn.crop, image, this.rules.minCropPx);
+        await wall?.redrawDraft(() => cropBitmap(image, crop, wall.draftPx));
+      }
+    } finally {
+      this.redrawing = false;
+    }
+  }
+
+  /** The pointer is on something in the panel that leads to `route` (`null`: on nothing). */
+  pointAt(route: string | null): void {
+    const own = this.navigator?.top?.route.split('?')[0] === MY_TILES_ROUTE;
+    const tile = own && this.snapshot.wide ? cardTile(route) : null;
+    if (this.pointing !== null) clearTimeout(this.pointing);
+    this.pointing = null;
+    if (tile?.x === this.pointed?.x && tile?.y === this.pointed?.y) return;
+    // Not every card the pointer passes on its way.
+    this.pointing = setTimeout(() => {
+      this.pointing = null;
+      this.pointed = tile;
+      this.light();
+    }, POINT_MS);
+  }
+
+  /** A picture dropped on the window: it goes on the free tile under it, or on one nearby. */
+  dropPicture(file: File, x: number, y: number): void {
+    const { step, tile } = this.hang?.current ?? NO_HANG;
+    if (!this.hang || step?.at === 'sign_in' || step?.at === 'sending') return;
+    this.closeWelcome();
+    if (!step || !tile || step.at === 'free') {
+      this.navigator?.closeAll();
+      this.wall?.select(null, false);
+      const under = this.wall?.tileUnder(x, y) ?? null;
+      const free = under && this.wall?.isFree(under) === true ? under : null;
+      if (!this.hang.start(free ?? tile ?? this.wall?.findFree(under) ?? null)) {
+        this.ports.toast(NO_FREE_TILE);
+        return;
+      }
+    }
+    void this.hang.choose(file);
+  }
+
+  /** The buttons at the wall's corner. */
+  zoomIn(): void {
+    this.wall?.zoomBy(KEY_ZOOM_FACTOR);
+  }
+
+  zoomOut(): void {
+    this.wall?.zoomBy(1 / KEY_ZOOM_FACTOR);
   }
 
   /** One question at a time, and one more when something changed meanwhile: the last answer is the newest. */
@@ -943,6 +1046,7 @@ export class ShellController {
 
   private readonly handleWideChange = (): void => {
     this.set({ wide: this.wideQuery?.matches ?? true });
+    this.pointed = null;
     this.syncStack();
   };
 

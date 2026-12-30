@@ -80,7 +80,12 @@ pub static ROUTES: &[ScreenRoute] = &[
     ScreenRoute {
         pattern: "/admin",
         access: Access::Admin,
-        build: admin::build_home,
+        build: admin::today::build,
+    },
+    ScreenRoute {
+        pattern: "/admin/people/{id}/so-far",
+        access: Access::Admin,
+        build: admin::so_far::build,
     },
     ScreenRoute {
         pattern: "/admin/users",
@@ -160,6 +165,14 @@ pub fn long_day(t: OffsetDateTime) -> String {
     t.to_offset(time::UtcOffset::UTC)
         .format(format_description!("[day padding:none] [month repr:long]"))
         .unwrap_or_default()
+}
+
+/// Today as a heading, e.g. `Monday 29 March`.
+pub fn day_and_month(t: OffsetDateTime) -> String {
+    t.format(format_description!(
+        "[weekday] [day padding:none] [month repr:long]"
+    ))
+    .unwrap_or_default()
 }
 
 /// A day beside its name, e.g. `Mon 12 April` (UTC).

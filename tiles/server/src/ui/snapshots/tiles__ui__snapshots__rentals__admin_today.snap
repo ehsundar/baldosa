@@ -1,0 +1,155 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(today::screen(&config(),\n&[report_row(\"open\", \"visible\"), report_row(\"open\", \"hidden\")], true,\n&[Lit { x: 3, y: -1, title: \"Pots by Leila\".into(), image_id: id(701), }],\ntrue, now,))"
+---
+{
+  "bui": "1.8",
+  "id": "admin",
+  "route": "/admin",
+  "title": "Today",
+  "presentation": "push",
+  "refresh": {
+    "on_appear": true,
+    "keys": [
+      "admin:reports"
+    ]
+  },
+  "body": [
+    {
+      "type": "text",
+      "text": "Monday 29 March",
+      "style": "caption",
+      "tone": "secondary"
+    },
+    {
+      "type": "section",
+      "title": "Needs you",
+      "children": [
+        {
+          "type": "row",
+          "title": "Ana's bakery",
+          "subtitle": "Reported: a scam or spam",
+          "leading": {
+            "type": "image",
+            "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-0000000002bc/256.webp",
+            "alt": "",
+            "large": true
+          },
+          "trailing": {
+            "type": "value",
+            "value": {
+              "type": "datetime",
+              "value": "2026-11-30T09:00:00Z",
+              "style": "relative"
+            }
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/reports/01930000-0000-7000-8000-000000000258"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Ana's bakery",
+          "subtitle": "Reported: a scam or spam",
+          "leading": {
+            "type": "icon",
+            "icon": "flag"
+          },
+          "trailing": {
+            "type": "value",
+            "value": {
+              "type": "datetime",
+              "value": "2026-11-30T09:00:00Z",
+              "style": "relative"
+            }
+          },
+          "action": {
+            "type": "navigate",
+            "route": "/admin/reports/01930000-0000-7000-8000-000000000258"
+          }
+        },
+        {
+          "type": "button",
+          "label": "All reports",
+          "style": "plain",
+          "action": {
+            "type": "navigate",
+            "route": "/admin/reports"
+          }
+        },
+        {
+          "type": "embed",
+          "id": "asked-for-coins",
+          "route": "/admin/~store/waiting",
+          "fallback": {
+            "type": "text",
+            "text": "Who asked for coins can’t be shown right now.",
+            "style": "caption",
+            "tone": "secondary"
+          }
+        },
+        {
+          "type": "embed",
+          "id": "wrote-to-us",
+          "route": "/admin/~messaging/waiting",
+          "fallback": {
+            "type": "text",
+            "text": "Who wrote to us can’t be shown right now.",
+            "style": "caption",
+            "tone": "secondary"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "New on the wall today",
+      "children": [
+        {
+          "type": "pictures",
+          "items": [
+            {
+              "image": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-0000000002bd/256.webp",
+              "title": "Pots by Leila",
+              "action": {
+                "type": "navigate",
+                "route": "/~tiles/@3,-1"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "This week",
+      "children": [
+        {
+          "type": "embed",
+          "id": "this-week",
+          "route": "/admin/~stats/week",
+          "fallback": {
+            "type": "text",
+            "text": "This week’s numbers can’t be shown right now.",
+            "style": "caption",
+            "tone": "secondary"
+          }
+        }
+      ]
+    }
+  ],
+  "footer": [
+    {
+      "type": "button",
+      "label": "Make a code",
+      "style": "secondary",
+      "action": {
+        "type": "navigate",
+        "route": "/admin/~store/wallet/vouchers/new",
+        "presentation": "sheet"
+      },
+      "icon": "ticket"
+    }
+  ]
+}

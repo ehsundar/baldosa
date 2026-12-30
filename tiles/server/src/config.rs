@@ -478,6 +478,9 @@ pub struct ApiLimits {
     pub idempotency_ttl_secs: u64,
     pub idempotency_claim_secs: u64,
     pub idempotency_sweep_secs: u64,
+    /// "Today" in the admin.
+    pub today_reports: u32,
+    pub today_pictures: u32,
     pub search_query_max: u32,
 }
 
@@ -674,7 +677,7 @@ impl Config {
         if api_ok(&self.limits.api).is_err() {
             return invalid(
                 "limits.api: idempotency_key_max_bytes, idempotency_ttl_secs, idempotency_claim_secs, \
-                 idempotency_sweep_secs and search_query_max must be positive",
+                 idempotency_sweep_secs, today_reports, today_pictures and search_query_max must be positive",
             );
         }
         let rate = &self.limits.rate;
@@ -948,6 +951,8 @@ fn api_ok(api: &ApiLimits) -> Result<(), ()> {
         || api.idempotency_ttl_secs == 0
         || api.idempotency_claim_secs == 0
         || api.idempotency_sweep_secs == 0
+        || api.today_reports == 0
+        || api.today_pictures == 0
         || api.search_query_max == 0
     {
         Err(())

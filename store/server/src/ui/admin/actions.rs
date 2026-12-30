@@ -264,7 +264,7 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
             .await
             {
                 Ok(v) => Ok(
-                    done(format!("Voucher {} created.", v.code.unwrap_or_default())).then(
+                    done(format!("{} is ready.", v.code.unwrap_or_default())).then(
                         Action::navigate_as(
                             format!("/admin/wallet/vouchers/{}", v.id),
                             Presentation::Replace,
@@ -273,7 +273,7 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
                 ),
                 Err(VoucherError::Invalid { field, message }) => Err(invalid(field, message)),
                 Err(VoucherError::CodeTaken) => {
-                    Err(invalid("code", "A voucher with this code already exists."))
+                    Err(invalid("code", "There is a code like this already."))
                 }
                 Err(VoucherError::Wallet(WalletError::IdempotencyConflict)) => Err(refused(
                     "idempotency_conflict",
@@ -286,7 +286,7 @@ pub async fn run(ctx: &Ctx, action_id: &str, p: Params) -> Result<ActionResult, 
         "admin.voucher.disable" => {
             let v = id(&p, "id")?;
             vouchers::disable(ctx.db(), actor, v).await?;
-            Ok(done("Voucher disabled."))
+            Ok(done("The code stopped working."))
         }
         "admin.request.give" | "admin.request.decline" => {
             let amount = match action_id {

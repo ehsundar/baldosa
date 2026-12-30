@@ -42,6 +42,7 @@ import {
   TAP_ZOOM_DP,
   TAP_ZOOM_REPEAT_MS,
   firstViewScale,
+  nudgeInto,
   summariseFrameTimes,
   tapOpens,
 } from './view';
@@ -162,6 +163,8 @@ export class Wall {
   private insets = { right: 0, bottom: 0 };
   private touched = false;
   private hoverPoint: { x: number; y: number } | null = null;
+  /** The tile the arrow keys are on, until the pointer moves or the keyboard goes elsewhere. */
+  private cursor: Tile | null = null;
   /** The tile lifting (or settling back), and how far: 0 flat … 1 lifted. */
   private liftTile: Tile | null = null;
   private liftAmount = 0;
@@ -255,12 +258,19 @@ export class Wall {
       },
       onHover: (point) => {
         this.hoverPoint = point;
+        if (point) this.cursor = null;
+        this.requestFrame();
+      },
+      onStep: (dx, dy) => this.step(dx, dy),
+      onEnter: () => this.openCursor(),
+      onBlur: () => {
+        this.cursor = null;
         this.requestFrame();
       },
     });
     renderer.onRestored = () => {
       this.images.cancelAll();
-      this.uploadDraft();
+      void this.uploadDraft();
       this.requestFrame();
       this.scheduleWanted();
     };
@@ -320,6 +330,70 @@ export class Wall {
     if (light && moved > 1 && this.camera.viewportSize.width > 1) this.show(light.tile);
   }
 
+  /** Larger or smaller around the middle of what is not covered. */
+  zoomBy(factor: number): void {
+    const { width, height } = this.cssSize;
+    this.camera.animateZoom(
+      factor,
+      (width - this.insets.right) / 2,
+      (height - this.insets.bottom) / 2,
+      performance.now(),
+    );
+    this.touched = true;
+    this.requestFrame();
+    this.scheduleWanted();
+  }
+
+  /** The tile under a point of the wall (dp from its top left). */
+  tileUnder(x: number, y: number): Tile | null {
+    const bounds = this.world?.bounds;
+    if (!bounds || !(this.cssSize.width > 0)) return null;
+    const hit = hitTest(bounds, this.camera.camera, this.cssSize, x, y);
+    return { x: hit.x, y: hit.y };
+  }
+
+  /** The keyboard goes one tile further, from the open tile or the middle of the view. */
+  private step(dx: number, dy: number): boolean {
+    const bounds = this.world?.bounds;
+    const camera = this.camera.target;
+    if (!bounds || !tapOpens(camera.scale)) return false;
+    const from =
+      this.cursor ??
+      this.selected ??
+      canonical(
+        bounds,
+        Math.floor(camera.x - this.insets.right / 2 / camera.scale) - dx,
+        Math.floor(camera.y - this.insets.bottom / 2 / camera.scale) - dy,
+      );
+    this.cursor = canonical(bounds, from.x + dx, from.y + dy);
+    this.hoverPoint = null;
+    this.touched = true;
+    const by = nudgeInto(this.nearestRel(bounds, camera, this.cursor), camera.scale, this.cssSize, {
+      top: CURSOR_TOP_DP,
+      left: CURSOR_EDGE_DP,
+      right: this.insets.right + CURSOR_EDGE_DP,
+      bottom: this.insets.bottom + CURSOR_EDGE_DP,
+    });
+    if (by.x !== 0 || by.y !== 0)
+      this.camera.animateTo(
+        { x: camera.x + by.x, y: camera.y + by.y, scale: camera.scale },
+        performance.now(),
+      );
+    this.requestFrame();
+    this.scheduleWanted();
+    return true;
+  }
+
+  /** Enter: what a tap on it does. */
+  private openCursor(): boolean {
+    const tile = this.cursor;
+    if (!tile) return false;
+    if (this.opts.onTap?.()) return true;
+    this.cursor = null;
+    this.select(tile, true);
+    return true;
+  }
+
   /** Puts one tile in the spotlight, or gives it back to the selected tile. */
   setSpotlight(light: Spotlight | null): void {
     this.spotlight = light;
@@ -336,7 +410,17 @@ export class Wall {
   setDraft(image: (() => Promise<ImageBitmap>) | null): void {
     this.draftImage = image;
     this.draftKey = image ? `draft-${(this.drafts += 1)}` : null;
-    this.uploadDraft();
+    void this.uploadDraft();
+  }
+
+  /** The same draft, framed differently: the old look stays until the new one is there. */
+  async redrawDraft(image: () => Promise<ImageBitmap>): Promise<void> {
+    if (!this.draftKey) {
+      this.setDraft(image);
+      return;
+    }
+    this.draftImage = image;
+    await this.uploadDraft();
   }
 
   /**
@@ -384,15 +468,15 @@ export class Wall {
     // A lost context keeps nothing; the draft goes back when it is restored.
     if (!key || this.draftLoading === key || this.renderer.lost) return;
     if (!this.renderer.hasImage(this.draftLevel, imageKey(key, this.draftLevel)))
-      this.uploadDraft();
+      void this.uploadDraft();
   }
 
-  private uploadDraft(): void {
+  private async uploadDraft(): Promise<void> {
     const key = this.draftKey;
     const level = this.draftLevel;
     if (!key || !this.draftImage) return;
     this.draftLoading = key;
-    void this.draftImage().then(
+    await this.draftImage().then(
       (bitmap) => {
         if (this.draftLoading === key) this.draftLoading = null;
         if (this.disposed || key !== this.draftKey) bitmap.close();
@@ -400,6 +484,7 @@ export class Wall {
         this.requestFrame();
       },
       (err: unknown) => {
+        if (this.draftLoading === key) this.draftLoading = null;
         console.warn('tiles: the draft could not be drawn', err);
       },
     );
@@ -892,7 +977,8 @@ export class Wall {
     const dt = this.liftTime === null ? 0 : now - this.liftTime;
     this.liftTime = now;
     const point = tapOpens(camera.scale) ? this.hoverPoint : null;
-    const hit = point ? hitTest(bounds, camera, this.cssSize, point.x, point.y) : null;
+    const { cursor } = this;
+    const hit = cursor ?? (point ? hitTest(bounds, camera, this.cssSize, point.x, point.y) : null);
     const lit = this.spot?.light.tile;
     const under = hit && !(lit?.x === hit.x && lit.y === hit.y) ? { x: hit.x, y: hit.y } : null;
     const sameTile =
@@ -930,9 +1016,10 @@ export class Wall {
       ...this.looks(tile, lod),
       scale: 1 + (HOVER_SCALE - 1) * eased,
       shadow: eased,
+      ring: cursor ? eased : 0,
     };
-    // Under dimmed lights a tile lifts as dark as it lies there.
-    return { input: this.dimNow < 1 ? null : input, animating };
+    // Under dimmed lights a tile lifts as dark as it lies there, but the keyboard's is always seen.
+    return { input: this.dimNow < 1 && !cursor ? null : input, animating };
   }
 
   /** The colour and pictures of what is on `tile` (canonical). */
@@ -1121,6 +1208,9 @@ export class Wall {
   }
 }
 
+/** How close to the edges the keyboard's tile stands, and to the top, where the bar is (dp). */
+const CURSOR_EDGE_DP = 24;
+const CURSOR_TOP_DP = 96;
 /** Duration of the lift (and of settling back), in ms. */
 const LIFT_MS = 120;
 /** How much stronger the glow is when a picture has just gone up. */

@@ -314,6 +314,12 @@ Wheel input on the web: a mouse wheel, trackpad pinch (ctrl+wheel) and Cmd or Ct
 pointer; a plain two-finger trackpad scroll pans. Zoom is `exp(−deltaY × k)`: `k = 0.002` per pixel for
 wheels and scrolls, `k = 0.01` for a trackpad pinch, whose deltas are much smaller.
 
+Keys on the web, with the wall focused: the arrows step from tile to tile (the tile stands out with a gold ring, and the wall moves as little as it must to show it),
+Enter opens it, Escape closes. Shift with an arrow, or arrows from too far out to tell tiles apart, move the wall.
+
+On a wide screen a bar replaces the dock: Wall and My tiles on the left, coins and the person on the right, zoom buttons and "Put up a picture" below. A picture can
+be dropped on the wall; it is framed in the panel, and the tile follows. Pointing at a picture in *My tiles* takes the wall to it.
+
 ### 7.3 Memory budget (client)
 
 | Cache | Bound |

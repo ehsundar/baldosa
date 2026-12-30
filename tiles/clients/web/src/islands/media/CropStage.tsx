@@ -38,11 +38,12 @@ interface Geometry {
   readonly top: number;
 }
 
-function geometryOf(el: HTMLElement | null): Geometry | null {
+/** `bare`: the stage is the square, nothing around it. */
+function geometryOf(el: HTMLElement | null, bare: boolean): Geometry | null {
   const w = el?.clientWidth ?? 0;
   const h = el?.clientHeight ?? 0;
   if (!(w > 0 && h > 0)) return null;
-  const view = Math.min(w, h) * (1 - 2 * STAGE_MARGIN);
+  const view = Math.min(w, h) * (bare ? 1 : 1 - 2 * STAGE_MARGIN);
   return { view, left: (w - view) / 2, top: (h - view) / 2 };
 }
 
@@ -54,6 +55,7 @@ export function CropStage({
   label,
   className,
   stageRef,
+  bare = false,
   ...rest
 }: {
   image: Decoded;
@@ -63,6 +65,8 @@ export function CropStage({
   label: string;
   className?: string;
   stageRef?: (el: HTMLCanvasElement | null) => void;
+  /** Shows only what stays, up to the edges. */
+  bare?: boolean;
   'aria-describedby'?: string;
 }) {
   const stage = useRef<HTMLCanvasElement | null>(null);
@@ -93,7 +97,7 @@ export function CropStage({
 
   useEffect(() => {
     const canvas = stage.current;
-    const g = geometryOf(canvas);
+    const g = geometryOf(canvas, bare);
     if (!canvas || !g) return;
     const dpr = window.devicePixelRatio || 1;
     const w = canvas.clientWidth;
@@ -113,6 +117,7 @@ export function CropStage({
       image.width * k,
       image.height * k,
     );
+    if (bare) return;
     const r = g.view * CORNER;
     ctx.fillStyle = SHADE;
     ctx.beginPath();
@@ -125,10 +130,10 @@ export function CropStage({
     ctx.beginPath();
     ctx.roundRect(g.left - o, g.top - o, g.view + EDGE_PX, g.view + EDGE_PX, r + o);
     ctx.stroke();
-  }, [crop, image, el, size]);
+  }, [crop, image, el, size, bare]);
 
   const pan = (dx: number, dy: number) => {
-    const g = geometryOf(stage.current);
+    const g = geometryOf(stage.current, bare);
     if (!g) return;
     onCrop((c) =>
       panCrop(c, -viewToSource(c, g.view, dx), -viewToSource(c, g.view, dy), image, minCropPx),
@@ -137,7 +142,7 @@ export function CropStage({
 
   /** Zooms by `factor` around a point of the stage (CSS px from its top left), else the centre. */
   const zoomBy = (factor: number, at?: { x: number; y: number }) => {
-    const g = geometryOf(stage.current);
+    const g = geometryOf(stage.current, bare);
     if (!g) return;
     onCrop((c) => {
       const anchor = at ? sourcePoint(c, g.view, at.x - g.left, at.y - g.top) : undefined;
@@ -203,7 +208,7 @@ export function CropStage({
         pointers.current.delete(e.pointerId);
       }}
       onKeyDown={(e) => {
-        const g = geometryOf(stage.current);
+        const g = geometryOf(stage.current, bare);
         if (!g) return;
         const step = g.view * (e.shiftKey ? KEY_PAN_FAST : KEY_PAN);
         const moves: Record<string, [number, number]> = {

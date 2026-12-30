@@ -1,5 +1,5 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AdminApp, navFor, parseRegistry, parseSection, probe, type RegisteredApp } from './admin';
 
 const apps: RegisteredApp[] = [
@@ -112,6 +112,49 @@ describe('admin site', () => {
     await waitFor(() => {
       expect(calls).toContain('/auth/admin/v1/ui/screens/admin');
     });
+  });
+
+  it('shows a part of another app and follows its links there', async () => {
+    history.replaceState(null, '', '/admin/tiles');
+    const calls: string[] = [];
+    const shown = (id: string, title: string, body: unknown[]) =>
+      json(200, { bui: '1.8', id, route: '/admin', title, presentation: 'push', body });
+    const link = (title: string, route: string) => ({
+      type: 'row',
+      title,
+      action: { type: 'navigate', route },
+    });
+    const base = fakeFetch(calls);
+    const f: typeof fetch = (input, init) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      const fallback = { type: 'text', text: 'Not now' };
+      if (url === '/tiles/api/v1/ui/screens/admin') {
+        const embed = (route: string) => ({ type: 'embed', route, fallback });
+        const body = [embed('/admin/~platform/waiting'), embed('/admin/~cms/waiting')];
+        return Promise.resolve(shown('today', 'Today', body));
+      }
+      if (url === '/auth/admin/v1/ui/screens/admin/waiting')
+        return Promise.resolve(
+          shown('waiting', 'Waiting', [
+            link('Leila', '/admin/~platform/users'),
+            link('Her tile', '/~tiles/@3,1'),
+          ]),
+        );
+      return base(input, init);
+    };
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    render(<AdminApp config={{ basePath: '/admin/', version: 'test', fetchFn: f }} />);
+    // An app they may not see leaves the line that says so.
+    expect(await screen.findByText('Not now')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: /Her tile/ }));
+    await waitFor(() => {
+      expect(open).toHaveBeenCalledWith('/tiles/@3,1', '_blank', expect.anything());
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Leila/ }));
+    await waitFor(() => {
+      expect(location.pathname).toBe('/admin/platform/users');
+    });
+    open.mockRestore();
   });
 
   it('asks a signed-out person to sign in', async () => {

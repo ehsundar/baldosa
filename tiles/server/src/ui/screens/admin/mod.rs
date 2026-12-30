@@ -1,19 +1,23 @@
 //! The admin area (`tiles/docs/api.md` §3.1): admin only (403 for members), served to every platform.
+//! `/admin` is [`today`].
 
 pub mod audit;
 pub mod hide;
 pub mod reports;
+pub mod so_far;
+pub mod today;
 pub mod users;
 pub mod wallet;
 pub mod world;
 
-use bui::{Key, Screen, build::*};
-use futures::future::BoxFuture;
+use bui::{Key, build::*};
+use bui_server::admin::in_app;
+use tiles_core::grid::format_deep_link;
 use uuid::Uuid;
 
 use crate::{
-    error::ApiError,
-    ui::{RouteParams, UiCtx},
+    auth::session::APP, config::Config, error::ApiError, repo::listings::Lit, ui::RouteParams,
+    ui::screens::my_tiles::picture_url,
 };
 
 /// `admin:users`, `admin:audit`.
@@ -31,57 +35,29 @@ pub fn uuid_param(p: &RouteParams, name: &str) -> Result<Uuid, ApiError> {
     p.path(name)?.parse().map_err(|_| ApiError::NotFound)
 }
 
+/// Pictures on the wall, each leading to its tile there, also where another app embeds them (ADR-0072).
+fn on_the_wall(config: &Config, lit: &[Lit]) -> Pictures {
+    let urls = config.into();
+    pictures(lit.iter().map(|l| {
+        picture(
+            picture_url(&urls, l.image_id),
+            l.title.clone(),
+            Action::navigate(in_app(APP, &format_deep_link(l.x, l.y, None))),
+        )
+    }))
+}
+
 /// Baldosa's section of the admin site (ADR-0024, `bui_server::admin`): what its navigation offers.
 /// A new admin screen gets its entry here, next to the screen.
 pub fn admin_section() -> bui_server::admin::Section {
     bui_server::admin::Section::new("tiles", "Baldosa")
         .icon(Icon::Grid)
-        .entry("Overview", "/admin", Icon::Admin)
+        .entry("Today", "/admin", Icon::Admin)
         .entry("Users", "/admin/users", Icon::User)
         .entry("Wallet", "/admin/wallet", Icon::Wallet)
         .entry("Reports", "/admin/reports", Icon::Flag)
         .entry("World", "/admin/world", Icon::Grid)
         .entry("Audit log", "/admin/audit", Icon::History)
-}
-
-pub fn build_home<'a>(_: &'a UiCtx, _: &'a RouteParams) -> BoxFuture<'a, Result<Screen, ApiError>> {
-    Box::pin(async move { Ok(home()) })
-}
-
-/// `/admin`.
-pub fn home() -> Screen {
-    Screen::push("admin", "/admin").title("Admin").body(ui![
-        section(
-            "Members and coins",
-            ui![
-                row("Users")
-                    .icon(Icon::User)
-                    .subtitle("Search, grant coins, suspend")
-                    .action(Action::navigate("/admin/users")),
-                row("Wallet")
-                    .icon(Icon::Wallet)
-                    .subtitle("Holds and rentals whose coins need attention")
-                    .action(Action::navigate("/admin/wallet")),
-                row("Reports")
-                    .icon(Icon::Flag)
-                    .subtitle("Member reports: hide or unhide listings")
-                    .action(Action::navigate("/admin/reports")),
-                row("World")
-                    .icon(Icon::Grid)
-                    .subtitle("Bounds and growth")
-                    .action(Action::navigate("/admin/world")),
-                row("Audit log")
-                    .icon(Icon::History)
-                    .subtitle("Every admin action")
-                    .action(Action::navigate("/admin/audit")),
-            ]
-        ),
-        caption(
-            "Coins live in the platform wallet: balances, history and vouchers are in the store's \
-             admin. Background work (schedules, retries, dead letters) is in the admin site's Bus \
-             section.",
-        ),
-    ])
 }
 
 #[cfg(test)]

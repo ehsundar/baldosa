@@ -136,3 +136,11 @@ export class Router {
     return shellSearch(this.deps.location.search);
   }
 }
+
+/**
+ * Where the admin's own pages are: the admin site (ADR-0024), whose "Today" also shows what waits in other
+ * apps. Its sheets about one picture (`/admin/listings/…/hide`) stay on the wall.
+ */
+export function adminSite(route: string): string | null {
+  return route === '/admin' ? '/admin/tiles' : null;
+}

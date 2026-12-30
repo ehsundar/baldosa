@@ -1,0 +1,24 @@
+# A person's copy of what they wrote to us (ADR-0067). Visitors get none: anybody can type an address.
+id = "platform.contact-copy"
+name = "We got your message"
+category = "transactional"
+channels = ["inbox", "email"]
+senders = ["messaging"]
+link = "{{contact_url}}"
+why = "You get this because you wrote to us."
+
+# What they wrote.
+[[params]]
+name = "words"
+type = "text"
+max_len = 2000
+lines = true
+
+# The form, to write again.
+[[params]]
+name = "contact_url"
+type = "url"
+
+[sample]
+words = "My tile looks blurry on my sister's phone.\nIs it the picture or the phone?"
+contact_url = "https://baldosa.app/tiles/contact"

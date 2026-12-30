@@ -454,11 +454,6 @@ mod coins {
         assert!(json.contains("Your passes") && !json.contains("Buy passes"));
     }
 
-    #[test]
-    fn admin_home() {
-        insta::assert_json_snapshot!(checked(admin::home()));
-    }
-
     fn ana(active: bool) -> UserSummary {
         UserSummary {
             id: id(1),
@@ -599,12 +594,12 @@ mod rentals {
     use crate::{
         passes::PassBalance,
         repo::{
-            listings::OwnListing,
+            listings::{Lit, OwnListing},
             rentals::{MyTile, Rental},
             reports::Report,
         },
         ui::screens::{
-            admin::{reports, world},
+            admin::{reports, so_far, today, world},
             first_tile, my_tiles, rent, report, tile,
         },
     };
@@ -962,14 +957,45 @@ mod rentals {
             listing_moderation: moderation.into(),
             owner_id: id(1),
             owner_name: "Ana Pérez".into(),
-            reporter_id: Some(id(2)),
+            image_id: Some(id(700)),
+            link_url: Some("https://bakery.example/".into()),
+            up_since: Some(datetime!(2026-11-03 09:00 UTC)),
+            first_tile: true,
+            shown: moderation == "visible",
             kind: "scam".into(),
-            reporter_name: "Ben".into(),
             reason: "The link goes to a spam site.".into(),
             status: status.into(),
             created_at: datetime!(2026-11-30 09:00 UTC),
             resolved_at: None,
         }
+    }
+
+    #[test]
+    fn admin_today() {
+        let now = datetime!(2027-03-29 09:00 UTC);
+        insta::assert_json_snapshot!(checked(today::screen(
+            &config(),
+            &[report_row("open", "visible"), report_row("open", "hidden")],
+            true,
+            &[Lit {
+                x: 3,
+                y: -1,
+                title: "Pots by Leila".into(),
+                image_id: id(701),
+            }],
+            true,
+            now,
+        )));
+        insta::assert_json_snapshot!(
+            "admin_today_quiet",
+            checked(today::screen(&config(), &[], false, &[], false, now))
+        );
+    }
+
+    #[test]
+    fn admin_so_far() {
+        let since = datetime!(2027-03-13 09:00 UTC);
+        insta::assert_json_snapshot!(checked(so_far::screen(&config(), id(2), Some(since), &[])));
     }
 
     #[test]
@@ -988,16 +1014,17 @@ mod rentals {
 
     #[test]
     fn admin_report_open() {
-        insta::assert_json_snapshot!(checked(reports::detail_screen(&report_row(
-            "open", "visible"
-        ))));
+        insta::assert_json_snapshot!(checked(reports::detail_screen(
+            &config(),
+            &report_row("open", "visible")
+        )));
     }
 
     #[test]
     fn admin_report_resolved_hidden() {
         let mut r = report_row("resolved", "hidden");
         r.resolved_at = Some(datetime!(2026-11-30 10:00 UTC));
-        insta::assert_json_snapshot!(checked(reports::detail_screen(&r)));
+        insta::assert_json_snapshot!(checked(reports::detail_screen(&config(), &r)));
     }
 
     #[test]

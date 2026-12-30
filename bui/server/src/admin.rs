@@ -182,6 +182,18 @@ pub fn view_permission(app: &str) -> String {
     format!("{app}.admin.view")
 }
 
+/// The route of `app`'s admin screen `rest` (`/wallet/requests`, or nothing for its home), for a link or an
+/// `embed` in another app's admin screen (ADR-0072): `/admin/~store/wallet/requests`. The admin site asks that
+/// app with that app's permissions; nothing else understands it.
+pub fn elsewhere(app: &str, rest: &str) -> String {
+    format!("{ROUTE_PREFIX}/~{app}{rest}")
+}
+
+/// A place in `app` itself (`/@3,1` on Baldosa's wall), from an admin screen that another app embeds.
+pub fn in_app(app: &str, route: &str) -> String {
+    format!("/~{app}{route}")
+}
+
 /// `/admin` or `/admin/…` (with an optional query).
 pub fn is_admin_route(route: &str) -> bool {
     let path = route.split('?').next().unwrap_or(route);

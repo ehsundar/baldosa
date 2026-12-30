@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inApp, inward, mountOf, outward, type Mount } from './mounts';
+import { elsewhere, elsewhereInApp, inApp, inward, mountOf, outward, type Mount } from './mounts';
 
 const tiles: Mount = {
   id: 'tiles',
@@ -35,5 +35,20 @@ describe('mounts', () => {
     expect(outward(tiles, '/administer')).toBeNull();
     expect(outward(tiles, '/tile/1/2')).toBeNull();
     expect(inApp(tiles, '/tile/1/2')).toBe('/tiles/tile/1/2');
+  });
+
+  it('finds another app by its id', () => {
+    const all = [tiles, cms];
+    expect(elsewhere(all, tiles, '/admin/~cms/pages?q=a')).toEqual({
+      mount: cms,
+      route: '/admin/pages?q=a',
+    });
+    expect(elsewhere(all, tiles, '/admin/~cms')).toEqual({ mount: cms, route: '/admin' });
+    expect(elsewhere(all, tiles, '/admin/~gone/pages')).toBeNull();
+    expect(elsewhere(all, tiles, '/admin/pages')).toBeNull();
+    expect(elsewhere(all, tiles, '/~cms/pages')).toBeNull();
+    expect(elsewhereInApp(all, '/~cms/pages')).toBe('/c/pages');
+    expect(elsewhereInApp(all, '/~gone/pages')).toBeNull();
+    expect(elsewhereInApp(all, '/tile/1/2')).toBeNull();
   });
 });

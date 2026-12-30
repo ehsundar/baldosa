@@ -1,6 +1,6 @@
 ---
 source: tiles/server/src/ui/snapshots.rs
-expression: "checked(reports::detail_screen(&report_row(\"open\", \"visible\")))"
+expression: "checked(reports::detail_screen(&config(), &report_row(\"open\", \"visible\")))"
 ---
 {
   "bui": "1.8",
@@ -17,72 +17,55 @@ expression: "checked(reports::detail_screen(&report_row(\"open\", \"visible\")))
   },
   "body": [
     {
-      "type": "key_value",
-      "items": [
-        {
-          "label": "Listing",
-          "value": {
-            "type": "text",
-            "value": "Ana's bakery"
-          }
-        },
-        {
-          "label": "Owner",
-          "value": {
-            "type": "text",
-            "value": "Ana Pérez"
-          }
-        },
-        {
-          "label": "Reported by",
-          "value": {
-            "type": "text",
-            "value": "Ben"
-          }
-        },
-        {
-          "label": "Reported",
-          "value": {
-            "type": "datetime",
-            "value": "2026-11-30T09:00:00Z",
-            "style": "date_time"
-          }
-        },
-        {
-          "label": "Status",
-          "value": {
-            "type": "text",
-            "value": "Open"
-          }
-        },
-        {
-          "label": "Listing visibility",
-          "value": {
-            "type": "text",
-            "value": "Visible"
-          }
-        }
-      ]
+      "type": "image",
+      "url": "http://localhost:9000/baldosa-public/tiles/i/01930000-0000-7000-8000-0000000002bc/256.webp",
+      "aspect": "square",
+      "alt": "The picture “Ana's bakery”"
     },
     {
-      "type": "section",
+      "type": "text",
+      "text": "Ana's bakery",
+      "style": "title",
+      "tone": "default"
+    },
+    {
+      "type": "text",
+      "text": "By Ana Pérez, their first tile, up since 3 November",
+      "style": "caption",
+      "tone": "secondary"
+    },
+    {
+      "type": "banner",
+      "tone": "neutral",
       "title": "A scam or spam",
-      "children": [
-        {
-          "type": "text",
-          "text": "The link goes to a spam site.",
-          "style": "body",
-          "tone": "default"
-        }
-      ]
+      "text": "“The link goes to a spam site.”"
+    },
+    {
+      "type": "text",
+      "text": "Reported on 30 November.",
+      "style": "caption",
+      "tone": "secondary"
     },
     {
       "type": "section",
       "children": [
         {
           "type": "row",
-          "title": "Owner",
-          "subtitle": "Ana Pérez",
+          "title": "https://bakery.example/",
+          "subtitle": "Open it before you decide",
+          "leading": {
+            "type": "icon",
+            "icon": "external"
+          },
+          "action": {
+            "type": "open_url",
+            "url": "https://bakery.example/"
+          }
+        },
+        {
+          "type": "row",
+          "title": "Ana Pérez",
+          "subtitle": "Whose picture it is",
           "leading": {
             "type": "icon",
             "icon": "user"
@@ -91,33 +74,11 @@ expression: "checked(reports::detail_screen(&report_row(\"open\", \"visible\")))
             "type": "navigate",
             "route": "/admin/users/01930000-0000-7000-8000-000000000001"
           }
-        },
-        {
-          "type": "row",
-          "title": "Reporter",
-          "subtitle": "Ben",
-          "leading": {
-            "type": "icon",
-            "icon": "user"
-          },
-          "action": {
-            "type": "navigate",
-            "route": "/admin/users/01930000-0000-7000-8000-000000000002"
-          }
         }
       ]
     }
   ],
   "footer": [
-    {
-      "type": "button",
-      "label": "Take it off the wall",
-      "style": "destructive",
-      "action": {
-        "type": "navigate",
-        "route": "/admin/listings/01930000-0000-7000-8000-0000000001f4/hide"
-      }
-    },
     {
       "type": "button",
       "label": "It’s fine, leave it up",
@@ -128,8 +89,16 @@ expression: "checked(reports::detail_screen(&report_row(\"open\", \"visible\")))
         "params": {
           "report_id": "01930000-0000-7000-8000-000000000258"
         }
-      },
-      "icon": "check"
+      }
+    },
+    {
+      "type": "button",
+      "label": "Take it off the wall",
+      "style": "destructive",
+      "action": {
+        "type": "navigate",
+        "route": "/admin/listings/01930000-0000-7000-8000-0000000001f4/hide"
+      }
     }
   ]
 }

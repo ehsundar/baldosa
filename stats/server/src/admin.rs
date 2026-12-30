@@ -1,6 +1,6 @@
 //! Stats' section of the admin site (ADR-0024): "How it's going". It needs `stats.admin.view` and has no actions.
 
-use bui::{Icon, Screen, SquaresStyle, build::*};
+use bui::{Action, Icon, Screen, SquaresStyle, build::*};
 use time::{Date, macros::format_description};
 
 use crate::{
@@ -46,6 +46,37 @@ pub async fn build(state: &AppState) -> Result<Screen, ApiError> {
     Ok(screen(&n, shown.first_days))
 }
 
+/// `/admin/week`: the week's three numbers, for Baldosa's "Today" (ADR-0072).
+pub async fn build_week(state: &AppState) -> Result<Screen, ApiError> {
+    let db = &state.db;
+    Ok(week_screen(
+        numbers::went_up(db).await?,
+        numbers::came_down(db).await?,
+        numbers::counted(db, events::NEW_PEOPLE).await?,
+    ))
+}
+
+fn week_screen(up: Week, down: Week, people: Week) -> Screen {
+    Screen::push("stats_week", "/admin/week")
+        .title("This week")
+        .body(ui![
+            on_the_wall(up, down, people),
+            button(
+                "How it\u{2019}s going",
+                Action::navigate(bui_server::admin::elsewhere(crate::auth::APP, ""))
+            )
+            .plain(),
+        ])
+}
+
+fn on_the_wall(up: Week, down: Week, people: Week) -> bui::Stats {
+    stats([
+        week(up, "tile went up", "tiles went up"),
+        week(down, "came down", "came down"),
+        week(people, "new person", "new people"),
+    ])
+}
+
 /// The page (pure).
 pub fn screen(n: &Numbers, first_days: i32) -> Screen {
     let mut body = ui![
@@ -56,11 +87,7 @@ pub fn screen(n: &Numbers, first_days: i32) -> Screen {
         section(
             "This week",
             ui![
-                stats([
-                    week(n.up, "tile went up", "tiles went up"),
-                    week(n.down, "came down", "came down"),
-                    week(n.people, "new person", "new people"),
-                ]),
+                on_the_wall(n.up, n.down, n.people),
                 stats([
                     week(n.visits, "visit to the wall", "visits to the wall"),
                     week(n.opened, "tile opened", "tiles opened"),

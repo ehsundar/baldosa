@@ -111,6 +111,7 @@ key and its value). Worker settings that are not caps (lease, retries, WebP qual
 | Stored action results (idempotency) | **1 day**, swept hourly; an unfinished claim is released after **60 s** |
 | Admin user search query | ≤ **100** chars (a longer `?q=` is a 404) |
 | Published chunk document | < 256 KB (≈ 1 024 tiles × ~200 B) |
+| Reports / pictures on the admin's "Today" (`api.today_reports`, `today_pictures`; the second also for a person's tiles so far) | **5** / **6** | screen |
 
 **CMS** (`cms/server/config/default.toml`, `[limits.content]`, [CMS](../../cms/docs/cms.md)):
 

@@ -2,6 +2,7 @@
 //! publisher. Listing content itself is written by the M2+ writers.
 
 use sqlx::PgExecutor;
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 /// Bumps `rev` of the given listings and returns `(id, new rev)`. A new `rev` gives the tile detail a
@@ -307,7 +308,7 @@ pub struct OwnListing {
 pub async fn archived_of(
     db: impl PgExecutor<'_>,
     owner: Uuid,
-    now: time::OffsetDateTime,
+    now: OffsetDateTime,
     limit: i64,
 ) -> Result<Vec<OwnListing>, sqlx::Error> {
     sqlx::query_as!(
@@ -349,5 +350,66 @@ pub async fn ids_of(conn: &mut sqlx::PgConnection, owner: Uuid) -> Result<Vec<Uu
         owner
     )
     .fetch_all(conn)
+    .await
+}
+
+/// A picture that is on the wall (as in the view `public_tiles`), for the admin's screens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Lit {
+    pub x: i32,
+    pub y: i32,
+    pub title: String,
+    pub image_id: Uuid,
+}
+
+/// Pictures on tiles taken since `since`, the newest first, without `samples`' ones.
+pub async fn new_since(
+    db: impl PgExecutor<'_>,
+    since: OffsetDateTime,
+    samples: Uuid,
+    limit: i64,
+) -> Result<Vec<Lit>, sqlx::Error> {
+    sqlx::query_as!(
+        Lit,
+        r#"SELECT r.x, r.y, l.title, i.id AS image_id
+             FROM rentals r
+             JOIN listings l ON l.id = r.listing_id AND l.moderation = 'visible'
+             JOIN members m ON m.user_id = l.owner_id AND m.suspended_at IS NULL
+             LEFT JOIN people p ON p.id = l.owner_id
+             JOIN listing_images li ON li.listing_id = l.id AND li.position = 0
+             JOIN images i ON i.id = li.image_id AND i.status = 'ready'
+            WHERE r.status = 'active' AND r.period @> now() AND p.status IS DISTINCT FROM 'suspended'
+              AND lower(r.period) >= $1 AND r.renter_id <> $2
+            ORDER BY lower(r.period) DESC, r.id LIMIT $3"#,
+        since,
+        samples,
+        limit
+    )
+    .fetch_all(db)
+    .await
+}
+
+/// What `owner` has on the wall now, the newest first.
+pub async fn on_the_wall_of(
+    db: impl PgExecutor<'_>,
+    owner: Uuid,
+    limit: i64,
+) -> Result<Vec<Lit>, sqlx::Error> {
+    sqlx::query_as!(
+        Lit,
+        r#"SELECT r.x, r.y, l.title, i.id AS image_id
+             FROM rentals r
+             JOIN listings l ON l.id = r.listing_id AND l.moderation = 'visible'
+             JOIN members m ON m.user_id = l.owner_id AND m.suspended_at IS NULL
+             LEFT JOIN people p ON p.id = l.owner_id
+             JOIN listing_images li ON li.listing_id = l.id AND li.position = 0
+             JOIN images i ON i.id = li.image_id AND i.status = 'ready'
+            WHERE r.status = 'active' AND r.period @> now() AND p.status IS DISTINCT FROM 'suspended'
+              AND r.renter_id = $1
+            ORDER BY lower(r.period) DESC, r.id LIMIT $2"#,
+        owner,
+        limit
+    )
+    .fetch_all(db)
     .await
 }

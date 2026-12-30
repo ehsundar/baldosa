@@ -46,7 +46,7 @@ import { useConfirm } from './confirm';
 import { useThemeStyle } from './theme';
 import { showToast } from './toast';
 import { normaliseBase, stripBase, withBase } from './base-path';
-import { inApp, inward, mountOf, outward, type Mount } from './mounts';
+import { elsewhere, elsewhereInApp, inApp, inward, mountOf, outward, type Mount } from './mounts';
 import { unreadLabel, useUnread, type InboxOptions, type Unread } from './inbox';
 import {
   canGoBack,
@@ -445,17 +445,23 @@ export function BuiApp({ config }: { config: AppConfig }) {
   /** The host a mounted app's screens get: its routes translated, its API, its invalidation keys. */
   const mountedHost = useCallback(
     (mount: Mount): BuiHost => {
-      const shellRoute = (route: string) => outward(mount, route);
+      const shellRoute = (route: string) => {
+        const other = elsewhere(mounts, mount, route);
+        return other ? outward(other.mount, other.route) : outward(mount, route);
+      };
       const mountApi = clientFor(mount);
       return {
         ...host,
         async navigate(route, presentation) {
           const r = shellRoute(route);
-          if (r === null) host.openUrl(inApp(mount, route));
+          if (r === null) host.openUrl(elsewhereInApp(mounts, route) ?? inApp(mount, route));
           else await host.navigate(r, presentation);
         },
         async fetchScreen(route) {
-          const res = await mountApi.screen(route);
+          const other = elsewhere(mounts, mount, route);
+          const res = other
+            ? await clientFor(other.mount).screen(other.route)
+            : await mountApi.screen(route);
           if (res.kind !== 'screen') throw new DocumentError('Unexpected 304.');
           return res.screen;
         },

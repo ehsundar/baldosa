@@ -3,6 +3,7 @@
 //! | Route | Shows |
 //! |---|---|
 //! | `/admin/contact` | Waiting ones, the oldest first, then answered ones |
+//! | `/admin/waiting` | The waiting ones as rows, for Baldosa's "Today" (ADR-0072) |
 //! | `/admin/contact/{id}` | One: their words, what they said about their screen and browser, and the answer |
 //!
 //! | Action | Does |
@@ -76,6 +77,34 @@ pub async fn contact_list(ctx: &Ctx) -> Result<Screen, ApiError> {
     }
     Ok(Screen::push("messaging_admin_contact", "/admin/contact")
         .title("Write to us")
+        .refresh_on([super::key()])
+        .body(body))
+}
+
+/// `/admin/waiting`: who waits for an answer, for another app's admin screen (ADR-0072).
+pub async fn waiting(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let rows: Vec<_> = contact::list(ctx.db(), ctx.config().limits.admin.page_size)
+        .await?
+        .iter()
+        .filter(|c| c.answered_at.is_none())
+        .map(|c| {
+            row("Somebody wrote to us")
+                .icon(Icon::Mail)
+                .subtitle(format!("\u{201c}{}\u{201d}", preview(&c.body)))
+                .trailing_value(when(c.created_at))
+                .action(Action::navigate(bui_server::admin::elsewhere(
+                    crate::auth::APP,
+                    &format!("/contact/{}", c.id),
+                )))
+        })
+        .collect();
+    let body = if rows.is_empty() {
+        ui![caption("No messages are waiting.")]
+    } else {
+        ui![list(rows)]
+    };
+    Ok(Screen::push("messaging_admin_waiting", "/admin/waiting")
+        .title("Waiting for an answer")
         .refresh_on([super::key()])
         .body(body))
 }

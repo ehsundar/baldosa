@@ -1,7 +1,8 @@
 /**
  * Pointer, wheel and keyboard input for the wall (tiles/docs/grid-and-rendering.md §4, §7.1): drag and
  * touch pan with inertia, pinch and wheel / trackpad zoom at the pointer, taps (a drag beyond a few dp
- * is a pan, never a tap), arrows to pan and +/- to zoom.
+ * is a pan, never a tap), arrows to step from tile to tile (with Shift, or from too far away to tell
+ * tiles apart: to pan), Enter to open the tile and +/- to zoom.
  */
 import type { CameraController } from './camera';
 
@@ -24,6 +25,13 @@ export const KEY_PAN_FRACTION = 0.2;
 /** +/- zoom by this factor. */
 export const KEY_ZOOM_FACTOR = Math.SQRT2;
 
+const STEPS: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
 export interface InputCallbacks {
   /** The camera changed (or started moving); schedule a frame. */
   readonly onChange: () => void;
@@ -36,6 +44,12 @@ export interface InputCallbacks {
    * pressed, or a finger resting on the wall (until it starts a pan, a pinch or lifts off).
    */
   readonly onHover?: (point: { x: number; y: number } | null) => void;
+  /** An arrow key: one tile that way. `false` when tiles are too small to step to; the wall pans. */
+  readonly onStep?: (dx: number, dy: number) => boolean;
+  /** Enter on the tile that was stepped to. */
+  readonly onEnter?: () => boolean;
+  /** The wall no longer has the keyboard. */
+  readonly onBlur?: () => void;
   readonly now?: () => number;
 }
 
@@ -69,6 +83,7 @@ export class WallInput {
     el.addEventListener('pointerleave', this.onPointerLeave);
     el.addEventListener('wheel', this.onWheel, { passive: false });
     el.addEventListener('keydown', this.onKeyDown);
+    el.addEventListener('blur', this.onBlur);
   }
 
   dispose(): void {
@@ -80,6 +95,7 @@ export class WallInput {
     el.removeEventListener('pointerleave', this.onPointerLeave);
     el.removeEventListener('wheel', this.onWheel);
     el.removeEventListener('keydown', this.onKeyDown);
+    el.removeEventListener('blur', this.onBlur);
     if (this.wheelTimer !== null) clearTimeout(this.wheelTimer);
   }
 
@@ -261,8 +277,21 @@ export class WallInput {
     this.cb.onChange();
   };
 
+  private readonly onBlur = (): void => {
+    this.cb.onBlur?.();
+  };
+
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     if (e.altKey || e.metaKey || e.ctrlKey) return;
+    const towards = STEPS[e.key];
+    if (towards && !e.shiftKey && this.cb.onStep?.(towards[0], towards[1])) {
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Enter' && !e.repeat && this.cb.onEnter?.()) {
+      e.preventDefault();
+      return;
+    }
     const vp = this.camera.viewportSize;
     const step = Math.min(vp.width, vp.height) * KEY_PAN_FRACTION;
     const now = this.now();

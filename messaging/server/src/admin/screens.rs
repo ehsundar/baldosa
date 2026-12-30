@@ -16,6 +16,7 @@ pub async fn build(
     let segments: Vec<&str> = path.trim_matches('/').split('/').collect();
     match segments.as_slice() {
         ["admin"] => overview(ctx).await,
+        ["admin", "waiting"] => super::contact::waiting(ctx).await,
         ["admin", "contact"] => super::contact::contact_list(ctx).await,
         ["admin", "contact", id] => super::contact::detail(ctx, id).await,
         ["admin", "messages"] => super::messages::messages_list(ctx, query).await,

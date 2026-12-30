@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.x, r.y, l.title, i.id AS image_id\n             FROM rentals r\n             JOIN listings l ON l.id = r.listing_id AND l.moderation = 'visible'\n             JOIN members m ON m.user_id = l.owner_id AND m.suspended_at IS NULL\n             LEFT JOIN people p ON p.id = l.owner_id\n             JOIN listing_images li ON li.listing_id = l.id AND li.position = 0\n             JOIN images i ON i.id = li.image_id AND i.status = 'ready'\n            WHERE r.status = 'active' AND r.period @> now() AND p.status IS DISTINCT FROM 'suspended'\n              AND r.renter_id = $1\n            ORDER BY lower(r.period) DESC, r.id LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "x"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "rentals",
+            "name": "y"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "image_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "images",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7c49118a0d2562884b57e9271777fa600dcdfd98859d11b6382f0e47397b8552"
+}

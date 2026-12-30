@@ -279,7 +279,8 @@ state only and has no action.
 An `embed` inside embedded content renders its fallback (one level only). The client shows a skeleton while it
 loads and the `fallback` on any failure (404, network, invalid document); a refetched host screen refetches
 the embed and keeps the old content meanwhile. Actions inside embedded content are the host's: `navigate`
-routes resolve in the host app, `call`/`submit` go to the host's API. Its main use is content from the CMS
+routes resolve in the host app, `call`/`submit` go to the host's API. In the admin site a route `/admin/~<app>/…` is another
+app's admin screen, to embed or to link to, and `/~<app>/…` a place in that app itself ([ADR-0072](../../docs/adr/0072-admin-screens-lead-to-other-apps.md)); a screen made to be embedded there writes its links that way. Its main use is content from the CMS
 through the gateway's `/pages/` mount (`/pages/blocks/listing-tips`, [CMS](../../cms/docs/cms.md)).
 
 #### Icons

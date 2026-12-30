@@ -125,6 +125,18 @@ export async function cropPicture(img: Decoded, crop: Crop, maxPx: number): Prom
   return toBlob(canvas, 'image/jpeg', REENCODE_QUALITY);
 }
 
+/** The cropped square at `px × px`, for the wall to draw. */
+export async function cropBitmap(img: Decoded, crop: Crop, px: number): Promise<ImageBitmap> {
+  const canvas = makeCanvas(px, px);
+  const ctx = canvas.getContext('2d') as
+    CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!ctx) throw new Error('No 2D canvas.');
+  ctx.fillStyle = PAPER;
+  ctx.fillRect(0, 0, px, px);
+  ctx.drawImage(img.source, crop.x, crop.y, crop.size, crop.size, 0, 0, px, px);
+  return await createImageBitmap(canvas);
+}
+
 /** An object URL of the cropped square at `px × px` (revoke it when done). */
 export async function cropThumbnail(img: Decoded, crop: Crop, px: number): Promise<string> {
   const canvas = makeCanvas(px, px);

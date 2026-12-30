@@ -1,0 +1,25 @@
+# The answer to what somebody wrote to us (ADR-0067), written in the admin. A visitor gets it at the address they left.
+id = "platform.contact-answer"
+name = "Our answer"
+category = "transactional"
+channels = ["email"]
+senders = ["messaging"]
+link = "{{contact_url}}"
+to_address = true
+why = "You get this because you wrote to us."
+
+# The answer.
+[[params]]
+name = "answer"
+type = "text"
+max_len = 2000
+lines = true
+
+# The form, to write again.
+[[params]]
+name = "contact_url"
+type = "url"
+
+[sample]
+answer = "It is the phone: older ones show a smaller copy first.\nGive it a second and it gets sharp."
+contact_url = "https://baldosa.app/tiles/contact"

@@ -198,7 +198,20 @@ async fn asking_tells_whoever_answers_and_the_answer_brings_coins(pool: PgPool) 
     let req = Request::get(format!("/v1/ui/screens/admin/wallet/requests/{id}"));
     let (status, v) = call(&pool, req, boss, ADMIN, Body::empty()).await;
     assert_eq!(status, StatusCode::OK, "{v}");
-    assert!(v.to_string().contains("Photos of the kiln"), "{v}");
+    let v = v.to_string();
+    assert!(v.contains("Photos of the kiln"), "{v}");
+    assert!(
+        v.contains(&format!("/admin/~tiles/people/{sam}/so-far")),
+        "{v}"
+    );
+    // Baldosa's "Today" shows the store's own list of who waits, to whoever may see the store's admin.
+    let waiting = || Request::get("/v1/ui/screens/admin/waiting");
+    let (_, v) = call(&pool, waiting(), boss, ADMIN, Body::empty()).await;
+    let link = format!("/admin/~store/wallet/requests/{id}");
+    assert!(v.to_string().contains(&link), "{v}");
+    let baldosas = "tiles.admin.*";
+    let (status, _) = call(&pool, waiting(), boss, baldosas, Body::empty()).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
     let none = admin_act(&pool, boss, "admin.request.give", json!({ "id": id })).await;
     assert_eq!(none["status"], "invalid", "{none}");
     let answer = json!({ "id": id, "amount": "30", "note": "Enjoy" });
@@ -207,6 +220,8 @@ async fn asking_tells_whoever_answers_and_the_answer_brings_coins(pool: PgPool) 
     // A second answer changes nothing.
     let twice = admin_act(&pool, boss, "admin.request.give", answer).await;
     assert_eq!(twice["code"], "answered", "{twice}");
+    let (_, v) = call(&pool, waiting(), boss, ADMIN, Body::empty()).await;
+    assert!(v.to_string().contains("Nobody is asking"), "{v}");
 
     let home = screen(&pool, sam, "/coins").await;
     assert!(

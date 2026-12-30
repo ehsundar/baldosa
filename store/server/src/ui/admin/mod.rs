@@ -12,6 +12,7 @@
 //! | `/admin/invoices` | newest invoices |
 //! | `/admin/wallet` | coins issued, held, spent; the ledger check |
 //! | `/admin/wallet/accounts?q`, `/admin/wallet/accounts/{user}` | find a person; their history; grant coins |
+//! | `/admin/waiting` | who asked for coins and waits, for Baldosa's "Today" (ADR-0072) |
 //! | `/admin/wallet/vouchers`, `…/new`, `…/{id}` | vouchers; create; disable |
 //! | `/admin/wallet/requests`, `…/{id}` | "Ask for coins": open first; give coins or not |
 //! | `/admin/wallet/holds?status` | apps' holds |
@@ -54,7 +55,7 @@ pub fn admin_section() -> bui_server::admin::Section {
         .entry("Wallet", "/admin/wallet", Icon::Wallet)
         .entry("Accounts", "/admin/wallet/accounts", Icon::User)
         .entry("Asked for coins", "/admin/wallet/requests", Icon::Mail)
-        .entry("Vouchers", "/admin/wallet/vouchers", Icon::Gift)
+        .entry("Codes", "/admin/wallet/vouchers", Icon::Gift)
         .entry("Holds", "/admin/wallet/holds", Icon::Lock)
 }
 
@@ -105,6 +106,7 @@ pub async fn build(
         ["admin", "wallet", "vouchers"] => voucher_list(ctx).await,
         ["admin", "wallet", "vouchers", "new"] => Ok(voucher_form(ctx)),
         ["admin", "wallet", "vouchers", id] => voucher(ctx, uuid(id)?).await,
+        ["admin", "waiting"] => waiting(ctx).await,
         ["admin", "wallet", "requests"] => request_list(ctx).await,
         ["admin", "wallet", "requests", id] => request(ctx, uuid(id)?).await,
         ["admin", "wallet", "holds"] => hold_list(ctx, q("status")).await,
@@ -1047,7 +1049,7 @@ async fn voucher_list(ctx: &Ctx) -> Result<Screen, ApiError> {
         .into_iter()
         .map(|v| {
             let state = if v.disabled_at.is_some() {
-                badge("Disabled", Tone::Neutral)
+                badge("Stopped", Tone::Neutral)
             } else if v.expires_at.is_some_and(|e| e <= OffsetDateTime::now_utc()) {
                 badge("Expired", Tone::Neutral)
             } else if v.redeemed_count >= v.max_redemptions {
@@ -1057,7 +1059,7 @@ async fn voucher_list(ctx: &Ctx) -> Result<Screen, ApiError> {
             };
             row(v.code.clone().unwrap_or_else(|| "(imported)".into()))
                 .subtitle(format!(
-                    "{} · {}/{} redeemed",
+                    "{} each · used by {} of {}",
                     currency::format(COIN, v.amount),
                     v.redeemed_count,
                     v.max_redemptions
@@ -1068,51 +1070,89 @@ async fn voucher_list(ctx: &Ctx) -> Result<Screen, ApiError> {
         .collect();
     Ok(
         Screen::push("store_admin_vouchers", "/admin/wallet/vouchers")
-            .title("Vouchers")
+            .title("Codes")
             .refresh_on([key()])
             .toolbar(ui![icon_button(
                 Icon::Add,
-                "New voucher",
+                "Make a code",
                 Action::navigate_as("/admin/wallet/vouchers/new", Presentation::Sheet)
             )])
             .body(ui![
-                list(rows).empty(empty_state("No vouchers yet").icon(Icon::Gift))
+                list(rows).empty(empty_state("No codes yet").icon(Icon::Gift))
             ]),
     )
 }
 
 fn voucher_form(ctx: &Ctx) -> Screen {
     let l = &ctx.config().limits.wallet;
+    let amounts = &ctx.config().coins.request_amounts;
+    let options = amounts
+        .iter()
+        .map(|n| {
+            option(n.to_string(), currency::format(COIN, *n)).shows(ui![caption(format!(
+                "Each person gets one tile for {n} days."
+            ))])
+        })
+        .collect();
+    let mut amount = choice("amount", "What each person gets", options)
+        .style(bui::ChoiceStyle::Segmented)
+        .required();
+    if let Some(n) = amounts.get(amounts.len() / 2) {
+        amount = amount.value(n.to_string());
+    }
     Screen::sheet("store_admin_voucher_new", "/admin/wallet/vouchers/new")
-        .title("New voucher")
+        .title("Make a code")
         .body(ui![form(
             "voucher",
             ui![
                 text_field("code", "Code")
-                    .help("Leave empty to generate one.")
+                    .help("Or leave it empty and we\u{2019}ll make one.")
                     .autocapitalise(bui::Autocapitalise::Characters)
                     .max_len(max(l.voucher_code_chars)),
-                text_field("amount", "Coins")
-                    .keyboard(bui::Keyboard::Number)
-                    .required(),
-                text_field("max_redemptions", "Redemptions")
+                amount,
+                text_field("max_redemptions", "How many people can use it")
                     .value("1")
                     .keyboard(bui::Keyboard::Number)
                     .required(),
-                text_field("days", "Days until it expires")
-                    .help("Empty: never.")
+                text_field("days", "Days until it stops working")
+                    .help("Empty: it always works.")
                     .keyboard(bui::Keyboard::Number),
-                text_field("note", "Note")
-                    .help("Only admins see it.")
+                text_field("note", "What it is for")
+                    .help("Only you see it.")
                     .max_len(max(l.memo_chars)),
             ]
         )
         .on_submit(Action::submit("admin.voucher.create"))])
         .footer(ui![button(
-            "Create",
+            "Make it",
             Action::submit_form("admin.voucher.create", "voucher")
         )
         .primary()])
+}
+
+/// What `v` can cost at most: "At most 600 coins: 20 people, one tile each for 30 days."
+fn at_most(v: &vouchers::Voucher) -> String {
+    let people = match v.max_redemptions {
+        1 => "one person".to_owned(),
+        n => format!("{n} people"),
+    };
+    format!(
+        "At most {}: {people}, one tile each for {}.",
+        currency::format(COIN, v.amount.saturating_mul(v.max_redemptions.into())),
+        match v.amount {
+            1 => "1 day".to_owned(),
+            n => format!("{n} days"),
+        }
+    )
+}
+
+/// Where somebody with the link types nothing: Baldosa's "Enter a code" with `code` filled in.
+fn code_link(ctx: &Ctx, code: &str) -> String {
+    format!(
+        "{}/{}/coins/code?code={code}",
+        super::origin(ctx.config()),
+        super::coins::HOST
+    )
 }
 
 async fn voucher(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
@@ -1130,36 +1170,46 @@ async fn voucher(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         ),
         ("Coins".to_owned(), DisplayValue::coins(v.amount)),
         (
-            "Redeemed".to_owned(),
+            "Used".to_owned(),
             DisplayValue::text(format!("{} of {}", v.redeemed_count, v.max_redemptions)),
         ),
-        ("Created".to_owned(), when(v.created_at)),
+        ("Made".to_owned(), when(v.created_at)),
     ];
     if let Some(e) = v.expires_at {
-        kv.push(("Expires".to_owned(), when(e)));
+        kv.push(("Works until".to_owned(), when(e)));
     }
     if let Some(d) = v.disabled_at {
-        kv.push(("Disabled".to_owned(), when(d)));
+        kv.push(("Stopped".to_owned(), when(d)));
     }
     let mut body: Vec<Component> = ui![key_value(kv)];
     if let Some(n) = &v.note {
         body.push(text(n.clone()).tone(TextTone::Secondary).into());
     }
-    if let Some(code) = &v.code {
-        body.push(
-            button("Copy code", Action::copy(code.clone(), "Code copied"))
-                .icon(Icon::Copy)
-                .into(),
-        );
+    let works = v.disabled_at.is_none()
+        && v.redeemed_count < v.max_redemptions
+        && v.expires_at.is_none_or(|e| e > OffsetDateTime::now_utc());
+    if works {
+        body.push(text(at_most(&v)).into());
+    }
+    if let Some(code) = v.code.as_ref().filter(|_| works) {
+        body.extend(ui![
+            button(
+                "Copy the link",
+                Action::copy(code_link(ctx, code), "Link copied")
+            )
+            .primary()
+            .icon(Icon::Copy),
+            button("Copy the code", Action::copy(code.clone(), "Code copied")),
+        ]);
     }
     if v.disabled_at.is_none() {
         body.push(
             button(
-                "Disable",
+                "Stop it",
                 Action::call("admin.voucher.disable").param("id", id.to_string()),
             )
             .destructive()
-            .confirm(confirm("Disable this voucher?", "Disable", "Cancel").destructive())
+            .confirm(confirm("Stop this code?", "Stop it", "Cancel").destructive())
             .into(),
         );
     }
@@ -1167,7 +1217,7 @@ async fn voucher(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
         "store_admin_voucher",
         format!("/admin/wallet/vouchers/{id}"),
     )
-    .title("Voucher")
+    .title("Code")
     .refresh_on([key()])
     .body(body))
 }
@@ -1212,13 +1262,55 @@ async fn request_list(ctx: &Ctx) -> Result<Screen, ApiError> {
     )
 }
 
+/// `/admin/waiting`: who asked for coins and waits, for another app's admin screen (ADR-0072).
+async fn waiting(ctx: &Ctx) -> Result<Screen, ApiError> {
+    let rows: Vec<_> = requests::list(ctx.db(), ctx.config().limits.admin.page_size)
+        .await?
+        .into_iter()
+        .filter(|r| r.status == "open")
+        .map(|r| {
+            let who = asker(&r);
+            row(format!("{who} asks for coins"))
+                .leading(bui::RowLeading::Avatar {
+                    name: who,
+                    url: None,
+                })
+                .subtitle(r.reason)
+                .trailing_value(DisplayValue::datetime(
+                    rfc3339(r.created_at),
+                    bui::DateStyle::Relative,
+                ))
+                .action(Action::navigate(bui_server::admin::elsewhere(
+                    crate::auth::APP,
+                    &format!("/wallet/requests/{}", r.id),
+                )))
+        })
+        .collect();
+    let body = if rows.is_empty() {
+        ui![caption("Nobody is asking for coins.")]
+    } else {
+        ui![list(rows)]
+    };
+    Ok(Screen::push("store_admin_waiting", "/admin/waiting")
+        .title("Asked for coins")
+        .refresh_on([key()])
+        .body(body))
+}
+
 async fn request(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
     let r = requests::get(ctx.db(), id)
         .await?
         .ok_or(ApiError::NotFound)?;
     let balance = wallet::ledger::balance_of(ctx.db(), r.user_id).await?;
     let mut body: Vec<Component> = ui![
-        text(r.reason.clone()),
+        text(format!("\u{201c}{}\u{201d}", r.reason)),
+        section(
+            "Their tiles so far",
+            ui![embed(
+                bui_server::admin::elsewhere(&r.app, &format!("/people/{}/so-far", r.user_id)),
+                caption("What they put up can\u{2019}t be shown right now."),
+            )]
+        ),
         key_value(vec![
             ("Asked".to_owned(), when(r.created_at)),
             ("Has now".to_owned(), DisplayValue::coins(balance)),
@@ -1268,7 +1360,7 @@ async fn request(ctx: &Ctx, id: Uuid) -> Result<Screen, ApiError> {
     body.push(form("request", ui![amount, note, id]).into());
     Ok(s.body(body).footer(ui![
         button(
-            "Give coins",
+            "Give the coins",
             Action::submit_form("admin.request.give", "request")
         )
         .primary(),

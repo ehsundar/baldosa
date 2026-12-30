@@ -72,6 +72,7 @@ The first time stats hears of the wall it asks what is up already (`stats.rental
 - **"How it's going"**, stats' section of the admin site (`/admin/stats`, `stats.admin.view`): who stayed, this week beside the week before, tiles
   going up in 14 days, how full the wall is. *Stayed* counts people whose first 30 days have ended, and of them those who kept a tile up, or put up
   another, after that.
+- **`/admin/week`**: the week's first three numbers, for Baldosa's "Today" ([ADR-0072](../../docs/adr/0072-admin-screens-lead-to-other-apps.md)).
 - **A person's own tile**: `/stats/tiles/{listing}` inside Baldosa, embedded in the tile's sheet. The gateway sends it to stats
   (`stats_screens` in `platform/caddy/snippets.caddy`). Whoever did not put the tile up gets 404. The numbers are of the picture, so they stay with it when it
   hangs again.

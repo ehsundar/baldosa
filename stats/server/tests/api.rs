@@ -373,6 +373,14 @@ async fn the_page_is_for_admins(db: PgPool) {
     let (status, body) = s.get(admin, page).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["title"], "How it's going");
+    let week = "/v1/ui/screens/admin/week";
+    let (status, body) = s.get(admin, week).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.to_string().contains("tiles went up"), "{body}");
+    assert_eq!(
+        s.get(member(Uuid::now_v7()), week).await.0,
+        StatusCode::FORBIDDEN
+    );
     assert_eq!(
         s.get(member(Uuid::now_v7()), page).await.0,
         StatusCode::FORBIDDEN

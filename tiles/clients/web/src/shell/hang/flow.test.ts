@@ -5,9 +5,12 @@ import type { Tile } from '../../grid/math';
 import { memoryDrafts, type Draft, type DraftStore } from './draft';
 import { BACK_WITHIN_MS, HangFlow, type HangPorts, type HangState } from './flow';
 
+const cropPicture = vi.hoisted(() => vi.fn());
+const closed = vi.hoisted(() => vi.fn());
 vi.mock('../../islands/media/decode', async (original) => ({
   ...(await original<object>()),
-  decodeImage: () => Promise.resolve({ width: 512, height: 512, source: null, close: vi.fn() }),
+  cropPicture,
+  decodeImage: () => Promise.resolve({ width: 512, height: 512, source: null, close: closed }),
 }));
 
 const tile: Tile = { x: 3, y: -4 };
@@ -66,6 +69,9 @@ beforeEach(() => {
   );
   run = vi.fn<HangPorts['run']>(() => Promise.resolve());
   signIn.mockClear();
+  cropPicture.mockReset();
+  closed.mockClear();
+  cropPicture.mockImplementation(() => Promise.resolve(new Blob(['cut'], { type: 'image/jpeg' })));
 });
 
 describe('hanging a picture', () => {
@@ -286,6 +292,117 @@ describe('hanging a picture', () => {
     answer(price);
     await sent;
     expect(run).not.toHaveBeenCalled();
+  });
+
+  describe('all in one step, where there is room', () => {
+    const wide = { oneStep: () => true };
+    const photo = new Blob([new Uint8Array(64)]);
+
+    it('needs a name, then goes straight on from the frame', async () => {
+      const flow = flowOf(wide);
+      flow.start(tile);
+      await flow.choose(photo);
+      expect(flow.current.step).toMatchObject({ at: 'frame' });
+      await flow.putUpFramed('  ');
+      expect(flow.current.step).toMatchObject({ at: 'frame', error: 'Give it a name first.' });
+      await flow.putUpFramed('Boat');
+      expect(flow.current.step).toEqual({ at: 'sign_in' });
+      expect(await drafts.load()).toMatchObject({ title: 'Boat', tile });
+      expect(states.some((s) => s.step?.at === 'place')).toBe(false);
+      // "Not now" leads back to the frame, not to a step this window does not have.
+      flow.back();
+      await vi.waitFor(() => {
+        expect(flow.current.step).toMatchObject({ at: 'frame' });
+      });
+    });
+
+    it('keeps what was framed when it is closed, unless they threw it away meanwhile', async () => {
+      const flow = flowOf(wide);
+      flow.start(tile);
+      await flow.choose(photo);
+      flow.back();
+      expect(flow.current.step).toBeNull();
+      await vi.waitFor(async () => {
+        expect(await drafts.load()).toMatchObject({ title: '', tile });
+      });
+      await flow.forget();
+
+      flow.start(tile);
+      await flow.choose(photo);
+      let cut: (b: Blob) => void = () => undefined;
+      cropPicture.mockImplementationOnce(() => new Promise((resolve) => (cut = resolve)));
+      flow.close();
+      // Signed out, say.
+      await flow.forget();
+      cut(new Blob(['cut']));
+      await Promise.resolve();
+      expect(flow.current.draft).toBeNull();
+      expect(await drafts.load()).toBeNull();
+    });
+
+    it('keeps the name with it, and does not touch another draft that waits', async () => {
+      await drafts.save(unfinished);
+      const flow = flowOf(wide);
+      await flow.restore();
+      flow.start(tile);
+      expect(flow.nameSoFar).toBe('');
+      await flow.choose(photo);
+      flow.type('Kite');
+      expect(await drafts.load()).toEqual(unfinished);
+      flow.close();
+      await vi.waitFor(async () => {
+        expect(await drafts.load()).toMatchObject({ title: 'Kite', documentId: null });
+      });
+      flow.carryOn();
+      expect(flow.nameSoFar).toBe('Kite');
+    });
+
+    it('is a draft as soon as it has a name, for a tab that is closed', async () => {
+      const flow = flowOf(wide);
+      flow.start(tile);
+      await flow.choose(photo);
+      await flow.rename('Boat');
+      expect(flow.current.step).toMatchObject({ at: 'frame' });
+      expect(await drafts.load()).toMatchObject({ title: 'Boat', tile });
+      // Framed as it was: not cut again.
+      cropPicture.mockClear();
+      await flow.putUpFramed('Boat');
+      expect(cropPicture).not.toHaveBeenCalled();
+    });
+
+    it('goes back to the picture there was when the next one is no good', async () => {
+      const flow = flowOf(wide);
+      flow.start(tile);
+      await flow.choose(photo);
+      await flow.choose(new Blob([new Uint8Array(1001)]));
+      expect(flow.current.step).toMatchObject({ at: 'problem', problem: 'large' });
+      flow.back();
+      expect(flow.current.step).toMatchObject({ at: 'frame' });
+    });
+
+    it('takes the newest of two pictures, whichever is read first', async () => {
+      const flow = flowOf(wide);
+      flow.start(tile);
+      const first = flow.choose(photo);
+      const second = flow.choose(photo);
+      await Promise.all([first, second]);
+      expect(flow.current.step).toMatchObject({ at: 'frame' });
+      expect(closed).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not send a draft again that is framed as it was', async () => {
+      user = 'ana';
+      await drafts.save(unfinished);
+      const flow = flowOf(wide);
+      await flow.restore();
+      flow.carryOn();
+      await vi.waitFor(() => {
+        expect(flow.current.step).toMatchObject({ at: 'frame' });
+      });
+      await flow.putUpFramed('Boat');
+      expect(cropPicture).not.toHaveBeenCalled();
+      expect(saves().map((c) => c[2])).toEqual(['key-1']);
+    });
   });
 
   describe('sending the picture itself', () => {

@@ -29,7 +29,7 @@ pub async fn insert(
         == 1)
 }
 
-/// A report with what the admin screens show about it.
+/// A report with what the admin screens show about it. Not who sent it: those screens never say.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Report {
     pub id: Uuid,
@@ -39,9 +39,13 @@ pub struct Report {
     pub listing_moderation: String,
     pub owner_id: Uuid,
     pub owner_name: String,
-    /// `None`: somebody who was not signed in.
-    pub reporter_id: Option<Uuid>,
-    pub reporter_name: String,
+    /// Whether people can see it: not hidden, its owner not suspended, its tile lit.
+    pub shown: bool,
+    /// The picture, its link, since when it is on the wall and whether its tile is its owner's first.
+    pub image_id: Option<Uuid>,
+    pub link_url: Option<String>,
+    pub up_since: Option<OffsetDateTime>,
+    pub first_tile: bool,
     /// What is wrong with it ([`crate::ui::screens::report::KINDS`]), and what they added.
     pub kind: String,
     pub reason: String,
@@ -60,14 +64,20 @@ pub async fn open(
     sqlx::query_as!(
         Report,
         r#"SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,
-                  l.owner_id, coalesce(o.display_name, 'Member') AS "owner_name!", r.reporter_id,
-                  CASE WHEN r.reporter_id IS NULL THEN 'Somebody who was not signed in'
-                       ELSE coalesce(u.display_name, 'Member') END AS "reporter_name!",
+                  l.owner_id, coalesce(o.display_name, 'Member') AS "owner_name!",
+                  EXISTS (SELECT 1 FROM public_tiles s WHERE s.listing_id = l.id) AS "shown!",
+                  i.id AS "image_id?", l.link_url, t.up_since AS "up_since?",
+                  NOT EXISTS (SELECT 1 FROM rentals e
+                               WHERE e.renter_id = l.owner_id AND lower(e.period) < t.up_since) AS "first_tile!",
                   r.kind, r.reason, r.status, r.created_at, r.resolved_at
            FROM reports r
            JOIN listings l ON l.id = r.listing_id
            LEFT JOIN people o ON o.id = l.owner_id
-           LEFT JOIN people u ON u.id = r.reporter_id
+           LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0
+           LEFT JOIN images i ON i.id = li.image_id AND i.status = 'ready'
+           LEFT JOIN LATERAL (SELECT lower(period) AS up_since FROM rentals
+                               WHERE listing_id = l.id AND status IN ('active', 'grace')
+                               ORDER BY lower(period) LIMIT 1) t ON true
            WHERE r.status = 'open' AND ($1::uuid IS NULL OR r.id > $1)
            ORDER BY r.id LIMIT $2"#,
         after,
@@ -81,14 +91,20 @@ pub async fn get(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Report>, sq
     sqlx::query_as!(
         Report,
         r#"SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,
-                  l.owner_id, coalesce(o.display_name, 'Member') AS "owner_name!", r.reporter_id,
-                  CASE WHEN r.reporter_id IS NULL THEN 'Somebody who was not signed in'
-                       ELSE coalesce(u.display_name, 'Member') END AS "reporter_name!",
+                  l.owner_id, coalesce(o.display_name, 'Member') AS "owner_name!",
+                  EXISTS (SELECT 1 FROM public_tiles s WHERE s.listing_id = l.id) AS "shown!",
+                  i.id AS "image_id?", l.link_url, t.up_since AS "up_since?",
+                  NOT EXISTS (SELECT 1 FROM rentals e
+                               WHERE e.renter_id = l.owner_id AND lower(e.period) < t.up_since) AS "first_tile!",
                   r.kind, r.reason, r.status, r.created_at, r.resolved_at
            FROM reports r
            JOIN listings l ON l.id = r.listing_id
            LEFT JOIN people o ON o.id = l.owner_id
-           LEFT JOIN people u ON u.id = r.reporter_id
+           LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0
+           LEFT JOIN images i ON i.id = li.image_id AND i.status = 'ready'
+           LEFT JOIN LATERAL (SELECT lower(period) AS up_since FROM rentals
+                               WHERE listing_id = l.id AND status IN ('active', 'grace')
+                               ORDER BY lower(period) LIMIT 1) t ON true
            WHERE r.id = $1"#,
         id
     )

@@ -6,6 +6,12 @@ paths are those of the day (Tasks was Finexito, `tiles` was `baldosa`).
 
 A release adds two to four lines at the top (`/release`). The older sections below are not in strict order.
 
+## The new look, slice 5: wide screens and Today — 2026-12-30 (v0.1.34)
+
+On a wide screen the wall has a bar instead of the dock, keys and zoom buttons; a picture can be dropped on it and is framed while its tile shows the result. The admin opens on
+"Today": reports, people who ask for coins, messages, what is new and the week ([ADR-0072](adr/0072-admin-screens-lead-to-other-apps.md)). A report shows the picture and no longer who sent it. A code
+says what it can cost and copies as a link. Walked in a browser at phone and desktop size, from choosing a picture to its place on the wall, and through every admin page. Not tried: real phones, Safari.
+
 ## The new look, slice 4: help and emails — 2026-12-30 (v0.1.33)
 
 People sign in with a link by email as well as with Google ([ADR-0069](adr/0069-sign-in-by-email.md)), change their name and delete their account, which every app then forgets

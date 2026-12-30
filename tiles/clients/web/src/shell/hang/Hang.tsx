@@ -55,7 +55,12 @@ export function Hang(props: HangProps) {
   const { step: at, tile } = shown?.item ?? state;
   useGiveFocusBack(step !== null);
   if (!shown || !at || !tile) return null;
-  if (at.at === 'frame') return <Frame key="frame" step={at} {...props} />;
+  if (at.at === 'frame')
+    return wide ? (
+      <FrameInPlace key="frame" step={at} {...props} />
+    ) : (
+      <Frame key="frame" step={at} {...props} />
+    );
   return (
     <>
       {at.at !== 'free' && at.at !== 'sending' && !wide && shown.open && (
@@ -138,6 +143,7 @@ export function HangSheet({
       ref={setEl}
       role="dialog"
       aria-label={label}
+      data-hang=""
       data-state={open ? 'open' : 'closed'}
       inert={!open}
       className={cn(
@@ -243,7 +249,26 @@ function StepBody({
   }
 }
 
-/** The phone's own picker: camera, photos or files. */
+/** The device's own picker: camera, photos or files. */
+function usePicker(flow: HangFlow, config: ClientConfig, label: string) {
+  const input = useRef<HTMLInputElement | null>(null);
+  const field = (
+    <input
+      ref={input}
+      type="file"
+      hidden
+      aria-label={label}
+      accept={config.limits.images.accepted_content_types.join(',')}
+      onChange={(e) => {
+        const file = e.target.files?.[0];
+        e.target.value = '';
+        if (file) void flow.choose(file);
+      }}
+    />
+  );
+  return { field, open: () => input.current?.click() };
+}
+
 function ChoosePicture({
   flow,
   config,
@@ -253,38 +278,122 @@ function ChoosePicture({
   config: ClientConfig;
   label: string;
 }) {
-  const input = useRef<HTMLInputElement | null>(null);
+  const { field, open } = usePicker(flow, config, label);
   return (
     <>
-      <Button size="lg" onClick={() => input.current?.click()}>
+      <Button size="lg" onClick={open}>
         <BuiIcon icon="image" />
         {label}
       </Button>
-      <input
-        ref={input}
-        type="file"
-        hidden
-        aria-label={label}
-        accept={config.limits.images.accepted_content_types.join(',')}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (file) void flow.choose(file);
-        }}
-      />
+      {field}
     </>
   );
 }
 
-function Frame({
+/** The picture under its square; what it does with a finger, the wheel or the keys, the flow is told. */
+function Stage({
   step,
   flow,
   rules,
-  wide,
+  className,
+  bare = false,
+}: {
+  step: Extract<Step, { at: 'frame' }>;
+  flow: HangFlow;
+  rules: HangRules;
+  className: string;
+  bare?: boolean;
+}) {
+  return (
+    <CropStage
+      image={step.image}
+      crop={step.crop}
+      onCrop={(next) => {
+        const now = flow.current.step;
+        if (now?.at === 'frame') flow.frame(next(now.crop));
+      }}
+      minCropPx={rules.minCropPx}
+      label="Your picture. Arrow keys move it, plus and minus make it larger and smaller."
+      className={cn('w-full touch-none focus-ring-inset', className)}
+      bare={bare}
+    />
+  );
+}
+
+/** A wide window: framing it, seeing it in its place and naming it are one step. The wall follows. */
+function FrameInPlace({
+  step,
+  flow,
+  config,
+  rules,
   report,
 }: HangProps & { step: Extract<Step, { at: 'frame' }> }) {
   const [busy, setBusy] = useState(false);
-  const { image, crop } = step;
+  const { name, field, settle } = useName(flow.nameSoFar, rules, step.error ?? null, flow);
+  const picker = usePicker(flow, config, 'Change the picture');
+  return (
+    <HangSheet
+      label="Put up a picture"
+      open
+      wide
+      report={report}
+      onClose={() => {
+        flow.close();
+      }}
+    >
+      <form
+        className="flex flex-1 flex-col gap-4.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (busy) return;
+          settle();
+          setBusy(true);
+          void flow.putUpFramed(name).finally(() => {
+            setBusy(false);
+          });
+        }}
+      >
+        <Moment title="Looks good there">Only you can see it so far.</Moment>
+        <div className="relative">
+          <Stage
+            step={step}
+            flow={flow}
+            rules={rules}
+            bare
+            className="aspect-square cursor-grab rounded-card active:cursor-grabbing"
+          />
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-between *:pointer-events-auto">
+            <Button variant="secondary" className="min-h-11 bg-sidebar" onClick={picker.open}>
+              Change
+            </Button>
+            <Button
+              variant="secondary"
+              size="icon"
+              aria-label="Turn the picture"
+              title="Turn the picture"
+              className="bg-sidebar"
+              onClick={() => {
+                flow.turnPicture();
+              }}
+            >
+              <BuiIcon icon="refresh" />
+            </Button>
+          </div>
+          {picker.field}
+        </div>
+        <p className="text-small text-muted-foreground">Drag it, or scroll to make it larger.</p>
+        {field}
+        <Button size="lg" type="submit" aria-busy={busy} className="mt-auto">
+          Put it up
+        </Button>
+      </form>
+    </HangSheet>
+  );
+}
+
+/** A phone: the whole screen to frame it in. */
+function Frame({ step, flow, rules }: HangProps & { step: Extract<Step, { at: 'frame' }> }) {
+  const [busy, setBusy] = useState(false);
   const heading = useRef<HTMLHeadingElement | null>(null);
   useEffect(() => {
     heading.current?.focus({ preventScroll: true });
@@ -320,22 +429,6 @@ function Frame({
       </Button>
     </div>
   );
-  const stage = (
-    <CropStage
-      image={image}
-      crop={crop}
-      onCrop={(next) => {
-        const now = flow.current.step;
-        if (now?.at === 'frame') flow.frame(next(now.crop));
-      }}
-      minCropPx={rules.minCropPx}
-      label="Your picture. Arrow keys move it, plus and minus make it larger and smaller."
-      className={cn(
-        'w-full touch-none focus-ring-inset',
-        wide ? 'aspect-square rounded-card' : 'min-h-0 flex-1',
-      )}
-    />
-  );
   const footer = (
     <div className="flex flex-col gap-4.5">
       <p className="text-center text-small">Drag and pinch until it looks right.</p>
@@ -354,23 +447,6 @@ function Frame({
       </Button>
     </div>
   );
-  if (wide)
-    return (
-      <HangSheet
-        label="Frame your picture"
-        open
-        wide
-        report={report}
-        closeButton={false}
-        onClose={() => {
-          flow.close();
-        }}
-      >
-        {header}
-        {stage}
-        {footer}
-      </HangSheet>
-    );
   return (
     <div
       role="dialog"
@@ -380,10 +456,48 @@ function Frame({
       className="fixed inset-0 z-30 flex flex-col gap-4 bg-sidebar pt-[calc(1rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))]"
     >
       <div className="px-4">{header}</div>
-      {stage}
+      <Stage step={step} flow={flow} rules={rules} className="min-h-0 flex-1" />
       <div className="px-5">{footer}</div>
     </div>
   );
+}
+
+/** What the picture is called, with how much of that fits; says what is missing until they type. */
+function useName(initial: string, rules: HangRules, error: string | null, flow: HangFlow) {
+  const id = useId();
+  const [name, setName] = useState(initial);
+  const [typed, setTyped] = useState(false);
+  const wrong = error !== null && !typed;
+  const field = (
+    <Field data-invalid={wrong || undefined}>
+      <div className="flex items-baseline justify-between">
+        <FieldLabel htmlFor={id}>Give it a name</FieldLabel>
+        <span className="text-small text-muted-foreground tabular-nums">
+          {Array.from(name).length} / {rules.titleMax}
+        </span>
+      </div>
+      <Input
+        id={id}
+        value={name}
+        autoComplete="off"
+        enterKeyHint="done"
+        aria-invalid={wrong || undefined}
+        aria-describedby={wrong ? `${id}-error` : undefined}
+        onChange={(e) => {
+          setTyped(true);
+          const typing = Array.from(e.target.value).slice(0, rules.titleMax).join('');
+          setName(typing);
+          flow.type(typing.trim());
+        }}
+        onBlur={() => void flow.rename(name.trim())}
+      />
+      {wrong && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </Field>
+  );
+  const settle = () => {
+    setTyped(false);
+  };
+  return { name, field, settle };
 }
 
 function Place({
@@ -397,42 +511,18 @@ function Place({
   rules: HangRules;
   error: string | null;
 }) {
-  const id = useId();
-  const [name, setName] = useState(draft?.title ?? '');
-  const [typed, setTyped] = useState(false);
-  const count = Array.from(name).length;
+  const { name, field, settle } = useName(draft?.title ?? '', rules, error, flow);
   return (
     <form
       className="flex flex-col gap-4.5"
       onSubmit={(e) => {
         e.preventDefault();
-        setTyped(false);
+        settle();
         void flow.putUp(name);
       }}
     >
       <Moment title="Looks good there">Only you can see it so far.</Moment>
-      <Field data-invalid={(error !== null && !typed) || undefined}>
-        <div className="flex items-baseline justify-between">
-          <FieldLabel htmlFor={id}>Give it a name</FieldLabel>
-          <span className="text-small text-muted-foreground tabular-nums">
-            {count} / {rules.titleMax}
-          </span>
-        </div>
-        <Input
-          id={id}
-          value={name}
-          autoComplete="off"
-          enterKeyHint="done"
-          aria-invalid={(error !== null && !typed) || undefined}
-          aria-describedby={error && !typed ? `${id}-error` : undefined}
-          onChange={(e) => {
-            setTyped(true);
-            setName(Array.from(e.target.value).slice(0, rules.titleMax).join(''));
-          }}
-          onBlur={() => void flow.rename(name.trim())}
-        />
-        {error && !typed && <FieldError id={`${id}-error`}>{error}</FieldError>}
-      </Field>
+      {field}
       <Button size="lg" type="submit">
         Put it up
       </Button>

@@ -8,7 +8,7 @@ again, and nothing secret goes here, because the repository is public.
 
 ## Doing
 
-- **B-47** · all · the new app design, slice 5: admin and wide screens
+_Nothing._
 
 ## Waiting on the owner
 

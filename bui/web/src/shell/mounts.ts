@@ -3,7 +3,8 @@
  * routes under `prefix` (`/tiles`) are another app's routes under `target` (`/admin`), fetched from
  * that app's API. Screens never know they are mounted: their routes (`/admin/users`) are translated
  * on the way out (`/tiles/users`) and on the way in, and routes outside `target` open in the app
- * itself.
+ * itself. `/admin/~store/wallet` is the one exception (ADR-0072): another app's screen, by its id, to lead
+ * to or to embed; `/~tiles/@3,1` is a place in another app itself.
  */
 
 export interface Mount {
@@ -51,4 +52,23 @@ export function outward(mount: Mount, appRoute: string): string | null {
 /** The URL of an app route outside the mount, in the app itself: `/tile/1/2` → `/tiles/tile/1/2`. */
 export function inApp(mount: Mount, appRoute: string): string {
   return mount.appPath.replace(/\/+$/, '') + appRoute;
+}
+
+/** `/~tiles/@3,1` in a mounted screen: the URL of that place in Baldosa itself. */
+export function elsewhereInApp(mounts: readonly Mount[], appRoute: string): string | null {
+  const m = /^\/~([^/?]+)(\/.*)$/.exec(appRoute);
+  const mount = m ? mounts.find((x) => x.id === m[1]) : undefined;
+  return mount ? inApp(mount, m?.[2] ?? '/') : null;
+}
+
+/** `/admin/~store/wallet/requests` in a mounted screen: the store's `/admin/wallet/requests`. */
+export function elsewhere(
+  mounts: readonly Mount[],
+  from: Mount,
+  appRoute: string,
+): { readonly mount: Mount; readonly route: string } | null {
+  const rest = under(appRoute, from.target);
+  const m = /^\/~([^/?]+)(.*)$/.exec(rest ?? '');
+  const mount = m ? mounts.find((x) => x.id === m[1]) : undefined;
+  return mount ? { mount, route: mount.target + (m?.[2] ?? '') } : null;
 }

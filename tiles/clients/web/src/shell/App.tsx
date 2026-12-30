@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { BuiIcon } from '@ehsandar/bui';
 import {
   BrandMark,
+  BuiAvatar,
   BuiEnvProvider,
   Toaster,
   showToast,
@@ -17,6 +18,7 @@ import {
 import { Button } from '@ehsandar/bui/components/ui/button';
 import { cn } from '@ehsandar/bui/lib/utils';
 import {
+  INBOX_ROUTE,
   MY_TILES_ROUTE,
   PROFILE_ROUTE,
   ShellController,
@@ -25,6 +27,7 @@ import {
   type TabId,
 } from './controller';
 import { DraftCard, Hang } from './hang/Hang';
+import logo from './logo.svg';
 import { Panel } from './Panel';
 import { Welcome } from './Welcome';
 import { BLEED_PX, useWallUnderBars } from './under-bars';
@@ -44,6 +47,7 @@ export function App() {
     };
   }, [controller]);
 
+  useDrop(controller);
   useThemeStyle(snap.theme);
   const nav = controller.navigator;
   const env = useMemo<BuiEnv | null>(
@@ -68,14 +72,16 @@ export function App() {
         )}
         style={underBars ? { height: `calc(100dvh + ${2 * BLEED_PX}px)` } : undefined}
       />
-      <a
-        href="/apps/"
-        inert={covered}
-        aria-label="Baldosa, all apps"
-        className="fixed top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg focus-ring"
-      >
-        <BrandMark className="size-9" />
-      </a>
+      {!snap.wide && (
+        <a
+          href="/apps/"
+          inert={covered}
+          aria-label="Baldosa, all apps"
+          className="fixed top-[calc(1rem+env(safe-area-inset-top))] left-4 rounded-lg focus-ring"
+        >
+          <BrandMark className="size-9" />
+        </a>
+      )}
       {snap.error !== null && (
         <Notice
           title={snap.offline ? 'You’re offline' : 'The wall is not here yet'}
@@ -91,7 +97,11 @@ export function App() {
       )}
       {env && nav && (
         <BuiEnvProvider env={env}>
-          <Dock snap={snap} controller={controller} />
+          {snap.wide ? (
+            <Bar snap={snap} controller={controller} />
+          ) : (
+            <Dock snap={snap} controller={controller} />
+          )}
           <Panel
             entries={snap.entries}
             busy={snap.busy}
@@ -104,6 +114,10 @@ export function App() {
             }}
             onRetry={(entry) => void nav.reload(entry)}
             report={controller.reportCover}
+            underBar={underTheBar(snap)}
+            onPoint={(route) => {
+              controller.pointAt(route);
+            }}
           />
           {controller.hang && snap.config && (
             <Hang
@@ -143,7 +157,7 @@ function WayIn({ snap, controller }: { snap: ShellSnapshot; controller: ShellCon
   const mine = snap.entries.length === 1 && snap.entries[0]?.route === MY_TILES_ROUTE;
   if ((bare || (mine && hang.step === null)) && hang.draft?.leftAt === null)
     return (
-      <Bottom raised={snap.user !== null}>
+      <Bottom raised={snap.user !== null && !snap.wide}>
         <DraftCard
           draft={hang.draft}
           onCarryOn={() => {
@@ -236,10 +250,177 @@ function Dot() {
   );
 }
 
-/** Where a member can go, their coins, and putting a picture up. Visitors see the wall and the way in. */
+/** The coins button's words. */
+function coinsLabel(coins: number | null): string {
+  return coins === null ? 'Your coins' : `You have ${coins} ${coins === 1 ? 'coin' : 'coins'}`;
+}
+
+const unreadNews = (unread: ShellSnapshot['unread']): string =>
+  unread ? `${unread} new ${unread === 1 ? 'message' : 'messages'}` : '';
+
+/** Whether the panel leaves the bar in view: the bar's own places open under it. */
+function underTheBar(snap: ShellSnapshot): boolean {
+  const first = snap.entries[0]?.route.split('?')[0] ?? '';
+  return snap.user !== null && snap.hang.step === null && BAR_ROUTES.includes(first);
+}
+
+const BAR_ROUTES: readonly string[] = [MY_TILES_ROUTE, COINS_ROUTE, PROFILE_ROUTE, INBOX_ROUTE];
+
+const BOX = 'flex h-14 items-center rounded-button border bg-sidebar shadow-lg';
+
+/** A wide window: where to go at the top left, coins and "You" at the top right, zoom and the gold button below. */
+function Bar({ snap, controller }: { snap: ShellSnapshot; controller: ShellController }) {
+  const { user } = snap;
+  const covered = snap.sidePanelOpen && !underTheBar(snap);
+  const place = (id: TabId, label: string, route: string | null, news: string) => (
+    <button
+      type="button"
+      aria-current={snap.activeTab === id ? 'page' : undefined}
+      aria-label={news ? `${label}, ${news}` : undefined}
+      className="relative flex h-11 items-center rounded-tile px-4 text-body font-semibold text-muted-foreground focus-ring-inset transition-colors hover:text-foreground aria-[current=page]:bg-accent aria-[current=page]:text-foreground"
+      onClick={() => {
+        controller.openTab(route);
+      }}
+    >
+      <span className="relative">
+        {label}
+        {news && <Dot />}
+      </span>
+    </button>
+  );
+  const coins = snap.me?.coins ?? null;
+  const news = unreadNews(snap.unread);
+  return (
+    <>
+      <header className={cn(BOX, 'fixed top-5 left-5 z-10 gap-3.5 py-1.5 pr-1.5 pl-4.5')}>
+        <a
+          href="/apps/"
+          aria-label="Baldosa, all apps"
+          className={cn('rounded-lg focus-ring', !user && 'pr-3')}
+        >
+          <img src={logo} alt="" width={101} height={26} className="block h-6.5 w-auto" />
+        </a>
+        {user && (
+          <nav aria-label="Main" className="flex items-center">
+            {place('wall', 'Wall', null, '')}
+            {place(
+              'tiles',
+              'My tiles',
+              MY_TILES_ROUTE,
+              snap.me?.tiles_need_you ? 'one needs you' : '',
+            )}
+          </nav>
+        )}
+      </header>
+      {user && (
+        <div
+          inert={covered}
+          className={cn(
+            BOX,
+            'fixed top-5 right-5 z-10 gap-1.5 p-1.5 transition-opacity',
+            covered && 'opacity-0',
+          )}
+        >
+          <button
+            type="button"
+            aria-label={coinsLabel(coins)}
+            aria-current={snap.activeTab === 'wallet' ? 'page' : undefined}
+            className="flex h-11 items-center gap-2 rounded-tile px-3.5 text-body font-semibold tabular-nums focus-ring-inset transition-colors hover:bg-accent aria-[current=page]:bg-accent"
+            onClick={() => {
+              controller.openTab(COINS_ROUTE);
+            }}
+          >
+            <BuiIcon icon="coin" className="size-5 text-brand" />
+            {coins ?? '–'}
+          </button>
+          <button
+            type="button"
+            aria-label={news ? `You, ${news}` : 'You'}
+            title="You"
+            aria-current={snap.activeTab === 'profile' ? 'page' : undefined}
+            className="relative rounded-[28%] focus-ring"
+            onClick={() => {
+              controller.openTab(PROFILE_ROUTE);
+            }}
+          >
+            <BuiAvatar name={user.display_name} url={user.avatar_url} size="medium" />
+            {news && <Dot />}
+          </button>
+        </div>
+      )}
+      <div className="fixed bottom-5 left-5 z-10 flex flex-col rounded-tile border bg-sidebar shadow-lg">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Zoom in"
+          title="Zoom in"
+          onClick={() => {
+            controller.zoomIn();
+          }}
+        >
+          <BuiIcon icon="add" />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Zoom out"
+          title="Zoom out"
+          onClick={() => {
+            controller.zoomOut();
+          }}
+        >
+          <BuiIcon icon="minus" />
+        </Button>
+      </div>
+      {user && !snap.sidePanelOpen && (
+        <Button
+          size="lg"
+          className="fixed right-5 bottom-5 z-10 w-auto px-6 shadow-lg"
+          onClick={() => {
+            controller.startHanging();
+          }}
+        >
+          <BuiIcon icon="add" />
+          Put up a picture
+        </Button>
+      )}
+    </>
+  );
+}
+
+/** A picture can be dropped anywhere on the wall. */
+function useDrop(controller: ShellController): void {
+  useEffect(() => {
+    const files = (e: DragEvent) => e.dataTransfer?.types.includes('Files') ?? false;
+    const over = (e: DragEvent) => {
+      if (!files(e)) return;
+      // Else the browser opens the file in the place of the wall.
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+    };
+    const drop = (e: DragEvent) => {
+      // A field for files of its own takes it first.
+      if (!files(e) || e.defaultPrevented) return;
+      e.preventDefault();
+      const file = e.dataTransfer?.files[0];
+      // On the wall or on what is being put up; a screen with a form keeps what is typed in it.
+      const at = e.target instanceof Element ? e.target : null;
+      if (file && at?.closest('canvas, [data-hang]'))
+        controller.dropPicture(file, e.clientX, e.clientY);
+    };
+    window.addEventListener('dragover', over);
+    window.addEventListener('drop', drop);
+    return () => {
+      window.removeEventListener('dragover', over);
+      window.removeEventListener('drop', drop);
+    };
+  }, [controller]);
+}
+
+/** On a phone: where a member can go, their coins, and putting a picture up. Visitors see the wall and the way in. */
 function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellController }) {
   if (!snap.ready || !snap.user) return null;
-  const hidden = snap.sheetOpen || (snap.hang.step !== null && !snap.wide);
+  const hidden = snap.sheetOpen || snap.hang.step !== null;
   const place = (
     id: TabId,
     label: string,
@@ -270,12 +451,10 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
       <button
         type="button"
         inert={hidden}
-        aria-label={
-          coins === null ? 'Your coins' : `You have ${coins} ${coins === 1 ? 'coin' : 'coins'}`
-        }
+        aria-label={coinsLabel(coins)}
         className={cn(
           'fixed top-[calc(1rem+env(safe-area-inset-top))] right-4 z-10 flex h-11 items-center gap-2 rounded-button border bg-sidebar px-3.5 text-body font-semibold tabular-nums shadow-lg focus-ring transition-opacity',
-          (hidden || snap.sidePanelOpen) && 'pointer-events-none opacity-0',
+          hidden && 'pointer-events-none opacity-0',
         )}
         onClick={() => {
           controller.openTab(COINS_ROUTE);
@@ -288,8 +467,7 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
         aria-label="Main"
         inert={hidden}
         className={cn(
-          'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] z-10 -translate-x-1/2 transition-all duration-300',
-          snap.sidePanelOpen ? 'left-[calc((100%-27.5rem)/2)]' : 'left-1/2',
+          'fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-10 -translate-x-1/2 transition-all duration-300',
           hidden && 'pointer-events-none translate-y-[150%] opacity-0',
         )}
       >
@@ -302,13 +480,7 @@ function Dock({ snap, controller }: { snap: ShellSnapshot; controller: ShellCont
             MY_TILES_ROUTE,
             snap.me?.tiles_need_you ? 'one needs you' : '',
           )}
-          {place(
-            'profile',
-            'You',
-            'user',
-            PROFILE_ROUTE,
-            snap.unread ? `${snap.unread} new ${snap.unread === 1 ? 'message' : 'messages'}` : '',
-          )}
+          {place('profile', 'You', 'user', PROFILE_ROUTE, unreadNews(snap.unread))}
           <Button
             size="icon"
             aria-label="Put up a picture"

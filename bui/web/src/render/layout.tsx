@@ -301,6 +301,8 @@ export function Row({
         !hasCheck && 'w-full',
       )}
       aria-label={row.a11y_label ?? undefined}
+      // For shells that show what a row is about while it is pointed at.
+      data-leads-to={action.type === 'navigate' ? str(action.route) : undefined}
       disabled={busy}
       onClick={() => void run(action)}
     >

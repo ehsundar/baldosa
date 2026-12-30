@@ -26,7 +26,7 @@ pub async fn get_admin_section(MaybeViewer(viewer): MaybeViewer) -> Response {
     )
 }
 
-/// `GET /v1/ui/screens/admin`, for `stats.admin.view`.
+/// `GET /v1/ui/screens/admin` and `…/admin/week`, for `stats.admin.view`.
 pub async fn get_screen(
     State(state): State<AppState>,
     MaybeViewer(viewer): MaybeViewer,
@@ -34,13 +34,20 @@ pub async fn get_screen(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let viewer = viewer.ok_or(ApiError::Unauthenticated)?;
-    if route.trim_matches('/') != "admin" {
-        return Err(ApiError::NotFound);
-    }
+    let week = match route.trim_matches('/') {
+        "admin" => false,
+        "admin/week" => true,
+        _ => return Err(ApiError::NotFound),
+    };
     if !viewer.can(&bui_server::admin::view_permission(APP)) {
         return Err(ApiError::Forbidden);
     }
-    respond(&state.config, &headers, admin::build(&state).await?)
+    let screen = if week {
+        admin::build_week(&state).await?
+    } else {
+        admin::build(&state).await?
+    };
+    respond(&state.config, &headers, screen)
 }
 
 /// `GET /v1/mounts/tiles/ui/screens/stats/tiles/{listing_id}`: 404 for everyone who did not put the tile up.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HangState } from './hang/flow';
 import type { Draft } from './hang/draft';
-import { isPriceOf, lightFor, newPictureTile, upTile } from './light';
+import { cardTile, isPriceOf, lightFor, newPictureTile, upTile } from './light';
 
 const tile = { x: 3, y: -4 };
 const draft: Draft = {
@@ -25,6 +25,20 @@ describe('the light on the wall', () => {
     });
     const placed: HangState = { step: { at: 'place', error: null }, tile, draft };
     expect(lightFor(placed, null, free)).toMatchObject({ tile, draft: true });
+  });
+
+  it('shows the picture in its place while it is framed, where that is one step', () => {
+    const step = { at: 'frame' } as HangState['step'];
+    const framing: HangState = { step, tile, draft: null };
+    expect(lightFor(framing, null, free)).toMatchObject({ offered: true });
+    expect(lightFor(framing, null, free, false, true)).toMatchObject({ tile, draft: true });
+  });
+
+  it('knows the tile a card of "My tiles" is about', () => {
+    expect(cardTile('/tile/3/-4')).toEqual(tile);
+    expect(cardTile('/rent/3/-4?from=x')).toEqual(tile);
+    for (const route of [null, '/content/documents/7/edit', '/rent/3/-4/with/abc'])
+      expect(cardTile(route)).toBeNull();
   });
 
   it('stays on the tile of the price, with the picture when there is one', () => {

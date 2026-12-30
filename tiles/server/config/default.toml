@@ -288,6 +288,10 @@ idempotency_ttl_secs      = 86_400
 idempotency_claim_secs    = 60
 # How often `serve` deletes expired idempotency records.
 idempotency_sweep_secs    = 3_600
+# "Today" in the admin: how many reports and new pictures it shows (so many of a person's pictures too, where
+# somebody asks for coins).
+today_reports             = 5
+today_pictures            = 6
 # Admin user search query, in characters.
 search_query_max          = 100
 

@@ -79,6 +79,15 @@ async fn admin(s: &AppState, action: &str, params: Value) -> Value {
     v
 }
 
+async fn waiting(s: &AppState, permissions: &str) -> (StatusCode, Value) {
+    let req = Request::get("/v1/ui/screens/admin/waiting")
+        .header("x-auth-user-id", Uuid::now_v7().to_string())
+        .header("x-auth-session-id", Uuid::now_v7().to_string())
+        .header("x-auth-email", "boss@example.com")
+        .header("x-auth-permissions", permissions);
+    call(s, req.body(Body::empty()).unwrap()).await
+}
+
 async fn templates(pool: &PgPool) -> Vec<String> {
     sqlx::query_scalar("SELECT template FROM messages ORDER BY requested_at, id")
         .fetch_all(pool)
@@ -149,11 +158,24 @@ async fn a_visitor_is_answered_at_the_address_they_left(pool: PgPool) {
         (Some("sam@example.com"), None, None)
     );
 
+    // Baldosa's "Today" shows messaging's own list of who waits.
+    let (status, waiting) = waiting(&s, "messaging.admin.*").await;
+    assert_eq!(status, StatusCode::OK, "{waiting}");
+    let link = format!("/admin/~messaging/contact/{}", c.id);
+    assert!(waiting.to_string().contains(&link), "{waiting}");
+    let (status, _) = self::waiting(&s, "tiles.admin.*").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
     let done = json!({"id": c.id.to_string(), "answer": "Hello Sam.\n1. Yes *really*"});
     let v = admin(&s, "admin.contact.answer", done.clone()).await;
     assert_eq!(v["status"], "ok", "{v}");
     let again = admin(&s, "admin.contact.answer", done).await;
     assert_eq!(again["code"], "answered", "{again}");
+    let (_, none) = self::waiting(&s, "messaging.admin.*").await;
+    assert!(
+        none.to_string().contains("No messages are waiting"),
+        "{none}"
+    );
 
     // It goes out to the address, and nothing remembers the address after that.
     // Planned, sent.

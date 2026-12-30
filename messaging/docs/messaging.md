@@ -566,6 +566,7 @@ rendered again from `params` + `copy_rev`); provider events and `dev_outbox` are
 | `/admin/campaigns…` | §9: the list; `/new` (a template messaging sends that is not transactional, then its parameters and the audience); `/{id}` (audience, progress per status and channel, a preview with its parameters, **send me a test**, **start**, **schedule**, **pause**, **resume**, **cancel**, a link to its messages; BUI screens do not poll, so while it is under way a **Refresh progress** button, and it refetches when it reappears) |
 | `/admin/suppressions` | Search by address (hashed for the lookup, never stored), lift with a note |
 | `/admin/contact…` | §8a |
+| `/admin/waiting` | Who waits for an answer, for Baldosa's "Today" ([ADR-0072](../../docs/adr/0072-admin-screens-lead-to-other-apps.md)) |
 | `/admin/outbox` | The dev connector's messages (development and staging) |
 
 Permissions: `messaging.admin.view`; actions `messaging.admin.message.resend`,

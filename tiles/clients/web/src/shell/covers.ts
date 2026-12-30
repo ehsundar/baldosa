@@ -15,6 +15,8 @@ export type ReportCover = (name: string, insets: Insets | null) => void;
 export const PANEL_INSET_PX = 20;
 export const PANEL_CLASS =
   'inset-y-5 right-5 w-[min(26.25rem,calc(100%-2.5rem))] rounded-sheet border';
+/** Under the bar at the top, where coins and "You" stay in view. */
+export const PANEL_UNDER_BAR_CLASS = 'top-24';
 
 /** Collects what covers the wall; the largest of each side counts. */
 export class Covers {

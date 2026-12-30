@@ -53,6 +53,37 @@ describe('panel', () => {
     expect(dialog.className).not.toContain('max-h-[62%]');
   });
 
+  it('says where the card under the pointer leads', async () => {
+    const card = entry(1, 'mine');
+    const body = [
+      {
+        type: 'card',
+        children: [
+          { type: 'row', title: 'Boat', action: { type: 'navigate', route: '/tile/3/-4' } },
+          { type: 'text', text: '14 days left' },
+        ],
+      },
+    ] as unknown as Screen['body'];
+    const onPoint = vi.fn();
+    render(
+      <BuiEnvProvider env={{ host: {} as BuiHost, theme: DEFAULT_THEME, islands: {} }}>
+        <Panel
+          entries={[{ ...card, screen: { ...card.screen!, body } }]}
+          busy={false}
+          wide
+          onBack={vi.fn()}
+          onClose={vi.fn()}
+          onRetry={vi.fn()}
+          onPoint={onPoint}
+        />
+      </BuiEnvProvider>,
+    );
+    await userEvent.hover(screen.getByText('14 days left'));
+    expect(onPoint).toHaveBeenLastCalledWith('/tile/3/-4');
+    await userEvent.hover(screen.getByRole('heading', { name: 'mine' }));
+    expect(onPoint).toHaveBeenLastCalledWith(null);
+  });
+
   it('starts a screen that replaced another at its top', () => {
     const env = { host: {} as BuiHost, theme: DEFAULT_THEME, islands: {} };
     const panel = (e: Entry) => (

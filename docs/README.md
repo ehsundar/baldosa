@@ -211,6 +211,7 @@ New decisions get a new number; superseded ones are marked, never deleted.
 | [0069](adr/0069-sign-in-by-email.md) | Sign-in with a link or a code by email, in the browser that asked for it; the admin site stays with Google | Accepted |
 | [0070](adr/0070-deleting-an-account.md) | People change their name and delete their account themselves; every app forgets them from one event; the ledger stays | Accepted |
 | [0071](adr/0071-link-previews-from-the-server.md) | A link to a tile shows its picture in messages: the gateway sends preview programs to a head-only page | Accepted |
+| [0072](adr/0072-admin-screens-lead-to-other-apps.md) | An admin screen can show and lead to another app's: `/admin/~<app>/…`, asked of that app with its own permissions; "Today" is made of them | Accepted |
 
 Template: [adr/template.md](adr/template.md). Small, easily reversed decisions are logged in the
 [decision log](decision-log.md).

@@ -489,7 +489,7 @@ and the wallet's:
 | Group | Entries |
 |---|---|
 | Shop | Overview (sales today / 30 days **per currency charged**, plus settled totals in the account's currency; amounts in different currencies are never added together), orders needing attention, dead deliveries, subscriber health), Plans, Products (list, revisions; read-only when they come from the repository (§3.2), else the **JSON editor** with schema errors and archive), Orders (search by email / id; detail with its correlation id for the Bus section's timeline; refund; replay a grant), Invoices. The store's dead deliveries are counted on the overview; they are retried in the admin site's Bus section ([Bus §4](../../bus/docs/bus.md#4-seeing-what-happens), filtered by app `store`) |
-| Wallet | Overview (coins issued, held, spent; ledger check), Accounts (a person's balance and history; grant coins with memo), Vouchers, Holds |
+| Wallet | Overview (coins issued, held, spent; ledger check), Accounts (a person's balance and history; grant coins with memo), Asked for coins, Codes (vouchers: "Make a code" says what it can cost at most and copies a link), Holds. `/admin/waiting` is who waits, for Baldosa's "Today" ([ADR-0072](../../docs/adr/0072-admin-screens-lead-to-other-apps.md)) |
 
 Refunds arrive with phase 2; the order screen already replays stuck grants.
 

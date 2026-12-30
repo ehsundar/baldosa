@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,\n                  l.owner_id, coalesce(o.display_name, 'Member') AS \"owner_name!\", r.reporter_id,\n                  CASE WHEN r.reporter_id IS NULL THEN 'Somebody who was not signed in'\n                       ELSE coalesce(u.display_name, 'Member') END AS \"reporter_name!\",\n                  r.kind, r.reason, r.status, r.created_at, r.resolved_at\n           FROM reports r\n           JOIN listings l ON l.id = r.listing_id\n           LEFT JOIN people o ON o.id = l.owner_id\n           LEFT JOIN people u ON u.id = r.reporter_id\n           WHERE r.id = $1",
+  "query": "SELECT r.id, r.listing_id, l.title AS listing_title, l.moderation AS listing_moderation,\n                  l.owner_id, coalesce(o.display_name, 'Member') AS \"owner_name!\",\n                  EXISTS (SELECT 1 FROM public_tiles s WHERE s.listing_id = l.id) AS \"shown!\",\n                  i.id AS \"image_id?\", l.link_url, t.up_since AS \"up_since?\",\n                  NOT EXISTS (SELECT 1 FROM rentals e\n                               WHERE e.renter_id = l.owner_id AND lower(e.period) < t.up_since) AS \"first_tile!\",\n                  r.kind, r.reason, r.status, r.created_at, r.resolved_at\n           FROM reports r\n           JOIN listings l ON l.id = r.listing_id\n           LEFT JOIN people o ON o.id = l.owner_id\n           LEFT JOIN listing_images li ON li.listing_id = l.id AND li.position = 0\n           LEFT JOIN images i ON i.id = li.image_id AND i.status = 'ready'\n           LEFT JOIN LATERAL (SELECT lower(period) AS up_since FROM rentals\n                               WHERE listing_id = l.id AND status IN ('active', 'grace')\n                               ORDER BY lower(period) LIMIT 1) t ON true\n           WHERE r.id = $1",
   "describe": {
     "columns": [
       {
@@ -66,23 +66,46 @@
       },
       {
         "ordinal": 6,
-        "name": "reporter_id",
+        "name": "shown!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "image_id?",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "reports",
-            "name": "reporter_id"
+            "table": "images",
+            "name": "id"
           }
         }
       },
       {
-        "ordinal": 7,
-        "name": "reporter_name!",
+        "ordinal": 8,
+        "name": "link_url",
         "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "listings",
+            "name": "link_url"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "up_since?",
+        "type_info": "Timestamptz",
         "origin": "Expression"
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
+        "name": "first_tile!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
         "name": "kind",
         "type_info": "Text",
         "origin": {
@@ -93,7 +116,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 12,
         "name": "reason",
         "type_info": "Text",
         "origin": {
@@ -104,7 +127,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 13,
         "name": "status",
         "type_info": "Text",
         "origin": {
@@ -115,7 +138,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 14,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -126,7 +149,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 15,
         "name": "resolved_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -149,6 +172,9 @@
       false,
       false,
       null,
+      null,
+      true,
+      true,
       true,
       null,
       false,
@@ -158,5 +184,5 @@
       true
     ]
   },
-  "hash": "23ee4d20eca88753d319569b3c6754e8a85e9bce64779e9926be3aca6bac67ac"
+  "hash": "1a0184ba49d6f84c1d4f40dacb454b39b570a5499a1727ebc5bdef67785ffa87"
 }

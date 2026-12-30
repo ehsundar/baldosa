@@ -99,3 +99,34 @@ const WIDE_DP = 900;
 export function firstViewScale(widthDp: number): number {
   return widthDp >= WIDE_DP ? FIRST_VIEW_WIDE_DP : FIRST_VIEW_DP;
 }
+
+/** What covers the wall, and how close to the edges a tile may stand (dp). */
+export interface Uncovered {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/**
+ * How far (in tiles) the camera moves at least, so that a tile lies inside what is not covered. `rel` is its
+ * top left corner relative to the camera, in tiles.
+ */
+export function nudgeInto(
+  rel: { readonly x: number; readonly y: number },
+  scale: number,
+  size: { readonly width: number; readonly height: number },
+  edges: Uncovered,
+): { x: number; y: number } {
+  const along = (start: number, length: number, before: number, after: number): number => {
+    const from = start * scale + length / 2;
+    const over = from + scale - (length - after);
+    if (from < before) return (from - before) / scale;
+    // Never so far that its start leaves the other side.
+    return over > 0 ? Math.min(over, from - before) / scale : 0;
+  };
+  return {
+    x: along(rel.x, size.width, edges.left, edges.right),
+    y: along(rel.y, size.height, edges.top, edges.bottom),
+  };
+}

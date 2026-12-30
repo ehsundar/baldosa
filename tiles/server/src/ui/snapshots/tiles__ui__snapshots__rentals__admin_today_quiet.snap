@@ -1,0 +1,88 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(today::screen(&config(), &[], false, &[], false, now))"
+---
+{
+  "bui": "1.8",
+  "id": "admin",
+  "route": "/admin",
+  "title": "Today",
+  "presentation": "push",
+  "refresh": {
+    "on_appear": true,
+    "keys": [
+      "admin:reports"
+    ]
+  },
+  "body": [
+    {
+      "type": "text",
+      "text": "Monday 29 March",
+      "style": "caption",
+      "tone": "secondary"
+    },
+    {
+      "type": "section",
+      "title": "Needs you",
+      "children": [
+        {
+          "type": "text",
+          "text": "Nothing is reported.",
+          "style": "caption",
+          "tone": "secondary"
+        },
+        {
+          "type": "embed",
+          "id": "asked-for-coins",
+          "route": "/admin/~store/waiting",
+          "fallback": {
+            "type": "text",
+            "text": "Who asked for coins can’t be shown right now.",
+            "style": "caption",
+            "tone": "secondary"
+          }
+        },
+        {
+          "type": "embed",
+          "id": "wrote-to-us",
+          "route": "/admin/~messaging/waiting",
+          "fallback": {
+            "type": "text",
+            "text": "Who wrote to us can’t be shown right now.",
+            "style": "caption",
+            "tone": "secondary"
+          }
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "New on the wall today",
+      "children": [
+        {
+          "type": "text",
+          "text": "Nobody put a picture up since yesterday.",
+          "style": "caption",
+          "tone": "secondary"
+        }
+      ]
+    },
+    {
+      "type": "section",
+      "title": "This week",
+      "children": [
+        {
+          "type": "embed",
+          "id": "this-week",
+          "route": "/admin/~stats/week",
+          "fallback": {
+            "type": "text",
+            "text": "This week’s numbers can’t be shown right now.",
+            "style": "caption",
+            "tone": "secondary"
+          }
+        }
+      ]
+    }
+  ]
+}

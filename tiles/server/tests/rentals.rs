@@ -918,7 +918,7 @@ async fn reports_and_moderation(pool: PgPool) {
     world(&pool).await;
     let app = app(&pool);
     let (_, ana_id) = sign_in(&app, "ana@example.com").await;
-    let (ben, _) = sign_in(&app, "ben@example.com").await;
+    let (ben, ben_id) = sign_in(&app, "ben@example.com").await;
     let (boss, _) = sign_in(&app, "boss@example.com").await;
     let image = ready_image(&pool, ana_id, "#3B82F6").await;
     let listing = placed_listing(&pool, ana_id, "Bakery", &[image], (3, 1)).await;
@@ -943,6 +943,49 @@ async fn reports_and_moderation(pool: PgPool) {
         .await
         .unwrap();
     let detail = screen(&app, &format!("/admin/reports/{report}"), Some(&boss)).await;
+    // Neither says who sent it.
+    for s in [&queue, &detail] {
+        let body = s.body.to_string();
+        assert!(!body.contains("ben"), "{body}");
+        assert!(!body.contains(&ben_id.to_string()), "{body}");
+    }
+    let today = screen(&app, "/admin", Some(&boss)).await;
+    assert_eq!(today.status, StatusCode::OK, "{}", today.body);
+    let today = today.body.to_string();
+    assert!(
+        today.contains(&format!("/admin/reports/{report}")),
+        "{today}"
+    );
+    // New on the wall: the picture leads to its tile.
+    assert!(today.contains("@3,1"), "{today}");
+    let so_far = format!("/admin/people/{ana_id}/so-far");
+    let theirs = screen(&app, &so_far, Some(&boss)).await;
+    assert!(theirs.body.to_string().contains("@3,1"), "{}", theirs.body);
+    // Whoever is suspended has nothing on the wall.
+    let suspended = |on: bool| {
+        sqlx::query(
+            "UPDATE members SET suspended_at = CASE WHEN $2 THEN now() END WHERE user_id = $1",
+        )
+        .bind(ana_id)
+        .bind(on)
+        .execute(&pool)
+    };
+    suspended(true).await.unwrap();
+    for route in ["/admin", so_far.as_str()] {
+        let s = screen(&app, route, Some(&boss)).await.body.to_string();
+        assert!(!s.contains("@3,1"), "{route}: {s}");
+    }
+    let detail = screen(&app, &format!("/admin/reports/{report}"), Some(&boss)).await;
+    assert!(detail.body.to_string().contains("not on the wall now"));
+    suspended(false).await.unwrap();
+    // Never been here: nothing on the wall, not an error.
+    let nobody = format!("/admin/people/{}/so-far", Uuid::now_v7());
+    let nobody = screen(&app, &nobody, Some(&boss)).await;
+    assert_eq!(nobody.status, StatusCode::OK, "{}", nobody.body);
+    for route in ["/admin", so_far.as_str()] {
+        let s = screen(&app, route, Some(&ben)).await;
+        assert_eq!(s.status, StatusCode::FORBIDDEN, "{route}");
+    }
     let why = format!("/admin/listings/{listing}/hide");
     assert!(detail.body.to_string().contains(&why));
     assert_eq!(screen(&app, &why, Some(&boss)).await.status, StatusCode::OK);

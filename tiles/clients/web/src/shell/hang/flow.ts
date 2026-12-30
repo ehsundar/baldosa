@@ -26,6 +26,7 @@ export const PICTURE_MAX_PX = 2048;
 /** Sending is tried again this many times by itself, waiting longer each time. */
 export const QUIET_RETRIES = 3;
 const RETRY_AFTER_MS = 1500;
+const NAME_FIRST = 'Give it a name first.';
 /** Signing in takes no longer than this: after it, a draft waits for "Carry on" instead of going on by itself. */
 export const BACK_WITHIN_MS = 30 * 60_000;
 
@@ -33,7 +34,13 @@ export type Problem = 'small' | 'unreadable' | 'large' | 'type';
 
 export type Step =
   | { readonly at: 'free' }
-  | { readonly at: 'frame'; readonly image: Decoded; readonly crop: Crop }
+  | {
+      readonly at: 'frame';
+      readonly image: Decoded;
+      readonly crop: Crop;
+      /** What is wrong with its name, where it is named here too ({@link HangPorts.oneStep}). */
+      readonly error?: string | null;
+    }
   | { readonly at: 'place'; readonly error: string | null }
   | { readonly at: 'sign_in' }
   | {
@@ -75,6 +82,8 @@ export interface HangPorts {
   readonly isFree: (tile: Tile) => boolean | null;
   readonly findFree: (from: Tile | null, skip: ReadonlySet<string>) => Tile | null;
   readonly onChange: (state: HangState) => void;
+  /** There is room to frame a picture, see it in its place and name it all at once (a wide window). */
+  readonly oneStep?: () => boolean;
   readonly sleep?: (ms: number) => Promise<void>;
   readonly now?: () => number;
 }
@@ -120,6 +129,14 @@ export class HangFlow {
   private readonly seen = new Set<string>();
   /** The picture as it was chosen and how it was framed, while they may want to frame it again. */
   private original: { readonly image: Decoded; readonly crop: Crop } | null = null;
+  /** The frame that the draft was cut from: framed the same, it need not be sent again. */
+  private drafted: Crop | null = null;
+  /** The name typed next to the frame ({@link HangPorts.oneStep}). */
+  private naming = '';
+  /** Counts pictures chosen, so that only the newest one goes on. */
+  private choices = 0;
+  /** Counts drafts thrown away, so that one being made meanwhile does not come back. */
+  private forgotten = 0;
   /** Counts steps, so that something slow never answers a step that is over. */
   private turn = 0;
   /** Counts sends, so that only the newest one goes on. */
@@ -201,6 +218,7 @@ export class HangFlow {
     if (!at) return false;
     this.seen.clear();
     this.seen.add(keyOf(at));
+    this.naming = '';
     this.set({ step: { at: 'free' }, tile: at });
     return true;
   }
@@ -222,8 +240,33 @@ export class HangFlow {
   close(): void {
     this.stopSending();
     void this.stay();
+    // Framed and seen in its place already: it is a draft like any other, and waits for "Carry on".
+    if (this.state.step?.at === 'frame' && this.ports.oneStep?.()) void this.putAside(false);
     this.release();
     if (this.state.step) this.set({ step: null, tile: null });
+  }
+
+  /** What is framed becomes the draft; `going` on with framing it, or not. */
+  private async putAside(going: boolean): Promise<void> {
+    const { step, tile, draft } = this.state;
+    if (step?.at !== 'frame' || !tile) return;
+    const { forgotten, naming } = this;
+    if (draft && step.crop === this.drafted) {
+      await this.renameDraft(draft, naming);
+      return;
+    }
+    // It is drawn before this function first waits, so the picture may be let go of right after.
+    const cut = this.cut(step);
+    try {
+      const picture = await cut;
+      const now = this.state;
+      if (going ? now.step?.at !== 'frame' : now.step) return;
+      if (now.draft !== draft || forgotten !== this.forgotten) return;
+      if (going) this.drafted = step.crop;
+      await this.keep(this.draftOf(tile, picture, naming));
+    } catch (err) {
+      console.warn('tiles: the picture could not be kept', err);
+    }
   }
 
   private stopSending(): void {
@@ -240,39 +283,53 @@ export class HangFlow {
   back(): void {
     switch (this.state.step?.at) {
       case 'frame':
+        if (this.ports.oneStep?.()) this.close();
+        else this.set({ step: { at: 'free' } });
+        break;
       case 'problem':
-        this.set({ step: { at: 'free' } });
+        // The picture they had before that one, if any.
+        if (this.original) void this.frameAgain();
+        else this.set({ step: { at: 'free' } });
         break;
       case 'place':
         void this.frameAgain();
         break;
       case 'sign_in':
-        this.set({ step: { at: 'place', error: null } });
         void this.stay();
+        this.toPlace();
         break;
       default:
         this.close();
     }
   }
 
+  /** Looking at it in its place: where it is framed too, when there is room for that. */
+  private toPlace(): void {
+    this.naming = this.state.draft?.title ?? '';
+    if (this.ports.oneStep?.()) void this.frameAgain();
+    else this.set({ step: { at: 'place', error: null } });
+  }
+
   // --- The picture --------------------------------------------------------------------------------
 
   async choose(file: Blob): Promise<void> {
+    this.choices += 1;
+    const choice = this.choices;
     if (file.size > this.ports.rules.maxBytes) {
       this.set({ step: { at: 'problem', problem: 'large' } });
       return;
     }
     const turn = this.turn;
+    const over = () => turn !== this.turn || choice !== this.choices;
     const type = sniffImageType(await headBytes(file, SNIFF_BYTES));
     let image: Decoded;
     try {
       image = await decodeImage(file);
     } catch {
-      if (turn === this.turn)
-        this.set({ step: { at: 'problem', problem: type ? 'unreadable' : 'type' } });
+      if (!over()) this.set({ step: { at: 'problem', problem: type ? 'unreadable' : 'type' } });
       return;
     }
-    if (turn !== this.turn) {
+    if (over()) {
       image.close();
       return;
     }
@@ -305,30 +362,66 @@ export class HangFlow {
 
   /** "See it on the wall": from here on there is a draft. */
   async see(): Promise<void> {
-    const { step, tile, draft } = this.state;
-    if (step?.at !== 'frame' || !tile) return;
+    const { tile, draft } = this.state;
     const turn = this.turn;
-    const crop = finalCrop(step.crop, step.image, this.ports.rules.minCropPx);
-    let picture: Blob;
+    const picture = await this.framed();
+    if (!picture || !tile || turn !== this.turn) return;
+    this.drafted = this.original?.crop ?? null;
+    this.set({ step: { at: 'place', error: null } });
+    await this.keep(this.draftOf(tile, picture, draft?.title ?? ''));
+  }
+
+  /** The square they framed; `null` when it could not be made (they are told) or the step is over. */
+  private async framed(): Promise<Blob | null> {
+    const { step } = this.state;
+    if (step?.at !== 'frame') return null;
+    const turn = this.turn;
     try {
-      picture = await cropPicture(step.image, crop, PICTURE_MAX_PX);
+      const picture = await this.cut(step);
+      return turn === this.turn ? picture : null;
     } catch (err) {
       console.warn('tiles: the picture could not be cropped', err);
       if (turn === this.turn) this.set({ step: { at: 'problem', problem: 'unreadable' } });
-      return;
+      return null;
     }
-    if (turn !== this.turn) return;
-    this.set({ step: { at: 'place', error: null } });
-    await this.keep({
+  }
+
+  private cut(step: { readonly image: Decoded; readonly crop: Crop }): Promise<Blob> {
+    const crop = finalCrop(step.crop, step.image, this.ports.rules.minCropPx);
+    return cropPicture(step.image, crop, PICTURE_MAX_PX);
+  }
+
+  private draftOf(tile: Tile, picture: Blob, title: string): Draft {
+    return {
       tile,
       picture,
-      title: draft?.title ?? '',
+      title,
       key: randomId(),
       imageId: null,
       documentId: null,
       owner: this.ports.user(),
       leftAt: null,
-    });
+    };
+  }
+
+  /** "Put it up" right from the frame ({@link HangPorts.oneStep}). */
+  async putUpFramed(title: string): Promise<void> {
+    const { step, tile, draft } = this.state;
+    if (step?.at !== 'frame' || !tile) return;
+    const name = title.trim();
+    this.naming = name;
+    if (name === '') {
+      this.set({ step: { ...step, error: NAME_FIRST } });
+      return;
+    }
+    if (draft && step.crop === this.drafted) {
+      await this.hangUp({ ...draft, tile }, name);
+      return;
+    }
+    const picture = await this.framed();
+    if (!picture) return;
+    this.drafted = step.crop;
+    await this.hangUp(this.draftOf(tile, picture, name), name);
   }
 
   /** Back to the frame; after a break only the square itself is left. */
@@ -353,6 +446,7 @@ export class HangFlow {
       return;
     }
     this.original = { image, crop: centredCrop(image) };
+    this.drafted = this.original.crop;
     this.set({ step: { at: 'frame', ...this.original } });
   }
 
@@ -363,7 +457,8 @@ export class HangFlow {
     const draft = this.state.draft;
     if (!draft) return;
     const tile = this.placeFor(draft.tile);
-    this.set({ step: { at: 'place', error: null }, tile });
+    this.set({ tile });
+    this.toPlace();
     if (tile !== draft.tile) void this.keep({ ...draft, tile });
   }
 
@@ -374,6 +469,7 @@ export class HangFlow {
 
   /** It is on the wall, or they do not want it any more. */
   async forget(): Promise<void> {
+    this.forgotten += 1;
     if (!this.state.draft && !this.held) return;
     this.held = null;
     this.set({ draft: null });
@@ -386,9 +482,13 @@ export class HangFlow {
     const name = title.trim();
     if (!draft || this.state.step?.at !== 'place') return;
     if (name === '') {
-      this.set({ step: { at: 'place', error: 'Give it a name first.' } });
+      this.set({ step: { at: 'place', error: NAME_FIRST } });
       return;
     }
+    await this.hangUp(draft, name);
+  }
+
+  private async hangUp(draft: Draft, name: string): Promise<void> {
     // Another name is another ad: the one that was saved with the old name is not touched.
     const saved = name === draft.title ? {} : { title: name, documentId: null, key: randomId() };
     // The next step at once, so that a second tap finds nothing left to do.
@@ -399,10 +499,27 @@ export class HangFlow {
     await kept;
   }
 
+  /** The name in the field beside the frame. */
+  get nameSoFar(): string {
+    return this.naming;
+  }
+
+  /** It is being typed: closing keeps it with the picture. */
+  type(title: string): void {
+    this.naming = title;
+  }
+
   /** The name so far, so that a closed tab does not lose it. */
   async rename(title: string): Promise<void> {
-    const draft = this.state.draft;
-    if (draft && title !== draft.title)
+    const { draft, step } = this.state;
+    if (step?.at === 'frame') {
+      this.naming = title;
+      if (title !== '') await this.putAside(true);
+    } else if (draft) await this.renameDraft(draft, title);
+  }
+
+  private async renameDraft(draft: Draft, title: string): Promise<void> {
+    if (title !== draft.title)
       await this.keep({ ...draft, title, documentId: null, key: randomId() });
   }
 

@@ -165,11 +165,12 @@ The **public** tile sheet is not served here: it is pre-built and read from the 
 | `/contact?about=` | "Write to us", answered by messaging ([Messaging §8a](../../messaging/docs/messaging.md#8a-write-to-us)) | public |
 | `/me/tiles` | My tiles: live rentals (with grace warnings) and archived listings | member |
 | `/sign-in?then={route}` | Sign-in prompt (with `sign_in` island); after success navigates to `then` (an in-app route), else dismisses | public |
-| `/admin` | Admin home | admin |
+| `/admin` | "Today": open reports, who asked for coins and who wrote to us (the store's and messaging's screens, [ADR-0072](../../docs/adr/0072-admin-screens-lead-to-other-apps.md)), pictures of the last 24 hours, the week from stats, "Make a code". Counts shown: `limits.api.today_reports`, `today_pictures`. The web app sends *Admin* to the admin site | admin |
+| `/admin/people/{id}/so-far` | What somebody has on the wall and since when they are here, for the store's requests | admin |
 | `/admin/users?q=`, `/admin/users/{id}` | Users (search by email or name), details, grant coins, suspend / reactivate, history | admin |
 | `/admin/wallet` | Which ledger pays, holds by state, rentals whose coins could not be collected (resolve) | admin |
 | `/admin/world` | Bounds, grow world (preview, then confirm) | admin |
-| `/admin/reports?after={id}`, `/admin/reports/{id}` | Open reports (oldest first), report details: take the picture off the wall or put it back, or "It's fine" | admin |
+| `/admin/reports?after={id}`, `/admin/reports/{id}` | Open reports (oldest first), the picture, what was said and its link: take it off the wall or put it back, or "It's fine". Who sent it is not shown | admin |
 | `/admin/listings/{id}/hide` | Why it is taken off the wall: what the owner will read | admin |
 | `/admin/audit` | Audit log | admin |
 | `/dev/gallery`, `/dev/gallery/{fixture}` | Every conforming BUI screen fixture (`bui/contracts/bui-fixtures/`) | admin, or anyone while `dev_auth` is on |

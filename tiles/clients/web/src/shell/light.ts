@@ -9,6 +9,8 @@ import type { HangState } from './hang/flow';
 
 /** While a free tile is offered. */
 export const DIM_OFFER = 0.5;
+/** While a card of "My tiles" is pointed at. */
+export const DIM_POINTED = DIM_TILE;
 
 const PRICE = /^\/rent\/(-?\d+)\/(-?\d+)(?:\/with\/([^/]+))?(?:\/|$)/u;
 const UP = /^\/up\/(-?\d+)\/(-?\d+)$/u;
@@ -39,16 +41,24 @@ export function isPriceOf(route: string | null, draft: Draft | null): boolean {
   return ad !== undefined && ad === draft?.documentId;
 }
 
-/** @param upIsDraft The screen that says a picture is up came after the draft's price. */
+/**
+ * @param upIsDraft The screen that says a picture is up came after the draft's price.
+ * @param oneStep A picture is seen in its place while it is being framed.
+ */
 export function lightFor(
   hang: HangState,
   route: string | null,
   isFree: (tile: Tile) => boolean | null,
   upIsDraft = false,
+  oneStep = false,
 ): Spotlight | null {
   const { step, tile } = hang;
   if (step && tile) {
     switch (step.at) {
+      case 'frame':
+        return oneStep
+          ? { tile, dim: DIM_TILE, draft: true }
+          : { tile, dim: DIM_OFFER, offered: true };
       case 'place':
         return { tile, dim: DIM_TILE, draft: true };
       case 'sign_in':
@@ -64,4 +74,11 @@ export function lightFor(
   if (!price) return null;
   if (isPriceOf(route, hang.draft)) return { tile: price, dim: DIM_DECISION, draft: true };
   return { tile: price, dim: DIM_DECISION, offered: isFree(price) === true, raised: true };
+}
+
+const OWN = /^\/(?:tile|rent)\/(-?\d+)\/(-?\d+)$/u;
+
+/** The tile a card of "My tiles" is about, from where it leads. */
+export function cardTile(route: string | null): Tile | null {
+  return route === null ? null : tileOf(OWN.exec(route.split('?')[0] ?? ''));
 }

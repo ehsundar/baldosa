@@ -1,0 +1,25 @@
+---
+source: tiles/server/src/ui/snapshots.rs
+expression: "checked(so_far::screen(&config(), id(2), since, &[]))"
+---
+{
+  "bui": "1.8",
+  "id": "admin_so_far",
+  "route": "/admin/people/01930000-0000-7000-8000-000000000002/so-far",
+  "title": "Their tiles so far",
+  "presentation": "push",
+  "body": [
+    {
+      "type": "text",
+      "text": "Nothing on the wall yet.",
+      "style": "body",
+      "tone": "secondary"
+    },
+    {
+      "type": "text",
+      "text": "Here since 13 March 2027.",
+      "style": "caption",
+      "tone": "secondary"
+    }
+  ]
+}

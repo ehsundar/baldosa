@@ -101,6 +101,8 @@ export interface NavigatorDeps {
   readonly local?: LocalScreens;
   /** Routes the app answers on the device; `true` when it has taken this one. */
   readonly takeRoute?: (route: string) => boolean;
+  /** Leaves for a route that lives in another app on this origin; `true` when it has. */
+  readonly leaveFor?: (route: string) => boolean;
   /** Loads the tile sheet for a tile (public part + viewer-specific part). */
   readonly loadTile: (tile: Tile) => Promise<Screen>;
   /** An action went through. */
@@ -644,6 +646,7 @@ export class Navigator implements BuiHost {
     override: Presentation | null,
     opts: { history: 'push' | 'none' },
   ): Promise<void> {
+    if (this.deps.leaveFor?.(route)) return;
     const cached = this.cache.get(route);
     let screen: Screen;
     this.loading += 1;
